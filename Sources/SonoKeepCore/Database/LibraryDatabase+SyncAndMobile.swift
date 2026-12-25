@@ -907,6 +907,19 @@ extension LibraryDatabase {
         return Self.readTrack(from: stmt)
     }
 
+    /// Some songs with this cover, those that are there first.
+    public func fetchTracks(artworkHash: String, limit: Int) throws -> [Track] {
+        let stmt = try prepare(
+            "SELECT \(Self.trackSelectColumnsSQL) FROM tracks t WHERE t.artwork_hash = ? ORDER BY +t.is_offline LIMIT ?;"
+        )
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, artworkHash)
+        sqlite3_bind_int64(stmt, 2, Int64(max(1, limit)))
+        var tracks: [Track] = []
+        while sqlite3_step(stmt) == SQLITE_ROW { tracks.append(Self.readTrack(from: stmt)) }
+        return tracks
+    }
+
     public func updatePlayCountSyncedBaseline(trackID: UUID, baseline: Int) throws {
         let handle = try requireHandle()
         let stmt = try prepare("UPDATE tracks SET play_count_synced_baseline = ? WHERE id = ?;")

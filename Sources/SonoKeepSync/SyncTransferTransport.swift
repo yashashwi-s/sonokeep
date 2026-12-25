@@ -224,10 +224,10 @@ public final class ResumableFileWriter: @unchecked Sendable {
         availableBytesProvider: (() -> Int64?)? = nil
     ) throws {
         let current = currentByteOffset
-        let remaining = max(0, totalFileBytes - current)
-        // The size comes from the other device and can be any number.
-        let reserve = max(0, safetyReserveBytes)
-        let required = min(remaining, Int64.max - reserve) + reserve
+        // The length comes from the other device, so an impossible one must not overflow.
+        let remaining = max(0, max(0, totalFileBytes) - current)
+        let (sum, isTooMuch) = remaining.addingReportingOverflow(max(0, safetyReserveBytes))
+        let required = isTooMuch ? Int64.max : sum
         let available: Int64?
         if let provider = availableBytesProvider {
             available = provider()

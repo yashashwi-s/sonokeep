@@ -223,6 +223,14 @@ final class ZZZClickSpeedTests: XCTestCase {
             await measure("customize off") { state.studioPresented = false }
             await measure("new tab") { state.openNewTab() }
             await measure("scroll") { robot.table?.scrollRowToVisible(count / 2) }
+            // A large library is read into memory again after some clicks. On a slow machine that is still going on here, and
+            // reading song 30 of an empty list ended all tests.
+            let isInMemory = await eventually(within: 60) {
+                await state.ensureAllTracksHydratedIfNeeded()
+                return state.allTracks.count == count
+            }
+            XCTAssertTrue(isInMemory)
+            guard state.allTracks.count == count else { return }
             let rated = state.allTracks[30].id
             await measure("rate") { Task { await state.setTrackRating(trackID: rated, rating: 80) } }
             await measure("love") { Task { await state.setTracksLoved(trackIDs: [rated], isLoved: true) } }

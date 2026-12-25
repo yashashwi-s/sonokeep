@@ -1650,6 +1650,32 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         (try? SyncFrame.makeJSONEncoder().encode(message).count) ?? Int.max
     }
 
+    /// Groups `items`, in their order, so that `build` with one group stays within `budget`. An item that is too large
+    /// alone gets a group of its own. Every item is encoded once: encoding a whole group again for each further item takes
+    /// minutes with thousands of songs.
+    private static func grouped<T: Encodable>(
+        _ items: [T], budget: Int, build: ([T]) -> SyncMutationPushMessage
+    ) -> [[T]] {
+        guard !items.isEmpty else { return [] }
+        let encoder = SyncFrame.makeJSONEncoder()
+        let empty = encodedPayloadByteCount(build([]))
+        var groups: [[T]] = []
+        var current: [T] = []
+        var used = empty
+        for item in items {
+            let size = (try? encoder.encode(item).count) ?? budget
+            if !current.isEmpty, used + size > budget {
+                groups.append(current)
+                current = []
+                used = empty
+            }
+            current.append(item)
+            used += size + 1 // The comma before the next one.
+        }
+        groups.append(current)
+        return groups
+    }
+
     /// Deduplicates identical artwork blobs by hash across tag edits and splits oversized batches
     /// into byte-bounded sequential sub-batches so a large album edit can never exceed the 8 MiB SKS2 frame cap.
     internal static func splitOutboundBatch(
@@ -1702,8 +1728,6 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         var remainingBaselines = batch.pushedBaselineByTrackID
 
         func flushPlayDeltas(_ items: [SyncPlayCountDelta]) {
-            guard !items.isEmpty else { return }
-            var current: [SyncPlayCountDelta] = []
             func emit(_ slice: [SyncPlayCountDelta], attachStats: Bool) {
                 var baselines: [UUID: Int] = [:]
                 for d in slice {
@@ -1726,18 +1750,11 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                     studioUpdatedAt: nil
                 ))
             }
-            for item in items {
-                let candidate = current + [item]
-                let probe = SyncMutationPushMessage(batchID: UUID(), originDeviceID: src.originDeviceID, playDeltas: candidate)
-                if !current.isEmpty && encodedPayloadByteCount(probe) > budget {
-                    emit(current, attachStats: false)
-                    current = [item]
-                } else {
-                    current = candidate
-                }
+            let groups = grouped(items, budget: budget) {
+                SyncMutationPushMessage(batchID: UUID(), originDeviceID: src.originDeviceID, playDeltas: $0)
             }
-            if !current.isEmpty {
-                emit(current, attachStats: true)
+            for (index, group) in groups.enumerated() {
+                emit(group, attachStats: index == groups.count - 1)
             }
         }
 
@@ -1775,20 +1792,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
 
             // Fall back to category-by-category chunking when non-tag metadata itself exceeds budget.
-            func emitArray<T>(_ items: [T], build: ([T]) -> SyncMutationPushMessage) {
-                guard !items.isEmpty else { return }
-                var cur: [T] = []
-                for item in items {
-                    let cand = cur + [item]
-                    if !cur.isEmpty && encodedPayloadByteCount(build(cand)) > budget {
-                        chunks.append(MobilePendingOutboundBatch(payload: build(cur), pushedBaselineByTrackID: [:], statChangeIDs: [], upToOutSeq: 0, studioUpdatedAt: nil))
-                        cur = [item]
-                    } else {
-                        cur = cand
-                    }
-                }
-                if !cur.isEmpty {
-                    chunks.append(MobilePendingOutboundBatch(payload: build(cur), pushedBaselineByTrackID: [:], statChangeIDs: [], upToOutSeq: 0, studioUpdatedAt: nil))
+            func emitArray<T: Encodable>(_ items: [T], build: ([T]) -> SyncMutationPushMessage) {
+                for group in grouped(items, budget: budget, build: build) {
+                    chunks.append(MobilePendingOutboundBatch(payload: build(group), pushedBaselineByTrackID: [:], statChangeIDs: [], upToOutSeq: 0, studioUpdatedAt: nil))
                 }
             }
 
@@ -1828,27 +1834,12 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         flushPlayDeltas(src.playDeltas)
         flushNonTagMetadata()
 
-        var currentTags: [SyncTrackTagEdit] = []
-        for rawEdit in dedupedTagEdits {
-            let safeEdit = fitSingleTagEdit(rawEdit)
-            let candidate = currentTags + [safeEdit]
-            let probe = SyncMutationPushMessage(batchID: UUID(), originDeviceID: src.originDeviceID, tagEdits: candidate)
-            if !currentTags.isEmpty && encodedPayloadByteCount(probe) > budget {
-                chunks.append(MobilePendingOutboundBatch(
-                    payload: SyncMutationPushMessage(batchID: UUID(), originDeviceID: src.originDeviceID, tagEdits: currentTags),
-                    pushedBaselineByTrackID: [:],
-                    statChangeIDs: [],
-                    upToOutSeq: 0,
-                    studioUpdatedAt: nil
-                ))
-                currentTags = [safeEdit]
-            } else {
-                currentTags = candidate
-            }
+        let tagGroups = grouped(dedupedTagEdits.map(fitSingleTagEdit), budget: budget) {
+            SyncMutationPushMessage(batchID: UUID(), originDeviceID: src.originDeviceID, tagEdits: $0)
         }
-        if !currentTags.isEmpty {
+        for group in tagGroups {
             chunks.append(MobilePendingOutboundBatch(
-                payload: SyncMutationPushMessage(batchID: UUID(), originDeviceID: src.originDeviceID, tagEdits: currentTags),
+                payload: SyncMutationPushMessage(batchID: UUID(), originDeviceID: src.originDeviceID, tagEdits: group),
                 pushedBaselineByTrackID: [:],
                 statChangeIDs: [],
                 upToOutSeq: 0,
@@ -2264,7 +2255,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 playlistSnapshots.append(snapshot)
             }
         }
-        let deletedManualList = Array(deletedManualPlaylistIDs)
+        // After pairing again the whole change log counts as new. A playlist that was deleted here long ago and came back
+        // from the Mac since then is not deleted.
+        let manualPlaylistsHere = Set(try await database.fetchManualPlaylists(ids: Array(deletedManualPlaylistIDs)).map(\.id))
+        let deletedManualList = Array(deletedManualPlaylistIDs.subtracting(manualPlaylistsHere))
         for deletedID in deletedManualList {
             persistedState.playlistSnapshots.removeValue(forKey: deletedID)
         }
@@ -2275,7 +2269,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 smartPlaylistsToPush.append(sp)
             }
         }
-        let deletedSmartList = Array(deletedSmartPlaylistIDs)
+        var deletedSmartList: [UUID] = []
+        for deletedID in deletedSmartPlaylistIDs where try await database.fetchSmartPlaylist(id: deletedID) == nil {
+            deletedSmartList.append(deletedID)
+        }
 
         let outboundStudio: SyncedStudioCustomisation? = await {
             let candidate: SyncedStudioCustomisation?
