@@ -91,6 +91,8 @@ What the app says, what is true, how it was measured. "Lab" = the app's own Swif
 | Mono | was 0.707 x (L + R): the same signal on both sides became 3 dB louder and could pass full scale. Now 0.5 x (L + R) | arithmetic; changed test | fixed; lab and Mac (ec9c0e1) |
 | Night contour cannot clip after the limiter (Mac) | bass boost and volume together stay at or below 0 dB at the 12 settings tried | lab: volume 1, 0.5, 0.1 with songs of -9 to -30 LUFS | right |
 | Words about sound in seven languages | some translations said something else: resampled for upsampled (es), level for gain (de), crosstalk for crossfeed (fr, es, zh), lossless for non-destructive (zh); "Invert Phase" flips polarity; the blind test explained its probability wrongly | about 1,650 texts read in all languages; numbers, units and placeholders compared by script | fixed in both apps (c1453bd9, 06220c5b); not built yet |
+| Equalizer and headphone changes at 192 and 384 kHz | thumped: up to 2.0 and 3.27 times the steady level (1.36 at 48 kHz) | lab: 90 changes between built-in headphones, two tones; own test, fails on the old code | fixed: at most 1.35, no extra cost measurable; a band moved between extremes can still reach 1.8 (4.35 before); Mac check open (679bc579) |
+| Room correction chosen while stopped, or still being converted when a song starts | the song began with the old filter and jumped to the new one | lab; own tests, fail on the old code; 150 starts with two threads | fixed: right from the first sample; Mac check open (1a56a957, 9a61428b) |
 | Integrated loudness, scanner and live meter | EBU Tech 3341 cases 1 to 6 (6 with 5.0 channels): within 0.05 LU at 44.1, 48, 96 and 192 kHz; both give the same number | lab | right |
 | Integrated loudness of whole songs | 12 made-up songs of 40 s, -44 to -7 LUFS, 44.1 to 192 kHz, three of them 5.1: the same as ffmpeg's ebur128 to the 0.1 LU it prints; true peak within 0.3 dB, and never below the sample peak as ffmpeg's sometimes is | lab | right |
 | Short-term and momentary loudness | Tech 3341 cases 9 and 12: -22.98 and -22.96 at the worst rate, wanted -23 | lab | right |
@@ -113,6 +115,8 @@ What the app says, what is true, how it was measured. "Lab" = the app's own Swif
 Apple's sample rate converter, file decoding, real devices. These need tests on the Mac.
 
 ## Suspicions from reading, not measured yet
+- Room correction lets one block through uncorrected when its settings are being written at that very moment (read; a possible cause of one unsteady start in 150).
+- Mac: while the volume slider is dragged up, Night Contour's bass boost may stay at the old volume's value until it is let go (read).
 - 96 kHz copies of radio or early digital recordings may still be called "possibly upsampled".
 
 ## Faults for other runs
