@@ -89,6 +89,10 @@ private struct NowPlayingStage: View {
     }
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
     @State private var queueDetent: PresentationDetent = .medium
+    @State private var pageHeight: CGFloat = 0
+    private var queueOpening: PresentationDetent {
+        QueueAndSavedQueuesSheet.openingHeight(page: pageHeight, largeText: typeSize.isAccessibilitySize)
+    }
     @State private var syncSource: MobileTapToSyncLyricsSheet.Source?
     @State private var showingDrive = false
     @State private var showingLivingRoomDisplay = false
@@ -201,6 +205,10 @@ private struct NowPlayingStage: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                pageHeight = height
+                if !showingQueue.wrappedValue { queueDetent = queueOpening }
+            }
         }
         .foregroundStyle(theme.ink)
         .tint(palette.playerAccent)
@@ -252,7 +260,7 @@ private struct NowPlayingStage: View {
         .sheet(isPresented: $showingSignalPath) {
             SignalPathSheet(controller: controller).mobileSheetTheme()
         }
-        .sheet(isPresented: showingQueue, onDismiss: { queueDetent = .medium }) {
+        .sheet(isPresented: showingQueue, onDismiss: { queueDetent = queueOpening }) {
             QueueAndSavedQueuesSheet(controller: controller,
                                      initialTab: panel.wrappedValue == .savedQueues ? .savedQueues : .upNext)
                 .presentationDetents([.fraction(0.42), .medium, .large], selection: $queueDetent)
@@ -794,7 +802,7 @@ private struct NowPlayingStage: View {
                 guard allowSwipeUpQueue,
                       controller.gesturePreferences.swipeUpForQueuePeek,
                       delta.height < -56, -delta.height > abs(delta.width) * 1.5 else { return }
-                queueDetent = .fraction(0.42)
+                queueDetent = queueOpening == .large ? .large : .fraction(0.42)
                 panel.wrappedValue = .upNext
                 MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
             },
@@ -1424,6 +1432,7 @@ private struct NowPlayingStage: View {
             Spacer(minLength: 0)
 
             Button {
+                queueDetent = queueOpening
                 panel.wrappedValue = .upNext
             } label: {
                 Image(systemName: "list.bullet.rectangle")

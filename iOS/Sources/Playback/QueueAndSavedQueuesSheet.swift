@@ -54,6 +54,12 @@ public struct QueueAndSavedQueuesSheet: View {
         self._selectedTab = State(initialValue: initialTab)
     }
 
+    /// Title, tabs, saved queues and search take about 230 points. Half of a small iPhone, or half a page of very large
+    /// text, has no room for the songs under them, so the queue opens at full height there.
+    static func openingHeight(page: CGFloat, largeText: Bool) -> PresentationDetent {
+        largeText || (page > 0 && page < 660) ? .large : .medium
+    }
+
     public var body: some View {
         NavigationStack {
             queueScreenWithQuestions
