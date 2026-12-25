@@ -10,6 +10,14 @@ import AVFoundation
 import CoreAudioKit
 #endif
 
+/// What happens to the folder of a library that is taken off the list.
+public enum LibraryFolderFate: Sendable, Equatable {
+    case movesFolderToTrash
+    /// Something else is in it, or SonoKeep did not make it.
+    case keepsFolder
+    case folderNotFound
+}
+
 // MARK: - Wave 3: Audiophile & Archivist Power Tools (C1-C4, All Free)
 
 @MainActor
@@ -900,6 +908,121 @@ extension AppState {
         persistLibraryCatalog()
         showToast(String(localized: "Library Duplicated"), detail: String(localized: "Catalog copied to \(finalName); media file references retained."))
         return duplicated
+    }
+
+    /// Changes only the name in the list, the folder keeps the one it was made with. Says no to an empty name.
+    @discardableResult
+    public func renameLibrary(_ entry: LibraryCatalogEntry, to newName: String) -> Bool {
+        if let primary = primaryState { return primary.renameLibrary(entry, to: newName) }
+        let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A switch writes the entry it was started with, and with it the old name.
+        guard !name.isEmpty, !isSwitchingLibrary, let idx = libraryCatalog.firstIndex(where: { $0.id == entry.id }) else { return false }
+        libraryCatalog[idx].name = name
+        if activeLibraryEntry?.id == entry.id { activeLibraryEntry?.name = name }
+        if pendingLibrarySwitchPrecheck?.destination.id == entry.id { pendingLibrarySwitchPrecheck?.destination.name = name }
+        persistLibraryCatalog()
+        return true
+    }
+
+    /// The open library and the main one always stay. The folder of the main one holds all the others.
+    public func canRemoveLibrary(_ entry: LibraryCatalogEntry) -> Bool {
+        if let primary = primaryState { return primary.canRemoveLibrary(entry) }
+        guard !isUsingInMemoryDatabase, !isSwitchingLibrary, entry.id != activeLibraryEntry?.id,
+              let listed = libraryCatalog.first(where: { $0.id == entry.id }) else { return false }
+        // Asked for every row whenever the list is drawn, so it only compares names. `folderFate` looks at the disk.
+        let path = URL(fileURLWithPath: listed.directoryPath, isDirectory: true).standardizedFileURL.path
+        return path != activeLibraryDirectory.standardizedFileURL.path && path != appDataDirectory.standardizedFileURL.path
+    }
+
+    /// What removing this library would do now, or nil if it has to stay.
+    public func folderFate(for entry: LibraryCatalogEntry) -> LibraryFolderFate? {
+        if let primary = primaryState { return primary.folderFate(for: entry) }
+        guard canRemoveLibrary(entry), let listed = libraryCatalog.first(where: { $0.id == entry.id }) else { return nil }
+        let folder = URL(fileURLWithPath: listed.directoryPath)
+        guard !Self.isSameFolder(folder, activeLibraryDirectory), !Self.isSameFolder(folder, appDataDirectory) else { return nil }
+        guard FileManager.default.fileExists(atPath: folder.path) else { return .folderNotFound }
+        let isShared = libraryCatalog.contains {
+            $0.id != listed.id && Self.isSameFolder(URL(fileURLWithPath: $0.directoryPath), folder)
+        }
+        let ownFolders = appDataDirectory.appendingPathComponent("Libraries", isDirectory: true)
+        guard !isShared, Self.isSameFolder(folder.deletingLastPathComponent(), ownFolders),
+              folder.lastPathComponent.range(of: "-[0-9A-F]{8}$", options: .regularExpression) != nil,
+              Self.holdsOnlyLibraryFiles(folder) else { return .keepsFolder }
+        return .movesFolderToTrash
+    }
+
+    /// Takes a library off the list. Its folder goes to the Trash only if the user agreed to that and it still holds nothing
+    /// but the library. Returns what was done, or nil if the library has to stay.
+    @discardableResult
+    public func removeLibrary(
+        _ entry: LibraryCatalogEntry, agreed: LibraryFolderFate
+    ) throws -> (removal: LibraryFolderFate, folderInTrash: URL?)? {
+        if let primary = primaryState { return try primary.removeLibrary(entry, agreed: agreed) }
+        guard var removal = folderFate(for: entry),
+              let listed = libraryCatalog.first(where: { $0.id == entry.id }) else { return nil }
+        if removal == .movesFolderToTrash, agreed != .movesFolderToTrash { removal = .keepsFolder }
+        var folderInTrash: NSURL?
+        if removal == .movesFolderToTrash {
+            try FileManager.default.trashItem(at: URL(fileURLWithPath: listed.directoryPath), resultingItemURL: &folderInTrash)
+        }
+        libraryCatalog.removeAll { $0.id == listed.id }
+        if pendingLibrarySwitchPrecheck?.destination.id == listed.id { pendingLibrarySwitchPrecheck = nil }
+        persistLibraryCatalog()
+        return (removal, folderInTrash as URL?)
+    }
+
+    /// Also true for two spellings of one folder, or a link to it.
+    nonisolated private static func isSameFolder(_ one: URL, _ other: URL) -> Bool {
+        let first = one.resolvingSymlinksInPath().standardizedFileURL
+        let second = other.resolvingSymlinksInPath().standardizedFileURL
+        if first.path == second.path { return true }
+        let keys: Set<URLResourceKey> = [.fileResourceIdentifierKey]
+        guard let firstID = (try? first.resourceValues(forKeys: keys))?.fileResourceIdentifier,
+              let secondID = (try? second.resourceValues(forKeys: keys))?.fileResourceIdentifier else { return false }
+        return firstID.isEqual(secondID)
+    }
+
+    /// Whether every single thing in the folder was written by SonoKeep for this library. Anything unknown, unreadable or
+    /// linked means no.
+    nonisolated static func holdsOnlyLibraryFiles(_ folder: URL) -> Bool {
+        let fm = FileManager.default
+        // Does not follow links.
+        func kind(_ url: URL) -> FileAttributeType? {
+            (try? fm.attributesOfItem(atPath: url.path))?[.type] as? FileAttributeType
+        }
+        func everything(in folder: URL, _ belongs: (URL, String, Bool) -> Bool) -> Bool {
+            guard kind(folder) == .typeDirectory, let names = try? fm.contentsOfDirectory(atPath: folder.path) else { return false }
+            return names.allSatisfy { name in
+                let item = folder.appendingPathComponent(name)
+                let isFile = kind(item) == .typeRegular
+                return (isFile && name == ".DS_Store") || belongs(item, name, isFile)
+            }
+        }
+        func isBackup(_ name: String) -> Bool {
+            name.range(of: "^library-backup-[0-9TZ-]+\\.sqlite(-wal|-shm|-journal)?$", options: .regularExpression) != nil
+        }
+        // One folder for each edit of tags, with the tags from before.
+        func isTagSnapshot(_ name: String) -> Bool {
+            name == "transaction.json" || name == "snapshots.wal.jsonl"
+                || UUID(uuidString: String(name.prefix { $0 != "." })) != nil
+        }
+        let own: Set<String> = [
+            "library.sqlite", "library.sqlite-wal", "library.sqlite-shm", "library.sqlite-journal",
+            "library-session.json", LocalAlbumNotesStore.defaultFilename
+        ]
+        guard kind(folder.appendingPathComponent("library.sqlite")) == .typeRegular else { return false }
+        return everything(in: folder) { item, name, isFile in
+            switch name {
+            case "Backups":
+                return everything(in: item) { _, name, isFile in isFile && isBackup(name) }
+            case "TagSnapshots":
+                return everything(in: item) { edit, name, _ in
+                    UUID(uuidString: name) != nil && everything(in: edit) { _, name, isFile in isFile && isTagSnapshot(name) }
+                }
+            default:
+                return isFile && own.contains(name)
+            }
+        }
     }
 
     /// Exports a standalone SQLite backup snapshot of the specified library entry.
