@@ -601,7 +601,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 displayName: result.displayName,
                 deviceModel: result.deviceModel,
                 lastInSeq: 0,
-                lastOutSeq: known?.lastOutSeq ?? 0,
+                lastOutSeq: 0,
                 appliedBatchIDs: [],
                 scope: initialScope,
                 pairedAt: result.pairedAt,
@@ -621,8 +621,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             meta.lastChange = nil
             if known != nil {
                 // The Mac starts with an empty choice for a newly paired device. The choice made here stays.
-                // Preserve `lastOutSeq` and any pending outbound queue so historical playlist deletes are not replayed
-                // and in-flight batches keep their idempotent batchIDs (Mac preserves appliedBatchIDs on re-pair).
+                // Keep any pending outbound queue so in-flight batches retain their idempotent batchIDs
+                // (Mac preserves appliedBatchIDs on re-pair), while `lastOutSeq` resets to 0 so phone edits
+                // made since an older Mac backup still sync to a restored Mac.
                 meta.scopeUpdatedAt = SyncMergeEngine.nextMonotonicTimestamp(after: meta.scopeUpdatedAt)
                 meta.hasUnpushedScopeChange = true
             } else {

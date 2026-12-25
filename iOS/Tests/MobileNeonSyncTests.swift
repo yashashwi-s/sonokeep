@@ -140,4 +140,136 @@ final class MobileNeonSyncTests: XCTestCase {
         manager.handleAppDidBecomeActive()
         XCTAssertEqual(manager.phase, .searching)
     }
+
+    func testRePairResetsLastOutSeqWhilePreservingPendingOutboundQueueAndClearingLastChange() async throws {
+        struct PersistedPeerMetaMirror: Codable {
+            var hasUnpushedScopeChange: Bool?
+            var pendingOutboundQueue: [MobilePendingOutboundBatch]?
+            var lastChange: MacChange?
+        }
+        struct PersistedStateMirror: Codable {
+            var localPeerID: String
+            var autoSyncEnabled: Bool
+            var peerMetadata: [String: PersistedPeerMetaMirror]
+            var pendingDeletions: [MobilePendingDeletion]
+            var playlistSnapshots: [UUID: SyncPlaylistSnapshot]
+            var lastSyncReceipt: MobileLastSyncReceipt?
+        }
+
+        let handler = MinimalPairingMacHandler()
+        let server = SyncServerListener(handler: handler, pskStore: InMemorySyncPSKStore())
+        defer { Task { await server.stopAll() } }
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+
+        let pendingBatchID = UUID()
+        let pendingBatch = MobilePendingOutboundBatch(
+            payload: SyncMutationPushMessage(batchID: pendingBatchID, originDeviceID: "iphone-repair"),
+            pushedBaselineByTrackID: [:],
+            statChangeIDs: [],
+            upToOutSeq: 42,
+            studioUpdatedAt: nil
+        )
+        let priorChange = MacChange(ChangeLogEntry(
+            seq: 17,
+            entityType: .track,
+            entityID: UUID().uuidString,
+            op: .upsert,
+            updatedAt: Date(timeIntervalSince1970: 1_700_000_000)
+        ))
+        let seededState = PersistedStateMirror(
+            localPeerID: "iphone-repair",
+            autoSyncEnabled: true,
+            peerMetadata: [
+                handler.serverPeerID: PersistedPeerMetaMirror(
+                    hasUnpushedScopeChange: false,
+                    pendingOutboundQueue: [pendingBatch],
+                    lastChange: priorChange
+                )
+            ],
+            pendingDeletions: [],
+            playlistSnapshots: [:],
+            lastSyncReceipt: nil
+        )
+        let stateFileURL = tempDir.appendingPathComponent("mobile-sync-state.json")
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .millisecondsSince1970
+        try encoder.encode(seededState).write(to: stateFileURL, options: .atomic)
+
+        let db = try LibraryDatabase.inMemory()
+        var chosenScope = SyncScopeConfiguration()
+        chosenScope.artistNames = ["Miles Davis"]
+        try await db.upsertSyncPeer(SyncPeerRecord(
+            peerID: handler.serverPeerID,
+            displayName: handler.serverDisplayName,
+            deviceModel: handler.serverDeviceModel,
+            lastInSeq: 17,
+            lastOutSeq: 42,
+            scope: chosenScope
+        ))
+
+        let manager = makeIsolatedManager(database: db)
+        try await manager.reloadPairedPeers()
+        XCTAssertEqual(manager.pairedPeers.first?.lastOutSeq, 42)
+
+        let (pairSession, pairPort) = try await server.startPairingWindow()
+        let nwPort = try XCTUnwrap(NWEndpoint.Port(rawValue: pairPort))
+        try await manager.pair(
+            with: SyncDiscoveredMac(
+                peerID: handler.serverPeerID,
+                displayName: handler.serverDisplayName,
+                endpoint: .hostPort(host: .ipv4(.loopback), port: nwPort),
+                txtRecords: ["pair": "1"]
+            ),
+            sixDigitCode: pairSession.code
+        )
+
+        let updatedPeer = try XCTUnwrap(manager.pairedPeers.first(where: { $0.peerID == handler.serverPeerID }))
+        XCTAssertEqual(updatedPeer.lastOutSeq, 0, "Re-pair must reset lastOutSeq to 0 so edits since an older Mac backup still sync")
+        XCTAssertEqual(updatedPeer.lastInSeq, 0)
+        XCTAssertEqual(updatedPeer.scope.artistNames, ["Miles Davis"])
+
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .millisecondsSince1970
+        let savedState = try decoder.decode(PersistedStateMirror.self, from: Data(contentsOf: stateFileURL))
+        let savedMeta = try XCTUnwrap(savedState.peerMetadata[handler.serverPeerID])
+        XCTAssertNil(savedMeta.lastChange, "Re-pair must clear lastChange so a restored Mac timeline is not falsely contradicted")
+        XCTAssertEqual(savedMeta.pendingOutboundQueue?.map(\.payload.batchID), [pendingBatchID])
+        XCTAssertEqual(savedMeta.hasUnpushedScopeChange, true)
+    }
+}
+
+private actor MinimalPairingMacHandler: SyncServerHandler {
+    let serverPeerID = "mac-repair-01"
+    let serverDisplayName = "Studio Mac"
+    let serverDeviceModel = "Mac15,10"
+
+    func handleHello(_ hello: SyncHelloMessage, fromPeerID: String) async throws -> SyncHelloMessage {
+        SyncHelloMessage(peerID: serverPeerID, displayName: serverDisplayName, deviceModel: serverDeviceModel)
+    }
+
+    func handleScopeGet(_ req: SyncScopeGetMessage, fromPeerID: String) async throws -> SyncScopeResponseMessage {
+        SyncScopeResponseMessage(scope: SyncScopeConfiguration(), matchedTrackCount: 0, estimatedTransferBytes: 0)
+    }
+
+    func handleScopeUpdate(_ req: SyncScopeUpdateMessage, fromPeerID: String) async throws -> SyncScopeResponseMessage {
+        SyncScopeResponseMessage(scope: req.scope, matchedTrackCount: 0, estimatedTransferBytes: 0)
+    }
+
+    func handleChangeLog(_ req: SyncChangeLogRequestMessage, fromPeerID: String) async throws -> SyncChangeLogResponseMessage {
+        SyncChangeLogResponseMessage(
+            entries: [], latestSeq: 0, hasMore: false, tracks: [], manualPlaylists: [], smartPlaylists: []
+        )
+    }
+
+    func handleMutationPush(_ req: SyncMutationPushMessage, fromPeerID: String) async throws -> SyncMutationAckMessage {
+        SyncMutationAckMessage(batchID: req.batchID, alreadyApplied: false, appliedCount: 0, serverLatestSeq: 0)
+    }
+
+    func handleFileChunk(_ req: SyncFileChunkRequestMessage, fromPeerID: String) async throws -> SyncFileChunkResponseMessage {
+        throw SyncErrorMessage(code: .fileNotFound, message: "Missing")
+    }
+
+    func handleArtwork(_ req: SyncArtworkRequestMessage, fromPeerID: String) async throws -> SyncArtworkResponseMessage {
+        throw SyncErrorMessage(code: .artworkNotFound, message: "None")
+    }
 }
