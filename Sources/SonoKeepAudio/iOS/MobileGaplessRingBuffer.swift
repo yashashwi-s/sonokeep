@@ -343,15 +343,7 @@ public final class MobileGaplessRingBuffer: @unchecked Sendable {
     ) -> Int {
         guard frameCount > 0 else { return 0 }
         var r = readIndex.load(ordering: .relaxed)
-        if flushRequested.exchange(false, ordering: .acquiringAndReleasing) {
-            let target = flushTargetWriteFrame.load(ordering: .acquiring)
-            if Int64(bitPattern: target &- r) > 0 {
-                // Before `readIndex` moves, because the producer may write over these frames right after.
-                keepTail(from: r, count: min(fadeFrames, Self.clampedUsedFrames(write: target, read: r, capacity: capacityFrames)))
-                r = target
-                readIndex.store(r, ordering: .releasing)
-            }
-        }
+        applyFlush(from: &r)
         let w = writeIndex.load(ordering: .acquiring)
         let avail = Self.clampedUsedFrames(write: w, read: r, capacity: capacityFrames)
         let count = min(frameCount, avail)
@@ -380,6 +372,26 @@ public final class MobileGaplessRingBuffer: @unchecked Sendable {
             fadeInPosition += fading
         }
         return mixTail(left: left, right: right, frameCount: frameCount, filled: count)
+    }
+
+    /// Only the end of what a flush cut off. What was written after it stays in the buffer.
+    func readTail(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, frameCount: Int) -> Int {
+        guard frameCount > 0 else { return 0 }
+        var r = readIndex.load(ordering: .relaxed)
+        applyFlush(from: &r)
+        return mixTail(left: left, right: right, frameCount: frameCount, filled: 0)
+    }
+
+    private func applyFlush(from r: inout UInt64) {
+        if flushRequested.exchange(false, ordering: .acquiringAndReleasing) {
+            let target = flushTargetWriteFrame.load(ordering: .acquiring)
+            if Int64(bitPattern: target &- r) > 0 {
+                // Before `readIndex` moves, because the producer may write over these frames right after.
+                keepTail(from: r, count: min(fadeFrames, Self.clampedUsedFrames(write: target, read: r, capacity: capacityFrames)))
+                r = target
+                readIndex.store(r, ordering: .releasing)
+            }
+        }
     }
 
     /// Faded copy of the frames a flush is about to skip. If an earlier tail is still sounding, its rest goes on in this one.

@@ -770,6 +770,8 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
     let clippingDetector: ClippingDetector
 
     let isPlayingFlag = CompatAtomicBool(false)
+    /// The fade of a pause or stop is over, so the audio thread leaves the ring alone until it plays again.
+    private let isSilent = CompatAtomicBool(true)
     let decoderFinishedFlag = CompatAtomicBool(false)
     let activeGeneration = CompatAtomicUInt64(0)
     let renderedRingFrame = CompatAtomicUInt64(0)
@@ -790,6 +792,8 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
     // Audio-thread-exclusive state (never accessed concurrently)
     private var completedEventSentForGeneration: UInt64 = 0
     private var smoothMuteGain: Float = 0.0
+    /// While a pause was still fading out, another song or place was put into the ring. It waits there unheard.
+    private var isCutDuringPause = false
     private var sleepFadeActiveOnAudioThread: Bool = false
     private var sleepFadeRemainingOnAudioThread: Int64 = 0
     private var sleepFadeTotalOnAudioThread: Int64 = 1
@@ -911,6 +915,12 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
         renderedRingFrame.store(originRingFrame, ordering: .releasing)
     }
 
+    /// Empties the ring for another song or place. As long as something is heard, if only the fade of a pause, the audio
+    /// thread has to do that: it alone moves on in the ring, and it lets the wave fade out.
+    func flushRing() -> UInt64 {
+        ringBuffer.flush(consumerIsStopped: isSilent.load(ordering: .acquiring) && !isPlayingFlag.load(ordering: .acquiring))
+    }
+
     func setAlgorithmicDelayFrames(_ frames: Int) {
         atomicDelayFrames.store(UInt64(max(0, frames)), ordering: .releasing)
     }
@@ -964,10 +974,15 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
         // If paused and mute ramp has reached zero, emit silence without consuming ring buffer frames
         if !playing && smoothMuteGain <= 1e-5 {
             smoothMuteGain = 0.0
+            isCutDuringPause = false
+            isSilent.store(true, ordering: .releasing)
             left.update(repeating: 0.0, count: frameCount)
             right.update(repeating: 0.0, count: frameCount)
             return false
         }
+
+        isSilent.store(false, ordering: .releasing)
+        isCutDuringPause = !playing && (isCutDuringPause || ringBuffer.isFlushPending)
 
         let probeActive = probeSlabs.enabled
         if probeActive {
@@ -1003,6 +1018,7 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
         let startDelta = Int64(bitPattern: ringStart &- startOrigin)
         let probeMediaStart = startBase + (Double(max(0, startDelta)) * probeRate) / max(1.0, sr)
 
+        var isTailOver = false
         var produced = 0
         while produced < frameCount {
             let chunkMax = frameCount - produced
@@ -1049,7 +1065,9 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
 
             let dstL = left.advanced(by: produced)
             let dstR = right.advanced(by: produced)
-            let got = ringBuffer.read(left: dstL, right: dstR, frameCount: readLimit)
+            let got = isCutDuringPause
+                ? ringBuffer.readTail(left: dstL, right: dstR, frameCount: readLimit)
+                : ringBuffer.read(left: dstL, right: dstR, frameCount: readLimit)
 
             if got > 0 {
                 applyDSPChainOnAudioThread(left: dstL, right: dstR, frameCount: got)
@@ -1063,7 +1081,9 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
                 dstR.update(repeating: 0.0, count: tail)
                 produced = frameCount
 
-                if decoderFinishedFlag.load(ordering: .acquiring) && completedEventSentForGeneration != gen {
+                if isCutDuringPause {
+                    isTailOver = true
+                } else if decoderFinishedFlag.load(ordering: .acquiring) && completedEventSentForGeneration != gen {
                     completedEventSentForGeneration = gen
                     isPlayingFlag.store(false, ordering: .releasing)
                     _ = eventQueue.push(MobileRenderEvent(kind: .streamCompleted, generation: gen))
@@ -1093,6 +1113,7 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
         } else {
             smoothMuteGain = targetMute
         }
+        if isTailOver { smoothMuteGain = 0.0 }
 
         // Apply smooth sleep timer fade-out envelope
         if sleepFadeActiveOnAudioThread {
@@ -1571,8 +1592,6 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     private nonisolated let liveRGBox = LiveReplayGainSettingsBox()
     private var pollTimer: Timer?
     private var pendingEnginePauseTask: Task<Void, Never>?
-    /// The song is stopped, and its last milliseconds may still be on their way to the speaker.
-    private var isFadingOutAfterStop = false
     /// Skipping, jumping and stopping fade over this time instead of cutting the wave.
     private static let cutFadeSeconds = 0.010
     private var isBackgroundPlaybackMode: Bool = false
@@ -1888,11 +1907,6 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         // 3. Cancel previous decode loop and bump generation
         pendingEnginePauseTask?.cancel()
         pendingEnginePauseTask = nil
-        if isFadingOutAfterStop {
-            // The buffer is emptied for the new song on the understanding that nobody reads it after a stop.
-            isFadingOutAfterStop = false
-            audioEngine?.pause()
-        }
         currentGeneration &+= 1
         let gen = currentGeneration
         decodeCancelGeneration.store(gen, ordering: .releasing)
@@ -1992,7 +2006,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                         stream.setLoopRange(startSeconds: armedLoopStart, endSeconds: armedLoopEnd)
 
                         // Flush old audio and prime an immediate ~85 ms burst (4096 frames)
-                        let originFrame = ctx.ringBuffer.flush(consumerIsStopped: !ctx.isPlayingFlag.load(ordering: .acquiring))
+                        let originFrame = ctx.flushRing()
                         ctx.resetForNewStream(generation: gen, originRingFrame: originFrame, baseSeconds: effectiveStart)
                         decodePractice.reset()
                         decodePractice.generation = gen
@@ -2178,6 +2192,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         if startPaused || pauseRequestedWhileOpening {
             ctx.isPlayingFlag.store(false, ordering: .releasing)
             status = .paused
+            // The song before may still have been fading out.
+            if audioEngine?.isRunning == true { pauseEngineAfterFade(milliseconds: pauseFadeMilliseconds) }
         } else {
             ctx.isPlayingFlag.store(true, ordering: .releasing)
             if startAudioEngineIfNeeded() {
@@ -2236,7 +2252,6 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         pendingEnginePauseTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(clamped: ((milliseconds + 190.0) * 1_000_000.0).rounded()))
             guard !Task.isCancelled, let self, self.status != .playing else { return }
-            self.isFadingOutAfterStop = false
             if self.privatePCMSource.isActive {
                 self.isPrivateOnlyEngineRunning = true
                 self.startPollTimer()
@@ -2292,7 +2307,6 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         renderContext?.cancelSleepFade()
         _ = renderContext?.ringBuffer.requestFlush()
         if audioEngine?.isRunning == true {
-            isFadingOutAfterStop = true
             pauseEngineAfterFade(milliseconds: Self.cutFadeSeconds * 1000.0)
         }
 
@@ -2332,7 +2346,6 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             return
         }
 
-        let wasPlaying = (status == .playing)
         isSeeking = true
         pendingSeekTargetSeconds = target
         decodeCancelGeneration.store(gen, ordering: .releasing)
@@ -2357,7 +2370,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     }
                     return
                 }
-                let origin = ctx.ringBuffer.flush(consumerIsStopped: !wasPlaying)
+                let origin = ctx.flushRing()
                 ctx.resetForNewStream(generation: gen, originRingFrame: origin, baseSeconds: target)
                 decodePractice.reset()
                 decodePractice.generation = gen
