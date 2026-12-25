@@ -1302,15 +1302,23 @@ extension AppState {
         return bookmark
     }
 
-    public func renameBookmark(id: UUID, newName: String) async {
+    public func renameBookmark(id: UUID, newName: String, registerUndo: Bool = true) async {
         if let primary = primaryState {
-            await primary.renameBookmark(id: id, newName: newName)
+            await primary.renameBookmark(id: id, newName: newName, registerUndo: registerUndo)
             return
         }
         let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, var existing = allBookmarks.first(where: { $0.id == id }) else { return }
+        guard !trimmed.isEmpty, var existing = allBookmarks.first(where: { $0.id == id }), existing.name != trimmed else { return }
+        let oldName = existing.name
         existing.name = trimmed
-        try? await database.upsertBookmark(existing)
+        guard (try? await database.upsertBookmark(existing)) != nil else { return }
+        if registerUndo {
+            registerLibraryUndo(String(localized: "Rename")) { state in
+                await state.renameBookmark(id: id, newName: oldName, registerUndo: false)
+            } redo: { state in
+                await state.renameBookmark(id: id, newName: trimmed, registerUndo: false)
+            }
+        }
         await reloadBookmarksCaches()
         if lastBookmarkConfirmation?.id == id {
             lastBookmarkConfirmation = existing

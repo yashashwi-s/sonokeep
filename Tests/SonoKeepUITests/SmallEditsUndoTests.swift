@@ -112,4 +112,46 @@ final class SmallEditsUndoTests: XCTestCase {
         XCTAssertEqual(state.toast?.title, String(localized: "Music Folder Removed"))
         XCTAssertEqual(state.toast?.detail, String(localized: "Songs from “\(name)” stay in the library. New files in the folder are no longer added."))
     }
+
+    func testRenamingABookmarkCanBeUndone() async throws {
+        let song = MacRobot.songs(1)[0]
+        try await add([song])
+        state.currentTrack = song
+        let added = await state.addBookmarkAtCurrentPosition(customName: "First")
+        let mark = try XCTUnwrap(added)
+        let undo = UndoManager()
+        state.undoManager = undo
+        await state.renameBookmark(id: mark.id, newName: "First ")
+        XCTAssertFalse(undo.canUndo, "Nothing was changed")
+        await state.renameBookmark(id: mark.id, newName: "Solo")
+        XCTAssertEqual(state.allBookmarks.map(\.name), ["Solo"])
+        undo.undo()
+        let isBack = await eventually { self.state.allBookmarks.map(\.name) == ["First"] }
+        XCTAssertTrue(isBack)
+        undo.redo()
+        let isRedone = await eventually { self.state.allBookmarks.map(\.name) == ["Solo"] }
+        XCTAssertTrue(isRedone)
+        let saved = try await state.database.fetchAllBookmarks()
+        XCTAssertEqual(saved.map(\.name), ["Solo"])
+    }
+
+    func testRenamingAPracticeLoopCanBeUndone() async throws {
+        let song = Track(filePath: "/tmp/loop.flac", format: .flac, durationSeconds: 60, title: "Loop")
+        try await add([song])
+        state.currentTrack = song
+        state.setLoopPointA(10)
+        state.setLoopPointB(20)
+        let made = await state.saveCurrentPracticeLoop(name: "First")
+        let loop = try XCTUnwrap(made)
+        let undo = UndoManager()
+        state.undoManager = undo
+        await state.renamePracticeLoop(id: loop.id, name: "Chorus")
+        XCTAssertEqual(state.currentTrackPracticeLoops.map(\.name), ["Chorus"])
+        undo.undo()
+        let isBack = await eventually { self.state.currentTrackPracticeLoops.map(\.name) == ["First"] }
+        XCTAssertTrue(isBack)
+        undo.redo()
+        let isRedone = await eventually { self.state.currentTrackPracticeLoops.map(\.name) == ["Chorus"] }
+        XCTAssertTrue(isRedone)
+    }
 }
