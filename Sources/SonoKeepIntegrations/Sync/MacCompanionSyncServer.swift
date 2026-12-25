@@ -1531,7 +1531,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
                 virtualTagDefinitions: virtualTags,
                 sourceNames: sourceNames,
                 // Drawing other songs each time would send new ones at every sync until the phone is full.
-                randomSeed: withUnsafeBytes(of: sp.id.uuid) { $0.loadUnaligned(as: UInt64.self) },
+                randomSeed: sp.syncRandomSeed,
                 manualPlaylists: allManualPlaylists,
                 smartPlaylists: allSmartPlaylists
             )

@@ -3028,6 +3028,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                     tracks: allTracks,
                     virtualTagDefinitions: virtualTags,
                     sourceNames: sourceNames,
+                    randomSeed: sp.syncRandomSeed,
                     manualPlaylists: allManualPlaylists,
                     smartPlaylists: allSmartPlaylists
                 )

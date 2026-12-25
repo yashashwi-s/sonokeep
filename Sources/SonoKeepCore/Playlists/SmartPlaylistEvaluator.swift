@@ -17,6 +17,13 @@ public struct SeededRandomGenerator: RandomNumberGenerator, Sendable {
     }
 }
 
+extension SmartPlaylist {
+    /// Mac and phone draw the same songs from a playlist in random order when they decide what belongs on the phone.
+    public var syncRandomSeed: UInt64 {
+        withUnsafeBytes(of: id.uuid) { UInt64(littleEndian: $0.loadUnaligned(as: UInt64.self)) }
+    }
+}
+
 /// Evaluates `SmartPlaylist` rule trees, sorting, whole-albums mode, and limits over a track collection.
 public struct SmartPlaylistEvaluator: Sendable {
     private let virtualTagEngine: VirtualTagEngine
