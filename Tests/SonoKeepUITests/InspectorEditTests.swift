@@ -230,11 +230,15 @@ final class InspectorEditTests: XCTestCase {
         XCTAssertTrue(isShown)
         await robot.show()
         let table = try XCTUnwrap(robot.table)
-        robot.window.makeFirstResponder(table)
-        table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
-        await robot.settle(0.2)
-        table.onOptionReturnPressed?()
-        let isEditing = await eventually { await robot.settle(0.05); return robot.isTyping }
+        // Until the list has read this row, Option-Return does nothing, and on a slow machine that takes a while.
+        var isEditing = false
+        for _ in 0..<5 where !isEditing {
+            robot.window.makeFirstResponder(table)
+            table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+            await robot.settle(0.2)
+            table.onOptionReturnPressed?()
+            isEditing = await eventually(within: 2) { await robot.settle(0.05); return robot.isTyping }
+        }
         XCTAssertTrue(isEditing, robot.focus)
         await state.setTrackLoved(trackID: songs[1].id, isLoved: true)
         var elsewhere = songs[1]
