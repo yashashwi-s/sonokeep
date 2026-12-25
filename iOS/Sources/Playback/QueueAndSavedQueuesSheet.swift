@@ -272,45 +272,61 @@ public struct QueueAndSavedQueuesSheet: View {
 
     @ViewBuilder private var undoRedoBar: some View {
         if controller.canUndoQueueMutation || controller.canRedoQueueMutation {
-            HStack(spacing: 8) {
-                if controller.canUndoQueueMutation {
-                    Button {
-                        hideUndoToast()
-                        controller.undoLastQueueMutation()
-                        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                    } label: {
-                        Label("Undo \(controller.queueUndoDescription ?? "Change")", systemImage: "arrow.uturn.backward")
-                            .font(.subheadline.weight(.medium))
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .disabled(transferring || isArrangingFlow)
-                }
-                if controller.canUndoQueueMutation && controller.canRedoQueueMutation {
-                    Divider()
-                        .frame(height: 24)
-                }
-                if controller.canRedoQueueMutation {
-                    Button {
-                        hideUndoToast()
-                        controller.redoLastQueueMutation()
-                        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                    } label: {
-                        Label("Redo \(controller.queueRedoDescription ?? "Change")", systemImage: "arrow.uturn.forward")
-                            .font(.subheadline.weight(.medium))
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .disabled(transferring || isArrangingFlow)
-                }
+            // "Rückgängig: Warteschlange neu ordnen" fits half of no iPhone. Cut, it only said "Rückgäng…".
+            ViewThatFits(in: .horizontal) {
+                undoRedoButtons(namesChange: true)
+                undoRedoButtons(namesChange: false)
             }
             .padding(.horizontal, 12)
             .background(palette.accentSoftFill, in: Capsule())
             .padding(.horizontal, 16)
             .padding(.bottom, 6)
         }
+    }
+
+    private func undoRedoButtons(namesChange: Bool) -> some View {
+        // Two names are rarely equally long. Half the bar for each would cut the longer one.
+        let fillsHalf = !(namesChange && controller.canUndoQueueMutation && controller.canRedoQueueMutation)
+        return HStack(spacing: 8) {
+            if controller.canUndoQueueMutation {
+                Button {
+                    hideUndoToast()
+                    controller.undoLastQueueMutation()
+                    MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                } label: {
+                    undoRedoLabel(
+                        namesChange ? "Undo \(controller.queueUndoDescription ?? "Change")" : "Undo",
+                        systemImage: "arrow.uturn.backward", fillsHalf: fillsHalf
+                    )
+                }
+                .disabled(transferring || isArrangingFlow)
+            }
+            if controller.canUndoQueueMutation && controller.canRedoQueueMutation {
+                Divider()
+                    .frame(height: 24)
+            }
+            if controller.canRedoQueueMutation {
+                Button {
+                    hideUndoToast()
+                    controller.redoLastQueueMutation()
+                    MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                } label: {
+                    undoRedoLabel(
+                        namesChange ? "Redo \(controller.queueRedoDescription ?? "Change")" : "Redo",
+                        systemImage: "arrow.uturn.forward", fillsHalf: fillsHalf
+                    )
+                }
+                .disabled(transferring || isArrangingFlow)
+            }
+        }
+    }
+
+    private func undoRedoLabel(_ title: LocalizedStringKey, systemImage: String, fillsHalf: Bool) -> some View {
+        Label(title, systemImage: systemImage)
+            .font(.subheadline.weight(.medium))
+            .lineLimit(1)
+            .frame(maxWidth: fillsHalf ? .infinity : nil, minHeight: 44)
+            .contentShape(Rectangle())
     }
 
     @ToolbarContentBuilder private var queueToolbar: some ToolbarContent {
@@ -368,26 +384,25 @@ public struct QueueAndSavedQueuesSheet: View {
 
     @ViewBuilder private var undoToast: some View {
         if let toastLabel = undoToastLabel, controller.canUndoQueueMutation {
-            HStack(spacing: 12) {
-                Text(toastLabel)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(palette.primaryInk)
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                Button("Undo") {
-                    hideUndoToast()
-                    controller.undoLastQueueMutation()
-                    MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    undoToastText(toastLabel)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    undoToastButton
                 }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(palette.accentColor)
-                .frame(minWidth: 44, minHeight: 44)
+                // With large text, or with a long word on a narrow iPhone.
+                VStack(alignment: .leading, spacing: 0) {
+                    undoToastText(toastLabel)
+                    undoToastButton
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .background(.regularMaterial, in: Capsule())
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
             .overlay(
-                Capsule()
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
                     .strokeBorder(palette.separator.opacity(0.4), lineWidth: 0.5)
             )
             .shadow(color: Color.black.opacity(0.14), radius: 10, y: 4)
@@ -399,6 +414,26 @@ public struct QueueAndSavedQueuesSheet: View {
     }
 
     /// Its Undo belongs to the change it names. After any other step it would take back something else.
+    private func undoToastText(_ label: String) -> some View {
+        Text(label)
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(palette.primaryInk)
+    }
+
+    private var undoToastButton: some View {
+        Button {
+            hideUndoToast()
+            controller.undoLastQueueMutation()
+            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+        } label: {
+            Text("Undo")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(palette.accentColor)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+    }
+
     private func hideUndoToast() {
         undoToastTask?.cancel()
         undoToastTask = nil
