@@ -647,29 +647,6 @@ private final class MainShellNowPlayingBridge: ObservableObject {
     }
 }
 
-private struct SavedQueueResumeFeedback: ViewModifier {
-    @ObservedObject private var router = MobileIntentRouter.shared
-
-    func body(content: Content) -> some View {
-        content.alert("Couldn’t Resume Queue", isPresented: Binding(
-            get: { router.queueResumeError != nil },
-            set: { if !$0 { router.queueResumeError = nil } }
-        )) {
-            Button("OK", role: .cancel) { router.queueResumeError = nil }
-        } message: {
-            Text(router.queueResumeError ?? "")
-        }
-        .alert("Import Failed", isPresented: Binding(
-            get: { router.openedFileError != nil },
-            set: { if !$0 { router.openedFileError = nil } }
-        )) {
-            Button("OK", role: .cancel) { router.openedFileError = nil }
-        } message: {
-            Text(router.openedFileError ?? "")
-        }
-    }
-}
-
 private struct SonoKeepMainSceneRoot: View {
     let container: MobileAppContainer
     let playback: MobilePlaybackController
@@ -690,6 +667,7 @@ private struct SonoKeepMainSceneRoot: View {
     @State private var isSearching = false
     @State private var fileImporterErrorMessage: String?
     @State private var importResult: MobileImportReport?
+    @State private var place = WindowPlace()
 
     init(
         container: MobileAppContainer,
@@ -720,10 +698,17 @@ private struct SonoKeepMainSceneRoot: View {
     }
 
     var body: some View {
-        mainShellContent.modifier(SavedQueueResumeFeedback())
+        mainShellContent
+            .modifier(WindowMessages(place: place))
+            .background { windowReader }
             .asksAboutRepeatedSongs($repeatedDrop, add: addDropped)
             .musicHost()
             .environment(\.musicWorkspace, music)
+    }
+
+    private var windowReader: some View {
+        WindowSessionReader { session in place.session = session }
+            .accessibilityHidden(true)
     }
 
     private func drop(_ trackIDs: [UUID], on playlistID: UUID) {
@@ -750,17 +735,10 @@ private struct SonoKeepMainSceneRoot: View {
         // not show, and as it counts as shown, no later one would either.
         repeat {
             try? await Task.sleep(for: .milliseconds(500))
-        } while Self.isCovered
+            // Only this window counts: a sheet or the player in another one must not hold the message back.
+            if place.isClosed { return }
+        } while place.isCovered
         importResult = report
-    }
-
-    @MainActor
-    private static var isCovered: Bool {
-        let scenes = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .filter { $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive }
-        guard !scenes.isEmpty else { return true }
-        return scenes.contains { $0.keyWindow?.rootViewController?.presentedViewController != nil }
     }
 
     private var mainShellContent: some View {
@@ -1726,6 +1704,7 @@ private struct SonoKeepNowPlayingSceneRoot: View {
     @ObservedObject private var supporter: SupporterStoreManager
 
     @State private var localSheet: LocalSheet?
+    @State private var place = WindowPlace()
     @Environment(\.openWindow) private var openWindow
 
     init(
@@ -1766,6 +1745,11 @@ private struct SonoKeepNowPlayingSceneRoot: View {
                 )
             }
         )
+        .modifier(WindowMessages(place: place))
+        .background {
+            WindowSessionReader { session in place.session = session }
+                .accessibilityHidden(true)
+        }
         .musicHost()
         .modifier(MobileTagUndoOffer())
         .environment(\.nowPlayingLibrary, libraryStore)

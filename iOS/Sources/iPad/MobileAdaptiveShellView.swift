@@ -143,7 +143,7 @@ final class MobileDeepLinkSceneRegistry {
 }
 
 /// Tells which window a view is in.
-private struct WindowSessionReader: UIViewRepresentable {
+struct WindowSessionReader: UIViewRepresentable {
     let onSession: (UISceneSession) -> Void
 
     final class Probe: UIView {

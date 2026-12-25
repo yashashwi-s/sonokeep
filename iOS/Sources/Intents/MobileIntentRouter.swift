@@ -150,6 +150,19 @@ public final class MobileIntentRouter: ObservableObject {
     /// Why a file opened from another app could not be added.
     @Published var openedFileError: String?
 
+    var hasWindowMessage: Bool { queueResumeError != nil || openedFileError != nil }
+
+    /// The next message for the user. It is gone afterwards, so of several open windows only one can show it.
+    func takeWindowMessage() -> MobileWindowMessage? {
+        if let text = queueResumeError {
+            queueResumeError = nil
+            return MobileWindowMessage(kind: .queue, text: text)
+        }
+        guard let text = openedFileError else { return nil }
+        openedFileError = nil
+        return MobileWindowMessage(kind: .openedFile, text: text)
+    }
+
     public var onOpenDestination: ((MobileDeepLinkDestination) -> Void)?
 
     private var destinationHandlers: [String: (MobileDeepLinkDestination) -> Void] = [:]
