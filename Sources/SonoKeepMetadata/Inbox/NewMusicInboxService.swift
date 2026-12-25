@@ -1574,8 +1574,40 @@ public final class NewMusicInboxService: @unchecked Sendable {
         return nil
     }
 
-    /// P1-A: Undoes a list of file moves resiliently, skipping entries already reverted on disk
-    /// and collecting any remaining per-file failures instead of wedging the undo stack on the first error.
+    /// Thrown by `undoLastFiling` when one or more albums in a multi-album batch were restored
+    /// before another album failed, so callers can still clean up the restored albums from the library.
+    public struct PartialUndoError: LocalizedError, Sendable {
+        public let undoneTransactions: [InboxFilingTransaction]
+        public let underlyingError: Error
+
+        public init(undoneTransactions: [InboxFilingTransaction], underlyingError: Error) {
+            self.undoneTransactions = undoneTransactions
+            self.underlyingError = underlyingError
+        }
+
+        public var errorDescription: String? {
+            underlyingError.localizedDescription
+        }
+    }
+
+    private static func uniqueRestoreDestinationURL(for originalURL: URL, fileManager: FileManager) -> URL {
+        let directory = originalURL.deletingLastPathComponent()
+        let ext = originalURL.pathExtension
+        let stem = originalURL.deletingPathExtension().lastPathComponent
+        var counter = 2
+        while true {
+            let fileName = ext.isEmpty ? "\(stem) (\(counter))" : "\(stem) (\(counter)).\(ext)"
+            let candidate = directory.appendingPathComponent(fileName)
+            if !fileManager.fileExists(atPath: candidate.path) {
+                return candidate
+            }
+            counter += 1
+        }
+    }
+
+    /// P1-A: Undoes a list of file moves resiliently, skipping entries already reverted on disk,
+    /// restoring beside colliding files that arrived in the Inbox again, and collecting any
+    /// remaining per-file failures instead of wedging the undo stack on the first error.
     private static func undoMovesResiliently(
         _ moves: [FileMoveRecord],
         destinationRoot: String?,
@@ -1584,6 +1616,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
         let fm = FileManager.default
         var errors: [Error] = []
         for move in moves.reversed() {
+            if move.destinationPath == move.sourcePath { continue }
             let dstExists = fm.fileExists(atPath: move.destinationPath)
             let srcExists = fm.fileExists(atPath: move.sourcePath)
             if !dstExists && srcExists {
@@ -1592,7 +1625,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
             }
             if !dstExists && !srcExists {
                 // Only fail and keep the undo record when the drive or library folder itself is away;
-                // a single file deleted by the user must not block undoing this or earlier filings.
+                // a single file deleted or moved by the user must not block undoing this or earlier filings.
                 if let missingLocation = unavailableDestinationLocation(
                     for: move.destinationPath,
                     destinationRoot: destinationRoot,
@@ -1602,8 +1635,23 @@ public final class NewMusicInboxService: @unchecked Sendable {
                 }
                 continue
             }
+            let effectiveMove: FileMoveRecord
+            if dstExists && srcExists {
+                // Same song arrived in Inbox again: restore beside it without overwriting or wedging.
+                let fallbackURL = uniqueRestoreDestinationURL(
+                    for: URL(fileURLWithPath: move.sourcePath),
+                    fileManager: fm
+                )
+                effectiveMove = FileMoveRecord(
+                    trackID: move.trackID,
+                    sourcePath: fallbackURL.path,
+                    destinationPath: move.destinationPath
+                )
+            } else {
+                effectiveMove = move
+            }
             do {
-                _ = try FileOrganizer.undoMoves([move], policy: policy)
+                _ = try FileOrganizer.undoMoves([effectiveMove], policy: policy)
             } catch {
                 errors.append(error)
             }
@@ -1671,6 +1719,9 @@ public final class NewMusicInboxService: @unchecked Sendable {
         }
 
         if let firstError = collectedErrors.first {
+            if !undoneBatch.isEmpty {
+                throw PartialUndoError(undoneTransactions: undoneBatch.reversed(), underlyingError: firstError)
+            }
             throw firstError
         }
 

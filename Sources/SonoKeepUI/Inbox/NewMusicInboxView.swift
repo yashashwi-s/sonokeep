@@ -926,29 +926,57 @@ public final class InboxSessionStore: ObservableObject {
                 try service.undoLastFiling(policy: policy, library: library, filing: filing)
             }.value
             guard !undone.isEmpty else { return (0, nil) }
-            // Otherwise Command-Z would offer this filing again.
-            for mark in filingMarks.allObjects where undone.contains(where: { $0.id == mark.filing }) {
-                for manager in appState.musicRoot.registeredUndoManagers.allObjects { manager.removeAllActions(withTarget: mark) }
-            }
-            let undoneTrackIDs = Set(undone.flatMap { $0.filedTracks.map(\.id) })
-            if !undoneTrackIDs.isEmpty {
-                await appState.removeTracksFromLibrary(undoneTrackIDs, undoable: false)
-            }
-            if !lastFiledGroupsBackup.isEmpty, undone.contains(where: { $0.id == lastFiledGroupsFiling }) {
-                restoredGroupsFromUndo = lastFiledGroupsBackup
-                lastFiledGroupsBackup = []
-            } else {
-                restoredGroupsFromUndo = []
-            }
-            lastUndoRevision &+= 1
+            await finalizeUndoneTransactions(undone, appState: appState)
             let message = String(localized: "Restored \(countText(undone.count, "album")) back to Inbox.")
             appState.showToast(String(localized: "Undo Filing"), detail: message)
             return (undone.count, nil)
+        } catch let partial as NewMusicInboxService.PartialUndoError {
+            await finalizeUndoneTransactions(partial.undoneTransactions, appState: appState)
+            let message = UserFacingErrorFormatter.format(partial.underlyingError, fallback: String(localized: "Could not undo the last filing."))
+            appState.showToast(String(localized: "Undo Failed"), detail: message, isError: true)
+            return (partial.undoneTransactions.count, message)
         } catch {
             let message = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not undo the last filing."))
             appState.showToast(String(localized: "Undo Failed"), detail: message, isError: true)
             return (0, message)
         }
+    }
+
+    private func finalizeUndoneTransactions(_ undone: [InboxFilingTransaction], appState: AppState) async {
+        guard !undone.isEmpty else { return }
+        // Otherwise Command-Z would offer this filing again.
+        for mark in filingMarks.allObjects where undone.contains(where: { $0.id == mark.filing }) {
+            for manager in appState.musicRoot.registeredUndoManagers.allObjects { manager.removeAllActions(withTarget: mark) }
+        }
+        let filedTracks = undone.flatMap(\.filedTracks)
+        if !filedTracks.isEmpty {
+            let candidateIDs = Array(Set(filedTracks.map(\.id)))
+            let currentByID: [UUID: Track]
+            if let fetched = try? await appState.database.fetchTracks(ids: candidateIDs) {
+                currentByID = Dictionary(fetched.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            } else {
+                currentByID = Dictionary(appState.allTracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            }
+            // Only remove library rows whose current path still matches the filing's destination.
+            // A song whose folder was renamed or moved since filing stayed in the library and must be kept.
+            var removableTrackIDs = Set<UUID>()
+            for filedTrack in filedTracks {
+                guard let current = currentByID[filedTrack.id] else { continue }
+                if CanonicalPath.key(current.filePath) == CanonicalPath.key(filedTrack.filePath) {
+                    removableTrackIDs.insert(filedTrack.id)
+                }
+            }
+            if !removableTrackIDs.isEmpty {
+                await appState.removeTracksFromLibrary(removableTrackIDs, undoable: false)
+            }
+        }
+        if !lastFiledGroupsBackup.isEmpty, undone.contains(where: { $0.id == lastFiledGroupsFiling }) {
+            restoredGroupsFromUndo = lastFiledGroupsBackup
+            lastFiledGroupsBackup = []
+        } else {
+            restoredGroupsFromUndo = []
+        }
+        lastUndoRevision &+= 1
     }
 }
 
