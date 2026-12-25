@@ -56,8 +56,7 @@ final class BookletFaultTests: XCTestCase {
     /// A large page that fits the window is shown at 30 %, say. "Zoom out" went to 80 %, so the page became larger.
     func testZoomStartsAtTheSizeOnTheScreen() {
         let session = DigitalBookletSession(albumDirectoryURL: folder, albumTitle: "Album", artistName: "Artist", items: pages(1))
-        let view = PDFView()
-        view.scaleFactor = 0.3
+        let view = LargePage()
         session.pdfView = view
         session.zoomOut()
         XCTAssertLessThan(session.zoomScale, 0.3)
@@ -67,5 +66,12 @@ final class BookletFaultTests: XCTestCase {
         XCTAssertEqual(session.zoomScale, 0.36, accuracy: 0.011)
         session.zoomIn()
         XCTAssertEqual(session.zoomScale, 0.43, accuracy: 0.011)
+    }
+}
+
+private final class LargePage: PDFView {
+    override var scaleFactor: CGFloat {
+        get { 0.3 }
+        set {}
     }
 }
