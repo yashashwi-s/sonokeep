@@ -1698,6 +1698,11 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 refreshedTrackIDs.insert(refreshedID)
                 continue
             }
+            // Removed from the library while its changed file was read: it would come back as a new song.
+            if let sourceID, existingManifest[standardizedPath] != nil, !removedPaths.contains(standardizedPath),
+               RemovedLinkedSongs.paths(inFolder: sourceID).contains(standardizedPath) {
+                continue
+            }
             switch outcome {
             case .duplicate(let match) where match.cueTrackNumber == nil:
                 duplicatePaths[match.id] = standardizedPath

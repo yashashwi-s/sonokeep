@@ -154,4 +154,40 @@ final class MobileScanSafetyTests: XCTestCase {
         XCTAssertEqual(moved.relativePath, "Song 0.wav")
         XCTAssertFalse(moved.isOffline)
     }
+    @MainActor
+    func testASongRemovedWhileItsChangedFileIsReadStaysRemoved() async throws {
+        let importer = makeImporter()
+        let (drive, ids) = try await linkRatedSongs(3, with: importer)
+        let artist = drive.appendingPathComponent("Artist", isDirectory: true)
+        for index in 0..<3 {
+            try writeTone("Song \(index).wav", pitch: 900 + Double(index) * 40, in: artist)
+            try FileManager.default.setAttributes(
+                [.modificationDate: Date().addingTimeInterval(60)],
+                ofItemAtPath: artist.appendingPathComponent("Song \(index).wav").path
+            )
+        }
+        let before = try await database.fetchAllTracks()
+        let last = try XCTUnwrap(before.first { $0.filePath.hasSuffix("/Song 2.wav") })
+        defer { if let folder = last.sourceID { RemovedLinkedSongs.forget(folder: folder) } }
+
+        // The songs are read in the order of their names. The last one goes while the one before it is read.
+        let database = try XCTUnwrap(self.database)
+        var isRemoved = false
+        let watcher = importer.$importFraction.sink { fraction in
+            guard let fraction, fraction > 0, !isRemoved else { return }
+            isRemoved = true
+            let done = DispatchSemaphore(value: 0)
+            Task.detached {
+                _ = try? await database.deleteTracks(ids: [last.id])
+                done.signal()
+            }
+            _ = done.wait(timeout: .now() + 10)
+            RemovedLinkedSongs.add([last])
+        }
+        await importer.rescanLinkedFoldersNow()
+        watcher.cancel()
+
+        XCTAssertTrue(isRemoved)
+        _ = try await assertSongs(ids.subtracting([last.id]))
+    }
 }
