@@ -15,13 +15,17 @@ extension LibraryDatabase {
     /// to a temporary sibling file, then atomically moves it into `destinationURL`.
     public func createBackup(to destinationURL: URL) throws {
         let sourceHandle = try requireHandle()
+        // The open library would go on in the file that was replaced, and everything from then on would be lost.
+        if let own = databaseURL, CanonicalPath.key(own.resolvingSymlinksInPath().path) == CanonicalPath.key(destinationURL.resolvingSymlinksInPath().path) {
+            throw SonoKeepError.databaseError(String(localized: "Backup Unavailable"))
+        }
 
         let parentDir = destinationURL.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: parentDir, withIntermediateDirectories: true)
 
         let tempURL = parentDir.appendingPathComponent(".\(destinationURL.lastPathComponent).tmp-\(UUID().uuidString)")
         defer {
-            try? FileManager.default.removeItem(at: tempURL)
+            for ending in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: tempURL.path + ending) }
         }
 
         var destHandle: OpaquePointer?
@@ -67,6 +71,8 @@ extension LibraryDatabase {
         if let backupError {
             throw backupError
         }
+        // A copy of a damaged library must not take the place of an earlier good backup.
+        guard Self.isIntactLibrary(at: tempURL) else { throw LibraryFileDamagedError() }
 
         if FileManager.default.fileExists(atPath: destinationURL.path) {
             // Keeps the old backup until the new one is in place.
@@ -81,7 +87,8 @@ extension LibraryDatabase {
     public nonisolated static func copyLibraryFile(at source: URL, to destination: URL) throws {
         let folder = destination.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let temporary = folder.appendingPathComponent(".\(UUID().uuidString).sqlite")
+        deleteAbandonedCopies(in: folder)
+        let temporary = folder.appendingPathComponent("\(unfinishedCopyPrefix)\(UUID().uuidString).sqlite")
         defer {
             for ending in ["", "-wal", "-shm", "-journal"] {
                 try? FileManager.default.removeItem(atPath: temporary.path + ending)
@@ -109,6 +116,18 @@ extension LibraryDatabase {
         }
     }
 
+    private nonisolated static let unfinishedCopyPrefix = ".unfinished-backup-"
+
+    /// Copies as large as the library that nobody sees, left behind when the app ended in the middle of a backup.
+    private nonisolated static func deleteAbandonedCopies(in folder: URL) {
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where name.hasPrefix(unfinishedCopyPrefix) {
+            let file = folder.appendingPathComponent(name)
+            guard let date = try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date,
+                  abs(date.timeIntervalSinceNow) > 3_600 else { continue }
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
     /// Whether the file is a SonoKeep library that can be read to the end.
     public nonisolated static func isIntactLibrary(at url: URL) -> Bool {
         guard let handle = try? openFile(url, flags: SQLITE_OPEN_READWRITE) else { return false }
@@ -127,6 +146,36 @@ extension LibraryDatabase {
             }
         }
         return firstValues("SELECT COUNT(*) FROM tracks;") != nil && firstValues("PRAGMA quick_check(1);") == ["ok"]
+    }
+
+    /// Makes the copy of a backup ready for use. Throws when it is damaged. Damage in an index or in the search costs no song
+    /// and `quick_check` does not see it, but later changes would fail. So these are made anew from the songs.
+    public nonisolated static func prepareRestoredLibrary(at url: URL) throws {
+        guard isIntactLibrary(at: url) else { throw LibraryFileDamagedError() }
+        let handle = try openFile(url, flags: SQLITE_OPEN_READWRITE)
+        defer { sqlite3_close_v2(handle) }
+        guard !indexesMatchTheirRows(handle) else { return }
+        do {
+            try executeRaw(handle, sql: "BEGIN IMMEDIATE; REINDEX;")
+            for table in searchTables where tableExists(handle, name: table) {
+                try executeRaw(handle, sql: "INSERT INTO \(table)(\(table)) VALUES('rebuild');")
+            }
+            try executeRaw(handle, sql: "COMMIT;")
+        } catch { throw LibraryFileDamagedError() }
+        guard indexesMatchTheirRows(handle) else { throw LibraryFileDamagedError() }
+    }
+
+    private nonisolated static let searchTables = ["tracks_fts", "tracks_lyrics_fts"]
+
+    private nonisolated static func indexesMatchTheirRows(_ handle: OpaquePointer) -> Bool {
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(handle, "PRAGMA integrity_check(1);", -1, &statement, nil) == SQLITE_OK, let statement else { return false }
+        defer { sqlite3_finalize(statement) }
+        guard sqlite3_step(statement) == SQLITE_ROW, columnString(statement, 0) == "ok" else { return false }
+        return searchTables.allSatisfy { table in
+            !tableExists(handle, name: table)
+                || (try? executeRaw(handle, sql: "INSERT INTO \(table)(\(table)) VALUES('integrity-check');")) != nil
+        }
     }
 
     private nonisolated static func openFile(_ url: URL, flags: Int32) throws -> OpaquePointer {
