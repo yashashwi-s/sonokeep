@@ -810,4 +810,390 @@ final class MobileNeonSpeedTests: XCTestCase {
         let continueSection = HomeSectionItem(kind: .continueListening, isVisible: true)
         XCTAssertTrue(store.tracks(forSection: continueSection).contains { $0.id == target.id })
     }
+
+    // MARK: - NIO-9: Reload Group Builders & TextOrder Ranks
+
+    func testTextOrderRanksMatchesLocalizedStandardCompareOnNumericCaseAndUnicode() {
+        let samples = [
+            "Track 10",
+            "Track 2",
+            "Track 1",
+            "apple",
+            "Apple",
+            "Caf\u{00E9}",
+            "Cafe\u{0301}",
+            "Bj\u{00F6}rk",
+            "Bjo\u{0308}rk",
+            "Zeta",
+            "Track 2",
+            ""
+        ]
+        let ranks = TextOrder.ranks(of: samples)
+        XCTAssertEqual(ranks.count, samples.count)
+        for i in samples.indices {
+            for j in samples.indices {
+                let cmp = samples[i].localizedStandardCompare(samples[j])
+                switch cmp {
+                case .orderedAscending:
+                    XCTAssertLessThan(ranks[i], ranks[j], "Expected '\(samples[i])' < '\(samples[j])'")
+                case .orderedDescending:
+                    XCTAssertGreaterThan(ranks[i], ranks[j], "Expected '\(samples[i])' > '\(samples[j])'")
+                case .orderedSame:
+                    XCTAssertEqual(ranks[i], ranks[j], "Expected '\(samples[i])' == '\(samples[j])'")
+                }
+            }
+        }
+        XCTAssertEqual(TextOrder.ranks(of: []), [])
+        XCTAssertEqual(TextOrder.ranks(of: ["Solo"]), [0])
+    }
+
+    func testSplitArtistTokensFastPathAndDelimiters() {
+        XCTAssertEqual(MobileLibraryStore.splitArtistTokens("Pink Floyd"), ["Pink Floyd"])
+        XCTAssertEqual(MobileLibraryStore.splitArtistTokens("Foo Fighters"), ["Foo Fighters"])
+        XCTAssertEqual(MobileLibraryStore.splitArtistTokens("Bj\u{00F6}rk"), ["Bj\u{00F6}rk"])
+        XCTAssertEqual(MobileLibraryStore.splitArtistTokens("Bjo\u{0308}rk"), ["Bj\u{00F6}rk"])
+        XCTAssertEqual(MobileLibraryStore.splitArtistTokens("A/B"), ["A/B"])
+        XCTAssertEqual(MobileLibraryStore.splitArtistTokens("A / B"), ["A", "B"])
+        XCTAssertEqual(MobileLibraryStore.splitArtistTokens("A; B; C"), ["A", "B", "C"])
+        XCTAssertEqual(MobileLibraryStore.splitArtistTokens("Alpha FEAT. Beta"), ["Alpha", "Beta"])
+        XCTAssertEqual(MobileLibraryStore.splitArtistTokens("Alpha ft. Beta featuring Gamma / Delta; Epsilon"),
+                       ["Alpha", "Beta", "Gamma", "Delta", "Epsilon"])
+        XCTAssertEqual(MobileLibraryStore.splitArtistTokens("   "), [])
+        XCTAssertEqual(MobileLibraryStore.splitArtistTokens(" ; "), [";"])
+    }
+
+    func testBuildArtistGroupsParityAcrossDefaultAndMultiValueSplitModes() {
+        let tracks: [Track] = [
+            Track(
+                filePath: "/Music/Alpha/Album 10/01.flac",
+                format: .flac,
+                durationSeconds: 180,
+                isLossless: true,
+                artworkHash: "art-10",
+                title: "Song 10",
+                artists: ["Alpha feat. Beta"],
+                album: "Album 10",
+                albumArtists: ["Alpha"],
+                trackNumber: 1,
+                discNumber: 1,
+                year: 2020
+            ),
+            Track(
+                filePath: "/Music/Alpha/Album 2/01.flac",
+                format: .flac,
+                durationSeconds: 180,
+                isLossless: true,
+                artworkHash: "art-2",
+                title: "Song 2",
+                artists: ["Alpha / beta / ALPHA"],
+                album: "Album 2",
+                albumArtists: ["Alpha"],
+                trackNumber: 1,
+                discNumber: 1,
+                year: 2020
+            ),
+            Track(
+                filePath: "/Music/Bjork/NFD/01.flac",
+                format: .flac,
+                durationSeconds: 200,
+                isLossless: true,
+                artworkHash: nil,
+                title: "NFC Song",
+                artists: ["Bjo\u{0308}rk featuring Sigur Ro\u{0301}s"],
+                album: "Homogenic",
+                albumArtists: ["Bjo\u{0308}rk"],
+                trackNumber: 1,
+                discNumber: 1,
+                year: 1997
+            ),
+            Track(
+                filePath: "/Music/Bjork/NFC/02.flac",
+                format: .flac,
+                durationSeconds: 200,
+                isLossless: true,
+                artworkHash: "bjork-art",
+                title: "NFD Song",
+                artists: ["Bj\u{00F6}rk ft. Bj\u{00F6}rk"],
+                album: "Homogenic",
+                albumArtists: ["Bj\u{00F6}rk"],
+                trackNumber: 2,
+                discNumber: 1,
+                year: 1997
+            ),
+            Track(
+                filePath: "/Music/Artist 10/01.flac",
+                format: .flac,
+                durationSeconds: 150,
+                isLossless: true,
+                title: "Ten",
+                artists: ["Artist 10"],
+                album: "Ten Album",
+                albumArtists: ["Artist 10"],
+                trackNumber: 1,
+                discNumber: 1,
+                year: 2010
+            ),
+            Track(
+                filePath: "/Music/Artist 2/01.flac",
+                format: .flac,
+                durationSeconds: 150,
+                isLossless: true,
+                title: "Two",
+                artists: ["Artist 2"],
+                album: "Two Album",
+                albumArtists: ["Artist 2"],
+                trackNumber: 1,
+                discNumber: 1,
+                year: 2010
+            )
+        ]
+
+        let albums = AlbumGrouper.group(tracks: tracks)
+        var albumsByID: [String: GroupedAlbum] = [:]
+        var albumIDs: [UUID: String] = [:]
+        for album in albums {
+            albumsByID[album.id] = album
+            for track in album.tracks { albumIDs[track.id] = album.id }
+        }
+        let shared = SongTable(tracks)
+        let titleRanks = MobileLibraryStore.buildAlbumTitleRanks(for: albums)
+
+        // Default mode: numeric artist ordering ("Artist 2" < "Artist 10") and numeric album tie-break ("Album 2" < "Album 10")
+        let defaultGroups = MobileLibraryStore.buildArtistGroups(
+            albums: albums,
+            tracks: tracks,
+            albumsByID: albumsByID,
+            albumIDs: albumIDs,
+            shared: shared,
+            groupByTrackArtist: false,
+            splitMultiValue: false,
+            albumTitleRanks: titleRanks
+        )
+        let defaultNoRanks = MobileLibraryStore.buildArtistGroups(
+            albums: albums,
+            tracks: tracks,
+            albumsByID: albumsByID,
+            albumIDs: albumIDs,
+            shared: shared,
+            groupByTrackArtist: false,
+            splitMultiValue: false,
+            albumTitleRanks: nil
+        )
+        XCTAssertEqual(defaultGroups.map(\.id), defaultNoRanks.map(\.id))
+        XCTAssertEqual(defaultGroups.map(\.name), ["Alpha", "Artist 2", "Artist 10", "Bj\u{00F6}rk"])
+        let alphaDefault = defaultGroups.first { $0.id == "alpha" }
+        XCTAssertEqual(alphaDefault?.albums.map(\.title), ["Album 2", "Album 10"])
+        XCTAssertEqual(alphaDefault?.artworkHash, "art-2")
+
+        // Split multi-value track-artist mode: deduplicates repeated artist per track ("Alpha / beta / ALPHA", "Björk ft. Björk")
+        let splitGroups = MobileLibraryStore.buildArtistGroups(
+            albums: albums,
+            tracks: tracks,
+            albumsByID: albumsByID,
+            albumIDs: albumIDs,
+            shared: shared,
+            groupByTrackArtist: true,
+            splitMultiValue: true,
+            albumTitleRanks: titleRanks
+        )
+        let splitNoRanks = MobileLibraryStore.buildArtistGroups(
+            albums: albums,
+            tracks: tracks,
+            albumsByID: albumsByID,
+            albumIDs: albumIDs,
+            shared: shared,
+            groupByTrackArtist: true,
+            splitMultiValue: true,
+            albumTitleRanks: nil
+        )
+        XCTAssertEqual(splitGroups.map(\.id), splitNoRanks.map(\.id))
+        XCTAssertEqual(splitGroups.map(\.name), ["Alpha", "Artist 2", "Artist 10", "Beta", "Bj\u{00F6}rk", "Sigur R\u{00F3}s"])
+        XCTAssertEqual(splitGroups.first { $0.id == "alpha" }?.songs.count, 2)
+        XCTAssertEqual(splitGroups.first { $0.id == "alpha" }?.albums.map(\.title), ["Album 2", "Album 10"])
+        XCTAssertEqual(splitGroups.first { $0.id == "beta" }?.songs.count, 2)
+        XCTAssertEqual(splitGroups.first { $0.id == "bj\u{00F6}rk" }?.songs.count, 2)
+        XCTAssertEqual(splitGroups.first { $0.id == "bj\u{00F6}rk" }?.artworkHash, "bjork-art")
+    }
+
+    func testBuildCategoryGroupsOrderingDuplicatePreservationAndSharedRanks() {
+        let tracks: [Track] = [
+            Track(
+                filePath: "/Music/G/10.flac",
+                format: .flac,
+                durationSeconds: 180,
+                isLossless: true,
+                artworkHash: "art-10",
+                title: "T10",
+                artists: ["A"],
+                album: "Album 10",
+                albumArtists: ["A"],
+                genres: ["Rock", "Rock", "   "],
+                trackNumber: 1,
+                discNumber: 1,
+                year: 2021
+            ),
+            Track(
+                filePath: "/Music/G/2.flac",
+                format: .flac,
+                durationSeconds: 180,
+                isLossless: true,
+                artworkHash: "art-2",
+                title: "T2",
+                artists: ["A"],
+                album: "Album 2",
+                albumArtists: ["A"],
+                genres: ["rock", "Genre 10"],
+                trackNumber: 1,
+                discNumber: 1,
+                year: 2021
+            ),
+            Track(
+                filePath: "/Music/G/1.flac",
+                format: .flac,
+                durationSeconds: 180,
+                isLossless: true,
+                artworkHash: "art-1",
+                title: "T1",
+                artists: ["A"],
+                album: "Album 1",
+                albumArtists: ["A"],
+                genres: ["Genre 2"],
+                trackNumber: 1,
+                discNumber: 1,
+                year: 2021
+            )
+        ]
+
+        let albums = AlbumGrouper.group(tracks: tracks)
+        var albumsByID: [String: GroupedAlbum] = [:]
+        var albumIDs: [UUID: String] = [:]
+        for album in albums {
+            albumsByID[album.id] = album
+            for track in album.tracks { albumIDs[track.id] = album.id }
+        }
+        let shared = SongTable(tracks)
+        let titleRanks = MobileLibraryStore.buildAlbumTitleRanks(for: albums)
+
+        let withSharedRanks = MobileLibraryStore.buildCategoryGroups(
+            tracks: tracks,
+            albumsByID: albumsByID,
+            albumIDs: albumIDs,
+            shared: shared,
+            albumTitleRanks: titleRanks
+        ) { $0.genres }
+        let standalone = MobileLibraryStore.buildCategoryGroups(
+            tracks: tracks,
+            albumsByID: albumsByID,
+            albumIDs: albumIDs,
+            shared: shared,
+            albumTitleRanks: nil
+        ) { $0.genres }
+
+        XCTAssertEqual(withSharedRanks.map(\.id), standalone.map(\.id))
+        XCTAssertEqual(withSharedRanks.map(\.name), ["Genre 2", "Genre 10", "Rock"])
+        let rock = withSharedRanks.first { $0.id == "rock" }
+        XCTAssertEqual(rock?.albums.map(\.title), ["Album 2", "Album 10"])
+        XCTAssertEqual(rock?.albums.map(\.id), standalone.first { $0.id == "rock" }?.albums.map(\.id))
+        // Preserves duplicate raw genre entries on the first track (2 + 1 = 3).
+        XCTAssertEqual(rock?.songs.count, 3)
+        XCTAssertEqual(rock?.artworkHash, "art-2")
+    }
+
+    func testBuildFolderTreeNumericFolderOrderingMultiDiscAndLargeUntaggedTieRuns() {
+        let linkedRoot = LibrarySource(name: "DAC Drive", rootPath: "/Volumes/DAC")
+        let nestedRoot = LibrarySource(name: "HiRes", rootPath: "/Volumes/DAC/HiRes")
+
+        var tracks: [Track] = [
+            // Overlapping linked source track (appears under both DAC Drive and HiRes)
+            Track(
+                sourceID: nestedRoot.id,
+                filePath: "/Volumes/DAC/HiRes/Disc 2/01.flac",
+                format: .flac,
+                durationSeconds: 180,
+                isLossless: true,
+                title: "Nested Track",
+                artists: ["A"],
+                album: "HiRes",
+                trackNumber: 1,
+                discNumber: 2
+            ),
+            // Numeric folder ordering: Folder 2 before Folder 10
+            Track(
+                filePath: "/MusicRoot/Folder 10/01.flac",
+                format: .flac,
+                durationSeconds: 180,
+                isLossless: true,
+                title: "In Folder 10",
+                artists: ["A"],
+                album: "F10",
+                trackNumber: 1,
+                discNumber: 1
+            ),
+            Track(
+                filePath: "/MusicRoot/Folder 2/02.flac",
+                format: .flac,
+                durationSeconds: 180,
+                isLossless: true,
+                title: "Disc 2 Track 1",
+                artists: ["A"],
+                album: "F2",
+                trackNumber: 1,
+                discNumber: 2
+            ),
+            Track(
+                filePath: "/MusicRoot/Folder 2/01.flac",
+                format: .flac,
+                durationSeconds: 180,
+                isLossless: true,
+                title: "Disc 1 Track 2",
+                artists: ["A"],
+                album: "F2",
+                trackNumber: 2,
+                discNumber: 1
+            )
+        ]
+
+        // 12 untagged tracks in one folder (> 8 threshold -> exercises TextOrder.ranks tied-run sorting)
+        let looseTitles = [
+            "Track 10", "Track 2", "Track 1", "Track 11", "Track 3", "Track 12",
+            "apple", "Apple", "Track 4", "Track 5", "Track 6", "Track 2"
+        ]
+        for (idx, title) in looseTitles.enumerated() {
+            tracks.append(Track(
+                filePath: "/MusicRoot/Loose/\(String(format: "%02d", idx)).flac",
+                format: .flac,
+                durationSeconds: 120,
+                isLossless: true,
+                title: title,
+                artists: ["A"],
+                album: "Loose",
+                trackNumber: nil,
+                discNumber: 1
+            ))
+        }
+
+        let tree = MobileLibraryStore.buildFolderTree(
+            tracks: tracks,
+            sources: [linkedRoot, nestedRoot],
+            musicRootPath: "/MusicRoot"
+        )
+
+        // Linked sources first (sorted by name), then On This Device
+        XCTAssertEqual(tree.map(\.name), ["DAC Drive", "HiRes", String(localized: "On This Device")])
+        XCTAssertEqual(tree[0].totalTrackCount, 1)
+        XCTAssertEqual(tree[1].totalTrackCount, 1)
+
+        let onDevice = tree[2]
+        XCTAssertEqual(onDevice.subfolders.map(\.name), ["Folder 2", "Folder 10", "Loose"])
+
+        // Multi-disc ordering inside Folder 2
+        let folder2 = onDevice.subfolders[0]
+        XCTAssertEqual(folder2.tracks.map(\.displayTitle), ["Disc 1 Track 2", "Disc 2 Track 1"])
+
+        // Large untagged tied run (> 8 songs) matches localizedStandardCompare exactly
+        let loose = onDevice.subfolders[2]
+        let expectedLoose = looseTitles.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        XCTAssertEqual(loose.tracks.map(\.displayTitle), expectedLoose)
+    }
 }
+
