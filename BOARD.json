@@ -1,15 +1,15 @@
 {
  "area": "film",
- "updated": "2026-12-25T03:43:42Z",
- "now": "STORE: the first two iPad videos can be watched, in landscape like the iPad pictures. German and Japanese are being recorded for the iPhone, and a first try with the Mac app; then the rest of the iPad.",
+ "updated": "2026-12-25T03:57:01Z",
+ "now": "STORE: German and Japanese can be watched for the iPhone. The rest of the iPad is being recorded, then Spanish, French and a first try with the Mac app.",
  "cards": [
   {
    "id": "STORE-0",
    "title": "STORE-0: the recording tool for the App Store videos",
    "type": "film",
-   "status": "doing",
-   "note": "Works: a robot records the real app. Being improved: smoother scrolling. The iPad videos will be landscape, like the iPad pictures in the store; Apple moves videos in another shape away from the pictures.",
-   "updated": "2026-12-24T19:31:51Z",
+   "status": "testing",
+   "note": "Works for the iPhone in English, German and mostly in Japanese, and for the iPad in landscape. One command for each page, device and language. For the other languages I send only small previews to the board; the full files are made again from the final app anyway.",
+   "updated": "2026-12-25T03:57:01Z",
    "commits": [],
    "media": [],
    "comments": [
@@ -22,12 +22,16 @@
    "type": "film",
    "status": "testing",
    "note": "Second version, 22 seconds. Albums arrive and fill the library, an even scroll, a song plays, Home is arranged and really changes, light turns dark. Checked: Apple's format, loudness, every step of the scroll.",
-   "updated": "2026-12-24T23:57:29Z",
+   "updated": "2026-12-25T03:57:01Z",
    "commits": [],
    "media": [
     {
      "file": "store-main-iphone-en-preview.mp4",
      "caption": "iPhone, English, with sound"
+    },
+    {
+     "file": "store-main-iphone-de-preview.mp4",
+     "caption": "iPhone, German"
     }
    ],
    "comments": [
@@ -40,7 +44,7 @@
    "type": "film",
    "status": "testing",
    "note": "Second version. Songs arrive from a browser, the album is in the library, the search finds it, it plays. iPad for the first time, in landscape. Its scroll clips the covers on the left a little, that is being recorded again.",
-   "updated": "2026-12-25T01:50:08Z",
+   "updated": "2026-12-25T03:57:01Z",
    "commits": [],
    "media": [
     {
@@ -50,6 +54,14 @@
     {
      "file": "store-own-your-music-ipad-en-preview.mp4",
      "caption": "iPad, English, with sound"
+    },
+    {
+     "file": "store-own-your-music-iphone-de-preview.mp4",
+     "caption": "iPhone, German"
+    },
+    {
+     "file": "store-own-your-music-iphone-ja-preview.mp4",
+     "caption": "iPhone, Japanese"
     }
    ],
    "comments": [
@@ -62,12 +74,16 @@
    "type": "film",
    "status": "testing",
    "note": "Second version, 20 seconds. A curve is drawn, AirPods get their own setting, two presets, before and after with one tap, and it ends on the curve. The warning that flickered in the first version is gone. Checked: Apple's format and loudness.",
-   "updated": "2026-12-24T20:36:00Z",
+   "updated": "2026-12-25T03:57:01Z",
    "commits": [],
    "media": [
     {
      "file": "store-equalizer-iphone-en-preview.mp4",
      "caption": "iPhone, English, with sound"
+    },
+    {
+     "file": "store-equalizer-iphone-de-preview.mp4",
+     "caption": "iPhone, German"
     }
    ],
    "comments": [
@@ -80,7 +96,7 @@
    "type": "film",
    "status": "doing",
    "note": "iPad: finished, 22 seconds; the words follow the song, a tap jumps to a line, light turns dark in the middle of the song. iPhone: recorded once more, because the robot missed the song in the last try.",
-   "updated": "2026-12-25T01:50:08Z",
+   "updated": "2026-12-25T03:57:01Z",
    "commits": [],
    "media": [
     {
@@ -90,6 +106,14 @@
     {
      "file": "store-lyrics-ipad-en-preview.mp4",
      "caption": "iPad, English, with sound"
+    },
+    {
+     "file": "store-lyrics-iphone-de-preview.mp4",
+     "caption": "iPhone, German"
+    },
+    {
+     "file": "store-lyrics-iphone-ja-preview.mp4",
+     "caption": "iPhone, Japanese"
     }
    ],
    "comments": [
@@ -102,12 +126,20 @@
    "type": "film",
    "status": "testing",
    "note": "Second version, 18 seconds. Ten composers, five works by Beethoven, three recordings of the Seventh, the movements, and the second movement runs into the third. No empty screens any more. Checked: Apple's format and loudness.",
-   "updated": "2026-12-24T20:36:00Z",
+   "updated": "2026-12-25T03:57:01Z",
    "commits": [],
    "media": [
     {
      "file": "store-classical-iphone-en-preview.mp4",
      "caption": "iPhone, English, with sound"
+    },
+    {
+     "file": "store-classical-iphone-de-preview.mp4",
+     "caption": "iPhone, German"
+    },
+    {
+     "file": "store-classical-iphone-ja-preview.mp4",
+     "caption": "iPhone, Japanese"
     }
    ],
    "comments": [
@@ -120,12 +152,20 @@
    "type": "film",
    "status": "testing",
    "note": "Second version, 16 seconds. Another album than the other videos. The signal path opens after two seconds and fills the screen, step by step. No external device is shown, because none can be recorded. Checked: Apple's format and loudness.",
-   "updated": "2026-12-24T23:57:29Z",
+   "updated": "2026-12-25T03:57:01Z",
    "commits": [],
    "media": [
     {
      "file": "store-hires-dac-iphone-en-preview.mp4",
      "caption": "iPhone, English, with sound"
+    },
+    {
+     "file": "store-hires-dac-iphone-de-preview.mp4",
+     "caption": "iPhone, German"
+    },
+    {
+     "file": "store-hires-dac-iphone-ja-preview.mp4",
+     "caption": "iPhone, Japanese"
     }
    ],
    "comments": [
