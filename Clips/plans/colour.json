@@ -14,21 +14,21 @@
   {
    "page": "tall-colour",
    "clip": "colours",
-   "from": "reds+0.05",
-   "len": 7.2,
+   "from": "reds+0.483",
+   "len": 4.8,
    "view": 0.215,
    "fit": [
     0.9999,
     0
    ],
-   "even": true,
+   "even": 0.16,
    "page_part": [
     0.3,
     0.7
    ]
   }
  ],
- "loop": 0.3,
+ "loop": 0.15,
  "music": {
   "song": 1039,
   "from": 28.8,
@@ -36,9 +36,7 @@
  },
  "stills": [
   0,
-  1.5,
-  2.5,
-  3.6,
-  5
+  2,
+  4
  ]
 }
