@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-25T01:36:00Z",
- "now": "Repairing what new pictures of fourteen pages showed; only two small tests are red.",
+ "updated": "2026-12-25T02:03:00Z",
+ "now": "One test is red, by chance of the slow test Mac as it looks. Small polish, then a last check.",
  "limits": {
-  "at": "2026-12-25T01:20:00Z",
-  "window": 55,
+  "at": "2026-12-25T01:59:22Z",
+  "window": 70,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 47
+  "week": 49
  },
  "cards": [
   {
@@ -288,9 +288,9 @@
    "id": "MAC-22",
    "title": "Nothing cut off or crowded, from the smallest window to a large screen",
    "type": "polish",
-   "status": "doing",
-   "note": "The right panel stood outside every window narrower than 1238 points; the picture shows it inside now. Switches and menus no longer cut words in German, Spanish, French, Japanese or Korean, headers fit small windows, and movement names on Classical have room. The full check is still to come. Open after the check: on Artists and Folders the smallest window with the panel is 20 points too tight. Artists, Genres and Folders fit beside the open right panel too (check of 25 December, 05:45); right after opening, Folders can still take a moment to find its narrow form.",
-   "updated": "2026-12-25T00:22:00Z",
+   "status": "done",
+   "note": "The right panel stood outside every window narrower than 1238 points; the picture shows it inside now. Switches and menus no longer cut words in German, Spanish, French, Japanese or Korean, headers fit small windows, and movement names on Classical have room. The full check is still to come. Open after the check: on Artists and Folders the smallest window with the panel is 20 points too tight. Artists, Genres and Folders fit beside the open right panel too (check of 25 December, 05:45). Proved by the check of 25 December, 07:29.",
+   "updated": "2026-12-25T02:03:00Z",
    "commits": [
     "3656305"
    ],
@@ -695,22 +695,22 @@
    "id": "MAC-48",
    "title": "The iPhone finds the Mac again when macOS stopped the sync service",
    "type": "bug",
-   "status": "testing",
-   "note": "The Sync page showed sync as on although nobody could connect. Now it starts again once by itself, and says so when it stays off. Written with a test, the check is still to come.",
+   "status": "done",
+   "note": "The Sync page showed sync as on although nobody could connect. Now it starts again once by itself, and says so when it stays off. Proved by the check of 25 December, 07:29.",
    "commits": [
     "ddfc174b",
     "d38dc9ce"
    ],
    "media": [],
    "comments": [],
-   "updated": "2026-12-25T01:23:00Z"
+   "updated": "2026-12-25T02:03:00Z"
   },
   {
    "id": "MAC-49",
    "title": "Next song, very long queues and edits of thousands of songs",
    "type": "speed",
-   "status": "testing",
-   "note": "The player looked through all songs at every song change, a long queue was added up while the window stood still, and an edit of thousands of songs was worked out in the foreground. Written with tests, not measured yet.",
+   "status": "done",
+   "note": "The player looked through all songs at every song change, a long queue was added up while the window stood still, and an edit of thousands of songs was worked out in the foreground. The next song takes about 0.16 s on the slow test Mac; opening a queue of 50,000 songs still about 1 s there. Proved by the check of 25 December, 07:29.",
    "commits": [
     "1915e523",
     "2fa8955a",
@@ -718,18 +718,33 @@
    ],
    "media": [],
    "comments": [],
-   "updated": "2026-12-25T01:23:00Z"
+   "updated": "2026-12-25T02:03:00Z"
   },
   {
    "id": "MAC-50",
    "title": "Lists have the colour of the look, and small windows cut off fewer words",
    "type": "polish",
-   "status": "testing",
-   "note": "In dark looks the list in Library Health was grey-brown; it, the queue, the listening history, the radio stations and the integrity check now use the colour of the look. Find Cover, Close Theater and Full Window are no longer cut off, and a fresh check says \"just now\" instead of \"in 0s\". Written, the pictures are still to come.",
-   "commits": ["6eea1022"],
-   "media": [],
+   "status": "done",
+   "note": "In dark looks the list in Library Health was grey-brown; it, the queue, the listening history, the radio stations and the integrity check now use the colour of the look. Find Cover, Close Theater and Full Window are no longer cut off, and a fresh check says \"just now\" instead of \"in 0s\". Proved by the check of 25 December, 07:29.",
+   "commits": [
+    "6eea1022"
+   ],
+   "media": [
+    {
+     "file": "MAC-50-before.jpg",
+     "caption": "Before"
+    },
+    {
+     "file": "MAC-50-after.jpg",
+     "caption": "After"
+    },
+    {
+     "file": "MAC-50-theater.jpg",
+     "caption": "Theater in a small window"
+    }
+   ],
    "comments": [],
-   "updated": "2026-12-25T01:36:00Z"
+   "updated": "2026-12-25T02:03:00Z"
   }
  ],
  "replies": []

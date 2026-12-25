@@ -386,14 +386,11 @@ public struct LibraryHealthView: View {
 
                 // Issue summary
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(issue.title)
-                            .font(.caption.weight(.semibold))
-                        Text("(\(countText(issue.trackIDs.count, "track")))")
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .fixedSize()
-                    }
+                    Text(issue.title)
+                        .font(.caption.weight(.semibold))
+                    Text(countText(issue.trackIDs.count, "track"))
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
                     Text(issue.detail)
                         .font(.caption)
                         .foregroundStyle(.secondary)
