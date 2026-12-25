@@ -1,23 +1,268 @@
 {
  "number": 12,
  "points": 900,
- "crop": [0, 90, 600, 276],
+ "crop": [
+  0,
+  90,
+  600,
+  243
+ ],
  "strip": true,
+ "wide": 1330,
  "even": true,
- "square": [0, 90, 600, 243],
+ "square": [
+  0,
+  90,
+  600,
+  243
+ ],
  "top": 176,
- "spectrum": {"y": 636, "height": 300, "first": "playing+0.439", "each": 3.6, "names": ["MP3", "FLAC", "AAC", "Ogg", "ALAC", "Opus", "WavPack"]},
- "parts": [["playing-0.7", "playing+27.6"]],
+ "spectrum": {
+  "y": [
+   590,
+   636
+  ],
+  "height": [
+   350,
+   300
+  ],
+  "first": "playing+0.519",
+  "each": 3.6,
+  "names": [
+   "MP3",
+   "FLAC",
+   "AAC",
+   "Ogg",
+   "ALAC",
+   "Opus",
+   "WavPack"
+  ]
+ },
+ "parts": [
+  [
+   "playing-0.1",
+   "playing+27.6"
+  ]
+ ],
  "size": 56,
  "caption": [
-  {"text": "One piece of music, cut into seven files, seven formats.", "from": 0, "to": 99, "at": [60, 910]},
-  {"text": "Listen for the joins.", "from": 0, "to": 22.7, "at": [60, 992]},
-  {"text": "Six joins, no gap.", "from": 23.1, "to": 99, "at": [60, 992]}
+  {
+   "text": "One piece,",
+   "from": 0,
+   "to": 99,
+   "at": [
+    1390,
+    60
+   ]
+  },
+  {
+   "text": "seven files,",
+   "from": 0,
+   "to": 99,
+   "at": [
+    1390,
+    136
+   ]
+  },
+  {
+   "text": "seven formats.",
+   "from": 0,
+   "to": 99,
+   "at": [
+    1390,
+    212
+   ]
+  },
+  {
+   "text": "The spectrogram",
+   "from": 0,
+   "to": 99,
+   "at": [
+    1390,
+    350
+   ]
+  },
+  {
+   "text": "of what the Mac",
+   "from": 0,
+   "to": 99,
+   "at": [
+    1390,
+    426
+   ]
+  },
+  {
+   "text": "played.",
+   "from": 0,
+   "to": 99,
+   "at": [
+    1390,
+    502
+   ]
+  },
+  {
+   "text": "MP3: holes above 16 kHz",
+   "from": 0,
+   "to": 4.17,
+   "at": [
+    60,
+    976
+   ]
+  },
+  {
+   "text": "FLAC: nothing is cut",
+   "from": 4.22,
+   "to": 7.77,
+   "at": [
+    60,
+    976
+   ]
+  },
+  {
+   "text": "AAC: stops at 21.5 kHz",
+   "from": 7.82,
+   "to": 11.37,
+   "at": [
+    60,
+    976
+   ]
+  },
+  {
+   "text": "Ogg Vorbis: ragged above 19 kHz",
+   "from": 11.42,
+   "to": 14.97,
+   "at": [
+    60,
+    976
+   ]
+  },
+  {
+   "text": "Apple Lossless: nothing is cut",
+   "from": 15.02,
+   "to": 18.57,
+   "at": [
+    60,
+    976
+   ]
+  },
+  {
+   "text": "Opus: stops at 20 kHz",
+   "from": 18.62,
+   "to": 22.17,
+   "at": [
+    60,
+    976
+   ]
+  },
+  {
+   "text": "WavPack: nothing is cut",
+   "from": 22.22,
+   "to": 24.6,
+   "at": [
+    60,
+    976
+   ]
+  },
+  {
+   "text": "Six joins, 0 samples missing.",
+   "from": 24.65,
+   "to": 99,
+   "at": [
+    60,
+    976
+   ]
+  }
  ],
  "caption-square": [
-  {"text": "One piece of music, cut into seven", "from": 0, "to": 99, "at": [50, 22]},
-  {"text": "files, seven formats.", "from": 0, "to": 99, "at": [50, 98]},
-  {"text": "Recorded sound. Hear a join?", "from": 0, "to": 22.7, "at": [50, 974]},
-  {"text": "Six joins, no gap.", "from": 23.1, "to": 99, "at": [50, 974]}
+  {
+   "text": "One piece, seven files, seven",
+   "from": 0,
+   "to": 99,
+   "at": [
+    50,
+    22
+   ]
+  },
+  {
+   "text": "formats. Below: the spectrogram.",
+   "from": 0,
+   "to": 99,
+   "at": [
+    50,
+    98
+   ]
+  },
+  {
+   "text": "MP3: holes above 16 kHz",
+   "from": 0,
+   "to": 4.17,
+   "at": [
+    50,
+    974
+   ]
+  },
+  {
+   "text": "FLAC: nothing is cut",
+   "from": 4.22,
+   "to": 7.77,
+   "at": [
+    50,
+    974
+   ]
+  },
+  {
+   "text": "AAC: stops at 21.5 kHz",
+   "from": 7.82,
+   "to": 11.37,
+   "at": [
+    50,
+    974
+   ]
+  },
+  {
+   "text": "Ogg Vorbis: ragged above 19 kHz",
+   "from": 11.42,
+   "to": 14.97,
+   "at": [
+    50,
+    974
+   ]
+  },
+  {
+   "text": "Apple Lossless: nothing is cut",
+   "from": 15.02,
+   "to": 18.57,
+   "at": [
+    50,
+    974
+   ]
+  },
+  {
+   "text": "Opus: stops at 20 kHz",
+   "from": 18.62,
+   "to": 22.17,
+   "at": [
+    50,
+    974
+   ]
+  },
+  {
+   "text": "WavPack: nothing is cut",
+   "from": 22.22,
+   "to": 24.6,
+   "at": [
+    50,
+    974
+   ]
+  },
+  {
+   "text": "Six joins, 0 samples missing.",
+   "from": 24.65,
+   "to": 99,
+   "at": [
+    50,
+    974
+   ]
+  }
  ]
 }

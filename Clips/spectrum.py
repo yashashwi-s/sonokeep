@@ -21,3 +21,8 @@ for mark in sys.argv[6:]:
     if left > 0: draw.line([left, 0, left, h], fill=(163, 34, 28), width=2)
     draw.text((left + 10, 8), name, font=font, fill=(28, 27, 25))
 picture.save(sys.argv[2])
+over = Image.new("RGBA", (w, h)); draw = ImageDraw.Draw(over)      # one mark to read the height by, in a picture of its own: it is there from the start
+y = round(h * (1 - 20000 / 29500)); wide = draw.textlength("20 kHz", font=font)
+for left in range(0, w, 16): draw.line([left, y, left + 7, y], fill=(28, 27, 25, 255), width=2)
+draw.rectangle([w - wide - 24, y - 40, w, y - 2], fill=(250, 249, 246, 255)); draw.text((w - wide - 12, y - 38), "20 kHz", font=font, fill=(28, 27, 25, 255))
+over.save(sys.argv[2][:-4] + "-mark.png")

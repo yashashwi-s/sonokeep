@@ -2,9 +2,10 @@
 """Cuts a clip from its recording: edit.py CLIP FOLDER. The cut is in cuts/CLIP.json:
   crop    [x, y, width, height] in points of the recording: the part of the screen that is shown (16:9)
   square  the same for the square version, leave it out if there is none. A wider part gets plain paper above and below
+  wide    the width in pixels of the app in the wide clip; the rest beside it stays paper, as a place for words
   top     the height at which the square picture begins, instead of the middle
-  spectrum {y, height, first, names, each}: the recorded sound drawn below the square picture (spectrum.py). "first" is when the music starts,
-          a new name begins after "each" seconds. A line runs along with the sound
+  spectrum {y, height, first, names, each}: the recorded sound drawn below the app (spectrum.py). y and height: [wide, square]. "first" is when the music starts,
+          a new name begins after "each" seconds. It is drawn as it is played
   even    true: one gain for the whole sound instead of a loudness that is adjusted all the time
   strip   true: a wide crop that is not high enough gets all its paper below, as a place for the caption
   parts   [[from, to], ...] places in the recording: seconds, or "name of a mark+1.5"
@@ -42,6 +43,7 @@ font = cut.get("font") or next(f for f in ("/System/Library/Fonts/SFNS.ttf", "/u
 
 def make(name, crop, w, h, captions, rate):
     x, y, cw, ch = [round(v * scale / 2) * 2 for v in crop]
+    seenwide = cut.get('wide', w) if w > h else w
     g, audio = [], subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", source], capture_output=True).stdout.strip() and cut.get("sound", True)
     if "pan" in cut and (w, h) == (1920, 1080):
         begin, end = when(cut["pan"]["at"]) - parts[-1][0], [round(v * scale / 2) * 2 for v in cut["pan"]["to"]]
@@ -50,7 +52,7 @@ def make(name, crop, w, h, captions, rate):
     else: moved = x, y
     for i, (a, b) in enumerate(parts):
         if i == len(parts) - 1: x, y = moved
-        g.append(f"[0:v]fps=60:start_time=0,trim={a}:{b},setpts=PTS-STARTPTS,crop={cw}:{ch}:{x}:{y},scale={w}:{round(h * min(1, ch / cw * w / h) / 2) * 2}:flags=lanczos,pad={w}:{h}:0:{'0' if cut.get('strip') and w > h else cut.get('top', '(oh-ih)/2') if w == h else '(oh-ih)/2'}:0xf4f1ea,format=yuv420p,settb=1/60[v{i}]")
+        g.append(f"[0:v]fps=60:start_time=0,trim={a}:{b},setpts=PTS-STARTPTS,crop={cw}:{ch}:{x}:{y},scale={seenwide}:{round(min(h, ch / cw * seenwide) / 2) * 2}:flags=lanczos,pad={w}:{h}:0:{'0' if cut.get('strip') and w > h else cut.get('top', '(oh-ih)/2') if w == h else '(oh-ih)/2'}:0xf4f1ea,format=yuv420p,settb=1/60[v{i}]")
         if audio: g.append(f"[0:a]atrim={a}:{b},asetpts=PTS-STARTPTS[a{i}]")
     v, a, length = "v0", "a0", parts[0][1] - parts[0][0]
     for i in range(1, len(parts)):
@@ -80,16 +82,17 @@ def make(name, crop, w, h, captions, rate):
         alpha = f"min(1\\,min({rise}\\,({c['to']}-t)/.25))"
         draw.append(f"drawtext=fontfile={font}:textfile={t}:fontsize={cut.get('size', 40)}:fontcolor=0x1c1b19:alpha='{alpha}':x={c['at'][0]}:y={c['at'][1]}:enable='between(t,{c['from']},{c['to']})'"
                     ":box=1:boxcolor=0xf4f1ea:boxborderw=18")
-    seen = cut.get("spectrum") if w == h else None
+    seen = dict(cut["spectrum"], y=cut["spectrum"]["y"][w == h], height=cut["spectrum"]["height"][w == h]) if "spectrum" in cut else None
     g.append(f"[{v}]{','.join(draw) or 'null'}[{'under' if seen else 'video'}]")
     cmd = ["ffmpeg", "-v", "error", "-y", "-i", source]
     if seen:
         first, whole = when(seen["first"]), f"{folder}/{name}-sound.wav"
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(first), "-to", str(parts[-1][1]), "-i", source, "-vn", "-c:a", "pcm_s16le", whole], check=True)
         subprocess.run([sys.executable, f"{here}/spectrum.py", whole, whole[:-3] + "png", str(w), str(seen["height"]), font, *[f"{i * seen['each']}:{n}" for i, n in enumerate(seen["names"])]], check=True)
-        cmd += ["-loop", "1", "-framerate", "60", "-i", whole[:-3] + "png"]
+        for picture in (whole[:-4] + ".png", whole[:-4] + "-mark.png"): cmd += ["-loop", "1", "-framerate", "60", "-i", picture]
         start = first - parts[0][0]; run = f"max(0\\,(t-{start:.3f})/{parts[-1][1] - first:.3f})*{w}"
-        g.append(f"[under][1:v]overlay=0:{seen['y']}:shortest=1[drawn];color=0x1c1b19:s=4x{seen['height']}:r=60[now];[drawn][now]overlay=x='{run}':y={seen['y']}:shortest=1,format=yuv420p[video]")
+        g.append(f"[under][1:v]overlay=0:{seen['y']}:shortest=1[drawn];color=0xfaf9f6:s={w}x{seen['height']}:r=60[later];[drawn][later]overlay=x='{run}':y={seen['y']}:shortest=1[played];"
+                 f"color=0x1c1b19:s=4x{seen['height']}:r=60[now];[played][now]overlay=x='{run}':y={seen['y']}:shortest=1[line];[line][2:v]overlay=0:{seen['y']}:shortest=1,format=yuv420p[video]")
     level = "loudnorm=I=-14:TP=-3:LRA=11"
     if audio and cut.get("even"):      # the same gain from the first to the last sample, as loud as the peaks allow
         said = subprocess.run(["ffmpeg", "-hide_banner", "-ss", str(parts[0][0]), "-to", str(parts[-1][1]), "-i", source, "-vn", "-af", "ebur128=peak=true", "-f", "null", "-"], capture_output=True, text=True).stderr.split("Summary:")[-1]
