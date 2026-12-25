@@ -27,23 +27,16 @@
    "clip": "follow",
    "from": "follow",
    "len": 7.2,
-   "say": "follow",
-   "view": [
-    0.0075,
-    0.108,
-    0.985
-   ]
+   "say": "follow"
   },
   {
    "clip": "jump",
    "from": "jump-0.8",
    "len": 4.8,
    "say": "tap",
-   "view": [
-    0.0075,
-    0.108,
-    0.985
-   ]
+   "ipad": {
+    "from": "jump+1.1"
+   }
   },
   {
    "clip": "paper",
@@ -60,7 +53,10 @@
    "colour": "sky",
    "arrival": 1,
    "before": 2.4,
-   "much": 14
+   "much": 14,
+   "ipad": {
+    "before": 3.0
+   }
   },
   {
    "clip": "night",
@@ -71,7 +67,10 @@
    "arrival": 1,
    "before": 0.03,
    "much": 14,
-   "fade": 0.5
+   "fade": 0.5,
+   "ipad": {
+    "before": -0.7
+   }
   }
  ]
 }
