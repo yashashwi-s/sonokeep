@@ -225750,6 +225750,98 @@
           }
         }
       }
+    },
+    "Turn off all scrobbling?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesamtes Scrobbling deaktivieren?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn off all scrobbling?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Desactivar todo el scrobbling?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Désactiver tout le scrobbling ?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてのスクロブルをオフにしますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모든 스크로블링을 끄시겠습니까?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要关闭所有 Scrobble 同步吗？"
+          }
+        }
+      }
+    },
+    "Your saved tokens and keys are deleted from this device. Pending listens are kept.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine gespeicherten Token und Schlüssel werden von diesem Gerät gelöscht. Ausstehende Wiedergaben bleiben erhalten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your saved tokens and keys are deleted from this device. Pending listens are kept."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tus tokens y claves guardados se eliminan de este dispositivo. Las escuchas pendientes se conservan."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vos jetons et clés enregistrés sont supprimés de cet appareil. Les écoutes en attente sont conservées."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存したトークンとキーはこのデバイスから削除されます。未送信の再生履歴は残ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장된 토큰과 키가 이 기기에서 삭제됩니다. 대기 중인 감상 기록은 유지됩니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存的令牌和密钥将从此设备删除，待同步的播放记录会保留。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
