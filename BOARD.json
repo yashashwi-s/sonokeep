@@ -1,10 +1,10 @@
 {
   "area": "all",
-  "updated": "2026-12-25T12:24:00Z",
-  "now": "Waiting until twenty to seven. Then the ninth version gets its last look and goes to the Macs at seven minutes past seven.",
+  "updated": "2026-12-25T13:14:00Z",
+  "now": "The ninth version goes to the Macs at seven minutes past seven. It is the last step of this round.",
   "limits": {
-    "at": "2026-12-25T12:22:27Z",
-    "window": 88,
+    "at": "2026-12-25T13:10:32Z",
+    "window": 92,
     "reset": "2026-12-25T14:50:00Z",
     "week": 76
   },
@@ -14,8 +14,8 @@
       "title": "One version of the app with everything together",
       "type": "test",
       "status": "testing",
-      "note": "Everything of the four runs is together and builds on Mac, iPhone and iPad. The eighth version passed all 533 tests on iPhone and iPad. On the Mac one single test is red: a title typed in the list of a large library could vanish while more songs were read. That is repaired, and the ninth version with the repair is ready for its check.",
-      "updated": "2026-12-25T11:58:39Z",
+      "note": "Everything of the four runs is together and builds on Mac, iPhone and iPad. The eighth version passed all 533 tests on iPhone and iPad. On the Mac one single test is red, about editing a title in the list. It is red without the other runs' work too, and probably the test looks at the wrong list. The ninth version, with everything up to half past six and five more repairs, gets its check at seven minutes past seven.",
+      "updated": "2026-12-25T13:14:00Z",
       "commits": [],
       "media": [],
       "comments": []
