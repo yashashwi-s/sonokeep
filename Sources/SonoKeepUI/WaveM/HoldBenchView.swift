@@ -79,6 +79,7 @@ struct HoldBenchView: View {
     var engine: AudioPlaybackEngine { workspace.state.playbackEngine }
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @State private var holdTask: Task<Void, Never>? = nil
+    @State private var inWindow: Bool = false
     @State private var viewWidth: CGFloat = 900
     @State private var cachedImpulseKey: String = ""
     @State private var cachedImpulse: (direct: [Float], crossed: [Float]) = ([], [])
@@ -167,7 +168,13 @@ struct HoldBenchView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
             if w > 0 { viewWidth = w }
         }
+        .background(ListeningWindowVisibility(visible: $inWindow))
         .onAppear { if reduceMotion { model.isFlat = true }; subscribe() }
+        .onChange(of: inWindow) { _, visible in syncObserverLiveState(inWindow: visible) }
+        .onChange(of: model.held != nil) { _, held in syncObserverLiveState(isHeld: held) }
+        .onReceive(workspace.state.$playbackStatus) { status in syncObserverLiveState(playbackStatus: status) }
+        .onReceive(workspace.state.musicRoot.$isABXBlindSessionActive) { active in syncObserverLiveState(abxActive: active) }
+        .onReceive(workspace.state.musicRoot.$editionCompareState) { compare in syncObserverLiveState(editionAuditioning: compare.isAuditioning) }
         .onChange(of: model.settings) { restart() }
         .onDisappear { unsubscribe() }
     }
@@ -347,12 +354,50 @@ struct HoldBenchView: View {
         }
     }
 
+    private func isLivePollingAllowed(
+        inWindow: Bool? = nil,
+        playbackStatus: PlaybackStatus? = nil,
+        abxActive: Bool? = nil,
+        editionAuditioning: Bool? = nil,
+        isHeld: Bool? = nil
+    ) -> Bool {
+        let root = workspace.state.musicRoot
+        let visible = inWindow ?? self.inWindow
+        let status = playbackStatus ?? workspace.state.playbackStatus
+        let blind = (abxActive ?? root.isABXBlindSessionActive) && !(editionAuditioning ?? root.editionCompareState.isAuditioning)
+        let held = isHeld ?? (model.held != nil)
+        return visible && status == .playing && !blind && !held
+    }
+
+    private func syncObserverLiveState(
+        inWindow: Bool? = nil,
+        playbackStatus: PlaybackStatus? = nil,
+        abxActive: Bool? = nil,
+        editionAuditioning: Bool? = nil,
+        isHeld: Bool? = nil
+    ) {
+        let root = workspace.state.musicRoot
+        let blind = (abxActive ?? root.isABXBlindSessionActive) && !(editionAuditioning ?? root.editionCompareState.isAuditioning)
+        if blind && model.frame != nil {
+            model.reset()
+        }
+        guard let token = model.observer else { return }
+        let live = isLivePollingAllowed(
+            inWindow: inWindow,
+            playbackStatus: playbackStatus,
+            abxActive: abxActive,
+            editionAuditioning: editionAuditioning,
+            isHeld: isHeld
+        )
+        engine.setBenchObserverLive(token, live: live)
+    }
+
     private func subscribe() {
         guard model.observer == nil else { return }
         let bench = model
         let pageRef = page
         let state = workspace.state
-        bench.observer = engine.observeBench(bench.settings) { [weak bench, weak pageRef, weak state] frame in
+        bench.observer = engine.observeBench(bench.settings, live: isLivePollingAllowed()) { [weak bench, weak pageRef, weak state] frame in
             guard let bench else { return }
             if state?.isBlindTestRunning == true {
                 if bench.frame != nil { bench.reset() }

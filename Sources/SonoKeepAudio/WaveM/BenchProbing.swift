@@ -3,10 +3,15 @@ import SonoKeepCore
 
 @MainActor public protocol BenchProbing: AnyObject {
     func observeBench(_ settings: BenchSettings, receive: @escaping @MainActor @Sendable (BenchFrame) -> Void) -> UUID
+    func setBenchObserverLive(_ token: UUID, live: Bool)
     func removeBenchObserver(_ token: UUID)
     func holdBench(at outputFrame: UInt64) async throws -> BenchSlice
     func listen(_ slice: BenchSlice, preset: CrossfeedPreset, output: CrossfeedListen) async throws
     func stopListening()
+}
+
+public extension BenchProbing {
+    func setBenchObserverLive(_ token: UUID, live: Bool) {}
 }
 
 @MainActor public protocol PrivatePreviewing: AnyObject {
@@ -22,6 +27,10 @@ public extension BenchProviding {
     func observeBench(_ settings: BenchSettings, receive: @escaping @MainActor @Sendable (BenchFrame) -> Void) -> UUID {
         benchProbe.observeBench(settings, receive: receive)
     }
+    func observeBench(_ settings: BenchSettings, live: Bool, receive: @escaping @MainActor @Sendable (BenchFrame) -> Void) -> UUID {
+        benchProbe.observeBench(settings, live: live, receive: receive)
+    }
+    func setBenchObserverLive(_ token: UUID, live: Bool) { benchProbe.setBenchObserverLive(token, live: live) }
     func removeBenchObserver(_ token: UUID) { benchProbe.removeBenchObserver(token) }
     func holdBench(at outputFrame: UInt64) async throws -> BenchSlice { try await benchProbe.holdBench(at: outputFrame) }
     func listen(_ slice: BenchSlice, preset: CrossfeedPreset, output: CrossfeedListen) async throws {
@@ -143,7 +152,11 @@ private final class BenchChannel {
     var rows: [(frame: UInt64, bins: [Float])] = []
     var held: BenchHistory?
     var lastDelivery: UInt64 = 0
-    init(_ settings: BenchSettings) { self.settings = settings }
+    var isLive: Bool
+    init(_ settings: BenchSettings, isLive: Bool = true) {
+        self.settings = settings
+        self.isLive = isLive
+    }
 
     func analyze(_ history: BenchHistory, center: UInt64? = nil, id: UInt64,
                  library: UUID, track: UUID?) -> BenchFrame? {
@@ -213,22 +226,55 @@ private final class BenchWorker: @unchecked Sendable {
     var library = UUID()
     var track: UUID?
     var send: (@Sendable (UUID, BenchFrame) -> Void)?
+    private let timerActiveFlag = CompatAtomicBool(false)
+    private let timerWakeCount = CompatAtomicUInt64(0)
+
+    var isTimerActive: Bool { timerActiveFlag.load(ordering: .acquiring) }
+    var wakeCount: UInt64 { timerWakeCount.load(ordering: .acquiring) }
+    var hasLiveChannels: Bool { channels.values.contains { $0.isLive && $0.held == nil } }
 
     init(_ slabs: ProbeSlabs) { self.slabs = slabs }
     deinit { timer?.cancel() }
 
     func reset() {
         history = nil
-        channels = channels.mapValues { BenchChannel($0.settings) }
+        channels = channels.mapValues { existing in
+            guard existing.held == nil else { return existing }
+            return BenchChannel(existing.settings, isLive: existing.isLive)
+        }
+        syncPollingState()
     }
 
-    func subscribe() {
-        guard timer == nil else { return }
-        let source = DispatchSource.makeTimerSource(queue: queue)
-        source.schedule(deadline: .now(), repeating: .milliseconds(6), leeway: .milliseconds(1))
-        source.setEventHandler { [weak self] in self?.drain() }
-        timer = source
-        source.resume()
+    func setLive(_ token: UUID, live: Bool) {
+        guard let channel = channels[token] else { return }
+        channel.isLive = live
+        syncPollingState()
+    }
+
+    func syncPollingState() {
+        if hasLiveChannels {
+            slabs.enable(epoch: epoch)
+            if timer == nil {
+                let source = DispatchSource.makeTimerSource(queue: queue)
+                source.schedule(deadline: .now(), repeating: .milliseconds(6), leeway: .milliseconds(1))
+                source.setEventHandler { [weak self] in
+                    guard let self else { return }
+                    let prev = self.timerWakeCount.load(ordering: .relaxed)
+                    self.timerWakeCount.store(prev &+ 1, ordering: .releasing)
+                    self.drain()
+                }
+                timer = source
+                timerActiveFlag.store(true, ordering: .releasing)
+                source.resume()
+            }
+        } else {
+            if let active = timer {
+                active.cancel()
+                timer = nil
+            }
+            timerActiveFlag.store(false, ordering: .releasing)
+            slabs.enable(epoch: 0)
+        }
     }
 
     func drain() {
@@ -237,16 +283,20 @@ private final class BenchWorker: @unchecked Sendable {
             guard h.epoch == epoch, h.generation == generation, (8000...1_536_000).contains(h.sampleRate) else { return }
             if history?.continues(h) != true {
                 history = BenchHistory(h)
-                channels = channels.mapValues { $0.held == nil ? BenchChannel($0.settings) : $0 }
+                channels = channels.mapValues { existing in
+                    guard existing.held == nil else { return existing }
+                    return BenchChannel(existing.settings, isLive: existing.isLive)
+                }
             }
             history?.append(h, pcm: pcm)
             changed = true
         }
         guard changed, let history else { return }
-        for (token, channel) in channels where channel.held == nil {
+        for (token, channel) in channels where channel.isLive && channel.held == nil {
             frameID &+= 1
             if let frame = channel.analyze(history, id: frameID, library: library, track: track) { send?(token, frame) }
         }
+        syncPollingState()
     }
 
     func hold(_ frame: UInt64) throws -> BenchSlice {
@@ -255,6 +305,7 @@ private final class BenchWorker: @unchecked Sendable {
             frameID &+= 1
             guard let result = channel.analyze(h, center: frame, id: frameID, library: library, track: track) else { continue }
             channel.held = h
+            syncPollingState()
             send?(token, result)
             let maxLen = min(Int(h.end - h.start), Int(h.timeline.sampleRate * 2))
             var first = min(h.end - UInt64(maxLen), max(h.start, frame - min(frame, UInt64(maxLen / 2))))
@@ -273,6 +324,7 @@ private final class BenchWorker: @unchecked Sendable {
     private let worker: BenchWorker
     private let replay: PrivatePCMSource
     private var observers: [UUID: @MainActor @Sendable (BenchFrame) -> Void] = [:]
+    private var liveObservers: Set<UUID> = []
     private var epoch: UInt64 = 1, lease: UInt64 = 0, generation: UInt64 = 0
     private var library = UUID(), track: UUID?
     var outputRate: () -> Double? = { nil }
@@ -302,14 +354,15 @@ private final class BenchWorker: @unchecked Sendable {
         self.generation = generation
         epoch &+= 1
         worker.slabs.enable(epoch: 0)
-        worker.queue.async { [worker, epoch, library] in
+        let nextEpoch = epoch
+        if !liveObservers.isEmpty { worker.slabs.enable(epoch: nextEpoch) }
+        worker.queue.async { [worker, epoch = nextEpoch, library] in
             worker.epoch = epoch
             worker.track = track
             worker.generation = generation
             worker.library = library
             worker.reset()
         }
-        if !observers.isEmpty { worker.slabs.enable(epoch: epoch) }
     }
 
     public func armDifference(_ armed: Bool) {
@@ -319,36 +372,62 @@ private final class BenchWorker: @unchecked Sendable {
     }
 
     public func observeBench(_ settings: BenchSettings, receive: @escaping @MainActor @Sendable (BenchFrame) -> Void) -> UUID {
+        observeBench(settings, live: true, receive: receive)
+    }
+
+    public func observeBench(_ settings: BenchSettings, live: Bool, receive: @escaping @MainActor @Sendable (BenchFrame) -> Void) -> UUID {
         let token = UUID()
         observers[token] = receive
-        worker.queue.async { [weak self, worker, epoch] in
+        if live {
+            liveObservers.insert(token)
+            worker.slabs.enable(epoch: epoch)
+        }
+        let currentEpoch = epoch
+        worker.queue.async { [weak self, worker, epoch = currentEpoch] in
             worker.epoch = epoch
-            worker.channels[token] = BenchChannel(settings)
+            worker.channels[token] = BenchChannel(settings, isLive: live)
             worker.send = { [weak self] token, frame in
                 Task { @MainActor in
                     guard let self, self.epoch == frame.epoch else { return }
                     self.observers[token]?(frame)
                 }
             }
-            worker.subscribe()
+            worker.syncPollingState()
         }
-        worker.slabs.enable(epoch: epoch)
         return token
+    }
+
+    public func setBenchObserverLive(_ token: UUID, live: Bool) {
+        guard observers[token] != nil else { return }
+        if live {
+            liveObservers.insert(token)
+            worker.slabs.enable(epoch: epoch)
+        } else {
+            liveObservers.remove(token)
+            if liveObservers.isEmpty {
+                worker.slabs.enable(epoch: 0)
+            }
+        }
+        worker.queue.async { [worker] in
+            worker.setLive(token, live: live)
+        }
     }
 
     public func removeBenchObserver(_ token: UUID) {
         observers[token] = nil
+        liveObservers.remove(token)
         if observers.isEmpty {
             worker.slabs.enable(epoch: 0)
             worker.slabs.armDifference(false)
             epoch &+= 1
             stopListening()
+        } else if liveObservers.isEmpty {
+            worker.slabs.enable(epoch: 0)
         }
         worker.queue.async { [worker] in
             worker.channels[token] = nil
+            worker.syncPollingState()
             if worker.channels.isEmpty {
-                worker.timer?.cancel()
-                worker.timer = nil
                 worker.history = nil
                 worker.send = nil
             }
@@ -448,5 +527,13 @@ private final class BenchWorker: @unchecked Sendable {
                 c.resume()
             }
         }
+    }
+
+    internal var isPollingTimerActiveForTesting: Bool {
+        worker.queue.sync { worker.isTimerActive }
+    }
+
+    internal var pollingWakeCountForTesting: UInt64 {
+        worker.queue.sync { worker.wakeCount }
     }
 }
