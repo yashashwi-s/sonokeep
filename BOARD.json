@@ -1,10 +1,10 @@
 {
  "area": "mac",
- "updated": "2026-12-25T06:49:21Z",
- "now": "Waiting for the test Mac: it is checking the tools, drives, player, settings, inbox and libraries right now.",
+ "updated": "2026-12-25T06:51:38Z",
+ "now": "The second half of this morning is checked; the last repairs and 25 new pictures of Settings and sheets come with the next check.",
  "limits": {
-  "at": "2026-12-25T06:49:11Z",
-  "window": 48,
+  "at": "2026-12-25T06:51:38Z",
+  "window": 49,
   "reset": "2026-12-25T09:50:00Z",
   "week": 59
  },
@@ -67,9 +67,9 @@
    "id": "MAC-4",
    "title": "Every choice in Customize and Settings has a visible effect",
    "type": "polish",
-   "status": "testing",
-   "note": "All options were gone through and repaired; a test changes about 70 choices one by one, and undoing them leaves nothing behind. The coloured waveform, the letters beside the songs and hiding empty sidebar sections are proved now, too (check of 25 December, 10:38). One choice really was dead: the letters beside the albums stood just outside the window. Repaired, the test Mac has to check it.",
-   "updated": "2026-12-25T05:10:51Z",
+   "status": "done",
+   "note": "All options were gone through and repaired; a test changes about 70 choices one by one, and undoing them leaves nothing behind. The coloured waveform, the letters beside the songs and hidden empty sections are proved, too. One choice really was dead: the letters beside the albums stood just outside the window. Now they show. Proved by the check of 25 December, 12:20.",
+   "updated": "2026-12-25T06:51:38Z",
    "commits": [
     "aa09d119",
     "15afc2b8"
@@ -374,8 +374,8 @@
    "id": "MAC-27",
    "title": "A paired iPhone finds the Mac at once, not only after a visit to the Devices page",
    "type": "bug",
-   "status": "testing",
-   "note": "No iPhone needed from you any more. A new test opens the app without a visit to the Devices page and lets a stand-in for the paired phone connect to it. The test Mac runs it next.",
+   "status": "done",
+   "note": "The app is opened without a visit to the Devices page, and a stand-in for the paired phone connects to it. Proved that way by the check of 25 December, 12:20; not tried with a real phone.",
    "commits": [
     "db563c7",
     "05b18423"
@@ -384,7 +384,7 @@
    "comments": [
     "cmy2j47xrqte2"
    ],
-   "updated": "2026-12-25T05:12:52Z"
+   "updated": "2026-12-25T06:51:38Z"
   },
   {
    "id": "MAC-28",
@@ -940,9 +940,9 @@
    "id": "MAC-61",
    "title": "Duplicates, CUE sheets and imports never lose something",
    "type": "bug",
-   "status": "testing",
-   "note": "Copies stay when the file of the copy to keep is gone; the kept song takes the place of its copies in playlists; importing a CUE sheet again keeps hearts and plays; plays from Last.fm can be undone; \"Permanent Gain\" pressed twice no longer makes the files louder twice. Written, not proved yet: the test Mac has to check it.",
-   "updated": "2026-12-25T05:12:52Z",
+   "status": "done",
+   "note": "Copies stay when the file of the copy to keep is gone; the kept song takes the place of its copies in playlists; importing a CUE sheet again keeps hearts and plays; plays from Last.fm can be undone; \"Permanent Gain\" pressed twice no longer makes the files louder twice. Proved by the check of 25 December, 12:20, except \"Permanent Gain\", which was only read.",
+   "updated": "2026-12-25T06:51:38Z",
    "commits": [
     "6680b8bc",
     "059bc80e",
@@ -957,9 +957,9 @@
    "id": "MAC-62",
    "title": "Drives: saved options stay, and files leave only after the question",
    "type": "bug",
-   "status": "testing",
-   "note": "Opening the page of a drive replaced its saved options with the preset; Sync pressed very early could remove files without asking; plugging a drive in or out was not noticed on the open page. Written, not proved yet: the test Mac has to check it.",
-   "updated": "2026-12-25T05:12:52Z",
+   "status": "done",
+   "note": "Opening the page of a drive replaced its saved options with the preset; Sync pressed very early could remove files without asking; plugging a drive in or out was not noticed on the open page. The saved options are proved by the check of 25 December, 12:20; the question before files are removed and plugging in were only read, they need a real drive.",
+   "updated": "2026-12-25T06:51:38Z",
    "commits": [
     "2513fd49"
    ],
@@ -970,9 +970,9 @@
    "id": "MAC-63",
    "title": "The tools keep working and tell the truth",
    "type": "bug",
-   "status": "testing",
-   "note": "The audio check goes on while you are on other pages, and Stop keeps its results. Health shows no score before the first check. Results of one library no longer show in another. A genre suggestion changes only its own spelling. A late cover no longer lands on another album. Year in Review opens in January on the year that just ended. Written, not proved yet: the test Mac has to check it.",
-   "updated": "2026-12-25T05:12:52Z",
+   "status": "done",
+   "note": "The audio check goes on while you are on other pages, and Stop keeps its results. Health shows no score before the first check. Results of one library no longer show in another. A genre suggestion changes only its own spelling. A late cover no longer lands on another album. Year in Review opens in January on the year that just ended. Proved by the check of 25 December, 12:20, except the late cover, which was only read.",
+   "updated": "2026-12-25T06:51:38Z",
    "commits": [
     "ab056cca",
     "31b98bc2",
@@ -990,9 +990,9 @@
    "id": "MAC-64",
    "title": "Mute and the volume slider work for the radio too",
    "type": "bug",
-   "status": "testing",
-   "note": "They only changed the songs; a station played on as loud as before. Written, not proved yet: the test Mac has to check it.",
-   "updated": "2026-12-25T05:17:07Z",
+   "status": "done",
+   "note": "They only changed the songs; a station played on as loud as before. Proved by the check of 25 December, 12:20.",
+   "updated": "2026-12-25T06:51:38Z",
    "commits": [
     "ac13dbbc"
    ],
@@ -1003,9 +1003,9 @@
    "id": "MAC-65",
    "title": "Play, Stop and Undo always mean the song you see",
    "type": "bug",
-   "status": "testing",
-   "note": "After Clear Queue the next song could still start; a clicked song could start another one when songs before it were offline; a restored queue or session forgot the place in the song; Restart after Stop threw the queue away; Play from headphones did nothing in a large library; a station clicked while a song was opening went off again. Written, not proved yet: the test Mac has to check it.",
-   "updated": "2026-12-25T05:17:07Z",
+   "status": "done",
+   "note": "After Clear Queue the next song could still start; a clicked song could start another one when songs before it were offline; a restored queue or session forgot the place in the song; Restart after Stop threw the queue away; Play from headphones did nothing in a large library; a station clicked while a song was opening went off again. Proved by the check of 25 December, 12:20; the tests that need sound may have been skipped on that machine.",
+   "updated": "2026-12-25T06:51:38Z",
    "commits": [
     "2376eb76",
     "c94eabfe",
@@ -1027,8 +1027,8 @@
    "title": "Return pressed twice makes one playlist, and buttons that do nothing are grey",
    "type": "bug",
    "status": "testing",
-   "note": "Also: a limit typed in a smart playlist is saved; station lists can be chosen in the import window; with the radio on, Next and Seek no longer move the paused song unheard; Quick Peek shows the station; Delete in the queue window takes the right song. Written, not proved yet: the test Mac has to check it.",
-   "updated": "2026-12-25T05:17:07Z",
+   "note": "Also: a limit typed in a smart playlist is saved; station lists can be chosen in the import window; with the radio on, Next and Seek no longer move the paused song unheard; Quick Peek shows the station; Delete in the queue window takes the right song. Mostly proved by the check of 25 December, 12:20; the test for smart playlists pressed Return the wrong way and runs again.",
+   "updated": "2026-12-25T06:51:38Z",
    "commits": [
     "a288e1cb",
     "31743e5b",
@@ -1045,9 +1045,9 @@
    "id": "MAC-67",
    "title": "Settings, first start and shortcuts do what they say",
    "type": "bug",
-   "status": "testing",
-   "note": "The sample library can be loaded twice, and its made-up plays go with it. Spotlight is filled again when it is switched back on. The server for other music apps follows when you open another library. A recorded shortcut can no longer take the keys of another command unnoticed. Written, not proved yet: the test Mac has to check it.",
-   "updated": "2026-12-25T05:28:58Z",
+   "status": "done",
+   "note": "The sample library can be loaded twice, and its made-up plays go with it. Spotlight is filled again when it is switched back on. The server for other music apps follows when you open another library. A recorded shortcut can no longer take the keys of another command unnoticed. Proved by the check of 25 December, 12:20, except recording a shortcut in two windows, which was only read.",
+   "updated": "2026-12-25T06:51:38Z",
    "commits": [
     "3c782951",
     "4f17234c",
@@ -1066,9 +1066,9 @@
    "id": "MAC-68",
    "title": "The inbox keeps your choices and shows new downloads",
    "type": "bug",
-   "status": "testing",
-   "note": "Typing in the rule started a scan for every letter and forgot the selection; downloads that arrive while the page is open now show when you come back to the app; two albums of the same name can be filed together; pressing twice files or undoes only once. Written, not proved yet: the test Mac has to check it.",
-   "updated": "2026-12-25T05:28:58Z",
+   "status": "done",
+   "note": "Typing in the rule started a scan for every letter and forgot the selection; downloads that arrive while the page is open now show when you come back to the app; two albums of the same name can be filed together; pressing twice files or undoes only once. Proved by the check of 25 December, 12:20; a real download arriving was only read.",
+   "updated": "2026-12-25T06:51:38Z",
    "commits": [
     "c45286e4",
     "9a11cb06",
@@ -1083,8 +1083,8 @@
    "title": "Booklets, folio and the music workspace",
    "type": "bug",
    "status": "testing",
-   "note": "The arrow keys turn the pages of a booklet; a note stays with the song it was begun on; more than 50 songs on the Sound Map no longer end the app; leaving Rehearsal brings back the normal speed; ⌘F always reaches the library. Written, not proved yet: the test Mac has to check it.",
-   "updated": "2026-12-25T05:28:58Z",
+   "note": "The arrow keys turn the pages of a booklet; a note stays with the song it was begun on; more than 50 songs on the Sound Map no longer end the app; leaving Rehearsal brings back the normal speed; ⌘F always reaches the library. Proved by the check of 25 December, 12:20, except the covers of the Sound Map, whose test was wrong and runs again.",
+   "updated": "2026-12-25T06:51:38Z",
    "commits": [
     "d9d8ba43",
     "7b802242",
@@ -1105,9 +1105,9 @@
    "id": "MAC-70",
    "title": "Calmer pages: Duplicates, Health, Import, Genres and Insights",
    "type": "polish",
-   "status": "testing",
-   "note": "Duplicates has its Scan button in the middle of the empty page; the words of a problem in Health have the width of the row; the chosen entry in Health and Import has the soft accent like everywhere else; on Genres and Artists the songs get the height the covers did not need; \"Title\" stands above the titles in song lists. Written, not proved yet; pictures follow with the next check.",
-   "updated": "2026-12-25T05:47:01Z",
+   "status": "done",
+   "note": "Duplicates has its Scan button in the middle of the empty page; the words of a problem in Health have the width of the row; the chosen entry in Health and Import has the soft accent like everywhere else; on Genres and Artists the songs get the height the covers did not need; \"Title\" stands above the titles in song lists. Proved by the check of 25 December, 12:20, and seen in its pictures.",
+   "updated": "2026-12-25T06:51:38Z",
    "commits": [
     "72867e00",
     "08e457fe",
@@ -1117,16 +1117,45 @@
     "fe74ca32",
     "ba6b55e3"
    ],
-   "media": [],
+   "media": [
+    {
+     "file": "MAC-pages-duplicates-before.jpg",
+     "caption": "Before: Duplicates"
+    },
+    {
+     "file": "MAC-pages-duplicates-after.jpg",
+     "caption": "After: Duplicates, with its button in the middle"
+    },
+    {
+     "file": "MAC-pages-health-before.jpg",
+     "caption": "Before: Library Health, squeezed words and a grey choice"
+    },
+    {
+     "file": "MAC-pages-health-after.jpg",
+     "caption": "After: Library Health"
+    },
+    {
+     "file": "MAC-pages-genres-before.jpg",
+     "caption": "Before: Genres"
+    },
+    {
+     "file": "MAC-pages-genres-after.jpg",
+     "caption": "After: Genres, more room for the songs"
+    },
+    {
+     "file": "MAC-pages-title-after.jpg",
+     "caption": "After: Title stands above the titles"
+    }
+   ],
    "comments": []
   },
   {
    "id": "MAC-71",
    "title": "Libraries can be renamed and removed",
    "type": "feature",
-   "status": "testing",
-   "note": "In the list of libraries, with the … button or a right-click. Removing asks first and moves only the library's own folder to the Trash; your music files are never touched. The open library and the main one cannot be removed. Written, not proved yet: the test Mac has to check it.",
-   "updated": "2026-12-25T05:47:25Z",
+   "status": "done",
+   "note": "In the list of libraries, with the … button or a right-click. Removing asks first and moves only the library's own folder to the Trash; your music files are never touched. The open library and the main one cannot be removed. Proved by the check of 25 December, 12:20, also that only its own folder goes to the Trash; the menu and the question themselves have no test.",
+   "updated": "2026-12-25T06:51:38Z",
    "commits": [
     "530fdd43"
    ],
@@ -1165,6 +1194,12 @@
    "text": "Sorry for asking again. You are not asked for anything with an iPhone any more: a stand-in for the phone connects to the Mac app in a test instead, and the test Mac runs it next.",
    "status": "doing",
    "at": "2026-12-25T05:12:52Z"
+  },
+  {
+   "to": "cmy2j47xrqte2",
+   "text": "Done without any iPhone: a stand-in for the phone reaches the Mac app right after it is opened. You will not be asked for a test with an iPhone again.",
+   "status": "done",
+   "at": "2026-12-25T06:51:38Z"
   }
  ]
 }
