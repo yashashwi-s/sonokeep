@@ -245,7 +245,12 @@ public final class ArtworkImageCache {
     }
 
     /// Warms thumbnail buckets ahead of scroll direction at utility priority without starving active visible loads.
-    public func prefetchThumbnails(hashes: [String], maxPixelSize: Int, database: LibraryDatabase) {
+    public func prefetchThumbnails(
+        hashes: [String],
+        maxPixelSize: Int,
+        database: LibraryDatabase,
+        computeEdgeSample: Bool = false
+    ) {
         guard !hashes.isEmpty else { return }
         let bucketPx = Self.bucketPixelSize(maxPixelSize)
         var seen = Set<String>()
@@ -275,7 +280,7 @@ public final class ArtworkImageCache {
                     database: database,
                     fallbackFilePath: nil,
                     cacheRawData: false,
-                    computeEdgeSample: false
+                    computeEdgeSample: computeEdgeSample
                 )
                 self.prefetchTasks.removeAll { $0.id == taskID }
             }
@@ -418,6 +423,12 @@ public final class ArtworkImageCache {
     ) -> String {
         let hv = edgeInkVersionByHash[hash, default: 0]
         return "\(hash)|v\(recipeVersion)|g\(globalEdgeInkVersion)|h\(hv)|c\(canvasRGB.hexString)|m\(matteRGB.hexString)|\(overlayCorner.rawValue)|t\(isNormalTextOverlay ? 1 : 0)"
+    }
+
+    /// O(1) read-only check for whether a 48×48 edge-luminance RGBA sample is cached for `hash`.
+    public func hasCachedEdgeSample(hash: String) -> Bool {
+        guard !hash.isEmpty else { return false }
+        return edgeSampleCache.object(forKey: edgeSampleKey(hash: hash) as NSString) != nil
     }
 
     /// Strictly O(1) read-only lookup for cached edge-ink analysis. Never runs pixel sampling
@@ -717,6 +728,7 @@ public struct CachedArtworkView: View {
     public let matteColor: Color?
     public let fallbackTitle: String?
     public let fallbackSubtitle: String?
+    public let computeEdgeSample: Bool
 
     @State private var image: NSImage?
     @State private var loadedKey: LoadKey?
@@ -737,7 +749,8 @@ public struct CachedArtworkView: View {
         preserveAspectRatio: Bool = false,
         matteColor: Color? = nil,
         fallbackTitle: String? = nil,
-        fallbackSubtitle: String? = nil
+        fallbackSubtitle: String? = nil,
+        computeEdgeSample: Bool = false
     ) {
         self.hash = hash
         self.fallbackPath = fallbackPath
@@ -748,6 +761,7 @@ public struct CachedArtworkView: View {
         self.matteColor = matteColor
         self.fallbackTitle = fallbackTitle
         self.fallbackSubtitle = fallbackSubtitle
+        self.computeEdgeSample = computeEdgeSample
     }
 
     private var loadKey: LoadKey {
@@ -835,7 +849,8 @@ public struct CachedArtworkView: View {
                     maxPixelSize: px,
                     database: ctx.database,
                     fallbackFilePath: fallbackPath,
-                    cacheRawData: false
+                    cacheRawData: false,
+                    computeEdgeSample: computeEdgeSample
                 )
                 if !Task.isCancelled {
                     image = loaded
