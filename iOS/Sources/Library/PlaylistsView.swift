@@ -140,7 +140,7 @@ public struct PlaylistsView: View {
                 ContentUnavailableView {
                     Label("No Playlists", systemImage: "list.bullet")
                 } description: {
-                    Text("Create a manual playlist or a rule-based smart playlist.")
+                    Text("Choose the songs yourself, or let a smart playlist collect them by your rules.")
                 } actions: {
                     let buttonLayout = dynamicTypeSize.isAccessibilitySize
                         ? AnyLayout(VStackLayout(spacing: 10))
@@ -436,6 +436,8 @@ public struct PlaylistsView: View {
 public struct ManualPlaylistDetailView: View {
     private struct VisiblePlaylistEntry: Identifiable {
         let slot: Int
+        /// The place among the songs on this device, in the order of the playlist itself.
+        let position: Int
         let occurrence: Int
         let track: Track
         var id: String { "\(track.id.uuidString)#\(occurrence)" }
@@ -448,6 +450,16 @@ public struct ManualPlaylistDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    private struct SortRequest: Equatable {
+        let order: MobileSongSortOption?
+        let trackIDs: [UUID]
+        let version: Int
+    }
+
+    /// Nothing means the order of the playlist itself.
+    @State private var songOrder: MobileSongSortOption?
+    /// The songs in `songOrder`, once they are sorted.
+    @State private var sortedIDs: [UUID]?
     @State private var isReordering = false
     @StateObject private var edits = PlaylistEditQueue()
     @State private var showingAddSongs = false
@@ -469,6 +481,56 @@ public struct ManualPlaylistDetailView: View {
         self.playlistID = playlistID
         self.store = store
         self.showsNowPlayingToolbarItem = showsNowPlayingToolbarItem
+        _songOrder = State(initialValue: PlaylistSongOrder.load(for: playlistID))
+    }
+
+    /// While the playlist is edited it always shows its own order, the only one that can be changed.
+    private func shown(_ entries: [VisiblePlaylistEntry]) -> [VisiblePlaylistEntry] {
+        guard songOrder != nil, !isReordering else { return entries }
+        // Sorting takes a moment. Rows that change their places right after the page opened would look like a fault.
+        guard let sortedIDs else { return [] }
+        return PlaylistSongOrder.arrange(entries, as: sortedIDs, id: \.track.id)
+    }
+
+    private func sort(_ tracks: [Track]) async {
+        guard let order = songOrder else {
+            sortedIDs = nil
+            return
+        }
+        let names = store.songNameOrder
+        let worker = Task.detached(priority: .userInitiated) {
+            PlaylistSongOrder.sortedIDs(of: tracks, by: order, names: names)
+        }
+        let ids = await withTaskCancellationHandler {
+            await worker.value
+        } onCancel: {
+            worker.cancel()
+        }
+        if !Task.isCancelled { sortedIDs = ids }
+    }
+
+    /// Rows can be moved without the edit mode too, but not in a sorted list: they would jump back.
+    private func move(visibleSlots: [Int], base: [UUID]) -> ((IndexSet, Int) -> Void)? {
+        guard songOrder == nil || isReordering else { return nil }
+        return { source, destination in
+            edit(.move(source, to: destination), visibleSlots: visibleSlots, base: base)
+        }
+    }
+
+    private var orderPicker: some View {
+        Picker("Sort By", selection: Binding(
+            get: { songOrder },
+            set: { next in
+                songOrder = next
+                PlaylistSongOrder.save(next, for: playlistID)
+            }
+        )) {
+            Text("Manual Order").tag(MobileSongSortOption?.none)
+            ForEach(PlaylistSongOrder.choices) { option in
+                Text(option.title).tag(MobileSongSortOption?.some(option))
+            }
+        }
+        .pickerStyle(.menu)
     }
 
     private var playlist: ManualPlaylist? {
@@ -496,12 +558,17 @@ public struct ManualPlaylistDetailView: View {
                         guard let track = store.track(by: id) else { continue }
                         let occurrence = counts[id, default: 0]
                         counts[id] = occurrence + 1
-                        entries.append(VisiblePlaylistEntry(slot: slot, occurrence: occurrence, track: track))
+                        entries.append(VisiblePlaylistEntry(slot: slot, position: entries.count, occurrence: occurrence, track: track))
                     }
                     return entries
                 }()
                 let playlistTracks = visibleEntries.map(\.track)
                 let visibleSlots = visibleEntries.map(\.slot)
+                let shownEntries = shown(visibleEntries)
+                let shownTracks = shownEntries.map(\.track)
+                let sortRequest = SortRequest(
+                    order: songOrder, trackIDs: playlistTracks.map(\.id), version: store.searchIndexVersion
+                )
 
                 MobileList {
                     Section {
@@ -526,7 +593,7 @@ public struct ManualPlaylistDetailView: View {
                                 playTitle: "Play",
                                 isDisabled: playlistTracks.isEmpty,
                                 regularMaxWidth: 380,
-                                onPlay: { store.play(tracks: playlistTracks, startingAt: 0) },
+                                onPlay: { store.play(tracks: shownTracks, startingAt: 0) },
                                 onShuffle: { store.play(tracks: playlistTracks.shuffled(), startingAt: 0) }
                             )
                         }
@@ -565,7 +632,7 @@ public struct ManualPlaylistDetailView: View {
                         }
                     } else {
                         Section("Songs") {
-                            ForEach(Array(visibleEntries.enumerated()), id: \.element.id) { index, entry in
+                            ForEach(Array(shownEntries.enumerated()), id: \.element.id) { index, entry in
                                 let track = entry.track
                                 if isReordering {
                                     HStack(spacing: 12) {
@@ -603,30 +670,30 @@ public struct ManualPlaylistDetailView: View {
                                         isPlayingThis: store.nowPlayingTrackID == track.id,
                                         isPlaybackPlaying: store.isPlaybackPlaying,
                                         store: store,
-                                        onPlay: { store.play(tracks: playlistTracks, startingAt: index) },
+                                        onPlay: { store.play(tracks: shownTracks, startingAt: index) },
                                         onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },
                                         onEditTags: { tracksToEditTags = $0 },
                                         onRequestRemoval: { removal = $0 },
                                         onRemoveFromPlaylist: {
                                             withAnimation {
-                                                edit(.remove(IndexSet(integer: index)), visibleSlots: visibleSlots, base: activeTrackIDs)
+                                                edit(.remove(IndexSet(integer: entry.position)), visibleSlots: visibleSlots, base: activeTrackIDs)
                                             }
                                         }
                                     )
                                 }
                             }
                             .onDelete { offsets in
-                                edit(.remove(offsets), visibleSlots: visibleSlots, base: activeTrackIDs)
+                                let positions = IndexSet(offsets.map { shownEntries[$0].position })
+                                edit(.remove(positions), visibleSlots: visibleSlots, base: activeTrackIDs)
                             }
-                            .onMove { source, destination in
-                                edit(.move(source, to: destination), visibleSlots: visibleSlots, base: activeTrackIDs)
-                            }
+                            .onMove(perform: move(visibleSlots: visibleSlots, base: activeTrackIDs))
                         }
                     }
                 }
                 .listStyle(.insetGrouped)
                 .mobileGroupedListSurface()
                 .environment(\.editMode, .constant(isReordering ? .active : .inactive))
+                .task(id: sortRequest) { await sort(playlistTracks) }
                 .navigationTitle(playlist.name)
                 .alert(
                     edits.failure?.title ?? "",
@@ -648,6 +715,10 @@ public struct ManualPlaylistDetailView: View {
                         .disabled(playlistTracks.isEmpty && !isReordering)
 
                         Menu {
+                            if !shownTracks.isEmpty {
+                                MarkedSongsMenuContent(store: store, showsPlay: false, songs: { shownTracks })
+                                Divider()
+                            }
                             Button {
                                 showingAddSongs = true
                             } label: {
@@ -660,6 +731,7 @@ public struct ManualPlaylistDetailView: View {
                             } label: {
                                 Label("Rename Playlist", systemImage: "pencil")
                             }
+                            orderPicker
                             if !playlistTracks.isEmpty {
                                 ShareLink(
                                     item: M3U8PlaylistExportDocument(playlistName: playlist.name, tracks: playlistTracks),
@@ -887,6 +959,10 @@ public struct SmartPlaylistDetailView: View {
                         .mobilePointerHover(.highlight)
 
                         Menu {
+                            if !matchedTracks.isEmpty {
+                                MarkedSongsMenuContent(store: store, showsPlay: false, songs: { matchedTracks })
+                                Divider()
+                            }
                             Button {
                                 var next = store.homeConfig
                                 if pinned {
@@ -974,6 +1050,8 @@ public struct AddToPlaylistSheet: View {
     @State private var insertPosition: PlaylistInsertPosition = .bottom
     @State private var newPlaylistName = ""
     @State private var repeated: RepeatedSongs?
+    /// Kept from the start, so that no row moves under the finger.
+    @State private var recentIDs: [UUID]
 
     public init(
         trackIDs: [UUID],
@@ -983,6 +1061,7 @@ public struct AddToPlaylistSheet: View {
         self.trackIDs = trackIDs
         self.store = store
         self.onCompleted = onCompleted
+        _recentIDs = State(initialValue: RecentPlaylists.offered(from: store.manualPlaylists).map(\.id))
     }
 
     public var body: some View {
@@ -1013,29 +1092,16 @@ public struct AddToPlaylistSheet: View {
                     }
                 }
 
+                let recent = recentIDs.compactMap { store.manualPlaylist(by: $0) }
+                if !recent.isEmpty {
+                    Section("Recently Used") {
+                        ForEach(recent) { row($0) }
+                    }
+                }
+
                 if !store.manualPlaylists.isEmpty {
                     Section("Existing Playlists") {
-                        ForEach(store.manualPlaylists) { playlist in
-                            let localCount = store.manualPlaylistSummary(for: playlist).localCount
-                            Button {
-                                choose(playlist)
-                            } label: {
-                                HStack {
-                                    Text(playlist.name)
-                                        .foregroundStyle(Color.primary)
-                                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                                    Spacer()
-                                    Text(MobileLibraryFormatting.playlistCountSummary(
-                                        localCount: localCount,
-                                        totalCount: playlist.trackIDs.count
-                                    ))
-                                    .font(.caption)
-                                    .foregroundStyle(Color.secondary)
-                                }
-                                .contentShape(Rectangle())
-                            }
-                            .mobilePointerHover(.highlight)
-                        }
+                        ForEach(store.manualPlaylists) { row($0) }
                     }
                 }
             }
@@ -1054,11 +1120,34 @@ public struct AddToPlaylistSheet: View {
         .interactiveDismissDisabled(change.isWorking)
     }
 
+    private func row(_ playlist: ManualPlaylist) -> some View {
+        let localCount = store.manualPlaylistSummary(for: playlist).localCount
+        return Button {
+            choose(playlist)
+        } label: {
+            HStack {
+                Text(playlist.name)
+                    .foregroundStyle(Color.primary)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                Spacer()
+                Text(MobileLibraryFormatting.playlistCountSummary(
+                    localCount: localCount,
+                    totalCount: playlist.trackIDs.count
+                ))
+                .font(.caption)
+                .foregroundStyle(Color.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .mobilePointerHover(.highlight)
+    }
+
     private func createPlaylist() {
         let name = newPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
         change.perform(String(localized: "Couldn't create this playlist")) {
-            try await store.createManualPlaylist(name: name, trackIDs: trackIDs)
+            let created = try await store.createManualPlaylist(name: name, trackIDs: trackIDs)
+            RecentPlaylists.used(created.id)
             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
             onCompleted?()
             dismiss()
@@ -1078,6 +1167,7 @@ public struct AddToPlaylistSheet: View {
             try await store.addTracks(
                 trackIDs, toManualPlaylist: playlistID, at: insertPosition, leavingOutExisting: leavingOutExisting
             )
+            RecentPlaylists.used(playlistID)
             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
             onCompleted?()
             dismiss()

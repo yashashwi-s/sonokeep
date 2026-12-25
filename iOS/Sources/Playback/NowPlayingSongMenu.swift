@@ -29,7 +29,7 @@ struct NowPlayingSongMenu: View {
     @State private var destination: Destination?
 
     private enum Destination: Identifiable {
-        case album(String), artist(String), playlist(UUID), tags(Track)
+        case album(String), artist(String), playlist(UUID), tags(Track), info(Track)
         case harmonicDial(Track), editionCompare(Track), blindABX(Track)
 
         var id: String {
@@ -38,6 +38,7 @@ struct NowPlayingSongMenu: View {
             case .artist(let key): return "artist-\(key)"
             case .playlist(let id): return "playlist-\(id)"
             case .tags(let song): return "tags-\(song.id)"
+            case .info(let song): return "info-\(song.id)"
             case .harmonicDial(let song): return "harmonic-\(song.id)"
             case .editionCompare(let song): return "compare-\(song.id)"
             case .blindABX(let song): return "abx-\(song.id)"
@@ -49,59 +50,14 @@ struct NowPlayingSongMenu: View {
 
     var body: some View {
         Menu {
-            ForEach(MusicSurface.allCases, id: \.self) { MusicEntry(surface: $0, track: track) }
+            // What people do every day comes first. The list is longer than the screen of a small iPhone.
+            dailyActions
             Divider()
-            Button("Customize Player", systemImage: "slider.horizontal.3") { customizing = true }
-            Button("Harmonic Dial", systemImage: "dial.medium") { destination = .harmonicDial(track) }
-            Button("Compare Editions", systemImage: "slider.horizontal.2.rectangle.and.arrow.triangle.2.circlepath") {
-                destination = .editionCompare(track)
-            }
-            Button("Blind ABX Test", systemImage: "ear.badge.checkmark") { destination = .blindABX(track) }
+            pages
+            stopAfterCurrent
+            fileActions
             Divider()
-            if let album = store.album(containing: track.id) {
-                Button {
-                    destination = .album(album.id)
-                } label: {
-                    Label("Go to Album", systemImage: "square.stack")
-                }
-                Button {
-                    destination = .artist(AlbumGrouper.normalizeGroupingToken(album.albumArtist))
-                } label: {
-                    Label(album.albumArtist == track.artistDisplay ? "Go to Artist" : "Go to Album Artist",
-                          systemImage: "music.mic")
-                }
-                Divider()
-            }
-            Button {
-                destination = .playlist(track.id)
-            } label: {
-                Label("Add to Playlist", systemImage: "text.badge.plus")
-            }
-            Button {
-                destination = .tags(track)
-            } label: {
-                Label("Edit Tags", systemImage: "tag")
-            }
-            ShareSongFileButton(track: track)
-            Button {
-                MobileHaptics.loveToggled(isLoved: !track.isLoved, reduceMotion: reduceMotion)
-                Task { await store.toggleLoved(for: track) }
-            } label: {
-                Label(track.isLoved ? "Remove from Loved" : "Love Song",
-                      systemImage: track.isLoved ? "heart.slash" : "heart")
-            }
-            if let playback {
-                Divider()
-                Button {
-                    playback.stopAfterCurrentTrack.toggle()
-                    MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                } label: {
-                    Label(
-                        playback.stopAfterCurrentTrack ? "Cancel Stop After Current" : "Stop After Current",
-                        systemImage: playback.stopAfterCurrentTrack ? "stop.circle.fill" : "stop.circle"
-                    )
-                }
-            }
+            tools
         } label: {
             Image(systemName: "ellipsis.circle")
                 .font(.headline)
@@ -129,6 +85,8 @@ struct NowPlayingSongMenu: View {
                     AddToPlaylistSheet(trackIDs: [id], store: store)
                 case .tags(let song):
                     MobileTagEditorSheet(tracks: [song], store: store)
+                case .info(let song):
+                    SongInfoSheet(track: song, store: store)
                 case .harmonicDial(let song):
                     MobileHarmonicDial(track: song, store: store, playback: playback ?? studio.playback)
                 case .editionCompare(let song):
@@ -140,6 +98,86 @@ struct NowPlayingSongMenu: View {
             .mobileSheetTheme()
             .mobilePresentationSizingPage()
         }
+    }
+
+    @ViewBuilder
+    private var dailyActions: some View {
+        Button {
+            destination = .playlist(track.id)
+        } label: {
+            Label("Add to Playlist", systemImage: "text.badge.plus")
+        }
+        Button {
+            MobileHaptics.loveToggled(isLoved: !track.isLoved, reduceMotion: reduceMotion)
+            Task { await store.toggleLoved(for: track) }
+        } label: {
+            Label(track.isLoved ? "Remove from Loved" : "Love Song",
+                  systemImage: track.isLoved ? "heart.slash" : "heart")
+        }
+        MobileStarRatingMenu(currentRating: track.rating) { stars in
+            Task { await store.setStarRating(stars, for: [track.id]) }
+        }
+    }
+
+    @ViewBuilder
+    private var pages: some View {
+        if let album = store.album(containing: track.id) {
+            Button {
+                destination = .album(album.id)
+            } label: {
+                Label("Go to Album", systemImage: "square.stack")
+            }
+            Button {
+                destination = .artist(AlbumGrouper.normalizeGroupingToken(album.albumArtist))
+            } label: {
+                Label(album.albumArtist == track.artistDisplay ? "Go to Artist" : "Go to Album Artist",
+                      systemImage: "music.mic")
+            }
+            Divider()
+        }
+    }
+
+    @ViewBuilder
+    private var stopAfterCurrent: some View {
+        if let playback {
+            Button {
+                playback.stopAfterCurrentTrack.toggle()
+                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+            } label: {
+                Label(
+                    playback.stopAfterCurrentTrack ? "Cancel Stop After Current" : "Stop After Current",
+                    systemImage: playback.stopAfterCurrentTrack ? "stop.circle.fill" : "stop.circle"
+                )
+            }
+            Divider()
+        }
+    }
+
+    @ViewBuilder
+    private var fileActions: some View {
+        Button {
+            destination = .tags(track)
+        } label: {
+            Label("Edit Tags", systemImage: "tag")
+        }
+        ShareSongFileButton(track: track)
+        Button {
+            destination = .info(track)
+        } label: {
+            Label("Song Info", systemImage: "info.circle")
+        }
+    }
+
+    @ViewBuilder
+    private var tools: some View {
+        ForEach(MusicSurface.allCases, id: \.self) { MusicEntry(surface: $0, track: track) }
+        Button("Harmonic Dial", systemImage: "dial.medium") { destination = .harmonicDial(track) }
+        Button("Compare Editions", systemImage: "slider.horizontal.2.rectangle.and.arrow.triangle.2.circlepath") {
+            destination = .editionCompare(track)
+        }
+        Button("Blind ABX Test", systemImage: "ear.badge.checkmark") { destination = .blindABX(track) }
+        Divider()
+        Button("Customize Player", systemImage: "slider.horizontal.3") { customizing = true }
     }
 
     private func detail<Content: View>(@ViewBuilder content: () -> Content) -> some View {
