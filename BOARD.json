@@ -1,10 +1,10 @@
 {
  "area": "ios",
- "updated": "2026-12-25T01:44:39Z",
- "now": "About twenty small repairs are being built and tested on a Mac. The player is read again and seven faults there are repaired; adding and syncing music are still being read.",
+ "updated": "2026-12-25T01:50:38Z",
+ "now": "The first half of this round is being tested on a Mac. The second half, about 25 repairs in the player, in adding music and in syncing, is ready and follows right after it.",
  "limits": {
-  "at": "2026-12-25T01:44:39Z",
-  "window": 67,
+  "at": "2026-12-25T01:50:38Z",
+  "window": 69,
   "reset": "2026-12-25T04:50:00Z",
   "week": 49
  },
@@ -1094,9 +1094,9 @@
    "id": "IOS-67",
    "title": "Two things at once: player, adding, syncing",
    "type": "test",
-   "status": "doing",
-   "note": "Two helpers follow what happens when a call, a sync, an import or an edit meets something else.",
-   "updated": "2026-12-25T01:37:32Z"
+   "status": "testing",
+   "note": "The player, adding music and syncing were read again for what happens when two things meet. What was wrong is in the tickets IOS-68 to IOS-71.",
+   "updated": "2026-12-25T01:50:38Z"
   },
   {
    "media": [],
@@ -1116,6 +1116,60 @@
    "status": "testing",
    "note": "A song that cannot be played no longer shows the cover and lyrics of the song before. An album session keeps the shuffle of a saved queue, and Undo ends the session. A swipe over the cover at the last song no longer stops the music. A repeating passage near the end of a song stays in that song, also with crossfade. Undo in the queue takes back what it names. Waits for the next check.",
    "updated": "2026-12-25T01:44:39Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "27a42f53",
+    "4f07debc",
+    "42419807",
+    "b6003ebb",
+    "d884e3a1",
+    "0f1eb25e",
+    "92acfd7a"
+   ],
+   "id": "IOS-69",
+   "title": "Folders inside folders, and renamed folders",
+   "type": "bug",
+   "status": "testing",
+   "note": "When one linked folder lies inside another, a removed song could come back, a changed song could appear twice, and unlinking one of them could cost hearts and ratings of songs that are still linked. A new folder with the name of a renamed one is no longer mistaken for it. Two songs with the same very long name are both added. Waits for the next check.",
+   "updated": "2026-12-25T01:50:38Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "e1788255",
+    "214daff2",
+    "824ae858",
+    "b93972de",
+    "56cfee4c",
+    "c2472276",
+    "47a7c4c7",
+    "d349ce80"
+   ],
+   "id": "IOS-70",
+   "title": "Nothing you do during a sync gets lost",
+   "type": "bug",
+   "status": "testing",
+   "note": "A heart, a rating, a play or a song added to a playlist at the moment the changes of the Mac arrive now stays. A playlist changed on the Mac shows at once. Songs that leave with a sync or a folder leave the queue too. With two Macs in reach, both get their turn. Waits for the next check; two real Macs were not tried.",
+   "updated": "2026-12-25T01:50:38Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "0885d415",
+    "bec6b2dc",
+    "b4183d80"
+   ],
+   "id": "IOS-71",
+   "title": "Pages that stay open while names change",
+   "type": "bug",
+   "status": "testing",
+   "note": "An open album or artist page no longer says that it is gone after you rename it, and the notes and physical copies of an album come along with its new name. Waits for the next check.",
+   "updated": "2026-12-25T01:50:38Z"
   }
  ],
  "replies": []
