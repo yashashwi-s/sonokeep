@@ -1034,7 +1034,7 @@ public struct AutoEQRoutingView: View {
                     }
                     .labelsHidden()
                     .controlSize(.small)
-                    .frame(width: 150)
+                    .frame(width: 150, alignment: .leading)
 
                     Button("Add Genre Rule") {
                         addNewGenreRule()
@@ -1182,7 +1182,7 @@ public struct AutoEQRoutingView: View {
             }
             .labelsHidden()
             .controlSize(.small)
-            .frame(width: 132)
+            .frame(width: 160, alignment: .trailing)
 
             if case .usePreset(let presetID) = currentAction {
                 Picker("Device Preset", selection: Binding<String>(
