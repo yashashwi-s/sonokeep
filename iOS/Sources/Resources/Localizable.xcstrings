@@ -105946,6 +105946,144 @@
         }
       }
     },
+    "Measured: %@. Not possible: %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measured: %1$@. Not possible: %2$@."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemessen: %1$@. Nicht möglich: %2$@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medido: %1$@. No ha sido posible: %2$@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesuré : %1$@. Impossible : %2$@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "測定済み：%1$@。測定できず：%2$@。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "측정함: %1$@. 측정할 수 없음: %2$@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已测量：%1$@。无法测量：%2$@。"
+          }
+        }
+      }
+    },
+    "Measured: %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measured: %@."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemessen: %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medido: %@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesuré : %@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "測定済み：%@。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "측정함: %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已测量：%@。"
+          }
+        }
+      }
+    },
+    "Each dot is an album. The higher it is, the greater the difference between its quiet and loud passages. Tap a dot to see which album it is.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each dot is an album. The higher it is, the greater the difference between its quiet and loud passages. Tap a dot to see which album it is."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeder Punkt ist ein Album. Je höher er steht, desto größer ist der Unterschied zwischen leisen und lauten Stellen. Tippe auf einen Punkt, um das Album zu sehen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cada punto es un álbum. Cuanto más alto está, mayor es la diferencia entre los pasajes suaves y los fuertes. Toca un punto para ver qué álbum es."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chaque point est un album. Plus il est haut, plus l’écart entre les passages calmes et forts est grand. Touchez un point pour voir de quel album il s’agit."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点の1つ1つがアルバムです。上にあるほど、静かな部分と大きな部分の差が大きくなります。点をタップするとアルバムがわかります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "점 하나가 앨범 하나입니다. 위에 있을수록 조용한 부분과 큰 부분의 차이가 큽니다. 점을 탭하면 어떤 앨범인지 볼 수 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每个点代表一张专辑。位置越高，安静段落与响亮段落的差别越大。轻点某个点即可查看是哪张专辑。"
+          }
+        }
+      }
+    },
     "Mastering EQ": {
       "extractionState": "manual",
       "localizations": {

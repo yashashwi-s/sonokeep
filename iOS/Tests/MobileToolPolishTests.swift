@@ -21,4 +21,13 @@ final class MobileToolPolishTests: XCTestCase {
         XCTAssertFalse(saved.contains(" Evening "), "The playlist is saved without the spaces")
         XCTAssertNil(MobileSoundMap.answer(to: .play, songs: 3), "The music is the answer")
     }
+
+    @MainActor
+    func testMeasuringForTheAtlasEndsWithAResult() throws {
+        let all = try XCTUnwrap(MobileMasteringAtlasView.resultText(measured: 12, failed: 0))
+        XCTAssertTrue(all.contains("12"), all)
+        let some = try XCTUnwrap(MobileMasteringAtlasView.resultText(measured: 12, failed: 3))
+        XCTAssertTrue(some.contains("12") && some.contains("3"), some)
+        XCTAssertNil(MobileMasteringAtlasView.resultText(measured: 0, failed: 0), "Songs in iCloud have a sentence of their own")
+    }
 }
