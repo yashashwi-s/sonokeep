@@ -954,6 +954,30 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         SHA256.hash(data: try Data(contentsOf: url)).map { String(format: "%02x", $0) }.joined()
     }
 
+    /// Removes the sample songs of an attempt that iOS cut off by ending the app: files without a song in the library,
+    /// which would take up space for good. Every attempt has a folder of its own with a UUID as its name.
+    private nonisolated static func removeInterruptedAttempts(
+        in root: URL, prior: FlightReceipt?, database: LibraryDatabase
+    ) async {
+        let fm = FileManager.default
+        let known = Set((prior?.entries ?? []).map { folderName(ofFileAt: $0.filePath) })
+        let names = (try? fm.contentsOfDirectory(atPath: root.path)) ?? []
+        let suspects = names.filter { UUID(uuidString: $0) != nil && !known.contains($0) }
+        guard !suspects.isEmpty, let songs = try? await database.fetchAllTracks() else { return }
+        // The name of the folder and not its path: the path of the Music folder changes with an update of the app.
+        let used = Set(songs.map { folderName(ofFileAt: $0.filePath) })
+        for name in suspects where !used.contains(name) {
+            let folder = root.appendingPathComponent(name, isDirectory: true)
+            guard let files = try? fm.contentsOfDirectory(atPath: folder.path),
+                  files.allSatisfy({ $0.hasSuffix(".wav") || $0.hasSuffix(".lrc") }) else { continue }
+            try? fm.removeItem(at: folder)
+        }
+    }
+
+    private nonisolated static func folderName(ofFileAt path: String) -> String {
+        URL(fileURLWithPath: path).deletingLastPathComponent().lastPathComponent
+    }
+
     private nonisolated static func stageFlight(_ requested: ListeningFlight?, root: URL,
                                                 database: LibraryDatabase,
                                                 onStep: @Sendable (Int, Int) async -> Void) async throws -> (FlightReceipt, [Track]) {
@@ -975,6 +999,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         guard inputs.count == 7 else { throw MobileMusicError.invalid }
         let source = LibrarySource(id: prior?.sourceID ?? UUID(), name: wm("flight.title"),
                                    rootPath: root.path, watchEnabled: false)
+        await removeInterruptedAttempts(in: root, prior: prior, database: database)
         let attempt = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
         var created: [URL] = []
         var committed = false

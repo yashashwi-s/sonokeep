@@ -291,4 +291,27 @@ final class MobileCloudImportTests: XCTestCase {
         let again = try await database.fetchTrackCount()
         XCTAssertEqual(again, 7)
     }
+    /// iOS ends the app while the sample songs are copied: the files are there, no song in the library knows them.
+    @MainActor
+    func testSampleSongsOfAnInterruptedAttemptAreRemovedAndOtherFilesStay() async throws {
+        let importer = makeImporter()
+        await importer.importSampleMusic()
+        let room = music.appendingPathComponent("ListeningRoom-v1", isDirectory: true)
+        let inUse = names(in: room)
+        XCTAssertEqual(inUse.count, 1)
+
+        let interrupted = room.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let foreign = room.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        for directory in [interrupted, foreign] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try Data("half".utf8).write(to: directory.appendingPathComponent("legacy.0.wav"))
+        }
+        try Data("mine".utf8).write(to: foreign.appendingPathComponent("notes.txt"))
+
+        await importer.importSampleMusic()
+        XCTAssertEqual(Set(names(in: room)), Set(inUse + [foreign.lastPathComponent]))
+        let songs = try await database.fetchAllTracks()
+        XCTAssertEqual(songs.count, 7)
+        XCTAssertTrue(songs.allSatisfy { FileManager.default.fileExists(atPath: $0.filePath) })
+    }
 }
