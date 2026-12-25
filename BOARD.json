@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-25T03:54:19Z",
- "now": "Waiting for the test Mac to check the last small repairs.",
+ "updated": "2026-12-25T04:13:43Z",
+ "now": "This round is finished: every test on the Mac and the iPhone passed. The next round looks for more small faults.",
  "limits": {
-  "at": "2026-12-25T03:54:18Z",
-  "window": 89,
+  "at": "2026-12-25T04:13:43Z",
+  "window": 90,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 51
+  "week": 52
  },
  "cards": [
   {
@@ -67,9 +67,9 @@
    "id": "MAC-4",
    "title": "Every choice in Customize and Settings has a visible effect",
    "type": "polish",
-   "status": "doing",
-   "note": "All options were gone through. Repaired: Accent Scope did nothing without the Studio Pass; look and setup files forgot some options; layout changes made in a second window were lost; everything in Customize now has a Reset. A test changes about 70 choices one by one and undoes each. Open after the check: two sidebar cover choices show no change in the test, and undoing a panel or page choice leaves the panel or page a little different.",
-   "updated": "2026-12-24T14:13:47Z",
+   "status": "testing",
+   "note": "All options were gone through and repaired; a test changes about 70 choices one by one, and undoing them leaves nothing behind. Three choices show no change in the test's pictures and still need a look on a real Mac: the coloured waveform, the letters beside the albums, and hiding empty sidebar sections.",
+   "updated": "2026-12-25T04:13:43Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -371,27 +371,27 @@
    "id": "MAC-27",
    "title": "A paired iPhone finds the Mac at once, not only after a visit to the Devices page",
    "type": "bug",
-   "status": "testing",
-   "note": "Written, no test of its own: it needs a real iPhone. Nothing goes on the network without a paired device.",
+   "status": "you",
+   "note": "Written, but only a real iPhone can prove it. Please open the Mac app without visiting Devices, and see whether the paired iPhone finds it. Without an answer it stays in as it is.",
    "commits": [
     "db563c7"
    ],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T14:33:02Z"
+   "updated": "2026-12-25T04:13:43Z"
   },
   {
    "id": "MAC-28",
    "title": "A drive that comes back under another name (\"Music 1\") is online again without a restart",
    "type": "bug",
-   "status": "testing",
-   "note": "Written, no test of its own: it needs a real drive.",
+   "status": "you",
+   "note": "Written, but only a real drive can prove it. Please connect a music drive while another one with the same name is connected. Without an answer it stays in as it is.",
    "commits": [
     "db563c7"
    ],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T14:33:02Z"
+   "updated": "2026-12-25T04:13:43Z"
   },
   {
    "id": "MAC-29",
@@ -785,15 +785,24 @@
    "id": "MAC-53",
    "title": "Insights names the formats beside their bars",
    "type": "bug",
-   "status": "testing",
-   "note": "The bars had numbers but no names. The names are there now, but the first picture showed them half behind the bars, so they move to the left. The next picture has to show it.",
+   "status": "done",
+   "note": "The bars had numbers but no names. Proved by the check of 25 December, 09:43 and its picture.",
    "commits": [
     "04acb288",
     "8545b6f9"
    ],
-   "media": [],
+   "media": [
+    {
+     "file": "MAC-53-before.jpg",
+     "caption": "Before"
+    },
+    {
+     "file": "MAC-53-after.jpg",
+     "caption": "After"
+    }
+   ],
    "comments": [],
-   "updated": "2026-12-25T03:19:29Z"
+   "updated": "2026-12-25T04:13:43Z"
   },
   {
    "id": "MAC-54",
@@ -813,27 +822,45 @@
    "id": "MAC-55",
    "title": "Arrow keys in the mini player changed the rating",
    "type": "bug",
-   "status": "testing",
-   "note": "When the mini player opened, the stars had the keyboard, so an arrow key rated the song by accident. Written, the check is still to come.",
+   "status": "done",
+   "note": "When the mini player opened, the stars had the keyboard, so an arrow key rated the song by accident. The picture of 25 December, 09:43 shows that they no longer have it.",
    "commits": [
     "7c4a96d1"
    ],
-   "media": [],
+   "media": [
+    {
+     "file": "MAC-55-before.jpg",
+     "caption": "Before"
+    },
+    {
+     "file": "MAC-55-after.jpg",
+     "caption": "After"
+    }
+   ],
    "comments": [],
-   "updated": "2026-12-25T02:37:36Z"
+   "updated": "2026-12-25T04:13:43Z"
   },
   {
    "id": "MAC-56",
    "title": "The empty queue is readable",
    "type": "polish",
-   "status": "testing",
-   "note": "Its words were very small and did not follow the text size you chose. Written, the check is still to come.",
+   "status": "done",
+   "note": "Its words were very small and did not follow the text size you chose. Proved by the check of 25 December, 09:43 and its picture.",
    "commits": [
     "a90eff4e"
    ],
-   "media": [],
+   "media": [
+    {
+     "file": "MAC-56-before.jpg",
+     "caption": "Before"
+    },
+    {
+     "file": "MAC-56-after.jpg",
+     "caption": "After"
+    }
+   ],
    "comments": [],
-   "updated": "2026-12-25T02:37:36Z"
+   "updated": "2026-12-25T04:13:43Z"
   }
  ],
  "replies": []
