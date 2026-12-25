@@ -1053,49 +1053,55 @@ public final class DigitalBookletWindowController: NSWindowController, NSWindowD
             guard let self, let window = self.window, window.isKeyWindow else {
                 return event
             }
-            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-
-            // Esc closes window
-            if event.keyCode == 53 && flags.isEmpty {
-                self.close()
-                return nil
-            }
-
-            // Space stays play/pause (never swallowed by PDFView)
-            if event.keyCode == 49 && flags.isEmpty {
-                self.onTogglePlayPause?()
-                return nil
-            }
-
-            // Left / Right arrows turn pages
-            if event.keyCode == 123 && flags.isEmpty {
-                self.session.stepPrevious()
-                return nil
-            }
-            if event.keyCode == 124 && flags.isEmpty {
-                self.session.stepNext()
-                return nil
-            }
-
-            // Cmd+= / Cmd++ zooms in; Cmd+- zooms out; Cmd+0 resets to fit
-            if flags.contains(.command) {
-                let chars = event.charactersIgnoringModifiers ?? ""
-                if chars == "=" || chars == "+" {
-                    self.session.zoomIn()
-                    return nil
-                }
-                if chars == "-" {
-                    self.session.zoomOut()
-                    return nil
-                }
-                if chars == "0" {
-                    self.session.resetFit()
-                    return nil
-                }
-            }
-
-            return event
+            return self.handleKey(event) ? nil : event
         }
+    }
+
+    /// Whether the booklet used the key. Arrow keys always come with the "function" and "numeric pad" flags,
+    /// so only the keys that are really held down count.
+    func handleKey(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+
+        // Esc closes window
+        if event.keyCode == 53 && flags.isEmpty {
+            close()
+            return true
+        }
+
+        // Space stays play/pause (never swallowed by PDFView)
+        if event.keyCode == 49 && flags.isEmpty {
+            onTogglePlayPause?()
+            return true
+        }
+
+        // Left / Right arrows turn pages
+        if event.keyCode == 123 && flags.isEmpty {
+            session.stepPrevious()
+            return true
+        }
+        if event.keyCode == 124 && flags.isEmpty {
+            session.stepNext()
+            return true
+        }
+
+        // Cmd+= / Cmd++ zooms in; Cmd+- zooms out; Cmd+0 resets to fit
+        if flags.contains(.command) {
+            let chars = event.charactersIgnoringModifiers ?? ""
+            if chars == "=" || chars == "+" {
+                session.zoomIn()
+                return true
+            }
+            if chars == "-" {
+                session.zoomOut()
+                return true
+            }
+            if chars == "0" {
+                session.resetFit()
+                return true
+            }
+        }
+
+        return false
     }
 }
 
