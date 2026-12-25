@@ -1363,8 +1363,8 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         }
 
         // Fallback: locate a track referencing this artwork hash, extract embedded front cover, and cache in SQLite.
-        let allTracks = try await database.fetchAllTracks()
-        if let match = allTracks.first(where: { $0.artworkHash == req.artworkSHA256 }) {
+        // Every album of an imported library may come here, so the whole library must not be read each time.
+        for match in try await database.fetchTracks(artworkHash: req.artworkSHA256, limit: 4) {
             let sourceURL = URL(fileURLWithPath: match.filePath)
             if let extracted = (try? MetadataIO.extractArtworks(from: sourceURL))?.first {
                 let info = ArtworkManager.inspectImage(extracted.data)

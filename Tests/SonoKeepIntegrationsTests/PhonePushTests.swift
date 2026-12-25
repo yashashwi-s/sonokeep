@@ -83,6 +83,31 @@ final class PhonePushTests: XCTestCase {
         XCTAssertEqual(stored?.skipCount, 1)
     }
 
+    /// Every cover that was not saved yet, as after an import, read the whole library: minutes for some thousand albums.
+    func testAskingForCoversDoesNotReadTheWholeLibrary() async throws {
+        var songs = (0..<3_000).map { index -> Track in
+            var song = Track(filePath: "/music/\(index).flac", format: .flac, title: "Song \(index)")
+            song.artworkHash = "cover \(index / 10)"
+            return song
+        }
+        songs[0].isOffline = true
+        try await database.upsertTracks(songs)
+        let server = makeServer(), start = Date()
+        for album in 0..<200 {
+            do {
+                _ = try await server.handleArtwork(SyncArtworkRequestMessage(artworkSHA256: "cover \(album)"), fromPeerID: phone)
+                XCTFail("the files are not there")
+            } catch let error as SyncErrorMessage {
+                XCTAssertEqual(error.code, .artworkNotFound)
+            }
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(start), 3)
+        let found = try await database.fetchTracks(artworkHash: "cover 0", limit: 9)
+        XCTAssertEqual(Set(found.map(\.id)), Set(songs[1..<10].map(\.id)), "those that are there first")
+        let none = try await database.fetchTracks(artworkHash: "", limit: 9)
+        XCTAssertEqual(none, [])
+    }
+
     func testPlaysAndTheirMarkerAreSavedTogether() async throws {
         let song = try await addSongs(1)[0]
         let push = SyncMutationPushMessage(originDeviceID: phone, playDeltas: [SyncPlayCountDelta(trackID: song.id, playCountDelta: 3)])
