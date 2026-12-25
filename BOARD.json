@@ -1,7 +1,7 @@
 {
  "area": "film",
- "now": "Clip 7 is finished and clip 1 nearly. Clips 2, 3, 6 and 8 are recorded once more after the critic.",
- "updated": "2026-12-25T01:37:00Z",
+ "now": "Clips 1, 7 and 8 are finished. Clips 3 and 6 are cut once more and looked at a last time, the iPad waits for a Mac.",
+ "updated": "2026-12-25T02:32:00Z",
  "cards": [
   {
    "id": "CLIP-0",
@@ -18,8 +18,8 @@
    "id": "CLIP-1",
    "title": "The same song twice: which file is really lossless?",
    "type": "film",
-   "status": "testing",
-   "note": "14 seconds: list, first picture, second picture, both side by side with the app's own verdict. The critic gave 7 of 10 and named two changes, both are made. One more look follows. In January a real lossless recording would make it stronger.",
+   "status": "done",
+   "note": "Finished. The critic gave 8 of 10, for the square version 8 and a half. A real recording; waiting is cut out, and the comparison at the end is put together from two of its pictures. In January a real lossless recording would make it stronger.",
    "commits": [],
    "media": [
     {
@@ -28,29 +28,29 @@
     }
    ],
    "comments": [],
-   "updated": "2026-12-25T01:20:00Z"
+   "updated": "2026-12-25T02:32:00Z"
   },
   {
    "id": "CLIP-2",
    "title": "One window, four people: list, columns, lyrics, themes, layouts",
    "type": "film",
-   "status": "doing",
-   "note": "The critic gave 6 of 10: too many small changes. Now four large ones while the song plays on. Recorded again.",
+   "status": "done",
+   "note": "Dropped. After two versions the critic gave 5 of 10: every player keeps playing while its window changes, so nobody learns anything. The recording and the steps stay, if you see it differently.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-25T01:20:00Z"
+   "updated": "2026-12-25T02:32:00Z"
   },
   {
    "id": "CLIP-3",
    "title": "An ugly album put right, and one step back",
    "type": "film",
-   "status": "doing",
-   "note": "The critic gave 6 of 10 and called it the strongest idea. Around the undo the app spoke of unsaved changes, which frightens; recorded again without it.",
+   "status": "testing",
+   "note": "20 seconds instead of 28, with a line that says what happens. The critic gave 7 of 10 before these changes.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-25T01:20:00Z"
+   "updated": "2026-12-25T02:32:00Z"
   },
   {
    "id": "CLIP-4",
@@ -78,12 +78,12 @@
    "id": "CLIP-6",
    "title": "No mouse: everything by typing",
    "type": "film",
-   "status": "doing",
-   "note": "The critic gave 7 of 10. Each key gets its own label now, and no pointer is seen any more. Recorded again.",
+   "status": "testing",
+   "note": "It ends on the five stars now, closer and shorter. The critic gave 6 of 10 before these changes.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-25T01:20:00Z"
+   "updated": "2026-12-25T02:32:00Z"
   },
   {
    "id": "CLIP-7",
@@ -105,12 +105,17 @@
    "id": "CLIP-8",
    "title": "Classical music: works and movements",
    "type": "film",
-   "status": "doing",
-   "note": "The critic gave 6 of 10. Now four recordings of Beethoven's Fifth, composers under their surnames, and a line that says what one sees. Recorded again.",
+   "status": "done",
+   "note": "Finished. The critic gave 8 of 10: the clearest before and after of all. Sixteen rows that read the same become one work with four recordings. The conductors are made up, the works are real.",
    "commits": [],
-   "media": [],
+   "media": [
+    {
+     "file": "clip-8-works-preview.mp4",
+     "caption": "Sixteen loose tracks become one symphony with four recordings"
+    }
+   ],
    "comments": [],
-   "updated": "2026-12-25T01:20:00Z"
+   "updated": "2026-12-25T02:32:00Z"
   },
   {
    "id": "CLIP-9",
@@ -148,9 +153,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T01:32:01Z",
-  "window": 61,
+  "at": "2026-12-25T02:24:06Z",
+  "window": 77,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 48
+  "week": 50
  }
 }

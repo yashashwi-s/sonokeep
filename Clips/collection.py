@@ -41,7 +41,7 @@ def one(job):
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"anoisesrc=d=0.5:seed={i + 1}:a=0.004:r={t['sample_rate']}",
                     "-af", f"apad=whole_dur={length}", "-ac", "2", "-c:a", "flac", "-compression_level", "0",
                     "-sample_fmt", "s32" if bits > 16 else "s16"] + (["-bits_per_raw_sample", "24"] if bits > 16 else []) + [f], check=True)
-    tags = dict(TITLE=t["title"], ALBUM=t["album"], DATE=t["year"], TRACKNUMBER=t["track_number"], DISCNUMBER=t["disc_number"], WORK=t["work"],
+    tags = dict(TITLE=t["title"].removeprefix("Goldberg Variations, BWV 988: "), ALBUM=t["album"], DATE=t["year"], TRACKNUMBER=t["track_number"], DISCNUMBER=t["disc_number"], WORK=t["work"],
                 MOVEMENTNAME=t["movement"], MOVEMENT=t["movement_number"], MOVEMENTTOTAL=t["movement_total"], SYNCEDLYRICS=LYRICS.get(t["title"]))
     a = ["metaflac", "--remove-all-tags"] + [f"--set-tag={k}={v}" for k, v in tags.items() if v]
     a += [f"--set-tag={k}={x}" for k, l in (("ARTIST", artists), ("ALBUMARTIST", owners), ("GENRE", json.loads(t["genres_json"])), ("COMPOSER", json.loads(t["composers_json"]))) for x in l]
