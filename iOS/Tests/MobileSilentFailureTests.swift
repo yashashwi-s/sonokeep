@@ -154,9 +154,12 @@ final class MobileSilentFailureTests: XCTestCase {
         let bookmark = await player.addBookmark(at: 7)
         XCTAssertNil(bookmark)
         XCTAssertNotNil(player.markProblem)
+        XCTAssertFalse(player.markProblemIsAboutLoop)
         let loop = await player.saveCurrentPracticeLoop()
         XCTAssertNil(loop)
+        XCTAssertTrue(player.markProblemIsAboutLoop, "The practice page says it once, beside the loops")
         await player.deleteBookmark(first)
+        XCTAssertFalse(player.markProblemIsAboutLoop)
         XCTAssertEqual(player.currentTrackBookmarks.map(\.id), [first.id])
 
         XCTAssertEqual(

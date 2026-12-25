@@ -436,7 +436,7 @@ struct MobilePracticePanel: View {
                 .disabled(!controller.isABLoopActive)
             }
 
-            markProblem
+            markProblem(aboutLoop: true)
 
             Button("Clear Loop") {
                 controller.clearABLoop()
@@ -607,8 +607,8 @@ struct MobilePracticePanel: View {
     }
 
     @ViewBuilder
-    private var markProblem: some View {
-        if let problem = controller.markProblem {
+    private func markProblem(aboutLoop: Bool) -> some View {
+        if let problem = controller.markProblem, controller.markProblemIsAboutLoop == aboutLoop {
             Label(problem, systemImage: "exclamationmark.triangle")
                 .font(.subheadline)
                 .foregroundStyle(palette.cautionColor)
@@ -633,7 +633,7 @@ struct MobilePracticePanel: View {
                     .frame(minHeight: 44)
             }
             .disabled(controller.currentTrack == nil)
-            markProblem
+            markProblem(aboutLoop: false)
             ForEach(controller.currentTrackBookmarks) { bookmark in
                 Button { controller.jumpToBookmark(bookmark) } label: {
                     LabeledContent(bookmark.name, value: bookmark.formattedTimestamp)

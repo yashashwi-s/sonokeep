@@ -253,15 +253,18 @@ struct MusicEntry: View {
 private struct MusicHost: ViewModifier {
     @Environment(\.musicWorkspace) private var workspace
     @State private var presented = false
+    @State private var place = SheetPlace()
     func body(content: Content) -> some View {
         content.environment(\.presentMusicWorkspace, { presented = true })
             .environment(\.showsMusicWorkspace, presented)
             .focusedSceneValue(\.musicCommand, { surface in
-                // Its key pressed twice must not put the same page on top of itself.
-                guard let workspace, !presented || workspace.shownSurface != surface else { return }
+                // Its key pressed twice must not put the same page on top of itself, and behind another open sheet,
+                // such as the tag editor, it would only come up once that one is closed.
+                guard let workspace, presented ? workspace.shownSurface != surface : !place.hasPageOnTop else { return }
                 workspace.open(surface)
                 presented = true
             })
+            .background { SheetPlaceReader(place: place).accessibilityHidden(true) }
             .sheet(isPresented: $presented, onDismiss: { workspace?.close() }) {
                 if let workspace {
                     MusicNavigation(workspace: workspace)
