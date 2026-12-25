@@ -562,7 +562,9 @@ public struct SmartPlaylistEvaluator: Sendable {
         switch predicate.field {
         // Single-value string fields
         case .title:
-            return evalStrings([track.title], predicate: predicate)
+            // A song without a title is listed by its file name, so rules about the words look there too.
+            let asksForNoTitle = predicate.op == .isEmpty || predicate.op == .isNotEmpty || predicate.rawValue.isEmpty
+            return evalStrings([asksForNoTitle ? track.title : track.displayTitle], predicate: predicate)
         case .album:
             return evalStrings([track.album], predicate: predicate)
         case .work:
@@ -608,26 +610,21 @@ public struct SmartPlaylistEvaluator: Sendable {
 
         // Any text across all textual fields
         case .anyText:
-            var allValues: [String] = [track.title, track.displayTitle, track.album, track.filePath]
-            allValues.append(contentsOf: track.artists)
-            allValues.append(contentsOf: track.albumArtists)
-            allValues.append(contentsOf: track.genres)
-            allValues.append(contentsOf: track.composers)
-            allValues.append(contentsOf: track.conductors)
-            allValues.append(contentsOf: track.performers)
-            allValues.append(contentsOf: track.moods)
-            allValues.append(contentsOf: track.styles)
-            if let work = track.work { allValues.append(work) }
-            if let movement = track.movement { allValues.append(movement) }
-            if let orchestra = track.orchestra { allValues.append(orchestra) }
-            if let comment = track.comment { allValues.append(comment) }
-            if let grouping = track.grouping { allValues.append(grouping) }
-            if let label = track.recordLabel { allValues.append(label) }
-            if let sid = track.sourceID, let sName = sourceNames[sid] { allValues.append(sName) }
-            for (_, vals) in track.customFields {
-                allValues.append(contentsOf: vals)
+            var fields: [[String]] = [
+                [track.title], [track.displayTitle], [track.album], [track.filePath], track.artists, track.albumArtists, track.genres,
+                track.composers, track.conductors, track.performers, track.moods, track.styles
+            ]
+            for text in [track.work, track.movement, track.orchestra, track.comment, track.grouping, track.recordLabel] {
+                if let text { fields.append([text]) }
             }
-            return evalStrings(allValues, predicate: predicate)
+            if let sid = track.sourceID, let sName = sourceNames[sid] { fields.append([sName]) }
+            fields.append(contentsOf: track.customFields.values)
+            switch predicate.op {
+            // Each field on its own, as in the search. A pattern must not begin in the title and end in the album.
+            case .contains, .regexMatches: return fields.contains { evalStrings($0, predicate: predicate) }
+            case .notContains, .regexNotMatches: return fields.allSatisfy { evalStrings($0, predicate: predicate) }
+            default: return evalStrings(fields.flatMap { $0 }, predicate: predicate)
+            }
 
         // Virtual tag
         case .virtualTag:
