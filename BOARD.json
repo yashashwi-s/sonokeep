@@ -469,9 +469,9 @@
    "id": "SND-33",
    "title": "An A-B loop can click each time it repeats",
    "type": "bug",
-   "status": "testing",
-   "note": "The player jumped from the end of the loop to its start, up to twice the level of the music. Now a fade of 4 thousandths of a second hides the seam, on Mac and iPhone. The loop keeps its exact length, and bit-perfect playback stays untouched, so a click is still possible there. In the test lab the largest jump fell from 0.57 to 0.0045, which is the normal movement of the tone. The check on a real Mac and a simulated iPhone is still to come.",
-   "updated": "2026-12-25T04:53:50Z",
+   "status": "done",
+   "note": "The player jumped from the end of the loop to its start, up to twice the level of the music. Now a fade of 4 thousandths of a second hides the seam, on Mac and iPhone. The loop keeps its exact length, and bit-perfect playback stays untouched, so a click is still possible there. In the test lab the largest jump fell from 0.57 to 0.0045, which is the normal movement of the tone. A test with the real player code passed on a real Mac.",
+   "updated": "2026-12-25T05:54:33Z",
    "commits": [
     "3354753a"
    ],

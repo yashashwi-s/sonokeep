@@ -102,7 +102,7 @@
 | 26afbb59, 96ae8b63 | phone sync: a song that gets into "most played", "recently added", a smart playlist or under the space limit only because another one left was never sent, as it has no change of its own. The Mac now sends a mark of the selection (`selectionMark`); when it differs, the phone asks once for everything chosen | two own tests, each failed before; lab: 600 rounds of `testSongsComeAndGo` with these choices; Mac and iPhone check to come. claude/iphone-ipad: take over `lastSelection` in `MobileSyncManager` |
 | (test) | the iPhone's A-B loop has its own test now | iPhone check to come |
 
-**iPhone check of 1eba7905: green.**
+**Mac and iPhone checks of 1eba7905 (loop without a click): both green.**
 
 **Checks of 66cb0f2f (corrected loop test): both green.**
 
