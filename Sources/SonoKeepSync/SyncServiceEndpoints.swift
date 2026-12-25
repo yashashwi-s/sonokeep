@@ -590,6 +590,7 @@ public actor SyncServerListener {
             )
             connectionPeerIDs[connID] = authenticatedPeerID
             var pendingSidecarResponsePages: [SKS3SidecarBundle] = []
+            var sidecarUploadAssembler = SidecarUploadPageAssembler()
 
             func requireAuthenticatedPeerID(validating payloadPeerID: String? = nil) throws -> String {
                 guard let boundPeerID = authenticatedPeerID else {
@@ -738,6 +739,7 @@ public actor SyncServerListener {
                         let pageLimit = self.maxSidecarResponsePageBytes
 
                         if let reqPage = bundle.requestedResponsePageIndex {
+                            sidecarUploadAssembler.reset()
                             if reqPage >= 0 && reqPage < pendingSidecarResponsePages.count {
                                 let pageToSend = pendingSidecarResponsePages[reqPage]
                                 if reqPage == pendingSidecarResponsePages.count - 1 {
@@ -767,26 +769,35 @@ public actor SyncServerListener {
                                     try await framed.send(try SyncFrame.json(msgType: .sidecarSync, streamID: streamID, body: emptyFinal))
                                 }
                             }
-                        } else if bundle.totalPages > 1 && bundle.pageIndex + 1 < bundle.totalPages {
-                            if bundle.pageIndex == 0 {
-                                pendingSidecarResponsePages.removeAll()
-                            }
-                            _ = try await handler.handleSidecarSync(bundle, fromPeerID: peerID)
-                            let ack = SKS3SidecarBundle(
-                                originDeviceID: handler.serverPeerID,
-                                pageIndex: 0,
-                                totalPages: 0
-                            )
-                            try await framed.send(try SyncFrame.json(msgType: .sidecarSync, streamID: streamID, body: ack))
                         } else {
-                            let resp = try await handler.handleSidecarSync(bundle, fromPeerID: peerID)
-                            let pages = SidecarMergeEngine.paginate(resp, maxEncodedBytes: pageLimit)
-                            if pages.count > 1 {
-                                pendingSidecarResponsePages = pages
-                            } else {
-                                pendingSidecarResponsePages.removeAll()
+                            let step: SidecarUploadPageAssembler.StepResult
+                            do {
+                                step = try sidecarUploadAssembler.ingest(bundle, encodedByteCount: frame.payload.count)
+                            } catch SidecarUploadPageAssembler.AssemblyError.invalidPagination(let reason),
+                                    SidecarUploadPageAssembler.AssemblyError.limitExceeded(let reason) {
+                                throw SyncErrorMessage(code: .protocolViolation, message: reason)
                             }
-                            try await framed.send(try SyncFrame.json(msgType: .sidecarSync, streamID: streamID, body: pages[0]))
+                            switch step {
+                            case .bufferedWaitingForMore:
+                                if bundle.pageIndex == 0 {
+                                    pendingSidecarResponsePages.removeAll()
+                                }
+                                let ack = SKS3SidecarBundle(
+                                    originDeviceID: handler.serverPeerID,
+                                    pageIndex: 0,
+                                    totalPages: 0
+                                )
+                                try await framed.send(try SyncFrame.json(msgType: .sidecarSync, streamID: streamID, body: ack))
+                            case .complete(let assembledBundle):
+                                let resp = try await handler.handleSidecarSync(assembledBundle, fromPeerID: peerID)
+                                let pages = SidecarMergeEngine.paginate(resp, maxEncodedBytes: pageLimit)
+                                if pages.count > 1 {
+                                    pendingSidecarResponsePages = pages
+                                } else {
+                                    pendingSidecarResponsePages.removeAll()
+                                }
+                                try await framed.send(try SyncFrame.json(msgType: .sidecarSync, streamID: streamID, body: pages[0]))
+                            }
                         }
 
                     default:
