@@ -95,8 +95,11 @@ final class PlayerEnduranceTests: XCTestCase {
     func testAClearedLoopStopsRepeatingAtOnce() async throws {
         let player = OfflinePlayer(songs: try songs([120_000]), speed: 1)
         await player.play(player.songs)
-        player.engine.setLoopPointA(0.1)
-        player.engine.setLoopPointB(0.3)
+        // On whole waves of the tone (171 in this song), so that a repeat is no jump. Whether one is heard depends on how much
+        // the reader has buffered before the loop is set.
+        let wave = 120_000.0 / 171 / 44_100
+        player.engine.setLoopPointA(6 * wave)
+        player.engine.setLoopPointB(19 * wave)
         await player.listen(30_000)
         player.engine.clearABLoop()
         let cleared = player.left.count
@@ -105,6 +108,7 @@ final class PlayerEnduranceTests: XCTestCase {
         XCTAssertGreaterThan(player.engine.liveCurrentTimeSeconds, 0.6)
         let repeats = player.runs().dropFirst().filter { $0.at > cleared + 11_025 && $0.frame < 6_000 }
         XCTAssertTrue(repeats.isEmpty, "\(repeats.count) repeats after the loop was cleared at \(cleared)")
+        XCTAssertEqual(player.problems, [])
         XCTAssertLessThan(player.biggestStep().step, 0.05)
         player.close()
     }

@@ -154,7 +154,11 @@ final class OfflinePlayer {
 
     private func renderBlock() -> Double {
         let state = engine.renderState
-        if waitsForTheReader, engine.status == .playing, !state.isEndMarked, state.ringBuffer.availableToRead < blockFrames {
+        // After a jump the buffer still counts as full until the device takes its next block, which is a silent one. Waiting for
+        // the reader here would be waiting for each other: the reader needs room for four of its chunks.
+        let holdsUpTheReader = state.ringBuffer.isFlushPending
+            && state.ringBuffer.availableToWrite < (rate >= 176_400 ? 16_384 : 8_192)
+        if waitsForTheReader, !holdsUpTheReader, engine.status == .playing, !state.isEndMarked, state.ringBuffer.availableToRead < blockFrames {
             let since = starvedSince ?? .now
             starvedSince = since
             if .now - since > .seconds(10) {

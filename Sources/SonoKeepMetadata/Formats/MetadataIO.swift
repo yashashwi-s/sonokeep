@@ -172,12 +172,12 @@ public enum MetadataIO {
             return nil
         }
 
-        // For files > 64 KB starting with `moov`/`mdat`/`free`/`wide`, check mapped bytes cleanly
+        // For files > 64 KB starting with `moov`/`mdat`/`free`/`wide`, look at the whole layout
         if fileSize > UInt64(head.count), head.count >= 12 {
             let boxType = String(decoding: head[4..<8], as: UTF8.self)
             if boxType == "moov" || boxType == "mdat" || boxType == "free" || boxType == "wide" {
-                if let mapped = try? Data(contentsOf: url, options: .mappedIfSafe) {
-                    return detectMagicFormat(data: mapped)
+                if let parts = try? SongFileBytes.load(url) {
+                    return detectMagicFormat(data: parts)
                 }
             }
         }
@@ -253,7 +253,11 @@ public enum MetadataIO {
         case .ogg, .opus:
             (track, artworks) = try OggOpusCodec.readOggOrOpus(data: data, url: url, sourceID: sourceID)
         case .aac, .alac:
-            (track, artworks) = try MP4TagCodec.readMP4(data: data, url: url, sourceID: sourceID)
+            if let raw = try RawAACReader.read(data: data, url: url, sourceID: sourceID) {
+                (track, artworks) = raw
+            } else {
+                (track, artworks) = try MP4TagCodec.readMP4(data: data, url: url, sourceID: sourceID)
+            }
         case .wavpack:
             (track, artworks) = try APEv2Codec.readWavPack(data: data, url: url, sourceID: sourceID)
         case .ape:
@@ -300,7 +304,7 @@ public enum MetadataIO {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw SonoKeepError.fileNotFound(url.path)
         }
-        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        let data = try SongFileBytes.load(url)
         guard !data.isEmpty else {
             throw SonoKeepError.corruptFile(String(localized: "Audio file is empty: \(url.lastPathComponent)"))
         }
@@ -391,7 +395,7 @@ public enum MetadataIO {
             updated.lyricsPlain = onDisk.lyricsPlain
             updated.lyricsSyncedLRC = onDisk.lyricsSyncedLRC
         }
-        let original = try Data(contentsOf: url, options: .mappedIfSafe)
+        let original = try SongFileBytes.whole(url)
         let edited = try serializeUpdatedFile(
             originalData: original, fileExtension: url.pathExtension, track: updated, artworks: artworks
         )

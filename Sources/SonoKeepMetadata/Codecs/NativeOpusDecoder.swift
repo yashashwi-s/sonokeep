@@ -104,7 +104,7 @@ public final class NativeOpusDecoder: @unchecked Sendable {
         }
         let data: Data
         do {
-            data = try Data(contentsOf: url, options: .mappedIfSafe)
+            data = try SongFileBytes.whole(url)
         } catch {
             throw SonoKeepError.corruptFile("Unable to read Ogg Opus file \(url.lastPathComponent): \(error.localizedDescription)")
         }
