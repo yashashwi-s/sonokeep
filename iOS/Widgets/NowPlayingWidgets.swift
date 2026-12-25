@@ -260,6 +260,15 @@ struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
         isPrivacyRedacted ? nil : activeSavedQueueName
     }
 
+    /// While music plays, every song and every pass of a loop writes this file again. Half an hour after the song must
+    /// have ended the app is gone, for example because the iPhone restarted, and nothing plays any more.
+    /// The whole length counts, because jumping back in a song does not write the file. A radio station has no length.
+    func isOverdue(at now: Date) -> Bool {
+        guard durationSeconds > 0 else { return false }
+        let longestRest = durationSeconds / min(1, playbackRate)
+        return now.timeIntervalSince(updatedAt) > longestRest + 1_800
+    }
+
     static func load() -> WidgetNowPlayingSnapshot {
         let url = MobileAppGroup.widgetSnapshotURL
         var rawData: Data?
@@ -278,6 +287,7 @@ struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
         } else {
             snapshot = WidgetNowPlayingSnapshot()
         }
+        if snapshot.isPlaying, snapshot.isOverdue(at: Date()) { snapshot.isPlaying = false }
         snapshot.accentRawValue = activeAccentRawValue(fallback: snapshot.accentRawValue)
         snapshot.widgetSkinRawValue = snapshot.activeWidgetSkin.rawValue
         return snapshot
@@ -991,8 +1001,14 @@ struct NowPlayingWidgetView: View {
 
     private var accessoryInlineView: some View {
         Group {
-            if entry.snapshot.hasActiveTrack && !entry.snapshot.isPrivacyRedacted {
-                Label("Now Playing: \(entry.snapshot.displayTitle)", systemImage: entry.snapshot.isPlaying ? "play.fill" : "music.note")
+            if entry.snapshot.hasActiveTrack && !entry.snapshot.isPrivacyRedacted && entry.snapshot.isPlaying {
+                Label("Now Playing: \(entry.snapshot.displayTitle)", systemImage: "play.fill")
+            } else if entry.snapshot.hasActiveTrack && !entry.snapshot.isPrivacyRedacted {
+                Label {
+                    Text(verbatim: entry.snapshot.displayTitle)
+                } icon: {
+                    Image(systemName: "pause.fill")
+                }
             } else {
                 Label("SonoKeep", systemImage: "music.note")
             }
