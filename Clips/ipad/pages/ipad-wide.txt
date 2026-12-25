@@ -12,7 +12,7 @@ sleep 6
 until Albums | Raven, by
 until Close Listening Inspector | Show Listening Inspector
 until Raven, by | Nevermore, Then
-until Nevermore, Then | Next track
+until 3, Nevermore | Pause
 sleep 1
 until Albums | Vine & Palmette, by
 sleep 3
@@ -25,17 +25,15 @@ mark start
 slide 0.62 0.80 0.60 0.38 1.3
 sleep 0.35
 slide 0.61 0.80 0.60 0.38 1.3
-sleep 0.8
+sleep 1.2
 touch @album
-sleep 1.6
+sleep 2.2
 mark queue
-key alt+cmd+i
-nokeys touch @inspector
-sleep 2.1
+touch @inspector
+sleep 2.4
 mark next
-key cmd+right
-nokeys touch @next
-sleep 1.5
+touch @next
+sleep 2
 mark carry
 carry @song @queue 1.5
 sleep 1.3
@@ -59,28 +57,25 @@ slide 0.62 0.80 0.60 0.38 1.3
 sleep 0.35
 slide 0.61 0.80 0.60 0.38 1.3
 sleep 0.8
-learn album Pink Cloud, by
+learn album Wilderness, Twilight, by
 shot wall further down
-until Pink Cloud, by | Cypress Row
+until Wilderness, Twilight, by | First Light Backwards
 sleep 2
 shot album
 tree album
-key alt+cmd+i
-sleep 3
-keytest Close Listening Inspector
-nokeys touch @inspector
-see 3 Close Listening Inspector
+touch @inspector
+see 6 Close Listening Inspector
 sleep 1
 shot queue
 tree queue
-learn song Cypress Row
+learn song First Light Backwards
 learn queue Perch
-learncarry song queue 8, Cypress Row
+learncarry song queue 8, First Light Backwards
 sleep 1
-learn arrived 8, Cypress Row
+learn arrived 8, First Light Backwards
 shot carried
 tree carried
-key cmd+right
+touch @next
 sleep 1.5
 shot after next
 touch @arrived

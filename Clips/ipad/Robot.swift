@@ -233,7 +233,7 @@ final class Robot: XCTestCase {
         case "slide", "flick":
             let n = numbers(rest)
             guard n.count == 5 else { return "bad step" }
-            return move(point(n[0], n[1]), point(n[2], n[3]), n[4], soft: verb == "slide")
+            return move(point(n[0], n[1]), point(n[2], n[3]), n[4], stay: verb == "slide" ? 0.3 : 0.1, soft: verb == "slide") // rests at the end, so nothing rolls on
         case "learn":
             guard words.count > 1, let found = waitFor(words.dropFirst().joined(separator: " "), partly: false, seconds: 1)
                 ?? waitFor(words.dropFirst().joined(separator: " "), partly: true, seconds: 8) else { return "not on screen" }
