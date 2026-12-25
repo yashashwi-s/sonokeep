@@ -550,13 +550,20 @@ public final class MobileIntentRouter: ObservableObject {
     /// Toggles the Loved flag on the currently playing track from Widgets, Control Center, Live Activities, or CarPlay.
     @discardableResult
     public func toggleLoveCurrentTrack() async -> Bool {
+        lastCommandError = nil
         if let concrete = playbackController as? MobilePlaybackController {
             if let radio = concrete.liveRadio, radio.player.systemStation != nil {
                 return saveAnnouncedSong(of: radio, in: concrete)
             }
             await concrete.restoreLastSessionIfNeeded()
-            guard concrete.currentTrack != nil else { return false }
+            guard let song = concrete.currentTrack?.id else { return false }
+            let wasLoved = concrete.isCurrentTrackLoved
             await concrete.toggleLoveCurrentTrack()
+            // A heart that could not be saved jumps back. Siri must not call that "removed from Loved".
+            if concrete.currentTrack?.id == song, concrete.isCurrentTrackLoved == wasLoved {
+                lastCommandError = concrete.lastPlaybackError
+                return false
+            }
             postPlaybackStateNotification(action: "loveCurrentTrack")
             return true
         }
@@ -652,6 +659,7 @@ public final class MobileIntentRouter: ObservableObject {
     /// Drops a timestamped bookmark on the currently playing track (Action Button, Shortcuts, CarPlay, Control Center).
     @discardableResult
     public func bookmarkCurrentTrack(note: String? = nil) async -> Bool {
+        lastCommandError = nil
         if let concrete = playbackController as? MobilePlaybackController {
             if let radio = concrete.liveRadio, radio.player.systemStation != nil {
                 return saveAnnouncedSong(of: radio, in: concrete)
@@ -659,6 +667,7 @@ public final class MobileIntentRouter: ObservableObject {
             await concrete.restoreLastSessionIfNeeded()
             guard concrete.currentTrack != nil else { return false }
             let created = await concrete.addBookmark(name: note)
+            if created == nil { lastCommandError = concrete.markProblem }
             postPlaybackStateNotification(action: "bookmarkCurrentTrack")
             return created != nil
         }

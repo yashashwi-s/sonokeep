@@ -680,7 +680,7 @@ public struct BookmarkCurrentTrackIntent: AudioPlaybackIntent {
         try await requireNoRadio()
         let added = await MobileIntentRouter.shared.bookmarkCurrentTrack(note: note)
         guard added else {
-            throw SonoKeepIntentError.notFound(String(localized: "Nothing is currently playing in SonoKeep."))
+            throw await playbackProblem(String(localized: "Nothing is currently playing in SonoKeep."))
         }
         return .result(dialog: "Bookmark added in SonoKeep.")
     }
@@ -705,7 +705,7 @@ public struct ToggleLoveCurrentTrackIntent: AudioPlaybackIntent {
         try await requireNoRadio()
         let ok = await MobileIntentRouter.shared.toggleLoveCurrentTrack()
         guard ok else {
-            throw SonoKeepIntentError.notFound(String(localized: "Nothing is currently playing in SonoKeep."))
+            throw await playbackProblem(String(localized: "Nothing is currently playing in SonoKeep."))
         }
         let isLoved = await MainActor.run {
             MobileIntentRouter.shared.currentQueueSnapshot().isLoved
