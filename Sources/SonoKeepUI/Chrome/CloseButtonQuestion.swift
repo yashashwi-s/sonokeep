@@ -10,6 +10,10 @@ public final class CloseButtonQuestion: NSObject {
     /// With the Option key the button means every window.
     var isOptionDown: @MainActor () -> Bool = { NSApp.currentEvent?.modifierFlags.contains(.option) ?? false }
 
+    /// Closing all windows presses their red buttons one after the other, with the Option key still down. Each of them then means
+    /// only its own window, and the question was answered already. Without this, Close All would begin again without an end.
+    private static var isClosingAll = false
+
     public init(button: NSButton, mayClose: @escaping @MainActor () -> Bool, closeAll: @escaping @MainActor () -> Void) {
         target = button.target
         action = button.action
@@ -22,8 +26,12 @@ public final class CloseButtonQuestion: NSObject {
 
     @objc private func pressed(_ sender: NSButton) {
         // AppKit would close the other windows without asking.
-        if isOptionDown() { return closeAll() }
-        guard mayClose(), let action else { return }
+        if !Self.isClosingAll, isOptionDown() {
+            Self.isClosingAll = true
+            defer { Self.isClosingAll = false }
+            return closeAll()
+        }
+        guard Self.isClosingAll || mayClose(), let action else { return }
         NSApp.sendAction(action, to: target ?? sender.window, from: sender)
     }
 }

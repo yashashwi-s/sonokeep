@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-25T00:06:00Z",
+ "updated": "2026-12-25T00:16:00Z",
  "now": "All of this morning's work is put together; waiting for its checks.",
  "limits": {
-  "at": "2026-12-25T00:03:00Z",
-  "window": 29,
+  "at": "2026-12-25T00:13:18Z",
+  "window": 37,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 44
+  "week": 45
  },
  "cards": [
   {
