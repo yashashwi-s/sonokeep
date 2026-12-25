@@ -99,6 +99,10 @@
 | 29add28c | raw AAC (ADTS, `.aac`) was refused with "Invalid MP4", so a scan left it out although it is a supported kind; `RawAACReader`. Tags are read, not written | RawAACTests, two ffmpeg files, lab; check to come |
 | 3354753a | A-B loop, Mac and iPhone: a repeat jumped from B to A in the middle of a wave, up to twice the level. The last value now fades into the music over 4 ms (`LoopSeam`); same length, never louder; bit-perfect and DSD output keep their samples and so the jump | lab with `LoopSeam` alone: largest step 0.57 -> 0.0045, exact samples after the fade; `testARepeatingSectionDoesNotClick` with the real Mac reader, check to come. The iPhone has no test of its own for this |
 | 305e8dba | phone sync: plays, skips and ratings of a song deleted on the phone before the next sync were never sent (`SyncMergeEngine.unsentChanges`); a heart is still lost, it is not recorded on its own | `testSongsComeAndGo` without its exception: 5 plays lost in 120 rounds before, 0 in 450 now; own test for ratings; iPhone check to come. claude/iphone-ipad has the same place (`fetchPlayStatChanges` in `MobileSyncManager`), take it over there |
+| 26afbb59, 96ae8b63 | phone sync: a song that gets into "most played", "recently added", a smart playlist or under the space limit only because another one left was never sent, as it has no change of its own. The Mac now sends a mark of the selection (`selectionMark`); when it differs, the phone asks once for everything chosen | two own tests, each failed before; lab: 600 rounds of `testSongsComeAndGo` with these choices; Mac and iPhone check to come. claude/iphone-ipad: take over `lastSelection` in `MobileSyncManager` |
+| (test) | the iPhone's A-B loop has its own test now | iPhone check to come |
+
+**iPhone check of 1eba7905: green.**
 
 **Checks of 66cb0f2f (corrected loop test): both green.**
 
@@ -156,7 +160,8 @@ In `AppState.performScan` (lines of this branch): 6996 the number is sent every 
 
 ## Not started
 - Player: random tests of the play counts at app level (read, no fault found).
-- Syncing with a phone, not in the random test: "most played" and other automatic choices, the space limit, covers, AAC conversion, large batches, pairing.
+- Syncing with a phone, not in the random test: covers, AAC conversion, large batches, pairing. The space limit is tested for the choice of songs only, not for what the phone does when it is full.
+- Lab for the phone sync: the stand-ins it needs are on claude/sound-library-wip-lab (lab/sync/LabSrc) since 25 December, 11:30.
 
 ## The owner's newest wish (24 December, 14:47; newer than the task text, and it wins where the two differ)
 1. **Obvious things that are missing may be added now.** Test for "obvious": somebody coming from another good player looks for it in the first hour and wonders why it is not there. Write the candidates with a reason into this file first, then take the most useful and smallest ones. Each must be finished, tested and translated in one go, work with what the app already stores (no change of the database format), and need no new permission, account, service or outside code. No streaming services. Nothing half-built, nothing hidden behind a switch, no decoration. One commit each (`feat: …`), so that it can be taken out again. After 25 December 12:00 no more new things, only repairs and polish.

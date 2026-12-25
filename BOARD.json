@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-25T04:57:31Z",
- "now": "Two repairs are being checked on a real Mac and a simulated iPhone: the loop without a click, and plays of deleted songs.",
+ "updated": "2026-12-25T05:50:07Z",
+ "now": "Songs that move up into your chosen music, for example Most Played, now reach the phone; this is being checked on a real Mac and a simulated iPhone.",
  "cards": [
   {
    "id": "SND-1",
@@ -490,13 +490,27 @@
    ],
    "media": [],
    "comments": []
+  },
+  {
+   "id": "SND-35",
+   "title": "Songs that move up in Most Played or fit under the space limit did not reach the phone",
+   "type": "bug",
+   "status": "testing",
+   "note": "When a song left your chosen music, the next one in line was never sent to the phone, because that song itself had not changed. This concerned Most Played, Recently Added, smart playlists and the space limit. Now the phone notices and fetches it. In the test lab 600 random rounds are without a fault; the check on a real Mac and a simulated iPhone is still running.",
+   "updated": "2026-12-25T05:50:07Z",
+   "commits": [
+    "26afbb59",
+    "96ae8b63"
+   ],
+   "media": [],
+   "comments": []
   }
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T04:57:20Z",
-  "window": 8,
+  "at": "2026-12-25T05:50:07Z",
+  "window": 33,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 53
+  "week": 57
  }
 }
