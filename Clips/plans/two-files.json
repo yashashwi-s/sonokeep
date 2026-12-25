@@ -2,7 +2,7 @@
  "colour": "cream",
  "shots": [
   {
-   "len": 10.9,
+   "len": 8.1833,
    "stack": [
     {
      "page": "mac-two-files",
@@ -34,22 +34,22 @@
  "say": [
   {
    "from": 0,
-   "to": 3.4,
+   "to": 2.7,
    "lines": [
     "Two FLAC files.",
     "One was an MP3."
    ]
   },
   {
-   "from": 3.7,
-   "to": 7.0,
+   "from": 2.9,
+   "to": 5.3,
    "lines": [
     "Above 17 kilohertz:",
-    "nothing left."
+    "almost nothing."
    ]
   },
   {
-   "from": 7.3,
+   "from": 5.5,
    "to": 99,
    "lines": [
     "What an MP3 lost",

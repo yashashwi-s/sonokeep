@@ -208,10 +208,10 @@ class Shot:
             img = Image.fromarray(picture).resize((round(W * k), round((H - TOP) * there / shown)), Image.LANCZOS, box=(0, y, self.w, y + there))
             if k != 1:                               # the ground of the page goes on at the sides and below
                 a = np.asarray(img)
-                a, left = a[:, max(0, -left):][:, :W], max(0, left)
+                a, gap = a[:, max(0, -left):][:, :W], max(0, left)
                 a = np.pad(a, ((0, H - TOP - a.shape[0]), (0, 0), (0, 0)), mode="edge")
                 side = lambda n, x: np.broadcast_to(np.median(a[:, x], axis=0).astype(np.uint8), (H - TOP, n, 3))
-                img = Image.fromarray(np.concatenate([side(left, 0), a, side(max(0, W - left - a.shape[1]), -1)], axis=1))
+                img = Image.fromarray(np.concatenate([side(gap, 0), a, side(max(0, W - gap - a.shape[1]), -1)], axis=1))
             self.same = (picture, y, img.copy())
         if self.s.get("finger", True):
             self.finger(img, moment, y, k, left)
@@ -300,7 +300,8 @@ def whole(shot, picture, k, moment, f, total):
     img.paste(shot.draw(picture, k / FPS, moment), (0, TOP))
     t = f / FPS
     for say in plan["say"]:
-        s = min(1 if say["from"] == 0 else ease((t - say["from"]) / 0.3), 1 if say["to"] * FPS >= total else ease((say["to"] - t) / 0.3))
+        over = min(say["to"], total / FPS - plan.get("loop", 0))       # the last words are gone before the first ones come back
+        s = min(1 if say["from"] == 0 else ease((t - say["from"]) / 0.3), 1 if len(plan["say"]) == 1 else ease((over - t) / 0.3))
         if s > 0:
             c = words(say, colour)
             if s < 1:
