@@ -59,6 +59,9 @@ Then, 12:10: IOS-92 (85cea1fe to e601e1f8), menus and empty pages; test in Mobil
 Order of menus: Play, Shuffle, Play Next, Add to Queue, Add to Playlist, then the rest, Delete last behind a line.
 Left as an idea, after the time for new things: a "…" menu on the pages of artists, genres, composers and folders (a6da7da4 on the local branch wip-handling was not taken; a third icon in the iPad's bar). Sleep timer: the minutes stand below "Stop Playback". Song rows in Years & Formats have no menu.
 
+Then, 12:20: IOS-93 (2c3340d5 to 84484d6b), words; not in a check yet. Words to use: Titel (de), lista and carátula (es), "saved queue" (not session), "swipe right/left", "on this device" (not local).
+Left: Spanish mixes pista and canción, French piste and morceau, in more than 100 texts each. Choosing by sound in Discover needs 10,000 songs (SonicRadioService); the text says so now. Lowering it is the owner's decision.
+
 ## State (25 December, 09:00, end of the sixth cloud run)
 
 GREEN on both, everything: a760485f (448 iPhone tests, 2 skipped; all Mac tests), with IOS-72 to IOS-75. Tests: MobilePlayerCombinationsTests, and the disk-full test in MobileSyncClientTests. IOS-74 has none.

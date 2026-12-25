@@ -1,7 +1,7 @@
 {
  "area": "ios",
- "updated": "2026-12-25T06:35:23Z",
- "now": "Menus and empty pages are put in order. A helper makes the app's words plainer.",
+ "updated": "2026-12-25T06:38:33Z",
+ "now": "Plainer words, ordered menus and better search wait for one check on the Macs.",
  "limits": {
   "at": "2026-12-25T06:35:14Z",
   "window": 46,
@@ -1476,6 +1476,22 @@
    "status": "testing",
    "note": "A long press on a song in the queue opened an empty menu; now it offers Play, Play Next and Remove. Songs, albums, artists and playlists have their entries in one order, with Delete always last. Playlists can be deleted from their menu too, with the same question first. Three empty pages got the button they only talked about. Waits for the next check.",
    "updated": "2026-12-25T06:35:23Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "2c3340d5",
+    "2f2d1c0c",
+    "d69d6746",
+    "84484d6b"
+   ],
+   "id": "IOS-93",
+   "title": "The app speaks plainly and says what to do next",
+   "type": "polish",
+   "status": "testing",
+   "note": "About 75 texts were rewritten in all seven languages. For example, “Malformed multipart upload.” is now “The file arrived damaged. Send it again.”, and “Overnight charging top-up” is “Sync overnight while charging”. German and Spanish now use one word for one thing. Expert tools keep their expert words. Waits for the next check; longer lines were not seen in pictures.",
+   "updated": "2026-12-25T06:38:33Z"
   }
  ],
  "replies": []
