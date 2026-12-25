@@ -1,0 +1,36 @@
+{"id": "1c6f59fc", "form": "", "new": "Mac과 동기화하는 경우 대부분의 변경 사항이 Mac에도 전달됩니다. Mac은 ‘안전한 태그 쓰기’ 설정에서만 파일에 기록하며, ‘라이브러리 전용’에서는 기록하지 않습니다.", "why": "curly quotation marks"}
+{"id": "1d17603a", "form": "", "new": "이 Mac은 더 이상 페어링되어 있지 않습니다. 새 코드로 다시 페어링하세요.", "why": "same tone as all other iPhone texts"}
+{"id": "21243307", "form": "", "new": "Mac이 제시간에 응답하지 않았습니다. 다시 시도하거나 주소를 직접 입력하세요.", "why": "same tone as all other iPhone texts"}
+{"id": "2a2e2d70", "form": "", "new": "Mac이 응답하지 않았습니다. 다시 시도하세요.", "why": "same tone as all other iPhone texts"}
+{"id": "31a86369", "form": "", "new": "Mac이 음악을 넘겨주지 않았습니다. Mac의 대기열에 노래가 있는지 확인한 다음 다시 시도하세요.", "why": "same tone as all other iPhone texts"}
+{"id": "3902b669", "form": "", "new": "목록에서 노래를 쓸어넘겼을 때 실행할 동작을 선택하세요. 직접 만든 플레이리스트에서는 왼쪽으로 쓸어넘기면 노래가 플레이리스트에서 제거됩니다. iPad의 넓은 표와 아티스트 및 장르 페이지에서는 쓸어넘길 수 없으므로 노래 옆의 메뉴를 사용하세요. 이 동작은 VoiceOver에서도 사용할 수 있습니다.", "why": "second reader: instructions say 하세요; one subject"}
+{"id": "3e40fd66", "form": "", "new": "사용 가능한 저장 공간이 부족합니다. 공간을 확보한 다음 다시 시도하세요.", "why": "same tone as all other iPhone texts"}
+{"id": "42f82888", "form": "", "new": "노래를 이 기기에 저장할 수 없습니다. 남은 저장 공간을 확인한 다음 다시 시도하세요.", "why": "errors say 수 없습니다; same tone as the app"}
+{"id": "482b068d", "form": "", "new": "감상 기록을 보낼 수 없습니다. 인터넷 연결과 키를 확인하세요. SonoKeep은 감상 기록을 보낼 때까지 보관합니다.", "why": "errors say 수 없습니다; same tone as the app"}
+{"id": "4b9b9c5c", "form": "", "new": "이 Mac에 연결할 수 없습니다. Mac의 SonoKeep에서 ‘원격 제어’가 켜져 있고 두 기기가 같은 Wi-Fi 네트워크에 있는지 확인하세요.", "why": "setting name in quotation marks, same tone"}
+{"id": "505fe3b9", "form": "", "new": "자동으로 저장되는 음악용 공간", "why": "second reader: space for the music"}
+{"id": "50e68d92", "form": "", "new": "내 파일이 없어도 라디오 방송국을 들을 수 있습니다.", "why": "station is 방송국"}
+{"id": "7373c090", "form": "", "new": "야간 동기화를 예약할 수 없습니다. ‘Mac 동기화’ 화면에서 껐다가 다시 켜세요.", "why": "the page by its name, same tone"}
+{"id": "7749fb6e", "form": "", "new": "백그라운드 앱 새로 고침이 꺼져 있어 야간 동기화를 실행할 수 없습니다. 설정 앱에서 SonoKeep의 이 기능을 켜세요.", "why": "에 대해 켜세요 is translated"}
+{"id": "77b51c51", "form": "", "new": "‘지금 재생 중’ 화면에서 아트워크를 탭하거나 길게 누르거나 쓸어넘길 때의 동작을 선택하세요. 쓸어넘겨 다음 노래 대신 다음 또는 이전 앨범으로 이동할 수도 있습니다.", "why": "view name in quotation marks"}
+{"id": "7ca01dc6", "form": "", "new": "나중에 제거하려면 ‘노래’를 열고 ‘선택’을 탭한 다음, 해당 노래를 선택하고 휴지통을 탭하세요.", "why": "second reader: instructions say 하세요; button names in quotation marks"}
+{"id": "95b2054a", "form": "", "new": "이 기기의 대기열이 비어 있습니다. 먼저 음악을 재생하세요.", "why": "same tone as all other iPhone texts"}
+{"id": "9f9fad78", "form": "", "new": "전송이 중단되었습니다. 파일을 다시 보내세요.", "why": "same tone as all other iPhone texts"}
+{"id": "a0365545", "form": "", "new": "USB-C DAC가 지원하는 경우 각 노래의 샘플 레이트(최대 192 kHz)로 작동시키도록 iOS에 요청합니다.", "why": "second reader: grammar"}
+{"id": "a2c457e7", "form": "", "new": "Mac의 음악을 이 기기로 옮길 수 없습니다. 다시 시도하세요.", "why": "errors say 수 없습니다; same tone as the app"}
+{"id": "ab7c8376", "form": "", "new": "SonoKeep이 음악 앱의 노래에 접근할 수 없습니다. 설정에서 SonoKeep의 ‘미디어 및 Apple Music’을 켜세요.", "why": "setting name in quotation marks, same tone"}
+{"id": "ac29ad8b", "form": "", "new": "이 Mac의 주소를 찾을 수 없습니다. 직접 입력하세요.", "why": "same tone as all other iPhone texts"}
+{"id": "b31206c4", "form": "", "new": "Mac 대기열의 노래가 이 기기에 하나도 없습니다. 먼저 ‘Mac 동기화’에서 동기화하세요.", "why": "the page by its name, same tone"}
+{"id": "b9d2c6c4", "form": "", "new": "파일이 손상된 상태로 도착했습니다. 다시 보내세요.", "why": "same tone as all other iPhone texts"}
+{"id": "be77fafc", "form": "", "new": "라이브러리를 열 수 없습니다. SonoKeep을 종료한 다음 다시 여세요.", "why": "same tone as all other iPhone texts"}
+{"id": "c0687792", "form": "", "new": "라이브러리를 열 수 없어 스크로블링을 시작할 수 없습니다. SonoKeep을 종료한 다음 다시 여세요.", "why": "same tone as all other iPhone texts"}
+{"id": "c2311c81", "form": "", "new": "앨범 노트는 이 기기에 보관되며, 동기화하는 경우 Mac에도 보관됩니다. 공유하면 SonoKeep이 일반 텍스트 파일(Markdown)을 만듭니다.", "why": "second reader: plain text is a format"}
+{"id": "c4efb37e", "form": "", "new": "Mac에서 실행할 수 없습니다. 다시 시도하세요.", "why": "errors say 수 없습니다; same tone as the app"}
+{"id": "c52f5b47", "form": "", "new": "Mac 동기화가 준비되지 않았습니다. 이 화면을 닫았다가 다시 여세요.", "why": "same tone as all other iPhone texts"}
+{"id": "cc47a8c8", "form": "", "new": "사용하려면 제스처 하나를 ‘이전/다음 노래’로 설정하세요.", "why": "as the choice is written"}
+{"id": "d0317025", "form": "", "new": "‘이전’으로 노래를 처음부터 재생하는 기준 시간", "why": "second reader: the picker chooses a time"}
+{"id": "d19d69eb", "form": "", "new": "이 기기에서는 SonoKeep이 음악에 접근할 수 없습니다. 설정에서 ‘스크린 타임’을 확인하세요.", "why": "setting name in quotation marks, same tone"}
+{"id": "d8f94682", "form": "", "new": "음악 앱의 노래를 찾으려면 권한이 필요합니다. 다시 시도하여 접근을 허용하세요.", "why": "same tone as all other iPhone texts"}
+{"id": "f01170e6", "form": "", "new": "이 기기는 더 이상 이 Mac과 동기화되지 않습니다. 이미 있는 노래는 이 기기에 그대로 남습니다. 다시 동기화하려면 새 코드로 페어링하세요.", "why": "same tone as all other iPhone texts"}
+{"id": "f057dbb5", "form": "", "new": "Wi-Fi 전송을 시작할 수 없습니다. Wi-Fi가 켜져 있는지 확인한 다음 다시 시도하세요.", "why": "same tone as all other iPhone texts"}
+{"id": "f40bafa8", "form": "", "new": "파일을 받을 수 없습니다. 다시 보내세요.", "why": "errors say 수 없습니다; same tone as the app"}

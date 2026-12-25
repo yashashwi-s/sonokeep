@@ -1,0 +1,16 @@
+{"id": "1c98096b", "form": "", "new": "“智能淡入淡出”已打开，将代替“固定交叉淡入淡出”。", "why": "the setting is called 智能淡入淡出"}
+{"id": "1df96d68", "form": "", "new": "存储队列…", "why": "Save is 存储"}
+{"id": "205cd965", "form": "", "new": "更改将在存储后生效。关闭某项服务会从此设备删除其密钥，尚未发送的播放记录会保留。", "why": "the button is 存储"}
+{"id": "20f6d299", "form": "", "new": "按标签中的流派、速度、年代和情绪选曲。如果 Mac 已分析过你的音乐，同步后还可以按声音选曲。", "why": "tempo is 速度"}
+{"id": "31a86369", "form": "", "new": "你的 Mac 未能将音乐接力到此设备。请确认其队列中有歌曲，然后重试。", "why": "second reader: 移交 is official language"}
+{"id": "346e73d4", "form": "", "new": "此配对码只能使用一次，也不会存储。之后，你的 Mac 和此设备会通过存储在双方钥匙串中的密钥相互识别。", "why": "save is 存储"}
+{"id": "4b9b9c5c", "form": "", "new": "无法连接这台 Mac。请确认 Mac 上的 SonoKeep 已打开“遥控”，且两台设备在同一 Wi-Fi 网络中。", "why": "the setting is called 遥控"}
+{"id": "4f635680", "form": "", "new": "两台设备连接同一 Wi-Fi 网络，或在打开 Wi-Fi 的情况下彼此靠近时，即可找到你的 Mac。无需云端账户。", "why": "second reader: word list: 账户"}
+{"id": "7373c090", "form": "", "new": "无法安排夜间同步。请在“Mac 同步”页面中将其关闭后重新打开。", "why": "second reader: the page by its name"}
+{"id": "79a37e4f", "form": "", "new": "默认关闭。打开某项服务并存储后，它会收到你的歌曲标题、艺人、专辑和播放时间，包括尚未发送的播放记录。", "why": "the button is 存储"}
+{"id": "86c396cf", "form": "", "new": "需要全部三个密钥，Last.fm 才会接收你的播放记录。密钥存储在此设备的钥匙串中。", "why": "save is 存储"}
+{"id": "a0365545", "form": "", "new": "如果 DAC 支持，会请求 iOS 让 USB-C DAC 按每首歌曲的采样率运行，最高 192 kHz。", "why": "解码器 is the software decoder in this app"}
+{"id": "b31206c4", "form": "", "new": "此设备上没有 Mac 队列中的任何歌曲。请先在“Mac 同步”中同步。", "why": "the page by its name"}
+{"id": "c2311c81", "form": "", "new": "专辑笔记存储在此设备上；如果你进行同步，也会存储在 Mac 上。分享时，SonoKeep 会生成一个纯文本文件（Markdown）。", "why": "save is 存储"}
+{"id": "d6c31a59", "form": "", "new": "锁定屏幕可以显示跳转 10、15 或 30 秒的按钮，以代替“上一首”和“下一首”。打开自动继续播放后，蓝牙设备连接时音乐会自动继续播放，但仅限你在此处打开的设备。", "why": "second reader: 打开, and the name of the setting"}
+{"id": "d9427e13", "form": "", "new": "根据此设备的音量和夜间等响度曲线中的参考声级，按 NIOSH（85 dB，每天 8 小时）与 WHO-ITU（80 dB，每周 40 小时）的限值估算。仅存储在此设备上。", "why": "save is 存储"}

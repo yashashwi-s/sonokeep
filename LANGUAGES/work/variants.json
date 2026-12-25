@@ -182,5 +182,21 @@
   "form": "",
   "old": "打开 Live Customisation Studio…",
   "new": "打开自定义工作室…"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Arrange by Flow",
+  "language": "de",
+  "form": "",
+  "old": "Nach Verlauf anordnen",
+  "new": "Harmonisch ordnen"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "The destination queue changed. Please try again.",
+  "language": "de",
+  "form": "",
+  "old": "Die Ziel-Warteschlange wurde geändert. Bitte versuche es erneut.",
+  "new": "Die Ziel-Warteschlange wurde geändert. Versuche es erneut."
  }
 ]

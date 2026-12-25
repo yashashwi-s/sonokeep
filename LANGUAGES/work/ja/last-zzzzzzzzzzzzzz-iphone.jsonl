@@ -1,0 +1,14 @@
+{"id": "3902b669", "form": "", "new": "リストで曲をスワイプしたときの動作を選択します。自分で作ったプレイリストでは、左にスワイプすると曲がプレイリストから削除されます。iPadの幅の広い表と、アーティストやジャンルのページではスワイプを使えません。曲の横のメニューを使ってください。VoiceOverでも同じ操作が可能です。", "why": "second reader: word list: 削除"}
+{"id": "430d0499", "form": "", "new": "ロック画面で秒単位のスキップ", "why": "で twice"}
+{"id": "50e68d92", "form": "", "new": "自分のファイルがなくても、ラジオステーションを聴けます。", "why": "station is ステーション everywhere"}
+{"id": "7373c090", "form": "", "new": "夜間の同期を予約できませんでした。「Mac同期」で一度オフにしてから、もう一度オンにしてください。", "why": "the page by its name"}
+{"id": "7749fb6e", "form": "", "new": "「Appのバックグラウンド更新」がオフのため、夜間の同期を実行できません。「設定」アプリでSonoKeepのこの項目をオンにしてください。", "why": "に対してオン is translated"}
+{"id": "7837b1e6", "form": "", "new": "大きなアートワーク、ライブ歌詞、音量レベルをフルスクリーンで表示します。", "why": "second reader: word list: フルスクリーン; 表示 twice"}
+{"id": "ab7c8376", "form": "", "new": "SonoKeepは「ミュージック」アプリの曲にアクセスできません。設定でSonoKeepの「メディアとApple Music」をオンにしてください。", "why": "Japanese quotation marks as elsewhere"}
+{"id": "b31206c4", "form": "", "new": "Macのキューにある曲は、このデバイスに1曲もありません。先に「Mac同期」で同期してください。", "why": "the page by its name"}
+{"id": "bbebd102", "form": "", "new": "「ミュージック」アプリから追加できるのは、このデバイスに保存されていて、コピー防止のない曲だけです。Apple Musicのサブスクリプションの曲と、保護された購入曲はスキップされます。", "why": "Japanese quotation marks as elsewhere"}
+{"id": "c2311c81", "form": "", "new": "アルバムノートはこのデバイスと、同期している場合はMacに保存されます。共有すると、プレーンテキストファイル（Markdown）が作成されます。", "why": "second reader: plain text is a format"}
+{"id": "d6c31a59", "form": "", "new": "ロック画面に、「次へ」「前へ」ボタンの代わりに10秒、15秒、30秒ジャンプするボタンを表示できます。自動再開は、Bluetoothデバイスが接続されると音楽の続きを再生する機能です。ここでオンにしたデバイスでのみ働きます。", "why": "button names in quotation marks"}
+{"id": "d8f94682", "form": "", "new": "「ミュージック」アプリの曲を探すには許可が必要です。もう一度試して、アクセスを許可してください。", "why": "Japanese quotation marks as elsewhere"}
+{"id": "e54b361d", "form": "", "new": "同期する音楽の選択、容量の節約", "why": "調整 is not choosing"}
+{"id": "e661ab51", "form": "", "new": "オーディオファイルの読み込み、「ファイル」のフォルダのリンク、コンピュータからのWi-Fi転送、「ミュージック」アプリにあるコピー防止のない曲の追加ができます。", "why": "second reader: word list: コンピュータ"}

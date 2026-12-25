@@ -1,0 +1,18 @@
+{"id": "0dd0dd24", "form": "", "new": "Nachts wird nur synchronisiert, wenn das Gerät lädt und im WLAN ist. Sobald eine Synchronisierung fertig ist oder pausiert, darf sich das Display wieder ausschalten.", "why": "sync is Synchronisierung"}
+{"id": "1df96d68", "form": "", "new": "Warteschlange sichern …", "why": "Save is sichern, space before the dots"}
+{"id": "20f6d299", "form": "", "new": "Ausgewählt nach Genre, Tempo, Ära und Stimmung in deinen Tags. Wenn dein Mac deine Musik analysiert hat, synchronisiere mit ihm, um auch nach Klang auszuwählen.", "why": "era is Ära everywhere else"}
+{"id": "42f82888", "form": "", "new": "Der Titel konnte nicht auf diesem Gerät gespeichert werden. Prüfe den freien Speicher und versuche es erneut.", "why": "same verb as the button"}
+{"id": "482b068d", "form": "", "new": "Deine Wiedergaben konnten nicht gesendet werden. Prüfe deine Internetverbindung und deine Schlüssel. SonoKeep bewahrt die Wiedergaben auf, bis sie gesendet sind.", "why": "second reader: sie could mean the keys"}
+{"id": "4b9b9c5c", "form": "", "new": "Dieser Mac ist nicht erreichbar. Prüfe, ob in SonoKeep auf dem Mac die Fernsteuerung eingeschaltet ist und beide Geräte im selben WLAN sind.", "why": "second reader: beide has nothing to refer to"}
+{"id": "505fe3b9", "form": "", "new": "Platz für automatisch gespeicherte Musik", "why": "same words as the button"}
+{"id": "50e68d92", "form": "", "new": "Höre Radiosender, ganz ohne eigene Dateien.", "why": "clearer, station is Radiosender"}
+{"id": "5790d5b6", "form": "", "new": "Automatisch gespeicherte Musik löschen", "why": "behaltene Musik is not German"}
+{"id": "58a60b7f", "form": "", "new": "Gruppen lassen sich nicht tiefer verschachteln. Wische nach links, um eine Regel zu entfernen.", "why": "swipe is wischen on all other pages"}
+{"id": "5c867271", "form": "", "new": "Automatisch gespeichert: %1$@ von %2$@", "why": "behalten is stiff; the button below says gespeichert"}
+{"id": "664db832", "form": "", "new": "Gruppiere Regeln, um Und- und Oder-Bedingungen zu kombinieren. Wische nach links, um eine Regel oder Gruppe zu entfernen.", "why": "swipe is wischen on all other pages"}
+{"id": "7373c090", "form": "", "new": "Die nächtliche Synchronisierung konnte nicht geplant werden. Schalte sie unter „Mac-Sync“ aus und wieder ein.", "why": "sync is Synchronisierung"}
+{"id": "767a22c2", "form": "", "new": "Wischen", "why": "swipe is wischen on all other pages"}
+{"id": "77b51c51", "form": "", "new": "Wähle, was passiert, wenn du in „Jetzt läuft“ auf das Cover tippst, es gedrückt hältst oder darüber wischst. Wischen kann statt zum nächsten Titel auch zum nächsten oder vorherigen Album wechseln.", "why": "second reader: long press is gedrückt halten"}
+{"id": "a0365545", "form": "", "new": "Bittet iOS, deinen USB-C-DAC mit der Abtastrate des jeweiligen Titels zu betreiben, bis zu 192 kHz, sofern der DAC das unterstützt.", "why": "second reader: bis und sofern stumbles"}
+{"id": "c5bd988d", "form": "", "new": "SonoKeep muss auch auf deinem Mac installiert sein. Du bekommst es kostenlos auf sonokeep.com.", "why": "an app is installed"}
+{"id": "d6c31a59", "form": "", "new": "Der Sperrbildschirm kann statt „Weiter“ und „Zurück“ Tasten zeigen, mit denen du 10, 15 oder 30 Sekunden vor- oder zurückspringst. Mit dem automatischen Fortsetzen läuft die Musik weiter, sobald sich ein Bluetooth-Gerät verbindet, aber nur bei Geräten, die du hier einschaltest.", "why": "second reader: buttons do not jump themselves"}

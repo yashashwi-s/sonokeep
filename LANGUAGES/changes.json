@@ -6558,7 +6558,10 @@
   "form": "",
   "old": "Nach Fluss anordnen",
   "new": "Harmonisch ordnen",
-  "why": "same words as on the Mac"
+  "why": "same words as on the Mac",
+  "also": {
+   "Nach Verlauf anordnen": "Harmonisch ordnen"
+  }
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -6594,7 +6597,10 @@
   "form": "",
   "old": "Die Ziel-Warteschlange wurde geändert. Bitte versuch es erneut.",
   "new": "Die Ziel-Warteschlange wurde geändert. Versuche es erneut.",
-  "why": "same form as the other messages"
+  "why": "same form as the other messages",
+  "also": {
+   "Die Ziel-Warteschlange wurde geändert. Bitte versuche es erneut.": "Die Ziel-Warteschlange wurde geändert. Versuche es erneut."
+  }
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -8227,15 +8233,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Songs with copy protection (.m4p) can only be played in the Music app.",
-  "language": "de",
-  "form": "",
-  "old": "Songs mit Kopierschutz (.m4p) lassen sich nur in der App „Musik“ abspielen.",
-  "new": "Titel mit Kopierschutz (.m4p) lassen sich nur in der App „Musik“ abspielen.",
-  "why": "songs are Titel in word list"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Songs with copy protection (.m4p) can only be played in the Music app.",
   "language": "de",
   "form": "",
@@ -13722,15 +13719,6 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Maximum group nesting depth reached. Swipe left to remove a rule.",
-  "language": "de",
-  "form": "",
-  "old": "Maximale Verschachtelungstiefe erreicht. Streiche nach links, um eine Regel zu entfernen.",
-  "new": "Gruppen lassen sich nicht tiefer verschachteln. Streiche nach links, um eine Regel zu entfernen.",
-  "why": "clearer: jargon \"maximum nesting depth\""
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Audition A, B, hidden X, and complementary Y with isolated private playback. Output sample rate and telemetry stay locked, and trial identities remain strictly sealed until the session finishes.",
   "language": "de",
   "form": "",
@@ -14065,15 +14053,6 @@
   "old": "Wischen am Ende",
   "new": "Von rechts wischen",
   "why": "clearer: programmer word \"trailing\"; hint says right edge"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
-  "language": "de",
-  "form": "",
-  "old": "Wähle, was passiert, wenn du in einer Liste über einen Titel wischst. In deinen eigenen Playlists entfernt das Wischen am Ende den Titel aus der Playlist. Auf dem iPad gibt es in breiten Tabellen und auf den Seiten von Künstlern und Genres kein Wischen: Nutze dort das Menü neben dem Titel. Diese Aktionen funktionieren auch mit VoiceOver.",
-  "new": "Wähle, was passiert, wenn du in einer Liste über einen Titel wischst. In deinen eigenen Playlists entfernt das Wischen von rechts den Titel aus der Playlist. Auf dem iPad gibt es in breiten Tabellen und auf den Seiten von Künstlern und Genres kein Wischen: Nutze dort das Menü neben dem Titel. Diese Aktionen funktionieren auch mit VoiceOver.",
-  "why": "clearer: programmer word \"trailing\""
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -16545,6 +16524,171 @@
   "old": "Deine gespeicherten Token und Schlüssel werden von diesem Gerät gelöscht. Ausstehende Wiedergaben bleiben erhalten.",
   "new": "Deine gesicherten Token und Schlüssel werden von diesem Gerät gelöscht. Ausstehende Scrobbles bleiben erhalten.",
   "why": "one name for the pending scrobbles on this screen"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Overnight sync runs only while this device is charging and on Wi-Fi. The screen may turn off again as soon as a sync finishes or pauses.",
+  "language": "de",
+  "form": "",
+  "old": "Nachts wird nur synchronisiert, wenn das Gerät lädt und im WLAN ist. Sobald ein Abgleich fertig ist oder pausiert, darf sich das Display wieder ausschalten.",
+  "new": "Nachts wird nur synchronisiert, wenn das Gerät lädt und im WLAN ist. Sobald eine Synchronisierung fertig ist oder pausiert, darf sich das Display wieder ausschalten.",
+  "why": "sync is Synchronisierung"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Save Queue…",
+  "language": "de",
+  "form": "",
+  "old": "Warteschlange speichern…",
+  "new": "Warteschlange sichern …",
+  "why": "Save is sichern, space before the dots"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Chosen by the genre, tempo, era and mood in your tags. If your Mac has analyzed your music, sync with it to choose by sound too.",
+  "language": "de",
+  "form": "",
+  "old": "Ausgewählt nach Genre, Tempo, Epoche und Stimmung in deinen Tags. Wenn dein Mac deine Musik analysiert hat, synchronisiere mit ihm, um auch nach Klang auszuwählen.",
+  "new": "Ausgewählt nach Genre, Tempo, Ära und Stimmung in deinen Tags. Wenn dein Mac deine Musik analysiert hat, synchronisiere mit ihm, um auch nach Klang auszuwählen.",
+  "why": "era is Ära everywhere else"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "The song couldn’t be kept on this device. Check the free storage, then try again.",
+  "language": "de",
+  "form": "",
+  "old": "Der Titel konnte nicht auf diesem Gerät behalten werden. Prüfe den freien Speicher und versuche es erneut.",
+  "new": "Der Titel konnte nicht auf diesem Gerät gespeichert werden. Prüfe den freien Speicher und versuche es erneut.",
+  "why": "same verb as the button"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Your plays could not be sent. Check your internet connection and your keys. SonoKeep keeps the plays until they are sent.",
+  "language": "de",
+  "form": "",
+  "old": "Deine Wiedergaben konnten nicht gesendet werden. Prüfe deine Internetverbindung und deine Schlüssel. SonoKeep behält die Wiedergaben, bis sie gesendet sind.",
+  "new": "Deine Wiedergaben konnten nicht gesendet werden. Prüfe deine Internetverbindung und deine Schlüssel. SonoKeep bewahrt die Wiedergaben auf, bis sie gesendet sind.",
+  "why": "second reader: sie could mean the keys"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Couldn’t reach this Mac. Check that Remote Control is on in SonoKeep on the Mac and that both are on the same Wi-Fi network.",
+  "language": "de",
+  "form": "",
+  "old": "Dieser Mac ist nicht erreichbar. Prüfe, ob in SonoKeep auf dem Mac die Fernsteuerung eingeschaltet ist und beide im selben WLAN sind.",
+  "new": "Dieser Mac ist nicht erreichbar. Prüfe, ob in SonoKeep auf dem Mac die Fernsteuerung eingeschaltet ist und beide Geräte im selben WLAN sind.",
+  "why": "second reader: beide has nothing to refer to"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Space for Automatically Kept Music",
+  "language": "de",
+  "form": "",
+  "old": "Platz für automatisch behaltene Musik",
+  "new": "Platz für automatisch gespeicherte Musik",
+  "why": "same words as the button"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Listen to stations without any files of your own.",
+  "language": "de",
+  "form": "",
+  "old": "Höre Sender, auch ganz ohne eigene Dateien.",
+  "new": "Höre Radiosender, ganz ohne eigene Dateien.",
+  "why": "clearer, station is Radiosender"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Delete Automatically Kept Music",
+  "language": "de",
+  "form": "",
+  "old": "Automatisch behaltene Musik löschen",
+  "new": "Automatisch gespeicherte Musik löschen",
+  "why": "behaltene Musik is not German"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Maximum group nesting depth reached. Swipe left to remove a rule.",
+  "language": "de",
+  "form": "",
+  "old": "Maximale Verschachtelungstiefe erreicht. Streiche nach links, um eine Regel zu entfernen.",
+  "new": "Gruppen lassen sich nicht tiefer verschachteln. Wische nach links, um eine Regel zu entfernen.",
+  "why": "swipe is wischen on all other pages",
+  "earlier": [
+   "Gruppen lassen sich nicht tiefer verschachteln. Streiche nach links, um eine Regel zu entfernen."
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Kept automatically: %@ of %@",
+  "language": "de",
+  "form": "",
+  "old": "Automatisch behalten: %1$@ von %2$@",
+  "new": "Automatisch gespeichert: %1$@ von %2$@",
+  "why": "behalten is stiff; the button below says gespeichert"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Group rules to combine all and any conditions. Swipe left to remove a rule or group.",
+  "language": "de",
+  "form": "",
+  "old": "Gruppiere Regeln, um Und- und Oder-Bedingungen zu kombinieren. Streiche nach links, um eine Regel oder Gruppe zu entfernen.",
+  "new": "Gruppiere Regeln, um Und- und Oder-Bedingungen zu kombinieren. Wische nach links, um eine Regel oder Gruppe zu entfernen.",
+  "why": "swipe is wischen on all other pages"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Overnight sync could not be planned. Turn it off and on again in Mac Sync.",
+  "language": "de",
+  "form": "",
+  "old": "Der nächtliche Abgleich konnte nicht geplant werden. Schalte ihn unter „Mac-Sync“ aus und wieder ein.",
+  "new": "Die nächtliche Synchronisierung konnte nicht geplant werden. Schalte sie unter „Mac-Sync“ aus und wieder ein.",
+  "why": "sync is Synchronisierung"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Swipe",
+  "language": "de",
+  "form": "",
+  "old": "Streichen",
+  "new": "Wischen",
+  "why": "swipe is wischen on all other pages"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose what happens when you tap, hold or swipe the cover in Now Playing. Swiping can also go to the next or previous album instead of the next song.",
+  "language": "de",
+  "form": "",
+  "old": "Wähle, was passiert, wenn du in „Aktueller Titel“ auf das Cover tippst, es hältst oder darüber wischst. Wischen kann statt zum nächsten Titel auch zum nächsten oder vorherigen Album wechseln.",
+  "new": "Wähle, was passiert, wenn du in „Jetzt läuft“ auf das Cover tippst, es gedrückt hältst oder darüber wischst. Wischen kann statt zum nächsten Titel auch zum nächsten oder vorherigen Album wechseln.",
+  "why": "second reader: long press is gedrückt halten"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Asks iOS to run your USB-C DAC at the sample rate of each song, up to 192 kHz, if the DAC supports it.",
+  "language": "de",
+  "form": "",
+  "old": "Bittet iOS, deinen USB-C-DAC mit der Abtastrate des jeweiligen Titels zu betreiben, bis 192 kHz und sofern der DAC es unterstützt.",
+  "new": "Bittet iOS, deinen USB-C-DAC mit der Abtastrate des jeweiligen Titels zu betreiben, bis zu 192 kHz, sofern der DAC das unterstützt.",
+  "why": "second reader: bis und sofern stumbles"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "SonoKeep has to be on your Mac too. It is free at sonokeep.com.",
+  "language": "de",
+  "form": "",
+  "old": "SonoKeep muss auch auf deinem Mac sein. Du bekommst es kostenlos auf sonokeep.com.",
+  "new": "SonoKeep muss auch auf deinem Mac installiert sein. Du bekommst es kostenlos auf sonokeep.com.",
+  "why": "an app is installed"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "The Lock Screen can show buttons that jump 10, 15 or 30 seconds instead of Next and Previous. With auto-resume, music goes on by itself when a Bluetooth device connects, but only on the devices you turn on here.",
+  "language": "de",
+  "form": "",
+  "old": "Der Sperrbildschirm kann statt „Vor“ und „Zurück“ Tasten zeigen, die 10, 15 oder 30 Sekunden springen. Mit dem automatischen Fortsetzen läuft die Musik weiter, sobald sich ein Bluetooth-Gerät verbindet, aber nur bei Geräten, die du hier einschaltest.",
+  "new": "Der Sperrbildschirm kann statt „Weiter“ und „Zurück“ Tasten zeigen, mit denen du 10, 15 oder 30 Sekunden vor- oder zurückspringst. Mit dem automatischen Fortsetzen läuft die Musik weiter, sobald sich ein Bluetooth-Gerät verbindet, aber nur bei Geräten, die du hier einschaltest.",
+  "why": "second reader: buttons do not jump themselves"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -37935,15 +38079,6 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
-  "language": "es",
-  "form": "",
-  "old": "Elige qué ocurre al deslizar una canción en una lista. En tus propias listas de reproducción, el deslizamiento final quita la canción de la lista. En el iPad, las tablas anchas y las páginas de artistas y géneros no admiten deslizamientos: usa allí el menú junto a la canción. También puedes usar estas acciones con VoiceOver.",
-  "new": "Elige qué ocurre al deslizar una canción en una lista. En tus propias listas de reproducción, al deslizar desde la derecha la canción se quita de la lista. En el iPad, las tablas anchas y las páginas de artistas y géneros no admiten deslizamientos: usa allí el menú junto a la canción. También puedes usar estas acciones con VoiceOver.",
-  "why": "matches the new names"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Swiping from the left edge is off.",
   "language": "es",
   "form": "",
@@ -47177,6 +47312,105 @@
   "old": "Tus tokens y claves guardados se eliminan de este dispositivo. Las escuchas pendientes se conservan.",
   "new": "Tus tokens y claves guardados se eliminan de este dispositivo. Los scrobbles pendientes se conservan.",
   "why": "one name for the pending scrobbles on this screen"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Chosen by the genre, tempo, era and mood in your tags. If your Mac has analyzed your music, sync with it to choose by sound too.",
+  "language": "es",
+  "form": "",
+  "old": "Elegidas por el género, tempo, época y ambiente de tus etiquetas. Si tu Mac ha analizado tu música, sincroniza con él para elegir también por sonido.",
+  "new": "Elegidas por el género, el tempo, la época y el ambiente de tus etiquetas. Si tu Mac ha analizado tu música, sincroniza con él para elegir también por sonido.",
+  "why": "second reader: one article cannot stand for all four"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "This code works only once and is not saved. After that, your Mac and this device recognize each other by a secret key kept in the Keychain of both.",
+  "language": "es",
+  "form": "",
+  "old": "Este código sirve una sola vez y no se guarda. Después, tu Mac y este dispositivo se reconocen por una clave secreta guardada en el Llavero de ambos.",
+  "new": "Este código sirve una sola vez y no se guarda. Después, tu Mac y este dispositivo se reconocen por una clave secreta guardada en el llavero de ambos.",
+  "why": "llavero is lower case in the app"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "The song couldn’t be kept on this device. Check the free storage, then try again.",
+  "language": "es",
+  "form": "",
+  "old": "No se ha podido conservar la canción en este dispositivo. Comprueba el espacio libre y vuelve a intentarlo.",
+  "new": "No se ha podido guardar la canción en este dispositivo. Comprueba el espacio libre y vuelve a intentarlo.",
+  "why": "same verb as the button"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Your plays could not be sent. Check your internet connection and your keys. SonoKeep keeps the plays until they are sent.",
+  "language": "es",
+  "form": "",
+  "old": "No se han podido enviar tus escuchas. Comprueba tu conexión a internet y tus claves. SonoKeep las conserva hasta que se envíen.",
+  "new": "No se han podido enviar tus escuchas. Comprueba tu conexión a internet y tus claves. SonoKeep conserva las escuchas hasta que se envíen.",
+  "why": "second reader: las could mean the keys"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Couldn’t reach this Mac. Check that Remote Control is on in SonoKeep on the Mac and that both are on the same Wi-Fi network.",
+  "language": "es",
+  "form": "",
+  "old": "No se puede conectar con este Mac. Comprueba que el control remoto esté activado en SonoKeep en el Mac y que ambos estén en la misma red Wi-Fi.",
+  "new": "No se ha podido conectar con este Mac. Comprueba que Control remoto esté activado en SonoKeep en el Mac y que ambos estén en la misma red Wi-Fi.",
+  "why": "second reader: errors say no se ha podido"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "SonoKeep plays FLAC, ALAC, WAV, AIFF, WavPack, APE, Ogg Vorbis, Opus, AAC, MP3 and DSD64/128/256 (.dsf, .dff) without gaps between songs. DSD is converted to PCM while it plays. WMA (.wma) is not supported on iPhone and iPad.",
+  "language": "es",
+  "form": "",
+  "old": "SonoKeep reproduce FLAC, ALAC, WAV, AIFF, WavPack, APE, Ogg Vorbis, Opus, AAC, MP3 y DSD64/128/256 (.dsf, .dff) sin pausas entre canciones. El DSD se convierte a PCM durante la reproducción. WMA (.wma) no es compatible en iPhone ni iPad.",
+  "new": "SonoKeep reproduce FLAC, ALAC, WAV, AIFF, WavPack, APE, Ogg Vorbis, Opus, AAC, MP3 y DSD64/128/256 (.dsf, .dff) sin pausas entre canciones. El DSD se convierte a PCM durante la reproducción. WMA (.wma) no es compatible con el iPhone ni el iPad.",
+  "why": "second reader: compatible con"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Overnight sync could not be planned. Turn it off and on again in Mac Sync.",
+  "language": "es",
+  "form": "",
+  "old": "No se pudo programar la sincronización nocturna. Desactívala y vuelve a activarla en la sincronización con el Mac.",
+  "new": "No se ha podido programar la sincronización nocturna. Desactívala y vuelve a activarla en Sincronización con Mac.",
+  "why": "tense as elsewhere; the page by its name"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose what happens when you tap, hold or swipe the cover in Now Playing. Swiping can also go to the next or previous album instead of the next song.",
+  "language": "es",
+  "form": "",
+  "old": "Elige qué ocurre al tocar, mantener pulsada o deslizar la carátula en En reproducción. Al deslizar también puedes pasar al álbum siguiente o anterior en lugar de a la siguiente canción.",
+  "new": "Elige qué ocurre al tocar, mantener pulsada o deslizar la carátula en la pantalla En reproducción. Al deslizar también puedes pasar al álbum siguiente o anterior en lugar de a la siguiente canción.",
+  "why": "en En reads as a slip"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Off by default. When you turn on a service and save, it receives your song titles, artists, albums and listening times, including plays that are still waiting to be sent.",
+  "language": "es",
+  "form": "",
+  "old": "Desactivado por defecto. Cuando activas un servicio y guardas, recibe tus títulos de canciones, artistas, álbumes y horas de escucha, incluidas las escuchas que aún están pendientes de envío.",
+  "new": "Desactivado por omisión. Cuando activas un servicio y guardas, recibe tus títulos de canciones, artistas, álbumes y horas de escucha, incluidas las escuchas que aún están pendientes de envío.",
+  "why": "second reader: word list: por omisión"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Last.fm accepts your plays only with all three keys. They stay in this device’s Keychain.",
+  "language": "es",
+  "form": "",
+  "old": "Last.fm solo acepta tus escuchas con las tres claves. Se quedan en el Llavero de este dispositivo.",
+  "new": "Last.fm solo acepta tus escuchas con las tres claves. Se quedan en el llavero de este dispositivo.",
+  "why": "llavero is lower case in the app"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "None of the songs in your Mac’s queue are on this device. Sync them first in Mac Sync.",
+  "language": "es",
+  "form": "",
+  "old": "Ninguna canción de la cola de tu Mac está en este dispositivo. Sincronízalas primero con el Mac.",
+  "new": "Ninguna canción de la cola de tu Mac está en este dispositivo. Sincronízalas primero en Sincronización con Mac.",
+  "why": "the page by its name"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -60512,18 +60746,6 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
-  "language": "fr",
-  "form": "",
-  "old": "Choisissez ce qui se passe lorsque vous balayez un morceau dans une liste. Dans vos propres listes de lecture, le balayage de fin retire le morceau de la liste. Sur iPad, les tableaux larges et les pages des artistes et des genres n’ont pas de balayage : utilisez-y le menu à côté du morceau. Ces actions sont également accessibles avec VoiceOver.",
-  "new": "Choisissez ce qui se passe lorsque vous balayez un morceau dans une liste. Dans vos propres listes de lecture, le balayage depuis la droite retire le morceau de la liste. Sur iPad, les tableaux larges et les pages des artistes et des genres n’ont pas de balayage : utilisez-y le menu à côté du morceau. Ces actions sont également accessibles avec VoiceOver.",
-  "why": "clearer: programmer word \"trailing\"",
-  "earlier": [
-   "Choisissez ce qui se passe lorsque vous balayez un morceau dans une liste. Dans vos propres listes de lecture, le balayage de fin retire le morceau de la liste. Sur iPad, les tableaux larges et les pages des artistes et des genres n’ont pas de balayage : utilisez-y le menu à côté du morceau. Ces actions sont également accessibles avec VoiceOver."
-  ]
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Off by default with zero network traffic unless enabled. Saving an enabled service shares song titles, artists, albums, and listening times with that service, including queued listens.",
   "language": "fr",
   "form": "",
@@ -63041,6 +63263,150 @@
   "old": "Vos fichiers musicaux restent où ils sont.",
   "new": "Vos fichiers musicaux restent là où ils sont.",
   "why": "more natural"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Sweet Fades is on and takes the place of Fixed Crossfade.",
+  "language": "fr",
+  "form": "",
+  "old": "« Fondus intelligents » est activé et remplace le fondu enchaîné fixe.",
+  "new": "« Fondus intelligents » est activé et remplace « Fondu enchaîné fixe ».",
+  "why": "the setting by its name"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Chosen by the genre, tempo, era and mood in your tags. If your Mac has analyzed your music, sync with it to choose by sound too.",
+  "language": "fr",
+  "form": "",
+  "old": "Choix d’après le genre, le tempo, l’époque et l’ambiance de vos tags. Si votre Mac a analysé votre musique, synchronisez-vous avec lui pour choisir aussi d’après le son.",
+  "new": "Choix d’après le genre, le tempo, l’époque et l’ambiance indiqués dans vos tags. Si votre Mac a analysé votre musique, synchronisez cet appareil avec lui pour choisir aussi d’après le son.",
+  "why": "second reader: not the mood of the tags; the device syncs"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "This code works only once and is not saved. After that, your Mac and this device recognize each other by a secret key kept in the Keychain of both.",
+  "language": "fr",
+  "form": "",
+  "old": "Ce code ne sert qu’une fois et n’est pas enregistré. Ensuite, votre Mac et cet appareil se reconnaissent grâce à une clé secrète conservée dans le Trousseau de chacun.",
+  "new": "Ce code ne sert qu’une fois et n’est pas enregistré. Ensuite, votre Mac et cet appareil se reconnaissent grâce à une clé secrète conservée dans le trousseau de chacun.",
+  "why": "trousseau is lower case in the app"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Skip by Seconds on Lock Screen",
+  "language": "fr",
+  "form": "",
+  "old": "Sauter par secondes sur l’écran verrouillé",
+  "new": "Sauts en secondes sur l’écran verrouillé",
+  "why": "sauter par secondes is literal"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Your plays could not be sent. Check your internet connection and your keys. SonoKeep keeps the plays until they are sent.",
+  "language": "fr",
+  "form": "",
+  "old": "Vos écoutes n’ont pas pu être envoyées. Vérifiez votre connexion internet et vos clés. SonoKeep les conserve jusqu’à leur envoi.",
+  "new": "Vos écoutes n’ont pas pu être envoyées. Vérifiez votre connexion internet et vos clés. SonoKeep conserve vos écoutes jusqu’à leur envoi.",
+  "why": "second reader: les could mean the keys"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Couldn’t reach this Mac. Check that Remote Control is on in SonoKeep on the Mac and that both are on the same Wi-Fi network.",
+  "language": "fr",
+  "form": "",
+  "old": "Ce Mac est injoignable. Vérifiez que le contrôle à distance est activé dans SonoKeep sur le Mac et que les deux sont sur le même réseau Wi-Fi.",
+  "new": "Ce Mac est injoignable. Vérifiez que « Télécommande » est activé dans SonoKeep sur le Mac et que les deux appareils sont sur le même réseau Wi-Fi.",
+  "why": "second reader: les deux has nothing to refer to"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "SonoKeep plays FLAC, ALAC, WAV, AIFF, WavPack, APE, Ogg Vorbis, Opus, AAC, MP3 and DSD64/128/256 (.dsf, .dff) without gaps between songs. DSD is converted to PCM while it plays. WMA (.wma) is not supported on iPhone and iPad.",
+  "language": "fr",
+  "form": "",
+  "old": "SonoKeep lit les formats FLAC, ALAC, WAV, AIFF, WavPack, APE, Ogg Vorbis, Opus, AAC, MP3 et DSD64/128/256 (.dsf, .dff) sans coupure entre les morceaux. Le DSD est converti en PCM pendant la lecture. Le format WMA (.wma) n’est pas pris en charge sur iPhone et iPad.",
+  "new": "SonoKeep lit les formats FLAC, ALAC, WAV, AIFF, WavPack, APE, Ogg Vorbis, Opus, AAC, MP3 et DSD64/128/256 (.dsf, .dff) sans blanc entre les morceaux. Le DSD est converti en PCM pendant la lecture. Le format WMA (.wma) n’est pas pris en charge sur iPhone et iPad.",
+  "why": "second reader: word list: sans blanc"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Overnight sync could not be planned. Turn it off and on again in Mac Sync.",
+  "language": "fr",
+  "form": "",
+  "old": "Impossible de programmer la synchronisation de nuit. Désactivez-la, puis réactivez-la dans la synchronisation Mac.",
+  "new": "Impossible de programmer la synchronisation de nuit. Désactivez-la, puis réactivez-la dans « Synchro Mac ».",
+  "why": "the page by its name"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose what happens when you tap, hold or swipe the cover in Now Playing. Swiping can also go to the next or previous album instead of the next song.",
+  "language": "fr",
+  "form": "",
+  "old": "Choisissez ce qui se passe lorsque vous touchez, maintenez ou balayez la pochette dans À l’écoute. Le balayage peut aussi passer à l’album suivant ou précédent plutôt qu’au morceau suivant.",
+  "new": "Choisissez ce qui se passe lorsque vous touchez la pochette (brièvement ou longuement) ou la balayez dans « À l’écoute ». Le balayage peut aussi passer à l’album suivant ou précédent plutôt qu’au morceau suivant.",
+  "why": "second reader: maintenir is not a long press"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Last.fm accepts your plays only with all three keys. They stay in this device’s Keychain.",
+  "language": "fr",
+  "form": "",
+  "old": "Last.fm n’accepte vos écoutes qu’avec les trois clés. Elles restent dans le Trousseau de cet appareil.",
+  "new": "Last.fm n’accepte vos écoutes qu’avec les trois clés. Elles restent dans le trousseau de cet appareil.",
+  "why": "trousseau is lower case in the app"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Songs next to each other sound alike when both were analyzed. Otherwise SonoKeep goes by their tags, such as genre and tempo.",
+  "language": "fr",
+  "form": "",
+  "old": "Les morceaux qui se suivent se ressemblent si les deux ont été analysés. Sinon, SonoKeep se fie à leurs tags, comme le genre et le tempo.",
+  "new": "Les morceaux qui se suivent ont un son proche si les deux ont été analysés. Sinon, SonoKeep se fie à leurs tags, comme le genre et le tempo.",
+  "why": "they sound alike, not look alike"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "The queue on this device is empty. Play something first.",
+  "language": "fr",
+  "form": "",
+  "old": "La file d’attente de cet appareil est vide. Lancez d’abord une lecture.",
+  "new": "La file d’attente de cet appareil est vide. Lancez d’abord un morceau.",
+  "why": "lancer une lecture is stiff"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "None of the songs in your Mac’s queue are on this device. Sync them first in Mac Sync.",
+  "language": "fr",
+  "form": "",
+  "old": "Aucun morceau de la file d’attente de votre Mac n’est sur cet appareil. Synchronisez-les d’abord avec le Mac.",
+  "new": "Aucun morceau de la file d’attente de votre Mac n’est sur cet appareil. Synchronisez-les d’abord dans « Synchro Mac ».",
+  "why": "the page by its name"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "The Lock Screen can show buttons that jump 10, 15 or 30 seconds instead of Next and Previous. With auto-resume, music goes on by itself when a Bluetooth device connects, but only on the devices you turn on here.",
+  "language": "fr",
+  "form": "",
+  "old": "L’écran verrouillé peut afficher des boutons qui sautent 10, 15 ou 30 secondes au lieu de Suivant et Précédent. Avec la reprise automatique, la musique repart à la connexion d’un appareil Bluetooth, mais seulement pour ceux que vous activez ici.",
+  "new": "L’écran verrouillé peut afficher des boutons pour avancer ou reculer de 10, 15 ou 30 secondes au lieu de « Suivant » et « Précédent ». Avec la reprise automatique, la musique repart à la connexion d’un appareil Bluetooth, mais seulement pour ceux que vous activez ici.",
+  "why": "second reader: buttons do not jump themselves"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Your Mac sends lossless songs as smaller copies (AAC, 256 kbps). The originals on your Mac stay as they are. Songs that are already compressed, such as MP3, are sent unchanged.",
+  "language": "fr",
+  "form": "",
+  "old": "Votre Mac envoie les morceaux sans perte sous forme de copies plus petites (AAC, 256 kbps). Les originaux sur votre Mac ne changent pas. Les morceaux déjà compressés, comme les MP3, sont envoyés tels quels.",
+  "new": "Votre Mac envoie les morceaux sans perte sous forme de copies plus petites (AAC, 256 kbit/s). Les originaux sur votre Mac ne changent pas. Les morceaux déjà compressés, comme les MP3, sont envoyés tels quels.",
+  "why": "second reader: word list: kbit/s"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Sync Overnight While Charging",
+  "language": "fr",
+  "form": "",
+  "old": "Synchroniser la nuit en charge",
+  "new": "Synchroniser la nuit pendant la charge",
+  "why": "second reader: en charge does not say what is charging"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -69709,6 +70075,15 @@
   "why": "typography only"
  },
  {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Kept automatically: %@ of %@",
+  "language": "fr",
+  "form": "",
+  "old": "Conservé automatiquement : %1$@ sur %2$@",
+  "new": "Conservé automatiquement : %1$@ sur %2$@",
+  "why": "typography only"
+ },
+ {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Listening Journal",
   "language": "fr",
@@ -70520,6 +70895,15 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Set a gesture to “Previous / Next Song” to use this.",
+  "language": "fr",
+  "form": "",
+  "old": "Pour l’utiliser, réglez un geste sur « Morceau précédent / suivant ».",
+  "new": "Pour l’utiliser, réglez un geste sur « Morceau précédent / suivant ».",
+  "why": "typography only"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Not reachable right now: %@",
   "language": "fr",
   "form": "",
@@ -70543,6 +70927,15 @@
   "form": "",
   "old": "Dernière synchronisation : %@",
   "new": "Dernière synchronisation : %@",
+  "why": "typography only"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose what happens when you swipe a song in a list. In your own playlists, swiping left removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
+  "language": "fr",
+  "form": "",
+  "old": "Choisissez ce qui se passe lorsque vous balayez un morceau dans une liste. Dans vos propres listes de lecture, balayer vers la gauche retire le morceau de la liste. Sur iPad, les tableaux larges et les pages des artistes et des genres n’ont pas de balayage : utilisez-y le menu à côté du morceau. Ces actions sont également accessibles avec VoiceOver.",
+  "new": "Choisissez ce qui se passe lorsque vous balayez un morceau dans une liste. Dans vos propres listes de lecture, balayer vers la gauche retire le morceau de la liste. Sur iPad, les tableaux larges et les pages des artistes et des genres n’ont pas de balayage : utilisez-y le menu à côté du morceau. Ces actions sont également accessibles avec VoiceOver.",
   "why": "typography only"
  },
  {
@@ -70592,11 +70985,11 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Background App Refresh is off, so the overnight top-up can’t run. Turn it on for SonoKeep in the Settings app.",
+  "key": "Background App Refresh is off, so SonoKeep can’t sync overnight. Turn it on for SonoKeep in the Settings app.",
   "language": "fr",
   "form": "",
-  "old": "L’actualisation en arrière-plan est désactivée : la synchronisation de nuit ne peut pas se faire. Activez-la pour SonoKeep dans l’app Réglages.",
-  "new": "L’actualisation en arrière-plan est désactivée : la synchronisation de nuit ne peut pas se faire. Activez-la pour SonoKeep dans l’app Réglages.",
+  "old": "L’actualisation en arrière-plan est désactivée : SonoKeep ne peut pas synchroniser la nuit. Activez-la pour SonoKeep dans l’app Réglages.",
+  "new": "L’actualisation en arrière-plan est désactivée : SonoKeep ne peut pas synchroniser la nuit. Activez-la pour SonoKeep dans l’app Réglages.",
   "why": "typography only"
  },
  {
@@ -70705,6 +71098,15 @@
   "form": "",
   "old": "Effacer pour tous les morceaux sélectionnés : %@",
   "new": "Effacer pour tous les morceaux sélectionnés : %@",
+  "why": "typography only"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "If you sync with a Mac, most of your changes go there too. The Mac writes them into its files only with the setting “Safe Tag Writing”, not with “Library Only”.",
+  "language": "fr",
+  "form": "",
+  "old": "Si vous synchronisez avec un Mac, la plupart de vos modifications y sont aussi envoyées. Il ne les écrit dans ses fichiers qu’avec le réglage « Écriture sécurisée des tags », pas avec « Bibliothèque uniquement ».",
+  "new": "Si vous synchronisez avec un Mac, la plupart de vos modifications y sont aussi envoyées. Il ne les écrit dans ses fichiers qu’avec le réglage « Écriture sécurisée des tags », pas avec « Bibliothèque uniquement ».",
   "why": "typography only"
  },
  {
@@ -79439,15 +79841,6 @@
   "old": "末尾側のスワイプ",
   "new": "右端からスワイプ",
   "why": "末尾側 is a developer's word"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
-  "language": "ja",
-  "form": "",
-  "old": "リストで曲をスワイプしたときの動作を選択します。自分で作ったプレイリストでは、末尾側のスワイプで曲をプレイリストから外します。iPadの幅の広い表と、アーティストやジャンルのページではスワイプを使えません。曲の横のメニューを使ってください。VoiceOverでも同じ操作が可能です。",
-  "new": "リストで曲をスワイプしたときの動作を選択します。自分で作ったプレイリストでは、右端からスワイプすると曲がプレイリストから削除されます。iPadの幅の広い表と、アーティストやジャンルのページではスワイプを使えません。曲の横のメニューを使ってください。VoiceOverでも同じ操作が可能です。",
-  "why": "same words as the options"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -91347,6 +91740,132 @@
   "old": "保存したトークンとキーはこのデバイスから削除されます。未送信の再生履歴は残ります。",
   "new": "保存したトークンとキーはこのデバイスから削除されます。未送信のスクロブルは残ります。",
   "why": "one name for the pending scrobbles on this screen"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose what happens when you swipe a song in a list. In your own playlists, swiping left removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
+  "language": "ja",
+  "form": "",
+  "old": "リストで曲をスワイプしたときの動作を選択します。自分で作ったプレイリストでは、左にスワイプすると曲をプレイリストから外します。iPadの幅の広い表と、アーティストやジャンルのページではスワイプを使えません。曲の横のメニューを使ってください。VoiceOverでも同じ操作が可能です。",
+  "new": "リストで曲をスワイプしたときの動作を選択します。自分で作ったプレイリストでは、左にスワイプすると曲がプレイリストから削除されます。iPadの幅の広い表と、アーティストやジャンルのページではスワイプを使えません。曲の横のメニューを使ってください。VoiceOverでも同じ操作が可能です。",
+  "why": "second reader: word list: 削除"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Skip by Seconds on Lock Screen",
+  "language": "ja",
+  "form": "",
+  "old": "ロック画面で秒単位でスキップ",
+  "new": "ロック画面で秒単位のスキップ",
+  "why": "で twice"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Listen to stations without any files of your own.",
+  "language": "ja",
+  "form": "",
+  "old": "自分のファイルがなくても、ラジオ局を聴けます。",
+  "new": "自分のファイルがなくても、ラジオステーションを聴けます。",
+  "why": "station is ステーション everywhere"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Overnight sync could not be planned. Turn it off and on again in Mac Sync.",
+  "language": "ja",
+  "form": "",
+  "old": "夜間の同期を予約できませんでした。Mac同期の画面で一度オフにしてから、もう一度オンにしてください。",
+  "new": "夜間の同期を予約できませんでした。「Mac同期」で一度オフにしてから、もう一度オンにしてください。",
+  "why": "the page by its name"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Background App Refresh is off, so SonoKeep can’t sync overnight. Turn it on for SonoKeep in the Settings app.",
+  "language": "ja",
+  "form": "",
+  "old": "「Appのバックグラウンド更新」がオフのため、夜間の同期を実行できません。「設定」アプリでSonoKeepに対してオンにしてください。",
+  "new": "「Appのバックグラウンド更新」がオフのため、夜間の同期を実行できません。「設定」アプリでSonoKeepのこの項目をオンにしてください。",
+  "why": "に対してオン is translated"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Full-screen display with a large cover, live lyrics and sound levels.",
+  "language": "ja",
+  "form": "",
+  "old": "大きなアートワーク、ライブ歌詞、音量レベルを表示する全画面表示です。",
+  "new": "大きなアートワーク、ライブ歌詞、音量レベルをフルスクリーンで表示します。",
+  "why": "second reader: word list: フルスクリーン; 表示 twice"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "SonoKeep isn’t allowed to see the songs in the Music app. Turn on Media & Apple Music for SonoKeep in Settings.",
+  "language": "ja",
+  "form": "",
+  "old": "SonoKeepは“ミュージック”アプリの曲にアクセスできません。設定でSonoKeepの“メディアとApple Music”をオンにしてください。",
+  "new": "SonoKeepは「ミュージック」アプリの曲にアクセスできません。設定でSonoKeepの「メディアとApple Music」をオンにしてください。",
+  "why": "Japanese quotation marks as elsewhere"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "None of the songs in your Mac’s queue are on this device. Sync them first in Mac Sync.",
+  "language": "ja",
+  "form": "",
+  "old": "Macのキューにある曲は、このデバイスに1曲もありません。先にMacと同期してください。",
+  "new": "Macのキューにある曲は、このデバイスに1曲もありません。先に「Mac同期」で同期してください。",
+  "why": "the page by its name"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Only songs that are stored on this device and have no copy protection can be added from the Music app. Songs from an Apple Music subscription and protected purchases are skipped.",
+  "language": "ja",
+  "form": "",
+  "old": "“ミュージック”アプリから追加できるのは、このデバイスに保存されていて、コピー防止のない曲だけです。Apple Musicのサブスクリプションの曲と、保護された購入曲はスキップされます。",
+  "new": "「ミュージック」アプリから追加できるのは、このデバイスに保存されていて、コピー防止のない曲だけです。Apple Musicのサブスクリプションの曲と、保護された購入曲はスキップされます。",
+  "why": "Japanese quotation marks as elsewhere"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Album notes are kept on this device and, if you sync, on your Mac. When you share them, SonoKeep makes a plain text file (Markdown).",
+  "language": "ja",
+  "form": "",
+  "old": "アルバムノートはこのデバイスと、同期している場合はMacに保存されます。共有すると、シンプルなテキストファイル（Markdown）が作成されます。",
+  "new": "アルバムノートはこのデバイスと、同期している場合はMacに保存されます。共有すると、プレーンテキストファイル（Markdown）が作成されます。",
+  "why": "second reader: plain text is a format"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "The Lock Screen can show buttons that jump 10, 15 or 30 seconds instead of Next and Previous. With auto-resume, music goes on by itself when a Bluetooth device connects, but only on the devices you turn on here.",
+  "language": "ja",
+  "form": "",
+  "old": "ロック画面に、次へ/前へボタンの代わりに10秒、15秒、30秒ジャンプするボタンを表示できます。自動再開は、Bluetoothデバイスが接続されると音楽の続きを再生する機能です。ここでオンにしたデバイスでのみ働きます。",
+  "new": "ロック画面に、「次へ」「前へ」ボタンの代わりに10秒、15秒、30秒ジャンプするボタンを表示できます。自動再開は、Bluetoothデバイスが接続されると音楽の続きを再生する機能です。ここでオンにしたデバイスでのみ働きます。",
+  "why": "button names in quotation marks"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "SonoKeep needs your permission to find the songs in the Music app. Try again and allow access.",
+  "language": "ja",
+  "form": "",
+  "old": "“ミュージック”アプリの曲を探すには許可が必要です。もう一度試して、アクセスを許可してください。",
+  "new": "「ミュージック」アプリの曲を探すには許可が必要です。もう一度試して、アクセスを許可してください。",
+  "why": "Japanese quotation marks as elsewhere"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose What Syncs or Save Space",
+  "language": "ja",
+  "form": "",
+  "old": "同期する音楽の調整または容量の節約",
+  "new": "同期する音楽の選択、容量の節約",
+  "why": "調整 is not choosing"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Import audio files, link folders from Files, send music from a computer over Wi-Fi, or add songs without copy protection from the Music app.",
+  "language": "ja",
+  "form": "",
+  "old": "オーディオファイルの読み込み、「ファイル」のフォルダのリンク、パソコンからのWi-Fi転送、“ミュージック”アプリにあるコピー防止のない曲の追加ができます。",
+  "new": "オーディオファイルの読み込み、「ファイル」のフォルダのリンク、コンピュータからのWi-Fi転送、「ミュージック」アプリにあるコピー防止のない曲の追加ができます。",
+  "why": "second reader: word list: コンピュータ"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -121866,15 +122385,6 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
-  "language": "ko",
-  "form": "",
-  "old": "목록에서 노래를 쓸어넘겼을 때 실행할 동작을 선택하세요. 직접 만든 플레이리스트에서는 뒤쪽 쓸어넘기기로 노래를 플레이리스트에서 제거합니다. iPad의 넓은 표와 아티스트 및 장르 페이지에서는 쓸어넘길 수 없으므로 노래 옆의 메뉴를 사용합니다. 이 동작은 VoiceOver에서도 사용할 수 있습니다.",
-  "new": "목록에서 노래를 쓸어넘겼을 때 실행할 동작을 선택하세요. 직접 만든 플레이리스트에서는 오른쪽에서 쓸어넘기면 노래가 플레이리스트에서 제거됩니다. iPad의 넓은 표와 아티스트 및 장르 페이지에서는 쓸어넘길 수 없으므로 노래 옆의 메뉴를 사용하세요. 이 동작은 VoiceOver에서도 사용할 수 있습니다.",
-  "why": "natural"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Choose 3 to 5 tabs. Drag to reorder them. Library and Search stay available so you can always find your music.",
   "language": "ko",
   "form": "",
@@ -132394,6 +132904,330 @@
   "earlier": [
    "실시간 사용자화 스튜디오 열기…"
   ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "If you sync with a Mac, most of your changes go there too. The Mac writes them into its files only with the setting “Safe Tag Writing”, not with “Library Only”.",
+  "language": "ko",
+  "form": "",
+  "old": "Mac과 동기화하는 경우 대부분의 변경 사항이 Mac에도 전달됩니다. Mac은 '안전한 태그 쓰기' 설정에서만 파일에 기록하며, '라이브러리 전용'에서는 기록하지 않습니다.",
+  "new": "Mac과 동기화하는 경우 대부분의 변경 사항이 Mac에도 전달됩니다. Mac은 ‘안전한 태그 쓰기’ 설정에서만 파일에 기록하며, ‘라이브러리 전용’에서는 기록하지 않습니다.",
+  "why": "curly quotation marks"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "This Mac is no longer paired. Pair it again with a new code.",
+  "language": "ko",
+  "form": "",
+  "old": "이 Mac은 더 이상 페어링되어 있지 않습니다. 새 코드로 다시 페어링하십시오.",
+  "new": "이 Mac은 더 이상 페어링되어 있지 않습니다. 새 코드로 다시 페어링하세요.",
+  "why": "same tone as all other iPhone texts"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Your Mac didn’t answer in time. Try again, or enter its address yourself.",
+  "language": "ko",
+  "form": "",
+  "old": "Mac이 제시간에 응답하지 않았습니다. 다시 시도하거나 주소를 직접 입력하십시오.",
+  "new": "Mac이 제시간에 응답하지 않았습니다. 다시 시도하거나 주소를 직접 입력하세요.",
+  "why": "same tone as all other iPhone texts"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Your Mac didn’t answer. Try again.",
+  "language": "ko",
+  "form": "",
+  "old": "Mac이 응답하지 않았습니다. 다시 시도하십시오.",
+  "new": "Mac이 응답하지 않았습니다. 다시 시도하세요.",
+  "why": "same tone as all other iPhone texts"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Your Mac didn’t hand over its music. Check that something is in its queue, then try again.",
+  "language": "ko",
+  "form": "",
+  "old": "Mac이 음악을 넘겨주지 않았습니다. Mac의 대기열에 노래가 있는지 확인한 다음 다시 시도하십시오.",
+  "new": "Mac이 음악을 넘겨주지 않았습니다. Mac의 대기열에 노래가 있는지 확인한 다음 다시 시도하세요.",
+  "why": "same tone as all other iPhone texts"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose what happens when you swipe a song in a list. In your own playlists, swiping left removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
+  "language": "ko",
+  "form": "",
+  "old": "목록에서 노래를 쓸어넘겼을 때 실행할 동작을 선택하세요. 직접 만든 플레이리스트에서는 왼쪽으로 쓸어넘기면 노래를 플레이리스트에서 제거합니다. iPad의 넓은 표와 아티스트 및 장르 페이지에서는 쓸어넘길 수 없으므로 노래 옆의 메뉴를 사용합니다. 이 동작은 VoiceOver에서도 사용할 수 있습니다.",
+  "new": "목록에서 노래를 쓸어넘겼을 때 실행할 동작을 선택하세요. 직접 만든 플레이리스트에서는 왼쪽으로 쓸어넘기면 노래가 플레이리스트에서 제거됩니다. iPad의 넓은 표와 아티스트 및 장르 페이지에서는 쓸어넘길 수 없으므로 노래 옆의 메뉴를 사용하세요. 이 동작은 VoiceOver에서도 사용할 수 있습니다.",
+  "why": "second reader: instructions say 하세요; one subject"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "There isn't enough storage space available. Free up some space, then try again.",
+  "language": "ko",
+  "form": "",
+  "old": "사용 가능한 저장 공간이 부족합니다. 공간을 확보한 다음 다시 시도하십시오.",
+  "new": "사용 가능한 저장 공간이 부족합니다. 공간을 확보한 다음 다시 시도하세요.",
+  "why": "same tone as all other iPhone texts"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "The song couldn’t be kept on this device. Check the free storage, then try again.",
+  "language": "ko",
+  "form": "",
+  "old": "노래를 이 기기에 보관할 수 없었습니다. 남은 저장 공간을 확인한 다음 다시 시도하십시오.",
+  "new": "노래를 이 기기에 저장할 수 없습니다. 남은 저장 공간을 확인한 다음 다시 시도하세요.",
+  "why": "errors say 수 없습니다; same tone as the app"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Your plays could not be sent. Check your internet connection and your keys. SonoKeep keeps the plays until they are sent.",
+  "language": "ko",
+  "form": "",
+  "old": "감상 기록을 보낼 수 없었습니다. 인터넷 연결과 키를 확인하십시오. SonoKeep은 감상 기록을 보낼 때까지 보관합니다.",
+  "new": "감상 기록을 보낼 수 없습니다. 인터넷 연결과 키를 확인하세요. SonoKeep은 감상 기록을 보낼 때까지 보관합니다.",
+  "why": "errors say 수 없습니다; same tone as the app"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Couldn’t reach this Mac. Check that Remote Control is on in SonoKeep on the Mac and that both are on the same Wi-Fi network.",
+  "language": "ko",
+  "form": "",
+  "old": "이 Mac에 연결할 수 없습니다. Mac의 SonoKeep에서 원격 제어가 켜져 있고 두 기기가 같은 Wi-Fi 네트워크에 있는지 확인하십시오.",
+  "new": "이 Mac에 연결할 수 없습니다. Mac의 SonoKeep에서 ‘원격 제어’가 켜져 있고 두 기기가 같은 Wi-Fi 네트워크에 있는지 확인하세요.",
+  "why": "setting name in quotation marks, same tone"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Space for Automatically Kept Music",
+  "language": "ko",
+  "form": "",
+  "old": "자동으로 저장되는 음악의 공간",
+  "new": "자동으로 저장되는 음악용 공간",
+  "why": "second reader: space for the music"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Listen to stations without any files of your own.",
+  "language": "ko",
+  "form": "",
+  "old": "내 파일이 없어도 방송을 들을 수 있습니다.",
+  "new": "내 파일이 없어도 라디오 방송국을 들을 수 있습니다.",
+  "why": "station is 방송국"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Overnight sync could not be planned. Turn it off and on again in Mac Sync.",
+  "language": "ko",
+  "form": "",
+  "old": "야간 동기화를 예약할 수 없습니다. Mac 동기화 화면에서 껐다가 다시 켜십시오.",
+  "new": "야간 동기화를 예약할 수 없습니다. ‘Mac 동기화’ 화면에서 껐다가 다시 켜세요.",
+  "why": "the page by its name, same tone"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Background App Refresh is off, so SonoKeep can’t sync overnight. Turn it on for SonoKeep in the Settings app.",
+  "language": "ko",
+  "form": "",
+  "old": "백그라운드 앱 새로 고침이 꺼져 있어 야간 동기화를 실행할 수 없습니다. 설정 앱에서 SonoKeep에 대해 켜세요.",
+  "new": "백그라운드 앱 새로 고침이 꺼져 있어 야간 동기화를 실행할 수 없습니다. 설정 앱에서 SonoKeep의 이 기능을 켜세요.",
+  "why": "에 대해 켜세요 is translated"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose what happens when you tap, hold or swipe the cover in Now Playing. Swiping can also go to the next or previous album instead of the next song.",
+  "language": "ko",
+  "form": "",
+  "old": "지금 재생 중 화면에서 아트워크를 탭하거나 길게 누르거나 쓸어넘길 때의 동작을 선택하세요. 쓸어넘겨 다음 노래 대신 다음 또는 이전 앨범으로 이동할 수도 있습니다.",
+  "new": "‘지금 재생 중’ 화면에서 아트워크를 탭하거나 길게 누르거나 쓸어넘길 때의 동작을 선택하세요. 쓸어넘겨 다음 노래 대신 다음 또는 이전 앨범으로 이동할 수도 있습니다.",
+  "why": "view name in quotation marks"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "To remove them later, open Songs, tap Select, mark them and tap the trash.",
+  "language": "ko",
+  "form": "",
+  "old": "나중에 제거하려면 노래를 열고 선택을 탭한 다음, 해당 노래를 표시하고 휴지통을 탭합니다.",
+  "new": "나중에 제거하려면 ‘노래’를 열고 ‘선택’을 탭한 다음, 해당 노래를 선택하고 휴지통을 탭하세요.",
+  "why": "second reader: instructions say 하세요; button names in quotation marks"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "The queue on this device is empty. Play something first.",
+  "language": "ko",
+  "form": "",
+  "old": "이 기기의 대기열이 비어 있습니다. 먼저 음악을 재생하십시오.",
+  "new": "이 기기의 대기열이 비어 있습니다. 먼저 음악을 재생하세요.",
+  "why": "same tone as all other iPhone texts"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "The transfer was interrupted. Send the files again.",
+  "language": "ko",
+  "form": "",
+  "old": "전송이 중단되었습니다. 파일을 다시 보내십시오.",
+  "new": "전송이 중단되었습니다. 파일을 다시 보내세요.",
+  "why": "same tone as all other iPhone texts"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Asks iOS to run your USB-C DAC at the sample rate of each song, up to 192 kHz, if the DAC supports it.",
+  "language": "ko",
+  "form": "",
+  "old": "DAC가 지원하는 경우 USB-C DAC를 각 노래의 샘플레이트(최대 192 kHz)로 작동하도록 iOS에 요청합니다.",
+  "new": "USB-C DAC가 지원하는 경우 각 노래의 샘플 레이트(최대 192 kHz)로 작동시키도록 iOS에 요청합니다.",
+  "why": "second reader: grammar"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "The music could not be moved from your Mac to this device. Try again.",
+  "language": "ko",
+  "form": "",
+  "old": "Mac의 음악을 이 기기로 옮길 수 없었습니다. 다시 시도하십시오.",
+  "new": "Mac의 음악을 이 기기로 옮길 수 없습니다. 다시 시도하세요.",
+  "why": "errors say 수 없습니다; same tone as the app"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "SonoKeep isn’t allowed to see the songs in the Music app. Turn on Media & Apple Music for SonoKeep in Settings.",
+  "language": "ko",
+  "form": "",
+  "old": "SonoKeep이 음악 앱의 노래에 접근할 수 없습니다. 설정에서 SonoKeep의 미디어 및 Apple Music을 켜십시오.",
+  "new": "SonoKeep이 음악 앱의 노래에 접근할 수 없습니다. 설정에서 SonoKeep의 ‘미디어 및 Apple Music’을 켜세요.",
+  "why": "setting name in quotation marks, same tone"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "SonoKeep couldn’t find the address of this Mac. Enter it yourself.",
+  "language": "ko",
+  "form": "",
+  "old": "이 Mac의 주소를 찾을 수 없습니다. 직접 입력하십시오.",
+  "new": "이 Mac의 주소를 찾을 수 없습니다. 직접 입력하세요.",
+  "why": "same tone as all other iPhone texts"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "None of the songs in your Mac’s queue are on this device. Sync them first in Mac Sync.",
+  "language": "ko",
+  "form": "",
+  "old": "Mac 대기열의 노래가 이 기기에 하나도 없습니다. 먼저 Mac과 동기화하십시오.",
+  "new": "Mac 대기열의 노래가 이 기기에 하나도 없습니다. 먼저 ‘Mac 동기화’에서 동기화하세요.",
+  "why": "the page by its name, same tone"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "The file arrived damaged. Send it again.",
+  "language": "ko",
+  "form": "",
+  "old": "파일이 손상된 상태로 도착했습니다. 다시 보내십시오.",
+  "new": "파일이 손상된 상태로 도착했습니다. 다시 보내세요.",
+  "why": "same tone as all other iPhone texts"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Your library could not be opened. Close SonoKeep and open it again.",
+  "language": "ko",
+  "form": "",
+  "old": "라이브러리를 열 수 없습니다. SonoKeep을 종료한 다음 다시 여십시오.",
+  "new": "라이브러리를 열 수 없습니다. SonoKeep을 종료한 다음 다시 여세요.",
+  "why": "same tone as all other iPhone texts"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Scrobbling can’t start because your library could not be opened. Close SonoKeep and open it again.",
+  "language": "ko",
+  "form": "",
+  "old": "라이브러리를 열 수 없어 스크로블링을 시작할 수 없습니다. SonoKeep을 종료한 다음 다시 여십시오.",
+  "new": "라이브러리를 열 수 없어 스크로블링을 시작할 수 없습니다. SonoKeep을 종료한 다음 다시 여세요.",
+  "why": "same tone as all other iPhone texts"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Album notes are kept on this device and, if you sync, on your Mac. When you share them, SonoKeep makes a plain text file (Markdown).",
+  "language": "ko",
+  "form": "",
+  "old": "앨범 노트는 이 기기에 보관되며, 동기화하는 경우 Mac에도 보관됩니다. 공유하면 SonoKeep이 간단한 텍스트 파일(Markdown)을 만듭니다.",
+  "new": "앨범 노트는 이 기기에 보관되며, 동기화하는 경우 Mac에도 보관됩니다. 공유하면 SonoKeep이 일반 텍스트 파일(Markdown)을 만듭니다.",
+  "why": "second reader: plain text is a format"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Your Mac could not do this. Try again.",
+  "language": "ko",
+  "form": "",
+  "old": "Mac에서 실행할 수 없었습니다. 다시 시도하십시오.",
+  "new": "Mac에서 실행할 수 없습니다. 다시 시도하세요.",
+  "why": "errors say 수 없습니다; same tone as the app"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Mac Sync is not ready. Close this page and open it again.",
+  "language": "ko",
+  "form": "",
+  "old": "Mac 동기화가 준비되지 않았습니다. 이 화면을 닫았다가 다시 여십시오.",
+  "new": "Mac 동기화가 준비되지 않았습니다. 이 화면을 닫았다가 다시 여세요.",
+  "why": "same tone as all other iPhone texts"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Set a gesture to “Previous / Next Song” to use this.",
+  "language": "ko",
+  "form": "",
+  "old": "사용하려면 제스처 하나를 ‘이전 / 다음 노래’로 설정하세요.",
+  "new": "사용하려면 제스처 하나를 ‘이전/다음 노래’로 설정하세요.",
+  "why": "as the choice is written"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Previous Restarts Song After",
+  "language": "ko",
+  "form": "",
+  "old": "‘이전’으로 노래를 다시 시작하는 기준",
+  "new": "‘이전’으로 노래를 처음부터 재생하는 기준 시간",
+  "why": "second reader: the picker chooses a time"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "This device does not let SonoKeep see your music. Check Screen Time in Settings.",
+  "language": "ko",
+  "form": "",
+  "old": "이 기기에서는 SonoKeep이 음악에 접근할 수 없습니다. 설정에서 스크린 타임을 확인하십시오.",
+  "new": "이 기기에서는 SonoKeep이 음악에 접근할 수 없습니다. 설정에서 ‘스크린 타임’을 확인하세요.",
+  "why": "setting name in quotation marks, same tone"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "SonoKeep needs your permission to find the songs in the Music app. Try again and allow access.",
+  "language": "ko",
+  "form": "",
+  "old": "음악 앱의 노래를 찾으려면 권한이 필요합니다. 다시 시도하여 접근을 허용하십시오.",
+  "new": "음악 앱의 노래를 찾으려면 권한이 필요합니다. 다시 시도하여 접근을 허용하세요.",
+  "why": "same tone as all other iPhone texts"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "This device stops syncing with this Mac. The songs already here stay on this device. To sync again, pair with a new code.",
+  "language": "ko",
+  "form": "",
+  "old": "이 기기는 더 이상 이 Mac과 동기화되지 않습니다. 이미 있는 노래는 이 기기에 그대로 남습니다. 다시 동기화하려면 새 코드로 페어링하십시오.",
+  "new": "이 기기는 더 이상 이 Mac과 동기화되지 않습니다. 이미 있는 노래는 이 기기에 그대로 남습니다. 다시 동기화하려면 새 코드로 페어링하세요.",
+  "why": "same tone as all other iPhone texts"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Wi-Fi transfer could not start. Check that Wi-Fi is on, then try again.",
+  "language": "ko",
+  "form": "",
+  "old": "Wi-Fi 전송을 시작할 수 없습니다. Wi-Fi가 켜져 있는지 확인한 다음 다시 시도하십시오.",
+  "new": "Wi-Fi 전송을 시작할 수 없습니다. Wi-Fi가 켜져 있는지 확인한 다음 다시 시도하세요.",
+  "why": "same tone as all other iPhone texts"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "The file could not be received. Send it again.",
+  "language": "ko",
+  "form": "",
+  "old": "파일을 받을 수 없었습니다. 다시 보내십시오.",
+  "new": "파일을 받을 수 없습니다. 다시 보내세요.",
+  "why": "errors say 수 없습니다; same tone as the app"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -150223,15 +151057,6 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
-  "language": "zh-Hans",
-  "form": "",
-  "old": "选择在列表中轻扫歌曲时执行的操作。在你自己的播放列表中，尾随轻扫会将歌曲从播放列表中移除。在 iPad 上，宽表格以及艺人和流派页面不支持轻扫，请使用歌曲旁边的菜单。你也可以配合旁白使用这些操作。",
-  "new": "选择在列表中轻扫歌曲时执行的操作。在你自己的播放列表中，从右侧轻扫会将歌曲从播放列表中移除。在 iPad 上，宽表格以及艺人和流派页面不支持轻扫，请使用歌曲旁边的菜单。你也可以配合“旁白”使用这些操作。",
-  "why": "尾随轻扫 is unclear"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Swiping from the left edge is off.",
   "language": "zh-Hans",
   "form": "",
@@ -160387,6 +161212,150 @@
   "why": "one name for the pending scrobbles on this screen"
  },
  {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Sweet Fades is on and takes the place of Fixed Crossfade.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "“智能平滑过渡”已打开，将代替“固定交叉淡入淡出”。",
+  "new": "“智能淡入淡出”已打开，将代替“固定交叉淡入淡出”。",
+  "why": "the setting is called 智能淡入淡出"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Save Queue…",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "保存队列…",
+  "new": "存储队列…",
+  "why": "Save is 存储"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Changes take effect when you save. Turning off a service deletes its keys from this device. Plays that were not sent yet are kept.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "更改将在保存后生效。关闭某项服务会从此设备删除其密钥，尚未发送的播放记录会保留。",
+  "new": "更改将在存储后生效。关闭某项服务会从此设备删除其密钥，尚未发送的播放记录会保留。",
+  "why": "the button is 存储"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Chosen by the genre, tempo, era and mood in your tags. If your Mac has analyzed your music, sync with it to choose by sound too.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "按标签中的流派、节拍、年代与情绪选曲。如果 Mac 已分析过你的音乐，同步后还可以按声音选曲。",
+  "new": "按标签中的流派、速度、年代和情绪选曲。如果 Mac 已分析过你的音乐，同步后还可以按声音选曲。",
+  "why": "tempo is 速度"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Your Mac didn’t hand over its music. Check that something is in its queue, then try again.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "你的 Mac 未移交音乐。请确认其队列中有歌曲，然后重试。",
+  "new": "你的 Mac 未能将音乐接力到此设备。请确认其队列中有歌曲，然后重试。",
+  "why": "second reader: 移交 is official language"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "This code works only once and is not saved. After that, your Mac and this device recognize each other by a secret key kept in the Keychain of both.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "此配对码只能使用一次，也不会保存。之后，你的 Mac 和此设备会通过保存在双方钥匙串中的密钥相互识别。",
+  "new": "此配对码只能使用一次，也不会存储。之后，你的 Mac 和此设备会通过存储在双方钥匙串中的密钥相互识别。",
+  "why": "save is 存储"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Couldn’t reach this Mac. Check that Remote Control is on in SonoKeep on the Mac and that both are on the same Wi-Fi network.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "无法连接这台 Mac。请确认 Mac 上的 SonoKeep 已打开远程控制，且两台设备在同一 Wi-Fi 网络中。",
+  "new": "无法连接这台 Mac。请确认 Mac 上的 SonoKeep 已打开“遥控”，且两台设备在同一 Wi-Fi 网络中。",
+  "why": "the setting is called 遥控"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Your Mac is found when both are on the same Wi-Fi network, or close to each other with Wi-Fi turned on. No cloud account is needed.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "两台设备连接同一 Wi-Fi 网络，或在打开 Wi-Fi 的情况下彼此靠近时，即可找到你的 Mac。无需云端账号。",
+  "new": "两台设备连接同一 Wi-Fi 网络，或在打开 Wi-Fi 的情况下彼此靠近时，即可找到你的 Mac。无需云端账户。",
+  "why": "second reader: word list: 账户"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Overnight sync could not be planned. Turn it off and on again in Mac Sync.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "无法安排夜间同步。请在 Mac 同步页面中将其关闭后重新打开。",
+  "new": "无法安排夜间同步。请在“Mac 同步”页面中将其关闭后重新打开。",
+  "why": "second reader: the page by its name"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Off by default. When you turn on a service and save, it receives your song titles, artists, albums and listening times, including plays that are still waiting to be sent.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "默认关闭。打开某项服务并保存后，它会收到你的歌曲标题、艺人、专辑和播放时间，包括尚未发送的播放记录。",
+  "new": "默认关闭。打开某项服务并存储后，它会收到你的歌曲标题、艺人、专辑和播放时间，包括尚未发送的播放记录。",
+  "why": "the button is 存储"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Last.fm accepts your plays only with all three keys. They stay in this device’s Keychain.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "需要全部三个密钥，Last.fm 才会接收你的播放记录。密钥保存在此设备的钥匙串中。",
+  "new": "需要全部三个密钥，Last.fm 才会接收你的播放记录。密钥存储在此设备的钥匙串中。",
+  "why": "save is 存储"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Asks iOS to run your USB-C DAC at the sample rate of each song, up to 192 kHz, if the DAC supports it.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "如果解码器支持，会请求 iOS 让 USB-C 解码器按每首歌曲的采样率运行，最高 192 kHz。",
+  "new": "如果 DAC 支持，会请求 iOS 让 USB-C DAC 按每首歌曲的采样率运行，最高 192 kHz。",
+  "why": "解码器 is the software decoder in this app"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "None of the songs in your Mac’s queue are on this device. Sync them first in Mac Sync.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "此设备上没有 Mac 队列中的任何歌曲。请先与 Mac 同步。",
+  "new": "此设备上没有 Mac 队列中的任何歌曲。请先在“Mac 同步”中同步。",
+  "why": "the page by its name"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Album notes are kept on this device and, if you sync, on your Mac. When you share them, SonoKeep makes a plain text file (Markdown).",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "专辑笔记保存在此设备上；如果你进行同步，也会保存在 Mac 上。分享时，SonoKeep 会生成一个纯文本文件（Markdown）。",
+  "new": "专辑笔记存储在此设备上；如果你进行同步，也会存储在 Mac 上。分享时，SonoKeep 会生成一个纯文本文件（Markdown）。",
+  "why": "save is 存储"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "The Lock Screen can show buttons that jump 10, 15 or 30 seconds instead of Next and Previous. With auto-resume, music goes on by itself when a Bluetooth device connects, but only on the devices you turn on here.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "锁屏可以显示跳转 10、15 或 30 秒的按钮，以代替上一首/下一首。开启自动续播后，蓝牙设备连接时音乐会自动继续播放，但仅限你在此处打开的设备。",
+  "new": "锁定屏幕可以显示跳转 10、15 或 30 秒的按钮，以代替“上一首”和“下一首”。打开自动继续播放后，蓝牙设备连接时音乐会自动继续播放，但仅限你在此处打开的设备。",
+  "why": "second reader: 打开, and the name of the setting"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Estimated from the volume of this device and the reference level in Night Contour, with the limits of NIOSH (85 dB for 8 hours a day) and WHO-ITU (80 dB for 40 hours a week). Stored only on this device.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "根据此设备的音量和夜间等响度曲线中的参考声级，按 NIOSH（85 dB，每天 8 小时）与 WHO-ITU（80 dB，每周 40 小时）的限值估算。仅保存在此设备上。",
+  "new": "根据此设备的音量和夜间等响度曲线中的参考声级，按 NIOSH（85 dB，每天 8 小时）与 WHO-ITU（80 dB，每周 40 小时）的限值估算。仅存储在此设备上。",
+  "why": "save is 存储"
+ },
+ {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Performers",
   "language": "zh-Hans",
@@ -160790,6 +161759,88 @@
   "old": "打开 Live Customisation Studio…",
   "new": "打开自定义工作室…",
   "why": "only the iPhone branch has this old text"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Songs with copy protection (.m4p) can only be played in the Music app.",
+  "language": "de",
+  "form": "",
+  "old": "Titel mit Kopierschutz (.m4p) lassen sich nur in der App „Musik“ abspielen.",
+  "new": "Songs mit Kopierschutz (.m4p) lassen sich nur in der App „Musik“ abspielen.",
+  "why": "the earlier correction is taken back",
+  "earlier": []
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
+  "language": "de",
+  "form": "",
+  "old": "Wähle, was passiert, wenn du in einer Liste über einen Titel wischst. In deinen eigenen Playlists entfernt das Wischen von rechts den Titel aus der Playlist. Auf dem iPad gibt es in breiten Tabellen und auf den Seiten von Künstlern und Genres kein Wischen: Nutze dort das Menü neben dem Titel. Diese Aktionen funktionieren auch mit VoiceOver.",
+  "new": "Wähle, was passiert, wenn du in einer Liste über einen Titel wischst. In deinen eigenen Playlists entfernt das Wischen am Ende den Titel aus der Playlist. Auf dem iPad gibt es in breiten Tabellen und auf den Seiten von Künstlern und Genres kein Wischen: Nutze dort das Menü neben dem Titel. Diese Aktionen funktionieren auch mit VoiceOver.",
+  "why": "the earlier correction is taken back",
+  "earlier": []
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
+  "language": "es",
+  "form": "",
+  "old": "Elige qué ocurre al deslizar una canción en una lista. En tus propias listas de reproducción, al deslizar desde la derecha la canción se quita de la lista. En el iPad, las tablas anchas y las páginas de artistas y géneros no admiten deslizamientos: usa allí el menú junto a la canción. También puedes usar estas acciones con VoiceOver.",
+  "new": "Elige qué ocurre al deslizar una canción en una lista. En tus propias listas de reproducción, el deslizamiento final quita la canción de la lista. En el iPad, las tablas anchas y las páginas de artistas y géneros no admiten deslizamientos: usa allí el menú junto a la canción. También puedes usar estas acciones con VoiceOver.",
+  "why": "the earlier correction is taken back",
+  "earlier": []
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
+  "language": "fr",
+  "form": "",
+  "old": "Choisissez ce qui se passe lorsque vous balayez un morceau dans une liste. Dans vos propres listes de lecture, le balayage depuis la droite retire le morceau de la liste. Sur iPad, les tableaux larges et les pages des artistes et des genres n’ont pas de balayage : utilisez-y le menu à côté du morceau. Ces actions sont également accessibles avec VoiceOver.",
+  "new": "Choisissez ce qui se passe lorsque vous balayez un morceau dans une liste. Dans vos propres listes de lecture, le balayage de fin retire le morceau de la liste. Sur iPad, les tableaux larges et les pages des artistes et des genres n’ont pas de balayage : utilisez-y le menu à côté du morceau. Ces actions sont également accessibles avec VoiceOver.",
+  "why": "the earlier correction is taken back",
+  "earlier": [
+   "Choisissez ce qui se passe lorsque vous balayez un morceau dans une liste. Dans vos propres listes de lecture, le balayage de fin retire le morceau de la liste. Sur iPad, les tableaux larges et les pages des artistes et des genres n’ont pas de balayage : utilisez-y le menu à côté du morceau. Ces actions sont également accessibles avec VoiceOver."
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Background App Refresh is off, so the overnight top-up can’t run. Turn it on for SonoKeep in the Settings app.",
+  "language": "fr",
+  "form": "",
+  "old": "L’actualisation en arrière-plan est désactivée : la synchronisation de nuit ne peut pas se faire. Activez-la pour SonoKeep dans l’app Réglages.",
+  "new": "L’actualisation en arrière-plan est désactivée : la synchronisation de nuit ne peut pas se faire. Activez-la pour SonoKeep dans l’app Réglages.",
+  "why": "the earlier correction is taken back",
+  "earlier": []
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
+  "language": "ja",
+  "form": "",
+  "old": "リストで曲をスワイプしたときの動作を選択します。自分で作ったプレイリストでは、右端からスワイプすると曲がプレイリストから削除されます。iPadの幅の広い表と、アーティストやジャンルのページではスワイプを使えません。曲の横のメニューを使ってください。VoiceOverでも同じ操作が可能です。",
+  "new": "リストで曲をスワイプしたときの動作を選択します。自分で作ったプレイリストでは、末尾側のスワイプで曲をプレイリストから外します。iPadの幅の広い表と、アーティストやジャンルのページではスワイプを使えません。曲の横のメニューを使ってください。VoiceOverでも同じ操作が可能です。",
+  "why": "the earlier correction is taken back",
+  "earlier": []
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
+  "language": "ko",
+  "form": "",
+  "old": "목록에서 노래를 쓸어넘겼을 때 실행할 동작을 선택하세요. 직접 만든 플레이리스트에서는 오른쪽에서 쓸어넘기면 노래가 플레이리스트에서 제거됩니다. iPad의 넓은 표와 아티스트 및 장르 페이지에서는 쓸어넘길 수 없으므로 노래 옆의 메뉴를 사용하세요. 이 동작은 VoiceOver에서도 사용할 수 있습니다.",
+  "new": "목록에서 노래를 쓸어넘겼을 때 실행할 동작을 선택하세요. 직접 만든 플레이리스트에서는 뒤쪽 쓸어넘기기로 노래를 플레이리스트에서 제거합니다. iPad의 넓은 표와 아티스트 및 장르 페이지에서는 쓸어넘길 수 없으므로 노래 옆의 메뉴를 사용합니다. 이 동작은 VoiceOver에서도 사용할 수 있습니다.",
+  "why": "the earlier correction is taken back",
+  "earlier": []
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "选择在列表中轻扫歌曲时执行的操作。在你自己的播放列表中，从右侧轻扫会将歌曲从播放列表中移除。在 iPad 上，宽表格以及艺人和流派页面不支持轻扫，请使用歌曲旁边的菜单。你也可以配合“旁白”使用这些操作。",
+  "new": "选择在列表中轻扫歌曲时执行的操作。在你自己的播放列表中，尾随轻扫会将歌曲从播放列表中移除。在 iPad 上，宽表格以及艺人和流派页面不支持轻扫，请使用歌曲旁边的菜单。你也可以配合旁白使用这些操作。",
+  "why": "the earlier correction is taken back",
+  "earlier": []
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",

@@ -12225,6 +12225,7 @@
   },
   "places": [
    "iOS/Sources/Library/AlbumsGridView.swift:460",
+   "iOS/Sources/Library/AlbumsGridView.swift:164",
    "iOS/Sources/Library/AlbumsGridView.swift:164"
   ]
  },
@@ -12479,7 +12480,7 @@
   "new": "Groups cannot be nested any deeper. Swipe left to remove a rule.",
   "why": "jargon \"maximum nesting depth\"",
   "translations": {
-   "de": "Gruppen lassen sich nicht tiefer verschachteln. Streiche nach links, um eine Regel zu entfernen.",
+   "de": "Gruppen lassen sich nicht tiefer verschachteln. Wische nach links, um eine Regel zu entfernen.",
    "fr": "Impossible d’imbriquer davantage les groupes. Balayez vers la gauche pour supprimer une règle."
   },
   "places": [
@@ -12779,7 +12780,8 @@
   "why": "US spelling",
   "translations": {},
   "places": [
-   "iOS/Sources/Playback/PerRouteEQSheet.swift:1192"
+   "iOS/Sources/Playback/PerRouteEQSheet.swift:1192",
+   "iOS/Sources/Settings/MobilePlaybackSettingsView.swift:506"
   ]
  },
  {
@@ -16337,6 +16339,52 @@
   "translations": {},
   "places": [
    "iOS/Sources/Playback/PerRouteEQSheet.swift:1556"
+  ]
+ },
+ {
+  "files": [
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "There isn't enough storage space available. Free up some space, then try again.",
+  "key_changes": true,
+  "form": "",
+  "old": "There isn't enough storage space available. Free up some space, then try again.",
+  "new": "There isn’t enough storage space. Free up some space, then try again.",
+  "why": "available and space said twice; curly apostrophe",
+  "translations": {},
+  "places": [
+   "iOS/ShareExtension/ShareViewController.swift:526",
+   "iOS/Sources/Import/AppleMusicAppImporter.swift:171"
+  ]
+ },
+ {
+  "files": [
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Overnight sync could not be planned. Turn it off and on again in Mac Sync.",
+  "key_changes": true,
+  "form": "",
+  "old": "Overnight sync could not be planned. Turn it off and on again in Mac Sync.",
+  "new": "Overnight sync could not be scheduled. Turn it off and on again in Mac Sync.",
+  "why": "a sync is scheduled, not planned",
+  "translations": {},
+  "places": [
+   "iOS/Sources/Sync/MobileSyncBackgroundTasks.swift:515"
+  ]
+ },
+ {
+  "files": [
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "None of the songs in your Mac’s queue are on this device. Sync them first in Mac Sync.",
+  "key_changes": true,
+  "form": "",
+  "old": "None of the songs in your Mac’s queue are on this device. Sync them first in Mac Sync.",
+  "new": "None of the songs in your Mac’s queue are on this device. Sync them in Mac Sync first.",
+  "why": "word order",
+  "translations": {},
+  "places": [
+   "iOS/Sources/Remote/StudioLinkConsoleView.swift:270"
   ]
  }
 ]
