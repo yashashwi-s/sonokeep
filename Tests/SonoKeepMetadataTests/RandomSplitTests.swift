@@ -108,4 +108,21 @@ final class RandomSplitTests: XCTestCase {
         }
         #endif
     }
+
+    /// The check of a library called every DSD file healthy that had its first 92 bytes.
+    func testHalfADSDFileDoesNotPassTheCheck() throws {
+        for kind in ["dsf", "dff"] {
+            let song = folder.appendingPathComponent("song.\(kind)")
+            if kind == "dsf" {
+                try TestAudioFixtures.writeSyntheticDSF(to: song)
+            } else {
+                try TestAudioFixtures.writeSyntheticDFF(to: song, title: "Title", artist: "Artist")
+            }
+            let track = try MetadataIO.readTrack(at: song).track
+            XCTAssertEqual(AudioIntegrityVerifier.verify(track: track).status, .verified)
+            let whole = try Data(contentsOf: song)
+            try whole.prefix(whole.count / 2).write(to: song)
+            XCTAssertEqual(AudioIntegrityVerifier.verify(track: track).status, .warning, kind)
+        }
+    }
 }

@@ -402,6 +402,21 @@ public enum AudioIntegrityVerifier {
                 detail: String(localized: "Truncated DSD header")
             )
         }
+        // The header says how much sound belongs to the song. Without this, half a file passed as verified.
+        let found = MetadataIO.validateFileIntegrity(at: url)
+        if found.isCorrupt {
+            return AudioIntegrityResult(
+                trackID: track.id,
+                title: track.displayTitle,
+                filePath: track.filePath,
+                formatLabel: track.format.displayName,
+                status: .warning,
+                decodedFrames: 0,
+                expectedDurationSeconds: track.durationSeconds,
+                decodedDurationSeconds: 0,
+                detail: found.reason ?? String(localized: "Truncated DSD header")
+            )
+        }
         return AudioIntegrityResult(
             trackID: track.id,
             title: track.displayTitle,
