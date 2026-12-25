@@ -730,6 +730,8 @@ public final class InboxSessionStore: ObservableObject {
     private var lastFiledGroupsFiling: UUID?
     @Published public var restoredGroupsFromUndo: [InboxAlbumGroup] = []
     @Published public var lastUndoRevision: Int = 0
+    /// Files are being moved into the library or back. One at a time: a second filing would reach for the same files.
+    @Published private(set) var isMovingFiles = false
     /// The folder chosen for a library without music folders, by the library's own folder.
     @Published private var customDestinations: [String: URL] = [:]
 
@@ -764,11 +766,15 @@ public final class InboxSessionStore: ObservableObject {
         inboxService.lastFiling(inLibrary: appState.openLibraryKey) != nil
     }
 
-    /// Moves the albums into the open library and gives Edit > Undo the way back.
+    /// Moves the albums into the open library and gives Edit > Undo the way back. False when files are being moved already.
+    @discardableResult
     func file(
         _ groups: [InboxAlbumGroup], to destination: URL, pattern: String, appState: AppState, undoManager: UndoManager?,
         onProgress: (@Sendable (_ filed: Int, _ total: Int) throws -> Void)? = nil
-    ) async throws {
+    ) async throws -> Bool {
+        guard !isMovingFiles else { return false }
+        isMovingFiles = true
+        defer { isMovingFiles = false }
         let service = inboxService, library = appState.openLibraryKey, policy = appState.preferences.tagWritePolicy
         try await appState.musicRoot.fileSongs {
             try service.fileIntoLibrary(
@@ -783,10 +789,10 @@ public final class InboxSessionStore: ObservableObject {
                 onProgress: onProgress
             ).flatMap(\.filedTracks)
         }
-        guard appState.openLibraryKey == library, let filing = service.lastFiling(inLibrary: library) else { return }
+        guard appState.openLibraryKey == library, let filing = service.lastFiling(inLibrary: library) else { return true }
         lastFiledGroupsBackup = groups
         lastFiledGroupsFiling = filing
-        guard let undoManager else { return }
+        guard let undoManager else { return true }
         // Opening another library empties these.
         appState.musicRoot.trackRegisteredUndoManager(undoManager)
         let mark = FilingMark(filing)
@@ -799,6 +805,7 @@ public final class InboxSessionStore: ObservableObject {
             }
         }
         undoManager.setActionName(String(localized: "File Albums into Library"))
+        return true
     }
 
     public func saveBookmark(for url: URL) {
@@ -851,9 +858,14 @@ public final class InboxSessionStore: ObservableObject {
     /// The last filing of the open library, or only `filing` if it is one of that library.
     @discardableResult
     public func undoLastFiling(appState: AppState, filing: UUID? = nil) async -> (undoneCount: Int, error: String?) {
+        // A second click on the button would take back the filing before, too. Edit > Undo names its filing, so it waits.
+        guard !isMovingFiles || filing != nil else { return (0, nil) }
+        while isMovingFiles { try? await Task.sleep(for: .milliseconds(20)) }
         guard appState.beginWriteOperation() else {
             return (0, String(localized: "Cannot organize files while a library switch is in progress."))
         }
+        isMovingFiles = true
+        defer { isMovingFiles = false }
         defer { appState.endWriteOperation() }
         let resolvedWatch = resolveScopedURLs(for: appState.preferences.inboxWatchFolders)
         let destRoot: URL? = {
@@ -2066,7 +2078,8 @@ public struct NewMusicInboxView: View {
 
     private func fileGroupsIntoLibrary(_ groups: [InboxAlbumGroup]) async {
         let ready = groups.filter(\.isReadyToFile)
-        guard !ready.isEmpty else { return }
+        // Command-Return pressed twice.
+        guard !ready.isEmpty, !isFiling, !sessionStore.isMovingFiles else { return }
 
         guard canModifyFiles else {
             errorMessage = String(localized: "Library Only mode is active. Switch from Library Only in Settings to move files into your library.")
@@ -2103,13 +2116,13 @@ public struct NewMusicInboxView: View {
         defer { running.end(work) }
 
         do {
-            try await sessionStore.file(
+            guard try await sessionStore.file(
                 ready, to: destinationRoot, pattern: pattern, appState: appState, undoManager: undoManager,
                 onProgress: { filed, total in
                     try work.throwIfStopped()
                     work.set(done: filed, total: total)
                 }
-            )
+            ) else { return }
 
             let filedIDs = Set(ready.map(\.id))
             albumGroups.removeAll { filedIDs.contains($0.id) }

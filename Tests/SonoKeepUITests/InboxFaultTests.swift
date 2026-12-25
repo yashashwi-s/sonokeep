@@ -1,0 +1,73 @@
+import XCTest
+import SonoKeepTestSupport
+@testable import SonoKeepCore
+@testable import SonoKeepMetadata
+@testable import SonoKeepUI
+
+/// The Inbox when things happen at the same time.
+@MainActor
+final class InboxFaultTests: XCTestCase {
+    private var folder: URL!
+    private var state: AppState!
+    private let pattern = "%album%/%title%"
+
+    override func setUp() async throws {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepInbox-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        state = AppState(
+            appDataDirectory: folder.appendingPathComponent("Data"), inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true)
+        )
+        await state.ensureBootstrapped()
+        state.preferences.tagWritePolicy = .canWriteTags
+    }
+
+    override func tearDown() async throws {
+        state = nil
+        if let folder { try? FileManager.default.removeItem(at: folder) }
+    }
+
+    private func album(_ name: String) throws -> InboxAlbumGroup {
+        let source = folder.appendingPathComponent("Inbox/\(name)", isDirectory: true)
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        let file = source.appendingPathComponent("song.wav")
+        try TestFixtures.writeTaggedWAV(to: file, title: "Song", durationSeconds: 0.05)
+        let track = Track(filePath: file.path, format: .wav, durationSeconds: 0.05, title: "Song", artists: ["A"], album: name)
+        return InboxAlbumGroup(
+            artist: "A", album: name, sourceDirectory: source,
+            tracks: [InboxTrackItem(track: track, sourceURL: file, proposedDestinationURL: file)]
+        )
+    }
+
+    private func isInInbox(_ album: InboxAlbumGroup) -> Bool {
+        FileManager.default.fileExists(atPath: album.tracks[0].sourceURL.path)
+    }
+
+    /// Command-Return pressed twice reached for the same files twice: the second one said that filing had failed.
+    func testFilingTwiceAtOnceFilesOnce() async throws {
+        let store = InboxSessionStore(inboxService: NewMusicInboxService())
+        let album = try album("Twice"), music = folder.appendingPathComponent("Music")
+        let state = try XCTUnwrap(self.state), pattern = pattern
+        let first = Task { try await store.file([album], to: music, pattern: pattern, appState: state, undoManager: nil) }
+        let second = Task { try await store.file([album], to: music, pattern: pattern, appState: state, undoManager: nil) }
+        let filed = [try await first.value, try await second.value]
+        XCTAssertEqual(filed.filter { $0 }.count, 1)
+        XCTAssertFalse(isInInbox(album))
+        XCTAssertFalse(store.isMovingFiles)
+        XCTAssertEqual(state.allTracks.count, 1)
+    }
+
+    /// A double click on Undo also took back the filing before the last one.
+    func testUndoClickedTwiceTakesBackOneFiling() async throws {
+        let store = InboxSessionStore(inboxService: NewMusicInboxService())
+        let old = try album("Old"), new = try album("New"), music = folder.appendingPathComponent("Music")
+        try await store.file([old], to: music, pattern: pattern, appState: state, undoManager: nil)
+        try await store.file([new], to: music, pattern: pattern, appState: state, undoManager: nil)
+        let state = try XCTUnwrap(self.state)
+        let first = Task { await store.undoLastFiling(appState: state).undoneCount }
+        let second = Task { await store.undoLastFiling(appState: state).undoneCount }
+        let undone = await first.value + second.value
+        XCTAssertEqual(undone, 1)
+        XCTAssertTrue(isInInbox(new))
+        XCTAssertFalse(isInInbox(old))
+    }
+}
