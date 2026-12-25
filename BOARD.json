@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-25T10:48:39Z",
- "now": "Waiting for the test Mac: other branches are ahead in the queue. It then checks the five small repairs and the scroll bar of the albums.",
+ "updated": "2026-12-25T11:09:22Z",
+ "now": "The five small repairs are proved. The last red test led to a real mistake: a title typed in the song list could vanish in a large library. Repaired, the test Mac checks it.",
  "limits": {
-  "at": "2026-12-25T10:48:39Z",
-  "window": 44,
+  "at": "2026-12-25T11:09:22Z",
+  "window": 51,
   "reset": "2026-12-25T14:50:00Z",
-  "week": 70
+  "week": 71
  },
  "cards": [
   {
@@ -1238,9 +1238,9 @@
    "id": "MAC-76",
    "title": "Five small mistakes in this week's changes, found by reading them again",
    "type": "bug",
-   "status": "testing",
-   "note": "Albums: the filter jumped back to All after \"Go to Album\" found nothing. Radio: it stayed very quiet, with the volume locked, after a DSD song. Queue: a restarted song was not marked. Side panel: it could still close by itself. Sample library: deleted files come back when it is loaded again. Repaired, not checked by the test Mac yet.",
-   "updated": "2026-12-25T09:59:08Z",
+   "status": "done",
+   "note": "Albums: the filter jumped back to All after \"Go to Album\" found nothing. Radio: it stayed very quiet, with the volume locked, after a DSD song. Queue: a restarted song was not marked. Side panel: it could still close by itself. Sample library: deleted files come back when it is loaded again. Repaired; the check of 25 December, 16:45, shows nothing red there.",
+   "updated": "2026-12-25T11:09:22Z",
    "commits": [
     "3c333ba1",
     "61f35ddb",
@@ -1260,6 +1260,19 @@
    "updated": "2026-12-25T10:25:20Z",
    "commits": [
     "a7a83817"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-78",
+   "title": "Typing a title in the song list is not interrupted",
+   "type": "bug",
+   "status": "testing",
+   "note": "With more than 10,000 songs, the list read more songs in the background, drew itself again and took away the field somebody was typing in. Repaired, not checked by the test Mac yet.",
+   "updated": "2026-12-25T11:09:22Z",
+   "commits": [
+    "9486601c"
    ],
    "media": [],
    "comments": []
