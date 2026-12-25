@@ -81,3 +81,4 @@
 - Clip 14 measured in the recording: in the list the song of 1987 has -19.6 LUFS and the remaster -11.1; in the comparison A -14.6 and B -14.7, peaks -1.7 and -8.1 dB. So the matching is right within 0.1 dB, and one hears what was lost. New recording with the panel of both waveforms above the switch.
 - Question for the sound team: in ordinary play without any tag every song is 4.0 dB quieter than its file (clip 12 and clip 14 alike), in the comparison it is not. Is that wanted?
 - 16:55: still waiting for a free Mac (Actions run 51774689045, clip 14 with the waveforms). Afterwards: fetch clip-rec-two-masters.zip, `Clips/make.sh two-masters --edit`, set crop and captions, critic, board, kit.
+- 17:32: Actions run 51774689045 recorded clip 14 without a failed step, waveforms included. 83 % of the window is used. If this run stops here: fetch, cut, critic, send.
