@@ -221,8 +221,11 @@ final class MobileAppContainer: ObservableObject {
         importer: MobileImportManager, sync: MobileSyncManager
     ) {
         Task { [weak self] in
+            // A long queue takes as long to read as the library and would hold it up. The library knows its songs.
+            let isLibraryFirst = playback.hasLongSessionToRestore
+            if isLibraryFirst { await library.reload() }
             await playback.restoreLastSessionIfNeeded()
-            await library.reload()
+            if !isLibraryFirst { await library.reload() }
             await playback.refreshSavedQueues()
             guard let self else { return }
             // C4: Do NOT fetch StoreKit products on startup; keep launch strictly zero-network.

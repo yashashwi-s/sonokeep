@@ -23,10 +23,15 @@ final class MobileMemoryTests: XCTestCase {
         }
     }
 
-    private func makePlayer() throws -> MobilePlaybackController {
+    private func makeDefaults() throws -> UserDefaults {
         let suite = "memory-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         addTeardownBlock { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+        return defaults
+    }
+
+    private func makePlayer(defaults: UserDefaults? = nil) throws -> MobilePlaybackController {
+        let defaults = try defaults ?? makeDefaults()
         return MobilePlaybackController(
             database: try LibraryDatabase(inMemory: true),
             engine: MobileAudioEngine(enableAudioSession: false),
@@ -110,6 +115,29 @@ final class MobileMemoryTests: XCTestCase {
         player.enqueueLast([list[3]])
         XCTAssertGreaterThan(redraws, 0)
         XCTAssertEqual(player.queue.count, 2_002)
+    }
+
+    /// The start of the app read a queue of all songs from the disk before the library was read.
+    func testALongQueueComesBackFromTheSongsOfTheLibrary() async throws {
+        let store = try await makeStore(Self.songs(3_000))
+        let defaults = try makeDefaults()
+        let first = try makePlayer(defaults: defaults)
+        defer { first.stopPlayback() }
+        XCTAssertFalse(first.hasLongSessionToRestore)
+        let list = Array(store.tracks.reversed())
+        await first.play(tracks: list, startingAt: 1_200)
+        first.checkpointSession()
+
+        // This player's own database is empty, so the songs can only come from the library.
+        let second = try makePlayer(defaults: defaults)
+        defer { second.stopPlayback() }
+        store.attachPlaybackController(second)
+        await first.waitForSavedSession()
+        XCTAssertTrue(second.hasLongSessionToRestore)
+        await second.restoreLastSessionIfNeeded()
+        XCTAssertEqual(second.queue.map(\.id), list.map(\.id))
+        XCTAssertEqual(second.currentQueueIndex, 1_200)
+        XCTAssertFalse(second.isPlaying)
     }
 
     // MARK: - The library

@@ -1181,6 +1181,15 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         await destinationUndoTask?.value
     }
 
+    /// The library's songs, once it has been read. Reading a queue of 50,000 songs from the disk takes as long as
+    /// reading the library, and the start of the app did both, one after the other.
+    var songsInLibrary: (([UUID]) -> [Track]?)?
+
+    /// The last queue is so long that the library should be read first. A song takes about 40 bytes here.
+    var hasLongSessionToRestore: Bool {
+        queue.isEmpty && (userDefaults.data(forKey: DefaultsKey.implicitSession)?.count ?? 0) > 100_000
+    }
+
     /// Callers that arrive while the session is being restored wait for the same restore.
     public func restoreLastSessionIfNeeded() async {
         if let restoreTask {
@@ -1193,19 +1202,31 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         restoreTask = nil
     }
 
-    private func restoreLastSession() async {
+    /// Waits until the last session handed over is on the disk.
+    func waitForSavedSession() async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             MobilePlaybackPersistenceQueue.queue.async {
                 continuation.resume()
             }
         }
-        guard queue.isEmpty, let database,
-              let snapshot = Self.loadCodable(MobileImplicitSessionSnapshot.self, from: userDefaults,
-                                               key: DefaultsKey.implicitSession),
-              !snapshot.queueTrackIDs.isEmpty else { return }
+    }
+
+    private func restoreLastSession() async {
+        await waitForSavedSession()
+        let stored = userDefaults.data(forKey: DefaultsKey.implicitSession)
+        // A long queue takes several frames to read.
+        let session = await Task.detached(priority: .userInitiated) { () -> MobileImplicitSessionSnapshot? in
+            stored.flatMap { try? JSONDecoder().decode(MobileImplicitSessionSnapshot.self, from: $0) }
+        }.value
+        guard queue.isEmpty, let database, let snapshot = session, !snapshot.queueTrackIDs.isEmpty else { return }
         let generation = savedQueueSwitchGeneration
         do {
-            let tracks = try await database.fetchTracks(ids: snapshot.queueTrackIDs, includeBlobs: false)
+            let tracks: [Track]
+            if let known = self.songsInLibrary?(snapshot.queueTrackIDs) {
+                tracks = known
+            } else {
+                tracks = try await database.fetchTracks(ids: snapshot.queueTrackIDs, includeBlobs: false)
+            }
             await self.refreshSavedQueues()
             guard self.queue.isEmpty, generation == self.savedQueueSwitchGeneration, !tracks.isEmpty else { return }
             let available = Set(tracks.map(\.id))

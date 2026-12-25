@@ -799,6 +799,10 @@ public final class MobileLibraryStore: ObservableObject {
                     if !gone.isEmpty { self?.forgetSavedQueues(gone) }
                 }
                 .store(in: &playbackStateCancellables)
+            concrete.songsInLibrary = { [weak self] ids in
+                guard let self, self.hasCompletedInitialLoad, !self.isEmpty else { return nil }
+                return ids.compactMap { self.tracksByID[$0] }
+            }
             onTrackUpdated = { [weak concrete] updated in
                 concrete?.syncUpdatedTrack(updated)
             }
