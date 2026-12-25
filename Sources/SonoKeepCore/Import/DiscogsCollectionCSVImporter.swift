@@ -649,7 +649,7 @@ public enum PhysicalShelfExporter {
     static func timestamp(_ date: Date) -> String {
         let value = date.timeIntervalSince1970
         if value == value.rounded() {
-            return String(Int64(value))
+            return String(Int64(clamped: value))
         }
         return String(value)
     }

@@ -192,7 +192,9 @@ public struct PlaylistsView: View {
                                     }
                                 }
                                 .mobilePointerHover(.highlight)
-                                .songGroupMenu(store: store, isEmpty: count == 0) { store.tracks(for: playlist) }
+                                .songGroupMenu(store: store, isEmpty: count == 0, onDelete: { smartPendingDeletion = playlist }) {
+                                    store.tracks(for: playlist)
+                                }
                                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                     Button(role: .destructive) {
                                         smartPendingDeletion = playlist
@@ -236,7 +238,12 @@ public struct PlaylistsView: View {
                                     }
                                 }
                                 .mobilePointerHover(.highlight)
-                                .songGroupMenu(store: store, isEmpty: summary.localCount == 0) { store.tracks(for: playlist) }
+                                .songGroupMenu(
+                                    store: store, isEmpty: summary.localCount == 0,
+                                    onDelete: { manualPendingDeletion = playlist }
+                                ) {
+                                    store.tracks(for: playlist)
+                                }
                                 .mobilePlaylistTrackDropTarget(
                                     playlistID: playlist.id,
                                     playlistName: playlist.name
@@ -259,6 +266,7 @@ public struct PlaylistsView: View {
             }
         }
         .navigationTitle("Playlists")
+        .opensSongPages(store: store)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -907,11 +915,18 @@ public struct SmartPlaylistDetailView: View {
 
                     if matchedTracks.isEmpty {
                         Section {
-                            ContentUnavailableView(
-                                "No Matching Songs",
-                                systemImage: "gearshape.2",
-                                description: Text("Adjust the smart playlist rules to match songs in your library.")
-                            )
+                            ContentUnavailableView {
+                                MobileEmptyTitle("No Matching Songs", systemImage: "gearshape.2")
+                            } description: {
+                                Text("Adjust the smart playlist rules to match songs in your library.")
+                            } actions: {
+                                Button("Edit Rules") {
+                                    showingEditor = true
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .mobileProminentButtonTint()
+                                .mobilePointerHover(.highlight)
+                            }
                         }
                     } else {
                         Section("Matching Songs") {
@@ -1296,6 +1311,7 @@ private struct PlaylistTrackPickerSheet: View {
                         let ordered = store.tracks.map(\.id).filter { selectedIDs.contains($0) }
                         change.perform(String(localized: "Couldn't add these songs")) {
                             try await onAdd(ordered)
+                            MobileHaptics.selectionConfirmed()
                             dismiss()
                         }
                     }

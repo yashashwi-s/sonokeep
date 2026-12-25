@@ -28,7 +28,7 @@ public struct MobilePendingDeletion: Codable, Sendable, Hashable, Identifiable {
         artist: String,
         album: String,
         fileSizeBytes: Int64,
-        reason: String = String(localized: "Removed from Mac sync scope"),
+        reason: String = String(localized: "No longer selected for this device"),
         queuedAt: Date = Date()
     ) {
         self.trackID = trackID
@@ -111,8 +111,8 @@ public enum MobileSyncClientError: Error, LocalizedError, Sendable, Equatable {
             return String(localized: "Pair with your Mac before syncing.")
         case .pairedMacNotInRange(let name):
             return String(localized: "\(name) is not in range. Open SonoKeep on your Mac on the same Wi-Fi network.")
-        case .peerNotFound(let peerID):
-            return String(localized: "Paired Mac \(peerID) was not found.")
+        case .peerNotFound:
+            return String(localized: "This Mac is no longer paired. Pair it again with a new code.")
         case .codeNotAccepted:
             return String(localized: "Your Mac didn’t accept this code. Check the 6 digits, or show a new code on your Mac.")
         case .macShowsNoCode:
@@ -2593,7 +2593,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                     artist: track.artistDisplay,
                     album: track.album,
                     fileSizeBytes: track.fileSize,
-                    reason: String(localized: "Removed from Mac sync scope")
+                    reason: String(localized: "No longer selected for this device")
                 ))
                 newlyQueuedCount += 1
             }

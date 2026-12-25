@@ -328,24 +328,7 @@ public struct AlbumDetailView: View {
                     } label: {
                         Label("Add Album to Playlist", systemImage: "text.badge.plus")
                     }
-                    if let compareTrack = alternateEditionAnchorTrack {
-                        Button {
-                            editionCompareTrack = compareTrack
-                        } label: {
-                            Label("Compare Editions", systemImage: "slider.horizontal.2.rectangle.and.arrow.triangle.2.circlepath")
-                        }
-                    }
-                    Button {
-                        showingNewPhysicalCopy = true
-                    } label: {
-                        Label("Add Physical Copy", systemImage: "books.vertical")
-                    }
                     Divider()
-                    Button {
-                        tracksToEditTags = album.tracks
-                    } label: {
-                        Label("Edit Album Tags", systemImage: "tag")
-                    }
                     let allLoved = album.tracks.allSatisfy { (store.track(by: $0.id) ?? $0).isLoved }
                     Button {
                         let targetLove = !allLoved
@@ -361,6 +344,24 @@ public struct AlbumDetailView: View {
                             allLoved ? "Remove Love from Album" : "Love All Songs",
                             systemImage: allLoved ? "heart.slash" : "heart"
                         )
+                    }
+                    Button {
+                        tracksToEditTags = album.tracks
+                    } label: {
+                        Label("Edit Album Tags", systemImage: "tag")
+                    }
+                    Divider()
+                    if let compareTrack = alternateEditionAnchorTrack {
+                        Button {
+                            editionCompareTrack = compareTrack
+                        } label: {
+                            Label("Compare Editions", systemImage: "slider.horizontal.2.rectangle.and.arrow.triangle.2.circlepath")
+                        }
+                    }
+                    Button {
+                        showingNewPhysicalCopy = true
+                    } label: {
+                        Label("Add Physical Copy", systemImage: "books.vertical")
                     }
                     Divider()
                     Button(role: .destructive) {

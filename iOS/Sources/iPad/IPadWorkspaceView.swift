@@ -110,6 +110,8 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
         didSet { preferences.panel = panel }
     }
     var paletteVisible = false
+    /// Set when the player is opened for its queue. A narrow window otherwise starts on the cover.
+    @ObservationIgnored var opensPlayerOnQueue = false
     /// Goes up when the page that is already chosen is asked for again, which brings its first page back.
     var stackResets = 0
 
@@ -186,6 +188,13 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
         drawerVisible = false
         if persistent { inspectorVisible.toggle() }
         else { floatingInspector.toggle() }
+    }
+}
+
+extension MobileLayoutMetrics {
+    /// The widest the pinned inspector may be, so that the page between the two columns stays usable.
+    func widestInspector(besideSidebar sidebar: CGFloat) -> CGFloat {
+        max(MobileInspectorPreferences.clampedWidth(0), containerWidth - sidebar - 420)
     }
 }
 
@@ -857,7 +866,9 @@ public struct IPadWorkspaceView<
         let pinned = metrics.supportsPersistentInspector && workspace.inspectorVisible
         let drawer = !metrics.supportsDualPane && workspace.drawerVisible
         let floating = !metrics.supportsPersistentInspector && workspace.floatingInspector
-        let width = workspace.inspectorWidth ?? metrics.idealInspectorWidth
+        let widest = metrics.widestInspector(besideSidebar: workspace.sidebarVisible ? sidebarWidth(metrics) : 0)
+        // The chosen width is kept for the next wide window. Only what is shown gives way.
+        let width = min(widest, workspace.inspectorWidth ?? metrics.idealInspectorWidth)
         return ZStack {
             HStack(spacing: 0) {
                 if metrics.supportsDualPane && workspace.sidebarVisible {
@@ -883,8 +894,8 @@ public struct IPadWorkspaceView<
                 }
                 if pinned {
                     inspector
-                        .frame(width: resizedWidth(width, by: dividerTranslation))
-                        .overlay(alignment: .leading) { resizeHandle(width) }
+                        .frame(width: resizedWidth(width, by: dividerTranslation, widest: widest))
+                        .overlay(alignment: .leading) { resizeHandle(width, widest: widest) }
                 }
             }
             .accessibilityHidden(drawer || floating)
@@ -980,8 +991,8 @@ public struct IPadWorkspaceView<
         let resets: Int
     }
 
-    private func resizedWidth(_ width: CGFloat, by delta: CGFloat) -> CGFloat {
-        MobileInspectorPreferences.clampedWidth(width + (direction == .rightToLeft ? delta : -delta))
+    private func resizedWidth(_ width: CGFloat, by delta: CGFloat, widest: CGFloat) -> CGFloat {
+        min(widest, MobileInspectorPreferences.clampedWidth(width + (direction == .rightToLeft ? delta : -delta)))
     }
 
     private var destinationTitle: String {
@@ -992,7 +1003,7 @@ public struct IPadWorkspaceView<
         }
     }
 
-    private func resizeHandle(_ width: CGFloat) -> some View {
+    private func resizeHandle(_ width: CGFloat, widest: CGFloat) -> some View {
         // Keep the grab zone strictly inside the inspector's leading margin (zero protrusion into the
         // detail column) so it never steals touches from trailing `MobileAlphabetIndexRail` controls.
         ZStack(alignment: .leading) {
@@ -1020,7 +1031,7 @@ public struct IPadWorkspaceView<
                 }
                 .onEnded { drag in
                     guard abs(drag.translation.width) >= abs(drag.translation.height) * 0.75 else { return }
-                    workspace.inspectorWidth = resizedWidth(width, by: drag.translation.width)
+                    workspace.inspectorWidth = resizedWidth(width, by: drag.translation.width, widest: widest)
                 }
         )
         .accessibilityElement()
@@ -1044,6 +1055,7 @@ public struct IPadWorkspaceView<
             } label: {
                 Image(systemName: "sidebar.left").frame(width: 44, height: 44)
             }
+            .mobilePointerHover(.highlight)
             .accessibilityLabel("Toggle Sources")
             // The highlighted row in the sidebar and the page's own title already say this.
             if !(expanded && workspace.sidebarVisible) {
@@ -1070,6 +1082,7 @@ public struct IPadWorkspaceView<
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .mobilePointerHover(.highlight)
                 .accessibilityLabel("Now Playing")
                 .accessibilityHint("Restores the minimized player for your paused queue")
                 .help("Restore Mini Player")
@@ -1081,12 +1094,14 @@ public struct IPadWorkspaceView<
                 }
                 .padding(.horizontal, 10).frame(minWidth: 44, minHeight: 44)
             }
+            .mobilePointerHover(.highlight)
             .accessibilityLabel("Command Palette")
             .help("Command Palette (⌘K)")
             Button { workspace.toggleInspector(persistent: metrics.supportsPersistentInspector) } label: {
                 Image(systemName: "sidebar.right").frame(width: 44, height: 44)
                     .foregroundStyle(visible ? palette.accentColor : palette.primaryInk)
             }
+            .mobilePointerHover(.highlight)
             .accessibilityLabel(visible ? "Hide Listening Inspector" : "Show Listening Inspector")
             .help("Listening Inspector (⌥⌘I)")
             Menu {
@@ -1108,6 +1123,7 @@ public struct IPadWorkspaceView<
             } label: {
                 Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
             }
+            .mobilePointerHover(.highlight)
             .accessibilityLabel("Window options")
         }
         .padding(.horizontal, 10)
@@ -1366,7 +1382,9 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
                         Image(systemName: "ellipsis.circle")
                             .foregroundStyle(palette.primaryInk)
                             .frame(width: 44, height: 44)
-                    }.accessibilityLabel("More playback actions")
+                    }
+                    .mobilePointerHover(.highlight)
+                    .accessibilityLabel("More playback actions")
                 }
             }
             .padding(.horizontal, metrics.horizontalMargin)
@@ -1489,6 +1507,7 @@ struct IPadListeningInspector: View {
                         Image(systemName: openBooklet == nil ? "book" : "book.fill")
                             .frame(width: 44, height: 44)
                     }
+                    .mobilePointerHover(.highlight)
                     .accessibilityLabel(openBooklet == nil ? "Open album booklet" : "Close booklet")
                     .accessibilityAddTraits(openBooklet == nil ? [] : .isSelected)
                 }
@@ -1501,6 +1520,7 @@ struct IPadListeningInspector: View {
                 }
                 // Escape closes the inspector only where it lies over the page.
                 .keyboardShortcut(workspace.floatingInspector ? KeyboardShortcut.cancelAction : nil)
+                .mobilePointerHover(.highlight)
                 .accessibilityLabel("Close Listening Inspector")
             }
             .padding(.leading, 16)
@@ -1517,6 +1537,7 @@ struct IPadListeningInspector: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .mobilePointerHover(.highlight)
                     .accessibilityLabel(panel.title)
                     .accessibilityAddTraits(openBooklet == nil && workspace.panel == panel ? .isSelected : [])
                     .help(panel.title)
@@ -1642,16 +1663,10 @@ struct IPadListeningInspector: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .mobilePointerHover(.highlight)
                             .mobileDraggableTrack(track, fromQueue: true)
                             .contextMenu { // a mouse cannot swipe a row
-                                Button("Play", systemImage: "play") {
-                                    guard state.queue.indices.contains(index) else { return }
-                                    actions.onSelectQueueIndex(index)
-                                }
-                                Button("Remove", systemImage: "trash", role: .destructive) {
-                                    guard state.queue.indices.contains(index) else { return }
-                                    actions.onRemoveQueueItems(IndexSet(integer: index))
-                                }
+                                IPadQueueRowMenu(index: index, state: state, actions: actions)
                             }
                             .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                             .listRowBackground(Color.clear)
