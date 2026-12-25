@@ -48,4 +48,14 @@ final class MobileOtherRegionTests: XCTestCase {
         XCTAssertEqual(ScopeAlbumMatches().albums(albums, matching: "beyonce").map(\.title), ["Für Elise"])
         XCTAssertEqual(ScopeArtistNames().names(in: ["Björk", "Beyoncé"], chosen: [], matching: "bjork"), ["Björk"])
     }
+
+    func testSearchFindsTheEndOfALongTitleWithoutSpaces() {
+        let titles = ["君の知らない物語", "月亮代表我的心", "봄날은간다그리고우리", "Harbor Night"]
+        let index = FuzzyLibrarySearchIndex(
+            tracks: titles.map { Track(filePath: "/Music/\($0).flac", format: .flac, title: $0, artists: ["A"], album: "B") }
+        )
+        for (words, title) in [("物語", titles[0]), ("的心", titles[1]), ("우리", titles[2]), ("harbr", titles[3])] {
+            XCTAssertEqual(index.search(query: words).songs.map(\.title), [title], words)
+        }
+    }
 }
