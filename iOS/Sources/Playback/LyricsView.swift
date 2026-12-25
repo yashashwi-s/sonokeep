@@ -25,6 +25,7 @@ public struct LyricsView: View {
     private let trackTitle: String?
     private let trackArtist: String?
     private let trackID: UUID?
+    private let onShareCard: ((UIImage) -> Void)?
 
     public init(
         lyrics: LyricsData,
@@ -37,7 +38,8 @@ public struct LyricsView: View {
         onOpenTapSync: (() -> Void)? = nil,
         trackTitle: String? = nil,
         trackArtist: String? = nil,
-        trackID: UUID? = nil
+        trackID: UUID? = nil,
+        onShareCard: ((UIImage) -> Void)? = nil
     ) {
         self.lyrics = lyrics
         self.syncedLines = syncedLines
@@ -50,6 +52,7 @@ public struct LyricsView: View {
         self.trackTitle = trackTitle
         self.trackArtist = trackArtist
         self.trackID = trackID
+        self.onShareCard = onShareCard
     }
 
     /// Computes the active synced line index for `time` (latest line whose timestamp <= time + 0.05s).
@@ -85,7 +88,7 @@ public struct LyricsView: View {
                 MobileLibrettoView(lines: syncedLines, plain: lyrics.plainText, time: currentTime,
                                    offset: lyricsOffsetSeconds, seek: onSeek) { index in
                     guard syncedLines.indices.contains(index) else { return }
-                    lyricCardImageToShare = renderLyricCard(lines: buildLyricExcerpt(around: index))
+                    shareCard(around: index)
                 }
             } else if !syncedLines.isEmpty {
                 syncedLyricsScrollView
@@ -187,8 +190,7 @@ public struct LyricsView: View {
                         .contextMenu {
                             if !line.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                                 Button("Share Lyric Card", systemImage: "square.and.arrow.up") {
-                                    let excerpt = buildLyricExcerpt(around: idx)
-                                    lyricCardImageToShare = renderLyricCard(lines: excerpt)
+                                    shareCard(around: idx)
                                 }
                                 Button("Copy Line", systemImage: "doc.on.doc") {
                                     UIPasteboard.general.string = line.text
@@ -330,6 +332,12 @@ public struct LyricsView: View {
         }
     }
 
+    /// The player shows the card itself: turning the iPhone replaces this view, and its sheet would close with it.
+    private func shareCard(around index: Int) {
+        let card = renderLyricCard(lines: buildLyricExcerpt(around: index))
+        if let card, let onShareCard { onShareCard(card) } else { lyricCardImageToShare = card }
+    }
+
     private func buildLyricExcerpt(around index: Int) -> [String] {
         let end = min(syncedLines.count - 1, index + 2)
         return (index...end)
@@ -405,7 +413,7 @@ private struct LyricTimingButtonStyle: ButtonStyle {
     }
 }
 
-private struct LyricShareCardSheet: View {
+struct LyricShareCardSheet: View {
     let image: UIImage
     @Environment(\.dismiss) private var dismiss
 

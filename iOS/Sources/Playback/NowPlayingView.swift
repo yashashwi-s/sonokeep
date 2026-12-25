@@ -94,6 +94,7 @@ private struct NowPlayingStage: View {
         QueueAndSavedQueuesSheet.openingHeight(page: pageHeight, largeText: typeSize.isAccessibilitySize)
     }
     @State private var syncSource: MobileTapToSyncLyricsSheet.Source?
+    @State private var lyricCard: UIImage?
     @State private var showingDrive = false
     @State private var showingLivingRoomDisplay = false
     @State private var showingPractice = false
@@ -105,8 +106,13 @@ private struct NowPlayingStage: View {
     @State private var jumpDestination: NowPlayingJumpDestination?
     @State private var isScrubbingActive = false
 
+    private var showingLyricCard: Binding<Bool> {
+        Binding(get: { lyricCard != nil }, set: { if !$0 { lyricCard = nil } })
+    }
+
     private var isCovered: Bool {
-        showingInstruments || showingDrive || showingLivingRoomDisplay || showingPractice
+        if lyricCard != nil { return true }
+        return showingInstruments || showingDrive || showingLivingRoomDisplay || showingPractice
             || showingLinerNotes || showingSignalPath || showingEQSheet || showingSleepTimerSheet
             || showingQueue.wrappedValue || syncSource != nil || jumpDestination != nil
             || showingSongMenuPage || showsMusicWorkspace
@@ -234,6 +240,9 @@ private struct NowPlayingStage: View {
         }
         .sheet(item: $syncSource) { source in
             MobileTapToSyncLyricsSheet(controller: controller, source: source).mobileSheetTheme()
+        }
+        .sheet(isPresented: showingLyricCard) {
+            if let lyricCard { LyricShareCardSheet(image: lyricCard) }
         }
         .fullScreenCover(isPresented: $showingDrive) {
             MobileDriveModeView(controller: controller)
@@ -762,7 +771,7 @@ private struct NowPlayingStage: View {
 
     private var liveLyrics: some View {
         NowPlayingLiveLyricsView(
-            clock: controller.clock, controller: controller
+            clock: controller.clock, controller: controller, onShareCard: { lyricCard = $0 }
         ) {
             guard let track = controller.currentTrack else { return }
             syncSource = .init(track: track, lyrics: controller.currentLyrics, syncedLines: controller.parsedSyncedLyrics)
@@ -1736,6 +1745,7 @@ private struct NowPlayingSideBreakBanner: View {
 private struct NowPlayingLiveLyricsView: View {
     @ObservedObject var clock: MobilePlaybackClock
     @ObservedObject var controller: MobilePlaybackController
+    let onShareCard: (UIImage) -> Void
     let onOpenTapSync: () -> Void
 
     var body: some View {
@@ -1750,7 +1760,8 @@ private struct NowPlayingLiveLyricsView: View {
             onOpenTapSync: onOpenTapSync,
             trackTitle: controller.currentTrack?.displayTitle,
             trackArtist: controller.currentTrack?.artistDisplay,
-            trackID: controller.currentTrack?.id
+            trackID: controller.currentTrack?.id,
+            onShareCard: onShareCard
         )
     }
 }
