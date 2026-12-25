@@ -1,10 +1,10 @@
 {
  "area": "ios",
- "updated": "2026-12-25T06:55:25Z",
- "now": "Search, menus, words and damaged files are being checked. The first minutes, Settings and the iPad are polished and wait for the check after that.",
+ "updated": "2026-12-25T07:06:14Z",
+ "now": "The first minutes, Settings and the iPad are being checked on the Macs. A helper looks at the player's design.",
  "limits": {
-  "at": "2026-12-25T06:55:04Z",
-  "window": 52,
+  "at": "2026-12-25T07:05:56Z",
+  "window": 54,
   "reset": "2026-12-25T09:50:00Z",
   "week": 59
  },
@@ -1439,9 +1439,9 @@
    "id": "IOS-90",
    "title": "Search finds Japanese, Chinese and accented names better",
    "type": "bug",
-   "status": "testing",
-   "note": "Search fields on pages now find Björk for bjork. In Japanese and Chinese, words late in a long title or in the middle of lyrics are found too. Part of it is shared with the Mac app. Waits for the next check.",
-   "updated": "2026-12-25T06:16:40Z"
+   "status": "done",
+   "note": "Search fields on pages now find Björk for bjork. In Japanese and Chinese, words late in a long title or in the middle of lyrics are found too. Part of it is shared with the Mac app. Built and all tests pass on the Macs.",
+   "updated": "2026-12-25T07:06:14Z"
   },
   {
    "media": [],
@@ -1453,9 +1453,9 @@
    "id": "IOS-91",
    "title": "Numbers and listening streaks are right in other regions",
    "type": "bug",
-   "status": "testing",
-   "note": "Pairing codes, years and track numbers typed with Arabic or full-width digits were refused, and so was a decimal comma in smart playlists. In countries where the clock changes at midnight, a streak was counted too short. Waits for the next check.",
-   "updated": "2026-12-25T06:16:40Z"
+   "status": "done",
+   "note": "Pairing codes, years and track numbers typed with Arabic or full-width digits were refused, and so was a decimal comma in smart playlists. In countries where the clock changes at midnight, a streak was counted too short. Built and all tests pass on the Macs.",
+   "updated": "2026-12-25T07:06:14Z"
   },
   {
    "media": [],
@@ -1473,9 +1473,9 @@
    "id": "IOS-92",
    "title": "Menus are in the same order everywhere, and empty pages have a button",
    "type": "polish",
-   "status": "testing",
-   "note": "A long press on a song in the queue opened an empty menu; now it offers Play, Play Next and Remove. Songs, albums, artists and playlists have their entries in one order, with Delete always last. Playlists can be deleted from their menu too, with the same question first. Three empty pages got the button they only talked about. Waits for the next check.",
-   "updated": "2026-12-25T06:35:23Z"
+   "status": "done",
+   "note": "A long press on a song in the queue opened an empty menu; now it offers Play, Play Next and Remove. Songs, albums, artists and playlists have their entries in one order, with Delete always last. Playlists can be deleted from their menu too, with the same question first. Three empty pages got the button they only talked about. Built and all tests pass on the Macs.",
+   "updated": "2026-12-25T07:06:14Z"
   },
   {
    "media": [],
@@ -1489,9 +1489,9 @@
    "id": "IOS-93",
    "title": "The app speaks plainly and says what to do next",
    "type": "polish",
-   "status": "testing",
-   "note": "About 75 texts were rewritten in all seven languages. For example, “Malformed multipart upload.” is now “The file arrived damaged. Send it again.”, and “Overnight charging top-up” is “Sync overnight while charging”. German and Spanish now use one word for one thing. Expert tools keep their expert words. Waits for the next check; longer lines were not seen in pictures.",
-   "updated": "2026-12-25T06:38:33Z"
+   "status": "done",
+   "note": "About 75 texts were rewritten in all seven languages. For example, “Malformed multipart upload.” is now “The file arrived damaged. Send it again.”, and “Overnight charging top-up” is “Sync overnight while charging”. German and Spanish now use one word for one thing. Expert tools keep their expert words. Built and all tests pass on the Macs; longer lines were not seen in pictures.",
+   "updated": "2026-12-25T07:06:14Z"
   },
   {
    "media": [],
@@ -1510,9 +1510,9 @@
    "id": "IOS-94",
    "title": "Damaged files and odd answers no longer crash or freeze the app",
    "type": "bug",
-   "status": "testing",
-   "note": "More than half a million damaged inputs were fed to the parts that read lyrics, playlists, equalizer files, collection lists, looks and server answers. Nine faults were found and repaired, such as an equalizer file that froze the app and a sync that never ended when a song got shorter on the Mac. Part of it is shared with the Mac app. Waits for the next check.",
-   "updated": "2026-12-25T06:39:44Z"
+   "status": "done",
+   "note": "More than half a million damaged inputs were fed to the parts that read lyrics, playlists, equalizer files, collection lists, looks and server answers. Nine faults were found and repaired, such as an equalizer file that froze the app and a sync that never ended when a song got shorter on the Mac. Part of it is shared with the Mac app. Built and all tests pass on the Macs.",
+   "updated": "2026-12-25T07:06:14Z"
   },
   {
    "media": [],
