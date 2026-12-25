@@ -152,6 +152,8 @@ final class PlaceInRecordingTests: XCTestCase {
         try await eventually { try await self.savedPlace(of: songs[0]) > 0 }
         await state.playTracks([songs[1]])
         await eventually { self.state.playbackEngine.currentTrack?.id == songs[1].id }
+        // The list says how much is left, though its row was read before the song was heard.
+        XCTAssertEqual(state.placeInRecording(of: TrackRowSummary(track: songs[0])) ?? 0, 30, accuracy: 3)
         await state.playTracks([songs[0]])
         await assertGoesOn(in: songs[0])
     }

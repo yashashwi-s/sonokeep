@@ -4259,7 +4259,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             case "title":
                 if let badge = ResumePlaybackHelper.formattedRemainingBadge(
                     durationSeconds: summary.duration,
-                    resumePositionSeconds: summary.resumePositionSeconds,
+                    // The page was read before the song was heard, so a newer place comes from the player.
+                    resumePositionSeconds: appState.musicRoot.placeInRecording(of: summary),
                     thresholdMinutes: appState.preferences.resumeThresholdMinutes
                 ) {
                     return "\(summary.displayTitle)  \(badge)"
