@@ -1088,6 +1088,7 @@ public final class MobileLibraryStore: ObservableObject {
             )
             try Task.checkCancellation()
 
+            let albumTitleRanks = Self.buildAlbumTitleRanks(for: grouped)
             let artistGroups = Self.buildArtistGroups(
                 albums: grouped,
                 tracks: allTracks,
@@ -1095,14 +1096,27 @@ public final class MobileLibraryStore: ObservableObject {
                 albumIDs: albumIDs,
                 shared: byID,
                 groupByTrackArtist: byTrackArtist,
-                splitMultiValue: splitMultiValue
+                splitMultiValue: splitMultiValue,
+                albumTitleRanks: albumTitleRanks
             )
             let artistIndex = Self.indexArtistGroups(artistGroups)
             try Task.checkCancellation()
 
-            let genreGroups = Self.buildCategoryGroups(tracks: allTracks, albumsByID: albumMap, albumIDs: albumIDs, shared: byID) { $0.genres }
+            let genreGroups = Self.buildCategoryGroups(
+                tracks: allTracks,
+                albumsByID: albumMap,
+                albumIDs: albumIDs,
+                shared: byID,
+                albumTitleRanks: albumTitleRanks
+            ) { $0.genres }
             let genreIndex = Self.indexCategoryGroups(genreGroups)
-            let composerGroups = Self.buildCategoryGroups(tracks: allTracks, albumsByID: albumMap, albumIDs: albumIDs, shared: byID) { $0.composers }
+            let composerGroups = Self.buildCategoryGroups(
+                tracks: allTracks,
+                albumsByID: albumMap,
+                albumIDs: albumIDs,
+                shared: byID,
+                albumTitleRanks: albumTitleRanks
+            ) { $0.composers }
             let composerIndex = Self.indexCategoryGroups(composerGroups)
             try Task.checkCancellation()
 
@@ -4048,10 +4062,72 @@ public final class MobileLibraryStore: ObservableObject {
 
     // MARK: - Pure Static Library Group Builders (Off-Main-Thread Safe)
 
+    private final class MutableGroupBucket {
+        let id: String
+        let name: String
+        var songs: [SharedSong] = []
+        var albumIDs: Set<String> = []
+        var lastAlbumID: String?
+
+        init(id: String, name: String) {
+            self.id = id
+            self.name = name
+        }
+
+        @inline(__always)
+        func append(song: SharedSong, albumID: String?) {
+            songs.append(song)
+            if let albumID, albumID != lastAlbumID {
+                lastAlbumID = albumID
+                albumIDs.insert(albumID)
+            }
+        }
+    }
+
+    private final class MutableArtistReleaseBucket {
+        let id: String
+        var releases: [GroupedAlbum]
+
+        init(id: String, first: GroupedAlbum) {
+            self.id = id
+            self.releases = [first]
+        }
+    }
+
+    /// Pure UTF-8 pre-check that skips Foundation delimiter scans when no artist separator can possibly appear.
+    private nonisolated static func mightContainArtistDelimiter(_ s: String) -> Bool {
+        let result: Bool? = s.utf8.withContiguousStorageIfAvailable { bytes -> Bool in
+            let count = bytes.count
+            var i = 0
+            while i < count {
+                let b = bytes[i]
+                if b == 0x3B { return true } // ';'
+                if b == 0x20, i + 2 < count {
+                    let next = bytes[i + 1]
+                    if next == 0x2F && bytes[i + 2] == 0x20 { // " / "
+                        return true
+                    }
+                    if next == 0x66 || next == 0x46 { // 'f' or 'F'
+                        let b2 = bytes[i + 2]
+                        if b2 >= 0x80 { return true }
+                        let c2 = b2 | 0x20
+                        if c2 == 0x65 || c2 == 0x74 { return true } // " fe..." or " ft..."
+                    } else if next >= 0x80 {
+                        return true
+                    }
+                }
+                i += 1
+            }
+            return false
+        }
+        return result ?? true
+    }
+
     /// Splits multi-value artist strings on `;`, ` / `, ` feat. `, ` ft. `, and ` featuring `.
     public nonisolated static func splitArtistTokens(_ raw: String) -> [String] {
         let cleaned = AlbumGrouper.cleanDisplayString(raw)
         guard !cleaned.isEmpty else { return [] }
+        guard mightContainArtistDelimiter(cleaned) else { return [cleaned] }
         // Normalize case-insensitive feature delimiters onto `;` without mangling display case.
         var working = cleaned
             .replacingOccurrences(of: " / ", with: ";")
@@ -4069,6 +4145,45 @@ public final class MobileLibraryStore: ObservableObject {
         return parts.isEmpty ? [cleaned] : parts
     }
 
+    nonisolated static func buildAlbumTitleRanks(for albums: [GroupedAlbum]) -> [String: Int] {
+        guard !albums.isEmpty else { return [:] }
+        let ranks = TextOrder.ranks(of: albums.map(\.title))
+        var map: [String: Int] = Dictionary(minimumCapacity: albums.count)
+        for i in albums.indices {
+            map[albums[i].id] = ranks[i]
+        }
+        return map
+    }
+
+    private nonisolated static func resolveAlbumTitleRanks(
+        existing: [String: Int]?,
+        buckets: [MutableGroupBucket],
+        albumsByID: [String: GroupedAlbum]
+    ) -> [String: Int] {
+        if let existing { return existing }
+        var uniqueIDs: [String] = []
+        var seen = Set<String>()
+        for bucket in buckets where bucket.albumIDs.count > 1 {
+            for id in bucket.albumIDs {
+                if seen.insert(id).inserted, albumsByID[id] != nil {
+                    uniqueIDs.append(id)
+                }
+            }
+        }
+        guard uniqueIDs.count > 1 else { return [:] }
+        var titles: [String] = []
+        titles.reserveCapacity(uniqueIDs.count)
+        for id in uniqueIDs {
+            titles.append(albumsByID[id]!.title)
+        }
+        let ranks = TextOrder.ranks(of: titles)
+        var map: [String: Int] = Dictionary(minimumCapacity: uniqueIDs.count)
+        for i in uniqueIDs.indices {
+            map[uniqueIDs[i]] = ranks[i]
+        }
+        return map
+    }
+
     nonisolated static func buildArtistGroups(
         albums: [GroupedAlbum],
         tracks: [Track] = [],
@@ -4076,33 +4191,89 @@ public final class MobileLibraryStore: ObservableObject {
         albumIDs: [UUID: String] = [:],
         shared: SongTable = SongTable(),
         groupByTrackArtist: Bool = false,
-        splitMultiValue: Bool = false
+        splitMultiValue: Bool = false,
+        albumTitleRanks: [String: Int]? = nil
     ) -> [MobileArtistGroup] {
         if !groupByTrackArtist && !splitMultiValue {
-            let byArtist = Dictionary(grouping: albums) { AlbumGrouper.normalizeGroupingToken($0.albumArtist) }
-            return byArtist.map { key, releases in
-                let artistAlbums = releases.sorted { lhs, rhs in
-                    let y1 = lhs.year ?? Int.max
-                    let y2 = rhs.year ?? Int.max
-                    if y1 != y2 { return y1 < y2 }
-                    return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+            var buckets: [MutableArtistReleaseBucket] = []
+            var bucketByKey: [String: MutableArtistReleaseBucket] = [:]
+            bucketByKey.reserveCapacity(albums.count / 2 + 1)
+            for album in albums {
+                let key = AlbumGrouper.normalizeGroupingToken(album.albumArtist)
+                if let existing = bucketByKey[key] {
+                    existing.releases.append(album)
+                } else {
+                    let created = MutableArtistReleaseBucket(id: key, first: album)
+                    bucketByKey[key] = created
+                    buckets.append(created)
                 }
-                let songs = artistAlbums.flatMap { $0.tracks.map { shared.shared($0) } }
+            }
+
+            var groups: [MobileArtistGroup] = []
+            groups.reserveCapacity(buckets.count)
+            for bucket in buckets {
+                var artistAlbums = bucket.releases
+                if artistAlbums.count > 1 {
+                    if let titleRanks = albumTitleRanks {
+                        artistAlbums.sort { lhs, rhs in
+                            let y1 = lhs.year ?? Int.max
+                            let y2 = rhs.year ?? Int.max
+                            if y1 != y2 { return y1 < y2 }
+                            if let r1 = titleRanks[lhs.id], let r2 = titleRanks[rhs.id] {
+                                return r1 < r2
+                            }
+                            return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+                        }
+                    } else {
+                        artistAlbums.sort { lhs, rhs in
+                            let y1 = lhs.year ?? Int.max
+                            let y2 = rhs.year ?? Int.max
+                            if y1 != y2 { return y1 < y2 }
+                            return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+                        }
+                    }
+                }
+                var totalSongs = 0
+                for album in artistAlbums { totalSongs += album.tracks.count }
+                var songs: [SharedSong] = []
+                songs.reserveCapacity(totalSongs)
+                for album in artistAlbums {
+                    for track in album.tracks {
+                        songs.append(shared.shared(track))
+                    }
+                }
                 let art = artistAlbums.first(where: { !($0.artworkHash?.isEmpty ?? true) })?.artworkHash
                     ?? songs.first(where: { !($0.song.artworkHash?.isEmpty ?? true) })?.song.artworkHash
-                return MobileArtistGroup(
-                    id: key,
+                groups.append(MobileArtistGroup(
+                    id: bucket.id,
                     name: artistAlbums.first?.albumArtist ?? "Unknown Artist",
                     albums: artistAlbums,
                     songs: songs,
                     artworkHash: art
-                )
-            }.sorted { lhs, rhs in
-                lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+                ))
             }
+
+            guard groups.count > 1 else { return groups }
+            var order = Array(groups.indices)
+            order.sort { groups[$0].name.localizedStandardCompare(groups[$1].name) == .orderedAscending }
+            return order.map { groups[$0] }
         }
 
-        var bucket: [String: (name: String, songs: [SharedSong], albumIDs: Set<String>)] = [:]
+        var buckets: [MutableGroupBucket] = []
+        var bucketByKey: [String: MutableGroupBucket] = [:]
+        var singleRawCache: [String: [MutableGroupBucket]] = [:]
+
+        @inline(__always)
+        func bucketFor(name: String, key: String) -> MutableGroupBucket {
+            if let existing = bucketByKey[key] {
+                return existing
+            }
+            let created = MutableGroupBucket(id: key, name: name)
+            bucketByKey[key] = created
+            buckets.append(created)
+            return created
+        }
+
         let sourceTracks = tracks.isEmpty ? albums.flatMap(\.tracks) : tracks
         for track in sourceTracks {
             let rawValues: [String]
@@ -4111,6 +4282,57 @@ public final class MobileLibraryStore: ObservableObject {
             } else {
                 rawValues = track.albumArtists.isEmpty ? [AlbumGrouper.resolvedAlbumArtist(for: track)] : track.albumArtists
             }
+            let albumKey = albumIDs[track.id]
+            let song = shared.shared(track)
+
+            if rawValues.count == 1 {
+                let raw = rawValues[0]
+                if let cached = singleRawCache[raw] {
+                    for entry in cached {
+                        entry.append(song: song, albumID: albumKey)
+                    }
+                    continue
+                }
+                let tokens: [String]
+                if splitMultiValue {
+                    tokens = splitArtistTokens(raw)
+                } else {
+                    let cleaned = AlbumGrouper.cleanDisplayString(raw)
+                    tokens = cleaned.isEmpty ? [] : [cleaned]
+                }
+                let effectiveTokens = tokens.isEmpty ? ["Unknown Artist"] : tokens
+                var resolved: [MutableGroupBucket] = []
+                if effectiveTokens.count == 1 {
+                    let name = effectiveTokens[0]
+                    let key = AlbumGrouper.normalizeGroupingToken(name)
+                    resolved = [bucketFor(name: name, key: key)]
+                } else if effectiveTokens.count == 2 {
+                    let name0 = effectiveTokens[0]
+                    let key0 = AlbumGrouper.normalizeGroupingToken(name0)
+                    let b0 = bucketFor(name: name0, key: key0)
+                    let name1 = effectiveTokens[1]
+                    let key1 = AlbumGrouper.normalizeGroupingToken(name1)
+                    if key1 != key0 {
+                        resolved = [b0, bucketFor(name: name1, key: key1)]
+                    } else {
+                        resolved = [b0]
+                    }
+                } else {
+                    resolved.reserveCapacity(effectiveTokens.count)
+                    var seenForTrack = Set<String>()
+                    for name in effectiveTokens {
+                        let key = AlbumGrouper.normalizeGroupingToken(name)
+                        guard seenForTrack.insert(key).inserted else { continue }
+                        resolved.append(bucketFor(name: name, key: key))
+                    }
+                }
+                singleRawCache[raw] = resolved
+                for entry in resolved {
+                    entry.append(song: song, albumID: albumKey)
+                }
+                continue
+            }
+
             let tokens: [String]
             if splitMultiValue {
                 tokens = rawValues.flatMap { splitArtistTokens($0) }
@@ -4118,37 +4340,79 @@ public final class MobileLibraryStore: ObservableObject {
                 tokens = rawValues.map { AlbumGrouper.cleanDisplayString($0) }.filter { !$0.isEmpty }
             }
             let effectiveTokens = tokens.isEmpty ? ["Unknown Artist"] : tokens
-            let albumKey = albumIDs[track.id]
-            let song = shared.shared(track)
-            var seenForTrack = Set<String>()
-            for name in effectiveTokens {
+            if effectiveTokens.count == 1 {
+                let name = effectiveTokens[0]
                 let key = AlbumGrouper.normalizeGroupingToken(name)
-                guard seenForTrack.insert(key).inserted else { continue }
-                // Added in place. Taking the entry out first copied the whole artist for every song.
-                bucket[key, default: (name: name, songs: [], albumIDs: [])].songs.append(song)
-                if let albumKey { bucket[key]?.albumIDs.insert(albumKey) }
+                bucketFor(name: name, key: key).append(song: song, albumID: albumKey)
+            } else if effectiveTokens.count == 2 {
+                let name0 = effectiveTokens[0]
+                let key0 = AlbumGrouper.normalizeGroupingToken(name0)
+                bucketFor(name: name0, key: key0).append(song: song, albumID: albumKey)
+                let name1 = effectiveTokens[1]
+                let key1 = AlbumGrouper.normalizeGroupingToken(name1)
+                if key1 != key0 {
+                    bucketFor(name: name1, key: key1).append(song: song, albumID: albumKey)
+                }
+            } else {
+                var seenForTrack = Set<String>()
+                for name in effectiveTokens {
+                    let key = AlbumGrouper.normalizeGroupingToken(name)
+                    guard seenForTrack.insert(key).inserted else { continue }
+                    bucketFor(name: name, key: key).append(song: song, albumID: albumKey)
+                }
             }
         }
 
-        return bucket.map { key, value in
-            let matchingAlbums = value.albumIDs.compactMap { albumsByID[$0] }.sorted { lhs, rhs in
-                let y1 = lhs.year ?? Int.max
-                let y2 = rhs.year ?? Int.max
-                if y1 != y2 { return y1 < y2 }
-                return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+        var groups: [MobileArtistGroup] = []
+        groups.reserveCapacity(buckets.count)
+        for value in buckets {
+            var matchingAlbums: [GroupedAlbum] = []
+            matchingAlbums.reserveCapacity(value.albumIDs.count)
+            for id in value.albumIDs {
+                if let album = albumsByID[id] { matchingAlbums.append(album) }
+            }
+            if matchingAlbums.count > 1 {
+                if let titleRanks = albumTitleRanks {
+                    var keys: [(year: Int, rank: Int, idx: Int)] = []
+                    keys.reserveCapacity(matchingAlbums.count)
+                    for i in matchingAlbums.indices {
+                        let a = matchingAlbums[i]
+                        keys.append((a.year ?? Int.max, titleRanks[a.id] ?? Int.min, i))
+                    }
+                    keys.sort { lhs, rhs in
+                        if lhs.year != rhs.year { return lhs.year < rhs.year }
+                        if lhs.rank != Int.min && rhs.rank != Int.min { return lhs.rank < rhs.rank }
+                        return matchingAlbums[lhs.idx].title.localizedStandardCompare(matchingAlbums[rhs.idx].title) == .orderedAscending
+                    }
+                    matchingAlbums = keys.map { matchingAlbums[$0.idx] }
+                } else {
+                    var order = Array(matchingAlbums.indices)
+                    order.sort { lhs, rhs in
+                        let a = matchingAlbums[lhs]
+                        let b = matchingAlbums[rhs]
+                        let y1 = a.year ?? Int.max
+                        let y2 = b.year ?? Int.max
+                        if y1 != y2 { return y1 < y2 }
+                        return a.title.localizedStandardCompare(b.title) == .orderedAscending
+                    }
+                    matchingAlbums = order.map { matchingAlbums[$0] }
+                }
             }
             let art = matchingAlbums.first(where: { !($0.artworkHash?.isEmpty ?? true) })?.artworkHash
                 ?? value.songs.first(where: { !($0.song.artworkHash?.isEmpty ?? true) })?.song.artworkHash
-            return MobileArtistGroup(
-                id: key,
+            groups.append(MobileArtistGroup(
+                id: value.id,
                 name: value.name,
                 albums: matchingAlbums,
                 songs: value.songs,
                 artworkHash: art
-            )
-        }.sorted { lhs, rhs in
-            lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+            ))
         }
+
+        guard groups.count > 1 else { return groups }
+        var order = Array(groups.indices)
+        order.sort { groups[$0].name.localizedStandardCompare(groups[$1].name) == .orderedAscending }
+        return order.map { groups[$0] }
     }
 
     nonisolated static func buildCategoryGroups(
@@ -4156,39 +4420,82 @@ public final class MobileLibraryStore: ObservableObject {
         albumsByID: [String: GroupedAlbum],
         albumIDs: [UUID: String],
         shared: SongTable = SongTable(),
+        albumTitleRanks: [String: Int]? = nil,
         extractValues: (Track) -> [String]
     ) -> [MobileCategoryGroup] {
-        var bucket: [String: (name: String, songs: [SharedSong], albumIDs: Set<String>)] = [:]
+        var buckets: [MutableGroupBucket] = []
+        var bucketByKey: [String: MutableGroupBucket] = [:]
+        var rawCache: [String: MutableGroupBucket?] = [:]
 
         for track in tracks {
+            let values = extractValues(track)
+            guard !values.isEmpty else { continue }
             let albumKey = albumIDs[track.id]
             let song = shared.shared(track)
-            for raw in extractValues(track) {
+            for raw in values {
+                if let cached = rawCache[raw] {
+                    cached?.append(song: song, albumID: albumKey)
+                    continue
+                }
                 let cleaned = AlbumGrouper.cleanDisplayString(raw)
-                guard !cleaned.isEmpty else { continue }
+                guard !cleaned.isEmpty else {
+                    rawCache[raw] = .some(nil)
+                    continue
+                }
                 let key = AlbumGrouper.normalizeGroupingToken(cleaned)
-                // Added in place. Taking the entry out first copied the whole genre for every song.
-                bucket[key, default: (name: cleaned, songs: [], albumIDs: [])].songs.append(song)
-                if let albumKey { bucket[key]?.albumIDs.insert(albumKey) }
+                let entry: MutableGroupBucket
+                if let existing = bucketByKey[key] {
+                    entry = existing
+                } else {
+                    let created = MutableGroupBucket(id: key, name: cleaned)
+                    bucketByKey[key] = created
+                    buckets.append(created)
+                    entry = created
+                }
+                rawCache[raw] = .some(entry)
+                entry.append(song: song, albumID: albumKey)
             }
         }
 
-        return bucket.map { key, value in
-            let matchingAlbums = value.albumIDs.compactMap { albumsByID[$0] }.sorted {
-                $0.title.localizedStandardCompare($1.title) == .orderedAscending
+        let titleRanks = resolveAlbumTitleRanks(existing: albumTitleRanks, buckets: buckets, albumsByID: albumsByID)
+
+        var groups: [MobileCategoryGroup] = []
+        groups.reserveCapacity(buckets.count)
+        for value in buckets {
+            var matchingAlbums: [GroupedAlbum] = []
+            matchingAlbums.reserveCapacity(value.albumIDs.count)
+            for id in value.albumIDs {
+                if let album = albumsByID[id] { matchingAlbums.append(album) }
+            }
+            if matchingAlbums.count > 1 {
+                var rankedIndices: [(rank: Int, idx: Int)] = []
+                rankedIndices.reserveCapacity(matchingAlbums.count)
+                for i in matchingAlbums.indices {
+                    rankedIndices.append((titleRanks[matchingAlbums[i].id] ?? Int.min, i))
+                }
+                rankedIndices.sort { lhs, rhs in
+                    if lhs.rank != Int.min && rhs.rank != Int.min {
+                        return lhs.rank < rhs.rank
+                    }
+                    return matchingAlbums[lhs.idx].title.localizedStandardCompare(matchingAlbums[rhs.idx].title) == .orderedAscending
+                }
+                matchingAlbums = rankedIndices.map { matchingAlbums[$0.idx] }
             }
             let art = matchingAlbums.first(where: { !($0.artworkHash?.isEmpty ?? true) })?.artworkHash
                 ?? value.songs.first(where: { !($0.song.artworkHash?.isEmpty ?? true) })?.song.artworkHash
-            return MobileCategoryGroup(
-                id: key,
+            groups.append(MobileCategoryGroup(
+                id: value.id,
                 name: value.name,
                 albums: matchingAlbums,
                 songs: value.songs,
                 artworkHash: art
-            )
-        }.sorted { lhs, rhs in
-            lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+            ))
         }
+
+        guard groups.count > 1 else { return groups }
+        var order = Array(groups.indices)
+        order.sort { groups[$0].name.localizedStandardCompare(groups[$1].name) == .orderedAscending }
+        return order.map { groups[$0] }
     }
 
     private final class MutableFolderBuilder {
@@ -4205,18 +4512,60 @@ public final class MobileLibraryStore: ObservableObject {
         }
 
         func freeze() -> MobileFolderNode {
-            let sortedChildren = children.values
-                .map { $0.freeze() }
-                .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-            let sortedSongs = songs.sorted { lhs, rhs in
-                let d1 = lhs.song.discNumber ?? 1
-                let d2 = rhs.song.discNumber ?? 1
-                if d1 != d2 { return d1 < d2 }
-                let t1 = lhs.song.trackNumber ?? Int.max
-                let t2 = rhs.song.trackNumber ?? Int.max
-                if t1 != t2 { return t1 < t2 }
-                return lhs.song.displayTitle.localizedStandardCompare(rhs.song.displayTitle) == .orderedAscending
+            let sortedChildren: [MobileFolderNode]
+            if children.isEmpty {
+                sortedChildren = []
+            } else if children.count == 1 {
+                sortedChildren = [children.values.first!.freeze()]
+            } else {
+                var childBuilders = Array(children.values)
+                childBuilders.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+                sortedChildren = childBuilders.map { $0.freeze() }
             }
+
+            let sortedSongs: [SharedSong]
+            if songs.count <= 1 {
+                sortedSongs = songs
+            } else {
+                var ordered = songs
+                ordered.sort { lhs, rhs in
+                    let d1 = lhs.song.discNumber ?? 1
+                    let d2 = rhs.song.discNumber ?? 1
+                    if d1 != d2 { return d1 < d2 }
+                    let t1 = lhs.song.trackNumber ?? Int.max
+                    let t2 = rhs.song.trackNumber ?? Int.max
+                    return t1 < t2
+                }
+                var i = 0
+                while i < ordered.count {
+                    var j = i + 1
+                    let d = ordered[i].song.discNumber ?? 1
+                    let t = ordered[i].song.trackNumber ?? Int.max
+                    while j < ordered.count,
+                          (ordered[j].song.discNumber ?? 1) == d,
+                          (ordered[j].song.trackNumber ?? Int.max) == t {
+                        j += 1
+                    }
+                    let runCount = j - i
+                    if runCount > 1 {
+                        if runCount <= 8 {
+                            var sub = Array(ordered[i..<j])
+                            sub.sort { $0.song.displayTitle.localizedStandardCompare($1.song.displayTitle) == .orderedAscending }
+                            for k in sub.indices { ordered[i + k] = sub[k] }
+                        } else {
+                            let run = ordered[i..<j]
+                            let ranks = TextOrder.ranks(of: run.map(\.song.displayTitle))
+                            var idx = Array(0..<runCount)
+                            idx.sort { ranks[$0] < ranks[$1] }
+                            let base = Array(run)
+                            for k in idx.indices { ordered[i + k] = base[idx[k]] }
+                        }
+                    }
+                    i = j
+                }
+                sortedSongs = ordered
+            }
+
             let childCount = sortedChildren.reduce(0) { $0 + $1.totalTrackCount }
             return MobileFolderNode(
                 id: path,
@@ -4228,6 +4577,28 @@ public final class MobileLibraryStore: ObservableObject {
                 totalTrackCount: sortedSongs.count + childCount
             )
         }
+    }
+
+    /// Zero-allocation check that `parentDirectoryPath(of: filePath) == dirPath` for clean absolute paths.
+    @inline(__always)
+    private nonisolated static func hasExactParentDirectory(filePath: String, dirPath: String) -> Bool {
+        guard !dirPath.isEmpty else { return false }
+        let matched: Bool? = filePath.utf8.withContiguousStorageIfAvailable { fp in
+            dirPath.utf8.withContiguousStorageIfAvailable { dp in
+                let dLen = dp.count
+                let fLen = fp.count
+                guard dLen > 1, fLen > dLen + 1, fp[dLen] == 0x2F else { return false }
+                guard fp[dLen + 1] != 0x2E else { return false }
+                for k in (dLen + 1)..<fLen {
+                    if fp[k] == 0x2F { return false }
+                }
+                for k in 0..<dLen {
+                    if fp[k] != dp[k] { return false }
+                }
+                return true
+            } ?? false
+        }
+        return matched ?? false
     }
 
     /// Builds a clean hierarchical folder tree from linked `LibrarySource` entries and track file paths.
@@ -4247,87 +4618,175 @@ public final class MobileLibraryStore: ObservableObject {
     ) -> [MobileFolderNode] {
         let root = MutableFolderBuilder(name: "Root", path: "/")
         let normalizedMusicRoot = normalizeDirPath(musicRootPath)
-        var sourceByID: [UUID: LibrarySource] = [:]
+        let normalizedMusicRootSlash = normalizedMusicRoot + "/"
+
+        struct SourceMeta {
+            let root: String
+            let rootSlash: String
+            let topNode: MutableFolderBuilder
+        }
+
+        var sourceMetaByID: [UUID: SourceMeta] = Dictionary(minimumCapacity: sources.count)
+        var sourceRoots: [String] = []
+        sourceRoots.reserveCapacity(sources.count)
         for source in sources {
-            sourceByID[source.id] = source
             let cleanRoot = normalizeDirPath(source.rootPath)
-            let label = source.name.isEmpty ? URL(fileURLWithPath: cleanRoot).lastPathComponent : source.name
-            if root.children[cleanRoot] == nil {
-                root.children[cleanRoot] = MutableFolderBuilder(
+            sourceRoots.append(cleanRoot)
+            let topNode: MutableFolderBuilder
+            if let existing = root.children[cleanRoot] {
+                topNode = existing
+            } else {
+                let label = source.name.isEmpty ? URL(fileURLWithPath: cleanRoot).lastPathComponent : source.name
+                let created = MutableFolderBuilder(
                     name: label.isEmpty ? String(localized: "Folder") : label,
                     path: cleanRoot,
                     isLinkedSource: true
                 )
+                root.children[cleanRoot] = created
+                topNode = created
             }
+            sourceMetaByID[source.id] = SourceMeta(root: cleanRoot, rootSlash: cleanRoot + "/", topNode: topNode)
         }
         // One linked folder can lie inside another. A song belongs to only one of them, but both pages show it.
-        let sourceRoots = sources.map { normalizeDirPath($0.rootPath) }
-        let overlappingRoots = sourceRoots.filter { root in
-            sourceRoots.contains { $0.hasPrefix(root + "/") || root.hasPrefix($0 + "/") }
+        let overlappingRoots: [(root: String, rootSlash: String, node: MutableFolderBuilder)] = sourceRoots.compactMap { candidate in
+            let candidateSlash = candidate + "/"
+            guard sourceRoots.contains(where: { $0.hasPrefix(candidateSlash) || candidate.hasPrefix($0 + "/") }),
+                  let node = root.children[candidate] else { return nil }
+            return (candidate, candidateSlash, node)
         }
+        let hasOverlappingRoots = !overlappingRoots.isEmpty
+
+        var musicTopNode: MutableFolderBuilder? = root.children[normalizedMusicRoot]
+        var musicDirCache: [String: MutableFolderBuilder] = [:]
+        var fallbackDirCache: [String: MutableFolderBuilder] = [:]
+        var sourceDirCache: [UUID: [String: MutableFolderBuilder]] = [:]
+
+        var lastDirPath = ""
+        var lastSourceID: UUID?
+        var lastHasSource = false
+        var lastLeaf: MutableFolderBuilder?
 
         for track in tracks {
+            let song = shared.shared(track)
+
+            if let leaf = lastLeaf {
+                if let sourceID = track.sourceID, sourceMetaByID[sourceID] != nil {
+                    if !hasOverlappingRoots && lastHasSource && lastSourceID == sourceID
+                        && hasExactParentDirectory(filePath: track.filePath, dirPath: lastDirPath) {
+                        leaf.songs.append(song)
+                        continue
+                    }
+                } else if !lastHasSource && hasExactParentDirectory(filePath: track.filePath, dirPath: lastDirPath) {
+                    leaf.songs.append(song)
+                    continue
+                }
+            }
+
             let dirPath = parentDirectoryPath(of: track.filePath)
 
-            if let sourceID = track.sourceID, let source = sourceByID[sourceID] {
-                let sourceRoot = normalizeDirPath(source.rootPath)
-                let topNode = root.children[sourceRoot] ?? {
-                    let label = source.name.isEmpty ? URL(fileURLWithPath: sourceRoot).lastPathComponent : source.name
-                    let created = MutableFolderBuilder(
-                        name: label.isEmpty ? String(localized: "Linked Folder") : label,
-                        path: sourceRoot,
-                        isLinkedSource: true
-                    )
-                    root.children[sourceRoot] = created
-                    return created
-                }()
-                let relativeComponents = relativeFolderComponents(from: dirPath, strippingPrefix: sourceRoot)
-                insert(song: shared.shared(track), under: topNode, relativeComponents: relativeComponents)
-                for other in overlappingRoots where other != sourceRoot && (dirPath == other || dirPath.hasPrefix(other + "/")) {
-                    guard let node = root.children[other] else { continue }
-                    let components = relativeFolderComponents(from: dirPath, strippingPrefix: other)
-                    insert(song: shared.shared(track), under: node, relativeComponents: components)
+            if let sourceID = track.sourceID, let meta = sourceMetaByID[sourceID] {
+                if !hasOverlappingRoots {
+                    if let cached = sourceDirCache[sourceID]?[dirPath] {
+                        cached.songs.append(song)
+                        lastHasSource = true
+                        lastSourceID = sourceID
+                        lastDirPath = dirPath
+                        lastLeaf = cached
+                        continue
+                    }
+                    let rel = relativeFolderSubstring(from: dirPath, strippingPrefix: meta.root, prefixWithSlash: meta.rootSlash)
+                    let leaf = insertAndReturnLeaf(song: song, under: meta.topNode, relativePath: rel)
+                    sourceDirCache[sourceID, default: [:]][dirPath] = leaf
+                    lastHasSource = true
+                    lastSourceID = sourceID
+                    lastDirPath = dirPath
+                    lastLeaf = leaf
+                    continue
+                }
+                let rel = relativeFolderSubstring(from: dirPath, strippingPrefix: meta.root, prefixWithSlash: meta.rootSlash)
+                _ = insertAndReturnLeaf(song: song, under: meta.topNode, relativePath: rel)
+                for other in overlappingRoots where other.root != meta.root && (dirPath == other.root || dirPath.hasPrefix(other.rootSlash)) {
+                    let otherRel = relativeFolderSubstring(from: dirPath, strippingPrefix: other.root, prefixWithSlash: other.rootSlash)
+                    _ = insertAndReturnLeaf(song: song, under: other.node, relativePath: otherRel)
                 }
                 continue
             }
 
-            if dirPath == normalizedMusicRoot || dirPath.hasPrefix(normalizedMusicRoot + "/") {
-                let libraryKey = normalizedMusicRoot
-                let topNode = root.children[libraryKey] ?? {
+            if dirPath == normalizedMusicRoot || dirPath.hasPrefix(normalizedMusicRootSlash) {
+                if let cached = musicDirCache[dirPath] {
+                    cached.songs.append(song)
+                    lastHasSource = false
+                    lastDirPath = dirPath
+                    lastLeaf = cached
+                    continue
+                }
+                let topNode: MutableFolderBuilder
+                if let existing = musicTopNode {
+                    topNode = existing
+                } else {
                     let created = MutableFolderBuilder(
                         name: String(localized: "On This Device"),
-                        path: libraryKey,
+                        path: normalizedMusicRoot,
                         isLinkedSource: false
                     )
-                    root.children[libraryKey] = created
-                    return created
-                }()
-                let relativeComponents = relativeFolderComponents(from: dirPath, strippingPrefix: normalizedMusicRoot)
-                insert(song: shared.shared(track), under: topNode, relativeComponents: relativeComponents)
+                    root.children[normalizedMusicRoot] = created
+                    musicTopNode = created
+                    topNode = created
+                }
+                let rel = relativeFolderSubstring(from: dirPath, strippingPrefix: normalizedMusicRoot, prefixWithSlash: normalizedMusicRootSlash)
+                let leaf = insertAndReturnLeaf(song: song, under: topNode, relativePath: rel)
+                musicDirCache[dirPath] = leaf
+                lastHasSource = false
+                lastDirPath = dirPath
+                lastLeaf = leaf
                 continue
             }
 
-            let components = dirPath
-                .split(separator: "/")
-                .map(String.init)
-                .filter { !$0.isEmpty }
+            if let cached = fallbackDirCache[dirPath] {
+                cached.songs.append(song)
+                lastHasSource = false
+                lastDirPath = dirPath
+                lastLeaf = cached
+                continue
+            }
+
+            let components = dirPath.split(separator: "/")
+            let leaf: MutableFolderBuilder
             if components.isEmpty {
                 let fallback = root.children["/Library"] ?? {
                     let created = MutableFolderBuilder(name: "Library", path: "/Library")
                     root.children["/Library"] = created
                     return created
                 }()
-                fallback.songs.append(shared.shared(track))
+                fallback.songs.append(song)
+                leaf = fallback
             } else {
-                let topName = components[0]
+                let topName = String(components[0])
                 let topPath = "/\(topName)"
                 let topNode = root.children[topPath] ?? {
                     let created = MutableFolderBuilder(name: topName, path: topPath)
                     root.children[topPath] = created
                     return created
                 }()
-                insert(song: shared.shared(track), under: topNode, relativeComponents: Array(components.dropFirst()))
+                var current = topNode
+                for componentSlice in components.dropFirst() {
+                    let component = String(componentSlice)
+                    if let existing = current.children[component] {
+                        current = existing
+                    } else {
+                        let childPath = current.path == "/" ? "/\(component)" : "\(current.path)/\(component)"
+                        let created = MutableFolderBuilder(name: component, path: childPath)
+                        current.children[component] = created
+                        current = created
+                    }
+                }
+                current.songs.append(song)
+                leaf = current
             }
+            fallbackDirCache[dirPath] = leaf
+            lastHasSource = false
+            lastDirPath = dirPath
+            lastLeaf = leaf
         }
 
         return root.children.values
@@ -4341,23 +4800,27 @@ public final class MobileLibraryStore: ObservableObject {
             }
     }
 
-    private nonisolated static func insert(
+    private nonisolated static func insertAndReturnLeaf(
         song: SharedSong,
         under node: MutableFolderBuilder,
-        relativeComponents: [String]
-    ) {
+        relativePath: Substring
+    ) -> MutableFolderBuilder {
         var current = node
-        for component in relativeComponents where !component.isEmpty {
-            let childPath = current.path == "/" ? "/\(component)" : "\(current.path)/\(component)"
-            if let existing = current.children[component] {
-                current = existing
-            } else {
-                let created = MutableFolderBuilder(name: component, path: childPath)
-                current.children[component] = created
-                current = created
+        if !relativePath.isEmpty {
+            for componentSlice in relativePath.split(separator: "/") where !componentSlice.isEmpty {
+                let component = String(componentSlice)
+                if let existing = current.children[component] {
+                    current = existing
+                } else {
+                    let childPath = current.path == "/" ? "/\(component)" : "\(current.path)/\(component)"
+                    let created = MutableFolderBuilder(name: component, path: childPath)
+                    current.children[component] = created
+                    current = created
+                }
             }
         }
         current.songs.append(song)
+        return current
     }
 
     private nonisolated static func normalizeDirPath(_ raw: String) -> String {
@@ -4567,15 +5030,16 @@ public final class MobileLibraryStore: ObservableObject {
         return (updatedNodes, anyChanged)
     }
 
-    private nonisolated static func relativeFolderComponents(from dirPath: String, strippingPrefix prefix: String) -> [String] {
-        guard dirPath != prefix else { return [] }
-        let stripped: String
-        if dirPath.hasPrefix(prefix + "/") {
-            stripped = String(dirPath.dropFirst(prefix.count + 1))
-        } else {
-            stripped = dirPath
+    private nonisolated static func relativeFolderSubstring(
+        from dirPath: String,
+        strippingPrefix prefix: String,
+        prefixWithSlash: String
+    ) -> Substring {
+        guard dirPath != prefix else { return "" }
+        if dirPath.hasPrefix(prefixWithSlash) {
+            return dirPath.dropFirst(prefixWithSlash.count)
         }
-        return stripped.split(separator: "/").map(String.init).filter { !$0.isEmpty }
+        return dirPath[...]
     }
 }
 
