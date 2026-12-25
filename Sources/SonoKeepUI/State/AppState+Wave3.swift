@@ -1453,6 +1453,7 @@ extension AppState {
             self.queueCurrentIndex = nil
             self.queueTracksByID = [:]
             self.queueManager.clear()
+            self.queueManager.clearMetadata()
             self.displayedTracks = []
             self.forgetSelectionAndFilters()
 
