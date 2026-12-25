@@ -1,15 +1,15 @@
 {
   "area": "all",
-  "now": "Neon repaired 25 of the 26 open faults. Everything it pushed until 20:44 Indian time was read and tested where that is possible without a Mac. 12 faults are open now, most of them new, small or rare, and none of the new ones is in your app.",
-  "updated": "2026-12-25T15:57:57Z",
+  "now": "Neon has pushed nothing new since 20:44 Indian time. It pauses for some hours when its quota is empty and goes on by itself, so this is normal. Everything it pushed before that was already read. 12 faults are still open, most of them small or rare.",
+  "updated": "2026-12-25T16:41:41Z",
   "cards": [
     {
       "id": "NCK-1",
       "title": "Is the Neon team at work, and what has it finished?",
       "type": "test",
       "status": "testing",
-      "note": "You do not have to do anything. All five parts of Neon are at work. Finished today and tested on Mac and iPhone: the overview of formats of 500,000 songs takes 0.8 instead of 31.5 seconds, renaming a folder with Korean or Japanese names a few thousandths of a second instead of about 5 seconds, and room correction no longer drops a piece of sound when you jump. Speed on the Mac, library, sound and safety are green on the iPhone simulator. On the Mac each has one to three red tests; one of them is red for everybody, and Neon has now written what is probably its repair. The iPhone app could not be built in the last check because of one line, which is repaired and waits for the next check. Nothing is joined with the app yet, and the website did not need a change.",
-      "updated": "2026-12-25T15:57:57Z",
+      "note": "You do not have to do anything. Neon has been quiet since 20:44 Indian time, which is a normal pause. Finished today and tested on Mac and iPhone: the overview of formats of 500,000 songs takes 0.8 instead of 31.5 seconds, renaming a folder with Korean or Japanese names a few thousandths of a second instead of about 5 seconds, and room correction no longer drops a piece of sound when you jump. Speed on the Mac, library, sound and safety are green on the iPhone simulator. On the Mac each has one to three red tests; one of them is red for everybody, and Neon has now written what is probably its repair. The iPhone app could not be built in the last check because of one line, which is repaired and waits for the next check. Nothing is joined with the app yet, and the website did not need a change.",
+      "updated": "2026-12-25T16:41:41Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -28,9 +28,9 @@
   ],
   "replies": [],
   "limits": {
-    "at": "2026-12-25T15:41:05Z",
-    "window": 1,
+    "at": "2026-12-25T16:41:27Z",
+    "window": 6,
     "reset": "2026-12-25T19:50:00Z",
-    "week": 0
+    "week": 1
   }
 }
