@@ -121,4 +121,18 @@ final class MobileRound9PlayerTests: XCTestCase {
         XCTAssertEqual(player.saveImportedEQPreset(name: "ParametricEQ", from: treble).id, second.id)
         XCTAssertEqual(player.customEQPresets.count, 2)
     }
+
+    /// In Drive Mode and on the Living-Room Display a song whose file is gone was silent without a word.
+    func testPagesOverThePlayerKnowWhyNothingIsHeard() async throws {
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        let here = try writeSong("Here"), gone = try writeSong("Gone")
+        try FileManager.default.removeItem(atPath: gone.filePath)
+        await player.play(tracks: [here, gone], startingAt: 0)
+        XCTAssertNil(player.silenceReason)
+        await player.playQueueIndex(1)
+        XCTAssertNotNil(player.silenceReason)
+        await player.playQueueIndex(0)
+        XCTAssertNil(player.silenceReason)
+    }
 }

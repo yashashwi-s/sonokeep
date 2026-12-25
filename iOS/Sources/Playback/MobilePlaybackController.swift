@@ -4204,6 +4204,12 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
     }
 
+    /// Why nothing is heard, for pages that lie over the player and hide its message.
+    var silenceReason: String? {
+        guard !isPlaying, let problem = lastPlaybackError, !problem.isEmpty else { return nil }
+        return problem
+    }
+
     public func clearPlaybackError() {
         lastPlaybackError = nil
     }

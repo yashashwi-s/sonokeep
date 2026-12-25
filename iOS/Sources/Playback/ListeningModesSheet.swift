@@ -73,8 +73,14 @@ struct MobileDriveModeView: View {
             Text(controller.currentTrack?.displayTitle ?? String(localized: "Not Playing"))
                 .font(.largeTitle.bold())
             if let track = controller.currentTrack {
-                Text(track.artistDisplay).font(.title2.weight(.medium))
-                Text(track.album).font(.title3).foregroundStyle(.secondary)
+                if let problem = controller.silenceReason {
+                    // The player that says it lies behind this page.
+                    Text(problem).font(.title3.weight(.medium)).foregroundStyle(.orange)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 4)
+                } else {
+                    Text(track.artistDisplay).font(.title2.weight(.medium))
+                    Text(track.album).font(.title3).foregroundStyle(.secondary)
+                }
             }
         }
         .multilineTextAlignment(.center)
