@@ -927,6 +927,10 @@ public final class NewMusicInboxService: @unchecked Sendable {
     /// auto-extracts Bandcamp `.zip` downloads into clean staging directories using `PureSwiftZipExtractor`,
     /// groups tracks into structured `InboxAlbumGroup`s with issue detection, and computes proposed
     /// rule-based destination paths via `FileOrganizer`.
+    ///
+    /// `onProgress` hears how many songs are read and how many there are. Before the first one it hears (0, 0) for each
+    /// archive that is unpacked, as the number of songs is not known yet. The scan ends when it throws; it never changes
+    /// anything in the watch folders.
     public func scan(
         watchFolders: [URL],
         libraryRoot: URL,
@@ -935,7 +939,8 @@ public final class NewMusicInboxService: @unchecked Sendable {
         existingLibraryTracks: [Track] = [],
         autoExtractZips: Bool = true,
         fat32Safe: Bool = true,
-        isMacAppStore: Bool = AppDistribution.isMacAppStore
+        isMacAppStore: Bool = AppDistribution.isMacAppStore,
+        onProgress: ((_ done: Int, _ total: Int) throws -> Void)? = nil
     ) throws -> InboxScanResult {
         let fm = FileManager.default
         var warnings: [String] = []
@@ -956,6 +961,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
             if autoExtractZips {
                 let zipURLs = discoverZipFiles(in: stdFolder)
                 for zipURL in zipURLs {
+                    try onProgress?(0, 0)
                     let targetStaging = stagingSubdirectory(for: zipURL, stagingRoot: resolvedStagingRoot)
                     do {
                         let record = try PureSwiftZipExtractor.extract(archiveURL: zipURL, to: targetStaging)
@@ -1049,6 +1055,8 @@ public final class NewMusicInboxService: @unchecked Sendable {
 
         // Build structured InboxAlbumGroups
         var albumGroups: [InboxAlbumGroup] = []
+        let songCount = inventoriesByDirPath.values.reduce(0) { $0 + $1.audioFiles.count }
+        var songsRead = 0
 
         for dirKey in inventoriesByDirPath.keys.sorted() {
             guard let inv = inventoriesByDirPath[dirKey], !inv.audioFiles.isEmpty else { continue }
@@ -1069,6 +1077,8 @@ public final class NewMusicInboxService: @unchecked Sendable {
             var bucketOrder: [String] = []
 
             for audioURL in sortedAudio {
+                try onProgress?(songsRead, songCount)
+                songsRead += 1
                 let parsedBandcamp = Self.parseBandcampFilename(audioURL.lastPathComponent)
                 var readFailure: String? = nil
                 var track: Track
@@ -1314,6 +1324,8 @@ public final class NewMusicInboxService: @unchecked Sendable {
             }
         }
 
+        if songCount > 0 { try onProgress?(songCount, songCount) }
+
         if let wmaNotice = AudioFormat.macAppStoreSkippedWMAMessage(count: skippedWMACount) {
             warnings.append(wmaNotice)
         }
@@ -1401,6 +1413,9 @@ public final class NewMusicInboxService: @unchecked Sendable {
     /// Atomically files approved `InboxAlbumGroup`s into `libraryRoot` using `FileOrganizer`.
     /// On ANY error partway through, rolls back all completed moves across all groups in the batch so
     /// the library and watch folders are never left half-moved. Pushes the batch onto the session Undo stack.
+    ///
+    /// `onProgress` hears after each song how many are filed and how many there are. When it throws, everything goes back
+    /// in the same way.
     @discardableResult
     public func fileIntoLibrary(
         groups: [InboxAlbumGroup],
@@ -1409,7 +1424,8 @@ public final class NewMusicInboxService: @unchecked Sendable {
         includeSidecars: Bool = true,
         removeEmptySourceDirs: Bool = false,
         fat32Safe: Bool = true,
-        policy: TagWritePolicy = .canWriteTags
+        policy: TagWritePolicy = .canWriteTags,
+        onProgress: ((_ done: Int, _ total: Int) throws -> Void)? = nil
     ) throws -> [InboxFilingTransaction] {
         guard policy == .canWriteTags else {
             throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Refused to file \(groups.count) inbox album(s) while in read-only mode"))
@@ -1426,17 +1442,24 @@ public final class NewMusicInboxService: @unchecked Sendable {
         var completedTransactions: [InboxFilingTransaction] = []
         var allCompletedTrackMoves: [FileMoveRecord] = []
         var allCompletedSidecarMoves: [FileMoveRecord] = []
+        let songCount = previews.reduce(0) { $0 + $1.organizePlan.filter(\.willChange).count }
+        var songsFiled = 0
+        var newDirs: [URL] = []
 
         do {
             for (group, preview) in zip(groups, previews) {
+                if let folder = preview.destinationDirectory { newDirs += FileOrganizer.missingDirectories(upTo: folder) }
                 let plannedTrackMoves = preview.organizePlan.filter(\.willChange).map(\.moveRecord)
+                let filedBefore = songsFiled
                 let executedTrackMoves = try FileOrganizer.executeMoves(
                     plannedTrackMoves,
                     createDirectories: true,
                     removeEmptySourceDirs: false,
                     policy: policy,
-                    preserveAlbumSidecars: false
+                    preserveAlbumSidecars: false,
+                    onProgress: onProgress.map { report in { done, _ in try report(filedBefore + done, songCount) } }
                 )
+                songsFiled += plannedTrackMoves.count
                 allCompletedTrackMoves.append(contentsOf: executedTrackMoves)
 
                 // Lyrics already moved with their songs.
@@ -1480,6 +1503,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
             // Atomic rollback of the entire batch on any failure
             _ = try? FileOrganizer.undoMoves(allCompletedSidecarMoves, policy: policy)
             _ = try? FileOrganizer.undoMoves(allCompletedTrackMoves, policy: policy)
+            for dir in newDirs.reversed() { FileOrganizer.pruneEmptyDirectory(dir) }
             throw error
         }
 

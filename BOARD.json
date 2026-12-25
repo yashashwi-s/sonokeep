@@ -1,12 +1,12 @@
 {
  "area": "sound",
- "updated": "2026-12-25T01:14:51Z",
- "now": "The first reviews are proven on Mac and iPhone. Next check from 08:00: key, tempo, fades, blind test, waveforms and loud crossfades.",
+ "updated": "2026-12-25T02:31:08Z",
+ "now": "The newest repairs are being checked on Apple's machines.",
  "limits": {
-  "at": "2026-12-25T01:08:00Z",
-  "window": 50,
+  "at": "2026-12-25T02:31:01Z",
+  "window": 80,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 46
+  "week": 50
  },
  "cards": [
   {

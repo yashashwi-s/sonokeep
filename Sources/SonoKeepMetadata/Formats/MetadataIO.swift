@@ -233,7 +233,11 @@ public enum MetadataIO {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw SonoKeepError.fileNotFound(url.path)
         }
-        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        return try readTrack(data: SongFileBytes.load(url), at: url, sourceID: sourceID)
+    }
+
+    /// `data` holds at least the parts of the file at `url` that `SongFileBytes` loads.
+    static func readTrack(data: Data, at url: URL, sourceID: UUID? = nil) throws -> (track: Track, artworks: [EmbeddedArtwork]) {
         guard !data.isEmpty else {
             throw SonoKeepError.corruptFile(String(localized: "Audio file is empty: \(url.lastPathComponent)"))
         }

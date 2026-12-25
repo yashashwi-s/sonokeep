@@ -339,13 +339,17 @@ public enum FileOrganizer {
     /// into ONE unambiguous destination directory carries sibling artwork/booklet/cue/log/lrc sidecars
     /// without ever overwriting existing destination files.
     /// Refuses immediately with `SonoKeepError.readOnlyPolicyViolation` when `policy == .neverModifyFiles`.
+    ///
+    /// `onProgress` hears after each song how many are done and how many there are. When it throws, the moves stop, every
+    /// file goes back to where it was, and the same error is thrown.
     @discardableResult
     public static func executeMoves(
         _ moves: [FileMoveRecord],
         createDirectories: Bool = true,
         removeEmptySourceDirs: Bool = false,
         policy: TagWritePolicy = .canWriteTags,
-        preserveAlbumSidecars: Bool = true
+        preserveAlbumSidecars: Bool = true,
+        onProgress: ((_ done: Int, _ total: Int) throws -> Void)? = nil
     ) throws -> [FileMoveRecord] {
         guard policy == .canWriteTags else {
             throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Refused to move or organize \(moves.count) file(s) while in read-only mode"))
@@ -358,17 +362,22 @@ public enum FileOrganizer {
         var sourceDirCanonicalSrc: [String: URL] = [:]
         var sourceDirOrder: [String] = []
         var stayingSourceDirs: Set<String> = []
+        var newDirs: [URL] = []
 
         do {
-            for move in moves {
+            for (index, move) in moves.enumerated() {
                 let srcURL = URL(fileURLWithPath: move.sourcePath)
                 let dstURL = URL(fileURLWithPath: move.destinationPath)
-                guard srcURL.path != dstURL.path else { continue }
+                guard srcURL.path != dstURL.path else {
+                    try onProgress?(index + 1, moves.count)
+                    continue
+                }
                 guard fm.fileExists(atPath: srcURL.path) else {
                     throw SonoKeepError.fileNotFound(srcURL.path)
                 }
 
                 if createDirectories {
+                    newDirs += missingDirectories(upTo: dstURL.deletingLastPathComponent(), fileManager: fm)
                     try fm.createDirectory(at: dstURL.deletingLastPathComponent(), withIntermediateDirectories: true)
                 }
 
@@ -411,6 +420,7 @@ public enum FileOrganizer {
                         sourceDirCanonicalDest[srcDirLower] = dstDir
                     }
                 }
+                try onProgress?(index + 1, moves.count)
             }
 
             if preserveAlbumSidecars {
@@ -461,6 +471,8 @@ public enum FileOrganizer {
             // Best-effort resilient rollback: iterate EVERY completed move in reverse order,
             // continuing past individual rollback failures so earlier moves are still restored.
             let rollbackFailures = rollbackCompletedMoves(completed, fileManager: fm)
+            // The folders made for them go too, the innermost first.
+            for dir in newDirs.reversed() { pruneEmptyDirectory(dir) }
             if !rollbackFailures.isEmpty {
                 throw FileOrganizerRollbackError(
                     primaryErrorDescription: primaryError.localizedDescription,
@@ -471,6 +483,17 @@ public enum FileOrganizer {
         }
 
         return completed
+    }
+
+    /// The folders of `dir` that do not exist yet, the outermost first.
+    static func missingDirectories(upTo dir: URL, fileManager fm: FileManager = .default) -> [URL] {
+        var missing: [URL] = []
+        var current = dir
+        while current.path != "/", !fm.fileExists(atPath: current.path) {
+            missing.insert(current, at: 0)
+            current.deleteLastPathComponent()
+        }
+        return missing
     }
 
     /// Resiliently rolls back `completed` moves in reverse order, continuing past individual item failures
@@ -517,14 +540,16 @@ public enum FileOrganizer {
         policy: TagWritePolicy,
         createDirectories: Bool,
         removeEmptySourceDirs: Bool = false,
-        preserveAlbumSidecars: Bool = true
+        preserveAlbumSidecars: Bool = true,
+        onProgress: ((_ done: Int, _ total: Int) throws -> Void)? = nil
     ) throws -> [FileMoveRecord] {
         try executeMoves(
             moves,
             createDirectories: createDirectories,
             removeEmptySourceDirs: removeEmptySourceDirs,
             policy: policy,
-            preserveAlbumSidecars: preserveAlbumSidecars
+            preserveAlbumSidecars: preserveAlbumSidecars,
+            onProgress: onProgress
         )
     }
 
@@ -566,10 +591,14 @@ public enum FileOrganizer {
     /// from it: the first problem is thrown at the end. Files that are back already count as undone, so that it can be
     /// tried again.
     /// Refuses immediately with `SonoKeepError.readOnlyPolicyViolation` when `policy == .neverModifyFiles`.
+    ///
+    /// `onProgress` hears after each file how many are done and how many there are. When it throws, the undo stops there:
+    /// each file is at one of its two places, and calling this again with the same list finishes it.
     @discardableResult
     public static func undoMoves(
         _ moves: [FileMoveRecord],
-        policy: TagWritePolicy = .canWriteTags
+        policy: TagWritePolicy = .canWriteTags,
+        onProgress: ((_ done: Int, _ total: Int) throws -> Void)? = nil
     ) throws -> [FileMoveRecord] {
         guard policy == .canWriteTags else {
             throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Refused to undo \(moves.count) file move(s) while in read-only mode"))
@@ -580,7 +609,8 @@ public enum FileOrganizer {
 
         var firstProblem: Error?
 
-        for move in moves.reversed() {
+        for (index, move) in moves.reversed().enumerated() {
+            if index > 0 { try onProgress?(index, moves.count) }
             let currentURL = URL(fileURLWithPath: move.destinationPath)
             let originalURL = URL(fileURLWithPath: move.sourcePath)
             guard currentURL.path != originalURL.path else { continue }
@@ -618,16 +648,19 @@ public enum FileOrganizer {
         }
 
         if let firstProblem { throw firstProblem }
+        // Nothing is left to stop.
+        if !moves.isEmpty { try? onProgress?(moves.count, moves.count) }
         return undone
     }
 
     /// P2-6: Same-volume moves use atomic rename; cross-volume moves copy to a `.sktmp` sibling first,
     /// rename atomically into place, and remove the source so a force-quit never leaves a partial destination file blocking retries.
-    private static func moveItemSafely(from srcURL: URL, to dstURL: URL, fileManager fm: FileManager) throws {
+    /// `acrossDrives` is for tests, which have one drive only.
+    static func moveItemSafely(from srcURL: URL, to dstURL: URL, fileManager fm: FileManager, acrossDrives: Bool = false) throws {
         let srcVol = (try? srcURL.resourceValues(forKeys: [.volumeIdentifierKey]).volumeIdentifier) as? NSObject
         let dstVol = (try? dstURL.deletingLastPathComponent().resourceValues(forKeys: [.volumeIdentifierKey]).volumeIdentifier) as? NSObject
         let sameVolume = (srcVol != nil && dstVol != nil && srcVol!.isEqual(dstVol!))
-        if sameVolume {
+        if sameVolume && !acrossDrives {
             try fm.moveItem(at: srcURL, to: dstURL)
             return
         }
@@ -644,6 +677,8 @@ public enum FileOrganizer {
             try? fm.removeItem(at: tmpSibling)
             // P2-5: If deleting the source failed after placing dstURL, remove the orphaned copy before rethrowing.
             if movedToDestination {
+                // The source is gone, taken away by another app or with its drive. The copy is the song now.
+                guard fm.fileExists(atPath: srcURL.path) else { return }
                 try? fm.removeItem(at: dstURL)
             }
             throw error
@@ -663,7 +698,7 @@ public enum FileOrganizer {
         return s.isEmpty ? "Unknown" : s
     }
 
-    private static func pruneEmptyDirectory(_ dir: URL) {
+    static func pruneEmptyDirectory(_ dir: URL) {
         let fm = FileManager.default
         guard let contents = try? fm.contentsOfDirectory(atPath: dir.path) else { return }
         let meaningful = contents.filter { $0 != ".DS_Store" }

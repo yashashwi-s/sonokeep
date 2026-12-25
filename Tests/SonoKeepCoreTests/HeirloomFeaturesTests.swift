@@ -335,8 +335,9 @@ final class HeirloomFeaturesTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appendingPathComponent("notes.json")
         let store = LocalAlbumNotesStore(storageURL: url)
-        let note = AlbumNoteRecord(albumKey: "a", albumTitle: "A", albumArtist: "Artist", note: "Original")
-        try await store.save(note)
+        // The store keeps whole seconds, so what it holds is what counts.
+        let stored = try await store.save(AlbumNoteRecord(albumKey: "a", albumTitle: "A", albumArtist: "Artist", note: "Original"))
+        let note = try XCTUnwrap(stored)
         try FileManager.default.removeItem(at: url)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
         for operation in 0...2 {

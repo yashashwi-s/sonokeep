@@ -2,6 +2,7 @@ import Foundation
 import CryptoKit
 import ImageIO
 import CoreGraphics
+import os
 import SonoKeepCore
 
 // MARK: - Binary Reader & Writer
@@ -196,6 +197,7 @@ internal enum BinaryEncode {
 internal enum ImageInspectHelper {
     static func dimensionsAndMime(for data: Data, fallbackMime: String = "image/jpeg") -> (width: Int, height: Int, mime: String) {
         let detectedMime = detectMimeType(data) ?? fallbackMime
+        if let known = rememberedFacts(of: data) { return (known.width, known.height, detectedMime) }
         guard let src = CGImageSourceCreateWithData(data as CFData, nil),
               let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any] else {
             return (0, 0, detectedMime)
@@ -223,8 +225,33 @@ internal enum ImageInspectHelper {
     }
 
     static func sha256Hex(_ data: Data) -> String {
-        let digest = SHA256.hash(data: data)
-        return digest.map { String(format: "%02x", $0) }.joined()
+        let digits = Array("0123456789abcdef".utf8)
+        return String(decoding: SHA256.hash(data: data).flatMap { [digits[Int($0 >> 4)], digits[Int($0 & 15)]] }, as: UTF8.self)
+    }
+
+    /// Size and checksum of a picture.
+    struct Facts: Equatable {
+        var width: Int
+        var height: Int
+        var sha256: String
+    }
+
+    private static let recentPictures = OSAllocatedUnfairLock(initialState: [(picture: Data, facts: Facts)]())
+
+    /// Every song of an album holds the same cover, which can have several megabytes. Seeing that it is the same one takes
+    /// a fraction of the time of measuring it again, so the last two pictures are remembered.
+    static func facts(of picture: Data) -> Facts {
+        if let known = rememberedFacts(of: picture) { return known }
+        let size = dimensionsAndMime(for: picture)
+        let facts = Facts(width: size.width, height: size.height, sha256: sha256Hex(picture))
+        if picture.count <= 16 * 1024 * 1024 {
+            recentPictures.withLock { $0 = [(picture, facts)] + $0.prefix(1) }
+        }
+        return facts
+    }
+
+    private static func rememberedFacts(of picture: Data) -> Facts? {
+        recentPictures.withLock { $0 }.first { $0.picture == picture }?.facts
     }
 
     static func applyArtworkSummary(artworks: [EmbeddedArtwork], to track: inout Track) {
@@ -233,10 +260,10 @@ internal enum ImageInspectHelper {
         track.hasBooklet = artworks.contains { $0.kind == .booklet }
 
         if let primary = artworks.first(where: { $0.kind == .frontCover }) ?? artworks.first {
-            let info = dimensionsAndMime(for: primary.data, fallbackMime: primary.mimeType)
+            let info = facts(of: primary.data)
             track.artworkWidth = primary.width > 0 ? primary.width : info.width
             track.artworkHeight = primary.height > 0 ? primary.height : info.height
-            track.artworkHash = sha256Hex(primary.data)
+            track.artworkHash = info.sha256
             if !track.hasFrontCover && artworks.count == 1 && primary.kind == .other {
                 track.hasFrontCover = true
             }
