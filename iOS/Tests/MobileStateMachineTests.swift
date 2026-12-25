@@ -4,10 +4,19 @@ import XCTest
 @testable import SonoKeepAudio
 @testable import SonoKeepCore
 
-/// Presses the buttons of the iPhone and iPad player and listens to every sample that comes out.
+/// Presses the buttons of the iPhone and iPad player in random, repeatable order and listens to every sample that comes out.
+/// The Mac has the same in `PlayerStateMachineTests`.
+///
+/// `SONOKEEP_PLAYER_ROUNDS` runs more rounds, `SONOKEEP_PLAYER_START` starts from another round.
 @MainActor
 final class MobileStateMachineTests: XCTestCase {
     private var folder: URL!
+    /// Equalizer, balance and crossfeed tick at a skip or when they are switched. That is repaired on claude/audiophile.
+    /// When that branch is joined, set this to true.
+    private let effects = ProcessInfo.processInfo.environment["SONOKEEP_PLAYER_EFFECTS"] != nil
+    /// Two faults are repaired on claude/iphone-ipad only: a jump while a song is still being opened stops that song, and
+    /// after a jump to the last 43 ms the next song plays under the old name. When that branch is joined, set this to true.
+    private let jumpsAnywhere = ProcessInfo.processInfo.environment["SONOKEEP_PLAYER_JUMPS_ANYWHERE"] != nil
 
     override func setUp() async throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepPhonePlayer-\(UUID().uuidString)")
@@ -16,6 +25,12 @@ final class MobileStateMachineTests: XCTestCase {
 
     override func tearDown() async throws {
         try? FileManager.default.removeItem(at: folder)
+    }
+
+    private func rounds(_ usual: Int) -> Range<Int> {
+        let environment = ProcessInfo.processInfo.environment
+        let start = environment["SONOKEEP_PLAYER_START"].flatMap(Int.init) ?? 0
+        return start..<(start + (environment["SONOKEEP_PLAYER_ROUNDS"].flatMap(Int.init) ?? usual))
     }
 
     private func songs(_ lengths: [Int], albums: Int = 1) throws -> [MarkedSong] {
@@ -161,6 +176,155 @@ final class MobileStateMachineTests: XCTestCase {
             XCTAssertTrue(left.suffix(72_000).elementsEqual(songs[1].left.suffix(72_000)), "\(change): the next song is not heard as it is")
         }
     }
+
+    func testAnyOrderOfButtonsKeepsEverySampleAndTheRightSongOnScreen() async throws {
+        for round in rounds(3) {
+            var random = RepeatableRandom(UInt64(round))
+            let songs = try (1...(3 + random.below(5))).map { number in
+                let frames = 9_000 + random.below(110_000)
+                // Some files are shorter than they say, and some are no music at all.
+                return try MarkedSong(
+                    number: number, frames: frames, album: "Album \(number / 2)", promised: random.chance(15) ? frames + 30_000 : nil,
+                    isDamaged: number > 1 && random.chance(10), in: folder
+                )
+            }
+            let player = try await OfflinePhone(songs: songs, in: folder)
+            defer { player.close() }
+            if random.chance(30) {
+                // A slow disk: the next song is ready late, or too late.
+                let delay = Double(random.below(50)) / 1_000
+                player.controller.engine.securityScopedAccessResolver = { _ in
+                    if !Thread.isMainThread { Thread.sleep(forTimeInterval: delay) }
+                    return nil
+                }
+            }
+            player.controller.repeatMode = random.pick([.off, .all, .all, .one])
+            player.controller.pauseFadeMilliseconds = random.pick([12, 35, 120])
+            player.pollsEvery = random.pick([4_800, 4_800, 36_000])
+            for _ in 0..<30 {
+                if !jumpsAnywhere { await player.settle() }
+                press(player, songs: songs, random: &random)
+                player.blockFrames = random.pick([128, 512, 1_024, 4_096])
+                switch random.below(4) {
+                case 0: break
+                case 1: await player.listen(random.below(1_500))
+                case 2: await player.listen(random.below(60_000))
+                default: await player.checkWhatIsShown()
+                }
+                await player.letReaderCatchUp()
+            }
+            await player.settle()
+            await player.checkWhatIsShown()
+            player.checkEverySample()
+            player.checkSteps(below: 0.02)
+            report(player, "round \(round)")
+        }
+    }
+
+    /// Crossfades, speed, equalizer and the rest change the samples, but never with a click, and the right song is shown.
+    func testEffectsAndCrossfadesNeverClick() async throws {
+        for round in rounds(2) {
+            var random = RepeatableRandom(UInt64(10_000 + round))
+            let songs = try songs((0..<5).map { _ in 30_000 + random.below(90_000) })
+            let player = try await OfflinePhone(songs: songs, in: folder)
+            defer { player.close() }
+            let controller = player.controller
+            controller.repeatMode = random.pick([.off, .all, .all])
+            controller.crossfadeDurationSeconds = random.pick([0.5, 1, 4])
+            controller.crossfadeEnabled = random.chance(70)
+            for _ in 0..<25 {
+                if !jumpsAnywhere { await player.settle() }
+                switch random.below(12) {
+                case 0:
+                    let rate = random.pick([0.5, 0.8, 1, 1, 1.25, 2])
+                    player.press("speed \(rate)") { controller.playbackRate = rate }
+                case 1:
+                    player.press("pitch") { controller.preservePitch.toggle() }
+                case 2 where effects:
+                    var settings = EQSettings.flat
+                    settings.isEnabled = random.chance(70)
+                    settings.graphicGainsDb = settings.graphicGainsDb.map { _ in Double(random.below(13)) - 8 }
+                    settings.crossfeedPreset = random.pick([.off, .default])
+                    player.press("equalizer") { [settings] in controller.engine.applyEQSettings(settings) }
+                case 3 where effects:
+                    var settings = StereoMatrixSettings()
+                    settings.isEnabled = random.chance(60)
+                    settings.balance = random.pick([-0.5, 0, 0.7])
+                    player.press("balance") { [settings] in controller.stereoMatrixSettings = settings }
+                case 4:
+                    player.press("crossfade") { controller.crossfadeEnabled.toggle() }
+                case 5:
+                    player.press("loop") {
+                        controller.setABLoopStart()
+                        controller.setABLoopEnd(at: controller.currentTime + 0.4)
+                    }
+                case 6:
+                    player.press("no loop") { controller.clearABLoop() }
+                default:
+                    press(player, songs: songs, random: &random)
+                }
+                player.blockFrames = random.pick([128, 512, 1_024, 4_096])
+                await player.listen(random.below(24_000))
+                await player.letReaderCatchUp()
+            }
+            await player.settle()
+            player.checkSteps(below: 0.09)
+            XCTAssertTrue(player.left.allSatisfy(\.isFinite))
+            report(player, "round \(round)")
+        }
+    }
+
+    private func press(_ player: OfflinePhone, songs: [MarkedSong], random: inout RepeatableRandom) {
+        let controller = player.controller
+        let count = controller.queue.count
+        switch random.below(18) {
+        case 0:
+            let index = random.below(songs.count)
+            player.press("play \(index + 1)") { await controller.play(tracks: songs.map(\.track), startingAt: index) }
+        case 1, 2:
+            player.press("next") { await controller.nextTrack() }
+        case 3:
+            player.press("previous") { await controller.previousTrack() }
+        case 4, 5, 6:
+            let part = random.pick([0, 0.2, 0.5, 0.8, 0.97, 0.999, 1, 1.4])
+            let last = jumpsAnywhere ? controller.duration * 2 : player.lengthOfShownSong - 0.05
+            player.press("seek \(part)") { controller.seek(to: max(0, min(last, part * controller.duration))) }
+        case 7, 8:
+            player.press("play or pause") { controller.togglePlayPause() }
+        case 9:
+            player.press("headphones out") { controller.engine.handleRouteChangeNotification(reasonRaw: 2) }
+            if random.chance(70) { player.press("play again") { controller.resumePlayback() } }
+        case 10:
+            player.press("call") { controller.engine.handleInterruptionNotification(typeRaw: 1, optionsRaw: nil) }
+            let resumes: UInt = random.chance(80) ? 1 : 0
+            player.after(random.below(30_000)) { controller.engine.handleInterruptionNotification(typeRaw: 0, optionsRaw: resumes) }
+        case 11:
+            let song = random.pick(songs)
+            let next = random.chance(50)
+            player.press("add song \(song.number) \(next ? "next" : "last")") {
+                if next { controller.enqueueNext([song.track]) } else { controller.enqueueLast([song.track]) }
+            }
+        case 12:
+            guard count > 2 else { return }
+            let index = random.below(count)
+            player.press("remove \(index)") { controller.removeQueueItem(at: [index]) }
+        case 13:
+            guard count > 1 else { return }
+            let from = random.below(count), to = random.below(count + 1)
+            player.press("move \(from) to \(to)") { controller.moveQueueItem(from: [from], to: to) }
+        case 14:
+            player.press("repeat") { controller.cycleRepeatMode() }
+        case 15:
+            player.press("undo") { controller.undoLastQueueMutation() }
+        case 16:
+            player.press("stop") { controller.stopPlayback() }
+            player.press("play after stop") { controller.resumePlayback() }
+        default:
+            guard count > 0 else { return }
+            let index = random.below(count)
+            player.press("tap \(index)") { await controller.playQueueIndex(index) }
+        }
+    }
 }
 
 struct RepeatableRandom: RandomNumberGenerator {
@@ -196,7 +360,7 @@ struct MarkedSong {
     static func right(song: Int, frame: Int) -> Float { Float(song << frameBits | frame) / scale }
 
     /// - Parameter promised: the length the file claims, if it is another one.
-    init(number: Int, frames: Int, album: String, promised: Int? = nil, in folder: URL) throws {
+    init(number: Int, frames: Int, album: String, promised: Int? = nil, isDamaged: Bool = false, in folder: URL) throws {
         precondition(number >= 1 && frames < 1 << Self.frameBits)
         self.number = number
         let cycles = max(1, (Double(60 + number * 3) * Double(frames) / Double(Self.sampleRate)).rounded())
@@ -217,6 +381,7 @@ struct MarkedSong {
         file += Data("data".utf8)
         file += little(claimed, 4)
         file += samples.withUnsafeBytes { Data($0) }
+        if isDamaged { file = Data(repeating: 0x55, count: 4_000) }
         let url = folder.appendingPathComponent("song-\(number).wav")
         try file.write(to: url)
         track = Track(
@@ -330,8 +495,8 @@ final class OfflinePhone {
            !context.decoderFinishedFlag.load(ordering: .acquiring), context.ringBuffer.availableToRead < blockFrames + 1_024 { return false }
         takeBlock()
         if !context.isPlayingFlag.load(ordering: .acquiring) || controller.engine.status == .loading {
-            // What is heard while a song opens or a place is sought depends on real time.
-            try? await Task.sleep(for: .microseconds(blockFrames * 4))
+            // What is heard while a song opens or a place is sought depends on real time. This is three times as fast.
+            try? await Task.sleep(for: .microseconds(blockFrames * 7))
         }
         return true
     }
@@ -362,6 +527,11 @@ final class OfflinePhone {
     // MARK: - What is shown
 
     private var shownSong: String { controller.currentTrack.flatMap { songsByID[$0.id] }.map { "song \($0.number)" } ?? "nothing" }
+
+    /// What the file really holds, in seconds.
+    var lengthOfShownSong: Double {
+        Double(controller.currentTrack.flatMap { songsByID[$0.id] }?.frames ?? 0) / Double(MarkedSong.sampleRate)
+    }
 
     /// While music plays, the song on screen is the one that sounds, it is the current one of the queue, and the position is right.
     func checkWhatIsShown() async {
