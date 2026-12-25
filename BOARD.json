@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-25T07:28:39Z",
- "now": "Nine repairs for syncing to a phone with little space are being checked on a real Mac and a simulated iPhone.",
+ "updated": "2026-12-25T07:46:07Z",
+ "now": "This round is finished: everything is green on a real Mac and a simulated iPhone. The next round starts by itself.",
  "cards": [
   {
    "id": "SND-1",
@@ -524,9 +524,9 @@
    "id": "SND-37",
    "title": "Faults when the phone has little space, or when you change what to sync during a sync",
    "type": "bug",
-   "status": "testing",
-   "note": "Nine faults found with random tests. A new choice of music or a new space limit made during a sync fell back to the old one. New covers from the Mac did not always arrive. A song deleted while it was arriving still took up space in the count. A song lying on two drives failed when one of them was away. And playing a song on the Mac that has no room on the phone brought up the message that it was left out, again and again. All repaired; the check on a real Mac and a simulated iPhone is still running.",
-   "updated": "2026-12-25T07:28:39Z",
+   "status": "done",
+   "note": "Nine faults found with random tests. A new choice of music or a new space limit made during a sync fell back to the old one. New covers from the Mac did not always arrive. A song deleted while it was arriving still took up space in the count. A song lying on two drives failed when one of them was away. And playing a song on the Mac that has no room on the phone brought up the message that it was left out, again and again. All repaired; proved on a real Mac and a simulated iPhone, not yet tried on a real iPhone.",
+   "updated": "2026-12-25T07:46:07Z",
    "commits": [
     "bca9dfc4",
     "653b9442",
@@ -544,9 +544,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T07:28:39Z",
-  "window": 60,
+  "at": "2026-12-25T07:45:50Z",
+  "window": 64,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 60
+  "week": 61
  }
 }

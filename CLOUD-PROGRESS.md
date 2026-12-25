@@ -112,6 +112,8 @@
 
 **Mac and iPhone checks of 40cb1a9b: both green, so 305e8dba, 26afbb59, 96ae8b63 and the loop test of the iPhone are proven there.**
 
+**Mac and iPhone checks of 55584fdc: both green, so every row above is proven there; nothing waits for a check.** Not tried on a real iPhone. claude/iphone-ipad: take over the changes to `MobileSyncManager` and `MobileSyncScheduler` of this day.
+
 **Mac and iPhone checks of 2819f25f: both green, so 0e9abba0, 767cf432 and 3fc5c474 are proven there too.**
 
 **Mac and iPhone checks of 1eba7905: both green, so the A-B loop (3354753a) is proven on the Mac and does no harm on the iPhone.**
