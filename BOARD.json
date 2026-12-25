@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-25T09:51:56Z",
- "now": "Two helpers read everything changed today once more, to find mistakes before the launch. The test Mac's next check is waiting for its turn.",
+ "updated": "2026-12-25T09:59:08Z",
+ "now": "The second reading of today's changes is done: five small mistakes found and repaired. The test Mac has to check them.",
  "limits": {
-  "at": "2026-12-25T09:51:02Z",
-  "window": 0,
+  "at": "2026-12-25T09:59:08Z",
+  "window": 9,
   "reset": "2026-12-25T14:50:00Z",
-  "week": 64
+  "week": 66
  },
  "cards": [
   {
@@ -1230,6 +1230,23 @@
    "updated": "2026-12-25T08:35:11Z",
    "commits": [
     "09833fbd"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-76",
+   "title": "Five small mistakes in this week's changes, found by reading them again",
+   "type": "bug",
+   "status": "testing",
+   "note": "Albums: the filter jumped back to All after \"Go to Album\" found nothing. Radio: it stayed very quiet, with the volume locked, after a DSD song. Queue: a restarted song was not marked. Side panel: it could still close by itself. Sample library: deleted files come back when it is loaded again. Repaired, not checked by the test Mac yet.",
+   "updated": "2026-12-25T09:59:08Z",
+   "commits": [
+    "3c333ba1",
+    "61f35ddb",
+    "011a915b",
+    "46468e45",
+    "7c4a3c8f"
    ],
    "media": [],
    "comments": []
