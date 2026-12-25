@@ -176,6 +176,12 @@ internal struct InspectorTagsDraftSnapshot: Equatable {
         return (updatedTracks, opName)
     }
 
+    /// The name under which a typed custom field is kept: an existing row keeps its spelling, because only a field
+    /// marked under exactly that name is saved.
+    static func customKey(for typed: String, among keys: [String]) -> String {
+        keys.first { $0.caseInsensitiveCompare(typed) == .orderedSame } ?? typed
+    }
+
     static func empty(for tracks: [Track]) -> InspectorTagsDraftSnapshot {
         let first = tracks.first
         return InspectorTagsDraftSnapshot(
@@ -1568,13 +1574,14 @@ private struct InspectorTagsEditorTab: View {
     private func addCustomFieldRow() {
         let cleanKey = newCustomKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanKey.isEmpty else { return }
-        if let idx = customRows.firstIndex(where: { $0.key.caseInsensitiveCompare(cleanKey) == .orderedSame }) {
+        let key = InspectorTagsDraftSnapshot.customKey(for: cleanKey, among: customRows.map(\.key))
+        if let idx = customRows.firstIndex(where: { $0.key == key }) {
             customRows[idx].value = newCustomValue
         } else {
-            customRows.append(CustomRow(key: cleanKey, value: newCustomValue))
+            customRows.append(CustomRow(key: key, value: newCustomValue))
         }
-        removedCustomKeys.remove(cleanKey)
-        dirtyFields.insert("custom:\(cleanKey)")
+        removedCustomKeys.remove(key)
+        dirtyFields.insert("custom:\(key)")
         newCustomKey = ""
         newCustomValue = ""
     }
