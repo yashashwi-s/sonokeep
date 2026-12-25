@@ -146,6 +146,20 @@ final class PlayGoesOnTests: XCTestCase {
         XCTAssertEqual(state.queueManager.currentIndex, 1)
     }
 
+    /// The queue then stands on the song before the removed one. Restarting that one played it, but no row was marked.
+    func testRestartOfTheSongBeforeARemovedOneMarksIt() async throws {
+        try await addSilentRows(3)
+        state.queueManager.replaceQueue(songs.map(\.id), startAt: 1)
+        state.currentTrack = songs[1]
+        state.playbackStatus = .playing
+        state.removeQueueItem(at: 1)
+        XCTAssertNil(state.queueManager.playingIndex)
+        await state.restartTrack(songs[0])
+        XCTAssertNotNil(state.queueManager.playingIndex)
+        XCTAssertEqual(state.queueManager.currentTrackID, songs[0].id)
+        state.playbackStatus = .stopped
+    }
+
     /// The playing song was taken out of the queue, then Auto-DJ is switched on: the first song waiting is still the next one.
     func testAutoDJDoesNotSkipTheFirstWaitingSong() async throws {
         try await addSilentRows(12)
@@ -190,6 +204,21 @@ final class PlayGoesOnTests: XCTestCase {
         state.performCommand(.volumeUp, triggeredGlobally: true)
         XCTAssertFalse(state.isMuted)
         XCTAssertEqual(state.volume, 0.55, accuracy: 0.001)
+        state.volume = 0
+    }
+
+    /// A DSD song that is only paused kept the volume locked, and the radio stayed as quiet as it was.
+    func testTheRadioCanBeTurnedUpAfterADSDSong() {
+        state.playbackEngine.setDoPActiveForTesting(true)
+        state.volume = 0.3
+        state.setVolume(0.6)
+        XCTAssertEqual(state.volume, 0.3, accuracy: 0.001)
+        state.playInternetRadioStation(InternetRadioStation(name: "Nowhere", streamURL: "https://radio.invalid/stream"))
+        XCTAssertTrue(state.internetRadioPlayer.isOn)
+        state.setVolume(0.6)
+        XCTAssertEqual(state.volume, 0.6, accuracy: 0.001)
+        state.internetRadioPlayer.stop()
+        state.playbackEngine.setDoPActiveForTesting(false)
         state.volume = 0
     }
 
