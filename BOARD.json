@@ -1,7 +1,7 @@
 {
   "area": "all",
-  "now": "All code of Neon until 16:28 Indian time is read: 31 faults are repaired, 39 are open and written down for Neon.",
-  "updated": "2026-12-25T11:33:33Z",
+  "now": "The work of Neon that was called good is read a second time; 14 more faults were found, most of them rare.",
+  "updated": "2026-12-25T11:58:57Z",
   "cards": [
     {
       "id": "NCK-1",
@@ -19,8 +19,8 @@
       "title": "Faults in the work of Neon",
       "type": "test",
       "status": "doing",
-      "note": "Nothing of this is in the app yet, so you feel none of it. Repaired: 31. Open: 39, many of them small. The ones you would notice: a second window in a large library could go on showing removed songs; Undo on the Mac would end after 30 steps; a new album note could in a rare case replace the older ones; some MP3 files with unusual size marks still lose details when they are edited; changed songs could be on a USB drive twice; one odd item could stop a whole setup backup; a song the Mac could not read for a while would be missing on the iPhone without a message. For the open faults that lose something there is a test that should show the fault. These tests have not run yet.",
-      "updated": "2026-12-25T11:33:33Z",
+      "note": "Nothing new from Neon is in the app yet. Repaired: 31. Open: 52, many of them small or rare; 14 were found this afternoon in a second reading, and one older entry was our own mistake and is taken back. The ones you would notice: Undo on the Mac would end after 30 steps; saving half-timed lyrics would lose the rest of the text; songs whose name begins with \"~\" would not reach a USB drive, and changed songs could be on it twice; Shuffle Albums would mix single songs in a library above 10,000 songs; one odd item could stop a whole setup backup. Four of the faults are older and also in the app of today, all rare: a song whose loudness was changed for good on the Mac plays too quietly or too loudly on an iPhone after the next sync; the Shift buttons for lyrics delete the times of single words; playlists on a player are emptied when it is synced while the disk with the music is away; corrected lyrics times can be hidden by the old ones. Nearly every open fault that loses something has a test, but these tests have not run yet.",
+      "updated": "2026-12-25T11:58:57Z",
       "commits": [],
       "media": [],
       "comments": []
