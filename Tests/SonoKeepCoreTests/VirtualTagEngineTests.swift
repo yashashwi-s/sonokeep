@@ -220,4 +220,27 @@ final class VirtualTagEngineTests: XCTestCase {
         XCTAssertEqual(try engine.evaluate(expression: #"if(has_replaygain && plr >= 12, concat("DR", dr), "No RG")"#, for: audiophile), "DR14")
         XCTAssertEqual(try engine.evaluate(expression: #"if(has_replaygain && plr >= 12, concat("DR", dr), "No RG")"#, for: compressed), "No RG")
     }
+
+    func testDeeplyNestedExpressionsRejectWithoutStackOverflow() {
+        let track = Track(filePath: "/m/a.flac", title: "Alpha")
+        let deepParens = String(repeating: "(", count: 5_000) + "title" + String(repeating: ")", count: 5_000)
+        let deepUnary = String(repeating: "!", count: 5_000) + "true"
+        let deepCalls = String(repeating: "upper(", count: 200) + "title" + String(repeating: ")", count: 200)
+
+        for expr in [deepParens, deepUnary, deepCalls] {
+            if case .success = engine.validate(expression: expr) {
+                XCTFail("Expected deeply nested expression to be rejected")
+            }
+            XCTAssertThrowsError(try engine.evaluate(expression: expr, for: track))
+        }
+    }
+
+    func testExtremeNumericArgumentsInStringFunctionsNeverCrash() throws {
+        let track = Track(filePath: "/m/a.flac", title: "Hello World")
+        XCTAssertEqual(try engine.evaluate(expression: #"substr(title, 999999999999999999999999999999)"#, for: track), "")
+        XCTAssertEqual(try engine.evaluate(expression: #"substr(title, 1, 999999999999999999999999999999)"#, for: track), "ello World")
+        XCTAssertEqual(try engine.evaluate(expression: #"split(title, " ", 999999999999999999999999999999)"#, for: track), "")
+        XCTAssertEqual(try engine.evaluate(expression: #"split(title, " ", -999999999999999999999999999999)"#, for: track), "")
+        XCTAssertEqual(try engine.evaluate(expression: #"regex(title, "(Hello)", 999999999999999999999999999999)"#, for: track), "")
+    }
 }

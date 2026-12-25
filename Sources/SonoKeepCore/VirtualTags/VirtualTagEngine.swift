@@ -643,7 +643,7 @@ public final class VirtualTagEngine: @unchecked Sendable {
             let nsString = s as NSString
             let range = NSRange(location: 0, length: nsString.length)
             if args.count == 3 {
-                let groupIdx = Int(try evalArg(args[2]).asNumber)
+                let groupIdx = Int(clamped: try evalArg(args[2]).asNumber)
                 guard let match = regex.firstMatch(in: s, range: range),
                       groupIdx >= 0, groupIdx < match.numberOfRanges else {
                     return .string("")
@@ -664,7 +664,7 @@ public final class VirtualTagEngine: @unchecked Sendable {
         case "split":
             let s = try evalArg(args[0]).asString
             let delim = try evalArg(args[1]).asString
-            let idx = Int(try evalArg(args[2]).asNumber)
+            let idx = Int(clamped: try evalArg(args[2]).asNumber)
             let parts = delim.isEmpty ? s.map(String.init) : s.components(separatedBy: delim)
             let resolvedIdx = idx < 0 ? (parts.count + idx) : idx
             guard resolvedIdx >= 0 && resolvedIdx < parts.count else {
@@ -674,12 +674,12 @@ public final class VirtualTagEngine: @unchecked Sendable {
 
         case "substr":
             let s = try evalArg(args[0]).asString
-            let start = max(0, Int(try evalArg(args[1]).asNumber))
+            let start = max(0, Int(clamped: try evalArg(args[1]).asNumber))
             guard start < s.count else { return .string("") }
             let startIdx = s.index(s.startIndex, offsetBy: start)
             if args.count == 3 {
-                let length = max(0, Int(try evalArg(args[2]).asNumber))
-                let endOffset = min(s.count, start + length)
+                let length = max(0, Int(clamped: try evalArg(args[2]).asNumber))
+                let endOffset = start + min(s.count - start, length)
                 let endIdx = s.index(s.startIndex, offsetBy: endOffset)
                 return .string(String(s[startIdx..<endIdx]))
             }
@@ -922,10 +922,19 @@ public final class VirtualTagEngine: @unchecked Sendable {
 
     private struct Parser {
         private let tokens: [Token]
+        private static let maxNestingDepth = 64
         private var pos: Int = 0
+        private var depth: Int = 0
 
         init(tokens: [Token]) {
             self.tokens = tokens
+        }
+
+        private mutating func enterRecursion() throws {
+            depth += 1
+            guard depth <= Self.maxNestingDepth else {
+                throw SonoKeepError.invalidExpression("Expression nesting exceeds maximum depth (\(Self.maxNestingDepth))")
+            }
         }
 
         private var current: Token {
@@ -1036,12 +1045,18 @@ public final class VirtualTagEngine: @unchecked Sendable {
         private mutating func parseUnary() throws -> Expr {
             switch current.kind {
             case .bang:
+                try enterRecursion()
+                defer { depth -= 1 }
                 pos += 1
                 return .unary(.not, try parseUnary())
             case .minus:
+                try enterRecursion()
+                defer { depth -= 1 }
                 pos += 1
                 return .unary(.negate, try parseUnary())
             case .plus:
+                try enterRecursion()
+                defer { depth -= 1 }
                 pos += 1
                 return .unary(.plus, try parseUnary())
             default:
@@ -1064,6 +1079,8 @@ public final class VirtualTagEngine: @unchecked Sendable {
             case .identifier(let name):
                 pos += 1
                 if current.kind == .leftParen {
+                    try enterRecursion()
+                    defer { depth -= 1 }
                     pos += 1
                     var args: [Expr] = []
                     if current.kind != .rightParen {
@@ -1084,6 +1101,8 @@ public final class VirtualTagEngine: @unchecked Sendable {
                 }
                 return .identifier(name)
             case .leftParen:
+                try enterRecursion()
+                defer { depth -= 1 }
                 pos += 1
                 let inner = try parseOr()
                 guard current.kind == .rightParen else {
