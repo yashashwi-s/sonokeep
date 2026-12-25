@@ -1,7 +1,7 @@
 {
   "area": "sound",
-  "updated": "2026-12-25T08:11:00Z",
-  "now": "Six faults of this round are on their way to a real Mac and a simulated iPhone; the search goes on.",
+  "updated": "2026-12-25T08:22:14Z",
+  "now": "Backups and moved folders are repaired and wait for the real Mac; file tools and phone pairing are still being tested.",
   "cards": [
     {
       "id": "SND-1",
@@ -604,13 +604,54 @@
       ],
       "media": [],
       "comments": []
+    },
+    {
+      "id": "SND-43",
+      "title": "The library could not be changed after a new system language or macOS version",
+      "type": "bug",
+      "status": "testing",
+      "note": "Names such as Ärzte are sorted differently in some languages. After such a change every edit or scan of these songs failed as if the library were damaged. The first start under another system now puts the lists in order again; that takes a moment once. Proved with random tests here, not yet on a real Mac. The change of language itself could only be imitated.",
+      "updated": "2026-12-25T08:22:14Z",
+      "commits": [
+        "e7463439"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-44",
+      "title": "Saving or restoring a backup could cost data",
+      "type": "bug",
+      "status": "testing",
+      "note": "Saving a damaged library replaced the good backup before it. Saving onto the open library's own file lost everything added afterwards. A restored backup with a small damage opened, but refused every change. A backup that was interrupted left a large hidden file behind. All four are repaired. Proved with random tests here, not yet on a real Mac.",
+      "updated": "2026-12-25T08:22:14Z",
+      "commits": [
+        "dfd25eef",
+        "ac3c07ce",
+        "bedb645d"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-45",
+      "title": "Bookmarks and loops got lost when a music folder moved",
+      "type": "bug",
+      "status": "testing",
+      "note": "They showed up on another song or vanished, and songs brought back with Undo came back to the old place. They go along with the folder now. Proved with random tests here, not yet on a real Mac.",
+      "updated": "2026-12-25T08:22:14Z",
+      "commits": [
+        "fee1d248"
+      ],
+      "media": [],
+      "comments": []
     }
   ],
   "replies": [],
   "limits": {
-    "at": "2026-12-25T08:07:46Z",
-    "window": 69,
+    "at": "2026-12-25T08:21:53Z",
+    "window": 73,
     "reset": "2026-12-25T09:50:00Z",
-    "week": 61
+    "week": 62
   }
 }
