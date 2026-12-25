@@ -57,7 +57,7 @@ Left: titles made only of signs or emoji are not found in Search.
 
 Then, 12:10: IOS-92 (85cea1fe to e601e1f8), menus and empty pages; test in MobileDailyHandlingTests; not in a check yet. GREEN on both, everything: d67081fa (475 iPhone tests, 2 skipped; all Mac tests), with IOS-88 and IOS-89.
 Order of menus: Play, Shuffle, Play Next, Add to Queue, Add to Playlist, then the rest, Delete last behind a line.
-Left as an idea, after the time for new things: a "…" menu on the pages of artists, genres, composers and folders (a6da7da4 on the local branch wip-handling was not taken; a third icon in the iPad's bar). Song rows in Years & Formats have no menu.
+Left as an idea, after the time for new things: a "…" menu on the pages of artists, genres, composers and folders (a6da7da4 on the local branch wip-handling was not taken; a third icon in the iPad's bar).
 
 Then, 12:20: IOS-93 (2c3340d5 to 84484d6b), words; not in a check yet. Words to use: Titel (de), lista and carátula (es), "saved queue" (not session), "swipe right/left", "on this device" (not local).
 Left: Spanish mixes pista and canción, French piste and morceau, in more than 100 texts each. Choosing by sound in Discover needs 10,000 songs (SonicRadioService); the text says so now. Lowering it is the owner's decision.
@@ -72,6 +72,10 @@ Needs a real iPad: Escape in the Living-Room Display must leave the player below
 Everything after 76415551 was read by another helper: four small faults, repaired in ca57ccb5 and 35957c04 (Command-U with lyrics as the stage, the words EQ On, Fine Trim, the hint for the sample albums).
 Then, 12:50: IOS-97 (804008fa to 2906ba0b), the player; tests in MobilePlayerPolishTests.
 To see on a real iPhone: the Lock Screen card with a running sleep timer, the queue on an iPhone SE, the format text in the opened Dynamic Island (probably cut). Left: the small widget's "Warteschlange fortsetzen" probably breaks inside the word.
+
+Then, 13:10: IOS-98 (b5cccd8d to 6aa50073), library pages, Search and tag editor; no tests of their own. An album in a list is drawn with `AlbumListRow`.
+To see on a device: Search after its keyboard closed, the "…" in the rows of movements on a small iPhone, the accent colour on changed fields of the tag editor.
+Left: filter chips are drawn in three ways; bookmark groups sort É and Ä last; lyrics typed back to the old text still count as changed; bookmarks in Listening Modes have Delete only as a swipe.
 
 ## State (25 December, 09:00, end of the sixth cloud run)
 
