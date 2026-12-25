@@ -1,6 +1,6 @@
 {
  "area": "film",
- "updated": "2026-12-25T02:22:56Z",
+ "updated": "2026-12-25T02:43:06Z",
  "now": "STORE: the first two iPad videos can be watched, in landscape like the iPad pictures. German and Japanese are being recorded for the iPhone, and a first try with the Mac app; then the rest of the iPad.",
  "cards": [
   {
@@ -160,9 +160,9 @@
   }
  ],
  "limits": {
-  "at": "2026-12-25T02:22:56Z",
-  "window": 77,
+  "at": "2026-12-25T02:43:06Z",
+  "window": 83,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 50
+  "week": 51
  }
 }
