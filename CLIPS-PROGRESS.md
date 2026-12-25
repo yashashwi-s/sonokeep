@@ -86,3 +86,4 @@
 - **Next:** fetch clip-rec-two-masters.zip (newer than 12:20 UTC), `Clips/make.sh two-masters --edit`, measure A against B in the clip; if they are within 0.5 dB the words may say "Now both play equally loud". The marks in the cut fit this recording and may need a few tenths. Then critic, square, kit.
 - True facts for clip 14: the second version is ours, 10 dB into a limiter (`Clips/prepare/two-masters.sh`); the years are made up; the app writes "+8.7 LU louder, DR 13 → 6" for it; the waiting between two switches is cut out. Never say that every remaster is like that.
 - **State.** Finished: 1, 3, 7, 8, 12. First version: 14. Dropped: 2, 6, 10, 13. For the owner's Mac: 4, 9. Left out without a real iPad or iPhone: 5, 11.
+- 17:58: 88 % of the window is used. Waiting until 18:40, then clip 14: fetch the newest recording, cut, critic, send.

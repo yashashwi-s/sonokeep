@@ -1,7 +1,7 @@
 {
  "area": "film",
- "now": "This round is over: 88 percent of the window is nearly reached. Clip 12 has a better version, clip 14 a first one, clip 13 was dropped.",
- "updated": "2026-12-25T12:15:14Z",
+ "now": "Waiting until 18:40, as agreed for today. Then clip 14 is cut from its newest recording and judged.",
+ "updated": "2026-12-25T12:28:00Z",
  "cards": [
   {
    "id": "CLIP-0",
@@ -206,8 +206,8 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T12:14:46Z",
-  "window": 87,
+  "at": "2026-12-25T12:26:17Z",
+  "window": 88,
   "reset": "2026-12-25T14:50:00Z",
   "week": 76
  }
