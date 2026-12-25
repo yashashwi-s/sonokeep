@@ -93,6 +93,8 @@
 | 6d2ba66c | a tag edit, its undo and the raw tag editor wrote the old contents over a file that another app had replaced, cut, deleted or renamed meanwhile; size and time are compared right before the swap now | ChangingFilesTests, failed before; check to come |
 | 224c5aca | move to another drive: when deleting the original failed because it was already gone, the copy was deleted too and the song was lost | own test, failed before; check to come |
 
+**iPhone check of 783ebe76: green, also with a song and a playlist in folders on the real phone code (`testSongsAndPlaylistsInFoldersOfTheMacArrive`).** Its Mac check: only the album note test below was red. So the rows from ee1efdba to 863e5c41 are proven. Not tried on a real iPhone.
+
 **Mac check of a7898e73: everything passed except `HeirloomFeaturesTests` (it expected the exact time of an album note, which is kept in whole seconds since 9992183f; test corrected, green in the lab). iPhone check green.** So every row up to cd06e24 is proven there, the hang did not come back.
 
 **Mac and iPhone checks of effb3f2: both green, nothing is waiting for a check.** claude/sound-library-wip-signs is merged.

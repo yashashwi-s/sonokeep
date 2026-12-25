@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-25T01:54:19Z",
- "now": "The queue, long lists and the first repairs of the phone sync passed on a real Mac. Faster scans, safer tag edits and the repair for songs in folders are next.",
+ "updated": "2026-12-25T02:16:02Z",
+ "now": "Songs in folders reach the phone: proved on a simulated iPhone. The check of faster scans and safer tag edits waits for a free Mac.",
  "cards": [
   {
    "id": "SND-1",
@@ -396,9 +396,9 @@
    "id": "SND-28",
    "title": "The phone could not take songs or playlists that are in a folder on the Mac",
    "type": "bug",
-   "status": "testing",
-   "note": "Important for 1.1: the phone's library refuses anything in a folder it does not know, and the Mac sent its folders along. By the code, this ended a sync at the first new song, and nearly every song on a Mac is in a music folder. It went unnoticed because no sync test we found used songs in a folder. Now the Mac leaves the folder out, and the phone ignores it. Proved in the test lab with the real library code of both sides; a new test also sends such a song and playlist to the real phone code; that check on a simulated iPhone is still to come. Please try one sync between your own Mac and iPhone before the launch.",
-   "updated": "2026-12-25T01:18:11Z",
+   "status": "done",
+   "note": "Important for 1.1: the phone's library refuses anything in a folder it does not know, and the Mac sent its folders along. By the code, this ended a sync at the first new song, and nearly every song on a Mac is in a music folder. It went unnoticed because no sync test we found used songs in a folder. Now the Mac leaves the folder out, and the phone ignores it. Proved in the test lab with the real library code of both sides; a new test also sends such a song and playlist to the real phone code, and it passed on a simulated iPhone. Please try one sync between your own Mac and iPhone before the launch.",
+   "updated": "2026-12-25T02:16:02Z",
    "commits": [
     "5205c464",
     "af608d37"
@@ -410,9 +410,9 @@
    "id": "SND-29",
    "title": "Deleted songs, plays and playlists stay right when a phone sync is cut",
    "type": "bug",
-   "status": "testing",
-   "note": "A song deleted on the phone came back when the next syncs were cut, or came back without its file. A song that returned was missing in its playlists, and could then leave them on the Mac too. One play was counted too many when a song was played during a sync. Half-loaded files stayed on the phone for good. Repaired and proved in the test lab; the check on a simulated iPhone is still to come.",
-   "updated": "2026-12-25T01:18:11Z",
+   "status": "done",
+   "note": "A song deleted on the phone came back when the next syncs were cut, or came back without its file. A song that returned was missing in its playlists, and could then leave them on the Mac too. One play was counted too many when a song was played during a sync. Half-loaded files stayed on the phone for good. Repaired; proved in the test lab, and all tests passed on a simulated iPhone.",
+   "updated": "2026-12-25T02:16:02Z",
    "commits": [
     "ee1efdba",
     "8a574ff9",
@@ -453,9 +453,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T01:53:30Z",
-  "window": 70,
+  "at": "2026-12-25T02:15:54Z",
+  "window": 75,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 49
+  "week": 50
  }
 }
