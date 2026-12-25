@@ -125,6 +125,8 @@
 
 **Mac and iPhone checks of 40cb1a9b: both green, so 305e8dba, 26afbb59, 96ae8b63 and the loop test of the iPhone are proven there.**
 
+**Checks of c812be11: iPhone green; Mac: only the new RandomExportTests was red (Apple's JSONSerialization drops an invisible U+FEFF at the start of a custom field; harmless, the test avoids it now).** So the inbox message, 874e674b, 720a2687 and c4ee52d5 are proven there; the CSV repair 4d507d92 with the next check.
+
 **Mac and iPhone checks of 55584fdc: both green, so every row above is proven there; nothing waits for a check.** Not tried on a real iPhone. claude/iphone-ipad: take over the changes to `MobileSyncManager` and `MobileSyncScheduler` of this day.
 
 **Mac and iPhone checks of 2819f25f: both green, so 0e9abba0, 767cf432 and 3fc5c474 are proven there too.**

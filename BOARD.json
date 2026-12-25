@@ -1,6 +1,6 @@
 {
   "area": "sound",
-  "updated": "2026-12-25T08:27:51Z",
+  "updated": "2026-12-25T08:50:50Z",
   "now": "All repairs of this round wait for the check on a real Mac and a simulated iPhone.",
   "cards": [
     {
@@ -556,9 +556,9 @@
       "id": "SND-39",
       "title": "A song that could not go back to the inbox folder was not mentioned",
       "type": "bug",
-      "status": "testing",
-      "note": "When filing albums into the library fails or is stopped, everything goes back. If one song could not go back, because something new lay in its place, nobody was told. Now the message names it. Proved with a test here; the check on a real Mac comes next.",
-      "updated": "2026-12-25T08:11:00Z",
+      "status": "done",
+      "note": "When filing albums into the library fails or is stopped, everything goes back. If one song could not go back, because something new lay in its place, nobody was told. Now the message names it. Proved on a real Mac.",
+      "updated": "2026-12-25T08:50:50Z",
       "commits": [
         "3d43783b"
       ],
@@ -569,9 +569,9 @@
       "id": "SND-40",
       "title": "Room correction with a long filter made hi-res music silent",
       "type": "bug",
-      "status": "testing",
-      "note": "A long filter of the kind that has its middle as the most important part was cut in the wrong place for music with a high sample rate, and hardly any sound was left. A damaged filter file turned all music silent; it is refused now. Proved with random tests here; the check on a real Mac is running.",
-      "updated": "2026-12-25T08:11:00Z",
+      "status": "done",
+      "note": "A long filter of the kind that has its middle as the most important part was cut in the wrong place for music with a high sample rate, and hardly any sound was left. A damaged filter file turned all music silent; it is refused now. Proved on a real Mac with made-up filters, not yet by ear with a real filter file.",
+      "updated": "2026-12-25T08:50:50Z",
       "commits": [
         "874e674b"
       ],
@@ -694,9 +694,9 @@
   ],
   "replies": [],
   "limits": {
-    "at": "2026-12-25T08:27:32Z",
-    "window": 75,
+    "at": "2026-12-25T08:50:14Z",
+    "window": 82,
     "reset": "2026-12-25T09:50:00Z",
-    "week": 62
+    "week": 63
   }
 }
