@@ -5501,9 +5501,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if activeAlbumSessionTracker != nil {
             endAlbumSessionOnInterrupt()
         }
-        if playbackStatus == .playing {
-            playbackEngine.pause()
-        }
+        // Also a song that is still being opened: it would start in a moment and end the radio.
+        playbackEngine.pause()
         internetRadioPlayer.play(station: station)
     }
 
