@@ -31,6 +31,9 @@ struct TheaterModeView: View {
     private var stageStyle: StudioStageStyle { state.studioAppearance.stageStyle }
     private var track: Track? { state.currentTrack }
     private var show: Bool { chrome || hovered || focused || sleeveFocused || showSignalPath || scrubbing || showPracticePopover || voiceOver }
+    private var stageVisible: Bool {
+        embedded ? (visible && !state.theaterPresented && !state.showsMusicWorkspace) : visible
+    }
     private var stageBackdropColor: Color {
         if listening.theaterStage == .albumStage, listening.theaterBackdrop != .solid {
             return p.resolved?.transportBackground.color ?? p.background
@@ -82,6 +85,8 @@ struct TheaterModeView: View {
                         }
                         return false
                     }
+                } else {
+                    ListeningWindowVisibility(visible: $visible).allowsHitTesting(false)
                 }
             }
             .onExitCommand {
@@ -203,7 +208,7 @@ struct TheaterModeView: View {
             HStack(spacing: 32) {
                 VStack(alignment: .leading, spacing: 18) {
                     HStack(spacing: 16) { cover(76); credits(alignment: .leading, titleLines: 2) }
-                    TheaterMeters(visible: visible, capturedFrame: capturedFrame)
+                    TheaterMeters(visible: stageVisible, capturedFrame: capturedFrame)
                 }.frame(maxWidth: .infinity)
                 VStack(alignment: .leading, spacing: 10) {
                     Text("File").font(.headline)
@@ -251,7 +256,7 @@ struct TheaterModeView: View {
             minimalistPrintStage(size: size, availableHeight: availableHeight)
 
         case .reelToReel:
-            OpenReelStage(available: CGSize(width: size.width, height: availableHeight), visible: visible) { side in
+            OpenReelStage(available: CGSize(width: size.width, height: availableHeight), visible: stageVisible) { side in
                 cover(side)
             } credits: {
                 credits
@@ -260,7 +265,7 @@ struct TheaterModeView: View {
         case .cassetteDeck:
             CassetteDeckStage(
                 available: CGSize(width: size.width, height: availableHeight),
-                visible: visible,
+                visible: stageVisible,
                 capturedFrame: capturedFrame
             ) { side in
                 cover(side)
@@ -271,7 +276,7 @@ struct TheaterModeView: View {
         case .jogDisc:
             JogDiscStage(
                 available: CGSize(width: size.width, height: availableHeight),
-                visible: visible,
+                visible: stageVisible,
                 capturedFrame: capturedFrame,
                 onSeek: { state.seek(to: $0) }
             ) { side in
@@ -357,7 +362,7 @@ struct TheaterModeView: View {
                 accentColor: p.resolved?.accent.fill,
                 labelTitle: track?.album.isEmpty == false ? (track?.album ?? "") : (track?.displayTitle ?? ""),
                 labelSubtitle: track?.artistDisplay ?? "",
-                isWindowVisible: visible
+                isWindowVisible: stageVisible
             ) {
                 rawSleeveContent(slotSize: stageW / 1.58)
             }
