@@ -1,7 +1,7 @@
 {
  "area": "film",
- "now": "Clip 12 is being recorded once more with the critic's wishes. It goes on at 15:22, in the new window.",
- "updated": "2026-12-25T09:01:30Z",
+ "now": "This round is finished: clips 1, 3, 7, 8 and now 12, with the kit. Clips 4 and 9 need your Mac in January.",
+ "updated": "2026-12-25T09:55:55Z",
  "cards": [
   {
    "id": "CLIP-0",
@@ -159,8 +159,8 @@
    "id": "CLIP-12",
    "title": "One piece of music, seven files, seven formats",
    "type": "film",
-   "status": "testing",
-   "note": "Measured: at all six joins not one sample is missing. The critic gave the first version 7 of 10: a good idea, but format names were cut off and the question got no answer. A better recording is under way.",
+   "status": "done",
+   "note": "Finished. The critic gave the wide version 8 of 10: a real test that one can check with one's own ears. Measured in the recording: at all six joins not one sample is missing. The square version had a small fault in the words; it is repaired and not judged again. All seven files have the same sample rate; with different ones there can be a short pause.",
    "commits": [],
    "media": [
     {
@@ -169,14 +169,14 @@
     }
    ],
    "comments": [],
-   "updated": "2026-12-25T09:01:30Z"
+   "updated": "2026-12-25T09:55:55Z"
   }
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T09:00:22Z",
-  "window": 86,
-  "reset": "2026-12-25T09:50:00Z",
-  "week": 64
+  "at": "2026-12-25T09:55:51Z",
+  "window": 7,
+  "reset": "2026-12-25T14:50:00Z",
+  "week": 65
  }
 }

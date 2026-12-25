@@ -2,6 +2,7 @@
 """Cuts a clip from its recording: edit.py CLIP FOLDER. The cut is in cuts/CLIP.json:
   crop    [x, y, width, height] in points of the recording: the part of the screen that is shown (16:9)
   square  the same for the square version, leave it out if there is none. A wider part gets plain paper above and below
+  even    true: one gain for the whole sound instead of a loudness that is adjusted all the time
   strip   true: a wide crop that is not high enough gets all its paper below, as a place for the caption
   parts   [[from, to], ...] places in the recording: seconds, or "name of a mark+1.5"
   keys    [x, y]: the pressed shortcuts are written there for 1.8 seconds, when they were really pressed. Leave it out if they are not needed
@@ -78,7 +79,11 @@ def make(name, crop, w, h, captions, rate):
                     ":box=1:boxcolor=0xf4f1ea:boxborderw=18")
     g.append(f"[{v}]{','.join(draw) or 'null'}[video]")
     cmd = ["ffmpeg", "-v", "error", "-y", "-i", source]
-    if audio: g.append(f"[{a}]loudnorm=I=-14:TP=-3:LRA=11,aresample=48000[sound]")
+    level = "loudnorm=I=-14:TP=-3:LRA=11"
+    if audio and cut.get("even"):      # the same gain from the first to the last sample, as loud as the peaks allow
+        said = subprocess.run(["ffmpeg", "-hide_banner", "-ss", str(parts[0][0]), "-to", str(parts[-1][1]), "-i", source, "-vn", "-af", "ebur128=peak=true", "-f", "null", "-"], capture_output=True, text=True).stderr.split("Summary:")[-1]
+        loud, peak = (float(re.search(k + r":\s+(-?[\d.]+)", said)[1]) for k in ("I", "Peak")); level = f"volume={min(-14 - loud, -2.5 - peak):.2f}dB"; print("sound", loud, peak, level)
+    if audio: g.append(f"[{a}]{level},aresample=48000[sound]")
     cmd += ["-filter_complex", ";".join(g), "-map", "[video]"] + (["-map", "[sound]", "-c:a", "aac", "-b:a", "256k"] if audio else [])
     cmd += ["-t", f"{length:.3f}", "-c:v", "libx264", "-preset", "ultrafast" if DRAFT else "medium", "-profile:v", "high", "-b:v", rate, "-maxrate", rate, "-bufsize", "24M", "-pix_fmt", "yuv420p",
             "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-movflags", "+faststart", f"{folder}/{name}.mp4"]
