@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-25T07:50:12Z",
- "now": "A side panel opened right after closing one could vanish: repaired, the test Mac checks it. It also takes 24 pictures of pages nobody has seen lately.",
+ "updated": "2026-12-25T08:35:11Z",
+ "now": "The last check had red tests, but their names were cut off. That is corrected and the test Mac runs again. The new pictures look in order.",
  "limits": {
-  "at": "2026-12-25T07:49:58Z",
-  "window": 66,
+  "at": "2026-12-25T08:34:58Z",
+  "window": 77,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 61
+  "week": 62
  },
  "cards": [
   {
@@ -1168,8 +1168,8 @@
    "title": "Settings and sheets have room for long words, and are photographed",
    "type": "polish",
    "status": "testing",
-   "note": "In German, French and Spanish some buttons and values had no room; the search in Settings did not find the setups and skins; new library names can be typed at once; Esc answers the question about a taken shortcut. Checked on 25 December, 12:55: nothing red. The room in other languages was calculated, the pictures are in English. The 25 new pictures showed one more: the menus in the audio settings did not end at one line. Repaired, not checked yet. Still to find out: one menu had black words in a dark window.",
-   "updated": "2026-12-25T07:27:04Z",
+   "note": "In German, French and Spanish some buttons and values had no room; the search in Settings did not find the setups and skins; new library names can be typed at once; Esc answers the question about a taken shortcut. Checked on 25 December, 12:55: nothing red. The room in other languages was calculated, the pictures are in English. The 25 new pictures showed one more: the menus in the audio settings did not end at one line. Repaired, and the new picture shows it. The black words in a dark window did not come back in the new picture.",
+   "updated": "2026-12-25T08:35:11Z",
    "commits": [
     "3ad051e5",
     "f0d5160f",
@@ -1194,8 +1194,8 @@
    "title": "Tools and equalizer pages: menus end at one line, rows break where there is no room",
    "type": "polish",
    "status": "testing",
-   "note": "In the converter, CUE sheets, workbench, routing, blind test and drive pages, menus stood in the middle of their space. In German, two rows had no room for their words, and one hint named a button that has another name. Written, not proved yet; 24 new pictures of these pages come with the next check.",
-   "updated": "2026-12-25T07:35:23Z",
+   "note": "In the converter, CUE sheets, workbench, routing, blind test and drive pages, menus stood in the middle of their space. In German, two rows had no room for their words, and one hint named a button that has another name. The new pictures of routing, workbench and drives show it; converter, CUE sheet and blind test are still to be looked at.",
+   "updated": "2026-12-25T08:35:11Z",
    "commits": [
     "6b380428",
     "c33b1439",
@@ -1217,6 +1217,19 @@
    "updated": "2026-12-25T07:50:12Z",
    "commits": [
     "d0cb63ba"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-75",
+   "title": "Library Health counts songs, not findings",
+   "type": "bug",
+   "status": "testing",
+   "note": "The list said \"1\" for 120 missing files, while the relinker below it said \"120\". Both count songs now. Found in a new picture, not checked by the test Mac yet.",
+   "updated": "2026-12-25T08:35:11Z",
+   "commits": [
+    "09833fbd"
    ],
    "media": [],
    "comments": []

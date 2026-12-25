@@ -9,10 +9,10 @@ import SonoKeepIntegrations
 /// Small pictures of pages to look at (`zprobe: error: PIC name base64 PIC name base64 …`), and with each one that nothing lies outside the window.
 @MainActor
 final class ZZPictureTests: XCTestCase {
-    /// At most 1,000 points wide, so that all of them fit into the result.
     /// All pictures of a test go into one line: the check keeps only the last 80 lines, and red tests must not fall out of it.
     private static var taken: [String] = []
 
+    /// At most 1,000 points wide, so that all of them fit into the result.
     private func send(_ window: NSWindow, _ name: String) {
         guard let image = Self.onScreen(window) else { return print("zprobe: error: PIC \(name) none") }
         let scale = min(1, 1_000 / CGFloat(image.width))
