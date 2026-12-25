@@ -196,7 +196,10 @@ struct SessionLinesView: View {
         .onDisappear { journey.job?.cancel(); journey.working = false }
     }
 
-    private func search() { journey.search(workspace.state.database, page: page) }
+    private func search() {
+        guard let db = workspace.state?.database else { return }
+        journey.search(db, page: page)
+    }
 
     private func choose(_ i: Int) {
         guard journey.stops.indices.contains(i) else { return }

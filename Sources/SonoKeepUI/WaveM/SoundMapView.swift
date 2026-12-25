@@ -214,12 +214,12 @@ struct SoundMapView: View {
             runningOrder
             actions
         }
-        .task(id: "\(refit)-\(model.literal)-\(workspace.state.musicRoot.isAnalyzingSonicLibrary)") {
-            guard !workspace.state.musicRoot.isAnalyzingSonicLibrary else { return }
+        .task(id: "\(refit)-\(model.literal)-\(workspace.state?.musicRoot.isAnalyzingSonicLibrary ?? false)") {
+            guard let state = workspace.state, !state.musicRoot.isAnalyzingSonicLibrary else { return }
             do {
                 let basisMatchesMode = model.map?.basis.isLiteralBrightnessEnergy == model.literal
                 let basis = (refit == 0 && basisMatchesMode) ? model.map?.basis : nil
-                let loaded = try await LocalMapScan.build(workspace.state.database, basis: basis, literal: model.literal)
+                let loaded = try await LocalMapScan.build(state.database, basis: basis, literal: model.literal)
                 try Task.checkCancellation()
                 model.map = loaded
                 if !model.stroke.isEmpty {
@@ -230,21 +230,23 @@ struct SoundMapView: View {
         }
         .task(id: model.draft) {
             let ids = model.draft.orderedIDs
-            guard !ids.isEmpty, let rows = try? await workspace.state.database.fetchTracks(ids: ids),
+            guard !ids.isEmpty, let db = workspace.state?.database,
+                  let rows = try? await db.fetchTracks(ids: ids),
                   !Task.isCancelled else { return }
             model.titles = Dictionary(rows.map { ($0.id, $0.displayTitle) }, uniquingKeysWith: { first, _ in first })
         }
     }
 
     private var scanButton: some View {
-        let state = workspace.state.musicRoot
-        return Group {
-            if state.isAnalyzingSonicLibrary {
-                Button("\(musicText("cancel", "Cancel")) · \(state.sonicAnalysisCompleted)/\(max(state.sonicAnalysisTotal, state.sonicAnalysisCompleted))") {
-                    state.cancelSonicLibraryAnalysis()
-                }.monospacedDigit()
-            } else {
-                Button(musicText("map.analyze", "Analyze missing tracks")) { state.scanMusicMap() }
+        Group {
+            if let state = workspace.state?.musicRoot {
+                if state.isAnalyzingSonicLibrary {
+                    Button("\(musicText("cancel", "Cancel")) · \(state.sonicAnalysisCompleted)/\(max(state.sonicAnalysisTotal, state.sonicAnalysisCompleted))") {
+                        state.cancelSonicLibraryAnalysis()
+                    }.monospacedDigit()
+                } else {
+                    Button(musicText("map.analyze", "Analyze missing tracks")) { state.scanMusicMap() }
+                }
             }
         }
     }
@@ -266,7 +268,8 @@ struct SoundMapView: View {
                 try? await Task.sleep(nanoseconds: 150_000_000)
                 guard !Task.isCancelled else { return }
             }
-            let rows = try? await workspace.state.database.searchTracks(query: query, limit: 100)
+            guard let db = workspace.state?.database else { return }
+            let rows = try? await db.searchTracks(query: query, limit: 100)
             if !Task.isCancelled { results = rows ?? [] }
         }
     }

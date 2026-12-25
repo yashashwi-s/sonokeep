@@ -223,7 +223,7 @@ struct GatefoldView: View {
     }
 
     private func prepare() async {
-        let db = workspace.state.database
+        guard let db = workspace.state?.database else { return }
         let album = try? await db.fetchTracksForAlbum(album: track.album,albumArtist: AlbumGrouper.resolvedAlbumArtist(for: track))
         guard !Task.isCancelled else { return }
         deck.album = album?.filter { track.musicBrainzReleaseID == nil || $0.musicBrainzReleaseID == track.musicBrainzReleaseID } ?? []
@@ -237,7 +237,8 @@ struct GatefoldView: View {
         guard !Task.isCancelled else { return }
         deck.editions = editions
         let noteKey = LocalAlbumNotesStore.albumKey(for: track)
-        albumNote = await workspace.state.albumNotesStore.note(forKey: noteKey)
+        guard let notesStore = workspace.state?.albumNotesStore else { return }
+        albumNote = await notesStore.note(forKey: noteKey)
         guard !Task.isCancelled else { return }
         let directory = URL(fileURLWithPath: track.filePath).deletingLastPathComponent()
         guard deck.booklet?.albumDirectoryURL != directory else { return }
