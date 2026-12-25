@@ -303,7 +303,7 @@ public struct HomeSectionEditorSheet: View {
                     } label: {
                         Label {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(pinned.title)
+                                Text(name(of: pinned))
                                 let schedule = pinned.timeOfDayRule == .always ? "" : " · \(pinned.timeOfDayRule.displayName)"
                                 Text("\(pinned.displayStyle.displayName)\(schedule)")
                                     .font(.caption)
@@ -332,6 +332,13 @@ public struct HomeSectionEditorSheet: View {
             Text("Pinned Playlists & Folders")
         } footer: {
             Text("Tap a pinned playlist or folder to change its display style or time-of-day schedule.")
+        }
+    }
+
+    private func name(of pinned: MobilePinnedHomeSection) -> String {
+        switch pinned.source {
+        case .manualPlaylist(let id): return pinned.shownTitle(named: store.manualPlaylist(by: id)?.name ?? "")
+        case .folder(_, let title): return pinned.shownTitle(named: title)
         }
     }
 
