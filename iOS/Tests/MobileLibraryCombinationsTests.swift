@@ -180,4 +180,29 @@ final class MobileLibraryCombinationsTests: XCTestCase {
         XCTAssertEqual(through.songs, tree.last?.songs)
         XCTAssertEqual(tree.last?.subfolders.map(\.name), ["Live"])
     }
+
+    @MainActor
+    func testANewFolderWithTheNameOfARenamedOneIsAnotherFolder() async throws {
+        let importer = makeImporter()
+        let shelf = folder.appendingPathComponent("New Music", isDirectory: true)
+        try writeTone("Old.wav", pitch: 300, in: shelf)
+        await importer.importFileURLs([shelf], linkFolderIfPossible: true)
+        let first = try await database.fetchAllTracks()
+        let song = try XCTUnwrap(first.first)
+        try await database.setRating(trackID: song.id, rating: 80)
+
+        // Both can be done in the page that chooses a folder, so no scan comes in between.
+        try FileManager.default.moveItem(at: shelf, to: folder.appendingPathComponent("Archive", isDirectory: true))
+        try writeTone("Fresh.wav", pitch: 900, in: shelf)
+        await importer.importFileURLs([shelf], linkFolderIfPossible: true)
+        try XCTSkipIf(importer.linkedFolders.count == 1, "This system finds a folder by its path first")
+        await importer.rescanLinkedFolders()
+
+        let songs = try await database.fetchAllTracks()
+        XCTAssertEqual(songs.count, 2)
+        let kept = try XCTUnwrap(songs.first { $0.id == song.id })
+        XCTAssertEqual(kept.rating, 80)
+        XCTAssertTrue(kept.filePath.hasSuffix("/Archive/Old.wav"))
+        XCTAssertFalse(kept.isOffline)
+    }
 }

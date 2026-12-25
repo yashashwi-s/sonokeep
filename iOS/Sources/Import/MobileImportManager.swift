@@ -499,6 +499,11 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                     let linkResult = await Task.detached(priority: .userInitiated) { folders.linkFolder(at: rawURL) }.value
                     switch linkResult {
                     case .linked(let record, let resolvedURL):
+                        for other in folders.allRecords() where other.id != record.id {
+                            // Another folder may have had this path until now. Its songs go with it.
+                            let old = try? await database.fetchSource(id: other.id)
+                            if await follow(other, from: old?.rootPath, in: database) { changedKnownSongs = true }
+                        }
                         let known = try? await database.fetchSource(id: record.id)
                         _ = await follow(record, from: known?.rootPath, in: database)
                         try? await database.upsertSource(record.asLibrarySource())

@@ -409,9 +409,11 @@ public final class LinkedFoldersStore: @unchecked Sendable {
                 providerKind: providerKind
             )
             // Its drive may have another path since the last scan. Without looking, the folder would be linked twice.
-            let known = allRecords()
-            if !known.contains(where: { $0.rootPath == canonicalPath }) {
-                for old in known where old.displayName == safeName { _ = resolve(record: old) }
+            // And a folder that had this path may have another name now: it must not be taken for this one, because
+            // the next scan would miss all of its songs here and remove them.
+            for old in allRecords() where old.rootPath == canonicalPath || old.displayName == safeName {
+                // One that was deleted and copied here again is still the same folder.
+                if old.rootPath != canonicalPath || !Self.isInTrash(old) { _ = resolve(record: old) }
             }
             change { records in
                 if let index = records.firstIndex(where: { $0.rootPath == canonicalPath }) {
@@ -504,6 +506,14 @@ public final class LinkedFoldersStore: @unchecked Sendable {
         keepOpen(url, id: record.id)
 
         return ResolvedLinkedFolder(record: updatedRecord, url: url, wasStale: isStale)
+    }
+
+    private static func isInTrash(_ record: LinkedFolderRecord) -> Bool {
+        var isStale = false
+        let url = try? URL(
+            resolvingBookmarkData: record.bookmarkData, options: [], relativeTo: nil, bookmarkDataIsStale: &isStale
+        )
+        return url?.pathComponents.contains(".Trash") == true
     }
 
     private func markUnavailable(id: UUID) {
