@@ -43,4 +43,58 @@ final class TagCodecSpecRegressionTests: XCTestCase {
         track.artists = ["Tester"]
         XCTAssertThrowsError(try MP4TagCodec.writeMP4(originalData: bomb, track: track, artworks: []))
     }
+
+    // MARK: - ID3v2.4 Non-Syncsafe Frame Sizes
+
+    func testID3v24NonSyncsafeHighBitFrameSizePreservesSubsequentFrames() throws {
+        // 128-byte ISO-8859-1 COMM frame whose raw size 0x00000080 has bit 7 set (syncsafe-masked value == 0,
+        // and payload byte 0 is 0x00 for ISO-8859-1 encoding).
+        let commPayload = joined([0x00], ascii("eng"), [0x00], [UInt8](repeating: 0x41, count: 123))
+        XCTAssertEqual(commPayload.count, 128)
+        let commFrame = joined(ascii("COMM"), u32BE(128), [0, 0], commPayload)
+
+        // Also include a valid synchsafe >= 128-byte frame (200 bytes) to confirm standard v2.4 stays intact.
+        let longTxxxPayload = joined([0x03], ascii("LONG"), [0x00], [UInt8](repeating: 0x42, count: 194))
+        XCTAssertEqual(longTxxxPayload.count, 200)
+        let longTxxxFrame = joined(ascii("TXXX"), syncsafe32(200), [0, 0], longTxxxPayload)
+
+        let tit2Payload = joined([0x03], ascii("Preserved Title"))
+        let tit2Frame = joined(ascii("TIT2"), syncsafe32(UInt32(tit2Payload.count)), [0, 0], tit2Payload)
+        let tpe1Payload = joined([0x03], ascii("Preserved Artist"))
+        let tpe1Frame = joined(ascii("TPE1"), syncsafe32(UInt32(tpe1Payload.count)), [0, 0], tpe1Payload)
+        let privPayload = joined(ascii("com.example.keep"), [0x00, 0xDE, 0xAD, 0xBE, 0xEF])
+        let privFrame = joined(ascii("PRIV"), syncsafe32(UInt32(privPayload.count)), [0, 0], privPayload)
+
+        let body = joined(commFrame, longTxxxFrame, tit2Frame, tpe1Frame, privFrame)
+        let tag = joined(ascii("ID3"), [4, 0, 0], syncsafe32(UInt32(body.count)), body)
+        let mpegFrame = joined([0xFF, 0xFB, 0x90, 0x00], [UInt8](repeating: 0xAA, count: 413))
+        var mp3Bytes = tag
+        for _ in 0..<5 { mp3Bytes += mpegFrame }
+        let mp3Data = Data(mp3Bytes)
+        let url = URL(fileURLWithPath: "/tmp/id3v24-nonsync.mp3")
+
+        // 1. Read path must see all frames following the non-syncsafe frame
+        let (track, _) = try ID3TagCodec.readMP3(data: mp3Data, url: url)
+        XCTAssertEqual(track.title, "Preserved Title")
+        XCTAssertEqual(track.artists, ["Preserved Artist"])
+        XCTAssertEqual(track.comment, String(repeating: "A", count: 123))
+        XCTAssertEqual(track.customFields["LONG"], [String(repeating: "B", count: 194)])
+
+        // 2. Raw frame inspector must see all 5 frames
+        let rawFrames = ID3TagCodec.inspectID3v2RawFrames(data: Data(tag))
+        XCTAssertEqual(rawFrames.count, 5)
+        XCTAssertTrue(rawFrames.contains { $0.frameID == "PRIV" })
+
+        // 3. Write path must preserve unknown PRIV frame and all metadata without dropping anything
+        var edited = track
+        edited.album = "Added Album"
+        let rewritten = try ID3TagCodec.writeMP3(originalData: mp3Data, track: edited, artworks: [])
+        let (reRead, _) = try ID3TagCodec.readMP3(data: rewritten, url: url)
+        XCTAssertEqual(reRead.title, "Preserved Title")
+        XCTAssertEqual(reRead.artists, ["Preserved Artist"])
+        XCTAssertEqual(reRead.album, "Added Album")
+        XCTAssertEqual(reRead.customFields["LONG"], [String(repeating: "B", count: 194)])
+        let rewrittenRaw = ID3TagCodec.inspectMP3RawFrames(data: rewritten)
+        XCTAssertTrue(rewrittenRaw.contains { $0.frameID == "PRIV" })
+    }
 }
