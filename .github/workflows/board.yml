@@ -80,12 +80,13 @@ jobs:
       BOARD_KEY: ${{ secrets.BOARD_KEY }}
       GH_TOKEN: ${{ github.token }}
       KEY: ${{ secrets.BOARD_FILES_KEY }}
-      FILES_KEY: ${{ runner.temp }}/files.key
       SHARE: ${{ matrix.share }}
       SHARES: 4
     steps:
       - uses: actions/checkout@v7
-      - run: |
+      - env:
+          FILES_KEY: ${{ runner.temp }}/files.key
+        run: |
           printf '%s\n' "$KEY" > "$FILES_KEY"
           command -v ffmpeg > /dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg > /dev/null; }
           node scripts/board/bridge.mjs again
