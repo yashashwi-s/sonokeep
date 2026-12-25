@@ -1,16 +1,16 @@
 {
   "area": "ios",
   "by": "neon",
-  "now": "All twelve open faults from the first check are repaired and joined with the newest shared work; the full Mac and iPhone check is running now.",
-  "updated": "2026-12-25T13:39:00Z",
+  "now": "The last check could not build the iPhone app because of one line. That line is repaired and waits for the next check. On the Mac only two tests are red that do not come from this part.",
+  "updated": "2026-12-25T15:48:59Z",
   "cards": [
     {
       "id": "NIO-1",
       "title": "Opening the app, hearts, ratings, search and saving tags are faster with 50,000 songs",
       "type": "speed",
       "status": "testing",
-      "note": "Running on the Macs now; both test faults from the first check are repaired. Measured on another computer with 50,000 songs, not yet on an iPhone: the list of folders is ready in 0.06 instead of 0.67 seconds, a heart needs 0.001 instead of 0.02 seconds, and a new name for an album is saved in 0.02 instead of 4.3 seconds.",
-      "updated": "2026-12-25T13:39:00Z",
+      "note": "Waiting for the next check: in the last one the iPhone app could not be built because of one line, which is repaired; both test faults from the first check are repaired. Measured on another computer with 50,000 songs, not yet on an iPhone: the list of folders is ready in 0.06 instead of 0.67 seconds, a heart needs 0.001 instead of 0.02 seconds, and a new name for an album is saved in 0.02 instead of 4.3 seconds.",
+      "updated": "2026-12-25T15:48:59Z",
       "commits": [
         "d259a7a2",
         "26378063",
@@ -26,8 +26,8 @@
       "title": "Less battery use in the background, and no sudden sound from the speaker",
       "type": "bug",
       "status": "testing",
-      "note": "Running on the Macs now; all four faults from the first check are repaired. Play no longer needs a second tap after a fade pause, cover colours appear before the widget picture is written, overnight loudness measuring stops when turned off or when the device is full, radio stays quiet after unplugging headphones or after a call, and the saved queue is no longer rewritten every ten seconds.",
-      "updated": "2026-12-25T13:39:00Z",
+      "note": "Waiting for the next check: in the last one the iPhone app could not be built because of one line, which is repaired; all four faults from the first check are repaired. Play no longer needs a second tap after a fade pause, cover colours appear before the widget picture is written, overnight loudness measuring stops when turned off or when the device is full, radio stays quiet after unplugging headphones or after a call, and the saved queue is no longer rewritten every ten seconds.",
+      "updated": "2026-12-25T15:48:59Z",
       "commits": [
         "6d0d2aae",
         "f834fee9",
@@ -50,8 +50,8 @@
       "title": "Uploads over Wi-Fi, downloads from a server and a full device lose no songs",
       "type": "bug",
       "status": "testing",
-      "note": "Running on the Macs now; the share-sheet count on a full device is repaired too. A finished upload is no longer deleted when Wi-Fi transfer stops, one empty song on a music server no longer ends the download of a whole album, and both imports and songs shared from other apps count every song that could not fit on a full iPhone.",
-      "updated": "2026-12-25T13:39:00Z",
+      "note": "Waiting for the next check: in the last one the iPhone app could not be built because of one line, which is repaired; the share-sheet count on a full device is repaired too. A finished upload is no longer deleted when Wi-Fi transfer stops, one empty song on a music server no longer ends the download of a whole album, and both imports and songs shared from other apps count every song that could not fit on a full iPhone.",
+      "updated": "2026-12-25T15:48:59Z",
       "commits": [
         "24854ac6",
         "bbf0f6ff",
@@ -69,8 +69,8 @@
       "title": "Syncing with the Mac loses no tags or playlist changes and counts each play once",
       "type": "bug",
       "status": "testing",
-      "note": "Running on the Macs now; all five remaining sync faults are repaired. Songs the Mac could not read stay on the daily retry list after normal syncs, pairing again after a Mac backup keeps waiting edits in order, very long listening histories sync cleanly, replaced audio files drop stale loudness values, and Macs from home clear after three seconds when you open the app elsewhere.",
-      "updated": "2026-12-25T13:39:00Z",
+      "note": "Waiting for the next check: in the last one the iPhone app could not be built because of one line, which is repaired; all five remaining sync faults are repaired. Songs the Mac could not read stay on the daily retry list after normal syncs, pairing again after a Mac backup keeps waiting edits in order, very long listening histories sync cleanly, replaced audio files drop stale loudness values, and Macs from home clear after three seconds when you open the app elsewhere.",
+      "updated": "2026-12-25T15:48:59Z",
       "commits": [
         "6b750981",
         "12ee84a4",
@@ -96,8 +96,8 @@
       "title": "The iPad stays quick with 50,000 songs in the queue",
       "type": "speed",
       "status": "testing",
-      "note": "Running on the Macs now. With 50,000 songs in the queue, a heart no longer makes the iPad copy the whole queue (0.19 seconds down to instant, measured on another computer). Each queue row sits in a fixed box so the list stays fast to open, and saving a queue still warns when songs come from a music server.",
-      "updated": "2026-12-25T13:39:00Z",
+      "note": "Waiting for the next check: in the last one the iPhone app could not be built because of one line, which is repaired. With 50,000 songs in the queue, a heart no longer makes the iPad copy the whole queue (0.19 seconds down to instant, measured on another computer). Each queue row sits in a fixed box so the list stays fast to open, and saving a queue still warns when songs come from a music server.",
+      "updated": "2026-12-25T15:48:59Z",
       "commits": [
         "7a16c995",
         "428162e2",
@@ -111,8 +111,8 @@
       "title": "Sorting 50,000 songs into albums is three times faster and needs 100 MB less memory",
       "type": "speed",
       "status": "testing",
-      "note": "Running on the Macs now. Measured on another computer with the same albums as a result: 50,000 songs are sorted into albums in 0.7 instead of 2.2 seconds, using 100 MB less memory.",
-      "updated": "2026-12-25T13:39:00Z",
+      "note": "Waiting for the next check: in the last one the iPhone app could not be built because of one line, which is repaired. Measured on another computer with the same albums as a result: 50,000 songs are sorted into albums in 0.7 instead of 2.2 seconds, using 100 MB less memory.",
+      "updated": "2026-12-25T15:48:59Z",
       "commits": [
         "8fa3c3b0"
       ],
@@ -124,8 +124,8 @@
       "title": "Opening song pickers and Sound Map stays instant with 50,000 songs",
       "type": "speed",
       "status": "testing",
-      "note": "Running on the Macs now. The page to choose songs for the Sound Map no longer searches the whole library each time something on the screen changes (0.17 seconds down to instant with 50,000 songs, measured on another computer).",
-      "updated": "2026-12-25T13:39:00Z",
+      "note": "Waiting for the next check: in the last one the iPhone app could not be built because of one line, which is repaired. The page to choose songs for the Sound Map no longer searches the whole library each time something on the screen changes (0.17 seconds down to instant with 50,000 songs, measured on another computer).",
+      "updated": "2026-12-25T15:48:59Z",
       "commits": [
         "d54eeeda",
         "a237bf0e"
