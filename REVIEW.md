@@ -195,8 +195,8 @@ Doubts without proof: album notes hang on artist and album name, renaming the al
 For the owner, not a fault of the app: website/vercel.json has its "git" section twice on this branch and on others; the second one counts. The website is not touched here.
 
 ## Next
-- The eighth version (183cd506) is with the Macs since 16:07. It is the last check that can be started before this round ends at 19:00, so only small repairs come after it.
-- The ninth version, with everything up to 16:10, is joined on claude/all-wip-merge, not checked by a Mac. Whoever goes on can push it as it is once the eighth is through. Not in it: claude/neon-mobile, whose check has not run yet.
+- The eighth version (183cd506) is with the Macs since 16:07. It was still waiting for a machine at 16:38. sound-library 981c8f24 is green on Mac and iPhone meanwhile.
+- The ninth version, with everything up to 16:10, is joined on claude/all-wip-merge, not checked by a Mac. It goes to the Macs at 19:07, or whoever goes on pushes it. Not in it: claude/neon-mobile, whose check has not run yet.
 
 ## Unfinished work
 claude/all-wip-merge: the workshop for merging, now with the ninth version. claude/all-wip-lab: the lab, not meant for the app.
