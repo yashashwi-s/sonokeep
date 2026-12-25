@@ -790,7 +790,7 @@ public struct CollectionInsightsView: View {
             .chartYScale(range: .plotDimension(padding: 8))
             .chartXAxis(.hidden)
             .chartYAxis {
-                AxisMarks(values: items.map(\.label)) { _ in
+                AxisMarks(preset: .extended, position: .leading, values: items.map(\.label)) { _ in
                     AxisValueLabel(collisionResolution: .disabled)
                         .font(SKTokens.monoCaption(textSize))
                         .foregroundStyle(palette.ink)
@@ -1232,7 +1232,7 @@ public struct CollectionInsightsView: View {
             .chartYScale(range: .plotDimension(padding: 8))
             .chartXAxis(.hidden)
             .chartYAxis {
-                AxisMarks(values: items.map(\.label)) { _ in
+                AxisMarks(preset: .extended, position: .leading, values: items.map(\.label)) { _ in
                     AxisValueLabel(collisionResolution: .disabled)
                         .font(SKTokens.monoCaption(textSize))
                         .foregroundStyle(palette.ink)
@@ -1325,7 +1325,7 @@ public struct CollectionInsightsView: View {
             .chartYScale(range: .plotDimension(padding: 6))
             .chartXAxis(.hidden)
             .chartYAxis {
-                AxisMarks(values: items.map(\.artist)) { _ in
+                AxisMarks(preset: .extended, position: .leading, values: items.map(\.artist)) { _ in
                     AxisValueLabel(collisionResolution: .disabled)
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.ink)
