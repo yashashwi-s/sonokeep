@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-25T02:49:59Z",
- "now": "The hanging test is explained: the test player was at fault, not the app. The repaired test and plain AAC files are checked next.",
+ "updated": "2026-12-25T03:23:16Z",
+ "now": "Waiting for a free Mac for the last two checks. New work starts at 10:22, when the plan has room again.",
  "cards": [
   {
    "id": "SND-1",
@@ -468,8 +468,8 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T02:48:27Z",
-  "window": 83,
+  "at": "2026-12-25T03:23:16Z",
+  "window": 87,
   "reset": "2026-12-25T04:50:00Z",
   "week": 51
  }
