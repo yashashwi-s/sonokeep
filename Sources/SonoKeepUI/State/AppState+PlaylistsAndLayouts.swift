@@ -16,17 +16,6 @@ extension AppState {
         await saveFocusAsSmartPlaylist(name: name)
     }
 
-    public func upsertSmartPlaylist(_ playlist: SmartPlaylist) async {
-        if let primary = primaryState {
-            await primary.upsertSmartPlaylist(playlist)
-            return
-        }
-        try? await database.upsertSmartPlaylist(playlist)
-        self.smartPlaylists = (try? await database.fetchSmartPlaylists()) ?? self.smartPlaylists
-        updateTabsAfterListsChanged()
-        recomputeDisplayedTracks()
-    }
-
     public func createManualPlaylist(name: String, folderID: UUID? = nil, trackIDs: [UUID] = []) async {
         if let primary = primaryState {
             await primary.createManualPlaylist(name: name, folderID: folderID, trackIDs: trackIDs)
@@ -48,7 +37,7 @@ extension AppState {
         let p = ManualPlaylist(name: name, folderID: folderID, trackIDs: trackIDs)
         try await database.upsertManualPlaylist(p)
         self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
-        registerUndo(ofNewPlaylist: p.id)
+        registerUndo(ofNew: .playlist(p.id), String(localized: "New Playlist"))
         showToast(String(localized: "Playlist Created"), detail: name)
     }
 
@@ -214,13 +203,28 @@ extension AppState {
         isMacAppStore: Bool = AppDistribution.isMacAppStore
     ) async {
         let initiatingUndo = self.undoManager
+        let target = targetPlaylistID.map(DropTarget.playlist) ?? .library
         await (primaryState ?? self).importDroppedURLs(
-            urls, targetPlaylistID: targetPlaylistID, isMacAppStore: isMacAppStore, undoManager: initiatingUndo
+            urls, to: target, isMacAppStore: isMacAppStore, undoManager: initiatingUndo
         )
     }
 
+    /// Adds dropped files and folders to the library and to the end of the queue, there in one step for Undo.
+    func importDroppedURLsToQueue(_ urls: [URL], isMacAppStore: Bool = AppDistribution.isMacAppStore) async {
+        await (primaryState ?? self).importDroppedURLs(urls, to: .queue, isMacAppStore: isMacAppStore, undoManager: nil)
+    }
+
+    private enum DropTarget {
+        case library, playlist(UUID), queue
+
+        var isLibrary: Bool {
+            if case .library = self { return true }
+            return false
+        }
+    }
+
     private func importDroppedURLs(
-        _ urls: [URL], targetPlaylistID: UUID?, isMacAppStore: Bool, undoManager: UndoManager?
+        _ urls: [URL], to target: DropTarget, isMacAppStore: Bool, undoManager: UndoManager?
     ) async {
         guard !urls.isEmpty else { return }
         // The files may be on a slow or sleeping drive, so nothing here asks for them on the main thread.
@@ -229,7 +233,7 @@ extension AppState {
         var idsByPath: [String: [UUID]] = [:]
         var unreadableCount = 0, skippedWMACount = 0, wasStopped = false
         for folder in dropped.folders {
-            guard targetPlaylistID != nil else {
+            if target.isLibrary {
                 await addDroppedFolder(folder, isMacAppStore: isMacAppStore)
                 continue
             }
@@ -243,8 +247,8 @@ extension AppState {
 
         if !wasStopped, dropped.songFileCount > 0 || dropped.skippedWMACount > 0 {
             // With a folder in the drop, its message must not be replaced by "Already in Your Library".
-            let saysSo = targetPlaylistID == nil || dropped.folders.isEmpty
-            if let read = await addDroppedSongs(dropped, saysSo: saysSo, playlistID: targetPlaylistID) {
+            let saysSo = target.isLibrary || dropped.folders.isEmpty
+            if let read = await addDroppedSongs(dropped, saysSo: saysSo, target: target) {
                 idsByPath.merge(read.songs.idsByPath) { first, _ in first }
                 unreadableCount += read.songs.unreadableCount
                 wasStopped = read.wasStopped
@@ -255,11 +259,21 @@ extension AppState {
         }
 
         let songs = dropped.inOrder.flatMap { idsByPath[$0.path] ?? [] }
-        // The playlist may have been renamed or deleted while a long scan was running.
-        if !songs.isEmpty, let playlist = manualPlaylists.first(where: { $0.id == targetPlaylistID }) {
+        let note = Self.dropNote(unreadable: unreadableCount, skippedWMA: skippedWMACount)
+        if !songs.isEmpty, case .queue = target {
+            appendToQueue(await resolveFullTracks(ids: songs))
+            if wasStopped || !note.isEmpty {
+                let added = String(localized: "Added to Queue"), count = countText(songs.count, "track")
+                let detail = wasStopped ? "\(added) · \(count)" : count
+                showToast(
+                    wasStopped ? String(localized: "Adding Stopped") : added,
+                    detail: note.isEmpty ? detail : "\(detail). \(note)",
+                    durationSeconds: 6.0
+                )
+            }
+        } else if !songs.isEmpty, let playlist = targetPlaylist(target) {
             let added = String(localized: "Added to \(playlist.name)")
             let count = countText(songs.count, "track")
-            let note = Self.dropNote(unreadable: unreadableCount, skippedWMA: skippedWMACount)
             let detail = wasStopped ? "\(added) · \(count)" : count
             await setManualPlaylistTrackIDs(
                 playlistID: playlist.id,
@@ -277,6 +291,12 @@ extension AppState {
         for plURL in dropped.playlists {
             await importPlaylistFile(plURL)
         }
+    }
+
+    /// Asked for again after a long scan: the playlist may have been renamed or deleted while it was running.
+    private func targetPlaylist(_ target: DropTarget) -> ManualPlaylist? {
+        guard case .playlist(let id) = target else { return nil }
+        return manualPlaylists.first { $0.id == id }
     }
 
     /// The library folder that a dropped folder is, or lies in.
@@ -327,9 +347,9 @@ extension AppState {
         return notes.joined(separator: " ")
     }
 
-    /// Nil when nothing could be added at all. Songs for a playlist are announced once they are in it.
+    /// Nil when nothing could be added at all. Songs for a playlist or the queue are announced once they are in it.
     private func addDroppedSongs(
-        _ dropped: DroppedFiles, saysSo: Bool, playlistID: UUID?
+        _ dropped: DroppedFiles, saysSo: Bool, target: DropTarget
     ) async -> (songs: DroppedFiles.Songs, wasStopped: Bool)? {
         guard beginWriteOperation() else { return nil }
         defer { endWriteOperation() }
@@ -359,7 +379,9 @@ extension AppState {
             showToast(title, detail: parts.joined(separator: " "), isError: isError, durationSeconds: note.isEmpty ? 3.5 : 6.0)
         }
 
-        if !read.trackIDs.isEmpty, manualPlaylists.contains(where: { $0.id == playlistID }) {
+        var isForQueue = false
+        if case .queue = target { isForQueue = true }
+        if !read.trackIDs.isEmpty, isForQueue || targetPlaylist(target) != nil {
             return result
         } else if work.stopRequested {
             say(String(localized: "Adding Stopped"), String(localized: "Added \(countText(read.newTracks.count, "track"))"))
@@ -519,20 +541,6 @@ extension AppState {
         }.value
     }
 
-    public func renameManualPlaylist(id: UUID, to name: String) async {
-        if let primary = primaryState {
-            await primary.renameManualPlaylist(id: id, to: name)
-            return
-        }
-        // Start from the current playlist, not the caller's copy, so songs added since are kept.
-        guard var playlist = manualPlaylists.first(where: { $0.id == id }) else { return }
-        playlist.name = name
-        playlist.dateModified = Date()
-        try? await database.upsertManualPlaylist(playlist)
-        self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
-        updateTabsAfterListsChanged()
-    }
-
     /// Puts a playlist into a folder, or back to the top level for nil.
     public func moveManualPlaylist(id: UUID, toFolder folderID: UUID?) async {
         let initiatingUndo = self.undoManager
@@ -561,27 +569,6 @@ extension AppState {
             Task { @MainActor in await target.moveManualPlaylist(id: playlistID, toFolder: previous, undoManager: nil) }
         }
         undoManager.setActionName(String(localized: "Move to Folder"))
-    }
-
-    public func renamePlaylistFolder(id: UUID, to name: String) async {
-        if let primary = primaryState {
-            await primary.renamePlaylistFolder(id: id, to: name)
-            return
-        }
-        guard var folder = playlistFolders.first(where: { $0.id == id }) else { return }
-        folder.name = name
-        try? await database.upsertPlaylistFolder(folder)
-        self.playlistFolders = (try? await database.fetchPlaylistFolders()) ?? self.playlistFolders
-    }
-
-    public func createPlaylistFolder(name: String, parentID: UUID? = nil) async {
-        if let primary = primaryState {
-            await primary.createPlaylistFolder(name: name, parentID: parentID)
-            return
-        }
-        let f = PlaylistFolder(name: name, parentFolderID: parentID, sortOrder: playlistFolders.count)
-        try? await database.upsertPlaylistFolder(f)
-        self.playlistFolders = (try? await database.fetchPlaylistFolders()) ?? self.playlistFolders
     }
 
     public func upsertVirtualTag(_ def: VirtualTagDefinition) async {
