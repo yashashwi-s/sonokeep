@@ -11,7 +11,6 @@ public struct MobileSearchView: View {
     @Environment(\.mobileLayoutMetrics) private var metrics
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var filter: MobileSearchFilter = .all
     @State private var query = ""
@@ -998,47 +997,14 @@ public struct MobileSearchView: View {
     @ViewBuilder
     private func albumContextMenuContent(for albumKey: String) -> some View {
         if let album = store.album(by: albumKey) {
-            Button {
-                store.recordRecentSearch(trimmedQuery)
-                store.playAlbum(album, shuffled: false)
-            } label: {
-                Label("Play", systemImage: "play")
-            }
-            Button {
-                store.recordRecentSearch(trimmedQuery)
-                store.playAlbum(album, shuffled: true)
-            } label: {
-                Label("Shuffle", systemImage: "shuffle")
-            }
-            Button {
-                store.playNext(album.tracks)
-                MobileHaptics.queueAdded(reduceMotion: reduceMotion)
-            } label: {
-                Label("Play Next", systemImage: "text.insert")
-            }
-            Button {
-                store.addToQueue(album.tracks)
-                MobileHaptics.queueAdded(reduceMotion: reduceMotion)
-            } label: {
-                Label("Add to Queue", systemImage: "text.append")
-            }
-            Divider()
-            Button {
-                trackIDsToAddToPlaylist = album.trackIDs
-            } label: {
-                Label("Add to Playlist", systemImage: "text.badge.plus")
-            }
-            Button {
-                tracksToEditTags = album.tracks
-            } label: {
-                Label("Edit Album Tags", systemImage: "tag")
-            }
-            Divider()
-            Button(role: .destructive) {
-                pendingRemoval = SongRemoval(album.tracks, album: album.title.shownName)
-            } label: {
-                Label("Remove from Device", systemImage: "trash")
-            }
+            MobileAlbumActionsMenuContent(
+                album: album,
+                store: store,
+                onAddToPlaylist: { trackIDsToAddToPlaylist = $0.trackIDs },
+                onEditTags: { tracksToEditTags = $0.tracks },
+                onRequestRemoval: { pendingRemoval = $0 },
+                onWillPlay: { store.recordRecentSearch(trimmedQuery) }
+            )
         }
     }
 

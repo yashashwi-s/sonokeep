@@ -39,7 +39,6 @@ struct SongGroupMenuContent: View {
             Label("Add to Queue", systemImage: "text.append")
         }
         if let opener {
-            Divider()
             Button {
                 let ids = songs().map(\.id)
                 if !ids.isEmpty { opener.songsForPlaylist = SongPick(trackIDs: ids) }

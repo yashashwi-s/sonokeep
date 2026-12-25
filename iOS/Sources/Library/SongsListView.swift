@@ -1092,11 +1092,11 @@ public struct SongsListView: View {
                             let chosen = items.filter { selectedIDs.contains($0.id) }
                             Section(MobileLibraryFormatting.songCountLabel(chosen.count)) {
                                 MarkedSongsMenuContent(store: store, songs: { chosen })
-                            }
-                            Button {
-                                trackIDsToAddToPlaylist = chosen.map(\.id)
-                            } label: {
-                                Label("Add to Playlist", systemImage: "text.badge.plus")
+                                Button {
+                                    trackIDsToAddToPlaylist = chosen.map(\.id)
+                                } label: {
+                                    Label("Add to Playlist", systemImage: "text.badge.plus")
+                                }
                             }
                             Button {
                                 tracksToEditTags = chosen
