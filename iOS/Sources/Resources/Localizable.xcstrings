@@ -15818,13 +15818,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ya en tu estantería: %@. Lo que escribiste se queda como está."
+            "value": "Ya en tu estantería: %@. Lo que has escrito se queda como está."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Déjà sur votre étagère : %@. Ce que vous avez saisi reste inchangé."
+            "value": "Déjà sur votre étagère : %@. Ce que vous avez saisi reste inchangé."
           }
         },
         "ja": {
@@ -15842,7 +15842,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已在你的架上：%@。你填写的内容保持不变。"
+            "value": "唱片架上已有：%@。你填写的内容保持不变。"
           }
         }
       }
@@ -226031,7 +226031,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Espacio de trabajo en iPad"
+            "value": "Espacio de trabajo en el iPad"
           }
         },
         "fr": {
