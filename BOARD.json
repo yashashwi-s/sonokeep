@@ -1,7 +1,7 @@
 {
  "area": "mac",
- "updated": "2026-12-25T02:36:19Z",
- "now": "Repairing tools that did nothing in libraries above 10,000 songs; the build on the test Mac is starting.",
+ "updated": "2026-12-25T02:37:36Z",
+ "now": "Waiting for the test Mac to check this morning's small repairs.",
  "limits": {
   "at": "2026-12-25T02:34:12Z",
   "window": 81,
@@ -798,6 +798,32 @@
    "media": [],
    "comments": [],
    "updated": "2026-12-25T02:36:19Z"
+  },
+  {
+   "id": "MAC-55",
+   "title": "Arrow keys in the mini player changed the rating",
+   "type": "bug",
+   "status": "testing",
+   "note": "When the mini player opened, the stars had the keyboard, so an arrow key rated the song by accident. Written, the check is still to come.",
+   "commits": [
+    "7c4a96d1"
+   ],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-25T02:37:36Z"
+  },
+  {
+   "id": "MAC-56",
+   "title": "The empty queue is readable",
+   "type": "polish",
+   "status": "testing",
+   "note": "Its words were very small and did not follow the text size you chose. Written, the check is still to come.",
+   "commits": [
+    "a90eff4e"
+   ],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-25T02:37:36Z"
   }
  ],
  "replies": []
