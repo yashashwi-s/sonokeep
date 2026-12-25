@@ -14044,6 +14044,15 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
+  "language": "de",
+  "form": "",
+  "old": "Wähle, was passiert, wenn du in einer Liste über einen Titel wischst. In deinen eigenen Playlists entfernt das Wischen am Ende den Titel aus der Playlist. Auf dem iPad gibt es in breiten Tabellen und auf den Seiten von Künstlern und Genres kein Wischen: Nutze dort das Menü neben dem Titel. Diese Aktionen funktionieren auch mit VoiceOver.",
+  "new": "Wähle, was passiert, wenn du in einer Liste über einen Titel wischst. In deinen eigenen Playlists entfernt das Wischen von rechts den Titel aus der Playlist. Auf dem iPad gibt es in breiten Tabellen und auf den Seiten von Künstlern und Genres kein Wischen: Nutze dort das Menü neben dem Titel. Diese Aktionen funktionieren auch mit VoiceOver.",
+  "why": "clearer: programmer word \"trailing\""
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Off by default with zero network traffic unless enabled. Saving an enabled service shares song titles, artists, albums, and listening times with that service, including queued listens.",
   "language": "de",
   "form": "",
@@ -16753,6 +16762,15 @@
   "old": "Hörst du den Unterschied? Wähle zwei Fassungen eines Titels. SonoKeep spielt sie ab, ohne zu verraten, welche es ist, und du sagst, was du hörst.",
   "new": "Hörst du den Unterschied? Wähle zwei Versionen eines Titels. SonoKeep spielt sie ab, ohne zu verraten, welche gerade läuft, und du sagst, was du hörst.",
   "why": "Version as on the rest of the page; plainer clause"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "An Album Session plays in order.",
+  "language": "de",
+  "form": "",
+  "old": "Eine Album-Sitzung spielt der Reihe nach.",
+  "new": "Eine Album-Sitzung spielt alle Titel der Reihe nach.",
+  "why": "clear that the songs are meant"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -38143,6 +38161,15 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
+  "language": "es",
+  "form": "",
+  "old": "Elige qué ocurre al deslizar una canción en una lista. En tus propias listas de reproducción, el deslizamiento final quita la canción de la lista. En el iPad, las tablas anchas y las páginas de artistas y géneros no admiten deslizamientos: usa allí el menú junto a la canción. También puedes usar estas acciones con VoiceOver.",
+  "new": "Elige qué ocurre al deslizar una canción en una lista. En tus propias listas de reproducción, al deslizar desde la derecha la canción se quita de la lista. En el iPad, las tablas anchas y las páginas de artistas y géneros no admiten deslizamientos: usa allí el menú junto a la canción. También puedes usar estas acciones con VoiceOver.",
+  "why": "matches the new names"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Swiping from the left edge is off.",
   "language": "es",
   "form": "",
@@ -47505,6 +47532,15 @@
   "old": "Las canciones que suenan parecido están cerca. Elige Dibujar y traza una línea en el mapa: las canciones que recorre forman el orden de reproducción.",
   "new": "Las canciones que suenan parecido están cerca. Elige «Dibujar» y traza una línea en el mapa: las canciones que recorre forman el orden de reproducción.",
   "why": "button name in quotes"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Couldn’t Play Playlist",
+  "language": "es",
+  "form": "",
+  "old": "No se pudo reproducir la lista",
+  "new": "No se ha podido reproducir la lista",
+  "why": "same tense as all other errors"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -60831,6 +60867,18 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
+  "language": "fr",
+  "form": "",
+  "old": "Choisissez ce qui se passe lorsque vous balayez un morceau dans une liste. Dans vos propres listes de lecture, le balayage de fin retire le morceau de la liste. Sur iPad, les tableaux larges et les pages des artistes et des genres n’ont pas de balayage : utilisez-y le menu à côté du morceau. Ces actions sont également accessibles avec VoiceOver.",
+  "new": "Choisissez ce qui se passe lorsque vous balayez un morceau dans une liste. Dans vos propres listes de lecture, le balayage depuis la droite retire le morceau de la liste. Sur iPad, les tableaux larges et les pages des artistes et des genres n’ont pas de balayage : utilisez-y le menu à côté du morceau. Ces actions sont également accessibles avec VoiceOver.",
+  "why": "clearer: programmer word \"trailing\"",
+  "earlier": [
+   "Choisissez ce qui se passe lorsque vous balayez un morceau dans une liste. Dans vos propres listes de lecture, le balayage de fin retire le morceau de la liste. Sur iPad, les tableaux larges et les pages des artistes et des genres n’ont pas de balayage : utilisez-y le menu à côté du morceau. Ces actions sont également accessibles avec VoiceOver."
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Off by default with zero network traffic unless enabled. Saving an enabled service shares song titles, artists, albums, and listening times with that service, including queued listens.",
   "language": "fr",
   "form": "",
@@ -63567,6 +63615,24 @@
   "old": "Les morceaux au son proche sont voisins. Choisissez Tracer et tirez une ligne sur la carte : les morceaux qu’elle longe forment l’ordre de lecture.",
   "new": "Les morceaux au son proche sont voisins. Choisissez « Tracer » et tirez une ligne sur la carte : les morceaux qu’elle longe forment l’ordre de lecture.",
   "why": "button name in quotes"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "An Album Session plays in order.",
+  "language": "fr",
+  "form": "",
+  "old": "Une session d’album se lit dans l’ordre.",
+  "new": "Une session d’album s’écoute dans l’ordre.",
+  "why": "se lit sounds like reading a book"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "A radio station is paused. This works only with songs. Play a song first.",
+  "language": "fr",
+  "form": "",
+  "old": "Une station de radio est en pause. Cela fonctionne uniquement avec les morceaux. Lancez d’abord un morceau.",
+  "new": "Une station de radio est en pause. Cette action n’est possible qu’avec des morceaux. Lancez d’abord un morceau.",
+  "why": "same words as the sister message"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -71591,6 +71657,15 @@
   "form": "",
   "old": "Tout : %@",
   "new": "Tout : %@",
+  "why": "typography only"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Background App Refresh is off, so the overnight top-up can’t run. Turn it on for SonoKeep in the Settings app.",
+  "language": "fr",
+  "form": "",
+  "old": "L’actualisation en arrière-plan est désactivée : la synchronisation de nuit ne peut pas se faire. Activez-la pour SonoKeep dans l’app Réglages.",
+  "new": "L’actualisation en arrière-plan est désactivée : la synchronisation de nuit ne peut pas se faire. Activez-la pour SonoKeep dans l’app Réglages.",
   "why": "typography only"
  },
  {
@@ -80019,6 +80094,15 @@
   "old": "末尾側のスワイプ",
   "new": "右端からスワイプ",
   "why": "末尾側 is a developer's word"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
+  "language": "ja",
+  "form": "",
+  "old": "リストで曲をスワイプしたときの動作を選択します。自分で作ったプレイリストでは、末尾側のスワイプで曲をプレイリストから外します。iPadの幅の広い表と、アーティストやジャンルのページではスワイプを使えません。曲の横のメニューを使ってください。VoiceOverでも同じ操作が可能です。",
+  "new": "リストで曲をスワイプしたときの動作を選択します。自分で作ったプレイリストでは、右端からスワイプすると曲がプレイリストから削除されます。iPadの幅の広い表と、アーティストやジャンルのページではスワイプを使えません。曲の横のメニューを使ってください。VoiceOverでも同じ操作が可能です。",
+  "why": "same words as the options"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -92107,6 +92191,15 @@
   "old": "違いを聴き分けられますか？1つの曲の2つのバージョンを選んでください。SonoKeepはどちらかを伏せて再生します。聴こえたほうを答えます。",
   "new": "違いを聴き分けられますか？1つの曲の2つのバージョンを選んでください。SonoKeepがどちらかを伏せて再生するので、どちらに聴こえたかを答えてください。",
   "why": "last sentence was cut short and stiff"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "A radio station is paused. This works only with songs. Play a song first.",
+  "language": "ja",
+  "form": "",
+  "old": "ラジオ局を一時停止中です。この操作は曲でのみ使えます。先に曲を再生してください。",
+  "new": "ラジオを一時停止中です。この操作は曲でのみ使えます。先に曲を再生してください。",
+  "why": "same word as the sister message"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -122635,6 +122728,15 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
+  "language": "ko",
+  "form": "",
+  "old": "목록에서 노래를 쓸어넘겼을 때 실행할 동작을 선택하세요. 직접 만든 플레이리스트에서는 뒤쪽 쓸어넘기기로 노래를 플레이리스트에서 제거합니다. iPad의 넓은 표와 아티스트 및 장르 페이지에서는 쓸어넘길 수 없으므로 노래 옆의 메뉴를 사용합니다. 이 동작은 VoiceOver에서도 사용할 수 있습니다.",
+  "new": "목록에서 노래를 쓸어넘겼을 때 실행할 동작을 선택하세요. 직접 만든 플레이리스트에서는 오른쪽에서 쓸어넘기면 노래가 플레이리스트에서 제거됩니다. iPad의 넓은 표와 아티스트 및 장르 페이지에서는 쓸어넘길 수 없으므로 노래 옆의 메뉴를 사용하세요. 이 동작은 VoiceOver에서도 사용할 수 있습니다.",
+  "why": "natural"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Choose 3 to 5 tabs. Drag to reorder them. Library and Search stay available so you can always find your music.",
   "language": "ko",
   "form": "",
@@ -133541,6 +133643,42 @@
   "old": "차이를 들을 수 있나요? 한 곡의 두 가지 버전을 선택하세요. SonoKeep이 어느 쪽인지 알려 주지 않고 재생하면, 들은 쪽을 답합니다.",
   "new": "차이가 들리나요? 한 곡의 두 가지 버전을 선택하세요. SonoKeep이 어떤 버전인지 숨긴 채 재생하면, 어느 쪽인지 맞혀 보세요.",
   "why": "stiff; same word 맞히다 as the rest of the page"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Back to This Song",
+  "language": "ko",
+  "form": "",
+  "old": "이 곡으로 돌아가기",
+  "new": "이 노래로 돌아가기",
+  "why": "song is 노래 everywhere"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "An Album Session plays in order.",
+  "language": "ko",
+  "form": "",
+  "old": "앨범 세션은 순서대로 재생합니다.",
+  "new": "앨범 감상은 순서대로 재생됩니다.",
+  "why": "the feature is called 앨범 감상"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "A radio station is paused. This works only with songs. Play a song first.",
+  "language": "ko",
+  "form": "",
+  "old": "라디오 방송국이 일시 정지되어 있습니다. 이 기능은 노래에서만 사용할 수 있습니다. 먼저 노래를 재생하십시오.",
+  "new": "라디오가 일시 정지되어 있습니다. 이 기능은 노래에만 사용할 수 있습니다. 먼저 노래를 재생하세요.",
+  "why": "하세요 as everywhere, same words as the sister message"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "There is nothing to resume yet. Choose a song in SonoKeep first.",
+  "language": "ko",
+  "form": "",
+  "old": "아직 이어서 재생할 노래가 없습니다. 먼저 SonoKeep에서 노래를 선택하십시오.",
+  "new": "아직 이어서 재생할 노래가 없습니다. 먼저 SonoKeep에서 노래를 선택하세요.",
+  "why": "하세요 as everywhere"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -151370,6 +151508,15 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "选择在列表中轻扫歌曲时执行的操作。在你自己的播放列表中，尾随轻扫会将歌曲从播放列表中移除。在 iPad 上，宽表格以及艺人和流派页面不支持轻扫，请使用歌曲旁边的菜单。你也可以配合旁白使用这些操作。",
+  "new": "选择在列表中轻扫歌曲时执行的操作。在你自己的播放列表中，从右侧轻扫会将歌曲从播放列表中移除。在 iPad 上，宽表格以及艺人和流派页面不支持轻扫，请使用歌曲旁边的菜单。你也可以配合“旁白”使用这些操作。",
+  "why": "尾随轻扫 is unclear"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Swiping from the left edge is off.",
   "language": "zh-Hans",
   "form": "",
@@ -161714,6 +161861,33 @@
   "why": "credits is 制作名单"
  },
  {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Back to This Song",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "回到这首歌",
+  "new": "返回这首歌曲",
+  "why": "same words as elsewhere"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "An Album Session plays in order.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "专辑会话按顺序播放。",
+  "new": "专辑聆听会按曲目顺序播放。",
+  "why": "the feature is called 专辑聆听"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Couldn’t Play Playlist",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "无法播放播放列表",
+  "new": "无法播放此播放列表",
+  "why": "播放播放 reads like a slip"
+ },
+ {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Performers",
   "language": "zh-Hans",
@@ -162125,78 +162299,6 @@
   "form": "",
   "old": "Titel mit Kopierschutz (.m4p) lassen sich nur in der App „Musik“ abspielen.",
   "new": "Songs mit Kopierschutz (.m4p) lassen sich nur in der App „Musik“ abspielen.",
-  "why": "the earlier correction is taken back",
-  "earlier": []
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
-  "language": "de",
-  "form": "",
-  "old": "Wähle, was passiert, wenn du in einer Liste über einen Titel wischst. In deinen eigenen Playlists entfernt das Wischen von rechts den Titel aus der Playlist. Auf dem iPad gibt es in breiten Tabellen und auf den Seiten von Künstlern und Genres kein Wischen: Nutze dort das Menü neben dem Titel. Diese Aktionen funktionieren auch mit VoiceOver.",
-  "new": "Wähle, was passiert, wenn du in einer Liste über einen Titel wischst. In deinen eigenen Playlists entfernt das Wischen am Ende den Titel aus der Playlist. Auf dem iPad gibt es in breiten Tabellen und auf den Seiten von Künstlern und Genres kein Wischen: Nutze dort das Menü neben dem Titel. Diese Aktionen funktionieren auch mit VoiceOver.",
-  "why": "the earlier correction is taken back",
-  "earlier": []
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
-  "language": "es",
-  "form": "",
-  "old": "Elige qué ocurre al deslizar una canción en una lista. En tus propias listas de reproducción, al deslizar desde la derecha la canción se quita de la lista. En el iPad, las tablas anchas y las páginas de artistas y géneros no admiten deslizamientos: usa allí el menú junto a la canción. También puedes usar estas acciones con VoiceOver.",
-  "new": "Elige qué ocurre al deslizar una canción en una lista. En tus propias listas de reproducción, el deslizamiento final quita la canción de la lista. En el iPad, las tablas anchas y las páginas de artistas y géneros no admiten deslizamientos: usa allí el menú junto a la canción. También puedes usar estas acciones con VoiceOver.",
-  "why": "the earlier correction is taken back",
-  "earlier": []
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
-  "language": "fr",
-  "form": "",
-  "old": "Choisissez ce qui se passe lorsque vous balayez un morceau dans une liste. Dans vos propres listes de lecture, le balayage depuis la droite retire le morceau de la liste. Sur iPad, les tableaux larges et les pages des artistes et des genres n’ont pas de balayage : utilisez-y le menu à côté du morceau. Ces actions sont également accessibles avec VoiceOver.",
-  "new": "Choisissez ce qui se passe lorsque vous balayez un morceau dans une liste. Dans vos propres listes de lecture, le balayage de fin retire le morceau de la liste. Sur iPad, les tableaux larges et les pages des artistes et des genres n’ont pas de balayage : utilisez-y le menu à côté du morceau. Ces actions sont également accessibles avec VoiceOver.",
-  "why": "the earlier correction is taken back",
-  "earlier": [
-   "Choisissez ce qui se passe lorsque vous balayez un morceau dans une liste. Dans vos propres listes de lecture, le balayage de fin retire le morceau de la liste. Sur iPad, les tableaux larges et les pages des artistes et des genres n’ont pas de balayage : utilisez-y le menu à côté du morceau. Ces actions sont également accessibles avec VoiceOver."
-  ]
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Background App Refresh is off, so the overnight top-up can’t run. Turn it on for SonoKeep in the Settings app.",
-  "language": "fr",
-  "form": "",
-  "old": "L’actualisation en arrière-plan est désactivée : la synchronisation de nuit ne peut pas se faire. Activez-la pour SonoKeep dans l’app Réglages.",
-  "new": "L’actualisation en arrière-plan est désactivée : la synchronisation de nuit ne peut pas se faire. Activez-la pour SonoKeep dans l’app Réglages.",
-  "why": "the earlier correction is taken back",
-  "earlier": []
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
-  "language": "ja",
-  "form": "",
-  "old": "リストで曲をスワイプしたときの動作を選択します。自分で作ったプレイリストでは、右端からスワイプすると曲がプレイリストから削除されます。iPadの幅の広い表と、アーティストやジャンルのページではスワイプを使えません。曲の横のメニューを使ってください。VoiceOverでも同じ操作が可能です。",
-  "new": "リストで曲をスワイプしたときの動作を選択します。自分で作ったプレイリストでは、末尾側のスワイプで曲をプレイリストから外します。iPadの幅の広い表と、アーティストやジャンルのページではスワイプを使えません。曲の横のメニューを使ってください。VoiceOverでも同じ操作が可能です。",
-  "why": "the earlier correction is taken back",
-  "earlier": []
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
-  "language": "ko",
-  "form": "",
-  "old": "목록에서 노래를 쓸어넘겼을 때 실행할 동작을 선택하세요. 직접 만든 플레이리스트에서는 오른쪽에서 쓸어넘기면 노래가 플레이리스트에서 제거됩니다. iPad의 넓은 표와 아티스트 및 장르 페이지에서는 쓸어넘길 수 없으므로 노래 옆의 메뉴를 사용하세요. 이 동작은 VoiceOver에서도 사용할 수 있습니다.",
-  "new": "목록에서 노래를 쓸어넘겼을 때 실행할 동작을 선택하세요. 직접 만든 플레이리스트에서는 뒤쪽 쓸어넘기기로 노래를 플레이리스트에서 제거합니다. iPad의 넓은 표와 아티스트 및 장르 페이지에서는 쓸어넘길 수 없으므로 노래 옆의 메뉴를 사용합니다. 이 동작은 VoiceOver에서도 사용할 수 있습니다.",
-  "why": "the earlier correction is taken back",
-  "earlier": []
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
-  "language": "zh-Hans",
-  "form": "",
-  "old": "选择在列表中轻扫歌曲时执行的操作。在你自己的播放列表中，从右侧轻扫会将歌曲从播放列表中移除。在 iPad 上，宽表格以及艺人和流派页面不支持轻扫，请使用歌曲旁边的菜单。你也可以配合“旁白”使用这些操作。",
-  "new": "选择在列表中轻扫歌曲时执行的操作。在你自己的播放列表中，尾随轻扫会将歌曲从播放列表中移除。在 iPad 上，宽表格以及艺人和流派页面不支持轻扫，请使用歌曲旁边的菜单。你也可以配合旁白使用这些操作。",
   "why": "the earlier correction is taken back",
   "earlier": []
  },

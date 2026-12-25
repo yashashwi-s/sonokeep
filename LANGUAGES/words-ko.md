@@ -102,6 +102,7 @@ How sure: **Apple** = seen in Korean text or titles of Apple's support pages (24
 | details | 세부 정보 | known | 세부사항 |
 | password | 암호 | Apple's word, known | 비밀번호 |
 | Heard in Full | 전곡 감상 기록 | own | 완청 |
+| Album Session | 앨범 감상 | own; everywhere, also in hints and messages | 앨범 세션 |
 | Integrations (settings page) | 연동 | own | 통합 |
 | rollback snapshot, rollback | 복원용 스냅샷, 되돌리기 | own, plain words | 롤백 |
 | staged (raw tags, share sheet) | 대기 중 | own | – |

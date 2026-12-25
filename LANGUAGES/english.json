@@ -12405,9 +12405,9 @@
   "new": "New Physical Copy",
   "why": "jargon \"accession card\"; the button says Physical Copy",
   "translations": {
-   "de": "Neues physisches Exemplar",
-   "es": "Nueva copia física",
-   "fr": "Nouvel exemplaire physique",
+   "de": "Neues Exemplar",
+   "es": "Nueva copia",
+   "fr": "Nouvel exemplaire",
    "ja": "新規フィジカル盤",
    "ko": "새 실물 음반",
    "zh-Hans": "新建实体副本"
