@@ -1128,10 +1128,6 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
             backgroundTasks.checkpointStore.clear()
             activeCheckpoint = nil
-            if execution.failedTracks.isEmpty, execution.tracksOverSpaceLimit.isEmpty {
-                // Everything arrived, so parts of other downloads belong to music that is no longer chosen.
-                scheduler.removeLeftoverParts()
-            }
             lastSyncDate = peer.lastSyncAt
             lastAutoSyncCompletedAtByPeer[peerID] = Date()
             if persistedState.peerMetadata[peerID]?.needsLosslessUpgrade == true {

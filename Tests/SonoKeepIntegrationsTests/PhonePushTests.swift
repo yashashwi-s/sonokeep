@@ -317,4 +317,92 @@ final class PhonePushTests: XCTestCase {
         }
         XCTAssertEqual(lost, [])
     }
+
+    /// Safe Tag Writing: phone edits title at 10:00, Mac edits genre at 11:00 and writes to file (leaving `userEditedFields` empty).
+    /// When the phone's push falls back to library-only persistence (`applyPushedTagEdits`), both edits must survive.
+    func testPushedTagEditKeepsDisjointFieldWhenFallbackPersistsToLibrary() async throws {
+        let ten = Date(timeIntervalSince1970: 1_780_000_000)
+        let eleven = ten.addingTimeInterval(3600)
+        let original = try await addSongs(1)[0]
+        var macEdited = original
+        macEdited.genres = ["Jazz"]
+        macEdited.tagsUpdatedAt = eleven
+        macEdited.userEditedFields = []
+        try await database.upsertTracks([macEdited])
+        let tx = TagEditTransaction(
+            operationName: "Genre",
+            createdAt: eleven,
+            snapshots: [TagSnapshot(
+                transactionID: UUID(), trackID: original.id, filePath: original.filePath,
+                createdAt: eleven, operationName: "Genre", previousTrack: original
+            )],
+            writePolicyAtCommit: .canWriteTags,
+            modifiedFilesOnDisk: true
+        )
+        try await database.saveTagTransaction(tx, updatedTracksByID: [original.id: macEdited])
+
+        let server = makeServer(policy: { .canWriteTags }, onTagEditsMerged: { _ in
+            throw SyncErrorMessage(code: .internalError, message: "File is read-only", retryable: false)
+        })
+        let push = SyncMutationPushMessage(
+            originDeviceID: phone,
+            tagEdits: [SyncTrackTagEdit(
+                trackID: original.id,
+                userEditedFields: [TrackMetadataField.title.rawValue],
+                updatedAt: ten,
+                originDeviceID: phone,
+                title: "Phone Title"
+            )]
+        )
+        _ = try await server.handleMutationPush(push, fromPeerID: phone)
+        let stored = try await database.fetchTrack(id: original.id)
+        XCTAssertEqual(stored?.title, "Phone Title", "Disjoint phone title edit must not be dropped when falling back to library persistence")
+        XCTAssertEqual(stored?.genres, ["Jazz"], "Newer Mac genre edit must be preserved")
+    }
+
+    /// Safe Tag Writing with an unrelated library-only edit: Mac writes title at 11:00 (recorded in tag history) while
+    /// keeping a library-only genre edit. An older phone push modifying both title and comment at 10:00 must apply
+    /// comment without overwriting the Mac's newer title when persisted via `applyPushedTagEdits`.
+    func testPushedTagEditDoesNotOverwriteNewerWrittenFieldWhenFallbackPersistsToLibrary() async throws {
+        let ten = Date(timeIntervalSince1970: 1_780_000_000)
+        let eleven = ten.addingTimeInterval(3600)
+        let original = try await addSongs(1)[0]
+        var macEdited = original
+        macEdited.title = "Mac Newer Title"
+        macEdited.genres = ["Ambient"]
+        macEdited.userEditedFields = [TrackMetadataField.genre.rawValue]
+        macEdited.tagsUpdatedAt = eleven
+        try await database.upsertTracks([macEdited])
+        let tx = TagEditTransaction(
+            operationName: "Title",
+            createdAt: eleven,
+            snapshots: [TagSnapshot(
+                transactionID: UUID(), trackID: original.id, filePath: original.filePath,
+                createdAt: eleven, operationName: "Title", previousTrack: original
+            )],
+            writePolicyAtCommit: .canWriteTags,
+            modifiedFilesOnDisk: true
+        )
+        try await database.saveTagTransaction(tx, updatedTracksByID: [original.id: macEdited])
+
+        let server = makeServer(policy: { .canWriteTags }, onTagEditsMerged: { _ in
+            throw SyncErrorMessage(code: .internalError, message: "Drive offline", retryable: false)
+        })
+        let push = SyncMutationPushMessage(
+            originDeviceID: phone,
+            tagEdits: [SyncTrackTagEdit(
+                trackID: original.id,
+                userEditedFields: [TrackMetadataField.title.rawValue, TrackMetadataField.comment.rawValue],
+                updatedAt: ten,
+                originDeviceID: phone,
+                title: "Stale Phone Title",
+                comment: "Phone Comment"
+            )]
+        )
+        _ = try await server.handleMutationPush(push, fromPeerID: phone)
+        let stored = try await database.fetchTrack(id: original.id)
+        XCTAssertEqual(stored?.title, "Mac Newer Title", "Older phone title must not overwrite newer Mac title from tag history")
+        XCTAssertEqual(stored?.comment, "Phone Comment", "Disjoint phone comment edit must still apply")
+        XCTAssertEqual(stored?.genres, ["Ambient"], "Library-only Mac genre edit must remain intact")
+    }
 }
