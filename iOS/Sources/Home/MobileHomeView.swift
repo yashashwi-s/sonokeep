@@ -27,10 +27,8 @@ public struct MobileHomeView: View {
     @State private var mixBuildTask: Task<Void, Never>?
     @State private var showingSectionEditor = false
     @State private var queuePendingDeletion: SavedQueue?
-    @State private var trackIDsForPlaylistPicker: [UUID] = []
-    @State private var showingAddToPlaylist = false
-    @State private var tracksForTagEditor: [Track] = []
-    @State private var showingTagEditor = false
+    @State private var trackIDsToAddToPlaylist: [UUID]?
+    @State private var tracksToEditTags: [Track]?
     @State private var pendingRemoval: SongRemoval?
     /// The mix that takes long enough to say so.
     @State private var buildingMix: String?
@@ -109,14 +107,7 @@ public struct MobileHomeView: View {
             HomeSectionEditorSheet(store: store)
                 .mobileSheetTheme()
         }
-        .sheet(isPresented: $showingAddToPlaylist) {
-            AddToPlaylistSheet(trackIDs: trackIDsForPlaylistPicker, store: store)
-                .mobileSheetTheme()
-        }
-        .sheet(isPresented: $showingTagEditor) {
-            MobileTagEditorSheet(tracks: tracksForTagEditor, store: store)
-                .mobileSheetTheme()
-        }
+        .modifier(ChosenSongSheets(trackIDs: $trackIDsToAddToPlaylist, tracks: $tracksToEditTags, store: store))
         .opensSongPages(store: store)
         .confirmSongRemoval($pendingRemoval, store: store)
         .confirmationDialog(
@@ -620,12 +611,10 @@ public struct MobileHomeView: View {
             store: store,
             onPlay: onPlay,
             onAddToPlaylist: { ids in
-                trackIDsForPlaylistPicker = ids
-                showingAddToPlaylist = true
+                trackIDsToAddToPlaylist = ids
             },
             onEditTags: { tracks in
-                tracksForTagEditor = tracks
-                showingTagEditor = true
+                tracksToEditTags = tracks
             },
             onRequestRemoval: { removal in
                 pendingRemoval = removal
@@ -638,12 +627,10 @@ public struct MobileHomeView: View {
             album: album,
             store: store,
             onAddToPlaylist: { chosen in
-                trackIDsForPlaylistPicker = chosen.trackIDs
-                showingAddToPlaylist = true
+                trackIDsToAddToPlaylist = chosen.trackIDs
             },
             onEditTags: { chosen in
-                tracksForTagEditor = chosen.tracks
-                showingTagEditor = true
+                tracksToEditTags = chosen.tracks
             },
             onRequestRemoval: { removal in
                 pendingRemoval = removal
@@ -1411,6 +1398,32 @@ public struct MobileHomeView: View {
         }
         .buttonStyle(.plain)
         .mobilePointerHover(.highlight)
+    }
+}
+
+/// "Add to Playlist" and "Edit Tags" for the songs chosen on Home and in Search. The songs themselves open the sheet:
+/// with a switch beside them that only the sheet reads, the first sheet of a page was built before it knew its songs.
+struct ChosenSongSheets: ViewModifier {
+    @Binding var trackIDs: [UUID]?
+    @Binding var tracks: [Track]?
+    let store: MobileLibraryStore
+
+    func body(content: Content) -> some View {
+        let chosenIDs = trackIDs
+        let chosenTracks = tracks
+        content
+            .sheet(isPresented: Binding(get: { trackIDs != nil }, set: { if !$0 { trackIDs = nil } })) {
+                if let chosenIDs {
+                    AddToPlaylistSheet(trackIDs: chosenIDs, store: store)
+                        .mobileSheetTheme()
+                }
+            }
+            .sheet(isPresented: Binding(get: { tracks != nil }, set: { if !$0 { tracks = nil } })) {
+                if let chosenTracks {
+                    MobileTagEditorSheet(tracks: chosenTracks, store: store)
+                        .mobileSheetTheme()
+                }
+            }
     }
 }
 
