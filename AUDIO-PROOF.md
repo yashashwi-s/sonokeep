@@ -11,6 +11,9 @@ What the app says, what is true, how it was measured. "Lab" = the app's own Swif
 | Ten built-in headphones "AutoEQ (Harman Over-Ear)" | none of them was an AutoEQ entry; largest difference to the matching entry 2 to 6 dB, 1 to 2 dB rms | lab, compared with the bundled catalogue | fixed: exact copies of catalogue entries, true source shown; lab and Mac (9f0acad) |
 | Headphone catalogue (8,850): the entry's preamp prevents clipping | from 20 Hz up, 941 entries exceed full scale by more than 0.05 dB at 44.1 kHz (at most 0.33 dB) and 1,913 at 96 kHz (at most 0.65 dB); below 20 Hz more is possible (Sundara 1.5 dB from 10 Hz up) | lab, 150 points from 20 Hz to 20 kHz | left as published by AutoEQ; the limiter behind the equalizer is on unless the listener turns clipping prevention off, and holds true peaks at -0.15 dBTP |
 | Moving an equalizer or crossfeed control never clicks | it did: what a 200 Hz tone at -12 dBFS got above 6 kHz was -20 dBFS (band removed), -42 (filter type), -53 (preamp, 32-frame blocks), -44 (crossfeed strength) | lab: 16 equalizer and 3 crossfeed changes, blocks of 32 and 512; own test, all 16 of its cases fail on the old code | fixed: -104 dBFS or lower in every case; lab and Mac (ec9c0e1) |
+| Changing the headphone correction never thumps | it did: up to 22 dB above the music in the low bass for 22 of the tested changes. The tick test above takes low tones out and could not hear it. Found by claude/all (R-17) | lab: the test fails on this branch without the repair (22 failures), passes with it | fixed with the repair of claude/all (857af67a); check open |
+| Low thumps of all other controls | peak after a change against the steady sound, tones of 40 Hz to 6 kHz: crossfeed below 1.0; Night Contour switched on 2.58 times; 40 random changes between extreme equalizers mostly below 1.4, worst 2.3 | lab; own test for Night Contour, fails on the old code | Night Contour fixed: 1.02 (off: 1.28); extreme equalizers left as they are; check open |
+| iPhone: the first song begins with the room correction | began plain for up to 0.7 s and then jumped back by the filter's delay; found by claude/all (R-18) | their run with the real iPhone code; test in MobileFirstSoundTests | taken over; check open |
 | Moving balance, width, polarity, night contour or ReplayGain never clicks | it did: -18 dBFS (polarity), -28 (balance), -32 (night contour off), -51 (ReplayGain). The channel block also went through untouched whenever its settings were being written at that moment | lab, blocks of 32 and 512; own test, all 10 of its cases fail on the old code | fixed: -127 dBFS or lower for the channel controls, about -90 for the night contour, -91 or lower for ReplayGain; lab and Mac (ec9c0e1) |
 | Room correction: gain, mix, another file, off, file removed never click | all five did; swapping or removing a file cut straight from one sound to another | lab, blocks of 32 and 512; own test, all 10 cases fail on the old code | fixed; a new file starts once its main peak has passed, until then (at most 3 s for a very long file, usually 20 ms) the music plays uncorrected; lab and Mac (ec9c0e1) |
 | Room correction computes exactly the filter in the file | error 131 dB below the music, both sides, random block sizes | lab against numpy | right |
@@ -82,6 +85,9 @@ What the app says, what is true, how it was measured. "Lab" = the app's own Swif
 | Tempo | within 2 % from 60 to 160 BPM with drums, above always half; without drums 17 of 36 right. A held tone read 114 BPM | lab; own test | held tone fixed, the half tempo is said on the Mac; Mac and iPhone (02967f27) |
 | Blind test (ABX) | choice random (50.03 % of 200,000), never visible before the end; but the iPhone raised the quieter song into the limiter and started A and B at different moments | lab, read; own test for the start | fixed; Mac and iPhone (02967f27). The Mac's device list shows the rate, which gives X away if A and B differ in it; the page warns |
 | Waveform | band colours equal numpy within 1e-7, 8 to 384 kHz; the RMS core was scaled to its own maximum | lab; own test | fixed: same scale as the peaks; Mac and iPhone (02967f27) |
+| DSD over PCM: bits, order, markers, silence | DSF in both bit orders and DFF, DSD64 to DSD256, one and two channels, 24 and 32 bits: every bit in order; markers never break through start, pause, jump, mute, underrun, join and end; silence is 0x69. A last half word (under 16 bits) is dropped | lab: made files through decoder, buffer and output, compared with the bytes written; DoPOutputTruthTests; three faults put in on purpose were found | right |
+| DSD over PCM: rate | 1/16 of the DSD rate (176.4, 352.8, 705.6 kHz); otherwise DSD becomes PCM and the texts say so, but not why | lab, read | right |
+| Exclusive mode switched while paused; format of the device | resume went on in the old mode; the format was read before the device had changed; a format that silences other apps could be chosen | read; Mac tests for two of three | fixed; check open, no real DAC tried |
 | Mono | was 0.707 x (L + R): the same signal on both sides became 3 dB louder and could pass full scale. Now 0.5 x (L + R) | arithmetic; changed test | fixed; lab and Mac (ec9c0e1) |
 | Night contour cannot clip after the limiter (Mac) | bass boost and volume together stay at or below 0 dB at the 12 settings tried | lab: volume 1, 0.5, 0.1 with songs of -9 to -30 LUFS | right |
 | Integrated loudness, scanner and live meter | EBU Tech 3341 cases 1 to 6 (6 with 5.0 channels): within 0.05 LU at 44.1, 48, 96 and 192 kHz; both give the same number | lab | right |
@@ -116,10 +122,17 @@ Apple's sample rate converter, file decoding, real devices. These need tests on 
 
 ## Known limits
 - iPhone Night Contour sits before the limiter, because iOS sets the volume after the app. With loud songs at low volume the limiter takes back part of the bass (calculated: 7 dB at 50 Hz at 10 % volume). The page says so now. The Mac has it after the limiter.
-- "About the same loudness" when comparing: the plain side is never raised, because it could clip. When the equalizer makes the music 0.5 dB or more louder, both apps now say by how much while comparing (own test, within 1 dB; pages not compiled yet).
+- "About the same loudness" when comparing: the plain side is never raised, because it could clip. When the equalizer makes the music 0.5 dB or more louder, both apps now say by how much while comparing (own test, within 1 dB).
 - Night Contour switched off at 1 % volume leaves -80 dBFS (not -90) above 6 kHz with blocks of 32 frames.
 - A volume jump from very low to full on the Mac can overload for some milliseconds, because the bass boost needs 30 ms to go (reasoned, not measured).
 - An equalizer file with 100,000 filters takes 3.7 s to read; 5,000 take 0.2 s.
+
+## Risks of exclusive mode that stay (read, no device here)
+- With DSD over PCM a DSD song plays at the device's full level whatever the slider says; DoP cannot be scaled. The slider is locked and the texts say so.
+- Pause and stop break DoP off without the 30 ms of DSD silence the sleep timer sends; some DACs may click.
+- Devices with more than two channels use only the first stream and channels 1 and 2.
+- After a crash macOS frees the device, but changed bits and rate stay.
+- DSD to PCM on the Mac always divides by 16, so a DAC limited to 96 kHz gets a second conversion.
 
 ## Decisions
 - The short list keeps its ids, so a chosen headphone stays chosen; its correction changes to the measured one. DT 1990 Pro uses the entry for balanced earpads, Sundara the one for earpads since 2020, AirPods Pro 2 the HypetheSonics entry (oratory1990 has none).
@@ -132,6 +145,7 @@ Apple's sample rate converter, file decoding, real devices. These need tests on 
 3c. ba04e5f: the conversion tests are green on the Mac, and the loop test too. Red: `testAtHalfSpeedTheNextSongIsShownWhenItIsHeard` (repaired since on claude/sound-library) and once on the iPhone `testWaveF1SyncIntegrityLyricsArtworkWatermarksAndPlaylists` (connection timed out after 15 s; green in 78e4bd6). Neither is about sound.
 3d. 8db5dd57: Mac and iPhone build and all tests pass.
 3e. 02967f27: iPhone build and all tests pass; Mac build passes, one test red: `testAClearedLoopStopsRepeatingAtOnce`, which is red on claude/sound-library (101f3323) too and belongs there.
+3f. f38436e5: Mac and iPhone build and every test passes.
 5. The list of what listeners from other players miss (part D).
 
 The lab also runs the repository's own test files: DSPTests, DSDAndDecoderTests, BroadcastLoudnessDetectorTests and AutoEQCatalogTests all pass there; in Wave4DSPLabTests one of its tests cannot run, because it needs Apple's file reader.

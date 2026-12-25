@@ -124,9 +124,9 @@ struct MobileSongPickerSheet: View {
 
     private nonisolated static func matches(_ track: Track, _ query: String) -> Bool {
         query.isEmpty
-            || track.displayTitle.localizedCaseInsensitiveContains(query)
-            || track.artistDisplay.localizedCaseInsensitiveContains(query)
-            || track.album.localizedCaseInsensitiveContains(query)
-            || track.format.displayName.localizedCaseInsensitiveContains(query)
+            || track.displayTitle.localizedStandardContains(query)
+            || track.artistDisplay.localizedStandardContains(query)
+            || track.album.localizedStandardContains(query)
+            || track.format.displayName.localizedStandardContains(query)
     }
 }

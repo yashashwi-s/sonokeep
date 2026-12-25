@@ -451,6 +451,33 @@ final class EngineSignalPathAndDeviceTests: XCTestCase {
 
     // MARK: - Direct CoreAudio HAL Integer & Bit-Exact DoP Packing Tests
 
+    /// Many devices offer each format twice. In the one that cannot be mixed, every other app falls silent.
+    func testTheDeviceFormatLeavesOtherAppsAudible() {
+        func offer(_ bits: UInt32, channels: UInt32 = 2, rate: Double = 176_400, flags: AudioFormatFlags = 0) -> AudioStreamRangedDescription {
+            let size = bits / 8 * channels
+            return AudioStreamRangedDescription(
+                mFormat: AudioStreamBasicDescription(
+                    mSampleRate: rate, mFormatID: kAudioFormatLinearPCM,
+                    mFormatFlags: kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked | flags,
+                    mBytesPerPacket: size, mFramesPerPacket: 1, mBytesPerFrame: size, mChannelsPerFrame: channels,
+                    mBitsPerChannel: bits, mReserved: 0
+                ),
+                mSampleRateRange: AudioValueRange(mMinimum: rate, mMaximum: rate)
+            )
+        }
+        let alone = kAudioFormatFlagIsNonMixable
+        let offers = [offer(16), offer(24, flags: alone), offer(24, rate: 44_100), offer(24, channels: 8), offer(32), offer(24)]
+        let best = AudioHALOutputStream.bestPhysicalFormat(among: offers, targetRate: 176_400, preferredBits: 24)
+        XCTAssertEqual(best?.mBitsPerChannel, 24)
+        XCTAssertEqual(best?.mChannelsPerFrame, 2)
+        XCTAssertEqual(best?.mSampleRate, 176_400)
+        XCTAssertEqual((best?.mFormatFlags ?? alone) & alone, 0)
+        // It is still taken when the device has nothing else.
+        let only = AudioHALOutputStream.bestPhysicalFormat(among: [offer(16), offer(24, flags: alone)], targetRate: 176_400, preferredBits: 24)
+        XCTAssertEqual(only?.mBitsPerChannel, 24)
+        XCTAssertNil(AudioHALOutputStream.bestPhysicalFormat(among: [offer(16)], targetRate: 176_400, preferredBits: 24))
+    }
+
     func testAudioHALOutputStream24BitAnd32BitPCMAndDoPBitExactPacking() {
         // 1. Verify ASBD signed integer packed flags for 24-bit and 32-bit HAL stream formats
         let asbd24 = AudioHALIntegerFormat.int24Packed.makeStreamDescription(sampleRate: 176_400)

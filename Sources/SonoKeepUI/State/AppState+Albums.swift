@@ -313,7 +313,11 @@ public final class AlbumGridViewModel: ObservableObject {
     @Published public private(set) var isLoadingExpandedTracks: Bool = false
     @Published public private(set) var lastQueryDurationMs: Double = 0
     @Published public private(set) var lastDetailLoadDurationMs: Double = 0
+    /// Changes together with the albums, never before them, so whoever waits for it finds the new ones.
     @Published public private(set) var loadGeneration: UInt64 = 0
+    /// What `albums` were read for.
+    private(set) var loadedQuery: AlbumGridQueryState?
+    private var refreshGeneration: UInt64 = 0
 
     /// Debounce delay applied to typing in search queries before querying SQLite.
     public var searchDebounceNanoseconds: UInt64 = 75_000_000
@@ -326,6 +330,9 @@ public final class AlbumGridViewModel: ObservableObject {
     private var expandedTracksCache: [String: [Track]] = [:]
     private var expandedTracksOrder: [String] = []
     private var cachedRevisions: (library: Int, artwork: Int) = (-1, -1)
+    /// The library changed since the songs of the open album were read. Kept here, because the refresh that noticed it can
+    /// be cancelled by the next one.
+    private var openAlbumIsOutdated = false
 
     private struct TypeCountsCacheKey: Equatable {
         let quality: AlbumGridQualityFilter
@@ -507,12 +514,14 @@ public final class AlbumGridViewModel: ObservableObject {
     ) async -> [AlbumSummaryCardModel] {
         guard limit > 0 else { return [] }
         if appState.shouldUseSQLiteAlbumSummaries {
-            let filter = query.makeAlbumQueryFilter(includeReleaseTypes: true)
-            let search = query.trimmedSearch.isEmpty ? nil : query.trimmedSearch
+            if !query.trimmedSearch.isEmpty {
+                let found = (try? await albumsFound(by: query, includeReleaseTypes: true, appState: appState)) ?? []
+                let start = min(max(0, offset), found.count)
+                return found[start..<min(start + limit, found.count)].map(AlbumSummaryCardModel.init(row:))
+            }
             let rows = (try? await appState.database.fetchAlbumSummaries(
-                filter: filter,
+                filter: query.makeAlbumQueryFilter(includeReleaseTypes: true),
                 sort: query.sortOption.albumSortOrder,
-                search: search,
                 limit: limit,
                 offset: max(0, offset)
             )) ?? []
@@ -524,6 +533,35 @@ public final class AlbumGridViewModel: ObservableObject {
         return Array(all[start..<end])
     }
 
+    private struct SearchKey: Equatable {
+        let query: AlbumGridQueryState
+        let includeReleaseTypes: Bool
+        let libraryRevision: Int
+    }
+    private var lastSearch: (key: SearchKey, rows: [AlbumSummaryRow])?
+
+    /// The albums with a song the search finds, as in a library that is held in memory: accents, song titles, several words
+    /// and fields such as `year:` count here too.
+    private func albumsFound(by query: AlbumGridQueryState, includeReleaseTypes: Bool, appState: AppState) async throws -> [AlbumSummaryRow] {
+        let key = SearchKey(query: query, includeReleaseTypes: includeReleaseTypes, libraryRevision: appState.libraryDataRevision)
+        if let lastSearch, lastSearch.key == key { return lastSearch.rows }
+        let db = appState.database
+        let songs = try await db.searchTrackIDs(
+            query: SearchQueryParser.parse(query.trimmedSearch), sourceID: query.sourceID, virtualTags: appState.virtualTags
+        )
+        try Task.checkCancellation()
+        let ids = try await db.albumIDs(ofTracks: songs)
+        try Task.checkCancellation()
+        var rows: [AlbumSummaryRow] = []
+        if !ids.isEmpty {
+            rows = try await db.fetchAlbumSummaries(
+                filter: query.makeAlbumQueryFilter(includeReleaseTypes: includeReleaseTypes), sort: query.sortOption.albumSortOrder
+            ).filter { ids.contains($0.id) }
+        }
+        lastSearch = (key, rows)
+        return rows
+    }
+
     /// Loads the tracks for a specific album on demand via indexed SQLite lookup (`fetchTracksForAlbum`)
     /// or `tracksByID` in small-library mode, with a bounded LRU cache.
     public func loadTracks(for album: AlbumSummaryCardModel, appState: AppState) async -> [Track] {
@@ -532,6 +570,7 @@ public final class AlbumGridViewModel: ObservableObject {
             return cached
         }
 
+        let revisions = cachedRevisions
         let t0 = CFAbsoluteTimeGetCurrent()
         let tracks: [Track]
         if !appState.shouldUseSQLiteAlbumSummaries, !album.trackIDs.isEmpty {
@@ -553,7 +592,10 @@ public final class AlbumGridViewModel: ObservableObject {
             )
         }
         lastDetailLoadDurationMs = (CFAbsoluteTimeGetCurrent() - t0) * 1000.0
-        cacheExpandedTracks(tracks, forAlbumID: album.id)
+        // Changed while it was read: not kept, or the old values would stay.
+        if revisions == cachedRevisions, revisions == (appState.libraryDataRevision, appState.artworkCacheRevision) {
+            cacheExpandedTracks(tracks, forAlbumID: album.id)
+        }
         return tracks
     }
 
@@ -583,8 +625,7 @@ public final class AlbumGridViewModel: ObservableObject {
         invalidateTrackCacheIfRevisionsChanged(appState: appState)
         if let cached = expandedTracksCache[album.id] {
             detailTask = nil
-            expandedAlbumTracks = cached
-            isLoadingExpandedTracks = false
+            showOpenAlbum(cached)
             lastDetailLoadDurationMs = 0
             return
         }
@@ -595,8 +636,7 @@ public final class AlbumGridViewModel: ObservableObject {
             if inMemory.count == album.trackIDs.count {
                 detailTask = nil
                 cacheExpandedTracks(inMemory, forAlbumID: album.id)
-                expandedAlbumTracks = inMemory
-                isLoadingExpandedTracks = false
+                showOpenAlbum(inMemory)
                 lastDetailLoadDurationMs = 0
                 return
             }
@@ -628,11 +668,12 @@ public final class AlbumGridViewModel: ObservableObject {
             return
         }
 
+        // The open album is read again after a rating or an edit. Its songs stay until the new ones are there.
+        if expandedAlbumID != album.id { expandedAlbumTracks = [] }
         expandedAlbumID = album.id
         invalidateTrackCacheIfRevisionsChanged(appState: appState)
         if let cached = expandedTracksCache[album.id] {
-            expandedAlbumTracks = cached
-            isLoadingExpandedTracks = false
+            showOpenAlbum(cached)
             lastDetailLoadDurationMs = 0
             return
         }
@@ -642,23 +683,23 @@ public final class AlbumGridViewModel: ObservableObject {
             let inMemory = album.trackIDs.compactMap { appState.tracksByID[$0] }
             if inMemory.count == album.trackIDs.count {
                 cacheExpandedTracks(inMemory, forAlbumID: album.id)
-                expandedAlbumTracks = inMemory
-                isLoadingExpandedTracks = false
+                showOpenAlbum(inMemory)
                 lastDetailLoadDurationMs = 0
                 return
             }
         }
 
         isLoadingExpandedTracks = true
-        expandedAlbumTracks = []
+        let revisions = cachedRevisions
         let tracks = await loadTracks(for: album, appState: appState)
         guard detailGeneration == gen else { return }
         if Task.isCancelled || expandedAlbumID != album.id {
             isLoadingExpandedTracks = false
             return
         }
-        expandedAlbumTracks = tracks
-        isLoadingExpandedTracks = false
+        showOpenAlbum(tracks)
+        // Changed while it was read: the refresh for that change reads it once more.
+        openAlbumIsOutdated = revisions != (appState.libraryDataRevision, appState.artworkCacheRevision)
     }
 
     /// Plays an album cleanly by loading its tracks on demand (or using cached tracks).
@@ -701,9 +742,9 @@ public final class AlbumGridViewModel: ObservableObject {
 
     private func performRefresh(appState: AppState, query: AlbumGridQueryState) async {
         let t0 = CFAbsoluteTimeGetCurrent()
-        loadGeneration &+= 1
-        let gen = loadGeneration
-        let revisionsChanged = invalidateTrackCacheIfRevisionsChanged(appState: appState)
+        refreshGeneration &+= 1
+        let gen = refreshGeneration
+        invalidateTrackCacheIfRevisionsChanged(appState: appState)
 
         let useSQLite = appState.shouldUseSQLiteAlbumSummaries
         isUsingSQLiteBacking = useSQLite
@@ -718,7 +759,6 @@ public final class AlbumGridViewModel: ObservableObject {
             let pendingAnniversaries = anniversariesTask(for: appState)
             let filter = query.makeAlbumQueryFilter(includeReleaseTypes: true)
             let sortOrder = query.sortOption.albumSortOrder
-            let search = query.trimmedSearch.isEmpty ? nil : query.trimmedSearch
             let typeCacheKey = TypeCountsCacheKey(
                 quality: query.qualityFilter,
                 search: query.trimmedSearch,
@@ -729,20 +769,20 @@ public final class AlbumGridViewModel: ObservableObject {
 
             let fetchedRows: [AlbumSummaryRow]
             do {
-                fetchedRows = try await db.fetchAlbumSummaries(
-                    filter: filter,
-                    sort: sortOrder,
-                    search: search
-                )
+                if query.trimmedSearch.isEmpty {
+                    fetchedRows = try await db.fetchAlbumSummaries(filter: filter, sort: sortOrder)
+                } else {
+                    fetchedRows = try await albumsFound(by: query, includeReleaseTypes: true, appState: appState)
+                }
             } catch {
-                if loadGeneration == gen {
+                if !Task.isCancelled, refreshGeneration == gen {
                     isLoading = false
                     hasLoadedOnce = true
                 }
                 return
             }
 
-            guard !Task.isCancelled, loadGeneration == gen else { return }
+            guard !Task.isCancelled, refreshGeneration == gen else { return }
 
             let cards = fetchedRows.map(AlbumSummaryCardModel.init(row:))
             let typeCounts: [AlbumTypeCount]
@@ -754,12 +794,15 @@ public final class AlbumGridViewModel: ObservableObject {
                 typeCounts = cachedUnfilteredTypeCounts
             } else {
                 // Compute unfiltered type counts once so the Type filter menu still lists sibling types.
-                let unfilteredRows = (try? await db.fetchAlbumSummaries(
-                    filter: query.makeAlbumQueryFilter(includeReleaseTypes: false),
-                    sort: sortOrder,
-                    search: search
-                )) ?? fetchedRows
-                guard !Task.isCancelled, loadGeneration == gen else { return }
+                let unfilteredRows: [AlbumSummaryRow]
+                if query.trimmedSearch.isEmpty {
+                    unfilteredRows = (try? await db.fetchAlbumSummaries(
+                        filter: query.makeAlbumQueryFilter(includeReleaseTypes: false), sort: sortOrder
+                    )) ?? fetchedRows
+                } else {
+                    unfilteredRows = (try? await albumsFound(by: query, includeReleaseTypes: false, appState: appState)) ?? fetchedRows
+                }
+                guard !Task.isCancelled, refreshGeneration == gen else { return }
                 typeCounts = Self.computeTypeCounts(from: unfilteredRows.map(AlbumSummaryCardModel.init(row:)))
                 cachedTypeCountsKey = typeCacheKey
                 cachedUnfilteredTypeCounts = typeCounts
@@ -767,9 +810,11 @@ public final class AlbumGridViewModel: ObservableObject {
 
             // Published together with the albums so the shelf never pushes the grid down later.
             let foundAnniversaries = await pendingAnniversaries?.value ?? []
-            guard !Task.isCancelled, loadGeneration == gen else { return }
+            guard !Task.isCancelled, refreshGeneration == gen else { return }
 
             albums = cards
+            loadedQuery = query
+            loadGeneration &+= 1
             recomputeDisplayedAlbumEntries()
             presentTypeCounts = typeCounts
             anniversaries = foundAnniversaries
@@ -780,7 +825,7 @@ public final class AlbumGridViewModel: ObservableObject {
 
             if let expandedID = expandedAlbumID {
                 if let matchingCard = cards.first(where: { $0.id == expandedID }) {
-                    if revisionsChanged || expandedAlbumTracks.isEmpty {
+                    if openAlbumIsOutdated || expandedAlbumTracks.isEmpty {
                         await expandAlbum(matchingCard, appState: appState)
                     }
                 } else {
@@ -794,9 +839,11 @@ public final class AlbumGridViewModel: ObservableObject {
 
         // Small-library instant in-memory path
         let foundAnniversaries = await anniversariesTask(for: appState)?.value ?? []
-        guard !Task.isCancelled, loadGeneration == gen else { return }
+        guard !Task.isCancelled, refreshGeneration == gen else { return }
         let built = buildSmallLibraryAlbums(appState: appState, query: query)
         albums = built.albums
+        loadedQuery = query
+        loadGeneration &+= 1
         recomputeDisplayedAlbumEntries()
         presentTypeCounts = built.typeCounts
         anniversaries = foundAnniversaries
@@ -807,7 +854,7 @@ public final class AlbumGridViewModel: ObservableObject {
 
         if let expandedID = expandedAlbumID {
             if let matchingCard = built.albums.first(where: { $0.id == expandedID }) {
-                if revisionsChanged || expandedAlbumTracks.isEmpty {
+                if openAlbumIsOutdated || expandedAlbumTracks.isEmpty {
                     await expandAlbum(matchingCard, appState: appState)
                 }
             } else {
@@ -926,13 +973,18 @@ public final class AlbumGridViewModel: ObservableObject {
         }
     }
 
-    @discardableResult
-    private func invalidateTrackCacheIfRevisionsChanged(appState: AppState) -> Bool {
+    private func invalidateTrackCacheIfRevisionsChanged(appState: AppState) {
         let current = (library: appState.libraryDataRevision, artwork: appState.artworkCacheRevision)
-        guard current != cachedRevisions else { return false }
+        guard current != cachedRevisions else { return }
         cachedRevisions = current
+        openAlbumIsOutdated = true
         invalidateTrackCache()
-        return true
+    }
+
+    private func showOpenAlbum(_ tracks: [Track]) {
+        expandedAlbumTracks = tracks
+        openAlbumIsOutdated = false
+        isLoadingExpandedTracks = false
     }
 
     private func cacheExpandedTracks(_ tracks: [Track], forAlbumID albumID: String) {

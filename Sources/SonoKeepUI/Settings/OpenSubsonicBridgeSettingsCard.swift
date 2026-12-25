@@ -19,6 +19,7 @@ struct OpenSubsonicBridgeSettingsCard: View {
     @State private var remotePassword: String = ""
     @State private var remoteStatus: (ok: Bool, message: String)? = nil
     @State private var isTestingRemote: Bool = false
+    @State private var isStarting = false
 
     var body: some View {
         SettingsSectionCard(title: String(localized: "OpenSubsonic Bridge (Opt-In)")) {
@@ -42,7 +43,9 @@ struct OpenSubsonicBridgeSettingsCard: View {
                                 return
                             }
                             serverPortError = nil
+                            isStarting = true
                             Task {
+                                defer { isStarting = false }
                                 await appState.startOpenSubsonicLANServer(
                                     port: port,
                                     username: serverUsername,
@@ -50,8 +53,9 @@ struct OpenSubsonicBridgeSettingsCard: View {
                                 )
                             }
                         }
+                        .prominentButton()
                         .controlSize(.small)
-                        .disabled(serverUsername.trimmingCharacters(in: .whitespaces).isEmpty || serverPassword.isEmpty)
+                        .disabled(isStarting || serverUsername.trimmingCharacters(in: .whitespaces).isEmpty || serverPassword.isEmpty)
                     }
                 }
             }
@@ -66,13 +70,26 @@ struct OpenSubsonicBridgeSettingsCard: View {
                         .disabled(bridge.isServerRunning)
                     TextField("Username", text: $serverUsername)
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 100)
+                        .frame(width: 134)
                         .disabled(bridge.isServerRunning)
                     SecureField("Password", text: $serverPassword)
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 110)
                         .disabled(bridge.isServerRunning)
                 }
+            }
+
+            if bridge.isServerRunning {
+                // What has to be typed into the app on the other device.
+                HStack {
+                    Spacer()
+                    Text(verbatim: "http://\(MacRemoteControlCoordinator.localIPv4Address() ?? "127.0.0.1"):\(String(bridge.activeServerPort))")
+                        .font(SKTokens.monoCaption(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                        .textSelection(.enabled)
+                }
+                .padding(.horizontal, 14)
+                .padding(.bottom, 10)
             }
 
             if let serverPortError {
@@ -101,12 +118,12 @@ struct OpenSubsonicBridgeSettingsCard: View {
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 264)
                     HStack(spacing: 6) {
-                        TextField("User", text: $remoteUsername)
+                        TextField("Username", text: $remoteUsername)
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: 96)
-                        SecureField("Pass", text: $remotePassword)
+                            .frame(width: 134)
+                        SecureField("Password", text: $remotePassword)
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: 102)
+                            .frame(width: 104)
                         Button(isTestingRemote ? "Checking…" : "Check") {
                             testRemoteConnection()
                         }

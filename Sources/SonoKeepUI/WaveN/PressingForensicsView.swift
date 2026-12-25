@@ -132,7 +132,8 @@ public struct PressingForensicsView: View {
             guard !Task.isCancelled else { return }
             multiPressingGroups = groups
             isGroupingAlbums = false
-            if selectedAlbumBaseKey.isEmpty, let firstGroup = groups.first {
+            // The song that plays may not be from this Mac's albums; the menu would be empty then.
+            if !groups.contains(where: { $0.baseKey == selectedAlbumBaseKey }), let firstGroup = groups.first {
                 selectedAlbumBaseKey = firstGroup.baseKey
             }
         }
@@ -675,6 +676,9 @@ public struct PressingForensicsView: View {
     private var pressingDossierTab: some View {
         let groups = multiPressingGroups
         let activeGroup = groups.first(where: { $0.baseKey == selectedAlbumBaseKey }) ?? groups.first
+        // The menu holds 200 albums. The one that is shown belongs to them, or the menu would say nothing.
+        let listed = Array(groups.prefix(200))
+        let shown = listed.contains { $0.baseKey == activeGroup?.baseKey } ? listed : [activeGroup].compactMap { $0 } + listed
 
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
@@ -683,7 +687,7 @@ public struct PressingForensicsView: View {
                     .foregroundStyle(palette.secondaryInk)
 
                 Picker("Album Dossier", selection: $selectedAlbumBaseKey) {
-                    ForEach(groups.prefix(200)) { grp in
+                    ForEach(shown) { grp in
                         Text("\(GroupedNames.shown(grp.artist)) — \(GroupedNames.shown(grp.displayTitle)) (\(countText(grp.editions.count, "edition")))")
                             .tag(grp.baseKey)
                     }

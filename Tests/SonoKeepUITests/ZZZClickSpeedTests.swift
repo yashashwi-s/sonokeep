@@ -9,6 +9,7 @@ import SonoKeepTestSupport
 private final class StallWatch: @unchecked Sendable {
     private let lock = NSLock()
     private var longest = 0.0, total = 0.0, running = true
+    private var long: [Int] = []
 
     init() {
         Thread.detachNewThread { [self] in
@@ -21,6 +22,7 @@ private final class StallWatch: @unchecked Sendable {
                 lock.withLock {
                     longest = max(longest, waited)
                     if waited > 0.016 { total += waited }
+                    if waited > 0.05 { long.append(Int(waited * 1_000)) }
                 }
                 usleep(2_000)
             }
@@ -32,6 +34,14 @@ private final class StallWatch: @unchecked Sendable {
         lock.withLock {
             defer { longest = 0; total = 0 }
             return (Int(longest * 1_000), Int(total * 1_000))
+        }
+    }
+
+    /// Every wait above 50 milliseconds since the last call, in order: a page that is built in parts makes one for each.
+    func takeLong() -> [Int] {
+        lock.withLock {
+            defer { long = [] }
+            return long
         }
     }
 
@@ -165,12 +175,14 @@ final class ZZZClickSpeedTests: XCTestCase {
             var slow: [(name: String, longest: Int, work: String)] = []
             func measure(_ name: String, _ seconds: Double = 1, _ action: () -> Void) async {
                 _ = watch.take()
+                _ = watch.takeLong()
                 sampler.clear()
                 action()
                 await robot.settle(seconds)
                 let (longest, total) = watch.take()
                 lines.append("\(name) \(longest)/\(total)")
-                slow.append((name, longest, longest >= 100 ? sampler.summary() : ""))
+                let waits = watch.takeLong().map(String.init).joined(separator: "+")
+                slow.append((name, longest, longest >= 100 ? "[\(waits)] " + sampler.summary() : ""))
             }
             let pages: [(String, SidebarDestination)] = [
                 ("albums", .albums), ("artists", .artists), ("genres", .genres), ("folders", .folders), ("classical", .classical),

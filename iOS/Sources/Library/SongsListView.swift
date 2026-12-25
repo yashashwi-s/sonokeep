@@ -536,6 +536,7 @@ public struct SongsListView: View {
                                 .lineLimit(1)
                         }
                         .frame(minWidth: max(44, thumbPt + 12), minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(selectedArtistFacetKey == nil ? .isSelected : [])
@@ -568,6 +569,7 @@ public struct SongsListView: View {
                                     .frame(maxWidth: max(60, thumbPt + 14))
                             }
                             .frame(minWidth: max(44, thumbPt + 12), minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -637,6 +639,7 @@ public struct SongsListView: View {
                             .foregroundStyle(palette.accentColor)
                             .padding(.horizontal, 12)
                             .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Clear artist filter \(activeFacet)")
@@ -958,103 +961,111 @@ public struct SongsListView: View {
         store.play(tracks: items, startingAt: idx)
     }
 
-    private func iPadSongsTable(items: [Track], anchors: [AlphabetIndexAnchor]) -> some View {
+    private func iPadSongsTableHeader(items: [Track], anchors: [AlphabetIndexAnchor]) -> some View {
         let isNonColumnSort = [.recentlyAdded, .mostPlayed, .rating].contains(sortOption)
         let hasActiveSelection = !selectedTrackIDs.isEmpty
-        return VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                if hasActiveSelection {
-                    Text("\(selectedTrackIDs.count) of \(items.count) selected")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(palette.primaryInk)
-                        .monospacedDigit()
+        return HStack(spacing: 12) {
+            if hasActiveSelection {
+                Text("\(selectedTrackIDs.count) of \(items.count) selected")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(palette.primaryInk)
+                    .monospacedDigit()
+                    .lineLimit(1)
+
+                Button {
+                    let chosen = items.filter { selectedTrackIDs.contains($0.id) }
+                    guard !chosen.isEmpty else { return }
+                    store.play(tracks: chosen, startingAt: 0)
+                } label: {
+                    Label("Play", systemImage: "play.fill")
+                }
+                .buttonStyle(.borderedProminent)
+                .mobileProminentButtonTint()
+
+                Button {
+                    let ids = items.filter { selectedTrackIDs.contains($0.id) }.map(\.id)
+                    guard !ids.isEmpty else { return }
+                    trackIDsToAddToPlaylist = ids
+                } label: {
+                    Label("Playlist", systemImage: "text.badge.plus")
+                }
+                .buttonStyle(.bordered)
+
+                Button {
+                    let chosen = items.filter { selectedTrackIDs.contains($0.id) }
+                    guard !chosen.isEmpty else { return }
+                    tracksToEditTags = chosen
+                } label: {
+                    Label("Tags", systemImage: "tag")
+                }
+                .buttonStyle(.bordered)
+
+                Button {
+                    selectedTrackIDs.removeAll()
+                    isSelecting = false
+                } label: {
+                    Text("Clear")
                         .lineLimit(1)
-
-                    Button {
-                        let chosen = items.filter { selectedTrackIDs.contains($0.id) }
-                        guard !chosen.isEmpty else { return }
-                        store.play(tracks: chosen, startingAt: 0)
-                    } label: {
-                        Label("Play", systemImage: "play.fill")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .mobileProminentButtonTint()
-
-                    Button {
-                        let ids = items.filter { selectedTrackIDs.contains($0.id) }.map(\.id)
-                        guard !ids.isEmpty else { return }
-                        trackIDsToAddToPlaylist = ids
-                    } label: {
-                        Label("Playlist", systemImage: "text.badge.plus")
-                    }
-                    .buttonStyle(.bordered)
-
-                    Button {
-                        let chosen = items.filter { selectedTrackIDs.contains($0.id) }
-                        guard !chosen.isEmpty else { return }
-                        tracksToEditTags = chosen
-                    } label: {
-                        Label("Tags", systemImage: "tag")
-                    }
-                    .buttonStyle(.bordered)
-
-                    Button {
-                        selectedTrackIDs.removeAll()
-                        isSelecting = false
-                    } label: {
-                        Text("Clear")
-                            .lineLimit(1)
-                            .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.borderless)
-                } else {
-                    Button {
-                        store.play(tracks: items, startingAt: 0)
-                    } label: {
-                        Label("Play", systemImage: "play.fill")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .mobileProminentButtonTint()
-                    .mobilePointerHover(.highlight)
-
-                    Button {
-                        store.play(tracks: items.shuffled(), startingAt: 0)
-                    } label: {
-                        Label("Shuffle", systemImage: "shuffle")
-                    }
-                    .buttonStyle(.bordered)
-                    .mobilePointerHover(.highlight)
+                        .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+                        .contentShape(Rectangle())
                 }
-
-                Spacer()
-
-                if isNonColumnSort {
-                    Text("Sorted by \(sortOption.title)")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(palette.accentColor)
+                .buttonStyle(.borderless)
+            } else {
+                Button {
+                    store.play(tracks: items, startingAt: 0)
+                } label: {
+                    Label("Play", systemImage: "play.fill")
                 }
+                .buttonStyle(.borderedProminent)
+                .mobileProminentButtonTint()
+                .mobilePointerHover(.highlight)
 
-                if studio.value.showAlphabetIndex && !isSelecting && !anchors.isEmpty {
-                    MobileAlphabetJumpMenu(
-                        anchors: anchors,
-                        railState: alphabetRailState
-                    ) { anchor in
-                        alphabetRailState.activeLetter = anchor.letter
-                        if items.indices.contains(anchor.firstRowIndex) {
-                            pendingScrollTrackID = items[anchor.firstRowIndex].id
-                        }
+                Button {
+                    store.play(tracks: items.shuffled(), startingAt: 0)
+                } label: {
+                    Label("Shuffle", systemImage: "shuffle")
+                }
+                .buttonStyle(.bordered)
+                .mobilePointerHover(.highlight)
+            }
+
+            Spacer()
+
+            if isNonColumnSort {
+                Text("Sorted by \(sortOption.title)")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(palette.accentColor)
+            }
+
+            if studio.value.showAlphabetIndex && !isSelecting && !anchors.isEmpty {
+                MobileAlphabetJumpMenu(
+                    anchors: anchors,
+                    railState: alphabetRailState
+                ) { anchor in
+                    alphabetRailState.activeLetter = anchor.letter
+                    if items.indices.contains(anchor.firstRowIndex) {
+                        pendingScrollTrackID = items[anchor.firstRowIndex].id
                     }
                 }
+            }
 
-                // "3 of 200 selected" already says how many there are, and the buttons need the room.
-                if !hasActiveSelection {
-                    Text(MobileLibraryFormatting.songCountLabel(items.count))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                }
+            // "3 of 200 selected" already says how many there are, and the buttons need the room.
+            if !hasActiveSelection {
+                Text(MobileLibraryFormatting.songCountLabel(items.count))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    private func iPadSongsTable(items: [Track], anchors: [AlphabetIndexAnchor]) -> some View {
+        VStack(spacing: 0) {
+            // With songs selected, the words of three buttons are wider than the page of a small iPad in Spanish or German.
+            ViewThatFits(in: .horizontal) {
+                iPadSongsTableHeader(items: items, anchors: anchors)
+                iPadSongsTableHeader(items: items, anchors: anchors).labelStyle(.iconOnly)
             }
             .padding(.horizontal, MobileDesignTokens.libraryMargin)
             .padding(.vertical, 10)

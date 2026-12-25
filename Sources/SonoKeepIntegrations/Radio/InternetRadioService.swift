@@ -304,8 +304,14 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
     /// The station paused with the system's buttons. It plays again with the next press, unless a song is started first.
     @Published public private(set) var pausedStation: InternetRadioStation? = nil
     @Published public var volume: Float = 0.85 {
-        didSet { player?.volume = max(0, min(1, volume)) }
+        didSet { player?.volume = loudness }
     }
+    /// The volume of the whole app, 0 when it is muted. `volume` is how loud the station is within that.
+    public var appVolume: Float = 1 {
+        didSet { if oldValue != appVolume { player?.volume = loudness } }
+    }
+    /// What the station plays at.
+    var loudness: Float { max(0, min(1, volume)) * max(0, min(1, appVolume)) }
     /// The CoreAudio UID of the output to play on. `nil` follows the Mac's default output.
     public var outputDeviceUID: String? {
         didSet {
@@ -403,7 +409,7 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
         guard fadeTask != nil else { return }
         fadeTask?.cancel()
         fadeTask = nil
-        player?.volume = max(0, min(1, volume))
+        player?.volume = loudness
     }
 
     deinit {
@@ -456,7 +462,7 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
         self.metadataOutput = output
 
         let avPlayer = AVPlayer(playerItem: item)
-        avPlayer.volume = max(0, min(1, volume))
+        avPlayer.volume = loudness
         #if os(macOS)
         avPlayer.audioOutputDeviceUniqueID = outputDeviceUID
         #endif

@@ -601,7 +601,7 @@ public struct YearInReviewService: Sendable {
         calendar: Calendar
     ) -> (days: Int, start: Date?, end: Date?) {
         let sortedDates = dayComponents
-            .compactMap { calendar.date(from: $0) }
+            .compactMap { calendar.date(from: $0).map { calendar.startOfDay(for: $0) } }
             .sorted()
         guard !sortedDates.isEmpty else { return (0, nil, nil) }
 
@@ -615,15 +615,14 @@ public struct YearInReviewService: Sendable {
         for idx in 1..<sortedDates.count {
             let prev = sortedDates[idx - 1]
             let curr = sortedDates[idx]
-            let dayDiff = calendar.dateComponents([.day], from: prev, to: curr).day ?? 0
-            if dayDiff == 1 {
+            if ListeningJournalService.startOfDay(1, after: prev, calendar: calendar) == curr {
                 curLen += 1
                 if curLen > bestLen {
                     bestLen = curLen
                     bestStart = curStart
                     bestEnd = curr
                 }
-            } else if dayDiff > 1 {
+            } else {
                 curLen = 1
                 curStart = curr
             }
