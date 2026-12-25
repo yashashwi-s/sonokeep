@@ -114,7 +114,9 @@ public final class MobileArtworkCache: @unchecked Sendable {
                         return
                     }
                     let runBlock: () -> Void = { [weak self] in
-                        let value: T? = gate.isCancelled ? nil : work()
+                        // The system's picture code leaves large buffers behind. Without a pool of its own they stay
+                        // until this thread has nothing left to do, which is not before a long scroll ends.
+                        let value: T? = autoreleasepool { gate.isCancelled ? nil : work() }
                         gate.finish(value)
                         self?.workerFinished()
                     }
@@ -1137,8 +1139,10 @@ public final class MobileArtworkCache: @unchecked Sendable {
         diskWriteQueue.async { [weak self] in
             guard let self else { return }
             try? FileManager.default.createDirectory(at: self.cacheDirectory, withIntermediateDirectories: true)
-            guard let jpeg = image.jpegData(compressionQuality: 0.85) else { return }
-            try? jpeg.write(to: url, options: [.atomic])
+            autoreleasepool {
+                guard let jpeg = image.jpegData(compressionQuality: 0.85) else { return }
+                try? jpeg.write(to: url, options: [.atomic])
+            }
             self.noteDiskWriteAndSchedulePruneIfNeeded()
         }
     }

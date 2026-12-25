@@ -658,7 +658,7 @@ public struct MobileHomeView: View {
         func collect(_ current: MobileFolderNode) {
             if result.count >= limit { return }
             let remaining = limit - result.count
-            result.append(contentsOf: current.tracks.prefix(remaining))
+            result.append(contentsOf: current.songs.prefix(remaining).map(\.song))
             for child in current.subfolders {
                 if result.count >= limit { return }
                 collect(child)
@@ -740,7 +740,7 @@ public struct MobileHomeView: View {
                             Image(systemName: "music.mic").foregroundStyle(.secondary).accessibilityHidden(true)
                             VStack(alignment: .leading) {
                                 Text(artist.name.shownName)
-                                Text(MobileLibraryFormatting.songCountLabel(artist.tracks.count))
+                                Text(MobileLibraryFormatting.songCountLabel(artist.songs.count))
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
@@ -938,7 +938,7 @@ public struct MobileHomeView: View {
             }
 
             adaptiveCardList(items: shown, dividerLeading: 58) { _, playlist in
-                let count = store.tracks(for: playlist).count
+                let count = store.songCount(in: playlist)
                 NavigationLink {
                     SmartPlaylistDetailView(playlistID: playlist.id, store: store)
                 } label: {

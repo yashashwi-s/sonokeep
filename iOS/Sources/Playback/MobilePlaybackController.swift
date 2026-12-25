@@ -331,7 +331,24 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
     }
     @Published public private(set) var queueSourceLabel: String? = nil
-    @Published public private(set) var queue: [Track] = []
+    /// Not `@Published`, because that copies the whole queue when one of its songs changes: at 50,000 songs about 65 MB
+    /// for a heart, a rating or a counted play. `_modify` changes the song where it is.
+    public private(set) var queue: [Track] {
+        get { queuedSongs }
+        set {
+            objectWillChange.send()
+            queueRevision &+= 1
+            queuedSongs = newValue
+        }
+        _modify {
+            objectWillChange.send()
+            queueRevision &+= 1
+            yield &queuedSongs
+        }
+    }
+    private var queuedSongs: [Track] = []
+    /// Counts the changes of the queue, for whoever wants to notice them without keeping a copy to compare with.
+    private(set) var queueRevision = 0
     public var remainingQueueDurationSeconds: Double {
         guard queue.indices.contains(currentQueueIndex) else { return 0 }
         let total = duration > 0 ? duration : queue[currentQueueIndex].effectiveDurationSeconds
@@ -741,6 +758,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     @Published public private(set) var queueRedoDescription: String? = nil
     private var undoStack: [QueueUndoSnapshot] = []
     private var redoStack: [QueueUndoSnapshot] = []
+    /// A song takes more than a kilobyte. Fifteen queues of a large library would be a gigabyte, and iOS ends the app.
+    static let mostSongsKeptForUndo = 50_000
     /// How many songs Undo and Redo hold on to.
     var songsKeptForUndo: Int { (undoStack + redoStack).reduce(0) { $0 + $1.leaving.count } }
     private var destinationUndoTask: Task<Void, Never>?
@@ -822,6 +841,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private let database: LibraryDatabase?
     private let musicDirectoryURL: URL
     private let userDefaults: UserDefaults
+    /// Settings of their own for the place in the song. iOS writes a file of settings as a whole, and the one with the
+    /// queue of 50,000 songs has more than 2 MB. The place is noted every ten seconds.
+    private let placeDefaults: UserDefaults
     private let nowPlayingController: NowPlayingController
     /// The radio, which shares the Lock Screen, headphone buttons and sleep timer with songs.
     weak var liveRadio: MobileRadioStore?
@@ -878,7 +900,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private let privateNowPlayingTrack = Track(filePath: "", title: "SonoKeep")
     private var lastWidgetReloadDate: Date = .distantPast
     private var widgetReloadTask: Task<Void, Never>?
-    private var lastNowPlayingProgressPush: Date = .distantPast
+    private var lastNowPlayingProgressCheck: Date = .distantPast
+    /// What the Lock Screen was told last, and when.
+    private var toldNowPlayingPlace: (seconds: Double, at: Date) = (0, .distantPast)
     private var lastLoopCardRenewal: Date = .distantPast
     private var lastNotedPositionAt = Date.distantPast
     private var lifecycleObservers: [NSObjectProtocol] = []
@@ -910,6 +934,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     ) {
         self.musicDirectoryURL = musicDirectoryURL
         self.userDefaults = userDefaults
+        self.placeDefaults = userDefaults === UserDefaults.standard
+            ? (UserDefaults(suiteName: "audio.sonokeep.mobile.place") ?? userDefaults) : userDefaults
         self.enableSystemIntegration = enableSystemIntegration
 
         if let injectedDB = database {
@@ -1113,7 +1139,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         guard isPlaying, seconds.isFinite, let track = currentTrack,
               Date().timeIntervalSince(lastNotedPositionAt) >= 10 else { return }
         lastNotedPositionAt = Date()
-        Self.notePosition(seconds, of: track.id, at: lastNotedPositionAt, in: userDefaults)
+        Self.notePosition(seconds, of: track.id, at: lastNotedPositionAt, in: placeDefaults)
     }
 
     static func notePosition(_ seconds: Double, of trackID: UUID, at date: Date, in defaults: UserDefaults) {
@@ -1166,6 +1192,15 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         await destinationUndoTask?.value
     }
 
+    /// The library's songs, once it has been read. Reading a queue of 50,000 songs from the disk takes as long as
+    /// reading the library, and the start of the app did both, one after the other.
+    var songsInLibrary: (([UUID]) -> [Track]?)?
+
+    /// The last queue is so long that the library should be read first. A song takes about 40 bytes here.
+    var hasLongSessionToRestore: Bool {
+        queue.isEmpty && (userDefaults.data(forKey: DefaultsKey.implicitSession)?.count ?? 0) > 100_000
+    }
+
     /// Callers that arrive while the session is being restored wait for the same restore.
     public func restoreLastSessionIfNeeded() async {
         if let restoreTask {
@@ -1178,19 +1213,31 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         restoreTask = nil
     }
 
-    private func restoreLastSession() async {
+    /// Waits until the last session handed over is on the disk.
+    func waitForSavedSession() async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             MobilePlaybackPersistenceQueue.queue.async {
                 continuation.resume()
             }
         }
-        guard queue.isEmpty, let database,
-              let snapshot = Self.loadCodable(MobileImplicitSessionSnapshot.self, from: userDefaults,
-                                               key: DefaultsKey.implicitSession),
-              !snapshot.queueTrackIDs.isEmpty else { return }
+    }
+
+    private func restoreLastSession() async {
+        await waitForSavedSession()
+        let stored = userDefaults.data(forKey: DefaultsKey.implicitSession)
+        // A long queue takes several frames to read.
+        let session = await Task.detached(priority: .userInitiated) { () -> MobileImplicitSessionSnapshot? in
+            stored.flatMap { try? JSONDecoder().decode(MobileImplicitSessionSnapshot.self, from: $0) }
+        }.value
+        guard queue.isEmpty, let database, let snapshot = session, !snapshot.queueTrackIDs.isEmpty else { return }
         let generation = savedQueueSwitchGeneration
         do {
-            let tracks = try await database.fetchTracks(ids: snapshot.queueTrackIDs, includeBlobs: false)
+            let tracks: [Track]
+            if let known = self.songsInLibrary?(snapshot.queueTrackIDs) {
+                tracks = known
+            } else {
+                tracks = try await database.fetchTracks(ids: snapshot.queueTrackIDs, includeBlobs: false)
+            }
             await self.refreshSavedQueues()
             guard self.queue.isEmpty, generation == self.savedQueueSwitchGeneration, !tracks.isEmpty else { return }
             let available = Set(tracks.map(\.id))
@@ -1198,7 +1245,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             let index = min(max(0, snapshot.currentQueueIndex), snapshot.queueTrackIDs.count - 1)
             let restored = min(indices.prefix { $0 < index }.count, tracks.count - 1)
             let limit = max(0, tracks[restored].effectiveDurationSeconds)
-            let elapsed = indices[restored] == index ? min(limit, max(0, Self.elapsedToRestore(snapshot, in: self.userDefaults))) : 0
+            let elapsed = indices[restored] == index ? min(limit, max(0, Self.elapsedToRestore(snapshot, in: self.placeDefaults))) : 0
             self.queue = tracks
             self.currentQueueIndex = restored
             self.currentTime = elapsed
@@ -1252,7 +1299,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         finalizePlaySessionDurationIfNeeded()
         storeSavedQueuePlaceBeforeLeaving()
 
-        if !queue.isEmpty { captureQueueUndoSnapshot(label: String(localized: "Replace Queue"), leaving: queue) }
+        if !queue.isEmpty {
+            captureQueueUndoSnapshot(label: String(localized: "Replace Queue"), leaving: songsLeaving(for: tracks))
+        }
         saveResumePosition()
         queueSourceLabel = sourceLabel
         // Starting an explicit new queue replaces the active saved queue selection
@@ -2260,7 +2309,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             _ = await albumSessionController.endSession(playback: self)
             guard generation == savedQueueSwitchGeneration else { return }
         }
-        captureQueueUndoSnapshot(label: String(localized: "Switch Queue"), leaving: queue)
+        captureQueueUndoSnapshot(label: String(localized: "Switch Queue"), leaving: songsLeaving(for: resolvedTracks))
         saveResumePosition()
         queueSourceLabel = saved.name
         let restoredSession = sessionState(forSavedQueue: saved.id)
@@ -2443,8 +2492,18 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     private func applyQueueSnapshot(_ snap: QueueUndoSnapshot) {
         // Hearts, ratings and play counts given since the change stay: the queue's own songs come first.
-        let songs = Dictionary((queue + snap.leaving).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let restored = snap.trackIDs.compactMap { songs[$0] }
+        // Only places are looked up: a table of the songs themselves takes 170 MB for 50,000 of them.
+        let staying = queue
+        var places: [UUID: Int] = [:]
+        places.reserveCapacity(staying.count + snap.leaving.count)
+        for (place, song) in staying.enumerated() where places[song.id] == nil { places[song.id] = place }
+        for (place, song) in snap.leaving.enumerated() where places[song.id] == nil {
+            places[song.id] = staying.count + place
+        }
+        let restored = snap.trackIDs.compactMap { id -> Track? in
+            guard let place = places[id] else { return nil }
+            return place < staying.count ? staying[place] : snap.leaving[place - staying.count]
+        }
         guard !restored.isEmpty else {
             resetQueue()
             return
@@ -2540,6 +2599,16 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         if let last = redoStack.indices.last { redoStack[last].leaving = leaving + redoStack[last].leaving }
     }
 
+    /// The songs of the queue that are not in the one that takes its place. Whoever taps one song after the other in a
+    /// list of 50,000 plays the same songs each time, and every step kept a copy of all of them: about 65 MB.
+    private func songsLeaving(for next: [Track]) -> [Track] {
+        let staying = Set(next.map(\.id))
+        let count = queue.reduce(0) { $0 + (staying.contains($1.id) ? 0 : 1) }
+        // Most of them leave: the old queue as it is needs no second copy.
+        if count * 2 > queue.count { return queue }
+        return count == 0 ? [] : queue.filter { !staying.contains($0.id) }
+    }
+
     private func noteIndexShift(from previousIndex: Int) {
         guard !undoStack.isEmpty else { return }
         undoStack[undoStack.count - 1].indexShift = currentQueueIndex - previousIndex
@@ -2564,6 +2633,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         queueUndoOffersToast = offersToast
         if undoStack.count == 15 { undoStack.removeFirst() }
         undoStack.append(snapshot)
+        // The oldest steps go first when they hold too many songs. The newest one always stays.
+        var kept = undoStack.reduce(0) { $0 + $1.leaving.count }
+        while undoStack.count > 1, kept > Self.mostSongsKeptForUndo {
+            kept -= undoStack.removeFirst().leaving.count
+        }
         queueUndoDescription = snapshot.label
         queueUndoRevision &+= 1
         redoStack.removeAll()
@@ -3666,14 +3740,15 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
         let newest = Dictionary(songs.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
         let changed = Set(newest.keys)
-        let queued = queue
-        let places = queued.indices.filter { changed.contains(queued[$0].id) }
+        let places = queue.indices.filter { changed.contains(queue[$0].id) }
         guard !places.isEmpty else { return }
-        var next = queued
+        Self.replace(places, in: &queue, with: newest)
+    }
+
+    private static func replace(_ places: [Int], in songs: inout [Track], with newest: [UUID: Track]) {
         for place in places {
-            if let updated = newest[queued[place].id] { next[place] = updated }
+            if let updated = newest[songs[place].id] { songs[place] = updated }
         }
-        queue = next
     }
 
     /// A download from a server changed its folder. The song that plays goes on, and the queue finds the others again.
@@ -4462,13 +4537,18 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             }
             self.notePosition(elapsed)
             if self.enableSystemIntegration,
-               Date().timeIntervalSince(self.lastNowPlayingProgressPush) >= 1.0 {
-                self.lastNowPlayingProgressPush = Date()
-                self.nowPlayingController.updatePlaybackProgress(
-                    elapsedSeconds: elapsed,
-                    status: self.playbackStatus,
-                    playbackRate: self.playbackRate
-                )
+               Date().timeIntervalSince(self.lastNowPlayingProgressCheck) >= 1.0 {
+                let now = Date()
+                self.lastNowPlayingProgressCheck = now
+                let told = self.toldNowPlayingPlace
+                if Self.needsNewPlace(elapsed, told: told.seconds, after: now.timeIntervalSince(told.at), rate: self.playbackRate) {
+                    self.toldNowPlayingPlace = (elapsed, now)
+                    self.nowPlayingController.updatePlaybackProgress(
+                        elapsedSeconds: elapsed,
+                        status: self.playbackStatus,
+                        playbackRate: self.playbackRate
+                    )
+                }
                 // A repeating passage goes on past the time at which the song would have ended. Without this, the card on
                 // the Lock Screen would take the music for stopped.
                 if self.engine.isEngineLoopArmed, Date().timeIntervalSince(self.lastLoopCardRenewal) >= 30 {
@@ -4578,6 +4658,14 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             guard let self else { return }
             self.activeEarMatchPreviewToken = nil
         }
+    }
+
+    /// The Lock Screen counts on by itself, and Apple says it need not be told the place often. Every second meant 3,600
+    /// calls to the system for an hour of music with the screen off. It is told again when it would be a second off,
+    /// such as in a repeating passage, and twice a minute in any case.
+    nonisolated static func needsNewPlace(_ seconds: Double, told: Double, after passed: Double, rate: Double) -> Bool {
+        guard passed < 30, passed >= 0 else { return true }
+        return abs(told + passed * rate - seconds) > 1.0
     }
 
     private func handleGaplessAdvance(
