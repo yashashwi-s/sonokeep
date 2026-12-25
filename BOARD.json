@@ -726,7 +726,7 @@
    "type": "polish",
    "status": "testing",
    "note": "In dark looks the list in Library Health was grey-brown; it, the queue, the listening history, the radio stations and the integrity check now use the colour of the look. Find Cover, Close Theater and Full Window are no longer cut off, and a fresh check says \"just now\" instead of \"in 0s\". Written, the pictures are still to come.",
-   "commits": [],
+   "commits": ["6eea1022"],
    "media": [],
    "comments": [],
    "updated": "2026-12-25T01:36:00Z"
