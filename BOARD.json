@@ -1,15 +1,15 @@
 {
   "area": "all",
-  "now": "Short check: the five-hour quota was nearly used up. One repair of Neon in the sound part failed its test on a real Mac and goes back to Neon. 26 faults are open.",
-  "updated": "2026-12-25T13:42:00Z",
+  "now": "Neon repaired 25 of the 26 open faults. Everything it pushed until 20:44 Indian time was read and tested where that is possible without a Mac. 12 faults are open now, most of them new, small or rare, and none of the new ones is in your app.",
+  "updated": "2026-12-25T15:57:57Z",
   "cards": [
     {
       "id": "NCK-1",
       "title": "Is the Neon team at work, and what has it finished?",
       "type": "test",
       "status": "testing",
-      "note": "You do not have to do anything. Neon is at work and sent new repairs until 19:09 Indian time. Sound: green on the iPhone simulator, but on a real Mac one of the two repairs failed its own test (the last moment of slowed songs at 352.8 kHz), so the sound part is not joined with the app yet. Speed, safety, and iPhone and iPad were handed in for testing: safety is running on the Macs, the other two are waiting for a machine. The newest repairs of these parts and of the library are not read by this check yet; that comes next. Nothing is joined with the app and nothing is on the website.",
-      "updated": "2026-12-25T13:42:00Z",
+      "note": "You do not have to do anything. All five parts of Neon are at work. Finished today and tested on Mac and iPhone: the overview of formats of 500,000 songs takes 0.8 instead of 31.5 seconds, renaming a folder with Korean or Japanese names a few thousandths of a second instead of about 5 seconds, and room correction no longer drops a piece of sound when you jump. Speed on the Mac, library, sound and safety are green on the iPhone simulator. On the Mac each has one to three red tests; one of them is red for everybody, and Neon has now written what is probably its repair. The iPhone app could not be built in the last check because of one line, which is repaired and waits for the next check. Nothing is joined with the app yet, and the website did not need a change.",
+      "updated": "2026-12-25T15:57:57Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -19,8 +19,8 @@
       "title": "Faults in the work of Neon",
       "type": "test",
       "status": "doing",
-      "note": "Repaired: 64. Open: 26, most of them small or rare. Newest: a slowed song at 352.8 kHz, a very rare kind of file, is still nearly silent for its last 20 thousandths of a second. New today: the check can run a large part of the tests itself. 23 of our test files ran, and every fault they look for was real; for 14 faults the repair is proved as well. The one that matters most is still open and not in your app: on a USB drive, changed songs could be there twice after a library was removed and added again. Older, so also in the app of today, and rare: two devices set up for the same folder of one drive delete each other's playlists there, and playlists on a player are emptied when it is synced while the disk with the music is away. Your music on the Mac is not touched by these.",
-      "updated": "2026-12-25T13:42:00Z",
+      "note": "Repaired: 89. Open: 12, and one repair waits for a Mac. The doubled songs on a USB drive are repaired, and so are the emptied playlists when the music disk is away. New and not in your app: a converted song on a drive can get an old loudness value or an old title; some songs do not follow a renamed folder when the drive's name has several accents; Undo Filing can leave songs in the library or give the lyrics to the wrong copy when something is in the way. Neon has a test for each of these. Still open from before, so also in the app of today, and rare: two devices set up for the same folder of one drive delete each other's playlists there. Your music on the Mac is not touched by that.",
+      "updated": "2026-12-25T15:57:57Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -28,9 +28,9 @@
   ],
   "replies": [],
   "limits": {
-    "at": "2026-12-25T13:41:03Z",
-    "window": 98,
-    "reset": "2026-12-25T14:50:00Z",
-    "week": 77
+    "at": "2026-12-25T15:41:05Z",
+    "window": 1,
+    "reset": "2026-12-25T19:50:00Z",
+    "week": 0
   }
 }

@@ -39,6 +39,7 @@ func CFStringEncoding(_ r: UInt) -> UInt { r }
 func CFStringConvertEncodingToNSStringEncoding(_ r: UInt) -> UInt { 0x80000000 | r }
 S
 git -C $R show $1:Sources/SonoKeepMetadata/Workbench/TagWorkbench.swift > k/TagWorkbench.swift
+cp $K/ZDecoders.swift k/   # the sound decoders the tag code asks for lengths
 sed -i '/^extension String { init(localized/d' k/ZShim.swift   # the one of the Core is public
 for f in $(grep -l 'localized:' k/*.swift); do grep -q '^import SonoKeepCore' $f || sed -i '1i import SonoKeepCore' $f; done
 T=$D/Tests/SonoKeepMetadataTests/TestAudioFixtures.swift
