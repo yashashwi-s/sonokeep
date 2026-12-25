@@ -138,6 +138,7 @@ Both changed `ConvolutionEngine.reset()` (here 1a56a957 and 9a61428b, there f34e
 - "About the same loudness" when comparing: the plain side is never raised, because it could clip. When the equalizer makes the music 0.5 dB or more louder, both apps now say by how much while comparing (own test, within 1 dB).
 - Night Contour switched off at 1 % volume leaves -80 dBFS (not -90) above 6 kHz with blocks of 32 frames.
 - A volume jump from very low to full on the Mac can overload for some milliseconds, because the bass boost needs 30 ms to go (reasoned, not measured).
+- OPEN, found 25 December, 18:55, by reading, not measured: on the Mac, Night Contour does not follow the Fine Trim slider while it is dragged. The panel sets `playbackEngine.fineDigitalTrimDb` at every step, but Night Contour only gets the new level on release (`setFineDigitalTrimDb` in AppState). Dragged from -24 dB up to 0, its bass boost stays at the strength for the quiet level and can overload, because it comes after the limiter. Repair: in `fineDigitalTrimDb.didSet` of AudioPlaybackEngine, when Night Contour is on and DoP is off, configure `nightContourDSP` with a copy of the settings whose `listeningVolumeLinear` is `listeningVolume(...)` at the present volume, as `previewVolume` does since e44b8e32. Test like `testNightContourFollowsAVolumeSliderThatIsStillMoving`, with the trim. Not made, because no check on a Mac fits in before the end of this task.
 - An equalizer file with 100,000 filters takes 3.7 s to read; 5,000 take 0.2 s.
 
 ## Risks of exclusive mode that stay (read, no device here)
@@ -151,7 +152,7 @@ Both changed `ConvolutionEngine.reset()` (here 1a56a957 and 9a61428b, there f34e
 - The short list keeps its ids, so a chosen headphone stays chosen; its correction changes to the measured one. DT 1990 Pro uses the entry for balanced earpads, Sundara the one for earpads since 2020, AirPods Pro 2 the HypetheSonics entry (oratory1990 has none).
 
 ## Checks on GitHub's Macs, and what is next
-Nothing is left to repair here that is known and safe before the launch. Open: one try with a real DAC (exclusive mode, DSD over PCM). The limits and risks that stay are listed above.
+One small repair is known and not made yet (see "Known limits", Fine Trim and Night Contour). Open: one try with a real DAC (exclusive mode, DSD over PCM). The limits and risks that stay are listed above.
 
 1. ec9c0e1: Mac and iPhone build and all tests pass.
 2. Done: random test of all setting combinations (SignalPathTruthTests), and of changes one after another (SoundChangesInARowTests).

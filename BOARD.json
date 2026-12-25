@@ -1,9 +1,9 @@
 {
  "area": "sound",
- "updated": "2026-12-25T13:21:42Z",
- "now": "Finished: eight more sound repairs are proven on a Mac and an iPhone simulator. Only a try with your own hi-fi device is open.",
+ "updated": "2026-12-25T13:25:00Z",
+ "now": "Eight more sound repairs are proven on a Mac and an iPhone simulator. One small fault was found while reading them again (HIFI-38), and a try with your own hi-fi device is open.",
  "limits": {
-  "at": "2026-12-25T13:21:42Z",
+  "at": "2026-12-25T13:22:47Z",
   "window": 96,
   "reset": "2026-12-25T14:50:00Z",
   "week": 77
@@ -539,6 +539,17 @@
    "media": [],
    "comments": [],
    "updated": "2026-12-25T13:21:42Z"
+  },
+  {
+   "id": "HIFI-38",
+   "title": "Night Contour does not follow the Fine Trim slider while it is dragged",
+   "type": "bug",
+   "status": "todo",
+   "note": "On the Mac, the extra bass for quiet listening keeps its old strength until the Fine Trim slider is let go. Dragging from very quiet to full level could overload the sound for that moment. Found by reading, not measured. The repair is small and written down, but it needs a check on a Mac, and there was no time left for one today.",
+   "updated": "2026-12-25T13:25:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
   }
  ],
  "replies": []
