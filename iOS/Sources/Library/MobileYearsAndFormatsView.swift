@@ -486,7 +486,7 @@ public struct MobileBookmarksHubView: View {
                 }
                 return resolved.map { id, items in
                     BookmarkGroup(id: id, track: byID[id], items: items.sorted { $0.positionSeconds < $1.positionSeconds })
-                }.sorted { ($0.track?.displayTitle ?? "") < ($1.track?.displayTitle ?? "") }
+                }.sorted { ($0.track?.displayTitle ?? "").localizedStandardCompare($1.track?.displayTitle ?? "") == .orderedAscending }
             }.value
             if !Task.isCancelled { groups = result; errorMessage = nil }
         } catch { errorMessage = error.plainText }
