@@ -512,9 +512,16 @@ public final class ConvolutionEngine: @unchecked Sendable {
 
     public func reset() {
         os_unfair_lock_lock(&lock)
+        // A new stream has nothing left to fade out, so a filter chosen meanwhile is in use from its first sample.
+        let previous = kernel
+        if let next = nextKernel {
+            kernel = next
+            nextKernel = nil
+        }
         // Switched off, it stays ready to fade in: at full strength it would begin with the silence of an empty filter.
         kernel?.resetState(engaged: activeFlag.load(ordering: .acquiring))
         os_unfair_lock_unlock(&lock)
+        withExtendedLifetime(previous) {}
     }
 
     /// Loads an impulse response `.wav` / `.aiff` / `.caf` file from disk, resamples to active stream rate,
