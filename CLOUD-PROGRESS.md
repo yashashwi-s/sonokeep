@@ -24,13 +24,17 @@ The other places that go through all songs (Sound Map, Session Lines, Harmonic D
 GREEN on both, everything: fc3235f2 (450 iPhone tests, 2 skipped; all Mac tests), with IOS-76 (48827415), R-97 of REVIEW.md. Every page that looks for Macs now has its own number for each window (MobileRemoteControlClient `beginViewing(viewerID:)`, MobileSyncManager `beginDiscovery(for: UUID)`). Tests: two in MobileTwoWindowsTests. Two real windows on an iPad were not tried.
 Read for the same fault: every `onDisappear` and the changes of a window's phase in iOS/Sources that a search finds; no other shared service is stopped by one window for the other.
 
-Then, 10:30: IOS-78 to IOS-80 (52185693, 8b6724a2, de256658), taps that failed without a word; tests in MobileSilentFailureTests. The check of de256658 runs on the branch claude/iphone-ipad-wip-silent, pushed there without [skip ci] by mistake: `git ls-remote origin 'refs/cloud-results/de256658*'`.
+Then, 10:30: IOS-78 to IOS-80 (52185693, 8b6724a2, de256658), taps that failed without a word; tests in MobileSilentFailureTests. 
 Left: Set Loop B with the iPad keyboard is silent when B lies before A; a Discogs file with a heading but no rows says nothing; bookmarks and loops that a failing database can't save say nothing; "Undo tag changes" says nothing when all its songs were deleted meanwhile.
 All translations were compared with the code by a script: none is missing, no placeholder is lost.
 
 Then, 10:35: IOS-81 to IOS-83 (62e0b66c to a4f3f6ea), work at every redraw that grew with the library; tests in MobileRedrawWorkTests. Pages may keep what they worked out with `store.songsVersion` (counts every change of the songs) or `state.markOfQueue` (iPad queue). None of it was measured.
 Left: a composer's page filters all songs of that composer at each redraw; every change of the queue still collects all IDs once, for Undo.
 Needs a real iPad: moving and deleting rows of a playlist, dragging the whole queue.
+
+Then, 10:40: IOS-84 and IOS-85 (0bdefad8 to e9d479b3), touch areas and cut words; tests in MobileCutOffTextTests. A segmented Picker gets `.mobileSegments()`: it becomes a menu when a name doesn't fit. A plain button needs `.contentShape(Rectangle())` inside its label. If testSegmentsBecomeAMenuWhenANameDoesNotFit is red, the segments need their own measurement.
+Left: titles still too long at 375 points: Marginalia Pin, New Accession Card, Tap to Sync, Sync Scope (de, es, fr).
+IOS-78 to IOS-85 are all in the newest check of this branch; the run of claude/iphone-ipad-wip-silent was stopped, it was started by mistake.
 
 ## State (25 December, 09:00, end of the sixth cloud run)
 

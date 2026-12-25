@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-25T04:59:55Z",
- "now": "Playlists, the queue and Mac Sync do less work in very large libraries; this is being checked. Helpers look for cut-off texts and for quick double taps.",
+ "updated": "2026-12-25T05:05:08Z",
+ "now": "Eighteen repairs wait for one check on the Macs. A helper looks for quick double taps and answers that come too late.",
  "limits": {
-  "at": "2026-12-25T04:59:09Z",
-  "window": 9,
+  "at": "2026-12-25T05:04:55Z",
+  "window": 14,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 53
+  "week": 54
  },
  "cards": [
   {
@@ -1335,6 +1335,37 @@
    "status": "testing",
    "note": "Every tap sorted or searched all names again. Now that happens only when the names or the search change. The check is running; the gain was not measured.",
    "updated": "2026-12-25T04:59:55Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "0bdefad8"
+   ],
+   "id": "IOS-84",
+   "title": "Buttons answer to a tap anywhere on them",
+   "type": "polish",
+   "status": "testing",
+   "note": "Some buttons, among them play and next in the iPad player bar, only took a tap exactly on the symbol. Now the whole area counts, and Play and Shuffle above lists are higher. The check is waiting; it was not tried on a device.",
+   "updated": "2026-12-25T05:05:08Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "23ca61a1",
+    "35eb245f",
+    "6d288202",
+    "901c166d",
+    "eefc5ce2",
+    "e9d479b3"
+   ],
+   "id": "IOS-85",
+   "title": "Words that were cut off can be read",
+   "type": "polish",
+   "status": "testing",
+   "note": "Mostly in German, French and Spanish: tabs, Undo and Redo in the queue, titles of the playlist editors, error messages, and the buttons above the songs on a small iPad. Where words don't fit, a menu, a second line or a shorter word is used. Widths were worked out, not seen in pictures. The check is waiting.",
+   "updated": "2026-12-25T05:05:08Z"
   }
  ],
  "replies": []
