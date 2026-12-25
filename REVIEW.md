@@ -202,6 +202,8 @@ Doubts without proof: album notes hang on artist and album name, renaming the al
 For the owner, not a fault of the app: website/vercel.json has its "git" section twice on this branch and on others; the second one counts. The website is not touched here.
 
 ## Next
+- claude/iphone-ipad 231b3b23 is green on Mac and iPhone. claude/sound-library f5e0fdc9 and claude/audiophile 8c56fdf7 are green but for the test of R-104, which is repaired.
+- The newest repairs of the iPhone's player (claude/sound-library a8ae65fa to 1d4ace95) are read, without a fault, but not joined: they meet claude/audiophile in MobileAudioEngine.swift, and that run has to join them itself.
 - The eighth version (183cd506) is with the Macs since 16:07. Result at 17:28: see the top. sound-library 981c8f24 is green on Mac and iPhone meanwhile.
 - The ninth version, with everything up to 16:10, is joined on claude/all-wip-merge, not checked by a Mac. It goes to the Macs at 19:07, or whoever goes on pushes it. Not in it: claude/neon-mobile, whose check has not run yet.
 
