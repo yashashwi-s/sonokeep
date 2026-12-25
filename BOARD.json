@@ -1,7 +1,7 @@
 {
  "area": "film",
- "now": "A new clip is being recorded: one piece of music in seven files of seven different formats, and the music runs on.",
- "updated": "2026-12-25T09:02:00Z",
+ "now": "Clip 12 is being recorded once more with the critic's wishes. It goes on at 15:22, in the new window.",
+ "updated": "2026-12-25T09:01:30Z",
  "cards": [
   {
    "id": "CLIP-0",
@@ -160,7 +160,7 @@
    "title": "One piece of music, seven files, seven formats",
    "type": "film",
    "status": "testing",
-   "note": "Recorded and measured: at all six joins not one sample is missing. The first version is here, a critic is looking at it.",
+   "note": "Measured: at all six joins not one sample is missing. The critic gave the first version 7 of 10: a good idea, but format names were cut off and the question got no answer. A better recording is under way.",
    "commits": [],
    "media": [
     {
@@ -169,14 +169,14 @@
     }
    ],
    "comments": [],
-   "updated": "2026-12-25T09:02:00Z"
+   "updated": "2026-12-25T09:01:30Z"
   }
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T08:57:30Z",
-  "window": 85,
+  "at": "2026-12-25T09:00:22Z",
+  "window": 86,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 63
+  "week": 64
  }
 }
