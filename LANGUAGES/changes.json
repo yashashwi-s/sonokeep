@@ -46880,6 +46880,15 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Turned down by %@ dB, so that no peak is cut off",
+  "language": "es",
+  "form": "",
+  "old": "%@ dB más bajo, para que no se corte ningún pico",
+  "new": "Se ha bajado %@ dB para que no saturen los picos",
+  "why": "saturar is the app's word for clipping"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Reference Meter Face",
   "language": "es",
   "form": "",
@@ -62575,6 +62584,33 @@
   "old": "Choisissez « Dossier par dossier » pour ouvrir les dossiers qu’ils contiennent.",
   "new": "Choisissez « Dossier par dossier » pour ouvrir les sous-dossiers.",
   "why": "qu’ils referred to nothing"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Turned down by %@ dB, so that no peak is cut off",
+  "language": "fr",
+  "form": "",
+  "old": "Baissé de %@ dB pour qu’aucune crête ne soit coupée",
+  "new": "Baissé de %@ dB pour éviter l’écrêtage",
+  "why": "écrêtage is the usual word, coupée is literal"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "The headphone correction is not included.",
+  "language": "fr",
+  "form": "",
+  "old": "La correction du casque n’est pas incluse.",
+  "new": "La correction casque n’est pas incluse.",
+  "why": "same name as on the button"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "The headphone correction is not included.",
+  "language": "fr",
+  "form": "",
+  "old": "La correction du casque n’est pas incluse.",
+  "new": "La correction casque n’est pas incluse.",
+  "why": "same name as on the button"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -90728,6 +90764,15 @@
   "old": "“%@”の曲はライブラリに残ります。フォルダの新しいファイルは追加されなくなります。",
   "new": "「%@」の曲はライブラリに残ります。フォルダの新しいファイルは追加されなくなります。",
   "why": "quotation marks as elsewhere"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Turned down by %@ dB, so that no peak is cut off",
+  "language": "ja",
+  "form": "",
+  "old": "ピークが切れないよう%@ dB下げました",
+  "new": "クリッピングを防ぐため%@ dB下げました",
+  "why": "usual word for clipping, 切れる is literal"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -131582,6 +131627,15 @@
   "why": "same words as the question before it"
  },
  {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Turned down by %@ dB, so that no peak is cut off",
+  "language": "ko",
+  "form": "",
+  "old": "피크가 잘리지 않도록 %@ dB 낮췄습니다",
+  "new": "클리핑을 막기 위해 %@ dB 낮췄습니다",
+  "why": "usual word for clipping, 잘리다 is literal"
+ },
+ {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Record Sleeve",
   "language": "ko",
@@ -159460,6 +159514,15 @@
    "已更新 %3$@ 中 %1$lld 首曲目的索引（共 %2$lld 首）。%4$@",
    "已为 %3$@ 中的 %1$lld 首更新曲目建立索引（共 %2$lld 首）。%4$@"
   ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Turned down by %@ dB, so that no peak is cut off",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "已调低 %@ dB，以免峰值被削掉",
+  "new": "已调低 %@ dB，以避免削波",
+  "why": "the usual term, 削掉 is literal"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",

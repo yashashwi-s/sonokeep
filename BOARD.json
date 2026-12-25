@@ -1,9 +1,9 @@
 {
  "area": "all",
- "updated": "2026-12-25T00:21:45Z",
- "now": "Nothing new to read: no text was added since the third reading. The corrections still fit the newest work and lie ready.",
+ "updated": "2026-12-25T00:23:10Z",
+ "now": "Two new texts came in and are read in all six languages. The corrections fit the newest work and lie ready.",
  "limits": {
-  "at": "2026-12-25T00:21:02Z",
+  "at": "2026-12-25T00:22:23Z",
   "window": 40,
   "reset": "2026-12-25T04:50:00Z",
   "week": 45
@@ -113,8 +113,8 @@
    "title": "The newest texts, and corrections that got stuck",
    "type": "polish",
    "status": "testing",
-   "note": "95 texts were new since the last round. All are read in the six languages, 83 corrected, for example Chinese “声音骤然中断” → “声音骤然截止” (the sound does not break off, its range ends there), French « abandonner » → « ignorer » as on the button, Korean 버리다 → 폐기. A second reader went through them and improved 11. Also found: the work that puts everything together took an earlier state of the corrections, so about 1,200 better texts could no longer get in there. The tool now recognises its own earlier texts and replaces them. Tried on copies of all five branches: no problem found. The combined work itself was not changed from here and has to run the tool once more.",
-   "updated": "2026-12-25T00:10:31Z",
+   "note": "95 texts were new since the last round. All are read in the six languages, 83 corrected, for example Chinese “声音骤然中断” → “声音骤然截止” (the sound does not break off, its range ends there), French « abandonner » → « ignorer » as on the button, Korean 버리다 → 폐기. A second reader went through them and improved 11. Also found: the work that puts everything together took an earlier state of the corrections, so about 1,200 better texts could no longer get in there. The tool now recognises its own earlier texts and replaces them. Tried on copies of all five branches: no problem found. The combined work itself was not changed from here and has to run the tool once more. Since then two more texts, about converted files and headphones: 6 translations improved, checked by a second reader, for example French « pour qu’aucune crête ne soit coupée » → « pour éviter l’écrêtage ».",
+   "updated": "2026-12-25T00:23:10Z",
    "commits": [],
    "media": [],
    "comments": []
