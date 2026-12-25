@@ -261,4 +261,17 @@ final class MobileNeonWave3Tests: XCTestCase {
         let cancelledResult = await cancelledTask.value
         XCTAssertTrue(cancelledResult.isEmpty)
     }
+
+    func testFilteredHelpersRejectNegativeIndicesWhenCurrentIsNegative() {
+        let valid = QueueListWork.validFilteredUpcoming([-3, -1, 0, 2, 10], after: -5, trackCount: 5)
+        XCTAssertEqual(valid, [0, 2])
+
+        let mapped = QueueListWork.upcomingIndices(
+            forOffsets: IndexSet([0, 1, 2, 3]),
+            after: -5,
+            trackCount: 5,
+            filtered: [-3, -1, 0, 4]
+        )
+        XCTAssertEqual(mapped, IndexSet([0, 4]))
+    }
 }

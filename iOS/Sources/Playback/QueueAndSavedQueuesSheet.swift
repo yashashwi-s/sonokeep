@@ -39,6 +39,7 @@ public struct QueueAndSavedQueuesSheet: View {
     @State private var harmonicAnalyses: [UUID: TrackHarmonicAnalysis] = [:]
     @State private var sonicEnergies: [UUID: Double] = [:]
     @State private var cachedUpcomingIndices: [Int] = []
+    @State private var hasCompletedSearch = false
     @State private var cachedIncomingTransitions: [Int: HarmonicTransition] = [:]
     @State private var durationIndex: QueueDurationIndex = .empty
     @State private var cachedUpcomingSeconds = 0.0
@@ -561,14 +562,15 @@ public struct QueueAndSavedQueuesSheet: View {
                 let tracks = controller.queue
                 let query = queueSearch.trimmingCharacters(in: .whitespacesAndNewlines)
                 let upcomingRange = QueueListWork.upcomingRange(after: currentIdx, trackCount: tracks.count)
-                let filteredUpcoming: [Int] = query.isEmpty
-                    ? []
-                    : QueueListWork.validFilteredUpcoming(
+                let showFiltered = !query.isEmpty && hasCompletedSearch
+                let filteredUpcoming: [Int] = showFiltered
+                    ? QueueListWork.validFilteredUpcoming(
                         cachedUpcomingIndices,
                         after: currentIdx,
                         trackCount: tracks.count
                     )
-                let upcomingCount = query.isEmpty ? upcomingRange.count : filteredUpcoming.count
+                    : []
+                let upcomingCount = showFiltered ? filteredUpcoming.count : upcomingRange.count
 
                 ScrollViewReader { scrollProxy in
                     MobileList {
@@ -623,7 +625,7 @@ public struct QueueAndSavedQueuesSheet: View {
                             }
                         }
                         Section {
-                            if query.isEmpty {
+                            if !showFiltered {
                                 if upcomingRange.isEmpty {
                                     Text("No more songs in the queue.")
                                         .font(.subheadline)
@@ -631,8 +633,10 @@ public struct QueueAndSavedQueuesSheet: View {
                                 }
                                 ForEach(upcomingRange, id: \.self) { index in
                                     upcomingRow(index: index, track: tracks[index], currentIdx: currentIdx)
+                                        .moveDisabled(!query.isEmpty)
                                 }
                                 .onMove { source, destination in
+                                    guard query.isEmpty else { return }
                                     let indexes = QueueListWork.upcomingIndices(
                                         forOffsets: source,
                                         after: currentIdx,
@@ -1089,6 +1093,7 @@ public struct QueueAndSavedQueuesSheet: View {
         searchTask = nil
         let tracks = controller.queue
         guard !tracks.isEmpty else {
+            hasCompletedSearch = false
             if !cachedUpcomingIndices.isEmpty {
                 cachedUpcomingIndices = []
             }
@@ -1096,6 +1101,7 @@ public struct QueueAndSavedQueuesSheet: View {
         }
         let query = queueSearch.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else {
+            hasCompletedSearch = false
             if !cachedUpcomingIndices.isEmpty {
                 cachedUpcomingIndices = []
             }
@@ -1104,6 +1110,7 @@ public struct QueueAndSavedQueuesSheet: View {
         let currentIdx = max(0, min(tracks.count - 1, controller.currentQueueIndex))
         if tracks.count <= QueueListWork.immediateLimit {
             cachedUpcomingIndices = QueueListWork.upcoming(in: tracks, after: currentIdx, matching: query)
+            hasCompletedSearch = true
             return
         }
         // Typing must not wait for a long queue. The rows found before stay until the new ones are known.
@@ -1118,6 +1125,7 @@ public struct QueueAndSavedQueuesSheet: View {
             }
             guard !Task.isCancelled else { return }
             cachedUpcomingIndices = found
+            hasCompletedSearch = true
         }
     }
 
@@ -1316,7 +1324,9 @@ enum QueueListWork {
     /// Keeps only cached search-result indices that still point strictly after `current` and within `trackCount`.
     static func validFilteredUpcoming(_ cached: [Int], after current: Int, trackCount: Int) -> [Int] {
         guard !cached.isEmpty, trackCount > 0 else { return [] }
-        return cached.filter { $0 > current && $0 < trackCount }
+        let first = max(0, current + 1)
+        guard first < trackCount else { return [] }
+        return cached.filter { $0 >= first && $0 < trackCount }
     }
 
     /// Maps SwiftUI `List` offsets in the Up Next section back to queue track indices.
@@ -1329,10 +1339,12 @@ enum QueueListWork {
         guard !offsets.isEmpty, trackCount > 0 else { return IndexSet() }
         var result = IndexSet()
         if let filtered {
+            let first = max(0, current + 1)
+            guard first < trackCount else { return IndexSet() }
             for offset in offsets {
                 guard filtered.indices.contains(offset) else { continue }
                 let queueIndex = filtered[offset]
-                if queueIndex > current && queueIndex < trackCount {
+                if queueIndex >= first && queueIndex < trackCount {
                     result.insert(queueIndex)
                 }
             }
