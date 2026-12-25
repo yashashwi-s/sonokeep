@@ -22,6 +22,7 @@ Already repaired here, so that nobody does it twice: the rows of the iPad queue 
 ## State (25 December, 14:35, ninth cloud run)
 
 IOS-100 (205f36b4, c2567691, bffe20f5, 819a8801): the small points named under "Next" below; test testStudioLinkSaysThatItConnectsAndCanBeStopped (MobileConnectTests); its check is running.
+IOS-101 (2a5346b2, 3405d43f): bookmarks and loops that the library could not keep say so (`markProblem` in the player); test testABookmarkOrLoopThatCannotBeSavedSaysSo; not in a check yet.
 Decision: the filter chips stay as they are. Library pages use one kind (rounded, with a check mark), tool pages the instrument kind; making them alike changes looks nobody can see here.
 
 ## State (25 December, 14:25, end of the eighth cloud run)

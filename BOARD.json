@@ -1,9 +1,9 @@
 {
  "area": "ios",
- "updated": "2026-12-25T09:01:04Z",
- "now": "Small leftovers are repaired and wait for the check. After that, faults that only show on real devices are looked for again.",
+ "updated": "2026-12-25T09:02:25Z",
+ "now": "Four small leftovers are being checked. Next come faults that only show on real devices.",
  "limits": {
-  "at": "2026-12-25T09:00:53Z",
+  "at": "2026-12-25T09:02:30Z",
   "window": 86,
   "reset": "2026-12-25T09:50:00Z",
   "week": 64
@@ -1631,6 +1631,20 @@
    ],
    "media": [],
    "comments": []
+  },
+  {
+   "type": "bug",
+   "status": "testing",
+   "commits": [
+    "2a5346b2",
+    "3405d43f"
+   ],
+   "media": [],
+   "comments": [],
+   "id": "IOS-101",
+   "title": "A bookmark or loop that cannot be saved says so",
+   "note": "When the library could not keep a bookmark or a saved loop, for example on a full device, the player and Siri still said it was added. Now they say that it did not work. Songs with bookmarks are also sorted like everywhere else. Written with a test, not checked on a Mac yet.",
+   "updated": "2026-12-25T09:02:25Z"
   }
  ],
  "replies": []
