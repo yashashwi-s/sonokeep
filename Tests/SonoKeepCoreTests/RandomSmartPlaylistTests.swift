@@ -31,4 +31,15 @@ final class RandomSmartPlaylistTests: XCTestCase {
         XCTAssertEqual(found("source:main", in: track, sourceName: "Main NAS"), [true, true])
         XCTAssertTrue(SearchQueryParser.parse("source:0cafe000-0000-4000-8000-000000000000").matches(track: track, sourceName: "Main NAS"))
     }
+
+    func testNumbersInCustomFieldsMeanTheSameInASavedSearch() {
+        var track = Track(filePath: "/disk/1.flac", title: "Blue")
+        for (text, isFound) in [("custom:mix:>7", false), ("-custom:mix:>7", true), ("custom:mix:!=7", false), ("-custom:mix:!=7", true), ("-custom:mix:5-9", true)] {
+            XCTAssertEqual(found(text, in: track), [isFound, isFound], "\(text) without the field")
+        }
+        track.customFields = ["Mix": ["17"]]
+        for (text, isFound) in [("custom:mix:>7", true), ("-custom:mix:>7", false), ("custom:mix:!=7", true), ("-custom:mix:!=17", true), ("custom:mix:7", true)] {
+            XCTAssertEqual(found(text, in: track), [isFound, isFound], "\(text) with 17")
+        }
+    }
 }
