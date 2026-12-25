@@ -210,10 +210,10 @@ struct MobileRehearsal: View {
         .alert(wm("name"), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField(wm("name"), text: $loopName)
             Button(wm("save")) {
-                if let id = renaming?.id {
+                if let loop = renaming {
                     let name = loopName
                     Task {
-                        guard !(await player.renamePracticeLoop(id: id, name: name)) else { return }
+                        guard !(await player.renamePracticeLoop(loop, name: name)) else { return }
                         workspace.error = player.markProblem
                     }
                 }

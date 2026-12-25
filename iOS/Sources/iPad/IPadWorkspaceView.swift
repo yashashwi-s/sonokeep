@@ -405,6 +405,11 @@ struct KeepsOpenPage: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onAppear { workspace?.openPage = IPadWorkspacePresentation.OpenPage(route: route, page: page) }
+            .onChange(of: route) { _, renamed in
+                // The ID of an album or artist is made of its name. The old one leads nowhere after an edit.
+                guard workspace?.openPage?.page == page else { return }
+                workspace?.openPage = IPadWorkspacePresentation.OpenPage(route: renamed, page: page)
+            }
             .onDisappear {
                 // The page goes in the same moment as the old layout, and the new one still has to read this.
                 Task { @MainActor in workspace?.pageClosed(page) }

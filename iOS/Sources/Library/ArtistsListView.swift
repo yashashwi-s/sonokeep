@@ -317,7 +317,7 @@ public struct ArtistDetailView: View {
         }
         .opensSongPages(store: store, from: .artist(artistKey))
         .iPadNowPlayingToolbarItem()
-        .modifier(KeepsOpenPage(route: .artist(artistKey)))
+        .modifier(KeepsOpenPage(route: .artist(artist?.id ?? artistKey)))
         .sheet(isPresented: Binding(
             get: { tracksToEditTags != nil },
             set: { if !$0 { tracksToEditTags = nil } }
