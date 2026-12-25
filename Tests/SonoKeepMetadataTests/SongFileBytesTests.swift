@@ -375,6 +375,62 @@ let version = [0x0410, 0x0407, 0x0402, 0x0003][random.below(4)]
         XCTAssertEqual(try MetadataIO.readTrack(at: url).track.durationSeconds, 20, accuracy: 0.01)
     }
 
+    /// The recording of a radio stream goes on with the clock of the station: a second of music was read as many hours.
+    func testAVorbisFileThatBeginsLateHasItsRealLength() throws {
+        let song = try XCTUnwrap(Data(base64Encoded: Self.vorbisSecond, options: .ignoreUnknownCharacters))
+        let url = folder.appendingPathComponent("radio.ogg")
+        for late: UInt64 in [0, 20_000, 1 << 33] {
+            var data = Data()
+            for (index, page) in try OggOpusCodec.parsePages(from: song).enumerated() {
+                var page = page
+                if index > 1 { page.granulePosition += late }
+                data += page.serializeWithValidCRC()
+            }
+            try data.write(to: url)
+            XCTAssertEqual(try MetadataIO.readTrack(at: url).track.durationSeconds, 1, accuracy: 0.000_001, "\(late)")
+            let reader = try NativeSandboxAudioReader(url: url)
+            XCTAssertEqual(reader.format.totalFrames, 8_000, "\(late)")
+            reader.close()
+        }
+    }
+
+    /// One second of a tone, 8 kHz, in five pages.
+    private static let vorbisSecond = """
+        T2dnUwACAAAAAAAAAAAAAAAAAAAAAOEUWLYBHgF2b3JiaXMAAAAAAUAfAAAAAAAAgFcAAAAAAACZAU9nZ1MAAAAAAAAAAAAAAAAAAAEAAADSMjkZCzD///////////+1A3ZvcmJpcwYA
+        AABmZm1wZWcBAAAAFgAAAGVuY29kZXI9TGF2YyBsaWJ2b3JiaXMBBXZvcmJpcxJCQ1YBAAABAAxSFCElGVNKYwiVUlIpBR1jUFtHHWPUOUYhZBBTiEkZpXtPKpVYSsgRUlgpRR1TTFNJ
+        lVKWKUUdYxRTSCFT1jFloXMUS4ZJCSVsTa50FkvomWOWMUYdY85aSp1j1jFFHWNSUkmhcxg6ZiVkFDpGxehifDA6laJCKL7H3lLpLYWKW4q91xpT6y2EGEtpwQhhc+211dxKasUYY4wx
+        xsXiUyiC0JBVAAABAABABAFCQ1YBAAoAAMJQDEVRgNCQVQBABgCAABRFcRTHcRxHkiTLAkJDVgEAQAAAAgAAKI7hKJIjSZJkWZZlWZameZaouaov+64u667t6roOhIasBADIAAAYhiGH
+        3knMkFOQSSYpVcw5CKH1DjnlFGTSUsaYYoxRzpBTDDEFMYbQKYUQ1E45pQwiCENInWTOIEs96OBi5zgQGrIiAIgCAACMQYwhxpBzDEoGIXKOScggRM45KZ2UTEoorbSWSQktldYi55yU
+        TkompbQWUsuklNZCKwUAAAQ4AAAEWAiFhqwIAKIAABCDkFJIKcSUYk4xh5RSjinHkFLMOcWYcowx6CBUzDHIHIRIKcUYc0455iBkDCrmHIQMMgEAAAEOAAABFkKhISsCgDgBAIMkaZql
+        aaJoaZooeqaoqqIoqqrleabpmaaqeqKpqqaquq6pqq5seZ5peqaoqp4pqqqpqq5rqqrriqpqy6ar2rbpqrbsyrJuu7Ks256qyrapurJuqq5tu7Js664s27rkearqmabreqbpuqrr2rLq
+        urLtmabriqor26bryrLryratyrKua6bpuqKr2q6purLtyq5tu7Ks+6br6rbqyrquyrLu27au+7KtC7vourauyq6uq7Ks67It67Zs20LJ81TVM03X9UzTdVXXtW3VdW1bM03XNV1XlkXV
+        dWXVlXVddWVb90zTdU1XlWXTVWVZlWXddmVXl0XXtW1Vln1ddWVfl23d92VZ133TdXVblWXbV2VZ92Vd94VZt33dU1VbN11X103X1X1b131htm3fF11X11XZ1oVVlnXf1n1lmHWdMLqu
+        rqu27OuqLOu+ruvGMOu6MKy6bfyurQvDq+vGseu+rty+j2rbvvDqtjG8um4cu7Abv+37xrGpqm2brqvrpivrumzrvm/runGMrqvrqiz7uurKvm/ruvDrvi8Mo+vquirLurDasq/Lui4M
+        u64bw2rbwu7aunDMsi4Mt+8rx68LQ9W2heHVdaOr28ZvC8PSN3a+AACAAQcAgAATykChISsCgDgBAAYhCBVjECrGIIQQUgohpFQxBiFjDkrGHJQQSkkhlNIqxiBkjknIHJMQSmiplNBK
+        KKWlUEpLoZTWUmotptRaDKG0FEpprZTSWmopttRSbBVjEDLnpGSOSSiltFZKaSlzTErGoKQOQiqlpNJKSa1lzknJoKPSOUippNJSSam1UEproZTWSkqxpdJKba3FGkppLaTSWkmptdRS
+        ba21WiPGIGSMQcmck1JKSamU0lrmnJQOOiqZg5JKKamVklKsmJPSQSglg4xKSaW1kkoroZTWSkqxhVJaa63VmFJLNZSSWkmpxVBKa621GlMrNYVQUgultBZKaa21VmtqLbZQQmuhpBZL
+        KjG1FmNtrcUYSmmtpBJbKanFFluNrbVYU0s1lpJibK3V2EotOdZaa0ot1tJSjK21mFtMucVYaw0ltBZKaa2U0lpKrcXWWq2hlNZKKrGVklpsrdXYWow1lNJiKSm1kEpsrbVYW2w1ppZi
+        bLHVWFKLMcZYc0u11ZRai621WEsrNcYYa2415VIAAMCAAwBAgAlloNCQlQBAFAAAYAxjjEFoFHLMOSmNUs45JyVzDkIIKWXOQQghpc45CKW01DkHoZSUQikppRRbKCWl1losAACgwAEA
+        IMAGTYnFAQoNWQkARAEAIMYoxRiExiClGIPQGKMUYxAqpRhzDkKlFGPOQcgYc85BKRljzkEnJYQQQimlhBBCKKWUAgAAChwAAAJs0JRYHKDQkBUBQBQAAGAMYgwxhiB0UjopEYRMSiel
+        kRJaCylllkqKJcbMWomtxNhICa2F1jJrJcbSYkatxFhiKgAA7MABAOzAQig0ZCUAkAcAQBijFGPOOWcQYsw5CCE0CDHmHIQQKsaccw5CCBVjzjkHIYTOOecghBBC55xzEEIIoYMQQgil
+        lNJBCCGEUkrpIIQQQimldBBCCKGUUgoAACpwAAAIsFFkc4KRoEJDVgIAeQAAgDFKOSclpUYpxiCkFFujFGMQUmqtYgxCSq3FWDEGIaXWYuwgpNRajLV2EFJqLcZaQ0qtxVhrziGl1mKs
+        NdfUWoy15tx7ai3GWnPOuQAA3AUHALADG0U2JxgJKjRkJQCQBwBAIKQUY4w5h5RijDHnnENKMcaYc84pxhhzzjnnFGOMOeecc4wx55xzzjnGmHPOOeecc84556CDkDnnnHPQQeicc845
+        CCF0zjnnHIQQCgAAKnAAAAiwUWRzgpGgQkNWAgDhAACAMZRSSimllFJKqKOUUkoppZRSAiGllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWU
+        UkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimVUkoppZRSSimllFJKKaUAIN8KBwD/BxtnWEk6KxwNLjRkJQAQDgAAGMMYhIw5JyWlhjEI
+        pXROSkklNYxBKKVzElJKKYPQWmqlpNJSShmElGILIZWUWgqltFZrKam1lFIoKcUaS0qppdYy5ySkklpLrbaYOQelpNZaaq3FEEJKsbXWUmuxdVJSSa211lptLaSUWmstxtZibCWlllpr
+        qcXWWkyptRZbSy3G1mJLrcXYYosxxhoLAOBucACASLBxhpWks8LR4EJDVgIAIQEABDJKOeecgxBCCCFSijHnoIMQQgghREox5pyDEEIIIYSMMecghBBCCKGUkDHmHIQQQgghhFI65yCE
+        UEoJpZRSSucchBBCCKWUUkoJIYQQQiillFJKKSGEEEoppZRSSiklhBBCKKWUUkoppYQQQiillFJKKaWUEEIopZRSSimllBJCCKGUUkoppZRSQgillFJKKaWUUkooIYRSSimllFJKCSWU
+        UkoppZRSSikhlFJKKaWUUkoppQAAgAMHAIAAI+gko8oibDThwgMQAAAAAgACTACBAYKCUQgChBEIAAAAAAAIAPgAAEgKgIiIaOYMDhASFBYYGhweICIkAAAAAAAAAAAAAAAABE9nZ1MA
+        AAAGAAAAAAAAAAAAAAIAAADqVcsiBxYTEhMTEhOKlJlZ4RUA/GIEAACEFAl3ypjyMt5FkpaZ3Y1XAPBUAQAAAARCLs2nFJaWmX0brwBAVQAAAICQQioDNJKWmd2NVwDwWQUAAAAAEW/P
+        rxSWlpndySsA9O8pAAAAABs++s8ClpaZcyevAND/XgAAAAA2nMI2lpaZ3ckrAPTvEwAAAAAbPreeJE9nZ1MAAAANAAAAAAAAAAAAAAMAAAA5inVXBxMTFBMTExOSlpndjVcA8FklAAAA
+        kMhoJ1yqlpaZfRuvAEBVAQAAgBRSuB4iLZKWmd2NVwDwVBUAAABIIcVyc0oFlpaZ3ckrAOzf6gAAAACwD/ZLBZaWmXMnrwCw/x0AAABAINgtexySlpnt5BUA9r8jAAAAAMFub90IlpaZ
+        3ckrAPiuAgAAAADOR/1WAU9nZ1MAAAAUAAAAAAAAAAAAAAQAAAAnurptBxMUExMTExSWlpl9G68AYKsCAAAAhBSyFbk0lpaZfRuvAOCqCgAAABBSyOJHpwaWlpndySsA+F0BAAAAgHD/
+        /qMAkpaZ7eQVAPrfMwAAAAAbTrN9AZKWme3kFQD63wcAAAAAG071jgSWlpndySsA+F0JAAAAgPBw+lQBkpaZ3Y1XAHBVFQAAAEghRWnRoQVPZ2dTAAAAGwAAAAAAAAAAAAAFAAAA2920
+        wgcTExMTExMSlpaZfRuvAGCrCgAAAKSQIuGYWpaWmd3JKwD4rhIAAAAA5nk4pAKSlpnt5BUA9r9jAAAAAMHu3F1IlpaZcyevALD/rQEAAAAEu2VvA5aWmd3JKwDs32oAAAAAsPf8VQCS
+        lpndjVcA8FQBAAAABEIuzacUlpaZfRuvAEBVAAAAgJBCKgM0T2dnUwAEQB8AAAAAAAAAAAAABgAAAKAWyMAFExMSFi+SlpndjVcA8FkFAAAAABFvz68UlpaZ3ckrAPTvKQAAAAAbPvrP
+        ApaWmXMnrwDQ/14AAAAANpzCNo6VmVnhFQD69wkAAGCKtlMMy+f3kypyx5NAmK9XAOivVAdUKgA4IbKui8Zd35dLUeGKqIhSVERFVJgiKiKxdEtZuqVbCg==
+        """
+
     /// A song on a network drive: only its two ends cross the network, not 40 MB of sound.
     func testTheSoundIsNotRead() throws {
         var random = Random(1)

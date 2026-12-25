@@ -188,6 +188,17 @@ public enum OggOpusCodec {
         return (packets, pageIdx)
     }
 
+    /// Whether the clock of a Vorbis file does not start at 0, as in the recording of a radio stream or a part cut out of a
+    /// longer song: its first page of music names more samples than its packets can hold.
+    private static func beginsLate(_ pages: [OggPage], serial: UInt32, largestBlock: Int) -> Bool {
+        var packets = 0
+        for page in pages[extractPackets(from: pages, serial: serial, maxPackets: 3).nextPageIndex...] where page.serialNumber == serial {
+            packets += page.segmentTable.filter { $0 < 255 }.count
+            if page.granulePosition != UInt64.max { return !page.isEOS && page.granulePosition > UInt64(packets * largestBlock / 2) }
+        }
+        return false
+    }
+
     // MARK: - Read Ogg Vorbis / Ogg Opus
 
     public static func readOggOrOpus(data: Data, url: URL, sourceID: UUID? = nil) throws -> (track: Track, artworks: [EmbeddedArtwork]) {
@@ -292,6 +303,11 @@ public enum OggOpusCodec {
             track.sampleRate = sampleRate > 0 ? sampleRate : 44100
             if sampleRate > 0 && lastGranule > 0 {
                 track.durationSeconds = Double(lastGranule) / Double(sampleRate)
+                if beginsLate(pages, serial: serial, largestBlock: 1 << Int(idPacket[28] >> 4)),
+                   let reader = try? NativeSandboxAudioReader(url: url, format: .ogg) {
+                    if reader.format.totalFrames > 0 { track.durationSeconds = reader.format.durationSeconds }
+                    reader.close()
+                }
             }
             if nominalBitrate > 0 {
                 track.bitrateKbps = Int(nominalBitrate / 1000)
