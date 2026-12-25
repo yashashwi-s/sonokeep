@@ -1,11 +1,11 @@
 {
  "area": "ios",
- "updated": "2026-12-25T04:12:03Z",
- "now": "The eighth round: the page of loved songs does less work in large libraries. It goes to the Macs for a check.",
+ "updated": "2026-12-25T04:51:46Z",
+ "now": "Helpers look for taps that fail without a word, and for pages that work too hard in a library of 50,000 songs.",
  "limits": {
-  "at": "2026-12-25T04:12:03Z",
-  "window": 90,
-  "reset": "2026-12-25T04:50:00Z",
+  "at": "2026-12-25T04:51:46Z",
+  "window": 0,
+  "reset": "2026-12-25T09:50:00Z",
   "week": 52
  },
  "cards": [
@@ -1248,9 +1248,9 @@
    "id": "IOS-77",
    "title": "The page of loved songs does less work in a large library",
    "type": "speed",
-   "status": "testing",
-   "note": "The page went through the whole library again at every play, pause and song change. Now it does that only after a song changed. A test compares the page with the library after hearts and ratings; the check on the Macs is running. The gain was not measured.",
-   "updated": "2026-12-25T04:12:03Z"
+   "status": "done",
+   "note": "The page went through the whole library again at every play, pause and song change. Now it does that only after a song changed. A test compares the page with the library after hearts and ratings. Built and tested on the Macs: all iPhone and Mac tests pass. The gain was not measured.",
+   "updated": "2026-12-25T04:51:46Z"
   }
  ],
  "replies": []

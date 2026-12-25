@@ -16,7 +16,7 @@ For this branch: The iPhone and iPad app.
 
 ## State (25 December, 09:45, eighth cloud run)
 
-Waiting for one check: IOS-77 (319af15a). The page of loved songs asks `MobileLibraryStore.allLovedTracks`, a list that is thrown away whenever `allTracks` changes. Test: testThePageOfLovedSongsFollowsEveryChange (MobileLargeLibraryTests). Not measured. The Mac half of the check is green (f1c970ed), the iPhone half runs.
+GREEN on both, everything: f1c970ed (451 iPhone tests, 2 skipped; all Mac tests), with IOS-76 and IOS-77. The page of loved songs asks `MobileLibraryStore.allLovedTracks`, a list that is thrown away whenever `allTracks` changes. Test: testThePageOfLovedSongsFollowsEveryChange (MobileLargeLibraryTests). Not measured.
 The other places that go through all songs (Sound Map, Session Lines, Harmonic Dial, shelf, playlists) do so after a tap or in a task, not at every redraw: left.
 
 ## State (25 December, 09:45, end of the seventh cloud run)
