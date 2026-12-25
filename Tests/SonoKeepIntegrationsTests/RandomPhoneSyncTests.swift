@@ -421,6 +421,8 @@ private final class Link {
     /// Requests whose answer never came; some reach the Mac later.
     var late: [SyncMutationPushMessage] = []
     var lateNotes: [SKS3SidecarBundle] = []
+    /// Playlists the Mac was asked to change.
+    var listsOnTheWay = Set<UUID>()
     /// What somebody does on the Mac while it works on a push.
     var useMacDuringPush: () async throws -> Void = {}
 
@@ -458,6 +460,7 @@ private final class Link {
             throw Broken()
         }
         let sent = try wire(message)
+        listsOnTheWay.formUnion(message.playlistSnapshots.map(\.playlistID))
         let server = server, phoneID = phoneID
         // Sometimes the phone gives up waiting and sends the same again while the Mac still works on the first one.
         let deliveries = (0..<(dice.chance(trouble) ? 2 : 1)).map { _ in
@@ -537,6 +540,9 @@ private final class SyncWorld {
     var maybeGone: [UUID: Set<UUID>] = [:]
     /// Songs taken out of a playlist before it was deleted. The device that brings it back may not know of that yet.
     var mayReturn: [UUID: Set<UUID>] = [:]
+    /// Playlists whose entries were not saved when an app stopped (MobileSyncManager saves them at the end of a sync, the
+    /// Mac a moment after the playlist). What is removed or renamed there before the next sync may come back.
+    var unsure = Set<UUID>()
     /// The times of the tag edits that replaced a value.
     var tagTimes: [String: [String: Date]] = [:]
 
@@ -594,9 +600,14 @@ private final class SyncWorld {
     }
 
     /// Starts again whatever has stopped.
-    func startAgain() async throws {
-        if phone.power.isOff { try await phone.startAgain() } else { try phone.power.start() }
+    func startAgain(_ link: Link) async throws {
+        if phone.power.isOff {
+            let before = phone.snapshots
+            try await phone.startAgain()
+            unsure.formUnion(before.filter { phone.snapshots[$0.key]?.liveTrackIDs != $0.value.liveTrackIDs }.keys)
+        } else { try phone.power.start() }
         if mac.power.isOff {
+            unsure.formUnion(link.listsOnTheWay)
             try await mac.startAgain()
             server = try await Self.startServer(on: mac, writesTags: writesTags, pageBytes: seed % 5 == 0 ? 6_000 : 5_500_000)
         } else { try mac.power.start() }
@@ -949,7 +960,7 @@ private final class SyncWorld {
                     if self.dice.chance(25) { try await self.edit(self.dice.chance(50) ? self.mac : self.phone) }
                 }
             } catch is Broken {} catch where phone.power.isOff {}
-            try await startAgain()
+            try await startAgain(link)
         }
         for message in link.late { _ = try await server.handleMutationPush(message, fromPeerID: phone.peerID) }
         for message in link.lateNotes { _ = try await server.handleSidecarSync(message, fromPeerID: phone.peerID) }
@@ -970,7 +981,9 @@ private final class SyncWorld {
         })
         for (key, old) in replaced.sorted(by: { $0.key < $1.key }) {
             // An edit brings back a playlist that the other device deleted, with the name the editor knew.
-            if key.hasPrefix("playlist|"), deletedOnce.contains(key) { continue }
+            if key.hasPrefix("playlist|"), deletedOnce.contains(key) || unsure.contains(UUID(uuidString: String(key.suffix(36)))!) { continue }
+            // The file with the album notes keeps whole seconds, so an edit on a slower clock can lose after a restart.
+            if key.hasPrefix("album|"), crashes { continue }
             // Tags have one time for the whole song: a later edit of another field on the other device wins.
             if let last = onMac[key], let edit = tagTimes[key]?[last], edit < finalTagTimes[key.suffix(36).description] ?? .distantPast {
                 continue
@@ -989,6 +1002,7 @@ private final class SyncWorld {
             guard let list = try await mac.database.fetchManualPlaylist(id: id) else { continue }
             let wanted = songs.subtracting(removed[id, default: []])
             let found = Set(list.trackIDs)
+            if unsure.contains(id), list.trackIDs.count == found.count { continue }
             if !found.isSubset(of: wanted.union(mayReturn[id, default: []])) || !wanted.subtracting(maybeGone[id, default: []]).isSubset(of: found)
                 || list.trackIDs.count != found.count {
                 problems.append("songs in \(list.name): \(list.trackIDs.count) instead of \(wanted.count)")

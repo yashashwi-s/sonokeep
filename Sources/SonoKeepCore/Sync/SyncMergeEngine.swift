@@ -509,13 +509,20 @@ public enum SyncMergeEngine {
         }
         // A song that both sides have, each with an entry the other has never seen, is the same song: added on both, or
         // taken over by a device that stopped before it had saved the entries. One entry stays, or the playlist holds it
-        // twice. It is the other side's, so that a later removal here is understood there.
+        // twice. It is the other side's, so that a later removal here is understood there. When the song has been removed
+        // there since, it goes here too.
         let remoteIDs = Set(remote.entries.map(\.entryID))
         var onlyHere = Dictionary(
             grouping: local.entries.filter { !$0.isDeleted && !remoteIDs.contains($0.entryID) }, by: \.trackID
         )
-        for entry in remote.entries where !entry.isDeleted && byEntryID[entry.entryID] == nil {
+        let onlyThere = remote.entries.filter { byEntryID[$0.entryID] == nil }
+        for entry in onlyThere where !entry.isDeleted {
             if let double = onlyHere[entry.trackID]?.popLast() { byEntryID[double.entryID] = nil }
+        }
+        for entry in onlyThere where entry.isDeleted {
+            guard let mine = onlyHere[entry.trackID]?.last, mine.effectiveTimestamp <= entry.effectiveTimestamp else { continue }
+            byEntryID[mine.entryID] = nil
+            onlyHere[entry.trackID]?.removeLast()
         }
 
         for remoteEntry in remote.entries {

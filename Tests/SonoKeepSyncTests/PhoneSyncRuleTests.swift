@@ -173,6 +173,13 @@ final class PhoneSyncRuleTests: XCTestCase {
         let phone = empty.reconciled(with: mac.toManualPlaylist(), originDeviceID: "phone")
         XCTAssertEqual(SyncMergeEngine.mergePlaylist(local: phone, remote: mac).entries, mac.entries)
 
+        // The Mac removed a song before the phone could ask again. It goes on the phone too, unless it was added there later.
+        let without = mac.reconciled(with: edit(mac, [a, a], after: 10), originDeviceID: "mac")
+        XCTAssertEqual(SyncMergeEngine.mergePlaylist(local: phone, remote: without).liveTrackIDs, [a, a])
+        let later = empty.reconciled(with: edit(mac, [a, b, a], after: 20), originDeviceID: "phone")
+        XCTAssertEqual(SyncMergeEngine.mergePlaylist(local: later, remote: without).liveTrackIDs.sorted { $0.uuidString < $1.uuidString },
+                       [a, b, a].sorted { $0.uuidString < $1.uuidString })
+
         // The phone also got a new song before it could ask again. Afterwards both sides know the same entries.
         let edited = empty.reconciled(with: edit(mac, [a, b, a, c], after: 10), originDeviceID: "phone")
         let onMac = SyncMergeEngine.mergePlaylist(local: mac, remote: edited)
