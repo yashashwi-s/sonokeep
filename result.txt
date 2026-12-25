@@ -1,0 +1,24 @@
+iphone: build failure, tests skipped
+/Users/runner/work/sonokeep/sonokeep/iOS/Sources/Sync/MacSyncDetailView.swift:4:8: error: unable to resolve module dependency: 'SonoKeepSync'
+/Users/runner/work/sonokeep/sonokeep/iOS/Sources/Sync/MacSyncDetailView.swift:4:8: error: Unable to resolve module dependency: 'SonoKeepSync'
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileAuditRegressionTests.swift:10:8: error: unable to resolve module dependency: 'SonoKeepSync'
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileAuditRegressionTests.swift:10:8: error: Unable to resolve module dependency: 'SonoKeepSync'
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileAuditRegressionTests.swift:11:18: error: unable to resolve module dependency: 'SonoKeep'
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileAuditRegressionTests.swift:11:18: error: Unable to resolve module dependency: 'SonoKeep'
+/Users/runner/work/sonokeep/sonokeep/Package.swift: SonoKeepIntegrations: clang: error: linker command failed with exit code 1 (use -v to see invocation)
+/Users/runner/work/sonokeep/sonokeep/Sources/SonoKeepSync/SyncServiceEndpoints.swift:848:9: error: type 'SyncFramedConnection' does not conform to protocol 'SyncDataLane'
+/Users/runner/work/sonokeep/sonokeep/Sources/SonoKeepSync/SyncTransferTransport.swift:558:1: error: type 'SyncFramedConnection' does not conform to protocol 'SyncDataLane'
+/Users/runner/work/sonokeep/sonokeep/Sources/SonoKeepSync/SyncTransferTransport.swift:824:46: error: extra argument 'timeoutSeconds' in call
+/Users/runner/work/sonokeep/sonokeep/Sources/SonoKeepSync/SyncTransferTransport.swift:826:48: error: cannot infer contextual base in reference to member 'fileChunkResp'
+error: The file “SonoKeep.abi.json” couldn’t be opened because there is no such file. (in target 'SonoKeepMobile' from project 'SonoKeepMobile')
+error: The file “SonoKeep.swiftdoc” couldn’t be opened because there is no such file. (in target 'SonoKeepMobile' from project 'SonoKeepMobile')
+error: The file “SonoKeep.swiftmodule” couldn’t be opened because there is no such file. (in target 'SonoKeepMobile' from project 'SonoKeepMobile')
+error: The file “SonoKeep.swiftsourceinfo” couldn’t be opened because there is no such file. (in target 'SonoKeepMobile' from project 'SonoKeepMobile')
+error: The file “SonoKeepMobileTests.abi.json” couldn’t be opened because there is no such file. (in target 'SonoKeepMobileTests' from project 'SonoKeepMobile')
+error: The file “SonoKeepMobileTests.swiftdoc” couldn’t be opened because there is no such file. (in target 'SonoKeepMobileTests' from project 'SonoKeepMobile')
+error: The file “SonoKeepMobileTests.swiftmodule” couldn’t be opened because there is no such file. (in target 'SonoKeepMobileTests' from project 'SonoKeepMobile')
+error: The file “SonoKeepMobileTests.swiftsourceinfo” couldn’t be opened because there is no such file. (in target 'SonoKeepMobileTests' from project 'SonoKeepMobile')
+error: The file “SonoKeepSync.abi.json” couldn’t be opened because there is no such file. (in target 'SonoKeepSync' from project 'SonoKeep')
+error: The file “SonoKeepSync.swiftdoc” couldn’t be opened because there is no such file. (in target 'SonoKeepSync' from project 'SonoKeep')
+error: The file “SonoKeepSync.swiftmodule” couldn’t be opened because there is no such file. (in target 'SonoKeepSync' from project 'SonoKeep')
+error: The file “SonoKeepSync.swiftsourceinfo” couldn’t be opened because there is no such file. (in target 'SonoKeepSync' from project 'SonoKeep')
