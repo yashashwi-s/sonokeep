@@ -165,6 +165,23 @@ final class PhoneSyncRuleTests: XCTestCase {
         XCTAssertEqual(merged.toManualPlaylist().dateModified, early.addingTimeInterval(20))
     }
 
+    /// iOS ended the app while songs were still arriving: the playlist is stored, its entries are not.
+    func testAPlaylistTakenOverBeforeThePhoneAppEndedHasNoSongTwice() {
+        let (a, b, c) = (UUID(), UUID(), UUID())
+        let mac = list([a, b, a])
+        let empty = SyncPlaylistSnapshot(playlistID: mac.playlistID, name: "", metadataUpdatedAt: .distantPast, originDeviceID: "phone")
+        let phone = empty.reconciled(with: mac.toManualPlaylist(), originDeviceID: "phone")
+        XCTAssertEqual(SyncMergeEngine.mergePlaylist(local: phone, remote: mac).entries, mac.entries)
+
+        // The phone also got a new song before it could ask again. Afterwards both sides know the same entries.
+        let edited = empty.reconciled(with: edit(mac, [a, b, a, c], after: 10), originDeviceID: "phone")
+        let onMac = SyncMergeEngine.mergePlaylist(local: mac, remote: edited)
+        XCTAssertEqual(onMac.liveTrackIDs, [a, b, a, c])
+        XCTAssertEqual(SyncMergeEngine.mergePlaylist(local: edited, remote: onMac).entries, onMac.entries)
+        let shorter = edited.reconciled(with: edit(mac, [b, a, c], after: 20), originDeviceID: "phone")
+        XCTAssertEqual(SyncMergeEngine.mergePlaylist(local: onMac, remote: shorter).liveTrackIDs, [b, a, c])
+    }
+
     func testDeletingASongFromThePhoneLeavesItInTheMacsPlaylist() {
         let (a, b, c) = (UUID(), UUID(), UUID())
         let both = list([a, b])

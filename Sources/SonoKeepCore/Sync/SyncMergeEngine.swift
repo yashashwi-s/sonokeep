@@ -480,7 +480,7 @@ public enum SyncMergeEngine {
 
     /// Merges concurrent playlist edits (add, remove, reorder, rename) cleanly without silent wipes.
     ///
-    /// - Entries added independently on each side both survive.
+    /// - Entries added independently on each side both survive, unless both added the same song.
     /// - Entry updates resolve per `entryID` by latest timestamp. A removed entry stays removed: adding a song again
     ///   makes a new entry, so a later time on the other side only means that the song was moved, which already
     ///   happens when another song is put in front of it.
@@ -506,6 +506,16 @@ public enum SyncMergeEngine {
 
         for entry in local.entries {
             byEntryID[entry.entryID] = entry
+        }
+        // A song that both sides have, each with an entry the other has never seen, is the same song: added on both, or
+        // taken over by a device that stopped before it had saved the entries. One entry stays, or the playlist holds it
+        // twice. It is the other side's, so that a later removal here is understood there.
+        let remoteIDs = Set(remote.entries.map(\.entryID))
+        var onlyHere = Dictionary(
+            grouping: local.entries.filter { !$0.isDeleted && !remoteIDs.contains($0.entryID) }, by: \.trackID
+        )
+        for entry in remote.entries where !entry.isDeleted && byEntryID[entry.entryID] == nil {
+            if let double = onlyHere[entry.trackID]?.popLast() { byEntryID[double.entryID] = nil }
         }
 
         for remoteEntry in remote.entries {
