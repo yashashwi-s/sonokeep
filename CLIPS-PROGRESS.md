@@ -42,3 +42,4 @@
 - 08:10: clip 6: 5 of 10, dropped: nothing a keyboard person does not expect. Clip 3: 7; new order from the same recording: files beside the corrected list first, then the undo.
 - 08:15: clip 3: 8 of 10, finished. Finished: 1, 3, 7, 8, all sent, kit too.
 - 08:30: fourth iPad recording: short taps are missed by the slow simulator. Longer taps now, and before the clip the robot repeats a tap until it sees the result (until). Fifth try queued.
+- 08:40: after two swipes the album Pink Cloud is in view, Water Lilies is far below (read from the fourth recording); the page uses Pink Cloud now. The fifth try was cancelled before it began, the sixth is queued.

@@ -66,7 +66,7 @@ the size of the collection. The artists are made up, the covers are old painting
 1. Whether XCTest may press Command keys on this simulator. If not: `keys work: false` in `steps.tsv`.
 2. Whether the made-up finger can carry a song at all, and how long it must rest first (0.4 to 1 second are tried). If not, there is
    a FAIL at `learncarry`; end the clip after step 4 then.
-3. Whether the labels are put together as the page expects ("7, Lilac Hour").
+3. Whether the labels are put together as the page expects ("8, Cypress Row").
 4. Whether the recording lies on its side. `cut.py` compares it with the robot's own picture and turns it.
 5. The upper edge of the view (120 points): it should be just below the page title and its buttons. Change `views` if not.
 6. Whether the wall has moved exactly as in the rehearsal. If the tap opens another album, it is seen in "after take 1".
