@@ -1587,6 +1587,19 @@ struct IPadListeningInspector: View {
                 }
                 .padding(.horizontal)
             }
+            if let problem = state.queueError, !problem.isEmpty {
+                HStack(spacing: 8) {
+                    Text(problem)
+                        .font(.footnote)
+                        .foregroundStyle(palette.cautionColor)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if let dismiss = actions.onDismissError {
+                        Button("Dismiss", action: dismiss).buttonStyle(MobileTextButtonStyle())
+                    }
+                }
+                .padding(.horizontal)
+            }
             if entries.isEmpty {
                 ContentUnavailableView("Queue Empty", systemImage: "text.append",
                                        description: Text("Drop songs here or choose a saved queue."))

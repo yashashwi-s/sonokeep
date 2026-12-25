@@ -853,7 +853,14 @@ public struct MobileAdaptiveShellView<
         case .playerWindow: openWindow(id: MobileWindowID.nowPlaying)
         case .session(let id):
             if let playback {
-                Task { await playback.switchToSavedQueue(id, preservePauseState: true) }
+                Task {
+                    await playback.switchToSavedQueue(id, preservePauseState: true)
+                    // The palette is closed by now, and the page under it does not show problems of the player.
+                    if let problem = playback.queueError {
+                        playback.clearQueueError()
+                        MobileIntentRouter.shared.queueResumeError = problem
+                    }
+                }
             } else {
                 nowPlayingActions.onSwitchSavedQueue(id)
             }

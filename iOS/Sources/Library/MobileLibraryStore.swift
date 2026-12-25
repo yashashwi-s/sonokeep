@@ -555,6 +555,8 @@ public final class MobileLibraryStore: ObservableObject {
     public var onEnqueueNext: (([Track]) -> Void)?
     public var onEnqueueLast: (([Track]) -> Void)?
     public var onSwitchSavedQueue: ((UUID) async -> Void)?
+    /// Home has no place for a problem of the player, so the window shows it.
+    var onSavedQueueProblem: @MainActor (String) -> Void = { MobileIntentRouter.shared.queueResumeError = $0 }
     public var onDeleteSavedQueue: ((UUID) async -> Void)?
     public var onTrackUpdated: ((Track) -> Void)?
     /// For several songs at once, so the player looks through its queue once instead of once per song.
@@ -792,9 +794,19 @@ public final class MobileLibraryStore: ObservableObject {
             guard let controller, !tracks.isEmpty else { return }
             controller.enqueueLast(tracks)
         }
-        onSwitchSavedQueue = { [weak controller] queueID in
+        onSwitchSavedQueue = { [weak self, weak controller] queueID in
             guard let controller else { return }
-            await controller.switchToSavedQueue(queueID)
+            guard let player = controller as? MobilePlaybackController else {
+                await controller.switchToSavedQueue(queueID)
+                return
+            }
+            // Home shows a play button and "Resume Queue". Paused, also right after the start of the app, the queue was
+            // only loaded and nothing was heard.
+            await player.resumeSavedQueue(queueID)
+            if let problem = player.queueError {
+                player.clearQueueError()
+                self?.onSavedQueueProblem(problem)
+            }
         }
         onDeleteSavedQueue = { [weak controller] queueID in
             guard let controller else { return }

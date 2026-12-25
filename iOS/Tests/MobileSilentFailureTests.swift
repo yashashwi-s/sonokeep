@@ -78,4 +78,36 @@ final class MobileSilentFailureTests: XCTestCase {
         XCTAssertFalse(fine.warnsInTitle)
         XCTAssertFalse(fine.warnsInSubtitle)
     }
+
+    /// Home shows a play button beside a saved queue. While the music was paused, also right after the start of the app,
+    /// a tap only loaded the queue. When all its songs were deleted, the reason stood on the queue page alone.
+    func testASavedQueueOnHomePlaysAndSaysWhyItCannot() async throws {
+        let database = try LibraryDatabase(inMemory: true)
+        let songs = [try writeSong("First"), try writeSong("Second")]
+        try await database.upsertTracks(songs)
+        let queue = SavedQueue(name: "Evening", trackIDs: [songs[1].id])
+        let emptied = SavedQueue(name: "Deleted", trackIDs: [UUID()])
+        try await database.upsertSavedQueue(queue)
+        try await database.upsertSavedQueue(emptied)
+        let player = try makePlayer(database: database)
+        defer { player.stopPlayback() }
+        let store = MobileLibraryStore(database: database, inMemory: true, musicDirectoryURL: folder,
+                                       userDefaults: try makeDefaults())
+        store.attachPlaybackController(player)
+        var problems: [String] = []
+        store.onSavedQueueProblem = { problems.append($0) }
+
+        await player.play(tracks: [songs[0]], startingAt: 0)
+        player.pausePlayback()
+        XCTAssertFalse(player.isPlaying)
+        await store.onSwitchSavedQueue?(queue.id)
+        XCTAssertEqual(player.currentTrack?.id, songs[1].id)
+        XCTAssertTrue(player.isPlaying)
+        XCTAssertTrue(problems.isEmpty)
+
+        await store.onSwitchSavedQueue?(emptied.id)
+        XCTAssertEqual(problems.count, 1)
+        XCTAssertNil(player.queueError, "The window shows it, the queue page must not show it again")
+        XCTAssertEqual(player.activeSavedQueueID, queue.id)
+    }
 }
