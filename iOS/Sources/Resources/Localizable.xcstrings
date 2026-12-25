@@ -16698,7 +16698,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aktive Albumsession, %@"
+            "value": "Aktive Album-Sitzung, %@"
           }
         },
         "en": {
@@ -20832,7 +20832,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Albumsession, %@"
+            "value": "Album-Sitzung, %@"
           }
         },
         "en": {
@@ -22454,7 +22454,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alternative App-Icons auf diesem Gerät nicht verfügbar"
+            "value": "Alternative App-Symbole auf diesem Gerät nicht verfügbar"
           }
         },
         "en": {
@@ -25272,7 +25272,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nach Fluss anordnen"
+            "value": "Nach Verlauf anordnen"
           }
         },
         "en": {
@@ -26071,7 +26071,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Caché de portadas"
+            "value": "Caché de carátulas"
           }
         },
         "fr": {
@@ -26304,7 +26304,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Caché de portadas borrada."
+            "value": "Caché de carátulas borrada."
           }
         },
         "fr": {
@@ -48759,7 +48759,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese gespeicherte Warteschlange konnte nicht gelöscht werden. Versuch es erneut."
+            "value": "Diese gespeicherte Warteschlange konnte nicht gelöscht werden. Versuche es erneut."
           }
         },
         "en": {
@@ -49041,7 +49041,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Warteschlange konnte nicht geladen werden. Versuch es erneut."
+            "value": "Diese Warteschlange konnte nicht geladen werden. Versuche es erneut."
           }
         },
         "en": {
@@ -50540,7 +50540,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gespeicherte Warteschlangen konnten nicht geladen werden. Versuch es erneut."
+            "value": "Gespeicherte Warteschlangen konnten nicht geladen werden. Versuche es erneut."
           }
         },
         "en": {
@@ -51008,7 +51008,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Warteschlange konnte nicht umbenannt werden. Versuch es erneut."
+            "value": "Diese Warteschlange konnte nicht umbenannt werden. Versuche es erneut."
           }
         },
         "en": {
@@ -51302,7 +51302,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se ha podido guardar la playlist. Inténtalo de nuevo."
+            "value": "No se ha podido guardar la lista. Inténtalo de nuevo."
           }
         },
         "fr": {
@@ -53852,7 +53852,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eigenes Preset"
+            "value": "Eigene Voreinstellung"
           }
         },
         "en": {
@@ -70157,7 +70157,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gespielt innerhalb ausschließen"
+            "value": "Kürzlich Gespieltes ausschließen"
           }
         },
         "en": {
@@ -82342,7 +82342,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Harmonie-Wählscheibe"
+            "value": "Harmonierad"
           }
         },
         "en": {
@@ -117804,7 +117804,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kein Titel aus der Warteschlange deines Mac ist auf diesem Gerät. Synchronisiere sie zuerst unter „Mac-Sync“."
+            "value": "Kein Titel aus der Warteschlange deines Mac ist auf diesem Gerät. Synchronisiere die Titel zuerst unter „Mac-Sync“."
           }
         },
         "en": {
@@ -123622,7 +123622,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Einer der Songs konnte nicht gelesen werden."
+            "value": "Einer der Titel konnte nicht gelesen werden."
           }
         },
         "en": {
@@ -137799,7 +137799,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se han omitido las playlists sin canciones guardadas en este Mac (%lld)."
+            "value": "Se han omitido las listas sin canciones guardadas en este Mac (%lld)."
           }
         },
         "fr": {
@@ -170982,7 +170982,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Algunas reglas de la playlist inteligente «%@» no existen en SonoKeep y se han omitido."
+            "value": "Algunas reglas de la lista inteligente «%@» no existen en SonoKeep y se han omitido."
           }
         },
         "fr": {
@@ -171809,7 +171809,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Songs mit Kopierschutz (.m4p) lassen sich nur in der App „Musik“ abspielen."
+            "value": "Titel mit Kopierschutz (.m4p) lassen sich nur in der App „Musik“ abspielen."
           }
         },
         "en": {
@@ -176606,7 +176606,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Starte eine Albumsitzung in einer beliebigen Albumansicht und höre das Album ohne Überspringen in voller Länge, um hier einen Archiveintrag festzuhalten."
+            "value": "Starte eine Album-Sitzung in einer beliebigen Albumansicht und höre das Album ohne Überspringen in voller Länge, um hier einen Archiveintrag festzuhalten."
           }
         },
         "en": {
@@ -180919,7 +180919,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Studium / Üben"
+            "value": "Lernen / Üben"
           }
         },
         "en": {
@@ -180965,7 +180965,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Studium und Üben"
+            "value": "Lernen und Üben"
           }
         },
         "en": {
@@ -187760,7 +187760,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Ziel-Warteschlange wurde geändert. Bitte versuch es erneut."
+            "value": "Die Ziel-Warteschlange wurde geändert. Bitte versuche es erneut."
           }
         },
         "en": {
@@ -188334,7 +188334,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se han podido leer las reglas de la playlist inteligente «%@»."
+            "value": "No se han podido leer las reglas de la lista inteligente «%@»."
           }
         },
         "fr": {
@@ -188837,7 +188837,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Song war bei einer früheren Prüfung lesbar, jetzt nicht mehr. Die Datei ist möglicherweise beschädigt."
+            "value": "Der Titel war bei einer früheren Prüfung lesbar, jetzt nicht mehr. Die Datei ist möglicherweise beschädigt."
           }
         },
         "en": {
@@ -188884,7 +188884,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Song konnte nicht gelesen werden. Sein Ton wurde deshalb nicht geprüft."
+            "value": "Der Titel konnte nicht gelesen werden. Sein Ton wurde deshalb nicht geprüft."
           }
         },
         "en": {
@@ -191345,7 +191345,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieser Song konnte nicht gemessen werden: %@"
+            "value": "Dieser Titel konnte nicht gemessen werden: %@"
           }
         },
         "en": {
@@ -211497,7 +211497,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ya tienes una playlist inteligente «%@» con otras reglas. Se ha conservado la tuya."
+            "value": "Ya tienes una lista inteligente «%@» con otras reglas. Se ha conservado la tuya."
           }
         },
         "fr": {
