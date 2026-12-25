@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-25T06:18:09Z",
- "now": "The first half of this morning is checked; the test Mac takes the second half next.",
+ "updated": "2026-12-25T06:49:21Z",
+ "now": "Waiting for the test Mac: it is checking the tools, drives, player, settings, inbox and libraries right now.",
  "limits": {
-  "at": "2026-12-25T06:18:09Z",
-  "window": 42,
+  "at": "2026-12-25T06:49:11Z",
+  "window": 48,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 58
+  "week": 59
  },
  "cards": [
   {
