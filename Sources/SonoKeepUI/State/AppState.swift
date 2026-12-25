@@ -2006,7 +2006,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published public internal(set) var libraryDataRevision: Int = 0
     @Published public var missingTracksCache: [Track] = []
     @Published public var isHealthScanning: Bool = false
-    private var needsHealthScanAgain = false
+    var needsHealthScanAgain = false
     var outputDiscoveryRefCount: Int = 0
     internal var filterTask: Task<Void, Never>?
     /// The page the list was last filled for. Until it is the open page, an empty list only means "not read yet".
@@ -2490,6 +2490,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         follow(\.vaultIntegrityScanProgress, primary.$vaultIntegrityScanProgress)
         follow(\.isHealthScanning, primary.$isHealthScanning)
         follow(\.latestHealthReport, primary.$latestHealthReport)
+        follow(\.latestDuplicateGroups, primary.$latestDuplicateGroups)
         follow(\.missingTracksCache, primary.$missingTracksCache)
         follow(\.activeAlbumSessionTracker, primary.$activeAlbumSessionTracker)
         follow(\.activeAlbumSessionPauseAtSideBreak, primary.$activeAlbumSessionPauseAtSideBreak)
@@ -8425,6 +8426,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if let primary = primaryState {
             return try await primary.importLibrary(library, options: options)
         }
+        // Matched against this library, so it must not be saved into another one.
+        guard beginWriteOperation() else { throw SonoKeepError.databaseError(String(localized: "Library switch in progress.")) }
+        defer { endWriteOperation() }
         let known = try await database.fetchTracksByCanonicalPaths(library.tracks.map(\.filePath))
         let playlists = manualPlaylists, smart = smartPlaylists, folders = playlistFolders
         let result = await Task.detached(priority: .userInitiated) {
@@ -10371,7 +10375,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 guard let self else { return }
                 self.runningWork.end(work)
                 self.isHealthScanning = false
-                guard let found, self.activeLibraryGeneration == generation else {
+                guard self.activeLibraryGeneration == generation else {
+                    // Asked for in the library that is open now, while the check of the one before still ran.
+                    if self.needsHealthScanAgain { self.runHealthScan() }
+                    return
+                }
+                guard let found else {
                     self.needsHealthScanAgain = false
                     return
                 }

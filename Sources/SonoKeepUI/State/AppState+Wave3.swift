@@ -1300,6 +1300,14 @@ extension AppState {
             self.allBookmarks = destBookmarks
             self.currentTrackBookmarks = []
             self.currentTrackPracticeLoops = []
+            // What the tools found is about the songs of the library before.
+            self.latestHealthReport = nil
+            self.missingTracksCache = []
+            self.needsHealthScanAgain = false
+            self.latestDuplicateGroups = []
+            self.latestYearInReviewReport = nil
+            DuplicateUndoSessionStore.shared.hasScanned = false
+            AudioIntegrityRun.shared.stop()
 
             let updatedEntry = LibraryCatalogEntry(
                 id: entry.id,

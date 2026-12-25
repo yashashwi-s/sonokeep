@@ -106,10 +106,17 @@ public struct LibraryHealthView: View {
             // Compact Score & Scan Header
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline) {
-                    let score = report?.healthScore ?? 100
-                    Text("Health: \(score) / 100")
-                        .font(.system(.subheadline, design: .monospaced).weight(.semibold))
-                        .foregroundStyle(score < 50 ? palette.criticalTextColor : palette.ink)
+                    // Before the first check there is no score, and 100 would be a promise.
+                    Group {
+                        if let score = report?.healthScore {
+                            Text("Health: \(score) / 100")
+                                .foregroundStyle(score < 50 ? palette.criticalTextColor : palette.ink)
+                        } else {
+                            Text("Health")
+                                .foregroundStyle(palette.ink)
+                        }
+                    }
+                    .font(.system(.subheadline, design: .monospaced).weight(.semibold))
 
                     Spacer()
 
@@ -332,10 +339,20 @@ public struct LibraryHealthView: View {
 
             if kindIssues.isEmpty {
                 VStack(spacing: 6) {
-                    Text("No \(midSentence(kind.displayName)) detected.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    if report == nil {
+                    if report != nil {
+                        Text("No \(midSentence(kind.displayName)) detected.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    } else if appState.isHealthScanning {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Scanning library…")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("Not scanned")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
                         Text("Click Scan to analyze your library.")
                             .font(.caption)
                             .foregroundStyle(.tertiary)
@@ -1041,8 +1058,11 @@ public struct LibraryHealthView: View {
         errorBanner = nil
         statusBanner = nil
         defer {
-            isRelinkingScan = false
-            relinkScanTask = nil
+            // After Cancel another search may be running already.
+            if !Task.isCancelled {
+                isRelinkingScan = false
+                relinkScanTask = nil
+            }
         }
 
         let missing = missingTracksForRelink

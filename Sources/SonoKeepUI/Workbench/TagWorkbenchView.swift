@@ -142,6 +142,10 @@ public struct TagWorkbenchView: View {
         }
     }
 
+    private var previewHasChanges: Bool {
+        activePreview?.entries.isEmpty == false
+    }
+
     /// Counted in place: `filter` would copy every song only to be counted.
     private var onlineTargetCount: Int {
         targetTracks.reduce(0) { $1.isOffline ? $0 : $0 + 1 }
@@ -212,7 +216,10 @@ public struct TagWorkbenchView: View {
             if hasPreview {
                 previewLibraryGeneration = appState.activeLibraryGeneration
             }
-            appState.hasUnsavedWorkbenchDrafts = hasPreview
+        }
+        // A preview without changes is nothing somebody could lose.
+        .onChange(of: previewHasChanges) { _, hasChanges in
+            appState.hasUnsavedWorkbenchDrafts = hasChanges
         }
         .onChange(of: appState.activeLibraryGeneration) { _, _ in
             // Secondary-window & cross-library isolation: drop any previous-library previews, plans, and ReplayGain rows immediately!
@@ -226,7 +233,7 @@ public struct TagWorkbenchView: View {
         }
         .onChange(of: appState.hasUnsavedWorkbenchDrafts) { _, isDirty in
             // If confirmed discard cleared dirty drafts externally, also discard underlying Workbench preview state immediately!
-            if !isDirty && (activePreview != nil || !pendingUpdatedTracks.isEmpty) {
+            if !isDirty && previewHasChanges {
                 clearPreview()
             }
         }
@@ -1017,14 +1024,20 @@ public struct TagWorkbenchView: View {
         defer { isApplying = false }
         do {
             let tracks = targetTracks
+            let generation = appState.activeLibraryGeneration
             let res = try await Task.detached(priority: .userInitiated) { try TagActionRunner.run(group: group, on: tracks) }.value
+            guard appState.activeLibraryGeneration == generation else { return }
             let changedIDs = Set(res.preview.entries.map(\.trackID))
-            let toSave = res.updatedTracks.filter { changedIDs.contains($0.id) }
-            guard !toSave.isEmpty else {
+            guard !changedIDs.isEmpty else {
                 pendingUpdatedTracks = res.updatedTracks
                 activePreview = res.preview
                 return
             }
+            // A whole library takes a while. What was changed in it meanwhile stays.
+            let toSave = await appState.ontoRowsNow(
+                res.updatedTracks.filter { changedIDs.contains($0.id) }, madeFrom: tracks.filter { changedIDs.contains($0.id) }
+            )
+            guard appState.activeLibraryGeneration == generation else { return }
             _ = await appState.requestTagEditCommit(
                 updatedTracks: toSave,
                 operationName: res.preview.operationName
@@ -1501,6 +1514,11 @@ public struct TagWorkbenchView: View {
                                 .font(.system(.caption, design: .monospaced))
                         }
                     }
+                    // The list of moves was made for the folder and pattern of before, but the question names the new ones.
+                    .onChange(of: [organizeRootPath, organizePattern, organizeFat32Safe ? "1" : "0"]) { _, _ in
+                        organizePlan = []
+                        clearPreview() // One still being worked out is for the old ones, too.
+                    }
 
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 14) {
@@ -1623,7 +1641,7 @@ public struct TagWorkbenchView: View {
         errorMessage = nil
         previewTask?.cancel()
         isPreviewing = true
-        let tracks = targetTracks, root = URL(fileURLWithPath: organizeRootPath)
+        let tracks = targetTracks, root = folderURL(typed: organizeRootPath)
         let pattern = organizePattern, fat32Safe = organizeFat32Safe
         previewTask = Task {
             let plan = await Task.detached(priority: .userInitiated) {
@@ -1884,6 +1902,7 @@ public struct TagWorkbenchView: View {
         rgProgress = 0
         rgCompletedCount = 0
         rgTotalCount = online.count
+        let generation = appState.activeLibraryGeneration
         defer {
             isScanningRG = false
             rgStatusText = ""
@@ -1991,6 +2010,7 @@ public struct TagWorkbenchView: View {
             }
         }
 
+        guard appState.activeLibraryGeneration == generation else { return }
         rgRows = rows
         rgScannedByTrackID = byID
         if Task.isCancelled {
@@ -2098,6 +2118,10 @@ public struct TagWorkbenchView: View {
                     createBackup: rgCreateBackupForPermanent,
                     policy: appState.preferences.tagWritePolicy
                 )
+                // What was measured is no longer true. Pressed again, the same gain would go into the audio a second time,
+                // and written as a tag it would be applied once more by every player.
+                rgRows.removeAll { $0.id == track.id }
+                rgScannedByTrackID[track.id] = nil
                 // The scanned gain is now in the audio, so it must not be applied again during playback. Saved per file,
                 // from the row as it is now, so a quit or a rating during a long run loses nothing.
                 if var current = try await appState.database.fetchTracks(ids: [track.id], includeBlobs: true).first {

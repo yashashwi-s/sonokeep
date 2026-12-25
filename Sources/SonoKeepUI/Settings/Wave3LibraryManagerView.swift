@@ -17,6 +17,7 @@ public struct LibraryManagerSheetView: View {
     @State private var duplicateSourceEntry: LibraryCatalogEntry? = nil
     @State private var duplicateNewName: String = ""
     @State private var localError: String? = nil
+    @State private var isDuplicating = false
 
     public init() {}
 
@@ -389,9 +390,12 @@ public struct LibraryManagerSheetView: View {
 
     private func duplicateLibraryAction(for source: LibraryCatalogEntry) {
         let trimmed = duplicateNewName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        // Return pressed twice would make two copies.
+        guard !trimmed.isEmpty, !isDuplicating else { return }
         localError = nil
+        isDuplicating = true
         Task {
+            defer { isDuplicating = false }
             do {
                 _ = try await appState.duplicateLibrary(entry: source, newName: trimmed)
                 duplicateSourceEntry = nil

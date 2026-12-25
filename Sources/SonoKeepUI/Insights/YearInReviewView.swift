@@ -182,6 +182,8 @@ public struct YearInReviewView: View {
 
     @State private var selectedYear: Int
     @State private var availableYears: [Int]
+    /// Until then, the page may open on the year before.
+    @State private var hasChosenYear: Bool
     @State private var report: YearInReviewReport?
     @State private var isLoading: Bool = false
     @State private var showEdition = false
@@ -201,6 +203,7 @@ public struct YearInReviewView: View {
         self.bitPerfectMinutesPercentOverride = bitPerfectMinutesPercentOverride
         _selectedYear = State(initialValue: chosen)
         _availableYears = State(initialValue: [chosen])
+        _hasChosenYear = State(initialValue: reportOverride != nil || initialYear != nil)
         _report = State(initialValue: reportOverride)
     }
 
@@ -218,7 +221,8 @@ public struct YearInReviewView: View {
             headerBar
             Divider().overlay(palette.hairline)
 
-            if isLoading && report == nil {
+            // Not worked out yet is not the same as nothing heard.
+            if report == nil {
                 VStack(spacing: SKTokens.space12) {
                     Spacer()
                     ProgressView()
@@ -235,8 +239,6 @@ public struct YearInReviewView: View {
                 } else {
                     editorialReportBody(report)
                 }
-            } else {
-                lockedEmptyState(for: service.computeReport(year: selectedYear, playEvents: [], libraryTracks: []))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -270,6 +272,7 @@ public struct YearInReviewView: View {
             Menu {
                 ForEach(availableYears, id: \.self) { yr in
                     Button(String(yr)) {
+                        hasChosenYear = true
                         selectedYear = yr
                     }
                 }
@@ -803,6 +806,14 @@ public struct YearInReviewView: View {
 
     // MARK: - Off-Main-Actor Data Load
 
+    /// In the first weeks of January the new year holds next to nothing, and everybody comes for the one that just ended.
+    nonisolated static func reportToOpen(year: Int, mayLookBack: Bool, compute: (Int) -> YearInReviewReport) -> YearInReviewReport {
+        let report = compute(year)
+        guard mayLookBack, !report.isUnlocked else { return report }
+        let before = compute(year - 1)
+        return before.isUnlocked ? before : report
+    }
+
     private func loadReportAsync(for year: Int) async {
         isLoading = true
         defer { isLoading = false }
@@ -810,6 +821,7 @@ public struct YearInReviewView: View {
         let tracks = appState.allTracks
         let fallbackHistory = appState.playHistory
         let srv = service
+        let mayLookBack = !hasChosenYear
 
         let events = (try? await database.fetchPlayHistory(limit: 500_000)) ?? fallbackHistory
         if Task.isCancelled { return }
@@ -826,17 +838,23 @@ public struct YearInReviewView: View {
                     verdicts[t.id] = v
                 }
             }
-            let rep = srv.computeReport(
-                year: year,
-                playEvents: events,
-                libraryTracks: tracks,
-                verdictsByTrackID: verdicts,
-                calendar: cal
-            )
+            let rep = Self.reportToOpen(year: year, mayLookBack: mayLookBack) {
+                srv.computeReport(
+                    year: $0,
+                    playEvents: events,
+                    libraryTracks: tracks,
+                    verdictsByTrackID: verdicts,
+                    calendar: cal
+                )
+            }
             return (rep, yearsSet.sorted(by: >))
         }.value
 
         if Task.isCancelled { return }
+        if computed.0.year != selectedYear {
+            hasChosenYear = true
+            selectedYear = computed.0.year
+        }
         self.report = computed.0
         self.availableYears = computed.1
         appState.latestYearInReviewReport = computed.0
