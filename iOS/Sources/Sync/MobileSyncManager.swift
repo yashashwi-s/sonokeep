@@ -905,6 +905,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         isBackgroundExpirationActive = false
         sidecarSyncWarning = nil
         failedTransferSummary = nil
+        // Said again below while it is still true.
+        skippedUnsupportedSummary = nil
 
         let session = SyncClientSession(
             endpoint: endpoint,
