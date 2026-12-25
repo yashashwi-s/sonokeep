@@ -909,14 +909,21 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     public func unlinkFolder(id: UUID, removeTracks: Bool = true) async {
         // After a running scan. It could not save what it found any more, not even the songs of other folders.
         await runSerializedImport {
-            if removeTracks, let database, await !handOverSongs(of: id, in: database) { return }
+            if let database {
+                do {
+                    if removeTracks, await !handOverSongs(of: id, in: database) { throw MobileMusicError.busy }
+                    try await database.deleteSource(id: id, deleteTracks: removeTracks)
+                } catch {
+                    // The folder stays linked: without it, its songs would stay in the library and could not be played.
+                    lastImportSummary = String(localized: "Couldn’t save to the library.")
+                    return
+                }
+            }
             linkedFoldersStore.remove(id: id)
             linkedCopies.save([:], folder: id)
             linkedFolders = linkedFoldersStore.allRecords()
             RemovedLinkedSongs.handOver(from: id, to: linkedFolders)
-            guard let database else { return }
-            try? await database.deleteSource(id: id, deleteTracks: removeTracks)
-            if removeTracks {
+            if removeTracks, let database {
                 if (try? await database.fetchTrackCount()) == 0 { forgetLastResult() }
                 NotificationCenter.default.post(name: .sonoKeepMobileLibraryDidChange, object: nil)
             }

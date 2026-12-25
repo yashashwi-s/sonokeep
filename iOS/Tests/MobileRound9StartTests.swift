@@ -1,3 +1,4 @@
+import SQLite3
 import SonoKeepAudio
 import SonoKeepCore
 import SwiftUI
@@ -99,5 +100,51 @@ final class MobileRound9StartTests: XCTestCase {
         XCTAssertNil(importer.lastImportSummary)
         XCTAssertNil(importer.lastRefusalMessage)
         XCTAssertNotNil(importer.latestReceipt) // "Latest Import" on Add Music has its date and stays
+    }
+
+    /// A second of a quiet square wave.
+    private func writeSong(_ name: String, in directory: URL) throws {
+        let frames = 8_000
+        var file = Data()
+        func text(_ value: String) { file.append(contentsOf: Array(value.utf8)) }
+        func number<T: FixedWidthInteger>(_ value: T) {
+            withUnsafeBytes(of: value.littleEndian) { file.append(contentsOf: $0) }
+        }
+        text("RIFF"); number(UInt32(36 + frames * 2)); text("WAVE")
+        text("fmt "); number(UInt32(16)); number(UInt16(1)); number(UInt16(1))
+        number(UInt32(8_000)); number(UInt32(16_000)); number(UInt16(2)); number(UInt16(16))
+        text("data"); number(UInt32(frames * 2))
+        for frame in 0..<frames { number(Int16((frame / 10) % 2 == 0 ? 2_000 : -2_000)) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try file.write(to: directory.appendingPathComponent(name))
+    }
+
+    @MainActor
+    func testAFolderThatCouldNotBeUnlinkedStaysAndSaysSo() async throws {
+        let drive = root.appendingPathComponent("Drive", isDirectory: true)
+        try writeSong("One.wav", in: drive)
+        let url = root.appendingPathComponent("library.sqlite")
+        let db = try LibraryDatabase(url: url)
+        let (_, importer) = makeRoom(db)
+        await importer.importFileURLs([drive], linkFolderIfPossible: true)
+        let folder = try XCTUnwrap(importer.linkedFolders.first)
+
+        var handle: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(url.path, &handle), SQLITE_OK)
+        let connection = try XCTUnwrap(handle)
+        defer { sqlite3_close(connection) }
+        let refuse = "CREATE TRIGGER no_delete BEFORE DELETE ON tracks BEGIN SELECT RAISE(ABORT,'full'); END;"
+        XCTAssertEqual(sqlite3_exec(connection, refuse, nil, nil, nil), SQLITE_OK)
+
+        await importer.unlinkFolder(id: folder.id)
+        XCTAssertEqual(importer.linkedFolders.map(\.id), [folder.id])
+        XCTAssertEqual(importer.lastImportSummary, String(localized: "Couldn’t save to the library."))
+
+        XCTAssertEqual(sqlite3_exec(connection, "DROP TRIGGER no_delete;", nil, nil, nil), SQLITE_OK)
+        await importer.unlinkFolder(id: folder.id)
+        XCTAssertTrue(importer.linkedFolders.isEmpty)
+        let count = try await db.fetchTrackCount()
+        XCTAssertEqual(count, 0)
+        XCTAssertNil(importer.lastImportSummary)
     }
 }
