@@ -2507,12 +2507,15 @@ public struct IPadDefaultLyricsPanel: View {
                     onOpenTapSync: { syncSource = .init(track: track, lyrics: lyrics, syncedLines: syncedLines) },
                     trackTitle: track.displayTitle, trackArtist: track.artistDisplay, trackID: track.id
                 )
-                .sheet(item: $syncSource) { source in
-                    MobileTapToSyncLyricsSheet(controller: controller, source: source).mobileSheetTheme()
-                }
             } else {
                 LyricsView(lyrics: lyrics, syncedLines: syncedLines, currentTime: currentTime, onSeek: onSeek,
                            trackTitle: track?.displayTitle, trackArtist: track?.artistDisplay, trackID: track?.id)
+            }
+        }
+        // Outside the two cases above: they change places while the next song begins, and the lines set so far would go.
+        .sheet(item: $syncSource) { source in
+            if let controller = playback ?? studio.playback {
+                MobileTapToSyncLyricsSheet(controller: controller, source: source).mobileSheetTheme()
             }
         }
     }
