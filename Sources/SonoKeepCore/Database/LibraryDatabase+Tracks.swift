@@ -703,14 +703,11 @@ extension LibraryDatabase {
 
         let targetKey = CanonicalPath.key(filePath)
         let folder = (filePath as NSString).deletingLastPathComponent
-        let prefix = folder.hasSuffix("/") ? folder : folder + "/"
+        let forms = Self.canonicalPrefixForms(folder).map { $0.hasSuffix("/") ? $0 : $0 + "/" }
         let stmt = try prepare("SELECT id, file_path FROM tracks WHERE file_path >= ? AND file_path < ?;")
         defer { sqlite3_finalize(stmt) }
-        // Swift compares both accent forms as equal, SQLite compares bytes.
-        var forms = [prefix.precomposedStringWithCanonicalMapping]
-        let decomposed = prefix.decomposedStringWithCanonicalMapping
-        if !decomposed.utf8.elementsEqual(forms[0].utf8) { forms.append(decomposed) }
         var matchedIDs: [UUID] = []
+        var seenIDs = Set<UUID>()
         for form in forms {
             sqlite3_reset(stmt)
             sqlite3_clear_bindings(stmt)
@@ -718,7 +715,8 @@ extension LibraryDatabase {
             Self.bindText(stmt, 2, String(form.dropLast()) + "0")
             while sqlite3_step(stmt) == SQLITE_ROW {
                 if CanonicalPath.key(Self.columnString(stmt, 1)) == targetKey,
-                   let id = UUID(uuidString: Self.columnString(stmt, 0)) {
+                   let id = UUID(uuidString: Self.columnString(stmt, 0)),
+                   seenIDs.insert(id).inserted {
                     matchedIDs.append(id)
                 }
             }
@@ -2212,6 +2210,55 @@ extension LibraryDatabase {
         return trimmed
     }
 
+    /// Candidate UTF-8 byte prefixes for SQLite `file_path` range queries covering Unicode NFC/NFD
+    /// and `/private/{var,tmp,etc}` equivalence while preserving letter case.
+    private static func canonicalPrefixForms(_ dir: String) -> [String] {
+        let normalizedDir = normalizeDirectoryPrefix(dir)
+        let spelling = normalizeDirectoryPrefix(CanonicalPath.spelling(normalizedDir))
+        var bases = [spelling]
+        if !bases.contains(normalizedDir) {
+            bases.append(normalizedDir)
+        }
+        for folder in ["/var", "/tmp", "/etc"] where spelling == folder || spelling.hasPrefix("\(folder)/") {
+            let withPrivate = "/private" + spelling
+            if !bases.contains(withPrivate) {
+                bases.append(withPrivate)
+            }
+        }
+        var forms: [String] = []
+        var seenBytes = Set<[UInt8]>()
+        for base in bases {
+            for variant in [base.precomposedStringWithCanonicalMapping, base.decomposedStringWithCanonicalMapping] {
+                if seenBytes.insert(Array(variant.utf8)).inserted {
+                    forms.append(variant)
+                }
+            }
+        }
+        return forms
+    }
+
+    /// True when `path` has at least two characters whose NFC and NFD UTF-8 encodings differ,
+    /// so a stored SQLite path could mix NFC and NFD across components.
+    private static func mayHaveMixedUnicodeNormalization(_ path: String) -> Bool {
+        guard !path.utf8.allSatisfy({ $0 < 0x80 }) else { return false }
+        var decomposableCount = 0
+        for ch in path {
+            let s = String(ch)
+            if !s.precomposedStringWithCanonicalMapping.utf8.elementsEqual(s.decomposedStringWithCanonicalMapping.utf8) {
+                decomposableCount += 1
+                if decomposableCount >= 2 { return true }
+            }
+        }
+        return false
+    }
+
+    private static func canonicalPathMatchesDirectory(_ path: String, directoryCanonical: String) -> Bool {
+        let canonical = CanonicalPath.spelling(path)
+        if canonical == directoryCanonical { return true }
+        if directoryCanonical == "/" { return canonical.hasPrefix("/") }
+        return canonical.hasPrefix(directoryCanonical + "/")
+    }
+
     /// Rewrites `file_path`, `relative_path`, `cue_sheet_path`, and `tracks_fts.file_path` for all tracks
     /// under `oldPrefix` in `sourceID` when a directory is renamed or moved. Returns the updated track count.
     @discardableResult
@@ -2226,30 +2273,60 @@ extension LibraryDatabase {
 
         let handle = try requireHandle()
         let sourceRoot: String? = try fetchSource(id: sourceID).map { Self.normalizeDirectoryPrefix($0.rootPath) }
-        let rangeStart = oldDir == "/" ? "/" : oldDir + "/"
-        let rangeEnd = oldDir == "/" ? "0" : oldDir + "0"
+        let sourceRootCanonical: String? = sourceRoot.map { Self.normalizeDirectoryPrefix(CanonicalPath.spelling($0)) }
+        let oldCanonical = Self.normalizeDirectoryPrefix(CanonicalPath.spelling(oldDir))
+        let oldForms = Self.canonicalPrefixForms(oldDir)
 
         return try withTransaction {
-            let selStmt = try prepare("""
-            SELECT rowid, id, file_path, relative_path, cue_sheet_path
-            FROM tracks
-            WHERE source_id = ? AND (file_path = ? OR (file_path >= ? AND file_path < ?));
-            """)
-            defer { sqlite3_finalize(selStmt) }
-            Self.bindText(selStmt, 1, sourceID.uuidString)
-            Self.bindText(selStmt, 2, oldDir)
-            Self.bindText(selStmt, 3, rangeStart)
-            Self.bindText(selStmt, 4, rangeEnd)
-
             var rows: [(rowID: Int64, id: String, filePath: String, relativePath: String?, cueSheetPath: String?)] = []
-            while sqlite3_step(selStmt) == SQLITE_ROW {
-                rows.append((
-                    rowID: Self.columnInt64(selStmt, 0),
-                    id: Self.columnString(selStmt, 1),
-                    filePath: Self.columnString(selStmt, 2),
-                    relativePath: Self.columnOptionalString(selStmt, 3),
-                    cueSheetPath: Self.columnOptionalString(selStmt, 4)
-                ))
+            if Self.mayHaveMixedUnicodeNormalization(oldCanonical) {
+                let selStmt = try prepare("""
+                SELECT rowid, id, file_path, relative_path, cue_sheet_path
+                FROM tracks
+                WHERE source_id = ?;
+                """)
+                defer { sqlite3_finalize(selStmt) }
+                Self.bindText(selStmt, 1, sourceID.uuidString)
+                while sqlite3_step(selStmt) == SQLITE_ROW {
+                    let filePath = Self.columnString(selStmt, 2)
+                    guard Self.canonicalPathMatchesDirectory(filePath, directoryCanonical: oldCanonical) else { continue }
+                    rows.append((
+                        rowID: Self.columnInt64(selStmt, 0),
+                        id: Self.columnString(selStmt, 1),
+                        filePath: filePath,
+                        relativePath: Self.columnOptionalString(selStmt, 3),
+                        cueSheetPath: Self.columnOptionalString(selStmt, 4)
+                    ))
+                }
+            } else {
+                let selStmt = try prepare("""
+                SELECT rowid, id, file_path, relative_path, cue_sheet_path
+                FROM tracks
+                WHERE source_id = ? AND (file_path = ? OR (file_path >= ? AND file_path < ?));
+                """)
+                defer { sqlite3_finalize(selStmt) }
+                var seenRowIDs = Set<Int64>()
+                for form in oldForms {
+                    let rangeStart = form == "/" ? "/" : form + "/"
+                    let rangeEnd = form == "/" ? "0" : form + "0"
+                    sqlite3_reset(selStmt)
+                    sqlite3_clear_bindings(selStmt)
+                    Self.bindText(selStmt, 1, sourceID.uuidString)
+                    Self.bindText(selStmt, 2, form)
+                    Self.bindText(selStmt, 3, rangeStart)
+                    Self.bindText(selStmt, 4, rangeEnd)
+                    while sqlite3_step(selStmt) == SQLITE_ROW {
+                        let rowID = Self.columnInt64(selStmt, 0)
+                        guard seenRowIDs.insert(rowID).inserted else { continue }
+                        rows.append((
+                            rowID: rowID,
+                            id: Self.columnString(selStmt, 1),
+                            filePath: Self.columnString(selStmt, 2),
+                            relativePath: Self.columnOptionalString(selStmt, 3),
+                            cueSheetPath: Self.columnOptionalString(selStmt, 4)
+                        ))
+                    }
+                }
             }
             guard !rows.isEmpty else { return 0 }
 
@@ -2264,14 +2341,27 @@ extension LibraryDatabase {
             defer { sqlite3_finalize(updFtsStmt) }
 
             func rewritePath(_ original: String) -> String {
-                if original == oldDir {
+                for form in oldForms {
+                    if original == form {
+                        return newDir
+                    }
+                    if form == "/" {
+                        return newDir + original
+                    }
+                    if original.hasPrefix(form + "/") {
+                        let suffix = String(original.dropFirst(form.count))
+                        return newDir == "/" ? suffix : newDir + suffix
+                    }
+                }
+                let origCanonical = CanonicalPath.spelling(original)
+                if origCanonical == oldCanonical {
                     return newDir
                 }
-                if oldDir == "/" {
-                    return newDir + original
+                if oldCanonical == "/" {
+                    return newDir + origCanonical
                 }
-                if original.hasPrefix(oldDir + "/") {
-                    let suffix = String(original.dropFirst(oldDir.count))
+                if origCanonical.hasPrefix(oldCanonical + "/") {
+                    let suffix = String(origCanonical.dropFirst(oldCanonical.count))
                     return newDir == "/" ? suffix : newDir + suffix
                 }
                 return original
@@ -2284,6 +2374,13 @@ extension LibraryDatabase {
                 let newRelativePath: String?
                 if let root = sourceRoot, newFilePath.hasPrefix(root + "/") {
                     newRelativePath = String(newFilePath.dropFirst(root.count + 1))
+                } else if let rootCanonical = sourceRootCanonical {
+                    let newCanonical = CanonicalPath.spelling(newFilePath)
+                    if newCanonical.hasPrefix(rootCanonical + "/") {
+                        newRelativePath = String(newCanonical.dropFirst(rootCanonical.count + 1))
+                    } else {
+                        newRelativePath = row.relativePath
+                    }
                 } else {
                     newRelativePath = row.relativePath
                 }
@@ -2320,27 +2417,60 @@ extension LibraryDatabase {
         guard !dir.isEmpty else { return 0 }
 
         let handle = try requireHandle()
-        let rangeStart = dir == "/" ? "/" : dir + "/"
-        let rangeEnd = dir == "/" ? "0" : dir + "0"
+        let dirCanonical = Self.normalizeDirectoryPrefix(CanonicalPath.spelling(dir))
+        let forms = Self.canonicalPrefixForms(dir)
 
         return try withTransaction {
-            let updStmt = try prepare("""
-            UPDATE tracks
-            SET is_offline = 1
-            WHERE source_id = ?
-              AND (file_path = ? OR (file_path >= ? AND file_path < ?))
-              AND is_offline = 0;
-            """)
-            defer { sqlite3_finalize(updStmt) }
-            Self.bindText(updStmt, 1, sourceID.uuidString)
-            Self.bindText(updStmt, 2, dir)
-            Self.bindText(updStmt, 3, rangeStart)
-            Self.bindText(updStmt, 4, rangeEnd)
-            guard sqlite3_step(updStmt) == SQLITE_DONE else {
-                throw SonoKeepError.databaseError(Self.errorMessage(handle))
+            var changed = 0
+            if Self.mayHaveMixedUnicodeNormalization(dirCanonical) {
+                let selStmt = try prepare("SELECT id, file_path FROM tracks WHERE source_id = ? AND is_offline = 0;")
+                defer { sqlite3_finalize(selStmt) }
+                Self.bindText(selStmt, 1, sourceID.uuidString)
+                var matchingIDs: [String] = []
+                while sqlite3_step(selStmt) == SQLITE_ROW {
+                    let filePath = Self.columnString(selStmt, 1)
+                    if Self.canonicalPathMatchesDirectory(filePath, directoryCanonical: dirCanonical) {
+                        matchingIDs.append(Self.columnString(selStmt, 0))
+                    }
+                }
+                if !matchingIDs.isEmpty {
+                    let updStmt = try prepare("UPDATE tracks SET is_offline = 1 WHERE id = ? AND is_offline = 0;")
+                    defer { sqlite3_finalize(updStmt) }
+                    for id in matchingIDs {
+                        sqlite3_reset(updStmt)
+                        sqlite3_clear_bindings(updStmt)
+                        Self.bindText(updStmt, 1, id)
+                        guard sqlite3_step(updStmt) == SQLITE_DONE else {
+                            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                        }
+                        changed += Int(sqlite3_changes(handle))
+                    }
+                }
+            } else {
+                let updStmt = try prepare("""
+                UPDATE tracks
+                SET is_offline = 1
+                WHERE source_id = ?
+                  AND (file_path = ? OR (file_path >= ? AND file_path < ?))
+                  AND is_offline = 0;
+                """)
+                defer { sqlite3_finalize(updStmt) }
+                for form in forms {
+                    let rangeStart = form == "/" ? "/" : form + "/"
+                    let rangeEnd = form == "/" ? "0" : form + "0"
+                    sqlite3_reset(updStmt)
+                    sqlite3_clear_bindings(updStmt)
+                    Self.bindText(updStmt, 1, sourceID.uuidString)
+                    Self.bindText(updStmt, 2, form)
+                    Self.bindText(updStmt, 3, rangeStart)
+                    Self.bindText(updStmt, 4, rangeEnd)
+                    guard sqlite3_step(updStmt) == SQLITE_DONE else {
+                        throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                    }
+                    changed += Int(sqlite3_changes(handle))
+                }
             }
 
-            let changed = Int(sqlite3_changes(handle))
             if changed > 0 {
                 var statsDelta = LibraryStatsDelta()
                 statsDelta.offline = changed
