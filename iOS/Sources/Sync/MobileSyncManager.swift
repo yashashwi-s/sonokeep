@@ -270,6 +270,10 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
     var removedOnDeviceTrackIDs: Set<UUID> = []
     /// The last change that came from this Mac. Its number alone does not say whether the Mac still has the same past.
     var lastChange: MacChange?
+    /// Tracks that arrived from this Mac without a file hash; retried via a full pull only when this set changes or at most once a day.
+    var missingHashTrackIDs: Set<UUID> = []
+    /// When the last full-scope retry pull ran for `missingHashTrackIDs`. Nil means one retry is still due.
+    var lastMissingHashFullPullAt: Date?
 
     init() {}
 
@@ -277,6 +281,7 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
         case scopeUpdatedAt, hasUnpushedScopeChange, lastSyncedScope, needsLosslessUpgrade, needsFullScopePull
         case pendingOutboundBatchID, pendingOutboundBatch, pendingOutboundQueue
         case syncedTrackIDs, lastSyncedStudioAppearanceAt, tracksToRetry, removedOnDeviceTrackIDs, lastChange, lastSelection
+        case missingHashTrackIDs, lastMissingHashFullPullAt
     }
 
     init(from decoder: Decoder) throws {
@@ -296,6 +301,8 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
         tracksToRetry = (try? c.decodeIfPresent([Track].self, forKey: .tracksToRetry)) ?? []
         removedOnDeviceTrackIDs = try c.decodeIfPresent(Set<UUID>.self, forKey: .removedOnDeviceTrackIDs) ?? []
         lastChange = try? c.decodeIfPresent(MacChange.self, forKey: .lastChange)
+        missingHashTrackIDs = try c.decodeIfPresent(Set<UUID>.self, forKey: .missingHashTrackIDs) ?? []
+        lastMissingHashFullPullAt = try c.decodeIfPresent(Date.self, forKey: .lastMissingHashFullPullAt)
     }
 }
 
@@ -1003,7 +1010,13 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             try Task.checkCancellation()
 
             // 4. Pull Mac change_log deltas since lastInSeq (or full scoped catalog when upgrading AAC-256 back to lossless)
-            let pullsFullScope = persistedState.peerMetadata[peer.peerID]?.needsFullScopePull == true
+            let metaBeforePull = persistedState.peerMetadata[peer.peerID]
+            let pullsForMissingHashes = Self.shouldRetryMissingHashPull(
+                missingHashIDs: metaBeforePull?.missingHashTrackIDs ?? [],
+                lastRetryAt: metaBeforePull?.lastMissingHashFullPullAt,
+                now: Date()
+            )
+            let pullsFullScope = (metaBeforePull?.needsFullScopePull == true) || pullsForMissingHashes
             let pullOutcome = try await pullRemoteChanges(
                 session: session,
                 peer: &peer,
@@ -1154,9 +1167,18 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
             // Keep the flag if the scope was edited while this sync was running.
             if persistedState.peerMetadata[peerID]?.hasUnpushedScopeChange != true {
-                persistedState.peerMetadata[peerID, default: MobilePeerSyncMetadata()].needsFullScopePull =
-                    retryRecordsAreOutdated || !plan.missingHashTracks.isEmpty
+                persistedState.peerMetadata[peerID, default: MobilePeerSyncMetadata()].needsFullScopePull = retryRecordsAreOutdated
             }
+            let currentMissingHashIDs = Set(plan.missingHashTracks.map(\.id))
+            let updatedMissingHash = Self.updatedMissingHashRetryState(
+                previousIDs: metaBeforePull?.missingHashTrackIDs ?? [],
+                previousRetryAt: metaBeforePull?.lastMissingHashFullPullAt,
+                currentIDs: currentMissingHashIDs,
+                didPerformFullPull: pullsFullScope,
+                now: Date()
+            )
+            persistedState.peerMetadata[peerID, default: MobilePeerSyncMetadata()].missingHashTrackIDs = updatedMissingHash.ids
+            persistedState.peerMetadata[peerID, default: MobilePeerSyncMetadata()].lastMissingHashFullPullAt = updatedMissingHash.lastRetryAt
             if let latestChange = pullOutcome.latestChange {
                 persistedState.peerMetadata[peerID, default: MobilePeerSyncMetadata()].lastChange = latestChange
             }
@@ -3664,6 +3686,37 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private func hasPendingScopeChange(forPeerID peerID: String) -> Bool {
         let meta = persistedState.peerMetadata[peerID]
         return meta?.hasUnpushedScopeChange == true || meta?.needsFullScopePull == true
+    }
+
+    /// Retries tracks that arrived without a file hash via a full-scope pull at most once when discovered,
+    /// whenever the set of such tracks changes, or at most once every 24 hours so a permanently unreadable
+    /// Mac file never causes an endless full-library pull loop or bypasses the auto-sync cooldown.
+    internal nonisolated static func shouldRetryMissingHashPull(
+        missingHashIDs: Set<UUID>,
+        lastRetryAt: Date?,
+        now: Date,
+        retryInterval: TimeInterval = 86_400
+    ) -> Bool {
+        guard !missingHashIDs.isEmpty else { return false }
+        guard let lastRetryAt else { return true }
+        return now.timeIntervalSince(lastRetryAt) >= retryInterval
+    }
+
+    internal nonisolated static func updatedMissingHashRetryState(
+        previousIDs: Set<UUID>,
+        previousRetryAt: Date?,
+        currentIDs: Set<UUID>,
+        didPerformFullPull: Bool,
+        now: Date
+    ) -> (ids: Set<UUID>, lastRetryAt: Date?) {
+        guard !currentIDs.isEmpty else { return ([], nil) }
+        if currentIDs != previousIDs {
+            // The set of unreadable tracks changed: if this sync already did a full pull, record `now`
+            // only if every track in `currentIDs` was already missing before; otherwise allow one retry.
+            let hasNewTrack = !currentIDs.isSubset(of: previousIDs)
+            return (currentIDs, hasNewTrack ? nil : (didPerformFullPull ? now : previousRetryAt))
+        }
+        return (currentIDs, didPerformFullPull ? now : previousRetryAt)
     }
 
     private func scheduleAutoSyncIfEligible(for macs: [SyncDiscoveredMac]) {

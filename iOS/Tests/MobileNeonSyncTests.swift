@@ -236,6 +236,80 @@ final class MobileNeonSyncTests: XCTestCase {
         XCTAssertEqual(savedMeta.pendingOutboundQueue?.map(\.payload.batchID), [pendingBatchID])
         XCTAssertEqual(savedMeta.hasUnpushedScopeChange, true)
     }
+
+    func testMissingHashRetryIsBoundedToChangeOrDailyAndPreservesAutoSyncCooldown() {
+        let trackA = UUID()
+        let trackB = UUID()
+        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+
+        // Sync 1 discovers unreadable track A (incremental pull): schedules one retry pull (`lastRetryAt == nil`).
+        let s1 = MobileSyncManager.updatedMissingHashRetryState(
+            previousIDs: [],
+            previousRetryAt: nil,
+            currentIDs: [trackA],
+            didPerformFullPull: false,
+            now: t0
+        )
+        XCTAssertEqual(s1.ids, [trackA])
+        XCTAssertNil(s1.lastRetryAt)
+        XCTAssertTrue(
+            MobileSyncManager.shouldRetryMissingHashPull(missingHashIDs: s1.ids, lastRetryAt: s1.lastRetryAt, now: t0.addingTimeInterval(20)),
+            "First sync after discovering a missing-hash track must retry with a full pull"
+        )
+
+        // Sync 2 performs the full retry pull and track A is STILL unreadable on Mac -> stamps lastRetryAt.
+        let t1 = t0.addingTimeInterval(30)
+        let s2 = MobileSyncManager.updatedMissingHashRetryState(
+            previousIDs: s1.ids,
+            previousRetryAt: s1.lastRetryAt,
+            currentIDs: [trackA],
+            didPerformFullPull: true,
+            now: t1
+        )
+        XCTAssertEqual(s2.ids, [trackA])
+        XCTAssertEqual(s2.lastRetryAt, t1)
+
+        // Sync 3 (1 minute later): must NOT trigger another full pull.
+        XCTAssertFalse(
+            MobileSyncManager.shouldRetryMissingHashPull(missingHashIDs: s2.ids, lastRetryAt: s2.lastRetryAt, now: t1.addingTimeInterval(60)),
+            "Same permanently unreadable track must not trigger repeated full pulls within 24 hours"
+        )
+
+        // Sync 4 (24 hours later): allowed one daily retry.
+        XCTAssertTrue(
+            MobileSyncManager.shouldRetryMissingHashPull(missingHashIDs: s2.ids, lastRetryAt: s2.lastRetryAt, now: t1.addingTimeInterval(86_400)),
+            "Daily retry after 24 hours must be allowed"
+        )
+
+        // A newly unreadable track B changes the set -> schedules one retry immediately.
+        let t2 = t1.addingTimeInterval(120)
+        let s3 = MobileSyncManager.updatedMissingHashRetryState(
+            previousIDs: s2.ids,
+            previousRetryAt: s2.lastRetryAt,
+            currentIDs: [trackA, trackB],
+            didPerformFullPull: false,
+            now: t2
+        )
+        XCTAssertEqual(s3.ids, [trackA, trackB])
+        XCTAssertNil(s3.lastRetryAt)
+        XCTAssertTrue(
+            MobileSyncManager.shouldRetryMissingHashPull(missingHashIDs: s3.ids, lastRetryAt: s3.lastRetryAt, now: t2.addingTimeInterval(20))
+        )
+
+        // Once all tracks are hashed and arrive, missing-hash state clears completely.
+        let s4 = MobileSyncManager.updatedMissingHashRetryState(
+            previousIDs: s3.ids,
+            previousRetryAt: s3.lastRetryAt,
+            currentIDs: [],
+            didPerformFullPull: true,
+            now: t2.addingTimeInterval(40)
+        )
+        XCTAssertTrue(s4.ids.isEmpty)
+        XCTAssertNil(s4.lastRetryAt)
+        XCTAssertFalse(
+            MobileSyncManager.shouldRetryMissingHashPull(missingHashIDs: s4.ids, lastRetryAt: s4.lastRetryAt, now: t2.addingTimeInterval(40))
+        )
+    }
 }
 
 private actor MinimalPairingMacHandler: SyncServerHandler {
