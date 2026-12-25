@@ -20,6 +20,30 @@ final class RandomSongTransferTests: XCTestCase {
             XCTAssertEqual(problems, [], "seed \(seed)")
         }
     }
+
+    func testOnlyHalfLoadedFilesNobodyWillFinishAreDeleted() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Parts-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let resumable = String(repeating: "a", count: 64), gone = String(repeating: "b", count: 64)
+        for (hash, isAAC) in [(resumable, false), (resumable, true), (gone, false), (gone, true)] {
+            let data = Data([1, 2, 3])
+            try ResumableFileWriter(stagingDirectory: folder, contentSHA256: hash, preferAAC256: isAAC).appendChunk(
+                SyncFileChunkResponseMessage(meta: SyncFileChunkMeta(
+                    contentSHA256: hash, byteOffset: 0, totalBytes: 9, isEOF: false, fileSHA256: hash,
+                    isTranscodedAAC256: isAAC, chunkSHA256: SyncSHA256.hashData(data)
+                ), chunkData: data)
+            )
+        }
+        try Data([1]).write(to: folder.appendingPathComponent("song.flac"))
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("folder.skpart"), withIntermediateDirectories: true)
+        ResumableFileWriter.removeAbandonedParts(in: folder, keeping: [resumable])
+        XCTAssertEqual(Set(try FileManager.default.contentsOfDirectory(atPath: folder.path)), [
+            "\(resumable).skpart", "\(resumable)-aac256.skpart", "song.flac", "folder.skpart",
+        ])
+        let writer = try ResumableFileWriter(stagingDirectory: folder, contentSHA256: resumable)
+        XCTAssertEqual(writer.currentByteOffset, 3)
+        ResumableFileWriter.removeAbandonedParts(in: folder.appendingPathComponent("missing"), keeping: [])
+    }
 }
 
 private struct Dice {
