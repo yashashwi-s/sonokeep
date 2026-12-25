@@ -1812,6 +1812,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 if primary.volume != volume { primary.volume = volume }
             } else {
                 playbackEngine.volume = volume
+                turnRadioToAppVolume()
                 syncNightContourInputsToEngine()
             }
         }
@@ -1823,8 +1824,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 if primary.isMuted != isMuted { primary.isMuted = isMuted }
             } else {
                 playbackEngine.isMuted = isMuted
+                turnRadioToAppVolume()
             }
         }
+    }
+    /// The volume slider and Mute mean everything that is heard, the radio too.
+    private func turnRadioToAppVolume() {
+        internetRadioPlayer.appVolume = isMuted ? 0 : AudioPlaybackEngine.perceptualVolumeToLinear(volume)
     }
     @Published public var repeatMode: RepeatMode = .off {
         didSet {

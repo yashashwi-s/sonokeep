@@ -37,6 +37,25 @@ final class RadioAnswersFirstTests: XCTestCase {
         XCTAssertTrue(state.internetRadioPlayer.isOn, file: file, line: line)
     }
 
+    /// They used to change only the songs, and the station played on as loud as before.
+    func testMuteAndTheVolumeSliderMeanTheRadioToo() {
+        let radio = state.internetRadioPlayer
+        radio.volume = 0.8
+        state.volume = 1
+        turnOn()
+        XCTAssertEqual(radio.loudness, 0.8, accuracy: 0.001)
+        state.volume = 0.5
+        XCTAssertLessThan(radio.loudness, 0.4)
+        XCTAssertGreaterThan(radio.loudness, 0)
+        XCTAssertEqual(radio.volume, 0.8, "The station's own slider stays")
+        state.isMuted = true
+        XCTAssertEqual(radio.loudness, 0)
+        let other = state.makeSecondaryBrowserState()
+        other.isMuted = false
+        other.volume = 1
+        XCTAssertEqual(radio.loudness, 0.8, accuracy: 0.001, "from a second window")
+    }
+
     /// Shortcuts, AppleScript, links and Studio Link come through these.
     func testPauseAndPlayFromOutside() async {
         turnOn()
