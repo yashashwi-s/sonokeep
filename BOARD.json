@@ -1,12 +1,12 @@
 {
  "area": "sound",
- "updated": "2026-12-25T02:31:08Z",
- "now": "The newest repairs are being checked on Apple's machines.",
+ "updated": "2026-12-25T03:20:24Z",
+ "now": "All sound repairs so far are proven on Mac and iPhone. Next: a fairer comparison button, and a last look for what a hi-fi listener misses.",
  "limits": {
-  "at": "2026-12-25T02:31:01Z",
-  "window": 80,
+  "at": "2026-12-25T03:18:36Z",
+  "window": 86,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 50
+  "week": 51
  },
  "cards": [
   {
@@ -400,9 +400,9 @@
    "id": "HIFI-30",
    "title": "Two loud songs in a crossfade went above the highest level",
    "type": "bug",
-   "status": "testing",
-   "note": "When two loud songs overlap, their sum was too loud and a few samples were cut off, because the limiter only ran when an effect was on. Now it runs exactly while both are heard, and the songs before and after stay untouched. The test on Apple's machines is still to come.",
-   "updated": "2026-12-25T01:14:51Z",
+   "status": "done",
+   "note": "When two loud songs overlap, their sum was too loud and a few samples were cut off, because the limiter only ran when an effect was on. Now it runs exactly while both are heard, and the songs before and after stay untouched. Proved by tests on a Mac and an iPhone simulator.",
+   "updated": "2026-12-25T03:20:24Z",
    "commits": [
     "b20b037a"
    ],
@@ -413,9 +413,9 @@
    "id": "HIFI-31",
    "title": "Cutting silence also cut quiet music",
    "type": "bug",
-   "status": "testing",
-   "note": "The silence trimmer took up to 5 seconds of a very quiet intro or a soft fade-out. Now it only removes real silence and steady background noise. A slider on the iPhone for gaps inside songs did nothing at all; it is gone. The test on Apple's machines is still to come.",
-   "updated": "2026-12-25T01:14:51Z",
+   "status": "done",
+   "note": "The silence trimmer took up to 5 seconds of a very quiet intro or a soft fade-out. Now it only removes real silence and steady background noise. A slider on the iPhone for gaps inside songs did nothing at all; it is gone. Proved by tests on a Mac and an iPhone simulator.",
+   "updated": "2026-12-25T03:20:24Z",
    "commits": [
     "f3d96b42"
    ],
@@ -426,9 +426,9 @@
    "id": "HIFI-32",
    "title": "Musical key and tempo measured with 400 made-up songs",
    "type": "test",
-   "status": "testing",
-   "note": "The key is exactly right in 86 of 100 songs, and nearly all others are its close neighbours. The confidence shown is honest. Tempo is right from 60 to 160 beats per minute when there are drums; faster songs are shown at half, which the Mac now says. An unsure key no longer replaces what is written in a file, and a held tone no longer gets a made-up tempo. The test on Apple's machines is still to come.",
-   "updated": "2026-12-25T01:14:51Z",
+   "status": "done",
+   "note": "The key is exactly right in 86 of 100 songs, and nearly all others are its close neighbours. The confidence shown is honest. Tempo is right from 60 to 160 beats per minute when there are drums; faster songs are shown at half, which the Mac now says. An unsure key no longer replaces what is written in a file, and a held tone no longer gets a made-up tempo. Proved by tests on a Mac and an iPhone simulator.",
+   "updated": "2026-12-25T03:20:24Z",
    "commits": [
     "e68c9b9f",
     "26287b5b"
@@ -440,9 +440,9 @@
    "id": "HIFI-33",
    "title": "The blind test could give the answer away",
    "type": "bug",
-   "status": "testing",
-   "note": "On the iPhone the quieter song was raised into the limiter, and the two songs could start at different moments. Both could be heard and spoil the test. Now both songs start at the same moment of the music and the louder one is turned down. The hidden choice itself is truly random. The test on Apple's machines is still to come.",
-   "updated": "2026-12-25T01:14:51Z",
+   "status": "done",
+   "note": "On the iPhone the quieter song was raised into the limiter, and the two songs could start at different moments. Both could be heard and spoil the test. Now both songs start at the same moment of the music and the louder one is turned down. The hidden choice itself is truly random. Proved by tests on a Mac and an iPhone simulator.",
+   "updated": "2026-12-25T03:20:24Z",
    "commits": [
     "22dea171",
     "a18937d6"
@@ -454,9 +454,9 @@
    "id": "HIFI-34",
    "title": "Waveforms show how dynamic a song is",
    "type": "bug",
-   "status": "testing",
-   "note": "The inner part of the waveform, the average loudness, was always stretched to full height, so quiet and loud recordings looked alike. Now it has the same scale as the peaks. Stored waveforms are drawn anew once. The test on Apple's machines is still to come.",
-   "updated": "2026-12-25T01:14:51Z",
+   "status": "done",
+   "note": "The inner part of the waveform, the average loudness, was always stretched to full height, so quiet and loud recordings looked alike. Now it has the same scale as the peaks. Stored waveforms are drawn anew once. Proved by tests on a Mac and an iPhone simulator.",
+   "updated": "2026-12-25T03:20:24Z",
    "commits": [
     "dc9d041e"
    ],
