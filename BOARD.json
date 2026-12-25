@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-25T07:14:46Z",
- "now": "The first minutes, Settings, the iPad and the player are being checked on the Macs.",
+ "updated": "2026-12-25T07:29:20Z",
+ "now": "The player's polish and four small repairs are being checked on the Macs.",
  "limits": {
-  "at": "2026-12-25T07:09:42Z",
-  "window": 55,
+  "at": "2026-12-25T07:29:07Z",
+  "window": 60,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 59
+  "week": 60
  },
  "cards": [
   {
@@ -1530,9 +1530,9 @@
    "id": "IOS-95",
    "title": "The first minutes and Settings are clearer",
    "type": "polish",
-   "status": "testing",
-   "note": "On an iPhone without music, music servers and radio can be reached at once; before, a song had to be imported first. Pairing says that SonoKeep has to be on the Mac too, free at sonokeep.com. The sample albums say how to remove them. Settings show which fade is really heard, use one name for one thing, and searching for “restore” finds Studio Pass. Waits for a check.",
-   "updated": "2026-12-25T06:55:25Z"
+   "status": "done",
+   "note": "On an iPhone without music, music servers and radio can be reached at once; before, a song had to be imported first. Pairing says that SonoKeep has to be on the Mac too, free at sonokeep.com. The sample albums say how to remove them. Settings show which fade is really heard, use one name for one thing, and searching for “restore” finds Studio Pass. Built and all tests pass on the Macs.",
+   "updated": "2026-12-25T07:29:20Z"
   },
   {
    "media": [],
@@ -1552,8 +1552,8 @@
    "title": "The iPad works better in narrow windows and with keyboard and pointer",
    "type": "polish",
    "status": "testing",
-   "note": "Command-U shows the queue in a narrow window instead of closing the player. A wide side panel no longer squeezes the page on an upright iPad. Escape closes the Living-Room Display. More buttons answer to the pointer, and lists keep a readable width on large iPads. Waits for a check; Escape there needs a real iPad with a keyboard.",
-   "updated": "2026-12-25T07:14:46Z"
+   "note": "Command-U shows the queue in a narrow window instead of closing the player. A wide side panel no longer squeezes the page on an upright iPad. Escape closes the Living-Room Display. More buttons answer to the pointer, and lists keep a readable width on large iPads. Built and all tests pass on the Macs, except for one last repair of Command-U that is being checked; Escape there needs a real iPad with a keyboard.",
+   "updated": "2026-12-25T07:29:20Z"
   },
   {
    "media": [],
