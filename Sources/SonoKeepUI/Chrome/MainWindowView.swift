@@ -108,10 +108,11 @@ public struct MainWindowView: View {
             get: { (!appState.studioWorkspace.rightPanelSlots.isEmpty && !panelStillSlidesOut) || panelStillSlidesIn },
             set: { isPresented in
                 guard isPresented else {
+                    // Held back by the lines below, nobody can close it.
+                    guard !panelStillSlidesOut else { return }
                     guard Date().timeIntervalSince(panelOpenedAt) < 0.45 else { return appState.setStudioRightPanelVisible(false) }
                     // The other way round: this speaks of the panel that was closed a moment ago and still slid out when the
                     // next one was opened. That one must stay, and slides in right after.
-                    guard !panelStillSlidesOut else { return }
                     panelStillSlidesOut = true
                     Task { @MainActor in
                         try? await Task.sleep(for: .milliseconds(450))
