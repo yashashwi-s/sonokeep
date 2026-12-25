@@ -115200,7 +115200,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Neues physisches Exemplar"
+            "value": "Neues Exemplar"
           }
         },
         "en": {
@@ -115212,13 +115212,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nueva copia física"
+            "value": "Nueva copia"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nouvel exemplaire physique"
+            "value": "Nouvel exemplaire"
           }
         },
         "ja": {
