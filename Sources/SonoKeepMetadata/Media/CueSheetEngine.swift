@@ -346,6 +346,15 @@ public enum CueSheetEngine {
         audioURL: URL,
         sourceID: UUID? = nil
     ) throws -> [Track] {
+        try expand(sheet, audioURL: audioURL, sourceID: sourceID).songs
+    }
+
+    /// `missing`: a file that ends before a song of the sheet begins or, as far as the file says so, before the last one ends.
+    private static func expand(
+        _ sheet: CueSheet,
+        audioURL: URL,
+        sourceID: UUID? = nil
+    ) throws -> (songs: [Track], missing: (file: URL, needed: Double, fileSeconds: Double)?) {
         let fm = FileManager.default
         var isDirObj: ObjCBool = false
         let audioURLExists = fm.fileExists(atPath: audioURL.path, isDirectory: &isDirObj)
@@ -394,6 +403,7 @@ public enum CueSheetEngine {
         let totalTracks = sheet.tracks.count
         var virtualTracks: [Track] = []
         virtualTracks.reserveCapacity(totalTracks)
+        var missing: (file: URL, needed: Double, fileSeconds: Double)?
 
         for (idx, cueTrack) in sheet.tracks.enumerated() {
             let trackAudioURL = resolvedURLs[idx]
@@ -404,6 +414,7 @@ public enum CueSheetEngine {
             guard start >= 0 else { continue }
             if fileDuration > 0 && start >= fileDuration {
                 // Out-of-range INDEX 01 timestamp starts at or past the end of the backing audio file; skip to prevent 0s broken track.
+                missing = (trackAudioURL, start, fileDuration)
                 continue
             }
 
@@ -421,6 +432,12 @@ public enum CueSheetEngine {
             guard duration > 0 else {
                 // Reject duplicate, non-monotonic, or zero-duration cue ranges so 0-second tracks are never emitted.
                 continue
+            }
+
+            // The length of a cut WAV is that of the sound that is left, so nothing else notices it.
+            if parentTrack.format == .wav, parentTrack.isCorrupt, end == fileDuration,
+               let whole = FormatConverter.declaredSeconds(of: trackAudioURL), whole - fileDuration > 0.5 {
+                missing = (trackAudioURL, whole, fileDuration)
             }
 
             var t = parentTrack
@@ -481,7 +498,7 @@ public enum CueSheetEngine {
             }
         }
 
-        return virtualTracks
+        return (virtualTracks, missing)
     }
 
     /// Validates all `INDEX 01` timestamps in `sheet` against backing audio file durations,
@@ -520,6 +537,7 @@ public enum CueSheetEngine {
     }
 
     /// Splits a single-file album + CUE sheet into individual properly tagged audio files via `FormatConverter`.
+    /// Throws when a part of the songs lies behind the end of the file, after the rest is written.
     public static func splitCueSheet(
         _ sheet: CueSheet,
         audioURL: URL,
@@ -528,7 +546,7 @@ public enum CueSheetEngine {
         preserveArtwork: Data? = nil,
         onProgress: (@Sendable (_ written: Int, _ total: Int) -> Void)? = nil
     ) async throws -> [URL] {
-        let virtualTracks = try expandToVirtualTracks(sheet, audioURL: audioURL)
+        let (virtualTracks, missing) = try expand(sheet, audioURL: audioURL)
         try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
 
         var artworksOverride: [EmbeddedArtwork]? = nil
@@ -578,6 +596,9 @@ public enum CueSheetEngine {
             outputURLs.append(URL(fileURLWithPath: result.outputPath))
         }
 
+        if let missing {
+            throw FormatConverter.cutOff(missing.file, seconds: missing.fileSeconds, of: max(missing.needed.rounded(.up), missing.fileSeconds + 1))
+        }
         return outputURLs
     }
 

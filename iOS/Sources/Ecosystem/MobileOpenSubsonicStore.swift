@@ -1611,6 +1611,9 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         ))
     }
 
+    /// For a start before the first unlock of the device, when nothing saved could be read.
+    func readSavedAgain() { loadPersistedProfiles() }
+
     private func loadPersistedProfiles() {
         if let data = userDefaults.data(forKey: DefaultsKey.profiles),
            let decoded = try? JSONDecoder().decode([MobileOpenSubsonicServerProfile].self, from: data) {

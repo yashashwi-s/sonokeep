@@ -335,9 +335,7 @@ public struct MobileYearsAndFormatsView: View {
     }
 
     private func albumRow(_ album: GroupedAlbum) -> some View {
-        NavigationLink {
-            AlbumDetailView(albumID: album.id, store: store)
-        } label: {
+        SongPageLink(.album(album.id), showsArrow: true) {
             AlbumListRow(album: album, store: store)
         }
         .mobilePointerHover(.highlight)

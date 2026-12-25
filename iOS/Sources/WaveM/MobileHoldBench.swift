@@ -116,9 +116,7 @@ struct MobileHoldBench: View {
                     } else {
                         startText(wm("bench.start"))
                         Button(wm("play")) {
-                            if let id = workspace.selection?.trackID, let row = workspace.store.track(by: id) {
-                                Task { await workspace.player.play(tracks: [row], startingAt: 0) }
-                            }
+                            Task { await workspace.playSelection() }
                         }.buttonStyle(MobileTextButtonStyle()).disabled(workspace.selection == nil)
                     }
                 }

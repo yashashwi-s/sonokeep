@@ -9,6 +9,7 @@ public struct MacSyncDetailView: View {
     @ObservedObject private var syncManager: MobileSyncManager
 
     @State private var isShowingPairingSheet = false
+    @State private var isChoosingWhatSyncs = false
     @State private var viewerID = UUID()
     @State private var peerPendingUnpair: SyncPeerRecord?
     @State private var pendingRemovalIDs: Set<UUID> = []
@@ -55,6 +56,14 @@ public struct MacSyncDetailView: View {
                     .accessibilityLabel("Pair another Mac")
                 }
             }
+        }
+        // Not a link inside the status: that goes away when a sync starts, and the open page with its choices with it.
+        .navigationDestination(isPresented: $isChoosingWhatSyncs) {
+            MobileSyncScopeEditorView(
+                syncManager: syncManager,
+                isPresentedAsSheet: false,
+                peerID: syncManager.selectedScopePeerID
+            )
         }
         .sheet(isPresented: $isShowingPairingSheet) {
             MacSyncPairingSheet(syncManager: syncManager)
@@ -162,7 +171,7 @@ public struct MacSyncDetailView: View {
                 case .pausedBackground:
                     Button("Resume Sync") {
                         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                        Task { await syncManager.syncNow() }
+                        Task { await syncManager.syncNow(preferredPeerIDString: syncManager.lastTriedPeerID) }
                     }
                     .buttonStyle(.borderedProminent)
                     .mobileProminentButtonTint()
@@ -174,19 +183,19 @@ public struct MacSyncDetailView: View {
                         .font(.footnote.monospacedDigit())
                         .foregroundStyle(.secondary)
 
-                    NavigationLink("Choose What Syncs or Save Space") {
-                        MobileSyncScopeEditorView(
-                            syncManager: syncManager,
-                            isPresentedAsSheet: false,
-                            peerID: syncManager.selectedScopePeerID
-                        )
+                    Button("Choose What Syncs or Save Space") {
+                        isChoosingWhatSyncs = true
                     }
-                    .font(.footnote.weight(.medium))
+                    .buttonStyle(.bordered)
+                    .controlSize(.regular)
+                    .mobilePointerHover(.highlight)
 
                 case .error:
+                    // The sentence above says "Turn it on in Settings."
+                    if syncManager.isLocalNetworkOff { openSettingsButton }
                     Button("Try Again") {
                         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                        Task { await syncManager.syncNow() }
+                        Task { await syncManager.syncNow(preferredPeerIDString: syncManager.lastTriedPeerID) }
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.regular)
@@ -247,19 +256,23 @@ public struct MacSyncDetailView: View {
             Text(MobileSyncClientError.localNetworkOff.localizedDescription)
                 .font(.footnote)
                 .foregroundStyle(palette.cautionColor)
-            Button("Open Settings") {
-                if let url = URL(string: UIApplication.openSettingsURLString) {
-                    UIApplication.shared.open(url)
-                }
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.regular)
-            .mobilePointerHover(.highlight)
+            openSettingsButton
         } else {
             Text("Make sure SonoKeep is open on your Mac, both devices are on the same Wi-Fi network, and Local Network access is enabled for SonoKeep.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
+    }
+
+    private var openSettingsButton: some View {
+        Button("Open Settings") {
+            if let url = URL(string: UIApplication.openSettingsURLString) {
+                UIApplication.shared.open(url)
+            }
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.regular)
+        .mobilePointerHover(.highlight)
     }
 
     // MARK: - Paired Macs Section
@@ -340,7 +353,6 @@ public struct MacSyncDetailView: View {
                             .buttonStyle(.bordered)
                             .controlSize(.regular)
                             .mobilePointerHover(.highlight)
-                            .disabled(isCurrentlySyncing)
                         }
                         .padding(.top, 2)
                     }

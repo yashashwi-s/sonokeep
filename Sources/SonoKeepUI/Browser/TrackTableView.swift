@@ -2912,6 +2912,11 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     let reloadStart = max(start, visStart)
                     let reloadEnd = min(end, visEnd)
                     guard reloadStart < reloadEnd else { return }
+                    // It would take away the field somebody types in, with what is typed.
+                    guard !self.isInlineEditing, tv.editedRow == -1 else {
+                        self.pendingReloadAfterEdit = true
+                        return
+                    }
                     tv.reloadData(
                         forRowIndexes: IndexSet(integersIn: reloadStart..<reloadEnd),
                         columnIndexes: IndexSet(integersIn: 0..<tv.numberOfColumns)

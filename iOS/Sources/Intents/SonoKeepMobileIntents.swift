@@ -37,7 +37,14 @@ private func openPlayer() async throws {
 
 /// The heart and bookmarks belong to songs. While the radio plays, they would change the song paused before it.
 private func requireNoRadio() async throws {
-    let isRadioOn = await MainActor.run { MobileIntentRouter.shared.isRadioOnAir }
+    let (isRadioOn, isRadioPaused) = await MainActor.run {
+        (MobileIntentRouter.shared.isRadioOnAir, MobileIntentRouter.shared.isRadioPaused)
+    }
+    if isRadioPaused {
+        throw SonoKeepIntentError.notFound(
+            String(localized: "A radio station is paused. This works only with songs. Play a song first.")
+        )
+    }
     guard isRadioOn else { return }
     throw SonoKeepIntentError.notFound(String(localized: "The radio is playing. This works only with songs from your library."))
 }
@@ -680,7 +687,7 @@ public struct BookmarkCurrentTrackIntent: AudioPlaybackIntent {
         try await requireNoRadio()
         let added = await MobileIntentRouter.shared.bookmarkCurrentTrack(note: note)
         guard added else {
-            throw SonoKeepIntentError.notFound(String(localized: "Nothing is currently playing in SonoKeep."))
+            throw await playbackProblem(String(localized: "Nothing is currently playing in SonoKeep."))
         }
         return .result(dialog: "Bookmark added in SonoKeep.")
     }
@@ -705,7 +712,7 @@ public struct ToggleLoveCurrentTrackIntent: AudioPlaybackIntent {
         try await requireNoRadio()
         let ok = await MobileIntentRouter.shared.toggleLoveCurrentTrack()
         guard ok else {
-            throw SonoKeepIntentError.notFound(String(localized: "Nothing is currently playing in SonoKeep."))
+            throw await playbackProblem(String(localized: "Nothing is currently playing in SonoKeep."))
         }
         let isLoved = await MainActor.run {
             MobileIntentRouter.shared.currentQueueSnapshot().isLoved
@@ -788,6 +795,7 @@ public struct GetCurrentTrackInfoIntent: AppIntent {
     }
 
     public func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
+        try await openPlayer()
         let playback = await MainActor.run {
             MobileAppContainer.shared.playbackController
         }

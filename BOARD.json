@@ -14,6 +14,17 @@
       "commits": [],
       "media": [],
       "comments": []
+    },
+    {
+      "id": "ALL-25",
+      "title": "Phone tag edits lost, or a whole tag edit thrown away, where two repairs meet",
+      "type": "bug",
+      "status": "testing",
+      "note": "Each run's repair was right alone, but together they left gaps: when the Mac could not write one song, a title typed on the phone was lost. One recorded radio stream among the chosen songs stopped the tag edit of all of them. The first press of Play did nothing when Stop After Current Track was on. All repaired, the check on a Mac is still to come.",
+      "updated": "2026-12-25T11:26:00Z",
+      "commits": [],
+      "media": [],
+      "comments": []
     }
   ],
   "replies": []

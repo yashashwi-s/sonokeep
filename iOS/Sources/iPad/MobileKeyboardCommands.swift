@@ -713,7 +713,7 @@ public struct MobileKeyboardCommands: Commands {
             .keyboardShortcut("3", modifiers: .command)
             .disabled(actions?.onSelectSearch == nil)
 
-            Button("OpenSubsonic & Navidrome") {
+            Button("Servers") {
                 actions?.onSelectOpenSubsonic?()
             }
             .keyboardShortcut("4", modifiers: .command)

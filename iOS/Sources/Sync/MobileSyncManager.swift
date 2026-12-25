@@ -544,6 +544,12 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         if case .searching = phase, !macs.isEmpty {
             phase = .idle
         }
+        // "… is not in range" is no longer true once this Mac is seen again. Without automatic sync nothing else takes it away.
+        if let peer = pairedPeers.first(where: { $0.peerID == lastTriedPeerID }),
+           macs.contains(where: { $0.peerID == peer.peerID }),
+           phase == .error(MobileSyncClientError.pairedMacNotInRange(peer.displayName).localizedDescription) {
+            phase = .idle
+        }
 
         scheduleAutoSyncIfEligible(for: macs)
     }
@@ -798,6 +804,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         if activeSyncTask == task { activeSyncTask = nil }
     }
 
+    /// The Mac the status on the Mac Sync page is about. "Try Again" means this one, not another paired Mac.
+    private(set) var lastTriedPeerID: String?
+
     /// Starts one sync at a time: a second request while one is starting or running does nothing, and one right
     /// after Stop waits until the stopped sync has ended.
     private func startSync(preferredPeerIDString: String?) async -> Task<Void, Never>? {
@@ -822,6 +831,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             phase = .error(MobileSyncClientError.noPairedMac.localizedDescription)
             return nil
         }
+
+        lastTriedPeerID = peer.peerID
 
         guard let endpoint = resolveSyncEndpoint(forPeerID: peer.peerID) else {
             let reason: MobileSyncClientError = isLocalNetworkOff ? .localNetworkOff : .pairedMacNotInRange(peer.displayName)
@@ -1123,10 +1134,6 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
             backgroundTasks.checkpointStore.clear()
             activeCheckpoint = nil
-            if execution.failedTracks.isEmpty, execution.tracksOverSpaceLimit.isEmpty {
-                // Everything arrived, so parts of other downloads belong to music that is no longer chosen.
-                scheduler.removeLeftoverParts()
-            }
             lastSyncDate = peer.lastSyncAt
             lastAutoSyncCompletedAtByPeer[peerID] = Date()
             if persistedState.peerMetadata[peerID]?.needsLosslessUpgrade == true {
@@ -1360,11 +1367,12 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         }
 
         if case .pausedBackground = phase {
-            // The checkpoint is written with the first song. A sync paused before that has none.
-            if let peer = selectTargetPeerForSync(),
+            // The checkpoint is written with the first song. A sync paused before that has none, and with two paired
+            // Macs the other one would be asked.
+            if let peer = selectTargetPeerForSync(preferredPeerID: lastTriedPeerID),
                resolveSyncEndpoint(forPeerID: peer.peerID) != nil {
                 Task { [weak self] in
-                    await self?.syncNow()
+                    await self?.syncNow(preferredPeerIDString: peer.peerID)
                 }
             }
         }

@@ -522,31 +522,39 @@ struct MobileRecordRackView: View {
 
     private func loadPhysicalOwnership() async {
         guard let editions = try? await store.database.fetchAllPhysicalEditions(), !Task.isCancelled else { return }
+        let links = (try? await store.database.fetchAllPhysicalEditionLinks()) ?? [:]
         let albums = albums
         // Working out the key of every album takes a while in a large library, and scrolling must not wait for it.
         let mapped = await Task.detached(priority: .userInitiated) {
-            Self.physicalFormats(of: albums, in: editions)
+            Self.physicalFormats(of: albums, in: editions, links: links)
         }.value
         guard !Task.isCancelled else { return }
         physicalFormatByAlbumID = mapped
     }
 
     nonisolated static func physicalFormats(
-        of albums: [GroupedAlbum], in editions: [PhysicalEdition]
+        of albums: [GroupedAlbum], in editions: [PhysicalEdition], links: [UUID: [PhysicalEditionLink]] = [:]
     ) -> [String: PhysicalMediaFormat] {
         var byKey: [String: PhysicalMediaFormat] = [:]
+        // The album may have had another name when the copy was entered. Its songs still lead to it.
+        var bySong: [UUID: PhysicalMediaFormat] = [:]
         for edition in editions {
+            for link in links[edition.id] ?? [] where bySong[link.trackID] == nil {
+                bySong[link.trackID] = edition.format
+            }
             if let key = edition.albumKey, !key.isEmpty, byKey[key] == nil {
                 byKey[key] = edition.format
             }
         }
-        guard !byKey.isEmpty else { return [:] }
+        guard !byKey.isEmpty || !bySong.isEmpty else { return [:] }
         var mapped: [String: PhysicalMediaFormat] = [:]
         for album in albums {
             if let format = byKey[album.id] {
                 mapped[album.id] = format
             } else if let first = album.tracks.first,
                       let format = byKey[AlbumGrouper.canonicalAlbumKey(for: first)] {
+                mapped[album.id] = format
+            } else if let format = album.tracks.lazy.compactMap({ bySong[$0.id] }).first {
                 mapped[album.id] = format
             }
         }

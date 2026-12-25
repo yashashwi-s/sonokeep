@@ -889,16 +889,6 @@ public final class MobileSyncScheduler: Sendable {
         return total
     }
 
-    /// Deletes half-downloaded files. Call it only when no song is waiting to be continued.
-    func removeLeftoverParts() {
-        let files = (try? FileManager.default.contentsOfDirectory(
-            at: stagingDirectoryURL, includingPropertiesForKeys: nil
-        )) ?? []
-        for file in files where file.pathExtension == "skpart" {
-            try? FileManager.default.removeItem(at: file)
-        }
-    }
-
     // MARK: - Private Helpers
 
     private struct StorageGuardConfig {

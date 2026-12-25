@@ -27,6 +27,7 @@ public struct QueueAndSavedQueuesSheet: View {
     @State private var isShowingSaveAlert = false
     @State private var isShowingSaveAsPlaylistAlert = false
     @State private var newPlaylistName = ""
+    @State private var keeping = QueueKeeping()
     @State private var savedPlaylistConfirmation: String? = nil
     @State private var confirmingClear = false
     @State private var queueSearch = ""
@@ -130,6 +131,15 @@ public struct QueueAndSavedQueuesSheet: View {
             }
 
             undoRedoBar
+            // Above both lists: inside one it was out of sight as soon as the songs were scrolled.
+            if let savedPlaylistConfirmation {
+                Text(savedPlaylistConfirmation)
+                    .font(.footnote)
+                    .foregroundStyle(palette.accentColor)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 6)
+            }
             if selectedTab == .upNext {
                 if !controller.savedQueues.isEmpty { sessionStrip }
                 if !controller.queue.isEmpty {
@@ -148,15 +158,6 @@ public struct QueueAndSavedQueuesSheet: View {
                 }
                 upNextList
             } else {
-                // The other tab says this above its songs. The menu works here too, so the answer has to show here.
-                if let savedPlaylistConfirmation {
-                    Text(savedPlaylistConfirmation)
-                        .font(.footnote)
-                        .foregroundStyle(palette.accentColor)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 6)
-                }
                 savedQueuesList
             }
         }
@@ -171,6 +172,50 @@ public struct QueueAndSavedQueuesSheet: View {
         .toolbar { queueToolbar }
     }
 
+    @ViewBuilder private var playlistNameActions: some View {
+        if keeping.isImpossible {
+            Button("OK", role: .cancel) {}
+        } else {
+            TextField("Playlist name", text: $newPlaylistName)
+            Button("Cancel", role: .cancel) {}
+            Button("Create Playlist") {
+                let name = newPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines)
+                let ids = QueueKeeping(queue: controller.queue, library: library).keptIDs
+                if let library, !ids.isEmpty {
+                    Task {
+                        do {
+                            let created = try await library.createManualPlaylist(name: name, trackIDs: ids)
+                            savedPlaylistConfirmation = String(localized: "Saved \"\(created.name)\" (\(countText(ids.count, "song")))")
+                        } catch {
+                            savedPlaylistConfirmation = String(localized: "Couldn’t save the playlist. Try again.")
+                        }
+                    }
+                }
+            }
+            .disabled(newPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+    }
+
+    @ViewBuilder private var queueNameActions: some View {
+        if keeping.isImpossible {
+            Button("OK", role: .cancel) {}
+        } else {
+            TextField("Queue name", text: $newQueueName)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") {
+                let name = newQueueName
+                Task {
+                    await controller.saveCurrentQueue(named: name)
+                    if controller.queueError == nil {
+                        MobileHaptics.queueAdded(reduceMotion: reduceMotion)
+                        selectedTab = .savedQueues
+                    }
+                }
+            }
+            .disabled(newQueueName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+    }
+
     private var queueScreenWithQuestions: some View {
         queueScreen
             .confirmationDialog("Clear the queue and stop playback?", isPresented: $confirmingClear, titleVisibility: .visible) {
@@ -180,42 +225,22 @@ public struct QueueAndSavedQueuesSheet: View {
                 Text("Your saved queues and library will stay intact.")
             }
             .alert("Save Queue as Playlist", isPresented: $isShowingSaveAsPlaylistAlert) {
-                TextField("Playlist name", text: $newPlaylistName)
-                Button("Cancel", role: .cancel) {}
-                Button("Create Playlist") {
-                    let name = newPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines)
-                    let ids = controller.queue.map(\.id)
-                    if let library, !ids.isEmpty {
-                        Task {
-                            do {
-                                let created = try await library.createManualPlaylist(name: name, trackIDs: ids)
-                                savedPlaylistConfirmation = String(localized: "Saved \"\(created.name)\" (\(countText(ids.count, "song")))")
-                            } catch {
-                                savedPlaylistConfirmation = String(localized: "Couldn’t save the playlist. Try again.")
-                            }
-                        }
-                    }
-                }
-                .disabled(newPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                playlistNameActions
             } message: {
-                Text("Creates a new library playlist with all \(controller.queue.count) songs in your current queue.")
+                if let note = keeping.note {
+                    Text(note)
+                } else {
+                    Text("Creates a new library playlist with all \(controller.queue.count) songs in your current queue.")
+                }
             }
             .alert("Save Queue", isPresented: $isShowingSaveAlert) {
-                TextField("Queue name", text: $newQueueName)
-                Button("Cancel", role: .cancel) {}
-                Button("Save") {
-                    let name = newQueueName
-                    Task {
-                        await controller.saveCurrentQueue(named: name)
-                        if controller.queueError == nil {
-                            MobileHaptics.queueAdded(reduceMotion: reduceMotion)
-                            selectedTab = .savedQueues
-                        }
-                    }
-                }
-                .disabled(newQueueName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                queueNameActions
             } message: {
-                Text("Saves the current songs, position, and playback time so you can return later.")
+                if let note = keeping.note {
+                    Text(note)
+                } else {
+                    Text("Saves the current songs, position, and playback time so you can return later.")
+                }
             }
             .alert("Rename Saved Queue", isPresented: Binding(
                 get: { renamingQueue != nil },
@@ -366,11 +391,13 @@ public struct QueueAndSavedQueuesSheet: View {
                     Divider()
                     Button("Save Queue…", systemImage: "plus.rectangle.on.folder") {
                         newQueueName = defaultNewQueueName()
+                        keeping = QueueKeeping(queue: controller.queue, library: library)
                         isShowingSaveAlert = true
                     }
                     if library != nil {
                         Button("Save Queue as Playlist…", systemImage: "music.note.list") {
                             newPlaylistName = defaultNewQueueName()
+                            keeping = QueueKeeping(queue: controller.queue, library: library)
                             isShowingSaveAsPlaylistAlert = true
                         }
                     }
@@ -584,12 +611,6 @@ public struct QueueAndSavedQueuesSheet: View {
                                         .foregroundStyle(.secondary)
                                         .textCase(nil)
                                 }
-                                if let savedPlaylistConfirmation {
-                                    Text(savedPlaylistConfirmation)
-                                        .font(.caption)
-                                        .foregroundStyle(palette.accentColor)
-                                        .textCase(nil)
-                                }
                             }
                         }
                         Section {
@@ -792,6 +813,10 @@ public struct QueueAndSavedQueuesSheet: View {
 
     private func transfer(_ track: Track, at index: Int, to queue: SavedQueue, move: Bool) {
         guard !transferring else { return }
+        guard !QueueKeeping(queue: [track], library: library).isImpossible else {
+            savedPlaylistConfirmation = QueueKeeping.onlyServerSongs
+            return
+        }
         transferring = true
         Task {
             defer { transferring = false }
@@ -833,6 +858,7 @@ public struct QueueAndSavedQueuesSheet: View {
                         if !controller.queue.isEmpty {
                             Button("Save Queue") {
                                 newQueueName = defaultNewQueueName()
+                                keeping = QueueKeeping(queue: controller.queue, library: library)
                                 isShowingSaveAlert = true
                             }
                             .buttonStyle(.borderedProminent)

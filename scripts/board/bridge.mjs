@@ -200,6 +200,7 @@ if (process.argv[1]?.endsWith("bridge.mjs")) {
   const [, , what, file] = process.argv;
   if (what === "again") await again();
   if (what === "launch") await save((s) => { s.launch = JSON.parse(readFileSync(file, "utf8")); });
+  if (what === "notes") await save((s) => { s.notes = JSON.parse(readFileSync(file, "utf8")); });
   if (what === "page") await save((s) => { s.page = { version: new Date().toISOString().replace(/\D/g, "").slice(0, 14), html: readFileSync(file, "utf8") }; });
   if (what === "sync") {
     await files();
@@ -214,8 +215,8 @@ if (process.argv[1]?.endsWith("bridge.mjs")) {
       if (old) s.history = old;
       fulls(s);
     });
-    const body = JSON.stringify(state.comments.slice(-150).map(({ title, ...c }) => ({ ...c, about: title })), null, 1);
-    if (body !== draft().body && (state.comments.length || inbox.length)) { change({ body }); console.log(state.comments.length, "comments passed on"); await save(fulls); }
+    const body = JSON.stringify([...(state.notes || []), ...state.comments.slice(-150).map(({ title, ...c }) => ({ ...c, about: title }))], null, 1);
+    if (body !== draft().body && (state.comments.length || inbox.length || state.notes?.length)) { change({ body }); console.log(state.comments.length, "comments passed on"); await save(fulls); }
     if (inbox.length) await api({ taken: inbox.map((c) => (c.gone ? `-${c.id}` : c.id)) });
   }
 }
