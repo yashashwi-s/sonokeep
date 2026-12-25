@@ -690,10 +690,14 @@ public final class MobileLibraryStore: ObservableObject {
     private var activeReloadGeneration: UInt64 = 0
     private var libraryChangeReloadTask: Task<Void, Never>?
     private var hasUnseenLibraryChange = false
-    /// Songs with a new heart, rating, play or volume since the last reload. Lists on screen keep the copy they were made with.
+    /// Songs with a new heart, rating, play, resume position, or volume since the last reload. Lists on screen keep the copy they were made with.
     private var trackIDsNewerThanLists: Set<UUID> = []
-    /// Songs rated, loved or played while a reload was reading the library.
+    /// Songs rated, loved, played, resumed, or ReplayGain-analyzed while a reload was reading the library.
     private var trackIDsPatchedDuringReload: Set<UUID> = []
+    /// Songs whose resume position was explicitly patched (set or cleared) while a reload was reading the library.
+    private var resumePositionPatchedDuringReload: Set<UUID> = []
+    /// Songs whose ReplayGain metadata was explicitly patched while a reload was reading the library.
+    private var replayGainPatchedDuringReload: Set<UUID> = []
     private var hasCheckedRelocatedContainerPaths = false
 
     public init(
@@ -968,6 +972,8 @@ public final class MobileLibraryStore: ObservableObject {
     public func reload() async {
         reloadTask?.cancel()
         trackIDsPatchedDuringReload.removeAll()
+        resumePositionPatchedDuringReload.removeAll()
+        replayGainPatchedDuringReload.removeAll()
         rebuildArtistsTask?.cancel()
         rebuildArtistsGeneration &+= 1
         statsRefreshTask?.cancel()
@@ -1214,6 +1220,11 @@ public final class MobileLibraryStore: ObservableObject {
             self.backgroundSmartRefreshGeneration &+= 1
             self.flightReceipt = intact ? receipt : nil
             let changedDuringReload = self.trackIDsPatchedDuringReload.compactMap { self.tracksByID[$0] }
+            let resumePatchedDuringReload = self.resumePositionPatchedDuringReload
+            let replayGainPatchedDuringReload = self.replayGainPatchedDuringReload
+            self.trackIDsPatchedDuringReload.removeAll()
+            self.resumePositionPatchedDuringReload.removeAll()
+            self.replayGainPatchedDuringReload.removeAll()
             let replaced = ReplacedLibrary([
                 self.allTracks, self.tracksByID, self.trackIndexByID, self.groupedAlbums, self.albumsByID, self.albumIDByTrackID,
                 self.artists, self.artistsByID, self.artistsByFuzzyName, self.artistKeysByTrackID,
@@ -1274,7 +1285,11 @@ public final class MobileLibraryStore: ObservableObject {
             self.hasCompletedInitialLoad = true
             self.isLoading = false
             self.trackIDsNewerThanLists.removeAll()
-            self.reapplyListeningChanges(changedDuringReload)
+            self.reapplyListeningChanges(
+                changedDuringReload,
+                resumePatchedIDs: resumePatchedDuringReload,
+                replayGainPatchedIDs: replayGainPatchedDuringReload
+            )
             if readVersion != playlistVersion { self.refreshSmartPlaylistsAfterPlaylistMutation() }
             // Another way of grouping artists was chosen while the library was read.
             if self.rebuildArtistsGeneration != artistsGeneration { self.rebuildArtistGroupsInPlace() }
@@ -2652,7 +2667,7 @@ public final class MobileLibraryStore: ObservableObject {
 
     /// Surgical O(1)–O(k) in-memory metadata patch avoiding full 50k-track SQLite reloads on
     /// play-count ticks, love toggles, and star ratings.
-    private func applyTrackMetadataDeltaNotification(_ notification: Notification) {
+    func applyTrackMetadataDeltaNotification(_ notification: Notification) {
         guard let info = notification.userInfo,
               let trackID = info[MobileTrackDeltaUserInfoKey.trackID] as? UUID else {
             return
@@ -2666,6 +2681,10 @@ public final class MobileLibraryStore: ObservableObject {
         let resume = info[MobileTrackDeltaUserInfoKey.resumePosition] as? Double
 
         let now = Date()
+        if isLoading, tracksByID.contains(trackID) {
+            if resume != nil { resumePositionPatchedDuringReload.insert(trackID) }
+            if rgDb != nil || rgPeak != nil { replayGainPatchedDuringReload.insert(trackID) }
+        }
         applySurgicalTrackPatches(trackIDs: [trackID], refreshSmartPlaylists: isLoved != nil || rating != nil || playCount != nil) { track in
             if let isLoved {
                 track.isLoved = isLoved
@@ -2704,9 +2723,13 @@ public final class MobileLibraryStore: ObservableObject {
         }
     }
 
-    /// A reload reads the library first and shows it a moment later. Keeps ratings, loves and plays made in between, so
-    /// a star does not jump back to its old value.
-    private func reapplyListeningChanges(_ changed: [Track]) {
+    /// A reload reads the library first and shows it a moment later. Keeps ratings, loves, plays, resume positions,
+    /// and ReplayGain values patched in between, so live listening state does not jump back to an older snapshot.
+    private func reapplyListeningChanges(
+        _ changed: [Track],
+        resumePatchedIDs: Set<UUID>,
+        replayGainPatchedIDs: Set<UUID>
+    ) {
         guard !changed.isEmpty else { return }
         let newest = Dictionary(changed.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
         applySurgicalTrackPatches(trackIDs: Array(newest.keys)) { track in
@@ -2722,7 +2745,13 @@ public final class MobileLibraryStore: ObservableObject {
             if (mine.lastPlayed ?? .distantPast) > (track.lastPlayed ?? .distantPast) {
                 track.playCount = max(track.playCount, mine.playCount)
                 track.lastPlayed = mine.lastPlayed
+            }
+            if resumePatchedIDs.contains(track.id) {
                 track.resumePositionSeconds = mine.resumePositionSeconds
+            }
+            if replayGainPatchedIDs.contains(track.id) {
+                track.replayGainTrackDb = mine.replayGainTrackDb
+                track.replayGainTrackPeak = mine.replayGainTrackPeak
             }
         }
     }
@@ -2786,6 +2815,7 @@ public final class MobileLibraryStore: ObservableObject {
             let oldPeak = updated.replayGainTrackPeak
             mutate(&updated)
             if wasLoved != updated.isLoved || oldRating != updated.rating || oldPlayCount != updated.playCount
+                || oldResume != updated.resumePositionSeconds
                 || oldGain != updated.replayGainTrackDb || oldPeak != updated.replayGainTrackPeak {
                 trackIDsNewerThanLists.insert(id)
             }

@@ -568,4 +568,199 @@ final class MobileNeonSpeedTests: XCTestCase {
         XCTAssertTrue(unlovedRecomputed, "backgroundPatchRecomputeTask should drop unloved track from cachedLovedTracks")
         XCTAssertTrue(largeStore.tracks(forSection: recentlyPlayedLovedOnly).isEmpty)
     }
+
+    // MARK: - NIO-4 addendum: Concurrent resumePositionSeconds & ReplayGain during in-flight reload()
+
+    private func makeReloadRaceTracks(target: Track, fillerCount: Int = 400) -> [Track] {
+        var tracks: [Track] = [target]
+        tracks.reserveCapacity(fillerCount + 1)
+        for i in 0..<fillerCount {
+            tracks.append(Track(
+                filePath: "/Music/ReloadRace/\(i / 25)/\(i).flac",
+                format: .flac,
+                durationSeconds: 210,
+                isLossless: true,
+                title: "Filler Song \(i)",
+                artists: ["Filler Artist \(i % 20)"],
+                album: "Filler Album \(i / 10)"
+            ))
+        }
+        return tracks
+    }
+
+    func testPauseResumePositionWithoutLastPlayedChangeSurvivesInFlightReload() async throws {
+        let baseDate = Date(timeIntervalSince1970: 1_700_000_000)
+        let target = Track(
+            filePath: "/Music/LiveSet/01.flac",
+            format: .flac,
+            durationSeconds: 3_600,
+            isLossless: true,
+            title: "Live Symphony",
+            artists: ["Orchestra"],
+            album: "Concert Hall",
+            playCount: 1,
+            lastPlayed: baseDate,
+            resumePositionSeconds: nil
+        )
+        let store = try await makeStore(makeReloadRaceTracks(target: target))
+        XCTAssertNil(store.track(by: target.id)?.resumePositionSeconds)
+
+        // Start a reload whose SQLite snapshot still sees resumePositionSeconds == nil,
+        // then apply a pause delta (resumePosition: 1800, without advancing lastPlayed) while reload is in flight.
+        let refresh = Task { await store.reload() }
+        for _ in 0..<200 where !store.isLoading {
+            await Task.yield()
+        }
+        XCTAssertTrue(store.isLoading, "reload() should be in flight before applying pause delta")
+
+        store.applyTrackMetadataDeltaNotification(Notification(
+            name: .sonoKeepMobileTrackMetadataDidChange,
+            object: nil,
+            userInfo: [
+                MobileTrackDeltaUserInfoKey.trackID: target.id,
+                MobileTrackDeltaUserInfoKey.resumePosition: 1_800.0
+            ]
+        ))
+        XCTAssertTrue(store.isLoading, "Pause delta must be applied while reload() is still in flight")
+        XCTAssertEqual(store.track(by: target.id)?.resumePositionSeconds, 1_800)
+
+        await refresh.value
+
+        XCTAssertEqual(store.track(by: target.id)?.resumePositionSeconds, 1_800)
+        XCTAssertEqual(store.track(by: target.id)?.lastPlayed, baseDate)
+        let continueSection = HomeSectionItem(kind: .continueListening, isVisible: true)
+        XCTAssertTrue(store.tracks(forSection: continueSection).contains { $0.id == target.id })
+    }
+
+    func testNaturalFinishClearingResumePositionSurvivesInFlightReload() async throws {
+        let baseDate = Date(timeIntervalSince1970: 1_700_000_000)
+        let target = Track(
+            filePath: "/Music/LiveSet/02.flac",
+            format: .flac,
+            durationSeconds: 3_600,
+            isLossless: true,
+            title: "Long Track",
+            artists: ["Artist"],
+            album: "Extended Mix",
+            playCount: 1,
+            lastPlayed: baseDate,
+            resumePositionSeconds: 1_800
+        )
+        let store = try await makeStore(makeReloadRaceTracks(target: target))
+        XCTAssertEqual(store.track(by: target.id)?.resumePositionSeconds, 1_800)
+
+        // Start a reload whose SQLite snapshot still holds stale resumePositionSeconds == 1800,
+        // then apply a natural-finish delta (resumePosition: 0 -> clears to nil, without changing lastPlayed).
+        let refresh = Task { await store.reload() }
+        for _ in 0..<200 where !store.isLoading {
+            await Task.yield()
+        }
+        XCTAssertTrue(store.isLoading, "reload() should be in flight before applying natural-finish delta")
+
+        store.applyTrackMetadataDeltaNotification(Notification(
+            name: .sonoKeepMobileTrackMetadataDidChange,
+            object: nil,
+            userInfo: [
+                MobileTrackDeltaUserInfoKey.trackID: target.id,
+                MobileTrackDeltaUserInfoKey.resumePosition: 0.0
+            ]
+        ))
+        XCTAssertTrue(store.isLoading, "Finish delta must be applied while reload() is still in flight")
+        XCTAssertNil(store.track(by: target.id)?.resumePositionSeconds)
+
+        await refresh.value
+
+        XCTAssertNil(store.track(by: target.id)?.resumePositionSeconds)
+        XCTAssertEqual(store.track(by: target.id)?.lastPlayed, baseDate)
+        let continueSection = HomeSectionItem(kind: .continueListening, isVisible: true)
+        XCTAssertFalse(store.tracks(forSection: continueSection).contains { $0.id == target.id })
+    }
+
+    func testRatingOnlyPatchDuringInFlightReloadPreservesNewerSQLiteResumePosition() async throws {
+        let baseDate = Date(timeIntervalSince1970: 1_700_000_000)
+        let target = Track(
+            filePath: "/Music/LiveSet/03.flac",
+            format: .flac,
+            durationSeconds: 3_600,
+            isLossless: true,
+            title: "Rated Track",
+            artists: ["Artist"],
+            album: "Album",
+            rating: 0,
+            playCount: 1,
+            lastPlayed: baseDate,
+            resumePositionSeconds: nil
+        )
+        let store = try await makeStore(makeReloadRaceTracks(target: target))
+        XCTAssertNil(store.track(by: target.id)?.resumePositionSeconds)
+
+        // Persist a newer resume position directly in SQLite before reload() reads it,
+        // while in-memory store still has resumePositionSeconds == nil.
+        try await store.database.updateResumePosition(trackID: target.id, seconds: 720)
+
+        let refresh = Task { await store.reload() }
+        for _ in 0..<200 where !store.isLoading {
+            await Task.yield()
+        }
+        XCTAssertTrue(store.isLoading, "reload() should be in flight before applying rating-only delta")
+
+        store.applyTrackMetadataDeltaNotification(Notification(
+            name: .sonoKeepMobileTrackMetadataDidChange,
+            object: nil,
+            userInfo: [
+                MobileTrackDeltaUserInfoKey.trackID: target.id,
+                MobileTrackDeltaUserInfoKey.rating: 100
+            ]
+        ))
+        XCTAssertTrue(store.isLoading, "Rating delta must be applied while reload() is still in flight")
+        XCTAssertEqual(store.track(by: target.id)?.rating, 100)
+        XCTAssertNil(store.track(by: target.id)?.resumePositionSeconds)
+
+        await refresh.value
+
+        XCTAssertEqual(store.track(by: target.id)?.rating, 100)
+        XCTAssertEqual(store.track(by: target.id)?.resumePositionSeconds, 720)
+        let continueSection = HomeSectionItem(kind: .continueListening, isVisible: true)
+        XCTAssertTrue(store.tracks(forSection: continueSection).contains { $0.id == target.id })
+    }
+
+    func testReplayGainDeltaWithoutLastPlayedChangeSurvivesInFlightReload() async throws {
+        let baseDate = Date(timeIntervalSince1970: 1_700_000_000)
+        let target = Track(
+            filePath: "/Music/LiveSet/04.flac",
+            format: .flac,
+            durationSeconds: 240,
+            isLossless: true,
+            title: "Measured Track",
+            artists: ["Artist"],
+            album: "Album",
+            playCount: 1,
+            lastPlayed: baseDate
+        )
+        let store = try await makeStore(makeReloadRaceTracks(target: target))
+        XCTAssertNil(store.track(by: target.id)?.replayGainTrackDb)
+        XCTAssertNil(store.track(by: target.id)?.replayGainTrackPeak)
+
+        let refresh = Task { await store.reload() }
+        for _ in 0..<200 where !store.isLoading {
+            await Task.yield()
+        }
+        XCTAssertTrue(store.isLoading, "reload() should be in flight before applying ReplayGain delta")
+
+        store.applyTrackMetadataDeltaNotification(Notification(
+            name: .sonoKeepMobileTrackMetadataDidChange,
+            object: nil,
+            userInfo: [
+                MobileTrackDeltaUserInfoKey.trackID: target.id,
+                MobileTrackDeltaUserInfoKey.replayGainTrackDb: -7.5,
+                MobileTrackDeltaUserInfoKey.replayGainTrackPeak: 0.94
+            ]
+        ))
+        XCTAssertTrue(store.isLoading, "ReplayGain delta must be applied while reload() is still in flight")
+
+        await refresh.value
+
+        XCTAssertEqual(store.track(by: target.id)?.replayGainTrackDb, -7.5)
+        XCTAssertEqual(store.track(by: target.id)?.replayGainTrackPeak, 0.94)
+    }
 }
