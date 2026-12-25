@@ -62,6 +62,27 @@ final class PhonePushTests: XCTestCase {
         XCTAssertEqual(stored?.skipCount, 20)
     }
 
+    /// The answer to a push was lost, and the phone is removed and paired again to get the sync going. It then sends the
+    /// same plays once more.
+    func testPlaysCountOnceWhenThePhoneIsPairedAgain() async throws {
+        let song = try await addSongs(1)[0]
+        let server = makeServer()
+        let push = SyncMutationPushMessage(
+            originDeviceID: phone, playDeltas: [SyncPlayCountDelta(trackID: song.id, playCountDelta: 3, skipCountDelta: 1)]
+        )
+        _ = try await server.handleMutationPush(push, fromPeerID: phone)
+        for _ in 0..<2 {
+            try await server.unpairPeer(peerID: phone)
+            await server.didPairPeer(SyncPairingResult(
+                peerID: phone, displayName: "Phone", deviceModel: "iPhone", persistentPSK: Data(repeating: 1, count: 32)
+            ))
+            _ = try await server.handleMutationPush(push, fromPeerID: phone)
+        }
+        let stored = try await database.fetchTrack(id: song.id)
+        XCTAssertEqual(stored?.playCount, 3)
+        XCTAssertEqual(stored?.skipCount, 1)
+    }
+
     func testPlaysAndTheirMarkerAreSavedTogether() async throws {
         let song = try await addSongs(1)[0]
         let push = SyncMutationPushMessage(originDeviceID: phone, playDeltas: [SyncPlayCountDelta(trackID: song.id, playCountDelta: 3)])

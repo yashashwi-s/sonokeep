@@ -502,8 +502,10 @@ public actor MacCompanionSyncServer: SyncServerHandler {
     /// Removes a paired device from both Keychain (`SyncPSKStore`) and SQLite, reloading the TLS-PSK listener.
     public func unpairPeer(peerID: String) async throws {
         try pskStore.deletePSK(forPeerID: peerID)
+        // A phone that is paired again may still have a batch it got no answer for. Its plays must not count twice.
+        let applied = try await database.fetchSyncPeer(peerID: peerID)?.appliedBatchIDs ?? []
         try await database.deleteSyncPeer(peerID: peerID)
-        fallbackAppliedBatchIDs.removeValue(forKey: peerID)
+        fallbackAppliedBatchIDs[peerID, default: []].formUnion(applied)
         telemetry.connectedPeerIDs.remove(peerID)
         if telemetry.activePeerID == peerID {
             telemetry.activePeerID = nil
@@ -559,6 +561,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
                 peerID: result.peerID,
                 displayName: result.displayName,
                 deviceModel: result.deviceModel,
+                appliedBatchIDs: Array(fallbackAppliedBatchIDs[result.peerID] ?? []),
                 scope: defaultScopeForNewPeers,
                 pairedAt: result.pairedAt
             )
