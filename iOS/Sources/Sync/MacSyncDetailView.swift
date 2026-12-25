@@ -9,6 +9,7 @@ public struct MacSyncDetailView: View {
     @ObservedObject private var syncManager: MobileSyncManager
 
     @State private var isShowingPairingSheet = false
+    @State private var isChoosingWhatSyncs = false
     @State private var viewerID = UUID()
     @State private var peerPendingUnpair: SyncPeerRecord?
     @State private var pendingRemovalIDs: Set<UUID> = []
@@ -55,6 +56,14 @@ public struct MacSyncDetailView: View {
                     .accessibilityLabel("Pair another Mac")
                 }
             }
+        }
+        // Not a link inside the status: that goes away when a sync starts, and the open page with its choices with it.
+        .navigationDestination(isPresented: $isChoosingWhatSyncs) {
+            MobileSyncScopeEditorView(
+                syncManager: syncManager,
+                isPresentedAsSheet: false,
+                peerID: syncManager.selectedScopePeerID
+            )
         }
         .sheet(isPresented: $isShowingPairingSheet) {
             MacSyncPairingSheet(syncManager: syncManager)
@@ -174,14 +183,12 @@ public struct MacSyncDetailView: View {
                         .font(.footnote.monospacedDigit())
                         .foregroundStyle(.secondary)
 
-                    NavigationLink("Choose What Syncs or Save Space") {
-                        MobileSyncScopeEditorView(
-                            syncManager: syncManager,
-                            isPresentedAsSheet: false,
-                            peerID: syncManager.selectedScopePeerID
-                        )
+                    Button("Choose What Syncs or Save Space") {
+                        isChoosingWhatSyncs = true
                     }
-                    .font(.footnote.weight(.medium))
+                    .buttonStyle(.bordered)
+                    .controlSize(.regular)
+                    .mobilePointerHover(.highlight)
 
                 case .error:
                     Button("Try Again") {
