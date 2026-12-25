@@ -251,6 +251,8 @@ One key can hold only one text. Each of these needs a key of its own in one of t
 | Live | AlbumMetadataEnricher.swift:19, a live album | MenuBarMiniPlayerView.swift:148, a radio station, only spoken by VoiceOver. No new key is needed: `String(localized: "LIVE")` has the right words already |
 | Loved | iPhone and CarPlay, the list of loved songs | InspectorDrawerView.swift:1482 and 1484, MainWindowView.swift:1577, TransportBarView.swift:421, the state of one song: Favorit / Favorita / Aimé / お気に入り / 좋아요 표시됨 / 已喜爱 |
 | Resolution (Mac) | CoverMatchPreviewSheet.swift:324, a picture | CollectionInsightsView.swift:838 and 903, bits and sample rate. Only Japanese and Korean differ: 音質 / 음질 |
+| Scanning… | everywhere else, a folder scan | SonoKeepUI/Player/HarmonicDialView.swift:252, progress of “Analyze All”. Only German differs: Wird analysiert … |
+| Pattern: | the pattern for file names | SonoKeepUI/Workbench/TagWorkbenchView.swift:1052, a regular expression. Only French differs: Motif : |
 | Binary | PreferencesView.swift:2027, the path of a program | SonoKeepMetadata RawTagInspectorCodec.swift:686 and others, not translated at all: Binärdaten / Datos binarios / Données binaires / バイナリデータ / 이진 데이터 / 二进制数据 |
 
 ## Too narrow for the translations
@@ -262,3 +264,13 @@ Estimated with `check_width.py`, not seen on a screen. No shorter word fits all 
 
 ## Counted twice after a scan
 Read in the source, not run: SonoKeepUI/State/AppState.swift:7770–7780 and 7868–7877. An unchanged song that was offline and is back goes into `pendingBatch` (so into `importedCount`) and is added to `skippedUnchangedCount` as well. The message after the scan then names a total that is too high, up to twice the real one when a whole drive comes back.
+
+## Numbers with words around them, never looked up
+`shownNumber("…")` and `String(format: "…")` do not look for a translation. Texts with only a unit (dB, kHz, LUFS) are fine as they are; these have words in them. Best: `String(localized: "… \(shownNumber("%.1f", x)) …")`.
+| Place (Mac) | Text | What to use |
+|---|---|---|
+| SonoKeepUI/Insights/EditionComparePanels.swift:927 | Top 0.5 dB: A … · B … | new key “Top 0.5 dB: A %@ · B %@”: Obere 0,5 dB: A %@ · B %@ / 0,5 dB superiores: A %@ · B %@ / 0,5 dB supérieurs : A %@ · B %@ / 上位0.5 dB：A %@ · B %@ / 상위 0.5 dB: A %@ · B %@ / 顶部 0.5 dB：A %@ · B %@ |
+| SonoKeepUI/Player/Wave4DSPLabView.swift:271, spoken by VoiceOver | … decibels | the text “%@ decibels” is there in all six languages |
+| SonoKeepUI/Chrome/SKTokens.swift:1007 and 1012 | LOSSY? · … kHz, LOSSY · … kHz | “LOSSY?” and “LOSSY” are there; put the number behind them |
+| SonoKeepCore/Models/SpectralAndSonicModels.swift:119, 135, 137 | HI-RES ✓, LOSSY · … kHz, LOSSY | “HI-RES” and “LOSSY” are there |
+| SonoKeepMetadata/Media/AudioIntegrityVerifier.swift:305 and 362 | Truncated stream: decoded …s vs header …s | new key, one of the details of a damaged file: Unvollständige Datei: %@ s dekodiert, %@ s angegeben / Archivo incompleto: %@ s decodificados de %@ s / Fichier incomplet : %@ s décodées sur %@ s / 途中で切れたファイル：%@秒をデコード（本来は%@秒） / 불완전한 파일: %@초 디코딩됨(원래 %@초) / 文件不完整：已解码 %@ 秒，标称 %@ 秒 |

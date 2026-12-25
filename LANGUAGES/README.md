@@ -22,7 +22,8 @@ The ids stay the same, but new texts shift the parts: to go on, compare ids, not
 None.
 
 ## The other scripts
-`make_twins.py` same English, different translation. `make_quotes.py` hints that name a button by another name than the button has. `merge_english.py`, `merge_missing.py` and `merge_website.py` make `english.json`, `missing.json` and `website-changes.json`. `from_english.py` puts the translations written for the clearer English into the main list too, because nobody who uses the app in German sees the English. Order: merge_english, from_english, merge, make_earlier, merge_missing.
+`make_twins.py` same English, different translation. `make_quotes.py` hints that name a button by another name than the button has. `merge_english.py`, `merge_missing.py` and `merge_website.py` make `english.json`, `missing.json` and `website-changes.json`. `from_english.py` puts the translations written for the clearer English into the main list too, because nobody who uses the app in German sees the English. Order: merge_english, from_english, merge, make_earlier, sync_english, merge_missing. `sync_english.py` brings later decisions into `english.json`. `check_width.py` estimates which texts are wider than their frame. `check_branches.py` lists texts that differ between branches after all corrections (the reading lists show only the first branch).
+A reader's file `last-NAME.jsonl` gets its second reader in `verdict-last-NAME.jsonl`; `last*` files win in alphabetical order, so a newer round takes a name further back (`last-zzzzzz-late` is the newest).
 
 ## For the branch that puts everything together
 claude/all took a state of changes.json from about 00:50 on 25 December. Run `python3 LANGUAGES/apply.py TREE --write` with the newest changes.json and apply.py once more: about 3,800 places go in there, about 1,200 of them replace earlier corrections of ours.
@@ -39,3 +40,7 @@ Open: seeing the texts on a real screen; texts added after the commits above (co
 
 03:00: only one text was new on the branches (“Various Artists” on the iPhone, good in all six). Texts that belong together and 361 words used in several places were compared: 30 corrections in `work/<language>/last-zz-pairs.jsonl`. **Open: no second reader has seen these yet** (the limits allowed no new subagents). Three words that need a second key are at the end of `missing.md`.
 Trees in this order: mac-app, iphone-ipad, sound-library, main, audiophile, all. Never claude/all first: it already has our corrections, and merge.py would take them for the old texts.
+
+05:45: third reading by new readers of all 10,044 texts in all six languages, with the corrections in (`last-zzz-third`, `last-zzzz-rest-1` and `-2`, `last-zzzzz-names` and `-scan`, `last-zzzzzz-late`), each file with its second reader. The 30 corrections of 03:00 have a second reader now. Read up to mac-app c33dc75, iphone-ipad d9a1900, sound-library d8a7783, main 11fe693, audiophile 3a47acf, all 394a8fe. The website branch has new comparison pages, but only in English; the 50 website corrections still fit.
+The 45 texts that still differ between the branches are almost all buttons the iPhone work shortened on purpose: its text stays.
+Open, all in the source: the end of `missing.md` (words that need two keys, frames too narrow, numbers with words around them, songs counted twice after a scan). Nothing has been seen on a real screen.

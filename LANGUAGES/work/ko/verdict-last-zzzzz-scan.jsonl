@@ -1,0 +1,2 @@
+{"id": "4b52ddf9", "form": "", "verdict": "better", "new": "%3$@: %1$lld곡 추가 또는 업데이트됨(총 %2$lld곡)", "why": "counter rule in words-ko: a bare number of tracks without a noun is 곡, not 개"}
+{"id": "afab3b45", "form": "", "verdict": "better", "new": "%3$@: %1$lld곡 추가 또는 업데이트됨(총 %2$lld곡). %4$@", "why": "counter rule in words-ko: a bare number of tracks without a noun is 곡, not 개"}

@@ -1,0 +1,10 @@
+{"id": "867721af", "form": "", "new": "Nicht geprüft", "why": "same card says geprüft / noch nicht geprüft"}
+{"id": "88b6f8de", "form": "plural.one", "new": "%lld Titel prüfen", "why": "integrity check is prüfen on this card"}
+{"id": "88b6f8de", "form": "plural.other", "new": "%lld Titel prüfen", "why": "integrity check is prüfen on this card"}
+{"id": "6a4dce16", "form": "", "new": "%@ ansehen", "why": "opens the list; prüfen beside it starts the check"}
+{"id": "93e21edd", "form": "", "new": "Alle analysieren", "why": "stands beside Tonart analysieren, does the same for all"}
+{"id": "5a51e609", "form": "", "new": "Suchen & zuordnen", "why": "everything else on the relinker page says Suche"}
+{"id": "eeaab5ba", "form": "", "new": "Scanne deine Mediathek, um Duplikate zu finden.", "why": "points to the button Scannen above"}
+{"id": "022ba439", "form": "", "new": "Lösche die Suche oder klicke auf „Neu scannen“.", "why": "names the button of this sheet"}
+{"id": "572d9219", "form": "", "new": "Verknüpfte Ordner werden gescannt", "why": "follows the button Verknüpfte Ordner neu scannen"}
+{"id": "33c70e5e", "form": "", "new": "%@ wird gescannt", "why": "follows the button Neu scannen, as on Mac"}

@@ -95,6 +95,7 @@ How sure: **Apple** = seen in German text of Apple's support pages (24 December 
 | cancel / done | Abbrechen / Fertig | known | – |
 | import / export | importieren / exportieren | known | – |
 | scan / rescan | scannen / neu scannen | own | neu einlesen, durchsuchen |
+| scan, by what it does | folders, library, duplicates: scannen; integrity (also "Unscanned"): prüfen, nicht geprüft; key, sonic, loudness on iPhone: analysieren; moved files: suchen | own; one verb per screen | two of them for one action on one screen |
 | check, verify (files) | prüfen | own | scannen |
 | settings | Einstellungen | Apple | Optionen, Präferenzen |
 | System Settings | Systemeinstellungen | Apple | – |

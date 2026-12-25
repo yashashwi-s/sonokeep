@@ -18,7 +18,7 @@
    "zh-Hans": "请在“设置”▸“集成”中打开“允许外部链接进行更改”。"
   },
   "places": [
-   "Sources/SonoKeepApp/SonoKeepAppMain.swift:349"
+   "Sources/SonoKeepApp/SonoKeepAppMain.swift:346"
   ]
  },
  {
@@ -33,7 +33,7 @@
   "why": "“build” is jargon, “version” elsewhere",
   "translations": {},
   "places": [
-   "Sources/SonoKeepApp/SonoKeepAppMain.swift:397"
+   "Sources/SonoKeepApp/SonoKeepAppMain.swift:394"
   ]
  },
  {
@@ -110,7 +110,7 @@
   "translations": {
    "de": "Nur Stereo-Effekt-Audio-Units können in die Wiedergabekette eingefügt werden.",
    "es": "En la cadena de reproducción solo se pueden insertar Audio Units de efectos estéreo.",
-   "fr": "Seules les Audio Units d’effet stéréo peuvent être insérées dans la chaîne de lecture.",
+   "fr": "Seuls les Audio Units d’effet stéréo peuvent être insérés dans la chaîne de lecture.",
    "ja": "再生チェーンに挿入できるのはステレオエフェクトのAudio Unitのみです。",
    "ko": "스테레오 효과 Audio Unit만 재생 체인에 삽입할 수 있습니다.",
    "zh-Hans": "只能在效果链中插入立体声效果器 Audio Unit。"
@@ -131,7 +131,7 @@
   "why": "“non-finite output” is jargon",
   "translations": {
    "de": "Die Audio Unit hat ungültige Audiodaten ausgegeben und wurde sicherheitshalber umgangen.",
-   "fr": "L’Audio Unit a produit un signal non valide et a été contournée par sécurité.",
+   "fr": "L’Audio Unit a produit un signal non valide et a été contourné par sécurité.",
    "ja": "Audio Unitが無効な音声を出力したため、安全のためにバイパスしました。"
   },
   "places": [
@@ -301,7 +301,7 @@
   "translations": {
    "de": "Audio Units werden umgangen, solange der Exklusivmodus aktiv ist.",
    "es": "Los Audio Units se omiten mientras el modo exclusivo está activo.",
-   "fr": "Les Audio Units sont contournées tant que le mode exclusif est actif.",
+   "fr": "Les Audio Units sont contournés tant que le mode exclusif est actif.",
    "ja": "排他モードの使用中はAudio Unitがバイパスされます。",
    "ko": "독점 모드 사용 중에는 Audio Unit이 바이패스됩니다.",
    "zh-Hans": "独占模式启用时会旁通 Audio Unit。"
@@ -1302,7 +1302,7 @@
   "translations": {
    "de": "AUv3, läuft getrennt von SonoKeep",
    "es": "AUv3, funciona aparte de SonoKeep",
-   "fr": "AUv3, exécutée séparément de SonoKeep",
+   "fr": "AUv3, exécuté séparément de SonoKeep",
    "ja": "AUv3。SonoKeepとは別に動作",
    "ko": "AUv3, SonoKeep과 별도로 실행",
    "zh-Hans": "AUv3，与 SonoKeep 分开运行"
@@ -1324,7 +1324,7 @@
   "why": "Audio Unit is feminine as in the AUv3 text",
   "translations": {
    "de": "Älteres AUv2, läuft in SonoKeep; wird bei Fehlern automatisch umgangen",
-   "fr": "Ancienne AUv2, exécutée dans SonoKeep ; contournée automatiquement en cas de défaillance",
+   "fr": "Ancien AUv2, exécuté dans SonoKeep ; contourné automatiquement en cas de défaillance",
    "ja": "旧式のAUv2。SonoKeep内で動作し、不具合があれば自動でバイパス",
    "zh-Hans": "旧式 AUv2，在 SonoKeep 内运行；出错时自动旁通"
   },
@@ -1723,10 +1723,10 @@
   "why": "variable names shown",
   "translations": {
    "de": "Token, API-Schlüssel und API-Secret sind erforderlich",
-   "es": "faltan el token, la clave API o el secreto API",
+   "es": "faltan el token, la clave de la API o el secreto de la API",
    "fr": "le jeton, la clé API et le secret API sont requis",
    "ja": "トークン、APIキー、APIシークレットが必要です",
-   "zh-Hans": "需要令牌、API 密钥和 API 私钥"
+   "zh-Hans": "需要令牌、API 密钥和 API 共享密钥"
   },
   "places": [
    "Sources/SonoKeepIntegrations/Scrobbling/LastFMClient.swift:174"
@@ -1745,7 +1745,7 @@
   "why": "variable names shown",
   "translations": {
    "de": "Benutzername und API-Schlüssel sind für den Import der Wiedergaben erforderlich",
-   "es": "se requieren el nombre de usuario y la clave API para importar las reproducciones",
+   "es": "se requieren el nombre de usuario y la clave de la API para importar las reproducciones",
    "fr": "le nom d’utilisateur et la clé API sont requis pour importer le nombre d’écoutes",
    "ja": "再生回数の読み込みにはユーザ名とAPIキーが必要です",
    "zh-Hans": "导入播放次数需要用户名和 API 密钥"
@@ -2350,7 +2350,7 @@
    "fr": "Aucune pochette trouvée dans les fichiers ni dans leur dossier"
   },
   "places": [
-   "Sources/SonoKeepMetadata/Inbox/NewMusicInboxService.swift:1234"
+   "Sources/SonoKeepMetadata/Inbox/NewMusicInboxService.swift:1243"
   ]
  },
  {
@@ -3320,7 +3320,7 @@
    "es": "Tu biblioteca está en el modo Solo biblioteca. ¿Quieres guardar los cambios solo en SonoKeep o activar la escritura segura de etiquetas para actualizar también los archivos? SonoKeep guarda una instantánea antes de cada cambio.",
    "fr": "Votre bibliothèque est actuellement en mode Bibliothèque uniquement. Garder les modifications uniquement dans SonoKeep, ou activer l’écriture sécurisée des tags pour mettre aussi à jour les fichiers ? SonoKeep enregistre un instantané avant chaque modification.",
    "ja": "ライブラリは現在「ライブラリのみ」モードです。編集内容をSonoKeep内だけに保持しますか、それとも「安全なタグ書き込み」をオンにしてファイルも更新しますか？ SonoKeepは変更のたびに事前にスナップショットを保存します。",
-   "ko": "라이브러리가 현재 라이브러리 전용 모드입니다. 편집 내용을 SonoKeep에만 보관할까요, 아니면 안전한 태그 쓰기를 켜고 파일도 업데이트할까요? SonoKeep은 변경하기 전에 항상 스냅샷을 저장합니다.",
+   "ko": "현재 라이브러리 전용 모드입니다. 편집 내용을 SonoKeep에만 보관할까요, 아니면 안전한 태그 쓰기를 켜서 자동으로 백업하고 파일도 업데이트할까요?",
    "zh-Hans": "你的资料库目前处于“仅限资料库”模式。要让编辑内容只保留在 SonoKeep 中，还是打开“安全标签写入”来同时更新文件？SonoKeep 会在每次更改前存储快照。"
   },
   "places": [
@@ -3361,7 +3361,7 @@
   "why": "“clear” reads like a command",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/Chrome/MainWindowView.swift:829"
+   "Sources/SonoKeepUI/Chrome/MainWindowView.swift:837"
   ]
  },
  {
@@ -3376,7 +3376,7 @@
   "why": "“promotion” is unclear",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/Chrome/MainWindowView.swift:1224"
+   "Sources/SonoKeepUI/Chrome/MainWindowView.swift:1232"
   ]
  },
  {
@@ -3398,7 +3398,7 @@
    "zh-Hans": "收件箱 · %@"
   },
   "places": [
-   "Sources/SonoKeepUI/Chrome/MainWindowView.swift:1269"
+   "Sources/SonoKeepUI/Chrome/MainWindowView.swift:1277"
   ]
  },
  {
@@ -3415,7 +3415,7 @@
    "fr": "Vérifiez les tags, les pochettes et la sonie avant d’intégrer des pistes à votre bibliothèque principale."
   },
   "places": [
-   "Sources/SonoKeepUI/Chrome/MainWindowView.swift:1271"
+   "Sources/SonoKeepUI/Chrome/MainWindowView.swift:1279"
   ]
  },
  {
@@ -3435,7 +3435,7 @@
    "zh-Hans": "没有已连接的主资料库文件夹。"
   },
   "places": [
-   "Sources/SonoKeepUI/Chrome/MainWindowView.swift:1280"
+   "Sources/SonoKeepUI/Chrome/MainWindowView.swift:1288"
   ]
  },
  {
@@ -3450,7 +3450,7 @@
   "why": "“promote” is unclear",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/Chrome/MainWindowView.swift:1297"
+   "Sources/SonoKeepUI/Chrome/MainWindowView.swift:1305"
   ]
  },
  {
@@ -3465,7 +3465,7 @@
   "why": "“promote” is unclear",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/Chrome/MainWindowView.swift:1309"
+   "Sources/SonoKeepUI/Chrome/MainWindowView.swift:1317"
   ]
  },
  {
@@ -3482,7 +3482,7 @@
    "ko": "수신함 폴더"
   },
   "places": [
-   "Sources/SonoKeepUI/Chrome/MainWindowView.swift:2086",
+   "Sources/SonoKeepUI/Chrome/MainWindowView.swift:2094",
    "Sources/SonoKeepUI/Settings/PreferencesView.swift:1506"
   ]
  },
@@ -3505,7 +3505,7 @@
    "zh-Hans": "文件保留原位置"
   },
   "places": [
-   "Sources/SonoKeepUI/Chrome/MainWindowView.swift:2081"
+   "Sources/SonoKeepUI/Chrome/MainWindowView.swift:2089"
   ]
  },
  {
@@ -3520,7 +3520,7 @@
   "why": "“globs” is programmer language",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/Chrome/MainWindowView.swift:2084"
+   "Sources/SonoKeepUI/Chrome/MainWindowView.swift:2092"
   ]
  },
  {
@@ -3884,7 +3884,7 @@
    "es": "Activar el planificador de la Bóveda de viaje",
    "fr": "Activer le planificateur du coffre de voyage",
    "ja": "持ち出しライブラリの容量プランナーを有効にする",
-   "ko": "여행 보관함 플래너 사용",
+   "ko": "여행 보관함 플래너 켜기",
    "zh-Hans": "启用离线随行库规划"
   },
   "places": [
@@ -4025,7 +4025,7 @@
   "why": "“clear” reads like a command",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/Inbox/NewMusicInboxView.swift:1176"
+   "Sources/SonoKeepUI/Inbox/NewMusicInboxView.swift:1247"
   ]
  },
  {
@@ -4046,7 +4046,7 @@
    "zh-Hans": "%@ · 解压到收件箱"
   },
   "places": [
-   "Sources/SonoKeepUI/Inbox/NewMusicInboxView.swift:1254"
+   "Sources/SonoKeepUI/Inbox/NewMusicInboxView.swift:1325"
   ]
  },
  {
@@ -4063,7 +4063,7 @@
    "fr": "Choisissez les dossiers de téléchargement ou d’extraction dont les albums apparaissent dans Réception avant d’être classés dans votre bibliothèque."
   },
   "places": [
-   "Sources/SonoKeepUI/Inbox/NewMusicInboxView.swift:1729"
+   "Sources/SonoKeepUI/Inbox/NewMusicInboxView.swift:1800"
   ]
  },
  {
@@ -4085,7 +4085,7 @@
    "zh-Hans": "要将文件移入资料库，请在“设置”▸“通用”中打开“安全标签写入”。"
   },
   "places": [
-   "Sources/SonoKeepUI/Inbox/NewMusicInboxView.swift:1639"
+   "Sources/SonoKeepUI/Inbox/NewMusicInboxView.swift:1710"
   ]
  },
  {
@@ -4107,7 +4107,7 @@
    "zh-Hans": "“仅限资料库”模式已打开。要将文件移入资料库，请在“设置”▸“通用”中打开“安全标签写入”。"
   },
   "places": [
-   "Sources/SonoKeepUI/Inbox/NewMusicInboxView.swift:2001"
+   "Sources/SonoKeepUI/Inbox/NewMusicInboxView.swift:2072"
   ]
  },
  {
@@ -4285,11 +4285,11 @@
   "new": "Not enough listening yet to find hidden gems.",
   "why": "unclear, jargon",
   "translations": {
-   "de": "Noch nicht genug gehört, um verborgene Schätze zu finden.",
+   "de": "Noch nicht genug gehört, um verborgene Perlen zu finden.",
    "es": "Aún no has escuchado lo suficiente para encontrar joyas ocultas.",
-   "fr": "Pas encore assez d’écoutes pour trouver des perles cachées.",
+   "fr": "Pas encore assez d’écoutes pour trouver des pépites cachées.",
    "ja": "隠れた名曲を見つけるには、再生履歴がまだ足りません。",
-   "zh-Hans": "播放记录还不够多，暂时无法找出隐藏佳作。"
+   "zh-Hans": "播放记录还不够多，暂时无法找出遗珠佳作。"
   },
   "places": [
    "Sources/SonoKeepUI/Insights/YearInReviewView.swift:762"
@@ -5026,8 +5026,8 @@
   "why": "wrong English",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/Player/EQAndDSPView.swift:958",
-   "Sources/SonoKeepUI/WaveN/EarMatchAndToneConsoleView.swift:140"
+   "Sources/SonoKeepUI/Player/EQAndDSPView.swift:964",
+   "Sources/SonoKeepUI/WaveN/EarMatchAndToneConsoleView.swift:141"
   ]
  },
  {
@@ -5049,7 +5049,7 @@
    "zh-Hans": "还没有参量频段。"
   },
   "places": [
-   "Sources/SonoKeepUI/Player/EQAndDSPView.swift:1021"
+   "Sources/SonoKeepUI/Player/EQAndDSPView.swift:1028"
   ]
  },
  {
@@ -5071,7 +5071,7 @@
    "zh-Hans": "选择频段 %lld"
   },
   "places": [
-   "Sources/SonoKeepUI/Player/EQAndDSPView.swift:1047"
+   "Sources/SonoKeepUI/Player/EQAndDSPView.swift:1054"
   ]
  },
  {
@@ -5157,7 +5157,7 @@
    "zh-Hans": "%@ 有单独的设置，因此此处的更改只影响该设备。要共用设置，请在“设置”▸“音频”中为该设备选取“使用全局设置”。"
   },
   "places": [
-   "Sources/SonoKeepUI/Player/EQAndDSPView.swift:1331"
+   "Sources/SonoKeepUI/Player/EQAndDSPView.swift:1338"
   ]
  },
  {
@@ -5801,7 +5801,7 @@
    "de": "Schreibt Tags nur, wenn du hier klickst und „Sicheres Tag-Schreiben“ eingeschaltet ist.",
    "es": "Solo escribe etiquetas si haces clic aquí y la escritura segura de etiquetas está activada.",
    "fr": "N’écrit les tags que si vous cliquez ici et que l’écriture sécurisée des tags est activée.",
-   "ja": "ここをクリックし、「安全なタグ書き込み」がオンのときだけタグを書き込みます。",
+   "ja": "ボタンを押したときだけ、「安全なタグ書き込み」の設定に従ってタグに書き込みます。自動で書き込むことはありません。",
    "ko": "‘안전한 태그 쓰기’가 켜져 있고 여기를 클릭할 때만 태그를 씁니다.",
    "zh-Hans": "仅当你点按此处且已打开“安全标签写入”时才会写入标签。"
   },
@@ -5931,7 +5931,7 @@
    "zh-Hans": "%@ · 通过 macOS 播放，不使用均衡器和效果"
   },
   "places": [
-   "Sources/SonoKeepUI/Radio/InternetRadioTunerView.swift:241"
+   "Sources/SonoKeepUI/Radio/InternetRadioTunerView.swift:249"
   ]
  },
  {
@@ -5953,7 +5953,7 @@
    "zh-Hans": "网络电台直播"
   },
   "places": [
-   "Sources/SonoKeepUI/Radio/InternetRadioTunerView.swift:246"
+   "Sources/SonoKeepUI/Radio/InternetRadioTunerView.swift:254"
   ]
  },
  {
@@ -5975,7 +5975,7 @@
    "zh-Hans": "在下方选择电台。电台通过 macOS 播放，浏览时不会中断。均衡器和效果仅作用于你自己的文件。"
   },
   "places": [
-   "Sources/SonoKeepUI/Radio/InternetRadioTunerView.swift:249"
+   "Sources/SonoKeepUI/Radio/InternetRadioTunerView.swift:257"
   ]
  },
  {
@@ -6088,7 +6088,7 @@
    "fr": "Déposez le morceau pour lancer une station"
   },
   "places": [
-   "Sources/SonoKeepUI/Radio/SonicRadioView.swift:273"
+   "Sources/SonoKeepUI/Radio/SonicRadioView.swift:289"
   ]
  },
  {
@@ -6103,7 +6103,7 @@
   "why": "\"adjacent catalog artists\" is unclear",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/Radio/SonicRadioView.swift:553"
+   "Sources/SonoKeepUI/Radio/SonicRadioView.swift:569"
   ]
  },
  {
@@ -6123,7 +6123,7 @@
    "zh-Hans": "跳过此曲，并减少在“%@”中播放（⌘⌫）"
   },
   "places": [
-   "Sources/SonoKeepUI/Radio/SonicRadioView.swift:762"
+   "Sources/SonoKeepUI/Radio/SonicRadioView.swift:778"
   ]
  },
  {
@@ -6141,7 +6141,7 @@
    "zh-Hans": "不要这首：跳过“%@”并减少播放"
   },
   "places": [
-   "Sources/SonoKeepUI/Radio/SonicRadioView.swift:763"
+   "Sources/SonoKeepUI/Radio/SonicRadioView.swift:779"
   ]
  },
  {
@@ -6161,7 +6161,7 @@
    "zh-Hans": "已跳过 %@，以后会减少播放。"
   },
   "places": [
-   "Sources/SonoKeepUI/Radio/SonicRadioView.swift:825"
+   "Sources/SonoKeepUI/Radio/SonicRadioView.swift:841"
   ]
  },
  {
@@ -6176,7 +6176,7 @@
   "why": "\"cohort\" is jargon",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/Radio/Wave6DiscoveryLabView.swift:470"
+   "Sources/SonoKeepUI/Radio/Wave6DiscoveryLabView.swift:475"
   ]
  },
  {
@@ -7503,7 +7503,7 @@
   "why": "stiff",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/State/AppState+Wave2.swift:937"
+   "Sources/SonoKeepUI/State/AppState+Wave2.swift:938"
   ]
  },
  {
@@ -7518,7 +7518,7 @@
   "why": "clumsy",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/State/AppState+Wave2.swift:1013"
+   "Sources/SonoKeepUI/State/AppState+Wave2.swift:1014"
   ]
  },
  {
@@ -7533,7 +7533,7 @@
   "why": "\"appended\" is a programmer word",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/State/AppState+Wave2.swift:1036"
+   "Sources/SonoKeepUI/State/AppState+Wave2.swift:1037"
   ]
  },
  {
@@ -7950,7 +7950,7 @@
    "ja": "%@の接続が解除されました。ほかに使用できる出力がありません"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:3399"
+   "Sources/SonoKeepUI/State/AppState.swift:3408"
   ]
  },
  {
@@ -7969,7 +7969,7 @@
    "ja": "オーディオ出力の接続が解除されました。ほかに使用できる出力がありません"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:3400"
+   "Sources/SonoKeepUI/State/AppState.swift:3409"
   ]
  },
  {
@@ -7991,7 +7991,7 @@
    "zh-Hans": "无法读取资料库"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:3590"
+   "Sources/SonoKeepUI/State/AppState.swift:3599"
   ]
  },
  {
@@ -8010,7 +8010,7 @@
    "ja": "ライブラリを読み込めませんでした"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:9695"
+   "Sources/SonoKeepUI/State/AppState.swift:9721"
   ]
  },
  {
@@ -8030,7 +8030,7 @@
    "zh-Hans": "无法将登录信息存储到钥匙串"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:10063"
+   "Sources/SonoKeepUI/State/AppState.swift:10089"
   ]
  },
  {
@@ -8045,7 +8045,7 @@
   "why": "no list is called Play Next",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:5252"
+   "Sources/SonoKeepUI/State/AppState.swift:5267"
   ]
  },
  {
@@ -8065,7 +8065,7 @@
    "ja": "サンプルライブラリを作成中…"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:6419"
+   "Sources/SonoKeepUI/State/AppState.swift:6440"
   ]
  },
  {
@@ -8095,7 +8095,7 @@
   "why": "clumsy \"(undoable)\"",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:6798"
+   "Sources/SonoKeepUI/State/AppState.swift:6819"
   ]
  },
  {
@@ -8114,7 +8114,7 @@
    "de": "Titel auf %@ sind wieder verfügbar"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:9164"
+   "Sources/SonoKeepUI/State/AppState.swift:9190"
   ]
  },
  {
@@ -8125,14 +8125,16 @@
   "key_changes": true,
   "form": "",
   "old": "Indexed %lld updated (%lld total) in %@. %@",
-  "new": "%lld updated (%lld in all) in %@. %@",
-  "why": "jargon index",
+  "new": "%lld added or updated (%lld total) in %@. %@",
+  "why": "new songs count too; Spanish and French have their own singular and plural forms in the text file",
   "translations": {
-   "ja": "%3$@：%1$lld曲を更新（全%2$lld曲）。%4$@",
-   "zh-Hans": "%3$@：已更新 %1$lld 首（共 %2$lld 首）。%4$@"
+   "ja": "%3$@：%1$lld曲を追加・更新（全%2$lld曲）。%4$@",
+   "zh-Hans": "%3$@：已添加或更新 %1$lld 首（共 %2$lld 首）。%4$@",
+   "de": "%lld hinzugefügt oder aktualisiert, %lld insgesamt in %@. %@",
+   "ko": "%3$@: %1$lld곡 추가 또는 업데이트됨(총 %2$lld곡). %4$@"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:8111",
+   "Sources/SonoKeepUI/State/AppState.swift:8137",
    "Sources/SonoKeepUI/State/AppState.swift:7298"
   ]
  },
@@ -8144,14 +8146,16 @@
   "key_changes": true,
   "form": "",
   "old": "Indexed %lld updated (%lld total) in %@",
-  "new": "%lld updated (%lld in all) in %@",
-  "why": "jargon index",
+  "new": "%lld added or updated (%lld total) in %@",
+  "why": "new songs count too; Spanish and French have their own singular and plural forms in the text file",
   "translations": {
-   "ja": "%3$@：%1$lld曲を更新（全%2$lld曲）",
-   "zh-Hans": "%3$@：已更新 %1$lld 首（共 %2$lld 首）"
+   "ja": "%3$@：%1$lld曲を追加・更新（全%2$lld曲）",
+   "zh-Hans": "%3$@：已添加或更新 %1$lld 首（共 %2$lld 首）",
+   "de": "%lld hinzugefügt oder aktualisiert, %lld insgesamt in %@",
+   "ko": "%3$@: %1$lld곡 추가 또는 업데이트됨(총 %2$lld곡)"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:8127",
+   "Sources/SonoKeepUI/State/AppState.swift:8153",
    "Sources/SonoKeepUI/State/AppState.swift:7305"
   ]
  },
@@ -8171,7 +8175,7 @@
    "zh-Hans": "A–B 循环已清除"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:7145"
+   "Sources/SonoKeepUI/State/AppState.swift:7161"
   ]
  },
  {
@@ -8267,7 +8271,7 @@
   "why": "says now what is wrong",
   "translations": {
    "de": "Ein Feld des Spaltenbrowsers ist unbekannt, oder es gibt mehr als einen Inspektor.",
-   "es": "Contiene un campo desconocido del navegador por columnas o más de un inspector.",
+   "es": "Contiene un campo desconocido del explorador de columnas o más de un inspector.",
    "fr": "Il contient un champ inconnu du navigateur par colonnes ou plusieurs inspecteurs.",
    "ko": "열 브라우저에 알 수 없는 필드가 있거나 인스펙터가 두 개 이상입니다.",
    "zh-Hans": "分栏浏览器中有未知字段，或检查器多于一个。"
@@ -8290,8 +8294,8 @@
    "ja": "%@の曲はオフラインです。削除はされていません。"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:7531",
-   "Sources/SonoKeepUI/State/AppState.swift:9134"
+   "Sources/SonoKeepUI/State/AppState.swift:7557",
+   "Sources/SonoKeepUI/State/AppState.swift:9160"
   ]
  },
  {
@@ -9169,7 +9173,7 @@
    "fr": "Fréquence de test Ear-Match"
   },
   "places": [
-   "Sources/SonoKeepUI/WaveN/EarMatchAndToneConsoleView.swift:571"
+   "Sources/SonoKeepUI/WaveN/EarMatchAndToneConsoleView.swift:572"
   ]
  },
  {
@@ -9184,7 +9188,7 @@
   "why": "\"parsed\" is a programmer word",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/WaveN/EarMatchAndToneConsoleView.swift:390"
+   "Sources/SonoKeepUI/WaveN/EarMatchAndToneConsoleView.swift:391"
   ]
  },
  {
@@ -9199,7 +9203,7 @@
   "why": "\"parsed\" is a programmer word",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/WaveN/EarMatchAndToneConsoleView.swift:390"
+   "Sources/SonoKeepUI/WaveN/EarMatchAndToneConsoleView.swift:391"
   ]
  },
  {
@@ -9574,7 +9578,7 @@
    "zh-Hans": "相同文件"
   },
   "places": [
-   "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift:591"
+   "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift:635"
   ]
  },
  {
@@ -9594,7 +9598,7 @@
    "zh-Hans": "相似标签"
   },
   "places": [
-   "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift:593"
+   "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift:637"
   ]
  },
  {
@@ -9612,7 +9616,7 @@
    "fr": "Aucun doublon trouvé."
   },
   "places": [
-   "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift:481"
+   "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift:525"
   ]
  },
  {
@@ -9627,7 +9631,7 @@
   "why": "\"clusters\" is jargon",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift:655"
+   "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift:699"
   ]
  },
  {
@@ -9642,7 +9646,7 @@
   "why": "\"clusters\" is jargon",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift:655"
+   "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift:699"
   ]
  },
  {
@@ -9657,7 +9661,7 @@
   "why": "\"non-kept\" is wrong English",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift:655"
+   "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift:699"
   ]
  },
  {
@@ -9679,7 +9683,7 @@
    "zh-Hans": "按键：↑↓ 切换组 · ←→ 切换副本 · K 保留 · ⌘⌫ 将其余移到废纸篓"
   },
   "places": [
-   "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift:659"
+   "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift:703"
   ]
  },
  {
@@ -9694,7 +9698,7 @@
   "why": "\"non-kept\" is wrong English",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift:687"
+   "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift:731"
   ]
  },
  {
@@ -9709,7 +9713,7 @@
   "why": "\"non-kept\", \"cluster\"",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift:736"
+   "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift:780"
   ]
  },
  {
@@ -9727,7 +9731,7 @@
    "fr": "Aucun doublon trouvé dans %lld piste."
   },
   "places": [
-   "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift:1186"
+   "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift:1230"
   ]
  },
  {
@@ -9745,7 +9749,7 @@
    "fr": "Aucun doublon trouvé dans %lld pistes."
   },
   "places": [
-   "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift:1186"
+   "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift:1230"
   ]
  },
  {
@@ -9760,7 +9764,7 @@
   "why": "one name: duplicate group",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift:1187"
+   "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift:1231"
   ]
  },
  {
@@ -9775,7 +9779,7 @@
   "why": "one name: duplicate group",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift:1187"
+   "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift:1231"
   ]
  },
  {
@@ -10033,7 +10037,7 @@
   "why": "US spelling",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift:1179"
+   "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift:1223"
   ]
  },
  {
@@ -10528,7 +10532,7 @@
    "zh-Hans": "要删除“%@”吗？此操作会从 SonoKeep 中移除已存储的操作组。"
   },
   "places": [
-   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:274"
+   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:277"
   ]
  },
  {
@@ -10546,7 +10550,7 @@
    "zh-Hans": "此处没有曲目（%@）。"
   },
   "places": [
-   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:372"
+   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:376"
   ]
  },
  {
@@ -10568,8 +10572,8 @@
    "zh-Hans": "操作组编辑器"
   },
   "places": [
-   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:499",
-   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:503"
+   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:503",
+   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:507"
   ]
  },
  {
@@ -10591,7 +10595,7 @@
    "zh-Hans": "操作组步骤（内置）"
   },
   "places": [
-   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:499"
+   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:503"
   ]
  },
  {
@@ -10613,7 +10617,7 @@
    "zh-Hans": "还没有步骤。添加步骤即可建立你的操作组。"
   },
   "places": [
-   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:588"
+   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:592"
   ]
  },
  {
@@ -10635,7 +10639,7 @@
    "zh-Hans": "预览组"
   },
   "places": [
-   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:657"
+   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:661"
   ]
  },
  {
@@ -10657,7 +10661,7 @@
    "zh-Hans": "应用组"
   },
   "places": [
-   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:670"
+   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:674"
   ]
  },
  {
@@ -10679,7 +10683,7 @@
    "zh-Hans": "预览更改"
   },
   "places": [
-   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:1088"
+   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:1092"
   ]
  },
  {
@@ -10700,7 +10704,7 @@
    "zh-Hans": "预览标签"
   },
   "places": [
-   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:1419"
+   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:1423"
   ]
  },
  {
@@ -10722,7 +10726,7 @@
    "zh-Hans": "预览清理结果"
   },
   "places": [
-   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:1156"
+   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:1160"
   ]
  },
  {
@@ -10741,7 +10745,7 @@
    "ko": "파일 이동 미리보기"
   },
   "places": [
-   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:1507"
+   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:1511"
   ]
  },
  {
@@ -10761,7 +10765,7 @@
    "zh-Hans": "移动文件"
   },
   "places": [
-   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:1557"
+   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:1561"
   ]
  },
  {
@@ -10776,7 +10780,7 @@
   "why": "\"dirs\" is not a word for listeners",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:1504"
+   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:1508"
   ]
  },
  {
@@ -10793,7 +10797,7 @@
    "ja": "ファイル名からタグを読み取れませんでした。"
   },
   "places": [
-   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:1613",
+   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:1617",
    "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:1665"
   ]
  },
@@ -10811,12 +10815,12 @@
    "de": "Das Bewegen wurde abgebrochen: %@",
    "es": "Se ha detenido el traslado de archivos: %@",
    "fr": "Déplacement interrompu : %@",
-   "ja": "ファイルの移動を中止しました：%@",
+   "ja": "ファイルの移動を中止し、元に戻しました：%@",
    "ko": "파일 이동이 중단됨: %@",
    "zh-Hans": "移动已停止：%@"
   },
   "places": [
-   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:1660"
+   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:1664"
   ]
  },
  {
@@ -10834,7 +10838,7 @@
    "zh-Hans": "无法整理文件"
   },
   "places": [
-   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:1661"
+   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:1665"
   ]
  },
  {
@@ -10849,7 +10853,7 @@
   "why": "US spelling",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:1993"
+   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:1997"
   ]
  },
  {
@@ -10864,8 +10868,8 @@
   "why": "US spelling",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:2121",
-   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:2126"
+   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:2125",
+   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:2130"
   ]
  },
  {
@@ -10887,7 +10891,7 @@
    "zh-Hans": "快照（%lld）"
   },
   "places": [
-   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:2134"
+   "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift:2138"
   ]
  },
  {
@@ -11200,7 +11204,7 @@
    "zh-Hans": "标签编辑可以只存储在 SonoKeep 资料库中，也可以写回音频文件并自动存储快照。",
    "es": "Guarda los cambios de etiquetas solo en la biblioteca de SonoKeep o escríbelos en los archivos de audio con instantáneas automáticas.",
    "ja": "タグの編集をSonoKeepのライブラリ内だけに保存するか、スナップショットを自動で保存してオーディオファイルに書き戻すかを選びます。",
-   "ko": "태그 편집을 SonoKeep 라이브러리에만 저장하거나, 스냅샷을 자동으로 저장하고 오디오 파일에 씁니다."
+   "ko": "태그 편집 내용을 SonoKeep 라이브러리에만 저장할지, 오디오 파일에도 쓸지 선택합니다. 파일에 쓰기 전에는 스냅샷이 자동으로 저장됩니다."
   },
   "places": [
    "Sources/SonoKeepUI/Workbench/WorkbenchSharedComponents.swift:329"
@@ -13074,9 +13078,9 @@
   "new": "Changes to the Skin · Studio Pass",
   "why": "skin is 皮肤, 外观 is look",
   "translations": {
-   "fr": "Changements de l’habillage · Studio Pass",
-   "ja": "スキンの変更 · Studio Pass",
-   "ko": "스킨 변경 사항 · Studio Pass",
+   "fr": "Remplacements du thème parent · Studio Pass",
+   "ja": "スキンのカスタマイズ · Studio Pass",
+   "ko": "스킨 개별 설정 · Studio Pass",
    "zh-Hans": "皮肤更改 · Studio Pass",
    "de": "Skin-Anpassungen · Studio Pass"
   },
@@ -13246,7 +13250,7 @@
   "translations": {
    "de": "DSD → 32-Bit-Float-PCM (%@)",
    "es": "DSD → PCM de 32 bits en coma flotante (%@)",
-   "fr": "DSD → PCM 32 bits flottants (%@)",
+   "fr": "DSD → PCM flottant 32 bits (%@)",
    "ja": "DSD → 32ビットFloat PCM（%@）",
    "ko": "DSD → 32비트 Float PCM(%@)",
    "zh-Hans": "DSD → 32 位浮点 PCM（%@）"
@@ -14275,8 +14279,8 @@
   "key_changes": true,
   "form": "",
   "old": "With a USB-C DAC, SonoKeep asks iOS for the sample rate of the song. The DAC and iOS decide the rate really used, shown above.",
-  "new": "With a USB-C DAC, SonoKeep asks iOS for the sample rate of the song. The DAC and iOS decide the actual rate, shown above.",
-  "why": "really used is clumsy",
+  "new": "With a USB-C DAC, SonoKeep asks iOS to use the sample rate of the song. The DAC and iOS decide the actual rate, shown above.",
+  "why": "asks iOS for the sample rate of the song reads as if iOS were asked what the rate is; SonoKeep requests that rate",
   "translations": {},
   "places": [
    "iOS/Sources/Playback/SignalPathSheet.swift:56"
@@ -14381,8 +14385,8 @@
   "key_changes": true,
   "form": "",
   "old": "Decodes two songs and compares every sample, also between formats such as FLAC and WAV. 32-bit whole-number files are compared at 24 bits, DSD after conversion to PCM. FFT Align looks for a shift between the two.",
-  "new": "Decodes two songs and compares every sample, also between formats such as FLAC and WAV. 32-bit integer files are compared at 24 bits, DSD after conversion to PCM. FFT Align looks for a shift between the two.",
-  "why": "whole-number files is not a term",
+  "new": "Decodes two songs and compares every sample, even across formats such as FLAC and WAV. 32-bit integer files are compared at 24 bits, DSD after conversion to PCM. FFT Align looks for a shift between the two.",
+  "why": "also between formats is not idiomatic; integer is right",
   "translations": {},
   "places": [
    "iOS/Sources/WaveN/MobilePressingForensicsView.swift:123"
@@ -14527,7 +14531,7 @@
    "fr": "Ce classement (%@) est introuvable ou déjà annulé"
   },
   "places": [
-   "Sources/SonoKeepMetadata/Inbox/NewMusicInboxService.swift:1594"
+   "Sources/SonoKeepMetadata/Inbox/NewMusicInboxService.swift:1607"
   ]
  },
  {
@@ -14617,7 +14621,7 @@
    "zh-Hans": "“仅限资料库”模式下无法归档收件箱中的 %lld 张专辑"
   },
   "places": [
-   "Sources/SonoKeepMetadata/Inbox/NewMusicInboxService.swift:1408"
+   "Sources/SonoKeepMetadata/Inbox/NewMusicInboxService.swift:1418"
   ]
  },
  {
@@ -14640,7 +14644,7 @@
    "zh-Hans": "“仅限资料库”模式下无法归档收件箱中的 %lld 张专辑"
   },
   "places": [
-   "Sources/SonoKeepMetadata/Inbox/NewMusicInboxService.swift:1408"
+   "Sources/SonoKeepMetadata/Inbox/NewMusicInboxService.swift:1418"
   ]
  },
  {
@@ -14795,7 +14799,7 @@
    "zh-Hans": "“仅限资料库”模式下无法撤销收件箱归档"
   },
   "places": [
-   "Sources/SonoKeepMetadata/Inbox/NewMusicInboxService.swift:1588"
+   "Sources/SonoKeepMetadata/Inbox/NewMusicInboxService.swift:1601"
   ]
  },
  {
@@ -14818,7 +14822,7 @@
    "zh-Hans": "“仅限资料库”模式下无法撤销收件箱归档"
   },
   "places": [
-   "Sources/SonoKeepMetadata/Inbox/NewMusicInboxService.swift:1533"
+   "Sources/SonoKeepMetadata/Inbox/NewMusicInboxService.swift:1549"
   ]
  },
  {
@@ -15307,8 +15311,8 @@
   "why": "one word: move, not promote",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:6813",
-   "Sources/SonoKeepUI/State/AppState.swift:6943"
+   "Sources/SonoKeepUI/State/AppState.swift:6834",
+   "Sources/SonoKeepUI/State/AppState.swift:6964"
   ]
  },
  {
@@ -15323,7 +15327,7 @@
   "why": "one word: move, not promote",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:6898"
+   "Sources/SonoKeepUI/State/AppState.swift:6919"
   ]
  },
  {
@@ -15338,7 +15342,7 @@
   "why": "one word: move, not promote",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:6841"
+   "Sources/SonoKeepUI/State/AppState.swift:6862"
   ]
  },
  {
@@ -15353,7 +15357,7 @@
   "why": "one word: move, not promote",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:6798"
+   "Sources/SonoKeepUI/State/AppState.swift:6819"
   ]
  },
  {
@@ -15368,7 +15372,7 @@
   "why": "one word: move, not promote",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:6914"
+   "Sources/SonoKeepUI/State/AppState.swift:6935"
   ]
  },
  {
@@ -15789,7 +15793,7 @@
   },
   "places": [
    "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:899",
-   "Sources/SonoKeepUI/State/AppState.swift:5236"
+   "Sources/SonoKeepUI/State/AppState.swift:5251"
   ]
  },
  {
@@ -15811,7 +15815,7 @@
    "zh-Hans": "队列已存储"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:5125"
+   "Sources/SonoKeepUI/State/AppState.swift:5140"
   ]
  },
  {
@@ -15833,7 +15837,7 @@
    "zh-Hans": "无法存储队列"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:5128"
+   "Sources/SonoKeepUI/State/AppState.swift:5143"
   ]
  },
  {
@@ -15855,7 +15859,7 @@
    "zh-Hans": "播放队列已恢复"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:5185"
+   "Sources/SonoKeepUI/State/AppState.swift:5200"
   ]
  },
  {
@@ -15877,7 +15881,7 @@
    "zh-Hans": "存储的队列不可用"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:5149"
+   "Sources/SonoKeepUI/State/AppState.swift:5164"
   ]
  },
  {
@@ -15977,7 +15981,7 @@
    "zh-Hans": "A–B 循环"
   },
   "places": [
-   "Sources/SonoKeepApp/SonoKeepAppMain.swift:1695"
+   "Sources/SonoKeepApp/SonoKeepAppMain.swift:1692"
   ]
  },
  {
