@@ -196976,6 +196976,52 @@
         }
       }
     },
+    "The equalizer makes the music about %@ dB louder. Louder often seems better.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Equalizer macht die Musik etwa %@ dB lauter. Lauter wirkt oft besser."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The equalizer makes the music about %@ dB louder. Louder often seems better."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El ecualizador sube la música unos %@ dB. Lo que suena más fuerte suele parecer mejor."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’égaliseur augmente le volume de la musique d’environ %@ dB. Plus fort paraît souvent meilleur."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "イコライザによって音楽が約%@ dB大きくなります。大きい音は良く聞こえがちです。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이퀄라이저 때문에 음악이 약 %@ dB 더 커집니다. 소리가 크면 더 좋게 들리는 경우가 많습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "均衡器会使音乐响度提高约 %@ dB。声音更响往往会让人觉得更好听。"
+          }
+        }
+      }
+    },
     "Turns equalizer, headphone correction and crossfeed off, at about the same loudness": {
       "localizations": {
         "de": {

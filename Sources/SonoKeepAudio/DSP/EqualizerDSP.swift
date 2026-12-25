@@ -1191,8 +1191,8 @@ public final class EqualizerDSP: @unchecked Sendable {
 
     // MARK: - Comparing at equal loudness
 
-    /// What the untouched sound needs to be as loud as the equalized one: the loudness (BS.1770 weighting) the settings
-    /// take away from sound with the spectrum of average music. Never above 0 dB, because raising it could clip.
+    /// How much louder or quieter the settings make sound with the spectrum of average music (BS.1770 weighting).
+    /// The untouched sound is turned down by this much in a comparison, but never up, because that could clip.
     static func comparisonLevelDb(
         isEnabled: Bool,
         preampDb: Double,
@@ -1234,17 +1234,40 @@ public final class EqualizerDSP: @unchecked Sendable {
             before += pow(10, weightDb / 10)
             after += pow(10, (weightDb + changeDb) / 10)
         }
-        return min(0, levelDb + 10 * log10(max(1e-12, after / before)))
+        return levelDb + 10 * log10(max(1e-12, after / before))
+    }
+
+    private func comparisonLevelDbLocked() -> Double {
+        Self.comparisonLevelDb(
+            isEnabled: _isEnabled, preampDb: _preampDb, graphicGainsDb: _graphicGainsDb,
+            parametricBands: _parametricBands, headphoneProfile: _headphoneProfile, sampleRate: _sampleRate
+        )
+    }
+
+    /// How much louder the equalizer and headphone correction make average music. A comparison cannot make up for it.
+    public var loudnessGainDb: Double {
+        os_unfair_lock_lock(&configLock)
+        defer { os_unfair_lock_unlock(&configLock) }
+        return max(0, comparisonLevelDbLocked())
+    }
+
+    /// The same for stored settings.
+    public static func loudnessGainDb(of settings: EQSettings, sampleRate: Double) -> Double {
+        max(0, comparisonLevelDb(for: settings, sampleRate: sampleRate))
+    }
+
+    private static func comparisonLevelDb(for settings: EQSettings, sampleRate: Double) -> Double {
+        comparisonLevelDb(
+            isEnabled: settings.isEnabled, preampDb: settings.preampDb, graphicGainsDb: settings.graphicGainsDb,
+            parametricBands: settings.parametricBands,
+            headphoneProfile: settings.headphoneProfileID.flatMap { HeadphoneProfile.resolve(id: $0) }, sampleRate: sampleRate
+        )
     }
 
     /// Settings that play without equalizer and headphone correction, as loud as `settings` does.
     public static func comparisonSettings(for settings: EQSettings, sampleRate: Double) -> EQSettings {
         var flat = EQSettings.flat
-        let level = comparisonLevelDb(
-            isEnabled: settings.isEnabled, preampDb: settings.preampDb, graphicGainsDb: settings.graphicGainsDb,
-            parametricBands: settings.parametricBands,
-            headphoneProfile: settings.headphoneProfileID.flatMap { HeadphoneProfile.resolve(id: $0) }, sampleRate: sampleRate
-        )
+        let level = comparisonLevelDb(for: settings, sampleRate: sampleRate)
         if level < -0.05 {
             flat.isEnabled = true
             flat.preampDb = level
@@ -1336,10 +1359,7 @@ public final class EqualizerDSP: @unchecked Sendable {
         }
 
         if _isComparing, !_isProtectedBypassed {
-            combinedPreampDb = Self.comparisonLevelDb(
-                isEnabled: _isEnabled, preampDb: _preampDb, graphicGainsDb: _graphicGainsDb,
-                parametricBands: _parametricBands, headphoneProfile: _headphoneProfile, sampleRate: _sampleRate
-            )
+            combinedPreampDb = min(0, comparisonLevelDbLocked())
             isEqualizerActive = combinedPreampDb < -1e-4 // the level is still changed
         }
 

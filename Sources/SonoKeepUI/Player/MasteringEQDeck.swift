@@ -148,6 +148,10 @@ struct MasteringEQDeck: View {
                     .padding(.horizontal, 12).foregroundStyle(ref.terracottaLow.color)
             }
             plot
+            if isComparing, eq.loudnessGainDb >= 0.5 {
+                Text("The equalizer makes the music about \(shownNumber("%.1f", eq.loudnessGainDb)) dB louder. Louder often seems better.")
+                    .foregroundStyle(ref.secondaryInk.color).padding(.horizontal, 12)
+            }
             if phase, !protected {
                 EQDeckChart(snapshot: snapshot, filter: [], bands: [], selected: nil, ref: ref,
                             scale: scale, phase: true, active: active)
