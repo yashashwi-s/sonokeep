@@ -107,4 +107,22 @@ final class InboxFaultTests: XCTestCase {
         _ = try album("Second")
         XCTAssertNotEqual(InboxSessionStore.contents(of: [inbox]), before)
     }
+
+    /// The same album downloaded twice and both filed together: both wanted the same place, so nothing was filed at all.
+    func testTwoAlbumsOfTheSameNameAreFiledTogether() async throws {
+        let store = InboxSessionStore(inboxService: NewMusicInboxService())
+        var first = try album("Download"), second = try album("Download (1)")
+        first.tracks[0].track.album = "Same"
+        second.tracks[0].track.album = "Same"
+        try await store.file([first, second], to: folder.appendingPathComponent("Music"), pattern: pattern, appState: state, undoManager: nil)
+        XCTAssertFalse(isInInbox(first))
+        XCTAssertFalse(isInInbox(second))
+        let places = Set(state.allTracks.map(\.filePath))
+        XCTAssertEqual(places.count, 2)
+        XCTAssertTrue(places.allSatisfy { FileManager.default.fileExists(atPath: $0) })
+        let undone = await store.undoLastFiling(appState: state)
+        XCTAssertEqual(undone.undoneCount, 2)
+        XCTAssertTrue(isInInbox(first))
+        XCTAssertTrue(isInInbox(second))
+    }
 }

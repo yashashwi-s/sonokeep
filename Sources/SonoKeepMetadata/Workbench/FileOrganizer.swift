@@ -116,13 +116,26 @@ public enum FileOrganizer {
         pattern: String,
         fat32Safe: Bool = true
     ) -> [OrganizePlanItem] {
+        var reserved: Set<String> = []
+        return previewOrganizePlan(
+            tracks: tracks, rootDirectory: rootDirectory, pattern: pattern, fat32Safe: fat32Safe, reservedDestinations: &reserved
+        )
+    }
+
+    /// For several albums moved in one go: none of them may plan for a place that another one takes.
+    static func previewOrganizePlan(
+        tracks: [Track],
+        rootDirectory: URL,
+        pattern: String,
+        fat32Safe: Bool,
+        reservedDestinations: inout Set<String>
+    ) -> [OrganizePlanItem] {
         let fm = FileManager.default
         let patternComponents = pattern
             .split(separator: "/", omittingEmptySubsequences: true)
             .map(String.init)
         guard !patternComponents.isEmpty else { return [] }
 
-        var reservedDestinations: Set<String> = []
         var plannedSources: Set<String> = []
         var plan: [OrganizePlanItem] = []
 
