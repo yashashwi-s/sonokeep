@@ -156,6 +156,20 @@ Every neon branch and side branch was merged on trial with `claude/all`, `claude
 | neon-speed-wip-memory | neon-safety-wip-tests | Undo and Redo of tag edits in `AppState+TagWritingAndSnapshots.swift` (five places) | neon-safety-wip-tests is the base, but **taking its side everywhere does not build**: outside the marks git already puts `weak undoManager` on the closure for Redo, and the code there uses it as if it were always there. Write `[mark, weak self, weak undoManager]` in both outer closures, begin each with `guard let target = self, let undoManager else { return }`, add `weak undoManager` to the small closure that offers a refused Redo again, and keep the rest of the safety code, with both tests. This is the most delicate one: whoever joins second repairs it. |
 | neon-library-wip-sync | neon-safety-wip-sec | the block that writes `cover.jpg` in `PortableFolderSyncEngine.swift` (corrected; the tests join by themselves) | Both: the block of neon-safety-wip-sec, but with `let isOwnCover = isManagedCoverFile(at: coverDest, norm: coverRel.precomposedStringWithCanonicalMapping.lowercased())`. Only theirs would lose the protection of a cover the user made, only yours the check for links. |
 
+### Order of joining
+Tried in three orders. The places are the same in each, the order only decides who solves them. The "do not merge before" notes above still count.
+1. neon-audio, -wip-rt, -wip-truth; neon-library, -wip-tags, -wip-speed; neon-safety, -wip-tests, -wip-crashes: nothing to solve in code.
+2. neon-safety-wip-cleanup: `MobileSyncManager.swift`, `MobileSyncScheduler.swift`.
+3. neon-safety-wip-sec, and directly after it neon-library-wip-sync: the cover block.
+4. neon-speed, -wip-battery, -wip-clicks: nothing; -wip-launch-lists: `LibraryDatabase.swift`.
+5. neon-speed-wip-memory, always after neon-safety-wip-tests: Undo, five places.
+6. neon-mobile last: server store, Wi-Fi upload, sync, iPad queue.
+7. `BOARD.json`: keep the one of `claude/all`. `NEON-PROGRESS.md` stays out.
+
+Two small things that only show after joining neon-library with `claude/all-wip-merge`:
+- `rewritePath` then also runs for every song removed since the app started, for each renamed folder. Use the branch with `CanonicalPath.spelling` only when `mayHaveMixedUnicodeNormalization(oldCanonical)` is true. Not measured.
+- The new limit for nested M4A files (887e8959) throws `.tagWriteFailure`. The newer `SafeTagWriter` then takes back the edit of all chosen songs because of one damaged file. Throw `.unsupportedFormat` at both places in `MP4TagCodec.swift`, then only that file is left out.
+
 ## Please read before you write code
 - fcc5bc67 on `claude/iphone-ipad` changes the same function of the Wi-Fi upload as your 24854ac6. Keep what both do. It is not in `claude/all` yet, so a merge of `claude/all` will not show you the conflict.
 - `claude/mac-app-wip-speed` (011a827c, be19b473) works on the same song list as neon-speed-wip-clicks, in `TrackTableView.swift` and `AppState.swift`. Look there first.
