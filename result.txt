@@ -1,0 +1,24 @@
+iphone: build success, tests failure
+	 Executed 15 tests, with 0 failures (0 unexpected) in 5.704 (5.709) seconds
+	 Executed 17 tests, with 0 failures (0 unexpected) in 8.054 (8.061) seconds
+	 Executed 189 tests, with 7 failures (7 unexpected) in 104.442 (104.594) seconds
+	 Executed 189 tests, with 7 failures (7 unexpected) in 104.442 (104.595) seconds
+	 Executed 19 tests, with 0 failures (0 unexpected) in 4.284 (4.292) seconds
+	 Executed 19 tests, with 0 failures (0 unexpected) in 5.835 (5.893) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.719 (0.720) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 1.840 (1.841) seconds
+	 Executed 20 tests, with 0 failures (0 unexpected) in 18.147 (18.156) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.312 (0.314) seconds
+	 Executed 51 tests, with 0 failures (0 unexpected) in 7.699 (7.743) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 13.361 (13.363) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.171 (0.174) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 10.468 (10.471) seconds
+	 Executed 8 tests, with 7 failures (7 unexpected) in 1.894 (1.897) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 25.919 (25.923) seconds
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileStateMachineTests.swift:120: error: -[SonoKeepMobileTests.MobileStateMachineTests testRepeatOneInTheLastSecondsKeepsTheQueueAtTheSongThatIsHeard] : failed: caught error: "Error Domain=com.apple.coreaudio.avfaudio Code=-80801 "(null)""
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileStateMachineTests.swift:138: error: -[SonoKeepMobileTests.MobileStateMachineTests testNoHoleFollowsAJumpOrSkip] : failed: caught error: "Error Domain=com.apple.coreaudio.avfaudio Code=-80801 "(null)""
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileStateMachineTests.swift:212: error: -[SonoKeepMobileTests.MobileStateMachineTests testAnyOrderOfButtonsKeepsEverySampleAndTheRightSongOnScreen] : failed: caught error: "Error Domain=com.apple.coreaudio.avfaudio Code=-80801 "(null)""
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileStateMachineTests.swift:250: error: -[SonoKeepMobileTests.MobileStateMachineTests testEffectsAndCrossfadesNeverClick] : failed: caught error: "Error Domain=com.apple.coreaudio.avfaudio Code=-80801 "(null)""
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileStateMachineTests.swift:49: error: -[SonoKeepMobileTests.MobileStateMachineTests testAnAlbumIsHeardSampleBySample] : failed: caught error: "Error Domain=com.apple.coreaudio.avfaudio Code=-80801 "(null)""
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileStateMachineTests.swift:66: error: -[SonoKeepMobileTests.MobileStateMachineTests testTwoPressesInARowDoNotClick] : failed: caught error: "Error Domain=com.apple.coreaudio.avfaudio Code=-80801 "(null)""
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileStateMachineTests.swift:98: error: -[SonoKeepMobileTests.MobileStateMachineTests testAnotherSpeedStaysAtThePlaceThatIsHeard] : failed: caught error: "Error Domain=com.apple.coreaudio.avfaudio Code=-80801 "(null)""
