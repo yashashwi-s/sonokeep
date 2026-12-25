@@ -301,6 +301,11 @@ final class ToolFaultTests: XCTestCase {
         )
     }
 
+    func testATypedHomeFolderIsTheHomeFolder() {
+        XCTAssertEqual(folderURL(typed: " ~/Music/Converted ").path, NSHomeDirectory() + "/Music/Converted")
+        XCTAssertEqual(folderURL(typed: "/Volumes/Music").path, "/Volumes/Music")
+    }
+
     private func makeFolder() throws -> URL {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepTools-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

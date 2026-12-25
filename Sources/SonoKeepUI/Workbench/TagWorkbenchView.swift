@@ -1640,7 +1640,7 @@ public struct TagWorkbenchView: View {
         errorMessage = nil
         previewTask?.cancel()
         isPreviewing = true
-        let tracks = targetTracks, root = URL(fileURLWithPath: organizeRootPath)
+        let tracks = targetTracks, root = folderURL(typed: organizeRootPath)
         let pattern = organizePattern, fat32Safe = organizeFat32Safe
         previewTask = Task {
             let plan = await Task.detached(priority: .userInitiated) {

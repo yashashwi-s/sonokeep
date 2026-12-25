@@ -992,7 +992,7 @@ public struct CueAndConverterView: View {
         let sheetURL = URL(fileURLWithPath: path)
         let sheet = buildCueSheet()
         let audioURL = sheetURL.deletingLastPathComponent().appendingPathComponent(sheet.audioFileName)
-        let outDir = URL(fileURLWithPath: splitOutputDir)
+        let outDir = folderURL(typed: splitOutputDir)
 
         var artworkData: Data? = nil
         if splitPreserveArtwork {
@@ -1050,7 +1050,7 @@ public struct CueAndConverterView: View {
         statusBanner = nil
         defer { isConverting = false }
 
-        let outDir = URL(fileURLWithPath: outputDirectoryPath)
+        let outDir = folderURL(typed: outputDirectoryPath)
         let preset = activeConverterPreset
         let pattern = filenameTemplate.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? "%track:02d% %title%"
