@@ -44,6 +44,8 @@ public struct AlbumDetailView: View {
     @State private var cachedDiscSections: [DiscSection] = []
     @State private var cachedDiscSectionsKey: String = ""
     @State private var place: AlbumPagePlace?
+    @State private var booklet: AlbumBooklet?
+    @State private var reverseSleeve: GroupedAlbum?
 
     public init(albumID: String, store: MobileLibraryStore) {
         self.albumID = albumID
@@ -150,6 +152,7 @@ public struct AlbumDetailView: View {
                 .mobilePresentationSizingPage()
             }
         }
+        .modifier(AlbumHeaderSheets(booklet: $booklet, reverseSleeve: $reverseSleeve, store: store))
         .confirmSongRemoval($removal, store: store) {
             if album == nil { dismiss() }
         }
@@ -625,7 +628,7 @@ public struct AlbumDetailView: View {
                     )
                 }
                 .frame(width: artEdge, height: artEdge)
-                .mobileSleeveCorner(album: album, store: store)
+                .mobileSleeveCorner(album: album, store: store) { reverseSleeve = $0 }
 
                 VStack(alignment: .leading, spacing: 10) {
                     heroTitle(album)
@@ -645,7 +648,7 @@ public struct AlbumDetailView: View {
                     adaptivePlaybackButtons(album)
                         .frame(maxWidth: 380, alignment: .leading)
                         .padding(.top, 6)
-                    AlbumBookletButton(album: album)
+                    AlbumBookletButton(album: album) { booklet = $0 }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -671,7 +674,7 @@ public struct AlbumDetailView: View {
                     )
                 }
                 .frame(width: stackedEdge, height: stackedEdge)
-                .mobileSleeveCorner(album: album, store: store)
+                .mobileSleeveCorner(album: album, store: store) { reverseSleeve = $0 }
 
                 VStack(spacing: 4) {
                     heroTitle(album)
@@ -692,7 +695,7 @@ public struct AlbumDetailView: View {
                 adaptivePlaybackButtons(album)
                     .frame(maxWidth: horizontalSizeClass == .regular ? 380 : .infinity)
                     .padding(.top, 2)
-                AlbumBookletButton(album: album)
+                AlbumBookletButton(album: album) { booklet = $0 }
             }
             .frame(maxWidth: .infinity)
         }
@@ -1243,15 +1246,21 @@ enum MobileAlbumBooklets {
     }
 }
 
+private struct AlbumBooklet: Identifiable {
+    let id = UUID()
+    let title: String
+    let assets: [DigitalBookletAsset]
+}
+
 private struct AlbumBookletButton: View {
     let album: GroupedAlbum
+    let open: (AlbumBooklet) -> Void
     @State private var assets: [DigitalBookletAsset] = []
-    @State private var presented = false
 
     var body: some View {
         VStack(spacing: 0) {
             if !assets.isEmpty {
-                Button { presented = true } label: {
+                Button { open(AlbumBooklet(title: album.title.shownName, assets: assets)) } label: {
                     Label("Booklet", systemImage: "book").mobileButtonLabel().frame(minHeight: 44)
                 }
                 .buttonStyle(.borderless)
@@ -1262,19 +1271,36 @@ private struct AlbumBookletButton: View {
             let found = await MobileAlbumBooklets.discover(for: album.tracks)
             if !Task.isCancelled { assets = found }
         }
-        .sheet(isPresented: $presented) {
-            NavigationStack {
-                MobileAlbumBookletViewer(assets: assets)
-                    .navigationTitle(album.title.shownName)
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { presented = false }
+    }
+}
+
+/// What the buttons at the top of an album open. The page holds these sheets: the top is built anew when the iPhone is
+/// turned, and a booklet that was open closed just when somebody turned the iPhone to read it.
+private struct AlbumHeaderSheets: ViewModifier {
+    @Binding var booklet: AlbumBooklet?
+    @Binding var reverseSleeve: GroupedAlbum?
+    let store: MobileLibraryStore
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $booklet) { opened in
+                NavigationStack {
+                    MobileAlbumBookletViewer(assets: opened.assets)
+                        .navigationTitle(opened.title)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { booklet = nil }
+                            }
                         }
-                    }
-            }.mobileSheetTheme()
+                }
+                .mobileSheetTheme()
                 .mobilePresentationSizingPage()
-        }
+            }
+            .sheet(item: $reverseSleeve) { album in
+                MobileReverseSleeveView(album: album, store: store)
+                    .mobileSheetTheme()
+            }
     }
 }
 
