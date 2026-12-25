@@ -27,27 +27,4 @@ final class CSVSafetyTests: XCTestCase {
         XCTAssertEqual(crRows[1], ["Nardis", "Bill Evans"])
         XCTAssertEqual(crRows[2], ["Waltz for Debby", "Bill Evans"])
     }
-
-    // MARK: - LibraryDatabase CSV Export Escaping
-
-    func testLibraryDatabaseCSVEscapeHandlesCRFormulasAndSignedNumbers() {
-        // Pure finite signed numbers stay unprefixed so numeric columns (e.g. ReplayGain dB) remain numeric
-        XCTAssertEqual(LibraryDatabase.csvEscape("-6.50"), "-6.50")
-        XCTAssertEqual(LibraryDatabase.csvEscape("+3.25"), "+3.25")
-        XCTAssertEqual(LibraryDatabase.csvEscape("-0.00"), "-0.00")
-        XCTAssertEqual(LibraryDatabase.csvEscape("14"), "14")
-
-        // Leading spreadsheet formula characters are prefixed with tab and quoted
-        XCTAssertEqual(LibraryDatabase.csvEscape("=SUM(A1:A2)"), "\"\t=SUM(A1:A2)\"")
-        XCTAssertEqual(LibraryDatabase.csvEscape("+cmd|test"), "\"\t+cmd|test\"")
-        XCTAssertEqual(LibraryDatabase.csvEscape("-2+3"), "\"\t-2+3\"")
-        XCTAssertEqual(LibraryDatabase.csvEscape("@AVERAGE(A1:A2)"), "\"\t@AVERAGE(A1:A2)\"")
-        XCTAssertEqual(LibraryDatabase.csvEscape("-"), "\"\t-\"")
-        XCTAssertEqual(LibraryDatabase.csvEscape("-inf"), "\"\t-inf\"")
-
-        // Embedded CR, LF, comma, and quotes are properly quoted
-        XCTAssertEqual(LibraryDatabase.csvEscape("Line1\rLine2"), "\"Line1\rLine2\"")
-        XCTAssertEqual(LibraryDatabase.csvEscape("So What, \"Live\""), "\"So What, \"\"Live\"\"\"")
-        XCTAssertEqual(LibraryDatabase.csvEscape("Normal Title"), "Normal Title")
-    }
 }

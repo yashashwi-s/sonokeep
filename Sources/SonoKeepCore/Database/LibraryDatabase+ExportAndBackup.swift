@@ -321,47 +321,11 @@ extension LibraryDatabase {
         try data.write(to: url, options: .atomic)
     }
 
-    private nonisolated static func isPureFiniteSignedNumber(_ field: String) -> Bool {
-        guard let first = field.unicodeScalars.first, first == "-" || first == "+" else {
-            return false
-        }
-        guard let value = Double(field), value.isFinite else {
-            return false
-        }
-        var seenDot = false
-        var seenDigit = false
-        for scalar in field.unicodeScalars.dropFirst() {
-            if scalar >= "0" && scalar <= "9" {
-                seenDigit = true
-            } else if scalar == "." && !seenDot {
-                seenDot = true
-            } else {
-                return false
-            }
-        }
-        return seenDigit
-    }
-
     internal nonisolated static func csvEscape(_ field: String) -> String {
-        // Keep spreadsheet apps from evaluating text cells that start with =, +, -, or @,
-        // while leaving signed numeric values like ReplayGain (-6.50) unprefixed.
-        let needsTextPrefix: Bool
-        if let first = field.unicodeScalars.first, "=+-@".unicodeScalars.contains(first) {
-            needsTextPrefix = !isPureFiniteSignedNumber(field)
-        } else {
-            needsTextPrefix = false
+        if field.contains(",") || field.contains("\"") || field.contains("\n") || field.contains("\r") {
+            let escaped = field.replacingOccurrences(of: "\"", with: "\"\"")
+            return "\"\(escaped)\""
         }
-        let text = needsTextPrefix ? "\t" + field : field
-        let needsQuotes = needsTextPrefix || text.unicodeScalars.contains {
-            $0 == "," || $0 == "\"" || $0 == "\n" || $0 == "\r"
-        }
-        guard needsQuotes else { return text }
-        var quoted = "\"".unicodeScalars
-        for scalar in text.unicodeScalars {
-            if scalar == "\"" { quoted.append(scalar) }
-            quoted.append(scalar)
-        }
-        quoted.append("\"")
-        return String(quoted)
+        return field
     }
 }

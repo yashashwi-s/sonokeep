@@ -79,46 +79,11 @@ public struct AudioIntegrityBatchReport: Codable, Sendable {
         return lines.joined(separator: "\n") + "\n"
     }
 
-    private static func isPureFiniteSignedNumber(_ s: String) -> Bool {
-        guard let first = s.unicodeScalars.first, first == "-" || first == "+" else {
-            return false
-        }
-        guard let value = Double(s), value.isFinite else {
-            return false
-        }
-        var seenDot = false
-        var seenDigit = false
-        for scalar in s.unicodeScalars.dropFirst() {
-            if scalar >= "0" && scalar <= "9" {
-                seenDigit = true
-            } else if scalar == "." && !seenDot {
-                seenDot = true
-            } else {
-                return false
-            }
-        }
-        return seenDigit
-    }
-
     private func csvEscape(_ s: String) -> String {
-        let needsTextPrefix: Bool
-        if let first = s.unicodeScalars.first, "=+-@".unicodeScalars.contains(first) {
-            needsTextPrefix = !Self.isPureFiniteSignedNumber(s)
-        } else {
-            needsTextPrefix = false
+        if s.contains(",") || s.contains("\"") || s.contains("\n") {
+            return "\"\(s.replacingOccurrences(of: "\"", with: "\"\""))\""
         }
-        let text = needsTextPrefix ? "\t" + s : s
-        let needsQuotes = needsTextPrefix || text.unicodeScalars.contains {
-            $0 == "," || $0 == "\"" || $0 == "\n" || $0 == "\r"
-        }
-        guard needsQuotes else { return text }
-        var quoted = "\"".unicodeScalars
-        for scalar in text.unicodeScalars {
-            if scalar == "\"" { quoted.append(scalar) }
-            quoted.append(scalar)
-        }
-        quoted.append("\"")
-        return String(quoted)
+        return s
     }
 }
 
