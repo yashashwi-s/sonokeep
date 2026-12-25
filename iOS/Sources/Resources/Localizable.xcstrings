@@ -15364,7 +15364,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "A〜Zインデックスレール"
+            "value": "A〜Zインデックスバー"
           }
         },
         "ko": {
@@ -22246,7 +22246,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "リストにインデックスを表示"
+            "value": "リストにインデックスバーを表示"
           }
         },
         "ko": {
@@ -22986,7 +22986,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "振幅直方图。版本 A 顶部占比百分之 %@，削波段 %lld 处。版本 B 顶部占比百分之 %@，削波段 %lld 处。"
+            "value": "振幅直方图。版本 A 接近满刻度的采样占百分之 %@，削波段 %lld 处。版本 B 接近满刻度的采样占百分之 %@，削波段 %lld 处。"
           }
         }
       }
@@ -24036,7 +24036,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Boucle %1$@ appliquée, %2$@"
+            "value": "Boucle appliquée : %1$@, %2$@"
           }
         },
         "ja": {
@@ -34940,7 +34940,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choisissez « Dossier par dossier » pour ouvrir les dossiers qu’ils contiennent."
+            "value": "Choisissez « Dossier par dossier » pour ouvrir les sous-dossiers."
           }
         },
         "ja": {
@@ -44427,7 +44427,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Connecté · Niveaux en direct, choix de la sortie et transfert"
+            "value": "Connecté · Indicateurs en direct, choix de la sortie et transfert"
           }
         },
         "ja": {
@@ -59920,7 +59920,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "비활성화"
+            "value": "끄기"
           }
         },
         "zh-Hans": {
@@ -66847,7 +66847,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "활성화"
+            "value": "켜기"
           }
         },
         "zh-Hans": {
@@ -89640,7 +89640,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "索引：%@"
+            "value": "頭文字：%@"
           }
         },
         "ko": {
@@ -93329,7 +93329,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "文字へ移動、現在は%@"
+            "value": "頭文字へ移動、現在は%@"
           }
         },
         "ko": {
@@ -94812,7 +94812,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "NIVEAUX EN DIRECT"
+            "value": "INDICATEURS EN DIRECT"
           }
         },
         "ja": {
@@ -108646,7 +108646,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mesure indisponible pour la sortie DSD sur DoP"
+            "value": "Indicateurs indisponibles en sortie DSD (DoP)"
           }
         },
         "ja": {
@@ -129024,7 +129024,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jumelez cet appareil avec SonoKeep sur votre Mac dans Synchro Mac. Vous pourrez ensuite contrôler la lecture, voir les niveaux en direct, choisir la sortie et transférer la musique entre appareils. La connexion est chiffrée."
+            "value": "Jumelez cet appareil avec SonoKeep sur votre Mac dans Synchro Mac. Vous pourrez ensuite contrôler la lecture, voir les indicateurs en direct, choisir la sortie et transférer la musique entre appareils. La connexion est chiffrée."
           }
         },
         "ja": {
@@ -160258,7 +160258,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ wird durchsucht"
+            "value": "%@ wird gescannt"
           }
         },
         "en": {
@@ -160399,7 +160399,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verknüpfte Ordner werden durchsucht"
+            "value": "Verknüpfte Ordner werden gescannt"
           }
         },
         "en": {
@@ -162083,7 +162083,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Affichez les niveaux en direct, choisissez la sortie du Mac et transférez la musique entre appareils"
+            "value": "Affichez les indicateurs en direct, choisissez la sortie du Mac et transférez la musique entre appareils"
           }
         },
         "ja": {
@@ -188588,7 +188588,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La correction du casque n’est pas incluse."
+            "value": "La correction casque n’est pas incluse."
           }
         },
         "ja": {
@@ -203041,7 +203041,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nicht analysiert"
+            "value": "Nicht geprüft"
           }
         },
         "en": {
@@ -222155,7 +222155,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "クレジットの索引を作成中"
+            "value": "クレジットの索引作成"
           }
         },
         "ko": {
@@ -226947,7 +226947,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "以 0.5 dB 为步进降低此输出，比音量键更精细，并按输出设备分别存储。"
+            "value": "以 0.5 dB 为步进降低此输出的音量，比音量按键更精细，并按输出设备分别存储。"
           }
         }
       }
