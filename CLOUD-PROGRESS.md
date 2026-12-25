@@ -46,6 +46,10 @@ Then, 11:45: IOS-88 (ce096f4c, 6ef68b34), in the check after this. Two helpers w
 Then, 11:50: IOS-89 (fee0dd9d to 4aaef2d8), accidental loss; tests in MobileAccidentalLossTests. To try on a device: Save Preset with a taken name (a question that follows an alert).
 Decision: Undo of a tag edit lasts until the app is closed; the app promises nothing else. Drafts in open editors are not kept when iOS ends the app (a new feature).
 
+Then, 11:55: IOS-90 and IOS-91 (d2a66c52 to 62e5badb), other languages and regions; tests in MobileOtherRegionTests; not in a check yet (d67081fa runs without them). **Shared code changed:** FuzzyLibrarySearch.swift (one line), LibraryDatabase+Entities.swift (searchLyricsMatches), ListeningJournalService.swift, YearInReviewService.swift.
+Rule: a field for numbers reads `text.withPlainDigits` (Library/TypedNumbers.swift); a search field on a page uses `localizedStandardContains`.
+Left: titles made only of signs or emoji are not found in Search.
+
 ## State (25 December, 09:00, end of the sixth cloud run)
 
 GREEN on both, everything: a760485f (448 iPhone tests, 2 skipped; all Mac tests), with IOS-72 to IOS-75. Tests: MobilePlayerCombinationsTests, and the disk-full test in MobileSyncClientTests. IOS-74 has none.

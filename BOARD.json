@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-25T06:13:13Z",
- "now": "Six repairs against losing something by accident go to the Macs. Helpers feed damaged files to the app's readers and look at devices with other calendars and number formats.",
+ "updated": "2026-12-25T06:16:40Z",
+ "now": "The repairs against accidental loss are being tested on the Macs. A helper feeds damaged files to the app's readers.",
  "limits": {
-  "at": "2026-12-25T06:09:38Z",
-  "window": 37,
+  "at": "2026-12-25T06:16:27Z",
+  "window": 41,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 57
+  "week": 58
  },
  "cards": [
   {
@@ -1427,6 +1427,35 @@
    "status": "testing",
    "note": "Undo for one headphone no longer changes the sound of the others. A sound preset with a taken name, and turning off all scrobbling, now ask first. An album note written after a rename stays when the rename is undone. One long swipe no longer deletes a saved loop or bookmark. A half-typed radio station is not lost by pulling the form down. The check is waiting; the questions, the swipe and the form have no test of their own.",
    "updated": "2026-12-25T06:13:13Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "55170a18",
+    "7455820d",
+    "b54ef8f5"
+   ],
+   "id": "IOS-90",
+   "title": "Search finds Japanese, Chinese and accented names better",
+   "type": "bug",
+   "status": "testing",
+   "note": "Search fields on pages now find Björk for bjork. In Japanese and Chinese, words late in a long title or in the middle of lyrics are found too. Part of it is shared with the Mac app. Waits for the next check.",
+   "updated": "2026-12-25T06:16:40Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "d2a66c52",
+    "62e5badb"
+   ],
+   "id": "IOS-91",
+   "title": "Numbers and listening streaks are right in other regions",
+   "type": "bug",
+   "status": "testing",
+   "note": "Pairing codes, years and track numbers typed with Arabic or full-width digits were refused, and so was a decimal comma in smart playlists. In countries where the clock changes at midnight, a streak was counted too short. Waits for the next check.",
+   "updated": "2026-12-25T06:16:40Z"
   }
  ],
  "replies": []
