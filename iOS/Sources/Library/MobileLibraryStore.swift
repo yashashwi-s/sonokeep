@@ -574,8 +574,13 @@ public final class MobileLibraryStore: ObservableObject {
 
     private var tracksByID = SongTable() {
         // Without the old value here, one song still changes in place.
-        didSet { songsVersion &+= 1 }
+        didSet {
+            songsVersion &+= 1
+            playlistSummaries.removeAll(keepingCapacity: true)
+        }
     }
+    /// What the rows of the playlists show. They ask at every play and pause, and a playlist can hold the whole library.
+    private var playlistSummaries: [UUID: (trackIDs: [UUID], count: Int, cover: SharedSong?)] = [:]
     /// Counts the changes of the songs, for pages that keep what they worked out about them.
     private(set) var songsVersion = 0
     private var trackIndexByID: [UUID: Int] = [:]
@@ -1343,15 +1348,19 @@ public final class MobileLibraryStore: ObservableObject {
     }
 
     public func manualPlaylistSummary(for playlist: ManualPlaylist) -> (localCount: Int, coverTrack: Track?) {
+        if let known = playlistSummaries[playlist.id], known.trackIDs == playlist.trackIDs {
+            return (known.count, known.cover?.song)
+        }
         var count = 0
-        var cover: Track?
+        var cover: SharedSong?
         for id in playlist.trackIDs {
             if let shared = tracksByID.shared(id) {
                 count += 1
-                if cover == nil { cover = shared.song }
+                if cover == nil { cover = shared }
             }
         }
-        return (count, cover)
+        playlistSummaries[playlist.id] = (playlist.trackIDs, count, cover)
+        return (count, cover?.song)
     }
 
     public func manualPlaylist(by id: UUID) -> ManualPlaylist? {

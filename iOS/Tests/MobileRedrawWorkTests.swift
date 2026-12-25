@@ -239,4 +239,35 @@ final class MobileRedrawWorkTests: XCTestCase {
         XCTAssertNil(store.track(by: ids[7]))
         try check("After a song left the library")
     }
+
+    func testTheRowsOfThePlaylistsFollowEveryChange() async throws {
+        let songs = Self.songs(120)
+        let store = try await makeStore(songs)
+        let long = try await store.createManualPlaylist(name: "Long", trackIDs: [UUID()] + songs.map(\.id)).id
+        let short = try await store.createManualPlaylist(name: "Short", trackIDs: [songs[2].id, songs[2].id]).id
+        let empty = try await store.createManualPlaylist(name: "Empty").id
+
+        func check(_ place: String) throws {
+            for id in [long, short, empty] {
+                let playlist = try XCTUnwrap(store.manualPlaylist(by: id))
+                let plain = playlist.trackIDs.compactMap { store.track(by: $0) }
+                for _ in 0..<2 {
+                    let shown = store.manualPlaylistSummary(for: playlist)
+                    XCTAssertEqual(shown.localCount, plain.count, "\(place): \(playlist.name)")
+                    XCTAssertEqual(shown.coverTrack, plain.first, "\(place): \(playlist.name)")
+                }
+            }
+        }
+        try check("At the start")
+        store.applySurgicalTrackPatches(trackIDs: [songs[0].id, songs[2].id]) { $0.artworkHash = "another cover" }
+        XCTAssertEqual(store.track(by: songs[0].id)?.artworkHash, "another cover")
+        try check("After another cover")
+        try await store.addTracks([songs[9].id], toManualPlaylist: short, at: .top)
+        try await store.addTracks([songs[9].id], toManualPlaylist: empty)
+        try check("After songs were added")
+        try await store.moveTracks(from: [0], to: 3, inManualPlaylist: short)
+        try check("After a move")
+        try await store.deleteTracks(ids: [songs[0].id, songs[9].id])
+        try check("After songs left the library")
+    }
 }
