@@ -75,4 +75,32 @@ final class MobileOtherRegionTests: XCTestCase {
         let nothing = try await database.searchLyricsMatches(query: "100%桜")
         XCTAssertTrue(nothing.isEmpty)
     }
+
+    // MARK: - Days
+
+    /// In these places the clock goes forward at midnight, so one day of the spring starts at 1:00.
+    func testAStreakGoesOnOverTheDayWhenTheClockChangesAtMidnight() throws {
+        for (zone, month, day) in [("America/Santiago", 8, 30), ("Africa/Cairo", 4, 15), ("Europe/Berlin", 3, 20)] {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = try XCTUnwrap(TimeZone(identifier: zone))
+            let plays = try (0..<20).map { offset in
+                let playedAt = calendar.date(from: DateComponents(year: 2026, month: month, day: day + offset, hour: 15))
+                return PlayHistoryEntry(
+                    trackID: UUID(), trackTitle: "Song", artistDisplay: "Artist", album: "Album",
+                    playedAt: try XCTUnwrap(playedAt), durationPlayedSeconds: 100, completed: true
+                )
+            }
+            let last = try XCTUnwrap(plays.last?.playedAt)
+            let journal = ListeningJournalService.summarize(plays, referenceDate: last, calendar: calendar)
+            XCTAssertEqual(journal.currentStreakDays, 20, zone)
+            XCTAssertEqual(journal.longestStreakDays, 20, zone)
+            let review = YearInReviewService().computeReport(year: 2026, playEvents: plays, libraryTracks: [], calendar: calendar)
+            XCTAssertEqual(review.longestStreakDays, 20, zone)
+
+            let withoutOneDay = plays.filter { $0.id != plays[5].id }
+            let gap = ListeningJournalService.summarize(withoutOneDay, referenceDate: last, calendar: calendar)
+            XCTAssertEqual(gap.currentStreakDays, 14, zone)
+            XCTAssertEqual(gap.longestStreakDays, 14, zone)
+        }
+    }
 }
