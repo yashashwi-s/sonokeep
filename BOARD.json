@@ -1,6 +1,6 @@
 {
  "area": "film",
- "updated": "2026-12-25T11:12:11Z",
+ "updated": "2026-12-25T12:11:27Z",
  "now": "Film 1 is finished in vertical and landscape (third version). It waits for your review.",
  "cards": [
   {
@@ -60,10 +60,5 @@
   }
  ],
  "replies": [],
- "limits": {
-  "at": "2026-12-25T11:12:11Z",
-  "window": 55,
-  "reset": "2026-12-25T14:50:00Z",
-  "week": 72
- }
+ "limits": {"at": "2026-12-25T12:11:12Z", "window": 87, "reset": "2026-12-25T14:50:00Z", "week": 76}
 }
