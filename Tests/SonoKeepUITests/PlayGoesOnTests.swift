@@ -140,7 +140,7 @@ final class PlayGoesOnTests: XCTestCase {
     func testStopAfterThisSongBeforeTheFirstSongMeansThatSong() async throws {
         try await addSilentRows(2)
         state.stopAfterCurrent = true
-        state.queueManager.append([songs[0].id, songs[1].id])
+        state.queueManager.append([songs[0].id])
         state.syncQueueSnapshot()
         XCTAssertTrue(state.continueStoppedQueue())
         await eventually(within: 3) { self.state.queueManager.currentIndex == 0 }

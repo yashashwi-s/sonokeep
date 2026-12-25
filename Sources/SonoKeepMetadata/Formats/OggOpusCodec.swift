@@ -471,7 +471,7 @@ public enum OggOpusCodec {
         // Validate every existing page CRC32 before rewriting so corrupt pages are never silently re-signed.
         for (idx, page) in pages.enumerated() {
             guard hasValidCRC(page) else {
-                throw SonoKeepError.corruptFile("Ogg page \(idx) failed CRC32 integrity check")
+                throw SonoKeepError.unsupportedFormat("Ogg page \(idx) failed CRC32 integrity check")
             }
         }
 
