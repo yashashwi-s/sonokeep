@@ -34,15 +34,18 @@ final class MapDrawing {
         generation = route.generation
         count = min(50, max(2, route.orderedIDs.count))
         pins = [:]
-        for i in route.pinnedIndices where route.orderedIDs.indices.contains(i) { pins[i] = route.orderedIDs[i] }
+        // A drawn line has room for this many stops. A longer route from Session Lines keeps all its songs.
+        for i in route.pinnedIndices where route.orderedIDs.indices.contains(i) && i < PencilRoute.maxStops { pins[i] = route.orderedIDs[i] }
     }
+
+    var stopRange: ClosedRange<Int> { min(PencilRoute.maxStops, max(PencilRoute.minStops, pins.count))...PencilRoute.maxStops }
 
     func reorder(_ ids: [UUID]) {
         install(.init(orderedIDs: ids, pinnedIndices: Array(ids.indices), generation: generation &+ 1))
     }
 
     func toggle(_ i: Int) {
-        guard stations.indices.contains(i), let id = stations[i] else { return }
+        guard stations.indices.contains(i), i < PencilRoute.maxStops, let id = stations[i] else { return }
         pins[i] = pins[i] == nil ? id : nil
         if stroke.isEmpty {
             draft = .init(orderedIDs: draft.orderedIDs, pinnedIndices: pins.keys.sorted(), generation: generation)
@@ -162,7 +165,7 @@ struct SoundMapView: View {
                     Divider().frame(height: 14)
                     Stepper("\(model.count)", value: Binding(get: { model.count }, set: {
                         model.resize($0); model.solve(on: page)
-                    }), in: max(2, model.pins.count)...50).monospacedDigit()
+                    }), in: model.stopRange).monospacedDigit()
                     Button(musicText("map.add", "Add stop")) { adding = true }.popover(isPresented: $adding) { search }
                     Button(musicText("map.reverse", "Reverse")) {
                         model.reorder(Array(model.draft.orderedIDs.reversed()))
