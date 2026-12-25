@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-25T10:22:45Z",
- "now": "All repairs of the ninth round are together. They wait for a free Mac, and one more reader goes through the newest ones.",
+ "updated": "2026-12-25T10:38:52Z",
+ "now": "Everything is written and waits for free Macs: one check is in the queue, a second one with the newest repairs follows.",
  "limits": {
-  "at": "2026-12-25T10:22:50Z",
-  "window": 25,
+  "at": "2026-12-25T10:38:57Z",
+  "window": 37,
   "reset": "2026-12-25T14:50:00Z",
-  "week": 68
+  "week": 69
  },
  "cards": [
   {
@@ -1839,6 +1839,22 @@
    "title": "What was started ends with an answer, also when its page was left",
    "note": "When a page was closed too early, errors of deleting, saving and importing were lost; the window says them now. Deleting files that could not be added deletes only those that were asked about. A mood mix without songs says so. With two Macs a paused sync goes on with the right one. Written with tests, not checked on a Mac yet.",
    "updated": "2026-12-25T10:22:45Z"
+  },
+  {
+   "type": "bug",
+   "status": "testing",
+   "commits": [
+    "a0da55d9",
+    "e3c088bc",
+    "48617050",
+    "4e2e1447"
+   ],
+   "media": [],
+   "comments": [],
+   "id": "IOS-112",
+   "title": "What is there when the app starts again",
+   "note": "Radio stations, servers and Studio Pass are read again when iOS started the app while the iPhone was still locked; before, the next change could have replaced the own list. A new iPad window starts with the layout chosen last. Saving a queue says that songs from a music server cannot be kept, instead of losing them without a word. Written with tests, not checked on a Mac yet; the locked start needs a real iPhone.",
+   "updated": "2026-12-25T10:38:52Z"
   }
  ],
  "replies": []
