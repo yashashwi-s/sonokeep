@@ -112,6 +112,7 @@ final class SlowPagePartsTests: XCTestCase {
             NSHostingView(rootView: FlowStripView(tracks: songs).fixedSize(horizontal: false, vertical: true).frame(width: 700)
                 .environmentObject(robot.state).skThemedPresentation(appState: robot.state)).fittingSize.height
         }
+        // In a page with room to spare. The pictures showed empty bands above and below the columns.
         let (window, host) = open(strip())
         defer { window.contentView = nil; window.close() }
         await settle(host)
@@ -121,6 +122,7 @@ final class SlowPagePartsTests: XCTestCase {
 
         // The rest comes when it is scrolled to.
         let scroll = try XCTUnwrap(scrollView(in: host))
+        XCTAssertLessThan(scroll.frame.height, 110, "The strip is only as high as its columns")
         let width = scroll.documentView?.frame.width ?? 0
         XCTAssertEqual(width, 100 * 108 + 99 * 20, accuracy: 2, "All songs have their place from the beginning")
         scroll.contentView.scroll(to: NSPoint(x: width - scroll.contentView.bounds.width, y: 0))

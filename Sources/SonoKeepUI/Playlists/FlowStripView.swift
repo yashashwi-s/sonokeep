@@ -280,6 +280,8 @@ public struct FlowStripView: View {
                 // Only the columns in sight. A hundred of them with their marks are several hundred views, and the page waited for all.
                 LazyHStack(alignment: .center, spacing: 0) { columns }
                     .frame(width: max(colWidth, totalW), alignment: .leading)
+                    // A lazy row takes all the height it is offered, and the list below lost it.
+                    .heightOfItsOwn()
             }
         }
         .padding(.vertical, 2)
