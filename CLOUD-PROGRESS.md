@@ -19,6 +19,11 @@ For this branch: The iPhone and iPad app.
 The branches claude/neon-* work on speed, bugs, sync, sound and safety; this branch keeps design, handling and words. Look at their branches before a repair.
 Already repaired here, so that nobody does it twice: the rows of the iPad queue (12ded4ae), playlists and Add to Playlist (89e9da11, c8fc271b), the page of loved songs (319af15a), music that arrives late (8c0e3b70). Part of NIO-5 is done by 12ded4ae; the bridge itself still holds the queue.
 
+## State (25 December, 14:35, ninth cloud run)
+
+IOS-100 (205f36b4, c2567691, bffe20f5, 819a8801): the small points named under "Next" below; test testStudioLinkSaysThatItConnectsAndCanBeStopped (MobileConnectTests); its check is running.
+Decision: the filter chips stay as they are. Library pages use one kind (rounded, with a check mark), tool pages the instrument kind; making them alike changes looks nobody can see here.
+
 ## State (25 December, 14:25, end of the eighth cloud run)
 
 GREEN on both, everything: 333320e3 (503 iPhone tests, 2 skipped; all Mac tests), with IOS-77 to IOS-99. Nothing waits for a check and there is no unfinished work in any wip branch.

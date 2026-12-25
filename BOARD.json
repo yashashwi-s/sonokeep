@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-25T08:53:28Z",
- "now": "The eighth round is finished: all 503 iPhone tests and all Mac tests pass. The next round starts by itself.",
+ "updated": "2026-12-25T09:01:04Z",
+ "now": "Small leftovers are repaired and wait for the check. After that, faults that only show on real devices are looked for again.",
  "limits": {
-  "at": "2026-12-25T08:53:14Z",
-  "window": 82,
+  "at": "2026-12-25T09:00:53Z",
+  "window": 86,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 63
+  "week": 64
  },
  "cards": [
   {
@@ -1615,6 +1615,22 @@
    "status": "done",
    "note": "Sound Map, Session Lines, Hold Bench, Mastering Atlas, Night Contour, Ear-Match, Pressing Forensics and the Annotated Folio now start with a plain sentence. Without music they lead to Add Music. Sound Map says what was added or saved, and the Atlas says how many songs it measured. Built and all tests pass on the Macs; the longer sentences were not seen on a small iPhone.",
    "updated": "2026-12-25T08:53:28Z"
+  },
+  {
+   "id": "IOS-100",
+   "title": "Small leftovers on four pages",
+   "type": "polish",
+   "status": "testing",
+   "note": "Studio Link says that it connects, and connecting can be stopped. The blind listening test explains itself in plain words. Bookmarks in Listening Modes can be deleted with a long press too. Settings says when syncing at night can't work because Background App Refresh is off. Not proved yet: the check is running.",
+   "updated": "2026-12-25T09:01:04Z",
+   "commits": [
+    "819a8801",
+    "bffe20f5",
+    "c2567691",
+    "205f36b4"
+   ],
+   "media": [],
+   "comments": []
   }
  ],
  "replies": []
