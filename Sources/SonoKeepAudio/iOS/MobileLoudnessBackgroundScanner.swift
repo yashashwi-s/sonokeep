@@ -56,6 +56,11 @@ public actor MobileLoudnessBackgroundScanner {
     private var scanNumber = 0
 
     #if os(iOS)
+    private final class BGTaskBox: @unchecked Sendable {
+        let task: BGProcessingTask
+        init(_ task: BGProcessingTask) { self.task = task }
+    }
+
     private final class BGRegistrationState: @unchecked Sendable {
         let lock = NSLock()
         var hasRegistered = false
@@ -112,6 +117,7 @@ public actor MobileLoudnessBackgroundScanner {
             }
 
             let scanner = MobileLoudnessBackgroundScanner(database: db)
+            let taskBox = BGTaskBox(processingTask)
             let (_, expire) = Self.runBackgroundProcessingBatch(
                 maxTracks: 150,
                 scan: { limit in
@@ -128,7 +134,7 @@ public actor MobileLoudnessBackgroundScanner {
                     Self.scheduleBackgroundProcessingIfNeeded()
                 },
                 complete: { success in
-                    processingTask.setTaskCompleted(success: success)
+                    taskBox.task.setTaskCompleted(success: success)
                 }
             )
             processingTask.expirationHandler = expire
