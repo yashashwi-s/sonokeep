@@ -4173,7 +4173,9 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             sampleRate: currentOutputSampleRate,
             isDoP: decFormat.isDoP,
             // Unchanged output means unchanged from the first sample on, and a song that starts at its start cannot click.
-            fadeInMs: isProtectedOutputBypassingDSP && seconds <= 0 ? 0.0 : min(25.0, pauseFadeMilliseconds),
+            // A blind test fades every start: with an offset, only one of its two songs starts at 0:00.
+            fadeInMs: isProtectedOutputBypassingDSP && seconds <= 0 && !isPrivateABXAuditionActive
+                ? 0.0 : min(25.0, pauseFadeMilliseconds),
             startRingFrame: 0,
             generation: generation,
             preserveSleepFade: preserveCountdownFade,

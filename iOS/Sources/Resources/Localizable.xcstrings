@@ -14110,6 +14110,100 @@
         }
       }
     },
+    "Cuts silence at the start and end of songs. Quiet music and soft fade-outs stay. Consecutive songs of an album stay gapless.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schneidet Stille am Anfang und Ende von Songs weg. Leise Musik und sanftes Ausblenden bleiben. Aufeinanderfolgende Songs eines Albums laufen weiter ohne Pause."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuts silence at the start and end of songs. Quiet music and soft fade-outs stay. Consecutive songs of an album stay gapless."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorta el silencio al principio y al final de las canciones. La música suave y los finales que se desvanecen se conservan. Las canciones consecutivas de un álbum siguen sin pausas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coupe le silence au début et à la fin des morceaux. La musique douce et les fondus de fin restent. Les morceaux consécutifs d’un album s’enchaînent toujours sans coupure."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "曲の最初と最後の無音を取り除きます。静かな音楽やゆるやかなフェードアウトは残ります。アルバムの続きの曲はギャップレスのままです。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "곡의 처음과 끝에 있는 무음을 잘라냅니다. 조용한 음악과 부드러운 페이드아웃은 그대로 남습니다. 앨범의 연속된 곡은 끊김 없이 이어집니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "裁掉歌曲开头和结尾的静音。轻柔的音乐和渐弱的结尾会保留。同一专辑的连续歌曲仍无缝衔接。"
+          }
+        }
+      }
+    },
+    "Measured loudness match: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemessener Lautheitsabgleich: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measured loudness match: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Igualación de sonoridad medida: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alignement sonore mesuré : %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "実測ラウドネス一致：%@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "측정된 라우드니스 매칭: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实测响度匹配：%@"
+          }
+        }
+      }
+    },
     "TREBLE AT 10 kHz": {
       "extractionState": "manual",
       "localizations": {
@@ -29525,53 +29619,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "A–B 循环"
-          }
-        }
-      }
-    },
-    "B trim %@ dB": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "B-Trim %@ dB"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "B trim %@ dB"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ajuste B %@ dB"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trim B %@ dB"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bの調整 %@ dB"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "B 트림 %@ dB"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "B 微调 %@ dB"
           }
         }
       }
@@ -107752,98 +107799,6 @@
         }
       }
     },
-    "Minimum Silence Gap": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Minimale Stillepause"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Minimum Silence Gap"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Duración mínima de silencio"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Silence minimal"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "最小無音間隔"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "최소 무음 간격"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "最短静音间隔"
-          }
-        }
-      }
-    },
-    "Minimum silence gap": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Minimale Stillepause"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Minimum silence gap"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Duración mínima de silencio"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Durée minimale de silence"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "最小無音間隔"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "최소 무음 간격"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "最短静音间隔"
-          }
-        }
-      }
-    },
     "Mint": {
       "extractionState": "manual",
       "localizations": {
@@ -166351,52 +166306,6 @@
         }
       }
     },
-    "Silence Trimmer trims extended dead air and hidden-track gaps while keeping consecutive album tracks gapless.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Stille-Trimmer kürzt lange Stillepausen und Hidden-Track-Lücken, während aufeinanderfolgende Albumtitel lückenlos bleiben."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Silence Trimmer trims extended dead air and hidden-track gaps while keeping consecutive album tracks gapless."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El recorte de silencios elimina silencios prolongados y huecos de pistas ocultas manteniendo sin pausas las pistas consecutivas del álbum."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Le coupe-silence raccourcit les longs silences et les blancs avant pistes cachées tout en préservant l’enchaînement sans coupure des pistes d’album."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "無音トリマーは、同一アルバムの連続トラックのギャップレス再生を維持したまま、長い無音区間や隠しトラック前の空白を短縮します。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "무음 트리머는 연속된 앨범 트랙의 갭리스 재생을 유지하면서 긴 무음 구간과 히든 트랙 사이의 공백을 줄여 줍니다."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "静音裁剪可跳过过长的空白静音与隐藏曲目间隔，同时保持专辑内连续曲目的无缝衔接。"
-          }
-        }
-      }
-    },
     "Silence trimmer threshold": {
       "localizations": {
         "de": {
@@ -202559,53 +202468,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "当前依据流派、节拍、年代与情绪等本地元数据匹配。从 Mac 同步声学配置文件可获得更精细的结果。"
-          }
-        }
-      }
-    },
-    "Using measured master fingerprint trim for B: %@ dB": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gemessener Master-Fingerabdruck-Trim für B: %@ dB"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Using measured master fingerprint trim for B: %@ dB"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Usando el ajuste medido de la huella del máster para B: %@ dB"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trim mesuré de l’empreinte du master appliqué à B : %@ dB"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bに計測済みのマスターフィンガープリント調整を使用：%@ dB"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "B에 측정된 마스터 지문 트림 사용: %@ dB"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "B 使用实测母带指纹微调：%@ dB"
           }
         }
       }

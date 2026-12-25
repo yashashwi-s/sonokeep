@@ -105,6 +105,26 @@ public struct ABXSessionConfig: Sendable, Equatable {
         return max(0.0, mapped.isFinite ? mapped : 0.0)
     }
 
+    /// First and last position in A where both A and B have audio, with two seconds left to listen to.
+    public var sharedRangeInA: (first: Double, last: Double) {
+        let scale = max(0.5, 1.0 + alignmentDriftPPM * 1e-6)
+        let endA = trackA.effectiveDurationSeconds
+        let endB = trackB.effectiveDurationSeconds
+        let last = min(
+            endA > 0 ? endA : .infinity,
+            endB > 0 ? (endB - alignmentOffsetSeconds) / scale : .infinity
+        ) - 2.0
+        return (max(0.0, -alignmentOffsetSeconds / scale), last)
+    }
+
+    /// Where A starts so that A and B both have audio there. A, B, X and Y all use this point,
+    /// so a late or misaligned start can't give X away.
+    public func sharedStartInA(requested: Double) -> Double {
+        let (first, last) = sharedRangeInA
+        guard requested > 0.25, requested < last else { return first }
+        return max(first, requested)
+    }
+
     public init(
         trackA: Track,
         trackB: Track,
