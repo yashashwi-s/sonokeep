@@ -1213,6 +1213,10 @@ public final class PortableFolderSyncEngine: Sendable {
                         if oldNorm != newNorm, ownerByLowerPath[oldNorm] == track.id.uuidString, !unchangedLowerPaths.contains(oldNorm) {
                             return oldRecord.relativePath
                         }
+                        // Case-only or Unicode-normalization rename (distinct file on case-sensitive drives).
+                        if oldNorm == newNorm, oldRecord.relativePath != item.relativePath {
+                            return oldRecord.relativePath
+                        }
                         return nil
                     }()
 
@@ -1291,8 +1295,13 @@ public final class PortableFolderSyncEngine: Sendable {
                         DriveFlush.keepOrder(tmpURL)
 
                         let writtenNorm = effectiveRelPath.precomposedStringWithCanonicalMapping.lowercased()
+                        var supersededOwnerRelPath: String? = nil
                         if let owner = ownerByLowerPath[writtenNorm], owner != track.id.uuidString, let ownerID = UUID(uuidString: owner),
-                           manifestEntries[owner]?.relativePath.precomposedStringWithCanonicalMapping.lowercased() == writtenNorm {
+                           let ownerRecord = manifestEntries[owner],
+                           ownerRecord.relativePath.precomposedStringWithCanonicalMapping.lowercased() == writtenNorm {
+                            if ownerRecord.relativePath != effectiveRelPath {
+                                supersededOwnerRelPath = ownerRecord.relativePath
+                            }
                             // The file there was another song. Forgotten first: after a pulled cable the list must not say
                             // that the other song is still here.
                             manifestEntries[owner] = nil
@@ -1329,12 +1338,23 @@ public final class PortableFolderSyncEngine: Sendable {
                             try fm.moveItem(at: tmpURL, to: destURL)
                         }
 
+                        // On case-sensitive drives, another track's superseded path differing only in case is a distinct file.
+                        if let supersededRel = supersededOwnerRelPath,
+                           Self.isSafeRelativePath(supersededRel, inside: destinationURL) {
+                            let supersededURL = destinationURL.appendingPathComponent(supersededRel)
+                            if Self.isDifferentFileOnDisk(supersededURL, destURL) {
+                                try? fm.removeItem(at: supersededURL)
+                                companions.removeCompanion(of: supersededURL)
+                                pruneEmptyAncestorsAndOrphanCover(startingAt: supersededURL.deletingLastPathComponent())
+                            }
+                        }
+
                         // P2-2: Now that the new file is safely on disk, remove the superseded old managed path (if any).
                         if let oldRel = pendingOldManagedRelPath,
                            Self.isSafeRelativePath(oldRel, inside: destinationURL) {
                             let oldNorm = oldRel.precomposedStringWithCanonicalMapping.lowercased()
-                            if oldNorm != effectiveRelPath.precomposedStringWithCanonicalMapping.lowercased() {
-                                let oldURL = destinationURL.appendingPathComponent(oldRel)
+                            let oldURL = destinationURL.appendingPathComponent(oldRel)
+                            if oldNorm != writtenNorm {
                                 if fm.fileExists(atPath: oldURL.path) {
                                     try? fm.removeItem(at: oldURL)
                                     companions.removeCompanion(of: oldURL)
@@ -1342,6 +1362,10 @@ public final class PortableFolderSyncEngine: Sendable {
                                     pruneEmptyAncestorsAndOrphanCover(startingAt: oldURL.deletingLastPathComponent())
                                 }
                                 knownManagedLowerPaths.remove(oldNorm)
+                            } else if oldRel != effectiveRelPath, Self.isDifferentFileOnDisk(oldURL, destURL) {
+                                try? fm.removeItem(at: oldURL)
+                                companions.removeCompanion(of: oldURL)
+                                pruneEmptyAncestorsAndOrphanCover(startingAt: oldURL.deletingLastPathComponent())
                             }
                         }
 
@@ -1523,11 +1547,24 @@ public final class PortableFolderSyncEngine: Sendable {
                 }
 
                 // P2-3: Compare case-insensitively (protects case-only renames on FAT32/APFS) and never prune playlists whose write failed this run.
-                let newPlaylistLowerSet = Set(newlyWrittenPlaylists.map { $0.precomposedStringWithCanonicalMapping.lowercased() })
+                var newPlaylistByLower: [String: String] = [:]
+                for plPath in newlyWrittenPlaylists {
+                    newPlaylistByLower[plPath.precomposedStringWithCanonicalMapping.lowercased()] = plPath
+                }
                 var keptPlaylists = newlyWrittenPlaylists
                 for stalePL in previousPlaylists {
                     let staleLower = stalePL.precomposedStringWithCanonicalMapping.lowercased()
-                    if newPlaylistLowerSet.contains(staleLower) {
+                    if let matchingNew = newPlaylistByLower[staleLower] {
+                        if stalePL != matchingNew,
+                           Self.isSafeRelativePath(stalePL, inside: destinationURL),
+                           Self.isSafeRelativePath(matchingNew, inside: destinationURL) {
+                            let staleURL = destinationURL.appendingPathComponent(stalePL)
+                            let newURL = destinationURL.appendingPathComponent(matchingNew)
+                            if Self.isDifferentFileOnDisk(staleURL, newURL) {
+                                try? fm.removeItem(at: staleURL)
+                                companions.removeCompanion(of: staleURL)
+                            }
+                        }
                         continue
                     }
                     // Playlists that were not reached any more are not stale.
@@ -1576,6 +1613,17 @@ public final class PortableFolderSyncEngine: Sendable {
         let steps = song.split(separator: "/")
         let shared = zip(folders, steps.dropLast()).prefix { $0 == $1 }.count
         return (Array(repeating: "..", count: folders.count - shared) + steps.dropFirst(shared).map(String.init)).joined(separator: "/")
+    }
+
+    /// Returns `true` only when both URLs resolve to existing, distinct files on disk (different device or inode).
+    /// On case-insensitive volumes (FAT32, exFAT, default APFS), paths differing only in case share one inode and return `false`.
+    private static func isDifferentFileOnDisk(_ lhs: URL, _ rhs: URL) -> Bool {
+        var lhsStat = stat()
+        var rhsStat = stat()
+        guard stat(lhs.path, &lhsStat) == 0, stat(rhs.path, &rhsStat) == 0 else {
+            return false
+        }
+        return lhsStat.st_dev != rhsStat.st_dev || lhsStat.st_ino != rhsStat.st_ino
     }
 
     // MARK: - Sandbox-Native CoreAudio & In-Process Codec Transcoding (AAC / ALAC + MP4 Tags & Artwork)
