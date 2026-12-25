@@ -2856,7 +2856,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         guard var stack = eqUndoHistoryByScope[key], let snap = stack.popLast() else { return }
         eqUndoHistoryByScope[key] = stack.isEmpty ? nil : stack
         var updated = perRouteEQ
-        updated.setSettings(snap.routeSettings, for: snap.route)
+        // A headphone with a sound of its own leaves the one of the route alone, and so does its Undo. Others may have
+        // changed that in between.
+        if effectiveDevice == nil { updated.setSettings(snap.routeSettings, for: snap.route) }
         if let devName = snap.deviceName {
             if let devSettings = snap.deviceOverrideSettings {
                 updated.setSettings(devSettings, forDeviceName: devName)
