@@ -1,9 +1,9 @@
 {
  "area": "ios",
- "updated": "2026-12-25T12:12:00Z",
- "now": "The ninth round is finished: all 546 iPhone tests and all Mac tests pass.",
+ "updated": "2026-12-25T12:14:00Z",
+ "now": "A small repair of the Mac Sync page is being checked; more work follows at 18:40.",
  "limits": {
-  "at": "2026-12-25T12:12:04Z",
+  "at": "2026-12-25T12:12:58Z",
   "window": 87,
   "reset": "2026-12-25T14:50:00Z",
   "week": 76
@@ -1856,6 +1856,19 @@
    "title": "What is there when the app starts again",
    "note": "Radio stations, servers and Studio Pass are read again when iOS started the app while the iPhone was still locked; before, the next change could have replaced the own list. A new iPad window starts with the column widths and the player bar chosen last. Saving a queue says that songs from a music server cannot be kept, instead of losing them without a word. Proved: the app was built and all 546 iPhone tests passed. The start on a locked iPhone still needs a real one.",
    "updated": "2026-12-25T10:38:52Z"
+  },
+  {
+   "id": "IOS-113",
+   "title": "“Not in range” goes away when the Mac is back",
+   "type": "bug",
+   "status": "testing",
+   "note": "The Mac Sync page kept saying that the Mac is not in range after it was back, when automatic sync was off. The sentence now goes away as soon as the Mac is seen. Not proved yet: the check is running.",
+   "updated": "2026-12-25T12:14:00Z",
+   "commits": [
+    "92c71de1"
+   ],
+   "media": [],
+   "comments": []
   }
  ],
  "replies": []
