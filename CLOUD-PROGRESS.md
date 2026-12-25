@@ -135,6 +135,11 @@
 
 **Mac and iPhone checks of 40cb1a9b: both green, so 305e8dba, 26afbb59, 96ae8b63 and the loop test of the iPhone are proven there.**
 
+**Check of 5ae9d9bb (25 December, 18:43) is running; only tests changed, no app code.**
+- iPhone album test: 576 frames are the 12 ms fade of a fresh start. The test device plays faster than time, so on a busy Mac the buffer was empty before the next file was open (by reading: the reader waits at the end while more than 0.2 s is left). The device leaves half a second after each change of song now.
+- Mac, round 3: the click lies exactly 56 frames after a block border, the delay of the limiter. The test's allowance for a late block ended before it, it includes the delay now (assumed, the check has to show it).
+- Mac, round 0: not explained. Equalizer on, speed 2, crossfade 0.8 s, ReplayGain auto, output at 48 kHz, seek to 0.8 of the song shortly before. Guess: the song ends without a follower and `configureAndStartPipeline` resets the equalizer and limiter while they still sound (`AudioPlaybackEngine.swift:4115`). The message of the test names the samples and what the engine was doing now.
+
 **Checks of 43490771 (25 December, 18:00), the newest code: NOT green.**
 - **iPhone: 188 of 189 tests green, 1 red:** `testAnAlbumIsHeardSampleBySample`: songs 2, 4 and 5 start at frame 576 of 0 and have 576 frames fewer (songs 1 to 5: 60,000, 48,000, 100,001, 30,011, 70,000 frames; song 3 is right). `checkEverySample` finds no fault in the same run, and the lab is exact, so look first at how `runs()` recognises a song, then at the join on Apple. The other new tests are green, also the random ones, so a8ae65fa to 1d4ace95 are proven on the simulated iPhone.
 - **Mac: 1 test red:** `PlayerStateMachineTests.testEffectsAndCrossfadesNeverClick`, only since the rounds are really different (`SeededRandom`, d0e40b26); no app code of the Mac's player was changed. Round 0: click of 0.083 at about 68,100, in both checks (seek at 58,880, volume 65,024, mute 74,240). Round 3: 0.070 at 37,944 (speed 19,968 and 35,328, equalizer 25,088), in one of two checks. Cause unknown; claude/audiophile has repairs for ticks of the equalizer, try the same rounds there first. Do not go back to the old random numbers to get it green.

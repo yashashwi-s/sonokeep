@@ -1,7 +1,7 @@
 {
   "area": "sound",
-  "updated": "2026-12-25T12:31:25Z",
-  "now": "This round is over because the time window is used up. Two faults the new tests found are still open: SND-54 and SND-55.",
+  "updated": "2026-12-25T13:12:54Z",
+  "now": "Two tests of the player were still red. One was a fault of the test itself; the other, a possible small click on the Mac, is being tracked down.",
   "cards": [
     {
       "id": "SND-1",
@@ -754,7 +754,7 @@
       "type": "bug",
       "status": "done",
       "note": "Buttons were pressed in random order more than a thousand times and every sample was compared with the songs. Found and repaired: changing the speed jumped to another place in the song; two quick presses clicked; a jump or skip left a tenth of a second of silence; changing the queue during a crossfade broke the fade; Repeat One pressed near the end repeated the wrong song. Proved on a simulated iPhone, also with buttons in random order. Nobody has listened to it on a real iPhone. Open: when a song takes very long to open, the one before can still end with a click.",
-      "updated": "2026-12-25T12:31:25Z",
+      "updated": "2026-12-25T13:12:54Z",
       "commits": [
         "a8ae65fa",
         "5c970fbb",
@@ -763,7 +763,8 @@
         "a64f9633",
         "8fda0458",
         "1d4ace95",
-        "8ff174ba"
+        "8ff174ba",
+        "5ae9d9bb"
       ],
       "media": [],
       "comments": []
@@ -795,9 +796,9 @@
   ],
   "replies": [],
   "limits": {
-    "at": "2026-12-25T12:30:48Z",
-    "window": 89,
+    "at": "2026-12-25T13:12:40Z",
+    "window": 94,
     "reset": "2026-12-25T14:50:00Z",
-    "week": 76
+    "week": 77
   }
 }
