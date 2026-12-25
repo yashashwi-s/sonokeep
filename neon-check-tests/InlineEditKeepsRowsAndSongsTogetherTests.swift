@@ -4,6 +4,7 @@ import XCTest
 @testable import SonoKeepCore
 @testable import SonoKeepUI
 
+/// Target: SonoKeepUITests. For number 80.
 /// A song is added while a title is being edited in the list (10,000 songs or fewer). The table must draw all rows again
 /// when the edit is saved, not only when it is cancelled. Otherwise a row shows one song and stands for another, and
 /// Delete, Play or the next edit reaches the wrong one.
@@ -77,6 +78,7 @@ final class InlineEditKeepsRowsAndSongsTogetherTests: XCTestCase {
 
         // Return: the text changed, so the edit is saved.
         if let editor = field.currentEditor() { editor.string = "Corrected title" } else { field.stringValue = "Corrected title" }
+        XCTAssertEqual(field.stringValue, "Corrected title", "Without a changed text the edit counts as cancelled and proves nothing")
         window.makeFirstResponder(table)
         if coordinator.isInlineEditing {
             field.stringValue = "Corrected title"
