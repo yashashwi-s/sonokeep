@@ -2,7 +2,7 @@
   "area": "sound",
   "by": "neon",
   "now": "The first seven repairs are checked: green on the iPhone, and on the Mac only two known tests are red that have nothing to do with them. Four small rests come next.",
-  "updated": "2026-12-25T11:33:25Z",
+  "updated": "2026-12-25T11:58:51Z",
   "cards": [
     {
       "id": "NLB-1",
@@ -20,7 +20,7 @@
       "title": "Protect library data during scans, edits, disconnects and unusual file names",
       "type": "bug",
       "status": "testing",
-      "note": "Three repairs went through the check on Mac and iPhone, and none of their tests is red. Renamed, moved and removed folders with accents or with Korean or Japanese letters are found. A scan keeps the place you stopped listening and other things that changed meanwhile. Undo in the inbox works again after a song was deleted. What is left before it is done: Undo in the inbox still stops when the same song lies there again, renaming a folder can fail when an old entry has another spelling of the same name, and it is still slow when the name of the drive itself has such letters.",
+      "note": "Three repairs went through the check on Mac and iPhone, and none of their tests is red. Renamed, moved and removed folders with accents or with Korean or Japanese letters are found. A scan keeps the place you stopped listening and other things that changed meanwhile. Undo in the inbox works again after a song was deleted. What is left before it is done: Undo in the inbox still stops when the same song lies there again, songs in a renamed folder are not found when its name has one of a few rare letters, Undo in the inbox can remove songs from the library whose folder was renamed since, and renaming is still slow when the name of the drive itself has such letters.",
       "commits": [
         "b4ad6911",
         "da6f5774",
@@ -28,35 +28,35 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-25T11:33:25Z"
+      "updated": "2026-12-25T11:58:51Z"
     },
     {
       "id": "NLB-3",
       "title": "Check tag reading and writing of every format with damaged files",
       "type": "test",
       "status": "testing",
-      "note": "Two repairs went through the check on Mac and iPhone, and none of their tests is red: damaged MP4 files are refused instead of crashing the app, and most MP3 files with unusual size marks keep all their details. Some of these MP3 files still lose details when they are edited; that is left. New on a side branch: unusual playlists are read correctly. A stricter check of setup backups is written too, but it would refuse some good backups and is repaired first.",
+      "note": "Two repairs went through the check on Mac and iPhone, and none of their tests is red: damaged MP4 files are refused instead of crashing the app, and most MP3 files with unusual size marks keep all their details. Some of these MP3 files still lose details when they are edited; that is left, above all long lyrics at the end of the details. New on a side branch: unusual playlists are read correctly. A stricter check of setup backups is written too, but it would refuse some good backups and is repaired first.",
       "commits": [
         "887e8959",
         "f6661133"
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-25T11:33:25Z"
+      "updated": "2026-12-25T11:58:51Z"
     },
     {
       "id": "NLB-4",
       "title": "Syncing with a phone or a drive loses, doubles or brings back nothing",
       "type": "bug",
       "status": "testing",
-      "note": "Two repairs for the phone went through the check on Mac and iPhone, and none of their tests is red: skips counted on the Mac reach the phone, and tag edits made on both sides are kept. The repair for a drive with names in other letters is not ready: after a library is removed and added again, changed songs could be on the drive twice.",
+      "note": "Two repairs for the phone went through the check on Mac and iPhone, and none of their tests is red: skips counted on the Mac reach the phone, and tag edits made on both sides are kept. The repair for a drive with names in other letters is not ready: after a library is removed and added again, changed songs could be on the drive twice. In a rare case with an iPhone and an iPad an older title could replace a newer one; that is left too.",
       "commits": [
         "ad7b9da3",
         "644c6d85"
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-25T11:33:25Z"
+      "updated": "2026-12-25T11:58:51Z"
     }
   ],
   "replies": []
