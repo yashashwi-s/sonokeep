@@ -354,6 +354,8 @@ struct MobilePlayerBadges: View {
         Task {
             if let activePlayback, activePlayback.currentTrack?.id == track.id {
                 await activePlayback.setRatingForCurrentTrack(raw)
+                // The song knows its stars by now, also when they could not be saved.
+                if optimisticStars == nextStars { optimisticStars = nil }
             } else if let library {
                 await library.setStarRating(nextStars, for: [track.id])
             }

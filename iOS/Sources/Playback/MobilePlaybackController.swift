@@ -3627,13 +3627,24 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     public func setRatingForCurrentTrack(_ rating: Int) async {
         guard var track = currentTrack else { return }
         let clamped = max(0, min(100, rating))
+        let previousRating = track.rating
         track.rating = clamped
         currentTrack = track
         for index in queue.indices where queue[index].id == track.id {
             queue[index].rating = clamped
         }
         if let database {
-            try? await database.setRating(trackID: track.id, rating: clamped)
+            do {
+                try await database.setRating(trackID: track.id, rating: clamped)
+            } catch {
+                takeBackRating(clamped, previous: previousRating, of: track.id)
+                lastPlaybackError = UserFacingErrorFormatter.format(
+                    error,
+                    fallback: String(localized: "Couldn't update the rating. Try again.")
+                )
+                MobileHaptics.error()
+                return
+            }
             NotificationCenter.default.post(
                 name: .sonoKeepMobileTrackMetadataDidChange,
                 object: self,
@@ -3642,6 +3653,17 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                     MobileTrackDeltaUserInfoKey.rating: clamped
                 ]
             )
+        }
+    }
+
+    /// Stars that could not be saved must not stay on the page. Newer ones, given meanwhile, stay.
+    private func takeBackRating(_ rating: Int, previous: Int, of trackID: UUID) {
+        if var current = currentTrack, current.id == trackID, current.rating == rating {
+            current.rating = previous
+            currentTrack = current
+        }
+        for index in queue.indices where queue[index].id == trackID && queue[index].rating == rating {
+            queue[index].rating = previous
         }
     }
 

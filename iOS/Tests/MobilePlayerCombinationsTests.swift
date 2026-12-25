@@ -60,6 +60,38 @@ final class MobilePlayerCombinationsTests: XCTestCase {
         return condition()
     }
 
+    // MARK: - Stars that can't be saved
+
+    /// They stayed on the page and were gone at the next start.
+    func testStarsThatCannotBeSavedAreTakenBackAndSaySo() async throws {
+        let database = try LibraryDatabase(inMemory: true)
+        let track = try writeSong("Rated")
+        try await database.upsertTracks([track])
+        let player = try makePlayer(database: database)
+        defer { player.stopPlayback() }
+        await player.play(tracks: [track], startingAt: 0)
+        player.pausePlayback()
+        player.clearPlaybackError()
+        await player.setRatingForCurrentTrack(80)
+        XCTAssertEqual(player.currentTrack?.rating, 80)
+        XCTAssertNil(player.lastPlaybackError)
+
+        try await database.deleteTrack(id: track.id)
+        await player.setRatingForCurrentTrack(20)
+        XCTAssertEqual(player.currentTrack?.rating, 80)
+        XCTAssertEqual(player.queue.first?.rating, 80)
+        XCTAssertNotNil(player.lastPlaybackError)
+    }
+
+    // MARK: - Measuring songs for the sound map
+
+    func testTheSoundMapSaysWhyItWaits() {
+        XCTAssertNil(SoundMapScanWait(thermalState: .fair, isLoopOn: false))
+        XCTAssertEqual(SoundMapScanWait(thermalState: .serious, isLoopOn: true), .deviceIsHot)
+        XCTAssertEqual(SoundMapScanWait(thermalState: .critical, isLoopOn: false), .deviceIsHot)
+        XCTAssertEqual(SoundMapScanWait(thermalState: .nominal, isLoopOn: true), .loopIsOn)
+    }
+
     // MARK: - A song that can't be played
 
     /// The page showed the new title over the cover, the lyrics and the marks of the song before.
