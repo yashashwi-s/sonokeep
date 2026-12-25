@@ -3715,14 +3715,15 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         didPerformFullPull: Bool,
         now: Date
     ) -> (ids: Set<UUID>, lastRetryAt: Date?) {
-        guard !currentIDs.isEmpty else { return ([], nil) }
-        if currentIDs != previousIDs {
+        let effectiveIDs = didPerformFullPull ? currentIDs : previousIDs.union(currentIDs)
+        guard !effectiveIDs.isEmpty else { return ([], nil) }
+        if effectiveIDs != previousIDs {
             // The set of unreadable tracks changed: if this sync already did a full pull, record `now`
-            // only if every track in `currentIDs` was already missing before; otherwise allow one retry.
-            let hasNewTrack = !currentIDs.isSubset(of: previousIDs)
-            return (currentIDs, hasNewTrack ? nil : (didPerformFullPull ? now : previousRetryAt))
+            // only if every track in `effectiveIDs` was already missing before; otherwise allow one retry.
+            let hasNewTrack = !effectiveIDs.isSubset(of: previousIDs)
+            return (effectiveIDs, hasNewTrack ? nil : (didPerformFullPull ? now : previousRetryAt))
         }
-        return (currentIDs, didPerformFullPull ? now : previousRetryAt)
+        return (effectiveIDs, didPerformFullPull ? now : previousRetryAt)
     }
 
     private func scheduleAutoSyncIfEligible(for macs: [SyncDiscoveredMac]) {
