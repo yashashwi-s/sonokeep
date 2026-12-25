@@ -221681,6 +221681,53 @@
         }
       }
     },
+    "waveM.lines.hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything by this name in your library. Choose a destination to see how two names are connected through your recordings."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles von diesem Namen in deiner Mediathek. Wähle ein Ziel, um zu sehen, wie zwei Namen über deine Aufnahmen verbunden sind."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo lo de este nombre en tu biblioteca. Elige un destino para ver cómo se conectan dos nombres a través de tus grabaciones."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout ce que votre bibliothèque contient de ce nom. Choisissez une destination pour voir comment vos enregistrements relient deux noms."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ライブラリにあるこの名前の録音すべてです。行き先を選ぶと、2つの名前が録音を通じてどうつながるかを確認できます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보관함에 있는 이 이름의 모든 녹음입니다. 도착지를 선택하면 두 이름이 녹음을 통해 어떻게 이어지는지 볼 수 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是资料库中与此姓名相关的全部录音。选择终点，即可查看两个姓名如何通过录音相连。"
+          }
+        }
+      }
+    },
     "waveM.lines.more": {
       "extractionState": "manual",
       "localizations": {
@@ -221724,6 +221771,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "搜索已暂停 · 继续"
+          }
+        }
+      }
+    },
+    "waveM.lines.nobody": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No names found in the tags of your songs. Once artists or credits are entered there, you can follow them here."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In den Tags deiner Titel stehen keine Namen. Sobald dort Interpreten oder Mitwirkende eingetragen sind, kannst du ihnen hier folgen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay nombres en las etiquetas de tus canciones. Cuando incluyan artistas o créditos, podrás seguirlos aquí."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun nom dans les tags de vos morceaux. Dès que des artistes ou des crédits y figurent, vous pouvez les suivre ici."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "曲のタグに名前が見つかりません。アーティストやクレジットを入力すると、ここでたどれるようになります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "노래의 태그에서 이름을 찾지 못했습니다. 아티스트나 크레딧을 입력하면 여기에서 따라갈 수 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "歌曲标签中没有找到姓名。填写艺人或署名后，即可在这里查看其关联。"
           }
         }
       }

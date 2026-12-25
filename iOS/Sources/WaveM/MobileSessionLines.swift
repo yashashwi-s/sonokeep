@@ -74,10 +74,12 @@ struct MobileSessionLines: View {
                 HStack(spacing: 8) {
                     Button(start?.displayName ?? wm("lines.from")) { choose(false) }
                         .lineLimit(1)
+                        .disabled(names.isEmpty)
                         .buttonStyle(MobileTextButtonStyle())
                     Image(systemName: "arrow.right")
                     Button(target?.displayName ?? wm("lines.to")) { choose(true) }
                         .lineLimit(1)
+                        .disabled(names.isEmpty)
                         .buttonStyle(MobileTextButtonStyle())
                     Spacer(minLength: 4)
                     optionsMenu
@@ -86,6 +88,7 @@ struct MobileSessionLines: View {
                     HStack {
                         Button(start?.displayName ?? wm("lines.from")) { choose(false) }
                             .lineLimit(1)
+                            .disabled(names.isEmpty)
                             .buttonStyle(MobileTextButtonStyle())
                         Spacer()
                         optionsMenu
@@ -95,6 +98,7 @@ struct MobileSessionLines: View {
                             .font(.subheadline)
                         Button(target?.displayName ?? wm("lines.to")) { choose(true) }
                             .lineLimit(1)
+                            .disabled(names.isEmpty)
                             .buttonStyle(MobileTextButtonStyle())
                     }
                 }
@@ -121,6 +125,11 @@ struct MobileSessionLines: View {
                             LazyVStack(alignment: .leading, spacing: 10) {
                                 if indexCount < store.tracks.count {
                                     Button(wm("lines.partial") + "  \(indexCount) / \(store.tracks.count)") { index() }
+                                }
+                                if start == nil {
+                                    Text(wm("lines.nobody")).font(.subheadline)
+                                } else if target == nil, result != nil {
+                                    Text(wm("lines.hint")).font(.subheadline)
                                 }
                                 if tracing { MobileLateView { ProgressView() } }
                                 if let result {
