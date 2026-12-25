@@ -137,9 +137,11 @@ Apple's sample rate converter, file decoding, real devices. These need tests on 
 ## Decisions
 - The short list keeps its ids, so a chosen headphone stays chosen; its correction changes to the measured one. DT 1990 Pro uses the entry for balanced earpads, Sundara the one for earpads since 2020, AirPods Pro 2 the HypetheSonics entry (oratory1990 has none).
 
-## Next
+## Checks on GitHub's Macs, and what is next
+Nothing is left to repair here that is known and safe before the launch. Open: one try with a real DAC (exclusive mode, DSD over PCM). The limits and risks that stay are listed above.
+
 1. ec9c0e1: Mac and iPhone build and all tests pass.
-2. Random but repeatable test of all setting combinations for "bit-perfect" and the signal path (`SignalPathBuilder`).
+2. Done: random test of all setting combinations (SignalPathTruthTests), and of changes one after another (SoundChangesInARowTests).
 3. ccac703 (room correction at other rates, meters, DR, false lossless, ReplayGain, converter): Mac and iPhone build and all tests pass.
 3b. 78e4bd6: iPhone build and all tests pass; Mac build passes, all tests pass but four: the two above, `testAtHalfSpeedTheNextSongIsShownWhenItIsHeard` (60,416 instead of 57,914 +/- 2,500, equally red on claude/sound-library) and `testAClearedLoopStopsRepeatingAtOnce` (a step of 0.89 once; not seen there). Both belong to claude/sound-library.
 3c. ba04e5f: the conversion tests are green on the Mac, and the loop test too. Red: `testAtHalfSpeedTheNextSongIsShownWhenItIsHeard` (repaired since on claude/sound-library) and once on the iPhone `testWaveF1SyncIntegrityLyricsArtworkWatermarksAndPlaylists` (connection timed out after 15 s; green in 78e4bd6). Neither is about sound.
@@ -148,9 +150,9 @@ Apple's sample rate converter, file decoding, real devices. These need tests on 
 3f. f38436e5: Mac and iPhone build and every test passes.
 3g. d0ad1a9d: iPhone build and every test passes; on the Mac only the temporary picture test complained, about the machine's screen of single resolution. Seen on its pictures and right: waterfall, goniometer, loudness chart, equalizer, crossfeed curve, waveform. The VU dials do not show there, because the machine reduces motion.
 3h. 36a6f574: iPhone build and every test passes; Mac build passes, all sound tests pass, the needle dials are seen (−20, −7, 0, +3, −3, +1 exactly on their marks). Red are two tests of claude/sound-library that came with the merge of b935877e: `RandomBackupTests.testSavingABackupNeverCostsTheOneBeforeOrTheLibrary` ("database disk image is malformed" when a library is opened) and `RandomExportTests.testSongsComeOutOfTheFilesAsTheyAre` (an invisible U+FEFF at the start of an artist is lost, round 53). For claude/sound-library.
-5. The list of what listeners from other players miss (part D).
+3i. 8c56fdf7: everything together. iPhone build and every test passes; Mac build passes, all sound tests pass, the export test is repaired. Red: `RandomBackupTests.testSavingABackupNeverCostsTheOneBeforeOrTheLibrary` again. The database code is the same as on claude/sound-library. By reading: the test overwrites every third page of a library and then opens it outside of its `do`; when the damage lies where opening reads, `LibraryDatabase(url: damaged)` throws "malformed", which is right for the app. Repair of the test, for claude/sound-library: accept an error from opening too.
 
 The lab also runs the repository's own test files: DSPTests, DSDAndDecoderTests, BroadcastLoudnessDetectorTests and AutoEQCatalogTests all pass there; in Wave4DSPLabTests one of its tests cannot run, because it needs Apple's file reader.
 
 ## Unfinished work on other branches
-None; claude/audiophile-wip-analysis and claude/audiophile-wip-honesty are merged.
+None; all claude/audiophile-wip-* branches are merged.

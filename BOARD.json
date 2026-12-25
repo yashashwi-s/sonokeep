@@ -1,12 +1,12 @@
 {
  "area": "sound",
- "updated": "2026-12-25T10:04:54Z",
- "now": "All sound work is finished and proven. One last check of everything together starts at 16:28.",
+ "updated": "2026-12-25T11:33:45Z",
+ "now": "Finished: every sound repair is proven on Mac and iPhone. Only a try with your own hi-fi device is open.",
  "limits": {
-  "at": "2026-12-25T10:04:14Z",
-  "window": 14,
+  "at": "2026-12-25T11:33:11Z",
+  "window": 64,
   "reset": "2026-12-25T14:50:00Z",
-  "week": 66
+  "week": 73
  },
  "cards": [
   {
