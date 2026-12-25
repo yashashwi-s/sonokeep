@@ -89,27 +89,82 @@ public struct ClassicalComposerNode: Sendable, Hashable, Identifiable {
 public enum ClassicalRepertoireIndex {
 
     public static func build(from tracks: [Track]) -> [ClassicalComposerNode] {
-        struct ComposerBucket {
-            var displayName: String
-            var artworkHash: String?
-            var works: [String: WorkBucket] = [:]
-        }
-        struct WorkBucket {
+        // Reference-type buckets avoid Swift Dictionary CoW copying on every nested insertion.
+        final class WorkBucket {
             var displayTitle: String
             var artworkHash: String?
             var recordings: [String: [Track]] = [:]
+
+            init(displayTitle: String, artworkHash: String?) {
+                self.displayTitle = displayTitle
+                self.artworkHash = artworkHash
+            }
+        }
+        final class ComposerBucket {
+            var displayName: String
+            var artworkHash: String?
+            var works: [String: WorkBucket] = [:]
+
+            init(displayName: String, artworkHash: String?) {
+                self.displayName = displayName
+                self.artworkHash = artworkHash
+            }
         }
 
         var composerBuckets: [String: ComposerBucket] = [:]
+        var cleanCache: [String: String] = [:]
+        var normCache: [String: String] = [:]
+        var stripDiscCache: [String: String] = [:]
+
+        @inline(__always)
+        func cleanCached(_ raw: String) -> String {
+            if let hit = cleanCache[raw] { return hit }
+            let val = AlbumGrouper.cleanDisplayString(raw)
+            cleanCache[raw] = val
+            return val
+        }
+
+        @inline(__always)
+        func normCached(_ raw: String) -> String {
+            if let hit = normCache[raw] { return hit }
+            let val = AlbumGrouper.normalizeGroupingToken(raw)
+            normCache[raw] = val
+            return val
+        }
+
+        @inline(__always)
+        func stripDiscCached(_ raw: String) -> String {
+            if let hit = stripDiscCache[raw] { return hit }
+            let val = AlbumGrouper.stripDiscSuffix(from: raw).baseTitle
+            stripDiscCache[raw] = val
+            return val
+        }
 
         for track in tracks {
-            let rawComposers = track.composers
-                .map { AlbumGrouper.cleanDisplayString($0) }
-                .filter { !$0.isEmpty }
-            let explicitWork = (track.work ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let fallbackWork = explicitWork.isEmpty
-                ? (track.grouping ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                : explicitWork
+            // Fast skip for non-classical tracks that have neither composers nor an explicit work.
+            if track.composers.isEmpty && (track.work == nil || track.work!.isEmpty) {
+                continue
+            }
+
+            let rawComposers: [String]
+            if track.composers.count == 1 {
+                let c = cleanCached(track.composers[0])
+                rawComposers = c.isEmpty ? [] : [c]
+            } else if track.composers.isEmpty {
+                rawComposers = []
+            } else {
+                rawComposers = track.composers.compactMap { raw in
+                    let c = cleanCached(raw)
+                    return c.isEmpty ? nil : c
+                }
+            }
+
+            let explicitWork: String
+            if let w = track.work, !w.isEmpty {
+                explicitWork = PlainText.isTidy(w) ? w : w.trimmingCharacters(in: .whitespacesAndNewlines)
+            } else {
+                explicitWork = ""
+            }
 
             // Include tracks that either name a composer or specify a classical work.
             let composerNames: [String]
@@ -121,38 +176,55 @@ public enum ClassicalRepertoireIndex {
                 continue
             }
 
+            let fallbackWork: String
+            if !explicitWork.isEmpty {
+                fallbackWork = explicitWork
+            } else if let g = track.grouping, !g.isEmpty {
+                fallbackWork = PlainText.isTidy(g) ? g : g.trimmingCharacters(in: .whitespacesAndNewlines)
+            } else {
+                fallbackWork = ""
+            }
+
             let resolvedWorkTitle: String
             if !fallbackWork.isEmpty {
                 resolvedWorkTitle = fallbackWork
-            } else if !track.album.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                resolvedWorkTitle = AlbumGrouper.stripDiscSuffix(from: track.album).baseTitle
+            } else if !PlainText.isBlank(track.album) {
+                resolvedWorkTitle = stripDiscCached(track.album)
             } else {
                 resolvedWorkTitle = track.displayTitle
             }
 
-            let workKey = AlbumGrouper.normalizeGroupingToken(resolvedWorkTitle)
-            let conductor = track.conductorDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
-            let orchestra = (track.orchestra ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let album = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
-            let recordingKey = [
-                AlbumGrouper.normalizeGroupingToken(album),
-                AlbumGrouper.normalizeGroupingToken(conductor),
-                AlbumGrouper.normalizeGroupingToken(orchestra)
-            ].joined(separator: "|")
+            let workKey = normCached(resolvedWorkTitle)
+            let conductorRaw = track.conductorDisplay
+            let conductor = PlainText.isTidy(conductorRaw) ? conductorRaw : conductorRaw.trimmingCharacters(in: .whitespacesAndNewlines)
+            let orchestraRaw = track.orchestra ?? ""
+            let orchestra = PlainText.isTidy(orchestraRaw) ? orchestraRaw : orchestraRaw.trimmingCharacters(in: .whitespacesAndNewlines)
+            let album = PlainText.isTidy(track.album) ? track.album : track.album.trimmingCharacters(in: .whitespacesAndNewlines)
+            let recordingKey = "\(normCached(album))|\(normCached(conductor))|\(normCached(orchestra))"
 
             for composerName in composerNames {
-                let composerKey = AlbumGrouper.normalizeGroupingToken(composerName)
+                let composerKey = normCached(composerName)
                 guard !composerKey.isEmpty else { continue }
 
-                var cBucket = composerBuckets[composerKey] ?? ComposerBucket(displayName: composerName, artworkHash: track.artworkHash)
-                if cBucket.artworkHash == nil, let art = track.artworkHash { cBucket.artworkHash = art }
+                let cBucket: ComposerBucket
+                if let existing = composerBuckets[composerKey] {
+                    cBucket = existing
+                    if cBucket.artworkHash == nil, let art = track.artworkHash { cBucket.artworkHash = art }
+                } else {
+                    cBucket = ComposerBucket(displayName: composerName, artworkHash: track.artworkHash)
+                    composerBuckets[composerKey] = cBucket
+                }
 
-                var wBucket = cBucket.works[workKey] ?? WorkBucket(displayTitle: resolvedWorkTitle, artworkHash: track.artworkHash)
-                if wBucket.artworkHash == nil, let art = track.artworkHash { wBucket.artworkHash = art }
+                let wBucket: WorkBucket
+                if let existing = cBucket.works[workKey] {
+                    wBucket = existing
+                    if wBucket.artworkHash == nil, let art = track.artworkHash { wBucket.artworkHash = art }
+                } else {
+                    wBucket = WorkBucket(displayTitle: resolvedWorkTitle, artworkHash: track.artworkHash)
+                    cBucket.works[workKey] = wBucket
+                }
 
                 wBucket.recordings[recordingKey, default: []].append(track)
-                cBucket.works[workKey] = wBucket
-                composerBuckets[composerKey] = cBucket
             }
         }
 
@@ -174,43 +246,76 @@ public enum ClassicalRepertoireIndex {
 
                 for (recKey, rawTracks) in wBucket.recordings {
                     // Deduplicate by track ID if a track listed duplicate composer strings
-                    var seenIDs = Set<UUID>()
-                    let uniqueTracks = rawTracks.filter { seenIDs.insert($0.id).inserted }
-                    let ordered = uniqueTracks.sorted { a, b in
-                        let d1 = a.discNumber ?? 1
-                        let d2 = b.discNumber ?? 1
-                        if d1 != d2 { return d1 < d2 }
-                        let m1 = a.movementNumber ?? a.trackNumber ?? Int.max
-                        let m2 = b.movementNumber ?? b.trackNumber ?? Int.max
-                        if m1 != m2 { return m1 < m2 }
-                        let t1 = a.movement?.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let t2 = b.movement?.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let name1 = (t1?.isEmpty == false) ? t1! : a.displayTitle
-                        let name2 = (t2?.isEmpty == false) ? t2! : b.displayTitle
-                        return name1.localizedStandardCompare(name2) == .orderedAscending
+                    let uniqueTracks: [Track]
+                    if rawTracks.count <= 1 {
+                        uniqueTracks = rawTracks
+                    } else {
+                        var seenIDs = Set<UUID>()
+                        seenIDs.reserveCapacity(rawTracks.count)
+                        uniqueTracks = rawTracks.filter { seenIDs.insert($0.id).inserted }
+                    }
+                    let ordered: [Track]
+                    if uniqueTracks.count <= 1 {
+                        ordered = uniqueTracks
+                    } else {
+                        ordered = uniqueTracks.sorted { a, b in
+                            let d1 = a.discNumber ?? 1
+                            let d2 = b.discNumber ?? 1
+                            if d1 != d2 { return d1 < d2 }
+                            let m1 = a.movementNumber ?? a.trackNumber ?? Int.max
+                            let m2 = b.movementNumber ?? b.trackNumber ?? Int.max
+                            if m1 != m2 { return m1 < m2 }
+                            let t1 = a.movement?.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let t2 = b.movement?.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let name1 = (t1?.isEmpty == false) ? t1! : a.displayTitle
+                            let name2 = (t2?.isEmpty == false) ? t2! : b.displayTitle
+                            return name1.localizedStandardCompare(name2) == .orderedAscending
+                        }
                     }
                     guard let first = ordered.first else { continue }
 
-                    let movements = ordered.map { track in
-                        let rawMov = (track.movement ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    var movements: [ClassicalMovementItem] = []
+                    movements.reserveCapacity(ordered.count)
+                    var recDuration = 0.0
+                    var art: String? = nil
+                    var minYear: Int? = nil
+                    var allLossless = true
+                    var anyHiRes = false
+
+                    for track in ordered {
+                        let rawMov: String
+                        if let m = track.movement, !m.isEmpty {
+                            rawMov = PlainText.isTidy(m) ? m : m.trimmingCharacters(in: .whitespacesAndNewlines)
+                        } else {
+                            rawMov = ""
+                        }
                         let movTitle = rawMov.isEmpty ? track.displayTitle : rawMov
                         let badge = track.sampleRate > 0
                             ? "\(track.format.displayName) · \(CollectionFormatSummary.formatSampleRateLabel(track.sampleRate))"
                             : track.format.displayName
-                        return ClassicalMovementItem(
+                        let dur = track.effectiveDurationSeconds
+                        movements.append(ClassicalMovementItem(
                             trackID: track.id,
                             title: movTitle,
                             movementNumber: track.movementNumber,
                             movementTotal: track.movementTotal,
                             discNumber: track.discNumber,
                             trackNumber: track.trackNumber,
-                            durationSeconds: track.effectiveDurationSeconds,
+                            durationSeconds: dur,
                             formatBadge: badge
-                        )
+                        ))
+                        recDuration += dur
+                        if art == nil, let h = track.artworkHash, !h.isEmpty { art = h }
+                        if let y = track.year, y > 0 {
+                            if let cur = minYear {
+                                if y < cur { minYear = y }
+                            } else {
+                                minYear = y
+                            }
+                        }
+                        if allLossless && !track.isLossless { allLossless = false }
+                        if !anyHiRes && track.isHiRes { anyHiRes = true }
                     }
-                    let recDuration = ordered.reduce(0.0) { $0 + $1.effectiveDurationSeconds }
-                    let art = ordered.compactMap(\.artworkHash).first(where: { !$0.isEmpty })
-                    let year = ordered.compactMap(\.year).filter { $0 > 0 }.min()
 
                     recordingNodes.append(ClassicalRecordingNode(
                         id: "\(composerKey)|\(workKey)|\(recKey)",
@@ -219,10 +324,10 @@ public enum ClassicalRepertoireIndex {
                         album: first.album,
                         conductor: first.conductorDisplay,
                         orchestra: first.orchestra ?? "",
-                        year: year,
+                        year: minYear,
                         artworkHash: art,
-                        isLossless: ordered.allSatisfy(\.isLossless),
-                        isHiRes: ordered.contains(where: \.isHiRes),
+                        isLossless: allLossless,
+                        isHiRes: anyHiRes,
                         movements: movements,
                         totalDurationSeconds: recDuration
                     ))
@@ -230,13 +335,17 @@ public enum ClassicalRepertoireIndex {
                     workDuration += recDuration
                 }
 
-                recordingNodes.sort { lhs, rhs in
-                    let y1 = lhs.year ?? Int.max
-                    let y2 = rhs.year ?? Int.max
-                    if y1 != y2 { return y1 < y2 }
-                    let cCmp = lhs.conductor.localizedStandardCompare(rhs.conductor)
-                    if cCmp != .orderedSame { return cCmp == .orderedAscending }
-                    return lhs.album.localizedStandardCompare(rhs.album) == .orderedAscending
+                if recordingNodes.count > 1 {
+                    let conductorRanks = TextOrder.ranks(of: recordingNodes.map(\.conductor))
+                    let albumRanks = TextOrder.ranks(of: recordingNodes.map(\.album))
+                    let order = recordingNodes.indices.sorted { i, j in
+                        let y1 = recordingNodes[i].year ?? Int.max
+                        let y2 = recordingNodes[j].year ?? Int.max
+                        if y1 != y2 { return y1 < y2 }
+                        if conductorRanks[i] != conductorRanks[j] { return conductorRanks[i] < conductorRanks[j] }
+                        return albumRanks[i] < albumRanks[j]
+                    }
+                    recordingNodes = order.map { recordingNodes[$0] }
                 }
 
                 workNodes.append(ClassicalWorkNode(
@@ -512,14 +621,16 @@ public struct CollectionFormatSummary: Sendable, Hashable {
     }
 
     public static func build(from tracks: [Track]) -> CollectionFormatSummary {
-        struct Acc {
+        // Reference-type accumulator eliminates quadratic CoW Set copying inside dictionary updates,
+        // and compact integer album IDs avoid hashing and retaining full album-key strings in 6 sets.
+        final class Acc {
             var trackCount = 0
-            var albums = Set<String>()
+            var albums = Set<Int>()
             var duration = 0.0
             var bytes: Int64 = 0
         }
 
-        var allAlbums = Set<String>()
+        var allAlbums = Set<Int>()
         var totalBytes: Int64 = 0
         var totalDuration = 0.0
         var losslessCount = 0
@@ -535,38 +646,114 @@ public struct CollectionFormatSummary: Sendable, Hashable {
         var srAcc: [Int: Acc] = [:]
         var bdAcc: [Int: Acc] = [:]
 
-        for track in tracks {
-            let albumKey = "\(AlbumGrouper.normalizeGroupingToken(AlbumGrouper.resolvedAlbumArtist(for: track)))|\(AlbumGrouper.normalizeGroupingToken(AlbumGrouper.stripDiscSuffix(from: track.album).baseTitle))"
-            if !track.album.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                allAlbums.insert(albumKey)
+        var normArtistCache: [String: String] = [:]
+        var normAlbumBaseCache: [String: String] = [:]
+        var albumIDByKey: [String: Int] = [:]
+        var nextAlbumID = 0
+
+        // Consecutive tracks in a library almost always belong to the same album.
+        var hasLast = false
+        var lastAlbum = ""
+        var lastIsCompilation = false
+        var lastAlbumArtists: [String] = []
+        var lastArtists: [String] = []
+        var lastAlbumID = -1
+        var lastAlbumNonBlank = false
+
+        @inline(__always)
+        func bump<K: Hashable>(_ dict: inout [K: Acc], key: K, albumID: Int, duration: Double, bytes: Int64) {
+            if let a = dict[key] {
+                a.trackCount += 1
+                if albumID >= 0 { a.albums.insert(albumID) }
+                a.duration += duration
+                a.bytes += bytes
+            } else {
+                let a = Acc()
+                a.trackCount = 1
+                if albumID >= 0 { a.albums.insert(albumID) }
+                a.duration = duration
+                a.bytes = bytes
+                dict[key] = a
             }
-            totalBytes += track.fileSize
-            totalDuration += track.effectiveDurationSeconds
+        }
+
+        for track in tracks {
+            let albumID: Int
+            let albumNonBlank: Bool
+            if track.album.isEmpty {
+                albumID = -1
+                albumNonBlank = false
+            } else if hasLast
+                && track.album == lastAlbum
+                && track.isCompilation == lastIsCompilation
+                && track.albumArtists == lastAlbumArtists
+                && (!track.albumArtists.isEmpty || track.isCompilation || track.artists == lastArtists) {
+                albumID = lastAlbumID
+                albumNonBlank = lastAlbumNonBlank
+            } else {
+                let rawArtist = AlbumGrouper.resolvedAlbumArtist(for: track)
+                let normArtist: String
+                if let cached = normArtistCache[rawArtist] {
+                    normArtist = cached
+                } else {
+                    let computed = AlbumGrouper.normalizeGroupingToken(rawArtist)
+                    normArtistCache[rawArtist] = computed
+                    normArtist = computed
+                }
+
+                let normAlbum: String
+                if let cached = normAlbumBaseCache[track.album] {
+                    normAlbum = cached
+                } else {
+                    let base = AlbumGrouper.stripDiscSuffix(from: track.album).baseTitle
+                    let computed = AlbumGrouper.normalizeGroupingToken(base)
+                    normAlbumBaseCache[track.album] = computed
+                    normAlbum = computed
+                }
+
+                let albumKey = "\(normArtist)|\(normAlbum)"
+                if let existingID = albumIDByKey[albumKey] {
+                    albumID = existingID
+                } else {
+                    albumID = nextAlbumID
+                    nextAlbumID += 1
+                    albumIDByKey[albumKey] = albumID
+                }
+                albumNonBlank = !PlainText.isBlank(track.album)
+
+                hasLast = true
+                lastAlbum = track.album
+                lastIsCompilation = track.isCompilation
+                lastAlbumArtists = track.albumArtists
+                lastArtists = track.artists
+                lastAlbumID = albumID
+                lastAlbumNonBlank = albumNonBlank
+            }
+
+            if albumNonBlank {
+                allAlbums.insert(albumID)
+            }
+
+            let dur = track.effectiveDurationSeconds
+            let size = track.fileSize
+            totalBytes += size
+            totalDuration += dur
             if track.isLossless { losslessCount += 1 } else { lossyCount += 1 }
             if track.isHiRes { hiResCount += 1 }
             if track.format.isDSD { dsdCount += 1 }
             if track.isLoved { lovedCount += 1 }
             if track.hasLyrics { lyricsCount += 1 }
 
-            func bump<K: Hashable>(_ dict: inout [K: Acc], key: K) {
-                var a = dict[key] ?? Acc()
-                a.trackCount += 1
-                if !track.album.isEmpty { a.albums.insert(albumKey) }
-                a.duration += track.effectiveDurationSeconds
-                a.bytes += track.fileSize
-                dict[key] = a
-            }
-
             if let y = track.year, y >= 1500 && y <= 2200 {
-                bump(&yearAcc, key: y)
-                bump(&decadeAcc, key: (y / 10) * 10)
+                bump(&yearAcc, key: y, albumID: albumID, duration: dur, bytes: size)
+                bump(&decadeAcc, key: (y / 10) * 10, albumID: albumID, duration: dur, bytes: size)
             }
-            bump(&formatAcc, key: track.format)
+            bump(&formatAcc, key: track.format, albumID: albumID, duration: dur, bytes: size)
             if track.sampleRate > 0 {
-                bump(&srAcc, key: track.sampleRate)
+                bump(&srAcc, key: track.sampleRate, albumID: albumID, duration: dur, bytes: size)
             }
             if let bitDepth = track.storedBitDepth {
-                bump(&bdAcc, key: bitDepth)
+                bump(&bdAcc, key: bitDepth, albumID: albumID, duration: dur, bytes: size)
             }
         }
 
@@ -730,40 +917,150 @@ public enum CollectionInsightsAggregator {
     ) -> CollectionInsightsReport {
         let currentYear = calendar.component(.year, from: now)
         var yearSet = Set<Int>([currentYear])
+
+        // Cache calendar year [start, end) intervals so we avoid calling ICU calendar.component
+        // tens of thousands of times across play history.
+        struct YearSpan {
+            let start: Date
+            let end: Date
+            let year: Int
+        }
+        var yearSpans: [YearSpan] = []
+        if let currentSpan = calendar.dateInterval(of: .year, for: now) {
+            yearSpans.append(YearSpan(start: currentSpan.start, end: currentSpan.end, year: currentYear))
+        }
+        @inline(__always)
+        func yearOf(_ date: Date) -> Int {
+            for span in yearSpans where date >= span.start && date < span.end {
+                return span.year
+            }
+            let y = calendar.component(.year, from: date)
+            if let interval = calendar.dateInterval(of: .year, for: date) {
+                yearSpans.append(YearSpan(start: interval.start, end: interval.end, year: y))
+            }
+            return y
+        }
+
+        let cutoff30 = calendar.date(byAdding: .day, value: -30, to: now) ?? now.addingTimeInterval(-30 * 86_400)
+        let upper30 = now.addingTimeInterval(3600)
+        var scopedEvents: [PlayHistoryEntry] = []
+        scopedEvents.reserveCapacity(min(playEvents.count, 4096))
+
         for ev in playEvents where ev.completed {
-            yearSet.insert(calendar.component(.year, from: ev.playedAt))
+            let evYear = yearOf(ev.playedAt)
+            yearSet.insert(evYear)
+            let matches: Bool
+            switch period {
+            case .last30Days:
+                matches = ev.playedAt >= cutoff30 && ev.playedAt <= upper30
+            case .thisYear:
+                matches = evYear == currentYear
+            case .lastYear:
+                matches = evYear == (currentYear - 1)
+            case .allTime:
+                matches = true
+            case .customYear(let y):
+                matches = evYear == y
+            }
+            if matches {
+                scopedEvents.append(ev)
+            }
         }
         let availableYears = yearSet.sorted(by: >)
 
-        let cutoff30 = calendar.date(byAdding: .day, value: -30, to: now) ?? now.addingTimeInterval(-30 * 86_400)
-        let scopedEvents = playEvents.filter { ev in
-            guard ev.completed else { return false }
-            switch period {
-            case .last30Days:
-                return ev.playedAt >= cutoff30 && ev.playedAt <= now.addingTimeInterval(3600)
-            case .thisYear:
-                return calendar.component(.year, from: ev.playedAt) == currentYear
-            case .lastYear:
-                return calendar.component(.year, from: ev.playedAt) == (currentYear - 1)
-            case .allTime:
-                return true
-            case .customYear(let y):
-                return calendar.component(.year, from: ev.playedAt) == y
+        var tracksByID: [UUID: Track] = [:]
+        if !scopedEvents.isEmpty {
+            if scopedEvents.count * 4 < libraryTracks.count {
+                var neededIDs = Set<UUID>()
+                neededIDs.reserveCapacity(scopedEvents.count)
+                for ev in scopedEvents { neededIDs.insert(ev.trackID) }
+                tracksByID.reserveCapacity(neededIDs.count)
+                for track in libraryTracks where neededIDs.contains(track.id) {
+                    tracksByID[track.id] = track
+                }
+            } else {
+                tracksByID.reserveCapacity(libraryTracks.count)
+                for track in libraryTracks { tracksByID[track.id] = track }
             }
         }
 
-        var tracksByID: [UUID: Track] = [:]
-        tracksByID.reserveCapacity(libraryTracks.count)
-        for track in libraryTracks { tracksByID[track.id] = track }
+        final class ArtistAcc {
+            let display: String
+            var plays: Int = 0
+            var seconds: Double = 0
+            var artworkHash: String?
+            init(display: String, artworkHash: String?) {
+                self.display = display
+                self.artworkHash = artworkHash
+            }
+        }
+        final class AlbumAcc {
+            let album: String
+            let artist: String
+            var plays: Int = 0
+            var seconds: Double = 0
+            var artworkHash: String?
+            var trackIDs = Set<UUID>()
+            init(album: String, artist: String, artworkHash: String?) {
+                self.album = album
+                self.artist = artist
+                self.artworkHash = artworkHash
+            }
+        }
+        final class TrackAcc {
+            let title: String
+            let artist: String
+            let album: String
+            var plays: Int = 0
+            var seconds: Double = 0
+            var artworkHash: String?
+            init(title: String, artist: String, album: String, artworkHash: String?) {
+                self.title = title
+                self.artist = artist
+                self.album = album
+                self.artworkHash = artworkHash
+            }
+        }
+
+        struct ResolvedTrackMeta {
+            let artistName: String
+            let creditedArtist: String
+            let artistKey: String
+            let rawAlbum: String
+            let cleanAlbum: String
+            let albumKey: String
+            let title: String
+        }
 
         var totalSeconds = 0.0
         var uniqueArtists = Set<String>()
         var uniqueAlbums = Set<String>()
         var uniqueTracks = Set<UUID>()
 
-        var artistStats: [String: (display: String, plays: Int, seconds: Double, artworkHash: String?)] = [:]
-        var albumStats: [String: (album: String, artist: String, plays: Int, seconds: Double, artworkHash: String?, trackIDs: Set<UUID>)] = [:]
-        var trackStats: [UUID: (title: String, artist: String, album: String, plays: Int, seconds: Double, artworkHash: String?)] = [:]
+        var artistStats: [String: ArtistAcc] = [:]
+        var albumStats: [String: AlbumAcc] = [:]
+        var trackStats: [UUID: TrackAcc] = [:]
+        var normCache: [String: String] = [:]
+        var stripDiscCache: [String: String] = [:]
+        var resolvedTrackMeta: [UUID: ResolvedTrackMeta] = [:]
+        let unknownArtistLabel = String(localized: "Unknown Artist")
+        let unknownTrackLabel = String(localized: "Unknown Track")
+
+        @inline(__always)
+        func normCached(_ s: String) -> String {
+            if let hit = normCache[s] { return hit }
+            let val = AlbumGrouper.normalizeGroupingToken(s)
+            normCache[s] = val
+            return val
+        }
+
+        @inline(__always)
+        func stripDiscCached(_ s: String) -> String {
+            if let hit = stripDiscCache[s] { return hit }
+            let val = AlbumGrouper.stripDiscSuffix(from: s).baseTitle
+            stripDiscCache[s] = val
+            return val
+        }
 
         var matchedPlays = 0
         var losslessPlays = 0
@@ -780,41 +1077,112 @@ public enum CollectionInsightsAggregator {
             totalSeconds += listened
             uniqueTracks.insert(ev.trackID)
 
-            let artistName = {
-                let raw = track?.albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                if !raw.isEmpty { return raw }
-                let evArtist = ev.artistDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
-                return evArtist.isEmpty ? String(localized: "Unknown Artist") : evArtist
-            }()
-            // A compilation is an album by "Various Artists", but its plays belong to the artists on it.
-            let creditedArtist = track.map(\.creditedArtistDisplay).flatMap { $0.isEmpty ? nil : $0 } ?? artistName
-            let artistKey = AlbumGrouper.normalizeGroupingToken(creditedArtist)
-            uniqueArtists.insert(artistKey)
-            var aStat = artistStats[artistKey] ?? (creditedArtist, 0, 0, track?.artworkHash)
-            aStat.plays += 1
-            aStat.seconds += listened
-            if aStat.artworkHash == nil { aStat.artworkHash = track?.artworkHash }
-            artistStats[artistKey] = aStat
+            let artistName: String
+            let creditedArtist: String
+            let artistKey: String
+            let rawAlbum: String
+            let cleanAlbum: String
+            let albumKey: String
+            let title: String
 
-            let rawAlbum = (track?.album ?? ev.album).trimmingCharacters(in: .whitespacesAndNewlines)
-            if !rawAlbum.isEmpty {
-                let cleanAlbum = AlbumGrouper.stripDiscSuffix(from: rawAlbum).baseTitle
-                let albumKey = AlbumGrouper.normalizeGroupingToken(artistName) + "|" + AlbumGrouper.normalizeGroupingToken(cleanAlbum)
-                uniqueAlbums.insert(albumKey)
-                var alStat = albumStats[albumKey] ?? (cleanAlbum, artistName, 0, 0, track?.artworkHash, Set<UUID>())
-                alStat.plays += 1
-                alStat.seconds += listened
-                alStat.trackIDs.insert(ev.trackID)
-                if alStat.artworkHash == nil { alStat.artworkHash = track?.artworkHash }
-                albumStats[albumKey] = alStat
+            if let track {
+                if let meta = resolvedTrackMeta[ev.trackID] {
+                    artistName = meta.artistName
+                    creditedArtist = meta.creditedArtist
+                    artistKey = meta.artistKey
+                    rawAlbum = meta.rawAlbum
+                    cleanAlbum = meta.cleanAlbum
+                    albumKey = meta.albumKey
+                    title = meta.title
+                } else {
+                    let rawArtist = track.albumArtistDisplay
+                    let trimmedArtist = PlainText.isTidy(rawArtist) ? rawArtist : rawArtist.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmedArtist.isEmpty {
+                        artistName = trimmedArtist
+                    } else {
+                        let evArtist = PlainText.isTidy(ev.artistDisplay) ? ev.artistDisplay : ev.artistDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
+                        artistName = evArtist.isEmpty ? unknownArtistLabel : evArtist
+                    }
+                    let credited = track.creditedArtistDisplay
+                    creditedArtist = credited.isEmpty ? artistName : credited
+                    artistKey = normCached(creditedArtist)
+                    rawAlbum = PlainText.isTidy(track.album) ? track.album : track.album.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !rawAlbum.isEmpty {
+                        cleanAlbum = stripDiscCached(rawAlbum)
+                        albumKey = normCached(artistName) + "|" + normCached(cleanAlbum)
+                    } else {
+                        cleanAlbum = ""
+                        albumKey = ""
+                    }
+                    title = track.displayTitle
+                    // Only cache when artistName did not fall back to event-specific artistDisplay.
+                    if !trimmedArtist.isEmpty {
+                        resolvedTrackMeta[ev.trackID] = ResolvedTrackMeta(
+                            artistName: artistName,
+                            creditedArtist: creditedArtist,
+                            artistKey: artistKey,
+                            rawAlbum: rawAlbum,
+                            cleanAlbum: cleanAlbum,
+                            albumKey: albumKey,
+                            title: title
+                        )
+                    }
+                }
+            } else {
+                let evArtist = PlainText.isTidy(ev.artistDisplay) ? ev.artistDisplay : ev.artistDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
+                artistName = evArtist.isEmpty ? unknownArtistLabel : evArtist
+                creditedArtist = artistName
+                artistKey = normCached(creditedArtist)
+                rawAlbum = PlainText.isTidy(ev.album) ? ev.album : ev.album.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !rawAlbum.isEmpty {
+                    cleanAlbum = stripDiscCached(rawAlbum)
+                    albumKey = normCached(artistName) + "|" + normCached(cleanAlbum)
+                } else {
+                    cleanAlbum = ""
+                    albumKey = ""
+                }
+                title = ev.trackTitle.isEmpty ? unknownTrackLabel : ev.trackTitle
             }
 
-            let title = track?.displayTitle ?? (ev.trackTitle.isEmpty ? String(localized: "Unknown Track") : ev.trackTitle)
-            var tStat = trackStats[ev.trackID] ?? (title, creditedArtist, rawAlbum, 0, 0, track?.artworkHash)
-            tStat.plays += 1
-            tStat.seconds += listened
-            if tStat.artworkHash == nil { tStat.artworkHash = track?.artworkHash }
-            trackStats[ev.trackID] = tStat
+            let artHash = track?.artworkHash
+            uniqueArtists.insert(artistKey)
+            if let aStat = artistStats[artistKey] {
+                aStat.plays += 1
+                aStat.seconds += listened
+                if aStat.artworkHash == nil { aStat.artworkHash = artHash }
+            } else {
+                let aStat = ArtistAcc(display: creditedArtist, artworkHash: artHash)
+                aStat.plays = 1
+                aStat.seconds = listened
+                artistStats[artistKey] = aStat
+            }
+
+            if !rawAlbum.isEmpty {
+                uniqueAlbums.insert(albumKey)
+                if let alStat = albumStats[albumKey] {
+                    alStat.plays += 1
+                    alStat.seconds += listened
+                    alStat.trackIDs.insert(ev.trackID)
+                    if alStat.artworkHash == nil { alStat.artworkHash = artHash }
+                } else {
+                    let alStat = AlbumAcc(album: cleanAlbum, artist: artistName, artworkHash: artHash)
+                    alStat.plays = 1
+                    alStat.seconds = listened
+                    alStat.trackIDs.insert(ev.trackID)
+                    albumStats[albumKey] = alStat
+                }
+            }
+
+            if let tStat = trackStats[ev.trackID] {
+                tStat.plays += 1
+                tStat.seconds += listened
+                if tStat.artworkHash == nil { tStat.artworkHash = artHash }
+            } else {
+                let tStat = TrackAcc(title: title, artist: creditedArtist, album: rawAlbum, artworkHash: artHash)
+                tStat.plays = 1
+                tStat.seconds = listened
+                trackStats[ev.trackID] = tStat
+            }
 
             if let track {
                 matchedPlays += 1
