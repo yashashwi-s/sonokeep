@@ -1204,6 +1204,14 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         }
     }
 
+    /// Plays songs that are on this device already. An album that still arrives song by song ends here: starting with the
+    /// same song, it would add the rest of its songs to these.
+    func playDownloads(_ tracks: [Track], startingAt index: Int, via playback: MobilePlaybackController) async {
+        cancelPrefetch()
+        queueOwner = playback
+        await playback.play(tracks: tracks, startingAt: index)
+    }
+
     /// The next song of the album that is playing. When the connection is gone for a while, for example in a tunnel,
     /// the song is asked for again instead of being left out. Throws once that took half an hour.
     /// Returns nil for a song the server can't send, and when a later song is on this device already.

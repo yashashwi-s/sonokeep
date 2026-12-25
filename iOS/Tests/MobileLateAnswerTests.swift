@@ -132,6 +132,28 @@ final class MobileLateAnswerTests: XCTestCase {
         XCTAssertEqual(player.currentTrack?.title, "slow")
     }
 
+    /// An album played from the server. Then its first song was tapped under Downloads, and the album still joined them.
+    func testAnAlbumThatStillArrivesDoesNotJoinTheDownloads() async throws {
+        let store = try makeServer()
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        let first = try serverSong("first")
+        SlowMusicServer.isHolding = true
+        await store.playSongs([first, try serverSong("slow")], via: player)
+        player.pausePlayback()
+        let isOnItsWay = await eventually { store.downloadingSongIDs.contains("slow") }
+        XCTAssertTrue(isOnItsWay)
+
+        let file = try XCTUnwrap(store.cachedFileURL(forSongID: "first"))
+        await store.playDownloads([store.makeTrack(from: first, localURL: file)], startingAt: 0, via: player)
+        player.pausePlayback()
+        SlowMusicServer.isHolding = false
+        let hasEnded = await eventually { !store.downloadingSongIDs.contains("slow") }
+        XCTAssertTrue(hasEnded)
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(player.queue.map(\.title), ["first"])
+    }
+
     /// A file opened from another app can wait minutes for an import before it. It asks the same way.
     func testOnlyTheNewestRequestForMusicCounts() async throws {
         let player = try makePlayer()
