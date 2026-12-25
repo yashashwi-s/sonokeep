@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-25T05:40:00Z",
-  "now": "The seventh version is put together with everything the other runs made until eleven, about seventy repairs. All of them are read. It goes to the Macs at five past one.",
+  "updated": "2026-12-25T06:12:00Z",
+  "now": "The seventh version holds everything the other runs made until half past eleven. It goes to the Macs at five past one. The work of the second team is taken in as soon as it has code that passes its checks.",
   "limits": {
-    "at": "2026-12-25T05:38:02Z",
-    "window": 28,
+    "at": "2026-12-25T06:04:30Z",
+    "window": 36,
     "reset": "2026-12-25T09:50:00Z",
-    "week": 56
+    "week": 57
   },
   "cards": [
     {
