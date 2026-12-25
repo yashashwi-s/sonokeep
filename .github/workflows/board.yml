@@ -7,13 +7,18 @@ on:
   schedule:
     - cron: "7,17,27,37,47,57 * * * *"
   workflow_dispatch:
+    inputs:
+      again:
+        description: Bring all pictures and films back from the parcels sent so far
+        type: boolean
+        default: false
 
 permissions:
   actions: write
   contents: write
 
 concurrency:
-  group: ${{ github.event_name == 'push' && github.run_id || 'board' }}
+  group: ${{ (github.event_name == 'push' || inputs.again) && github.run_id || 'board' }}
   cancel-in-progress: false
 
 jobs:
@@ -28,7 +33,7 @@ jobs:
       - run: for i in 1 2 3; do gh workflow run board.yml -R "$GITHUB_REPOSITORY" --ref main && break; sleep 10; done
 
   board:
-    if: github.event_name != 'push'
+    if: github.event_name != 'push' && !inputs.again
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -57,9 +62,31 @@ jobs:
           KEY: ${{ secrets.BOARD_FILES_KEY }}
           FILES_KEY: ${{ runner.temp }}/files.key
         run: |
-          curl -fsm 20 -o /dev/null -H "x-board-key: $BOARD_KEY" "$BOARD_URL/api/bridge" || { echo "the board is not online yet"; exit 0; }
           printf '%s\n' "$KEY" > "$FILES_KEY"
           if [ -n "$(git ls-remote origin 'refs/heads/claude/files-*')" ]; then
             command -v ffmpeg > /dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg > /dev/null; }
           fi
           node scripts/board/bridge.mjs sync
+
+  again:
+    if: inputs.again
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        share: [0, 1, 2, 3]
+    env:
+      BOARD_KEY: ${{ secrets.BOARD_KEY }}
+      GH_TOKEN: ${{ github.token }}
+      KEY: ${{ secrets.BOARD_FILES_KEY }}
+      SHARE: ${{ matrix.share }}
+      SHARES: 4
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          FILES_KEY: ${{ runner.temp }}/files.key
+        run: |
+          printf '%s\n' "$KEY" > "$FILES_KEY"
+          command -v ffmpeg > /dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg > /dev/null; }
+          node scripts/board/bridge.mjs again
