@@ -270,4 +270,44 @@ final class MobileRedrawWorkTests: XCTestCase {
         try await store.deleteTracks(ids: [songs[0].id, songs[9].id])
         try check("After songs left the library")
     }
+
+    func testTheLengthOfASmartPlaylistFollowsItsSongs() async throws {
+        let store = try await makeStore(Self.songs(400))
+        let loved = SmartPlaylist(
+            name: "Loved",
+            rootGroup: SmartRuleGroup(
+                matchMode: .all,
+                children: [.predicate(SmartRulePredicate(field: .isLoved, op: .isTrue, value: "true"))]
+            )
+        )
+        try await store.upsertSmartPlaylist(loved)
+
+        func check(_ place: String) async throws {
+            // The rules are applied away from the main thread. What is shown until then has to fit together too.
+            for _ in 0..<200 {
+                let playlist = try XCTUnwrap(store.smartPlaylist(by: loved.id))
+                for _ in 0..<2 {
+                    let shown = store.songsAndSeconds(in: playlist)
+                    XCTAssertEqual(shown.songs, store.tracks(for: playlist), place)
+                    XCTAssertEqual(
+                        shown.seconds, shown.songs.reduce(0) { $0 + $1.effectiveDurationSeconds }, accuracy: 0.001, place
+                    )
+                }
+                if Set(store.tracks(for: playlist).map(\.id)) == Set(store.allLovedTracks.map(\.id)) { return }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            XCTFail("\(place): the songs never came")
+        }
+        try await check("At the start")
+        let other = try XCTUnwrap(store.tracks.first { !$0.isLoved }).id
+        store.applySurgicalTrackPatches(trackIDs: [other]) { $0.isLoved = true }
+        try await check("One song more")
+        store.applySurgicalTrackPatches(trackIDs: [other]) { $0.durationSeconds = 5_000 }
+        XCTAssertEqual(store.track(by: other)?.effectiveDurationSeconds, 5_000)
+        try await check("Another length")
+        let playlist = try XCTUnwrap(store.smartPlaylist(by: loved.id))
+        XCTAssertEqual(store.songsAndSeconds(in: playlist).songs.first { $0.id == other }?.durationSeconds, 5_000)
+        store.applySurgicalTrackPatches(trackIDs: [other]) { $0.isLoved = false }
+        try await check("One song less")
+    }
 }

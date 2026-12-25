@@ -884,13 +884,13 @@ public struct SmartPlaylistDetailView: View {
     public var body: some View {
         Group {
             if let playlist {
-                let matchedTracks = store.tracks(for: playlist)
+                let matching = store.songsAndSeconds(in: playlist)
+                let matchedTracks = matching.songs
                 let pinned = isSmartPlaylistPinned(playlist.id)
                 MobileList {
                     Section {
                         VStack(alignment: .leading, spacing: 8) {
-                            let totalSecs = matchedTracks.reduce(0.0) { $0 + $1.effectiveDurationSeconds }
-                            Text("\(MobileLibraryFormatting.songCountLabel(matchedTracks.count)) · \(MobileLibraryFormatting.totalDurationSummary(totalSecs))")
+                            Text("\(MobileLibraryFormatting.songCountLabel(matchedTracks.count)) · \(MobileLibraryFormatting.totalDurationSummary(matching.seconds))")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
 

@@ -604,7 +604,7 @@ public final class MobileLibraryStore: ObservableObject {
         didSet { shownSmartPlaylist = nil }
     }
     /// The songs of the smart playlist asked for last. Its page asks again each time it is drawn.
-    private var shownSmartPlaylist: (id: UUID, songs: [Track])?
+    private var shownSmartPlaylist: (id: UUID, songs: [Track], seconds: Double)?
     struct CachedSongListResult {
         let query: SongListQuery
         let tracks: [Track]
@@ -1902,20 +1902,28 @@ public final class MobileLibraryStore: ObservableObject {
     }
 
     public func tracks(for smartPlaylist: SmartPlaylist) -> [Track] {
+        songsAndSeconds(in: smartPlaylist).songs
+    }
+
+    /// The songs, and how long all of them play. A smart playlist can hold most of the library.
+    func songsAndSeconds(in smartPlaylist: SmartPlaylist) -> (songs: [Track], seconds: Double) {
+        func seconds(_ songs: [Track]) -> Double { songs.reduce(0.0) { $0 + $1.effectiveDurationSeconds } }
         if let cached = smartPlaylistTracksByID[smartPlaylist.id],
            smartPlaylists.first(where: { $0.id == smartPlaylist.id }) == smartPlaylist {
-            if let shown = shownSmartPlaylist, shown.id == smartPlaylist.id { return shown.songs }
+            if let shown = shownSmartPlaylist, shown.id == smartPlaylist.id { return (shown.songs, shown.seconds) }
             let songs = cached.map(\.song)
-            shownSmartPlaylist = (smartPlaylist.id, songs)
-            return songs
+            let total = seconds(songs)
+            shownSmartPlaylist = (smartPlaylist.id, songs, total)
+            return (songs, total)
         }
-        return smartEvaluator.evaluate(
+        let songs = smartEvaluator.evaluate(
             smartPlaylist,
             tracks: tracks,
             sourceNames: sourceNamesByID,
             manualPlaylists: manualPlaylists,
             smartPlaylists: smartPlaylists
         )
+        return (songs, seconds(songs))
     }
 
     /// How many songs `tracks(for:)` would return, without collecting them. Rows only show the number.
