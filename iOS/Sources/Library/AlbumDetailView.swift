@@ -99,8 +99,9 @@ public struct AlbumDetailView: View {
                     .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: largeTitleShows)
             }
         }
-        .onAppear {
-            if anchorTrackID == nil { anchorTrackID = store.album(by: albumID)?.tracks.first?.id }
+        // Asked again when the first song changes: once that one was removed, it could not lead to the album any more.
+        .onChange(of: album?.tracks.first?.id, initial: true) { _, first in
+            if let first { anchorTrackID = first }
         }
         .opensSongPages(store: store, from: .album(albumID))
         .iPadNowPlayingToolbarItem()
