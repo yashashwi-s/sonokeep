@@ -413,6 +413,7 @@ public struct TrackTableView: View {
                 isVirtualizedMode: useVirtualized,
                 virtualizedRowCount: appState.virtualizedRowCount,
                 virtualizedQueryRevision: appState.virtualizedQueryRevision,
+                virtualizedMarksRevision: appState.virtualizedMarksRevision,
                 virtualizedQuery: appState.searchQuery,
                 virtualizedSourceID: appState.virtualizedActiveSourceID,
                 virtualizedSortSpec: appState.virtualizedActiveSortSpec,
@@ -2370,6 +2371,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
     let isVirtualizedMode: Bool
     let virtualizedRowCount: Int
     let virtualizedQueryRevision: Int
+    var virtualizedMarksRevision: Int = 0
     let virtualizedQuery: String
     let virtualizedSourceID: UUID?
     let virtualizedSortSpec: TrackSortSpec
@@ -2506,6 +2508,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             isVirtualizedMode: isVirtualizedMode,
             virtualizedRowCount: virtualizedRowCount,
             virtualizedQueryRevision: virtualizedQueryRevision,
+            virtualizedMarksRevision: virtualizedMarksRevision,
             virtualizedQuery: virtualizedQuery,
             virtualizedSourceID: virtualizedSourceID,
             virtualizedSortSpec: virtualizedSortSpec,
@@ -2562,6 +2565,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             isVirtualizedMode: isVirtualizedMode,
             virtualizedRowCount: virtualizedRowCount,
             virtualizedQueryRevision: virtualizedQueryRevision,
+            virtualizedMarksRevision: virtualizedMarksRevision,
             virtualizedQuery: virtualizedQuery,
             virtualizedSourceID: virtualizedSourceID,
             virtualizedSortSpec: virtualizedSortSpec,
@@ -2616,6 +2620,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         private var isVirtualizedMode: Bool = false
         private var virtualizedRowCount: Int = 0
         private var lastVirtualizedRevision: Int = -1
+        private var lastVirtualizedMarksRevision: Int = 0
+        internal private(set) var virtualizedVisibleMarksReloadCountForTesting = 0
         private var virtualizedQuery: String = ""
         private var virtualizedSourceID: UUID? = nil
         private var virtualizedSortSpec: TrackSortSpec = TrackSortSpec()
@@ -2957,6 +2963,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             isVirtualizedMode newVirtualizedMode: Bool,
             virtualizedRowCount newVirtualizedRowCount: Int,
             virtualizedQueryRevision newVirtualizedQueryRevision: Int,
+            virtualizedMarksRevision newVirtualizedMarksRevision: Int = 0,
             virtualizedQuery newVirtualizedQuery: String,
             virtualizedSourceID newVirtualizedSourceID: UUID?,
             virtualizedSortSpec newVirtualizedSortSpec: TrackSortSpec,
@@ -2996,6 +3003,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                         isVirtualizedMode: newVirtualizedMode,
                         virtualizedRowCount: newVirtualizedRowCount,
                         virtualizedQueryRevision: newVirtualizedQueryRevision,
+                        virtualizedMarksRevision: newVirtualizedMarksRevision,
                         virtualizedQuery: newVirtualizedQuery,
                         virtualizedSourceID: newVirtualizedSourceID,
                         virtualizedSortSpec: newVirtualizedSortSpec,
@@ -3146,6 +3154,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     self.lastTracksCount = 0
                 }
 
+                let marksChanged = !modeChanged && (newVirtualizedMarksRevision != lastVirtualizedMarksRevision)
+                self.lastVirtualizedMarksRevision = newVirtualizedMarksRevision
+
                 if queryChanged {
                     cancelVirtualizedPrefetches()
                     self.virtualizedRowCount = newVirtualizedRowCount
@@ -3183,7 +3194,10 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                         lastSyncedVirtualizedSelectionIDs = []
                         lastSyncedSelectionRevision = nil
                     }
-                } else if (oldCurrentTrackID != newCurrentTrackID || statusChanged) && !editingNow && tableView.numberOfColumns > 0 {
+                } else if (oldCurrentTrackID != newCurrentTrackID || statusChanged || marksChanged) && !editingNow && tableView.numberOfColumns > 0 {
+                    if marksChanged {
+                        virtualizedVisibleMarksReloadCountForTesting += 1
+                    }
                     let visibleRange = tableView.rows(in: tableView.visibleRect)
                     if visibleRange.length > 0 {
                         let start = max(0, visibleRange.location)

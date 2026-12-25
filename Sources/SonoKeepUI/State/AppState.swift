@@ -215,6 +215,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         libraryStats.totalTracks == 0 && allTracks.isEmpty
     }
     @Published public internal(set) var virtualizedQueryRevision: Int = 0
+    @Published public internal(set) var virtualizedMarksRevision: Int = 0
+    private var lastLibraryRefreshKind: LargeLibraryRefresh = .readAgain
+    private var lastLibraryRefreshMarksAlreadyApplied: Bool = false
+    private var lastOptimisticMarkTracks: [UUID: (rating: Int, isLoved: Bool, playCount: Int)] = [:]
     @Published public var allTracks: [Track] = [] {
         didSet {
             LongLists.letGo(oldValue)
@@ -2614,9 +2618,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
         primary.$libraryDataRevision
             .dropFirst()
-            .sink { [weak self] rev in
+            .sink { [weak self, weak primary] rev in
                 guard let self else { return }
                 self.libraryDataRevision = rev
+                if let primary, self.canUseVirtualizedMarksFastPath(for: primary.lastLibraryRefreshKind) {
+                    if !primary.lastLibraryRefreshMarksAlreadyApplied {
+                        self.virtualizedMarksRevision &+= 1
+                    }
+                    return
+                }
                 self.recomputeDisplayedTracks()
             }
             .store(in: &cancellables)
@@ -3758,6 +3768,20 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         // `Published` has no in-place access: writing one element copies the whole collection. Every
         // collection below is therefore changed in a local copy and assigned once.
         let upsertedByID = Dictionary(upserted.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+        let marksAlreadyApplied: Bool
+        switch refresh {
+        case .listeningMarks(saved: false):
+            lastOptimisticMarkTracks = upsertedByID.mapValues { ($0.rating, $0.isLoved, $0.playCount) }
+            marksAlreadyApplied = false
+        case .listeningMarks(saved: true):
+            marksAlreadyApplied = !lastOptimisticMarkTracks.isEmpty && upsertedByID.allSatisfy { id, track in
+                lastOptimisticMarkTracks[id].map { $0 == (track.rating, track.isLoved, track.playCount) } == true
+            }
+            lastOptimisticMarkTracks.removeAll(keepingCapacity: false)
+        case .playCounts, .readAgain:
+            lastOptimisticMarkTracks.removeAll(keepingCapacity: false)
+            marksAlreadyApplied = false
+        }
         let updatedCurrent = currentTrack.flatMap { upsertedByID[$0.id] }
         // Only the changed songs matter here, not the whole queue.
         let queuedIDs: Set<UUID>
@@ -3782,7 +3806,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.libraryStats = refreshedStats
             }
             queueManager.updateTrackMetadata(upserted)
+            lastLibraryRefreshKind = refresh
+            lastLibraryRefreshMarksAlreadyApplied = marksAlreadyApplied
             raiseLibraryDataRevision(after: refresh)
+            if canUseVirtualizedMarksFastPath(for: refresh) {
+                if !marksAlreadyApplied {
+                    virtualizedMarksRevision &+= 1
+                }
+                return
+            }
             recomputeDisplayedTracks()
             return
         }
@@ -3811,10 +3843,24 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if let refreshedStats {
             self.libraryStats = refreshedStats
         }
+        lastLibraryRefreshKind = refresh
+        lastLibraryRefreshMarksAlreadyApplied = marksAlreadyApplied
         raiseLibraryDataRevision(after: refresh)
+        if canUseVirtualizedMarksFastPath(for: refresh) {
+            if !marksAlreadyApplied {
+                virtualizedMarksRevision &+= 1
+            }
+            return
+        }
         // The list from memory was made with the new value already. Only what the database finds can differ after saving.
         if isShownAlready, !listComesFromDatabase { return }
         recomputeDisplayedTracks()
+    }
+
+    private func canUseVirtualizedMarksFastPath(for refresh: LargeLibraryRefresh) -> Bool {
+        guard refresh.changesOnlyMarks, supportsVirtualizedTableForCurrentDestination else { return false }
+        guard !Self.marksMoveSongs(in: virtualizedActiveSortSpec) else { return false }
+        return SearchQueryParser.parse(searchQuery).isFreeTextOnly
     }
 
     private var listComesFromDatabase: Bool {
@@ -3825,7 +3871,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// Whether a rating, a loved mark or a play can move a song in a list of this order.
     private nonisolated static func marksMoveSongs(in sort: TrackSortSpec) -> Bool {
         sort.field.hasPrefix("virtual:")
-            || ["rating", "playCount", "play_count", "skipCount", "skip_count", "lastPlayed", "last_played"].contains(sort.field)
+            || ["rating", "loved", "isLoved", "is_loved", "playCount", "play_count", "skipCount", "skip_count", "lastPlayed", "last_played"].contains(sort.field)
     }
 
     /// Ratings, loved marks and play counts say nothing about composers, genres or the Inbox, so what was found out by

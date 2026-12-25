@@ -265,5 +265,120 @@ final class NeonClicksSpeedTests: XCTestCase {
         cell.configure(rating: 80, isSkippedInAutomation: false, isOffline: false, palette: palette)
         XCTAssertEqual(cell.appearanceRenderCountForTesting, rendersAfterFirst + 1)
     }
+
+    func testVirtualizedRatingSkipsDoubleReloadAndSecondaryWindowsEvaluateOwnSort() async throws {
+        let state = AppState(inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        state.virtualizationThreshold = 10
+        await state.ensureBootstrapped()
+
+        let songs = (0..<24).map { i in
+            var t = Track(filePath: "/music/v\(i).flac", format: .flac, title: String(format: "Song %02d", i))
+            t.album = "Album \(i / 6)"
+            t.durationSeconds = 180
+            t.fileSize = 10_000_000
+            return t
+        }
+        try await state.database.upsertTracks(songs)
+        await state.reloadTracksFromDatabase()
+        XCTAssertTrue(state.isVirtualizedLibraryMode)
+        XCTAssertTrue(state.supportsVirtualizedTableForCurrentDestination)
+
+        state.sortSpec = TrackSortSpec(field: "title", ascending: true)
+        let secondaryByRating = state.makeSecondaryBrowserState()
+        secondaryByRating.sortSpec = TrackSortSpec(field: "rating", ascending: false)
+        let secondaryByAlbum = state.makeSecondaryBrowserState()
+        secondaryByAlbum.sortSpec = TrackSortSpec(field: "album", ascending: true)
+
+        // Prefetch page 0 so in-place mark update is observable
+        _ = try await state.virtualizedTrackStore.fetchPage(offset: 0, limit: 24, sort: state.virtualizedActiveSortSpec)
+
+        let primaryQueryRevBefore = state.virtualizedQueryRevision
+        let primaryMarksRevBefore = state.virtualizedMarksRevision
+        let ratingSecQueryRevBefore = secondaryByRating.virtualizedQueryRevision
+        let albumSecQueryRevBefore = secondaryByAlbum.virtualizedQueryRevision
+        let albumSecMarksRevBefore = secondaryByAlbum.virtualizedMarksRevision
+
+        await state.setTrackRating(trackID: songs[0].id, rating: 80)
+
+        XCTAssertEqual(state.virtualizedQueryRevision, primaryQueryRevBefore, "Rating in title-sorted virtualized list must not bump virtualizedQueryRevision")
+        XCTAssertEqual(state.virtualizedMarksRevision, primaryMarksRevBefore + 1, "Rating must bump virtualizedMarksRevision once (on saved: false, skipped on saved: true)")
+        XCTAssertEqual(state.virtualizedTrackStore.cachedRow(at: 0, sort: state.virtualizedActiveSortSpec)?.rating, 80)
+
+        XCTAssertEqual(secondaryByAlbum.virtualizedQueryRevision, albumSecQueryRevBefore, "Album-sorted secondary window takes marks fast path")
+        XCTAssertEqual(secondaryByAlbum.virtualizedMarksRevision, albumSecMarksRevBefore + 1)
+        XCTAssertGreaterThan(secondaryByRating.virtualizedQueryRevision, ratingSecQueryRevBefore, "Rating-sorted secondary window must re-query its own sort")
+
+        // Verify TrackTableView reloads visible rows only when virtualizedMarksRevision bumps
+        let table = SonoKeepNSTableView(frame: NSRect(x: 0, y: 0, width: 600, height: 300))
+        let scroll = NSScrollView(frame: table.frame)
+        scroll.documentView = table
+        let coordinator = AppKitTrackTableRepresentable.Coordinator(appState: state)
+        table.dataSource = coordinator
+        table.delegate = coordinator
+        coordinator.tableView = table
+
+        func applyVirtualized(marksRev: Int) {
+            coordinator.applyUpdate(
+                tracks: [],
+                displayedTracksRevision: state.displayedTracksRevision,
+                isUsingAppStateDisplayedTracks: true,
+                isVirtualizedMode: true,
+                virtualizedRowCount: state.virtualizedRowCount,
+                virtualizedQueryRevision: state.virtualizedQueryRevision,
+                virtualizedMarksRevision: marksRev,
+                virtualizedQuery: state.searchQuery,
+                virtualizedSourceID: state.virtualizedActiveSourceID,
+                virtualizedSortSpec: state.virtualizedActiveSortSpec,
+                columns: TableColumnConfig.defaults,
+                sortSpec: state.sortSpec,
+                groupByField: nil,
+                destination: .allTracks,
+                selectedTrackIDs: state.selectedTrackIDs,
+                selectionRevision: state.selectionRevision,
+                currentTrackID: nil,
+                playbackStatus: .stopped,
+                virtualTags: [],
+                textSize: .standard,
+                palette: SKTokens.palette(for: .studio),
+                pendingRevealTrackID: nil,
+                onRevealCompleted: nil
+            )
+        }
+
+        applyVirtualized(marksRev: state.virtualizedMarksRevision)
+        XCTAssertEqual(coordinator.virtualizedVisibleMarksReloadCountForTesting, 0)
+        applyVirtualized(marksRev: state.virtualizedMarksRevision + 1)
+        XCTAssertEqual(coordinator.virtualizedVisibleMarksReloadCountForTesting, 1)
+    }
+
+    func testRefreshStatusBarStatsComputesSmallResidentSelectionSynchronouslyInRAM() async throws {
+        let state = AppState(inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        state.virtualizationThreshold = 10
+        await state.ensureBootstrapped()
+
+        let songs = (0..<20).map { i -> Track in
+            var t = Track(filePath: "/music/s\(i).flac", format: .flac, title: "S\(i)")
+            t.durationSeconds = 100.0 + Double(i)
+            t.fileSize = Int64(1_000_000 + i * 500)
+            return t
+        }
+        try await state.database.upsertTracks(songs)
+        await state.reloadTracksFromDatabase()
+        XCTAssertTrue(state.isVirtualizedLibraryMode)
+
+        // Populate full-Track caches across all three dictionaries
+        state.tracksByID[songs[0].id] = songs[0]
+        state.queueTracksByID[songs[1].id] = songs[1]
+        state.resolvedTrackCache[songs[2].id] = songs[2]
+        let picked = [songs[0], songs[1], songs[2]]
+        state.selectedTrackIDs = Set(picked.map(\.id))
+
+        state.refreshStatusBarStats()
+
+        XCTAssertEqual(state.statusBarStats.scope, .selection)
+        XCTAssertEqual(state.statusBarStats.count, 3)
+        XCTAssertEqual(state.statusBarStats.durationSeconds, picked.reduce(0.0) { $0 + $1.effectiveDurationSeconds }, accuracy: 0.0001)
+        XCTAssertEqual(state.statusBarStats.totalBytes, picked.reduce(Int64(0)) { $0 + $1.fileSize })
+    }
     #endif
 }
