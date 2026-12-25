@@ -193,4 +193,89 @@ final class NeonMemorySpeedTests: XCTestCase {
         XCTAssertFalse(state.hasAudioUnitEditorCloseObserver(slotID: slot.id))
     }
     #endif
+
+    func testAlbumGridViewModelSkipsRedundantEditionMapsWhenCollapseEditionsOff() async throws {
+        let state = try await makeState()
+        let tracks = [
+            Track(
+                filePath: "/m/miles/kob-cd/01.flac",
+                format: .flac,
+                sampleRate: 44_100,
+                bitDepth: 16,
+                isLossless: true,
+                title: "So What",
+                artists: ["Miles Davis"],
+                album: "Kind of Blue",
+                albumArtists: ["Miles Davis"],
+                trackNumber: 1,
+                discNumber: 1
+            ),
+            Track(
+                filePath: "/m/miles/kob-remaster/01.flac",
+                format: .flac,
+                sampleRate: 96_000,
+                bitDepth: 24,
+                isLossless: true,
+                title: "So What",
+                artists: ["Miles Davis"],
+                album: "Kind of Blue (2013 Remaster)",
+                albumArtists: ["Miles Davis"],
+                trackNumber: 1,
+                discNumber: 1
+            ),
+            Track(
+                filePath: "/m/brubeck/timeout/01.flac",
+                format: .flac,
+                sampleRate: 44_100,
+                bitDepth: 16,
+                isLossless: true,
+                title: "Take Five",
+                artists: ["Dave Brubeck"],
+                album: "Time Out",
+                albumArtists: ["Dave Brubeck"],
+                trackNumber: 1,
+                discNumber: 1
+            )
+        ]
+        try await state.database.upsertTracks(tracks)
+        await state.reloadTracksFromDatabase()
+
+        let vm = AlbumGridViewModel()
+        await vm.loadNow(appState: state, query: AlbumGridQueryState())
+
+        // Default collapseEditions == false: zero-copy displayedAlbums & empty edition maps
+        XCTAssertFalse(vm.collapseEditions)
+        XCTAssertEqual(vm.displayedAlbums, vm.albums)
+        XCTAssertEqual(vm.displayedAlbums.count, 3)
+        XCTAssertTrue(vm.displayedAlbumEntries.isEmpty)
+        XCTAssertTrue(vm.displayedEditionsByID.isEmpty)
+        XCTAssertTrue(vm.displayedGroupKeyByID.isEmpty)
+        for album in vm.displayedAlbums {
+            let info = vm.editionsInfo(for: album)
+            XCTAssertEqual(info.groupKey, album.id)
+            XCTAssertEqual(info.editions, [album])
+        }
+
+        // collapseEditions == true: only multi-edition groups are stored in lookup dictionaries
+        vm.setCollapseEditions(true)
+        XCTAssertEqual(vm.displayedAlbums.count, 2)
+        XCTAssertEqual(vm.displayedEditionsByID.count, 1)
+        XCTAssertEqual(vm.displayedGroupKeyByID.count, 1)
+
+        let kobPrimary = try XCTUnwrap(vm.displayedAlbums.first(where: { $0.album.hasPrefix("Kind of Blue") }))
+        let kobInfo = vm.editionsInfo(for: kobPrimary)
+        XCTAssertEqual(kobInfo.editions.count, 2)
+
+        let timeOut = try XCTUnwrap(vm.displayedAlbums.first(where: { $0.album == "Time Out" }))
+        let timeOutInfo = vm.editionsInfo(for: timeOut)
+        XCTAssertEqual(timeOutInfo.groupKey, timeOut.id)
+        XCTAssertEqual(timeOutInfo.editions, [timeOut])
+
+        // Switching back to collapseEditions == false clears all edition maps cleanly
+        vm.setCollapseEditions(false)
+        XCTAssertEqual(vm.displayedAlbums, vm.albums)
+        XCTAssertTrue(vm.displayedAlbumEntries.isEmpty)
+        XCTAssertTrue(vm.displayedEditionsByID.isEmpty)
+        XCTAssertTrue(vm.displayedGroupKeyByID.isEmpty)
+    }
 }
