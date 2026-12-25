@@ -783,7 +783,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": " · %@%% bit-perfect"
+            "value": " · %@ %% bit-perfect"
           }
         },
         "fr": {
@@ -830,7 +830,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": " · %@%% de minutos bit-perfect"
+            "value": " · %@ %% de minutos bit-perfect"
           }
         },
         "fr": {
@@ -3187,7 +3187,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ et demi sur cinq."
+            "value": "%@ et demie sur cinq."
           }
         },
         "ja": {
@@ -4045,7 +4045,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "완료된 재생 %@회"
+            "value": "재생 %@회"
           }
         },
         "zh-Hans": {
@@ -4344,7 +4344,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ dB (Lautst. %@ dB + Anpassung %@ dB)"
+            "value": "%@ dB (Lautst. %@ dB + Feinabgleich %@ dB)"
           }
         },
         "en": {
@@ -5355,7 +5355,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@形式"
+            "value": "%@種類のフォーマット"
           }
         },
         "ko": {
@@ -6025,7 +6025,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 已分配给菜单命令%@。"
+            "value": "%@ 已分配给菜单命令“%@”。"
           }
         }
       }
@@ -8348,7 +8348,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@可供切换"
+            "value": "“%@”可供切换"
           }
         }
       }
@@ -9734,7 +9734,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No disponibles: pistas de %@ (no se han eliminado)"
+            "value": "Las pistas de %@ no están disponibles (no se han eliminado)"
           }
         },
         "fr": {
@@ -9781,7 +9781,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "De nuevo disponibles: pistas de %@"
+            "value": "Las pistas de %@ vuelven a estar disponibles"
           }
         },
         "fr": {
@@ -10945,7 +10945,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ · %lld件がローカルと一致"
+            "value": "%@ · %lld件がライブラリと一致"
           }
         },
         "ko": {
@@ -11157,7 +11157,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ · %lld fließend, %lld machbar"
+            "value": "%@ · %lld fließend, %lld brauchbar"
           }
         },
         "en": {
@@ -12112,7 +12112,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@%% Hi-Res"
+            "value": "%@ %% Hi-Res"
           }
         },
         "fr": {
@@ -12159,7 +12159,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@%% de reproducciones sin pérdida"
+            "value": "%@ %% de reproducciones sin pérdida"
           }
         },
         "fr": {
@@ -12206,7 +12206,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@%% sin pérdida, %@%% en alta resolución."
+            "value": "%@ %% sin pérdida, %@ %% en alta resolución."
           }
         },
         "fr": {
@@ -12253,7 +12253,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@%% de velocidad"
+            "value": "%@ %% de velocidad"
           }
         },
         "fr": {
@@ -14897,13 +14897,13 @@
                   "one": {
                     "stringUnit": {
                       "state": "translated",
-                      "value": "%arg transcodé"
+                      "value": "%arg converti"
                     }
                   },
                   "other": {
                     "stringUnit": {
                       "state": "translated",
-                      "value": "%arg transcodés"
+                      "value": "%arg convertis"
                     }
                   }
                 }
@@ -14946,7 +14946,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已拷贝 %lld · 已转码 %lld · 未更改 %lld · %@"
+            "value": "已拷贝 %lld · 已转换 %lld · 未更改 %lld · %@"
           }
         }
       }
@@ -16969,7 +16969,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld 个无损母版"
+            "value": "%lld 个无损母带"
           }
         }
       }
@@ -18362,7 +18362,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "앨범 %2$lld개 중 %1$lld개 측정됨(%3$lld%%) · 선: 일반적인 앨범, 띠: 중간 절반"
+            "value": "앨범 %2$lld개 중 %1$lld개 측정됨(%3$lld%%) · 선: 일반적인 앨범, 띠: 가운데 절반"
           }
         },
         "zh-Hans": {
@@ -19189,7 +19189,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已覆盖 %lld 项"
+            "value": "已更改 %lld 项"
           }
         }
       }
@@ -20323,7 +20323,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已选 %1$lld · %2$@"
+            "value": "已选 %1$lld 项 · %2$@"
           }
         }
       }
@@ -21408,7 +21408,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld ✓ fließend · %lld ~ machbar · %lld ✕ Konflikt · auf eine Markierung klicken für den Grund"
+            "value": "%lld ✓ fließend · %lld ~ brauchbar · %lld ✕ Reibung · für den Grund auf eine Markierung klicken"
           }
         },
         "en": {
@@ -25472,7 +25472,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "1形式"
+            "value": "1種類のフォーマット"
           }
         },
         "ko": {
@@ -27910,7 +27910,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "1. Profil du périphérique de sortie (sauf s’il cède au genre)"
+            "value": "1. Profil du périphérique de sortie (sauf s’il est réglé sur « Céder au genre »)"
           }
         },
         "ja": {
@@ -31275,7 +31275,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Musikalische Brücken von A → B, Stimmungs- und Energiequadrant, Album des Tages und lokaler Credits-Graph"
+            "value": "Musikalische Brücken von A → B, Stimmungs- und Energiefeld, Album des Tages und lokaler Credits-Graph"
           }
         },
         "en": {
@@ -31293,7 +31293,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ponts musicaux A → B, quadrant humeur et énergie, album du jour et graphe local des crédits"
+            "value": "Transitions musicales A → B, cadran ambiance et énergie, album du jour et explorateur local des crédits"
           }
         },
         "ja": {
@@ -36813,7 +36813,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Peak-Band hinzufügen"
+            "value": "Glockenband hinzufügen"
           }
         },
         "en": {
@@ -38797,13 +38797,13 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ajouté"
+            "value": "Ajoutés"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "追加済み"
+            "value": "追加"
           }
         },
         "ko": {
@@ -39014,7 +39014,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld von %lld gewünschten Titeln unter den aktuellen Auto-DJ-Ausschlüssen hinzugefügt."
+            "value": "%lld von %lld gewünschten Titeln hinzugefügt. Mehr lassen die aktuellen Auto-DJ-Ausschlüsse nicht zu."
           }
         },
         "en": {
@@ -39846,7 +39846,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "高级 · 父级与覆盖项"
+            "value": "高级 · 皮肤更改"
           }
         }
       }
@@ -39893,7 +39893,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "高级 · 父级与覆盖项 · Studio Pass"
+            "value": "高级 · 皮肤更改 · Studio Pass"
           }
         }
       }
@@ -39991,7 +39991,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nachher:"
+            "value": "Neu:"
           }
         },
         "en": {
@@ -40003,7 +40003,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Después:"
+            "value": "Nuevo:"
           }
         },
         "fr": {
@@ -40015,7 +40015,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "変更後："
+            "value": "変更後"
           }
         },
         "ko": {
@@ -40027,7 +40027,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "更改后："
+            "value": "新值："
           }
         }
       }
@@ -42304,13 +42304,13 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aligner %@ s · %@ ppm"
+            "value": "Alignement %@ s · %@ ppm"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "調整 %@ s · %@ ppm"
+            "value": "時間合わせ %@ s · %@ ppm"
           }
         },
         "ko": {
@@ -42866,7 +42866,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toutes les étagères de l’accueil sont masquées"
+            "value": "Toutes les étagères de l’Accueil sont masquées"
           }
         },
         "ja": {
@@ -44457,7 +44457,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Autorisé dans l’automatisation"
+            "value": "Autorisé dans les automatisations"
           }
         },
         "ja": {
@@ -45068,7 +45068,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vumètres d’analyse (spectre et dBFS stéréo)"
+            "value": "Indicateurs d’analyse (spectre et dBFS stéréo)"
           }
         },
         "ja": {
@@ -47657,7 +47657,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "모든 앱에서 현재 재생 중인 트랙에 적용됩니다"
+            "value": "다른 앱을 사용 중일 때도 현재 재생 중인 트랙에 적용됩니다"
           }
         },
         "zh-Hans": {
@@ -52361,7 +52361,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L’Audio Unit a produit un signal non valide et a été contournée par sécurité."
+            "value": "L’Audio Unit a produit un signal non valide et a été contourné par sécurité."
           }
         },
         "ja": {
@@ -52502,7 +52502,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Audio Units contournées"
+            "value": "Audio Units contournés"
           }
         },
         "ja": {
@@ -52549,7 +52549,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les Audio Units sont contournées pendant la lecture DSD."
+            "value": "Les Audio Units sont contournés pendant la lecture DSD."
           }
         },
         "ja": {
@@ -52596,7 +52596,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les Audio Units sont contournées tant que le mode exclusif est actif."
+            "value": "Les Audio Units sont contournés tant que le mode exclusif est actif."
           }
         },
         "ja": {
@@ -54333,7 +54333,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auto-DJのシード"
+            "value": "Auto-DJの起点"
           }
         },
         "ko": {
@@ -54621,7 +54621,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auto-DJ: 재생한 적 없음 믹스"
+            "value": "Auto-DJ: 재생한 적 없는 트랙 믹스"
           }
         },
         "zh-Hans": {
@@ -54826,7 +54826,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatisch taggen (MusicBrainz / Discogs)…"
+            "value": "Automatisch taggen (MusicBrainz / Discogs) …"
           }
         },
         "en": {
@@ -56118,7 +56118,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "恢复最初的外观、文字大小和行距。已存储的颜色不受影响。"
+            "value": "恢复最初的外观、文字大小和行间距。已存储的颜色不受影响。"
           }
         }
       }
@@ -58236,7 +58236,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vorher:"
+            "value": "Alt:"
           }
         },
         "en": {
@@ -58260,7 +58260,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "変更前："
+            "value": "変更前"
           }
         },
         "ko": {
@@ -58272,7 +58272,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "更改前："
+            "value": "旧值："
           }
         }
       }
@@ -60578,7 +60578,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gemerkter Radiotitel"
+            "value": "Radiotitel gemerkt"
           }
         },
         "en": {
@@ -66329,7 +66329,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auto-Laufwerk"
+            "value": "Autolaufwerk"
           }
         },
         "en": {
@@ -68764,7 +68764,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spektrale Integrität wird geprüft (%lld/%lld)…"
+            "value": "Spektrale Integrität wird geprüft (%lld/%lld) …"
           }
         },
         "en": {
@@ -68811,7 +68811,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spektrale Integrität wird geprüft (0/%lld)…"
+            "value": "Spektrale Integrität wird geprüft (0/%lld) …"
           }
         },
         "en": {
@@ -68888,7 +68888,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "스펙트럼 무결성 확인 중…"
+            "value": "스펙트럼 무결성 검사 중…"
           }
         },
         "zh-Hans": {
@@ -68999,7 +68999,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Prüft Rip-Prüfsummen mit der AccurateRip-Datenbank. Sendet nur Disc-IDs und Prüfsummen."
+            "value": "Gleicht Rip-Prüfsummen mit der AccurateRip-Datenbank ab. Sendet nur Disc-IDs und Prüfsummen."
           }
         },
         "en": {
@@ -69111,7 +69111,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choisir l’export %@"
+            "value": "Choisir un fichier %@"
           }
         },
         "ja": {
@@ -71459,7 +71459,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choisissez un baladeur, une carte SD, une clé USB, un support pour la voiture, un iPod Rockbox ou un dossier de synchro."
+            "value": "Choisissez un baladeur, une carte SD, une clé USB, une clé pour la voiture, un iPod sous Rockbox ou un dossier de synchro."
           }
         },
         "ja": {
@@ -75499,7 +75499,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cliquez sur une case pour enregistrer. Appuyez sur Échap pour annuler ou Supprimer pour effacer."
+            "value": "Cliquez sur une case pour saisir un raccourci. Appuyez sur Échap pour annuler ou sur Supprimer pour effacer."
           }
         },
         "ja": {
@@ -75652,7 +75652,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "클릭하면 태그 쓰기 정책을 변경할 수 있습니다"
+            "value": "클릭하면 태그 쓰기 설정을 변경할 수 있습니다"
           }
         },
         "zh-Hans": {
@@ -76028,7 +76028,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "클리핑 방지"
+            "value": "클리핑 미터"
           }
         },
         "zh-Hans": {
@@ -77931,7 +77931,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Réduire les éditions"
+            "value": "Regrouper les éditions"
           }
         },
         "ja": {
@@ -78770,7 +78770,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "チェーン全体の遅延：%@ ms（%lldサンプル）"
+            "value": "チェーン全体のレイテンシ：%@ ms（%lldサンプル）"
           }
         },
         "ko": {
@@ -83021,7 +83021,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "모든 앱에서 현재 재생 대기열을 제어합니다"
+            "value": "다른 앱을 사용 중일 때도 현재 재생 대기열을 제어합니다"
           }
         },
         "zh-Hans": {
@@ -83115,7 +83115,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "모든 앱에서 현재 재생 중인 트랙을 제어합니다"
+            "value": "다른 앱을 사용 중일 때도 현재 재생 중인 트랙을 제어합니다"
           }
         },
         "zh-Hans": {
@@ -85592,7 +85592,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hauptkünstler in leeren Album-Künstler kopieren und Sortier-Tags ausfüllen"
+            "value": "Hauptkünstler ins leere Feld „Album-Künstler“ kopieren und Sortier-Tags ausfüllen"
           }
         },
         "en": {
@@ -86362,7 +86362,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esthétique uniquement · Achat unique pour Mac, iPhone et iPad (partage familial). Synchronise vos personnalisations en Wi-Fi. La lecture, les outils de bibliothèque, la navigation et la synchronisation restent gratuits."
+            "value": "Apparence uniquement · Achat unique pour Mac, iPhone et iPad (partage familial). Synchronise vos personnalisations en Wi-Fi. La lecture, les outils de bibliothèque, la navigation et la synchronisation restent gratuits."
           }
         },
         "ja": {
@@ -92982,7 +92982,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "En cours"
+            "value": "Actuel"
           }
         },
         "ja": {
@@ -93035,7 +93035,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "現在のシード"
+            "value": "現在の起点"
           }
         },
         "ko": {
@@ -94176,7 +94176,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "自定义键："
+            "value": "自定义字段名称："
           }
         }
       }
@@ -94552,7 +94552,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "自定义键"
+            "value": "自定义字段名称"
           }
         }
       }
@@ -96547,7 +96547,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "DSD vers PCM, décimation FIR à %@ / 32 bits flottants"
+            "value": "DSD vers PCM, décimation FIR à %@ / flottant 32 bits"
           }
         },
         "ja": {
@@ -97645,7 +97645,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "日期与时间"
+            "value": "星期与时段"
           }
         }
       }
@@ -98097,7 +98097,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Décodé en %@ / PCM 32 bits flottants"
+            "value": "Décodé en %@ / PCM flottant 32 bits"
           }
         },
         "ja": {
@@ -98291,7 +98291,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "デコード正常。ファイルは%@と同じです。"
+            "value": "デコード正常。ファイルは%@の時点から変わっていません。"
           }
         },
         "ko": {
@@ -100945,7 +100945,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Playlist gelöscht"
+            "value": "Gelöschte Playlist"
           }
         },
         "en": {
@@ -100992,7 +100992,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Intelligente Playlist gelöscht"
+            "value": "Gelöschte intelligente Playlist"
           }
         },
         "en": {
@@ -101768,7 +101768,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "目的地 · %@"
+            "value": "到着曲 · %@"
           }
         },
         "ko": {
@@ -103635,7 +103635,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Desactivar «El cursor sigue a la reproducción»"
+            "value": "Desactivar «El cursor sigue la reproducción»"
           }
         },
         "fr": {
@@ -103747,7 +103747,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이퀄라이저 비활성화"
+            "value": "이퀄라이저 끄기"
           }
         },
         "zh-Hans": {
@@ -103935,7 +103935,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "비활성화됨"
+            "value": "꺼짐"
           }
         },
         "zh-Hans": {
@@ -105144,7 +105144,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Labo découverte (parcours et crédits)"
+            "value": "Labo de découverte (voyages et crédits)"
           }
         },
         "ja": {
@@ -107219,7 +107219,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Überlappung zweier Streams mit gleicher Leistung aktiv"
+            "value": "Leistungskonstante Überlappung zweier Streams aktiv"
           }
         },
         "en": {
@@ -109297,7 +109297,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "ENÉRGICA"
+            "value": "ENÉRGICO"
           }
         },
         "fr": {
@@ -111798,7 +111798,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "エディションAのクリップ区間%lld、エディションBのクリップ区間%lld。"
+            "value": "クリップ箇所：エディションAは%lldか所、エディションBは%lldか所。"
           }
         },
         "ko": {
@@ -112933,7 +112933,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zulassungsregeln oder Quellengröße haben %@ begrenzt; die übrigen Plätze wurden ohne Duplikate aus anderen geeigneten Quellen gefüllt."
+            "value": "Die Auto-DJ-Regeln oder die Größe der Quelle haben %@ begrenzt; die übrigen Plätze wurden ohne Duplikate aus anderen geeigneten Quellen gefüllt."
           }
         },
         "en": {
@@ -114202,7 +114202,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "AccurateRip-Überprüfung aktivieren"
+            "value": "AccurateRip-Prüfung aktivieren"
           }
         },
         "en": {
@@ -114373,7 +114373,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이퀄라이저 활성화"
+            "value": "이퀄라이저 켜기"
           }
         },
         "zh-Hans": {
@@ -114420,7 +114420,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "파일에 내장 켜기…"
+            "value": "커버 내장 켜기…"
           }
         },
         "zh-Hans": {
@@ -114473,7 +114473,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "启用 Last.fm 记录和“正在播放”"
+            "value": "启用 Last.fm Scrobble 和“正在播放”"
           }
         }
       }
@@ -114931,7 +114931,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "スクロブルと再生中の通知を有効にする"
+            "value": "スクロブルと再生中の曲の送信を有効にする"
           }
         },
         "ko": {
@@ -114943,7 +114943,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "启用 Scrobble 同步和“正在播放”"
+            "value": "启用 Scrobble 和“正在播放”"
           }
         }
       }
@@ -115219,7 +115219,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld단계 활성화: %@"
+            "value": "%lld단계 켜기: %@"
           }
         },
         "zh-Hans": {
@@ -117562,7 +117562,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "要抹掉内嵌歌词吗？"
+            "value": "要清除内嵌歌词吗？"
           }
         }
       }
@@ -117750,7 +117750,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "傍晚放松"
+            "value": "晚间放松"
           }
         }
       }
@@ -118607,7 +118607,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Format %@ ausschließen. Klicken, um es wieder einzuschließen."
+            "value": "Format %@ ist ausgeschlossen. Klicken, um es wieder einzuschließen."
           }
         },
         "en": {
@@ -118654,7 +118654,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Genre %@ ausschließen. Klicken, um es wieder einzuschließen."
+            "value": "Genre %@ ist ausgeschlossen. Klicken, um es wieder einzuschließen."
           }
         },
         "en": {
@@ -118795,7 +118795,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jahre %@er ausschließen. Klicken, um sie wieder einzuschließen."
+            "value": "Die %@er-Jahre sind ausgeschlossen. Klicken, um sie wieder einzuschließen."
           }
         },
         "en": {
@@ -120211,7 +120211,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les profils de périphérique de sortie priment sur les règles de genre, sauf s’ils sont réglés pour s’en remettre au genre."
+            "value": "Les profils de périphérique de sortie priment sur les règles de genre, sauf s’ils sont réglés sur « Céder au genre »."
           }
         },
         "ja": {
@@ -121032,7 +121032,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "JSON exportieren (.json)…"
+            "value": "JSON exportieren (.json) …"
           }
         },
         "en": {
@@ -121502,7 +121502,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Markdown exportieren (.md)…"
+            "value": "Markdown exportieren (.md) …"
           }
         },
         "en": {
@@ -128038,7 +128038,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Distintivo de archivo"
+            "value": "Insignia de archivo"
           }
         },
         "fr": {
@@ -128308,7 +128308,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Datei enthält zu viele %@-Einträge (maximal %lld)."
+            "value": "Datei enthält zu viele Einträge: %@ (maximal %lld)."
           }
         },
         "en": {
@@ -128332,7 +128332,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ファイルに含まれる%@の項目が多すぎます（最大%lld）。"
+            "value": "ファイルに含まれる%@が多すぎます（最大%lld個）。"
           }
         },
         "ko": {
@@ -128567,7 +128567,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ファイルの移動を中止しました：%@"
+            "value": "ファイルの移動を中止し、元に戻しました：%@"
           }
         },
         "ko": {
@@ -130014,7 +130014,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plattenregal auf physischen Besitz filtern"
+            "value": "Plattenregal nach „Physisch vorhanden“ filtern"
           }
         },
         "en": {
@@ -130108,7 +130108,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alben filtern (Top 50)…"
+            "value": "Alben filtern (Top 50) …"
           }
         },
         "en": {
@@ -130343,7 +130343,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Künstler filtern (Top 50)…"
+            "value": "Künstler filtern (Top 50) …"
           }
         },
         "en": {
@@ -130484,7 +130484,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nach Metadaten filtern (Mittelklick)…"
+            "value": "Nach Metadaten filtern (Mittelklick) …"
           }
         },
         "en": {
@@ -131518,7 +131518,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Titel filtern (Top 50)…"
+            "value": "Titel filtern (Top 50) …"
           }
         },
         "en": {
@@ -133942,7 +133942,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "专注合辑"
+            "value": "筛选结果"
           }
         }
       }
@@ -140911,7 +140911,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Antwort = %@"
+            "value": "Tipp = %@"
           }
         },
         "en": {
@@ -140923,13 +140923,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Respuesta = %@"
+            "value": "Resp. = %@"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Réponse = %@"
+            "value": "Choix = %@"
           }
         },
         "ja": {
@@ -140969,7 +140969,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "DIAL ARMÓNICO · AFINACIÓN CAMELOT"
+            "value": "RUEDA ARMÓNICA · AFINACIÓN CAMELOT"
           }
         },
         "fr": {
@@ -141027,7 +141027,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ハーモニック・フロー"
+            "value": "ハーモニックフロー"
           }
         },
         "ko": {
@@ -141579,7 +141579,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dial armónico. Aún no se ha detectado ninguna tonalidad."
+            "value": "Rueda armónica. Aún no se ha detectado ninguna tonalidad."
           }
         },
         "fr": {
@@ -141637,7 +141637,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ハーモニック・フローのエネルギー曲線"
+            "value": "ハーモニックフローのエネルギー曲線"
           }
         },
         "ko": {
@@ -143953,7 +143953,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verdecktes X = %@"
+            "value": "X = %@"
           }
         },
         "en": {
@@ -144365,7 +144365,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "隐藏实时电平表"
+            "value": "隐藏实时仪表"
           }
         }
       }
@@ -147509,7 +147509,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "EqualizerAPO importieren (.txt)…"
+            "value": "EqualizerAPO importieren (.txt) …"
           }
         },
         "en": {
@@ -148963,7 +148963,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Importierte Radiosender"
+            "value": "Radiosender importiert"
           }
         },
         "en": {
@@ -149357,7 +149357,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dans Apple Music, choisissez Fichier ▸ Bibliothèque ▸ Exporter la bibliothèque… pour enregistrer Library.xml."
+            "value": "Dans l’app Musique, choisissez Fichier ▸ Bibliothèque ▸ Exporter la bibliothèque… pour enregistrer Library.xml."
           }
         },
         "ja": {
@@ -149733,7 +149733,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ancienne AUv2, exécutée dans SonoKeep ; contournée automatiquement en cas de défaillance"
+            "value": "Ancien AUv2, exécuté dans SonoKeep ; contourné automatiquement en cas de défaillance"
           }
         },
         "ja": {
@@ -149962,7 +149962,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Error al trasladar desde Entrada"
+            "value": "Error al incorporar desde Entrada"
           }
         },
         "fr": {
@@ -150955,7 +150955,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Inclut des éléments Studio Pass sur iPad ; application gratuite sur Mac"
+            "value": "Contient des éléments Studio Pass sur iPad ; gratuit sur Mac"
           }
         },
         "ja": {
@@ -151002,7 +151002,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Inclut des éléments Studio Pass sur iPhone ; application gratuite sur Mac"
+            "value": "Contient des éléments Studio Pass sur iPhone ; gratuit sur Mac"
           }
         },
         "ja": {
@@ -151996,7 +151996,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "音楽をSpotlightの索引に追加"
+            "value": "音楽をSpotlightに登録"
           }
         },
         "ko": {
@@ -152043,7 +152043,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@を索引付けしました"
+            "value": "%@を登録しました"
           }
         },
         "ko": {
@@ -152156,7 +152156,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%2$lld曲中%1$lld曲を索引付けしました。"
+            "value": "%2$lld曲中%1$lld曲を登録しました。"
           }
         },
         "ko": {
@@ -152202,13 +152202,13 @@
                   "one": {
                     "stringUnit": {
                       "state": "translated",
-                      "value": "%arg actualizada indexada (%2$lld en total) en %3$@"
+                      "value": "%arg pista actualizada (%2$lld en total) en %3$@"
                     }
                   },
                   "other": {
                     "stringUnit": {
                       "state": "translated",
-                      "value": "%arg actualizadas indexadas (%2$lld en total) en %3$@"
+                      "value": "%arg pistas actualizadas (%2$lld en total) en %3$@"
                     }
                   }
                 }
@@ -152230,13 +152230,13 @@
                   "one": {
                     "stringUnit": {
                       "state": "translated",
-                      "value": "%arg mise à jour indexée (%2$lld au total) dans %3$@"
+                      "value": "%arg piste ajoutée ou mise à jour (%2$lld au total) dans %3$@"
                     }
                   },
                   "other": {
                     "stringUnit": {
                       "state": "translated",
-                      "value": "%arg mises à jour indexées (%2$lld au total) dans %3$@"
+                      "value": "%arg pistes ajoutées ou mises à jour (%2$lld au total) dans %3$@"
                     }
                   }
                 }
@@ -152293,13 +152293,13 @@
                   "one": {
                     "stringUnit": {
                       "state": "translated",
-                      "value": "%arg actualizada indexada (%2$lld en total) en %3$@. %4$@"
+                      "value": "%arg pista actualizada (%2$lld en total) en %3$@. %4$@"
                     }
                   },
                   "other": {
                     "stringUnit": {
                       "state": "translated",
-                      "value": "%arg actualizadas indexadas (%2$lld en total) en %3$@. %4$@"
+                      "value": "%arg pistas actualizadas (%2$lld en total) en %3$@. %4$@"
                     }
                   }
                 }
@@ -152321,13 +152321,13 @@
                   "one": {
                     "stringUnit": {
                       "state": "translated",
-                      "value": "%arg mise à jour indexée (%2$lld au total) dans %3$@. %4$@"
+                      "value": "%arg piste ajoutée ou mise à jour (%2$lld au total) dans %3$@. %4$@"
                     }
                   },
                   "other": {
                     "stringUnit": {
                       "state": "translated",
-                      "value": "%arg mises à jour indexées (%2$lld au total) dans %3$@. %4$@"
+                      "value": "%arg pistes ajoutées ou mises à jour (%2$lld au total) dans %3$@. %4$@"
                     }
                   }
                 }
@@ -152451,7 +152451,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%2$lld曲中%1$lld曲を索引付け中…"
+            "value": "%2$lld曲中%1$lld曲を登録中…"
           }
         },
         "ko": {
@@ -152491,7 +152491,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アートワークを索引に追加中"
+            "value": "アートワークを解析中"
           }
         },
         "ko": {
@@ -153343,7 +153343,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "주파수 스펙트로그램 검사(⇧⌘Y)"
+            "value": "주파수 스펙트로그램 보기(⇧⌘Y)"
           }
         },
         "zh-Hans": {
@@ -153484,7 +153484,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld번째 사본의 스펙트로그램 검사"
+            "value": "%lld번째 사본의 스펙트로그램 보기"
           }
         },
         "zh-Hans": {
@@ -156043,7 +156043,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Contiene un campo desconocido del navegador por columnas o más de un inspector."
+            "value": "Contiene un campo desconocido del explorador de columnas o más de un inspector."
           }
         },
         "fr": {
@@ -156666,7 +156666,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "無効な仮想タグキー「%@」です。"
+            "value": "仮想タグ名「%@」は無効です。"
           }
         },
         "ko": {
@@ -157271,7 +157271,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "AUv3, exécutée séparément de SonoKeep"
+            "value": "AUv3, exécuté séparément de SonoKeep"
           }
         },
         "ja": {
@@ -157546,7 +157546,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Début du parcours"
+            "value": "Début du voyage"
           }
         },
         "ja": {
@@ -157593,7 +157593,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parcours et crédits"
+            "value": "Voyages et crédits"
           }
         },
         "ja": {
@@ -157980,7 +157980,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "调号"
+            "value": "字段名称"
           }
         }
       }
@@ -162834,7 +162834,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se omitió porque no se puede usar aquí: «%@»"
+            "value": "Se ha omitido porque no se puede usar aquí: «%@»"
           }
         },
         "fr": {
@@ -162905,7 +162905,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "左侧边栏"
+            "value": "左侧"
           }
         }
       }
@@ -167896,7 +167896,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已拷贝客厅显示屏 URL"
+            "value": "已拷贝客厅显示屏地址"
           }
         }
       }
@@ -167907,7 +167907,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "QR-Code der Wohnzimmer-Webanzeige"
+            "value": "QR-Code für das Wohnzimmer-Display"
           }
         },
         "en": {
@@ -169423,7 +169423,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Export de diagnostic uniquement local"
+            "value": "Exportation locale du diagnostic"
           }
         },
         "ja": {
@@ -174225,7 +174225,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "唱片"
+            "value": "碟片"
           }
         }
       }
@@ -175681,7 +175681,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "主曲目库"
+            "value": "资料库中的所有曲目"
           }
         }
       }
@@ -176550,7 +176550,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Marca una carpeta de descargas o extracciones como fuente de entrada para etiquetar y revisar los álbumes nuevos antes de pasarlos a la carpeta principal de la biblioteca."
+            "value": "Marca una carpeta de descargas o extracciones como fuente de entrada para etiquetar y revisar los álbumes nuevos antes de incorporarlos a la carpeta principal de la biblioteca."
           }
         },
         "fr": {
@@ -177138,7 +177138,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "匹配条件"
+            "value": "匹配"
           }
         }
       }
@@ -178647,7 +178647,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "列は最大64までです。"
+            "value": "列は最大64個までです。"
           }
         },
         "ko": {
@@ -180820,7 +180820,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Médium"
+            "value": "Mid"
           }
         },
         "ja": {
@@ -181020,7 +181020,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "사이드바 항목을 가운데 클릭하면 새 탭에서 열기"
+            "value": "사이드바 항목을 가운데 클릭하면 새로운 탭에서 열기"
           }
         },
         "zh-Hans": {
@@ -182035,7 +182035,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Non concordant"
+            "value": "Non concordante"
           }
         },
         "ja": {
@@ -182082,7 +182082,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Non concordant · piste %lld"
+            "value": "Non concordante · piste %lld"
           }
         },
         "ja": {
@@ -182129,7 +182129,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Non concordant · pistes %@"
+            "value": "Non concordante · pistes %@"
           }
         },
         "ja": {
@@ -182382,7 +182382,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "缺少的专辑"
+            "value": "缺失专辑"
           }
         }
       }
@@ -183344,7 +183344,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mixage"
+            "value": "Mixeur"
           }
         },
         "ja": {
@@ -183626,7 +183626,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Modifié"
+            "value": "Modifiée"
           }
         },
         "ja": {
@@ -189393,7 +189393,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Needle-Drop-Hörprobe (15 s)"
+            "value": "Anspielen (15 s)"
           }
         },
         "en": {
@@ -189710,7 +189710,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "中性控制台电平表"
+            "value": "中性控制台仪表"
           }
         }
       }
@@ -190832,7 +190832,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "새 작업 공간 탭"
+            "value": "새로운 작업 공간 탭"
           }
         },
         "zh-Hans": {
@@ -191960,7 +191960,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "나이트 컨투어 및 클리핑 방지…"
+            "value": "나이트 컨투어 및 클리핑 미터…"
           }
         },
         "zh-Hans": {
@@ -195530,7 +195530,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "후보가 없습니다. 수동 검색어를 다듬거나 다른 소스를 활성화하세요."
+            "value": "후보가 없습니다. 수동 검색어를 다듬거나 다른 소스를 켜세요."
           }
         },
         "zh-Hans": {
@@ -195653,7 +195653,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se encontraron apps compatibles"
+            "value": "No se han encontrado apps compatibles"
           }
         },
         "fr": {
@@ -197722,7 +197722,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keine passenden Titel erfüllen die Regeln zu Bewertung, Aktualität und Künstlerabstand."
+            "value": "Keine passenden Titel erfüllen die Regeln für Bewertung, zuletzt Gehörtes und Künstlerabstand."
           }
         },
         "en": {
@@ -201537,7 +201537,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "この曲は違う"
+            "value": "これは違う"
           }
         },
         "ko": {
@@ -201748,7 +201748,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Noch nicht genug gehört, um verborgene Schätze zu finden."
+            "value": "Noch nicht genug gehört, um verborgene Perlen zu finden."
           }
         },
         "en": {
@@ -201766,7 +201766,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pas encore assez d’écoutes pour trouver des perles cachées."
+            "value": "Pas encore assez d’écoutes pour trouver des pépites cachées."
           }
         },
         "ja": {
@@ -201784,7 +201784,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "播放记录还不够多，暂时无法找出隐藏佳作。"
+            "value": "播放记录还不够多，暂时无法找出遗珠佳作。"
           }
         }
       }
@@ -202048,7 +202048,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Absent de la base de données"
+            "value": "Absente de la base de données"
           }
         },
         "ja": {
@@ -202242,7 +202242,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "12か月以上再生していない、評価4つ星以上または10回以上再生した曲。"
+            "value": "12か月以上再生していない曲のうち、評価が星4つ以上か、再生回数が10回以上のもの。"
           }
         },
         "ko": {
@@ -205771,7 +205771,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seules les Audio Units d’effet stéréo peuvent être insérées dans la chaîne de lecture."
+            "value": "Seuls les Audio Units d’effet stéréo peuvent être insérés dans la chaîne de lecture."
           }
         },
         "ja": {
@@ -205824,7 +205824,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "開く"
+            "value": "開いています"
           }
         },
         "ko": {
@@ -207953,7 +207953,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Öffne SonoKeep auf deinem iPhone oder iPad, wähle „Vom Mac“ (oder „Einstellungen → Mac-Sync → Mit Mac koppeln“) und gib diesen Code ein."
+            "value": "Öffne SonoKeep auf deinem iPhone oder iPad, wähle „Von deinem Mac“ (oder „Einstellungen → Mac-Sync → Mit Mac koppeln“) und gib diesen Code ein."
           }
         },
         "en": {
@@ -208734,7 +208734,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "새 탭에서 열기"
+            "value": "새로운 탭에서 열기"
           }
         },
         "zh-Hans": {
@@ -208910,7 +208910,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ouvrir dans le panneau droit le spectre 48 bandes en direct et les vumètres RMS et crête stéréo"
+            "value": "Ouvrir dans le panneau droit le spectre 48 bandes en direct et les indicateurs RMS et crête stéréo"
           }
         },
         "ja": {
@@ -210194,7 +210194,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die optionale AccurateRip-Überprüfung und die Offline-Prüfung von EAC/XLD-Logs findest du unter „Mediathek-Zustand“."
+            "value": "Die optionale AccurateRip-Prüfung und die Offline-Prüfung von EAC/XLD-Logs findest du unter „Mediathek-Zustand“."
           }
         },
         "en": {
@@ -210265,7 +210265,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ここをクリックし、「安全なタグ書き込み」がオンのときだけタグを書き込みます。"
+            "value": "ボタンを押したときだけ、「安全なタグ書き込み」の設定に従ってタグに書き込みます。自動で書き込むことはありません。"
           }
         },
         "ko": {
@@ -213927,7 +213927,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "純度  ロスレス %@%% · ハイレゾ %@%% · 疑い %@%%"
+            "value": "純度  ロスレス %@%% · ハイレゾ %@%% · 疑いあり %@%%"
           }
         },
         "ko": {
@@ -214203,7 +214203,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jumelez votre iPhone ou iPad en Wi-Fi, ou connectez un baladeur, une carte SD, une clé USB, un disque pour la voiture ou un iPod sous Rockbox."
+            "value": "Jumelez votre iPhone ou iPad en Wi-Fi, ou connectez un baladeur, une carte SD, une clé USB, une clé pour la voiture ou un iPod sous Rockbox."
           }
         },
         "ja": {
@@ -215536,7 +215536,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "父级皮肤"
+            "value": "基础皮肤"
           }
         }
       }
@@ -215565,19 +215565,19 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Changements de l’habillage"
+            "value": "Remplacements du thème parent"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "スキンの変更"
+            "value": "スキンのカスタマイズ"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "스킨 변경 사항"
+            "value": "스킨 개별 설정"
           }
         },
         "zh-Hans": {
@@ -216674,7 +216674,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beim Trennen von Kopfhörern oder USB-DAC die Wiedergabe anhalten, statt auf die eingebauten Lautsprecher zu wechseln."
+            "value": "Beim Trennen von Kopfhörern oder USB-DAC die Wiedergabe pausieren, statt auf die eingebauten Lautsprecher zu wechseln."
           }
         },
         "en": {
@@ -218778,7 +218778,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Andere Library.xml wählen …"
+            "value": "Andere Library.xml auswählen …"
           }
         },
         "en": {
@@ -219413,7 +219413,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Im Seitenbereich fixieren"
+            "value": "Rechts anheften"
           }
         },
         "en": {
@@ -219613,7 +219613,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La pista fijada %@ no está en el mapa sonoro."
+            "value": "La pista fijada %@ no está en el Mapa sonoro."
           }
         },
         "fr": {
@@ -220441,7 +220441,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reproducir y aleatorio"
+            "value": "Reproducción aleatoria"
           }
         },
         "fr": {
@@ -223006,7 +223006,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spiele oder wähle einen Titel, um Pressungen, Mitwirkende, Labels und Epochenbezüge in deiner lokalen Mediathek zu erkunden."
+            "value": "Spiele oder wähle einen Titel, um Pressungen, Mitwirkende, Labels und Titel derselben Ära in deiner lokalen Mediathek zu entdecken."
           }
         },
         "en": {
@@ -223212,7 +223212,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lire le titre phare %lld : %@"
+            "value": "Lire le morceau nº %lld des plus écoutés : %@"
           }
         },
         "ja": {
@@ -224245,7 +224245,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@のこの日に再生"
+            "value": "%@年のこの日に再生"
           }
         },
         "ko": {
@@ -224374,7 +224374,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lo que suena"
+            "value": "Sonando"
           }
         },
         "fr": {
@@ -225736,7 +225736,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Branchez un baladeur, une carte SD, une clé USB, un disque pour la voiture ou un iPod sous Rockbox, ou choisissez un dossier."
+            "value": "Branchez un baladeur, une carte SD, une clé USB, une clé pour la voiture ou un iPod sous Rockbox, ou choisissez un dossier."
           }
         },
         "ja": {
@@ -225783,7 +225783,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le module a annoncé une latence non valide ; bloqué à 100 % wet."
+            "value": "Le module a annoncé une latence non valide ; bloqué à 100 % effet."
           }
         },
         "ja": {
@@ -226235,7 +226235,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mobilgerät"
+            "value": "Player"
           }
         },
         "en": {
@@ -226329,7 +226329,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mobiler Player / DAP"
+            "value": "Tragbarer Player / DAP"
           }
         },
         "en": {
@@ -226412,7 +226412,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "可携带设置与可分享皮肤"
+            "value": "便携设置与可分享皮肤"
           }
         }
       }
@@ -226658,7 +226658,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mobile Player, SD-Karten, USB, Autolaufwerke und Rockbox-Sync"
+            "value": "Tragbare Player, SD-Karten, USB, Autolaufwerke und Rockbox-Sync"
           }
         },
         "en": {
@@ -231971,7 +231971,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mode sonde"
+            "value": "Mode de test"
           }
         },
         "ja": {
@@ -232334,7 +232334,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trasladar %1$@ a %2$@"
+            "value": "Incorporar %1$@ a %2$@"
           }
         },
         "fr": {
@@ -232475,7 +232475,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trasladar desde Entrada"
+            "value": "Incorporar desde Entrada"
           }
         },
         "fr": {
@@ -232522,7 +232522,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trasladado a %@"
+            "value": "Incorporado a %@"
           }
         },
         "fr": {
@@ -232698,7 +232698,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Preußische Tinte"
+            "value": "Preußischblau"
           }
         },
         "en": {
@@ -233976,7 +233976,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "2曲以上をキューに入れると、調のつながりを表示し、フロー順に並べ替えられます。"
+            "value": "2曲以上をキューに入れると、キーのつながりを表示し、フロー順に並べ替えられます。"
           }
         },
         "ko": {
@@ -237377,7 +237377,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Erneut überprüfen"
+            "value": "Erneut prüfen"
           }
         },
         "en": {
@@ -239361,7 +239361,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enregistrer le raccourci"
+            "value": "Saisir un raccourci"
           }
         },
         "ja": {
@@ -239654,7 +239654,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已开始播放重温合辑"
+            "value": "已开始播放“重新发现”合辑"
           }
         }
       }
@@ -239665,7 +239665,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Juwelen neu entdecken"
+            "value": "Perlen neu entdecken"
           }
         },
         "en": {
@@ -242104,7 +242104,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "今すぐ索引を再作成"
+            "value": "インデックスを再作成"
           }
         },
         "ko": {
@@ -243248,7 +243248,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remote-Token kopiert"
+            "value": "Kopplungs-Token kopiert"
           }
         },
         "en": {
@@ -245316,7 +245316,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aus Mediathek entfernen%@…"
+            "value": "Aus Mediathek entfernen%@ …"
           }
         },
         "en": {
@@ -247138,7 +247138,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在本地生成竖屏、方形或宽幅 PNG 摘要"
+            "value": "在本地生成竖屏、方形或宽屏 PNG 摘要"
           }
         }
       }
@@ -248718,7 +248718,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remplacer :"
+            "value": "Remplacer par :"
           }
         },
         "ja": {
@@ -248824,7 +248824,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다음 대기열 전체를 클릭한 트랙 하나로 교체하고 바로 재생합니다."
+            "value": "대기열 전체를 클릭한 트랙 하나로 교체하고 바로 재생합니다."
           }
         },
         "zh-Hans": {
@@ -248871,7 +248871,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다음 대기열을 클릭한 트랙의 앨범 전체로 교체합니다. 디스크와 트랙 순서를 따릅니다."
+            "value": "대기열을 클릭한 트랙의 앨범 전체로 교체합니다. 디스크와 트랙 순서를 따릅니다."
           }
         },
         "zh-Hans": {
@@ -249375,7 +249375,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La latence annoncée (%lld échantillons) dépasse le tampon de compensation dry ; bloqué à 100 %% wet."
+            "value": "La latence annoncée (%lld échantillons) est trop élevée pour garder du signal direct ; module bloqué à 100 %% effet."
           }
         },
         "ja": {
@@ -249722,7 +249722,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "重置“%@”覆盖项"
+            "value": "重置“%@”的更改"
           }
         }
       }
@@ -249816,7 +249816,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "将“%@”重置为父级皮肤"
+            "value": "将“%@”重置为皮肤默认颜色"
           }
         }
       }
@@ -249863,7 +249863,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "重置所有覆盖项"
+            "value": "重置所有更改"
           }
         }
       }
@@ -251200,7 +251200,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Réinitialiser « %@ » par défaut"
+            "value": "Réinitialiser « %@ »"
           }
         },
         "ja": {
@@ -252321,7 +252321,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rétablissez les étagères par défaut ou choisissez celles à afficher dans Personnaliser l’accueil."
+            "value": "Rétablissez les étagères par défaut ou choisissez celles à afficher dans « Personnaliser l’Accueil »."
           }
         },
         "ja": {
@@ -253641,7 +253641,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rétablir"
+            "value": "Annuler"
           }
         },
         "ja": {
@@ -254751,7 +254751,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rockbox / Mobilgerät"
+            "value": "Rockbox / Player"
           }
         },
         "en": {
@@ -256928,7 +256928,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "SONIC · デバイス上 · %@曲を解析済み"
+            "value": "サウンドラジオ · デバイス上 · %@曲を解析済み"
           }
         },
         "ko": {
@@ -260231,7 +260231,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ausgabe sichern"
+            "value": "Exemplar sichern"
           }
         },
         "es": {
@@ -260249,7 +260249,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "エディションを保存"
+            "value": "フィジカル盤を保存"
           }
         },
         "ko": {
@@ -260261,7 +260261,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "存储版本"
+            "value": "存储实体副本"
           }
         }
       }
@@ -261903,7 +261903,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gesichertes EQ-Preset"
+            "value": "EQ-Preset gesichert"
           }
         },
         "en": {
@@ -266834,7 +266834,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "シード"
+            "value": "起点"
           }
         },
         "ko": {
@@ -268014,7 +268014,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选择要转换的音频文件"
+            "value": "选取要转换的音频文件"
           }
         }
       }
@@ -268108,7 +268108,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选择“音乐”/ iTunes 的 Library.xml"
+            "value": "选取“音乐”/ iTunes 的 Library.xml"
           }
         }
       }
@@ -268249,7 +268249,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选择 Swinsian 3 的 Library.sqlite"
+            "value": "选取 Swinsian 3 的 Library.sqlite"
           }
         }
       }
@@ -268766,7 +268766,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请选择单声道或立体声的 WAV、AIFF 或 CAF 脉冲响应（REW、AutoEQ Convolution 或房间校正）。"
+            "value": "请选取单声道或立体声的 WAV、AIFF 或 CAF 脉冲响应（REW、AutoEQ Convolution 或房间校正）。"
           }
         }
       }
@@ -268895,7 +268895,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "左でシードを選択し、「プレビュー」または「ミックスを再生」をクリックしてください。"
+            "value": "左で起点を選択し、「プレビュー」または「ミックスを再生」をクリックしてください。"
           }
         },
         "ko": {
@@ -274342,7 +274342,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "显示实时电平表"
+            "value": "显示实时仪表"
           }
         }
       }
@@ -276667,7 +276667,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aleatorio: no"
+            "value": "Aleatorio: desactivado"
           }
         },
         "fr": {
@@ -276779,7 +276779,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "치찰음 제거"
+            "value": "치찰음 줄이기"
           }
         },
         "zh-Hans": {
@@ -279115,7 +279115,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ignoré en automatique"
+            "value": "Ignoré dans les automatisations"
           }
         },
         "ja": {
@@ -279697,7 +279697,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "封套 %@"
+            "value": "封套品相 %@"
           }
         }
       }
@@ -281704,7 +281704,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "노래, 갤러리, 포커스, 저장된 레이아웃"
+            "value": "노래, 갤러리, 집중, 저장된 레이아웃"
           }
         },
         "zh-Hans": {
@@ -287142,7 +287142,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spotlightの再索引付けをキャンセルしました"
+            "value": "インデックスの再作成をキャンセルしました"
           }
         },
         "ko": {
@@ -288697,7 +288697,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "블라인드 ABX 테스트 시작"
+            "value": "블라인드 ABX 세션 시작"
           }
         },
         "zh-Hans": {
@@ -289032,7 +289032,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeep 启动时自动开启遥控"
+            "value": "SonoKeep 启动时自动打开遥控"
           }
         }
       }
@@ -289731,7 +289731,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "클릭한 트랙을 재생하고 다음 대기열을 현재 목록의 나머지로 교체합니다."
+            "value": "클릭한 트랙을 재생하고 대기열을 현재 목록의 나머지로 교체합니다."
           }
         },
         "zh-Hans": {
@@ -291338,7 +291338,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Needle-Drop-Hörprobe stoppen"
+            "value": "Anspielen stoppen"
           }
         },
         "en": {
@@ -291409,7 +291409,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "試し聴きを停止します"
+            "value": "試し聴きを停止"
           }
         },
         "ko": {
@@ -292543,7 +292543,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "태그 편집을 SonoKeep 라이브러리에만 저장하거나, 스냅샷을 자동으로 저장하고 오디오 파일에 씁니다."
+            "value": "태그 편집 내용을 SonoKeep 라이브러리에만 저장할지, 오디오 파일에도 쓸지 선택합니다. 파일에 쓰기 전에는 스냅샷이 자동으로 저장됩니다."
           }
         },
         "zh-Hans": {
@@ -292737,7 +292737,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "竖版快拍 1080x1920"
+            "value": "竖屏 1080x1920"
           }
         }
       }
@@ -293066,7 +293066,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "按需播放无损 FLAC 和精选独立电台的流媒体"
+            "value": "播放无损 FLAC 电台和精选独立电台"
           }
         }
       }
@@ -309213,7 +309213,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "모든 앱에서 SonoKeep 윈도우 또는 패널을 보거나 가립니다"
+            "value": "다른 앱을 사용 중일 때도 SonoKeep 윈도우 또는 패널을 보거나 가립니다"
           }
         },
         "zh-Hans": {
@@ -310153,7 +310153,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "상위 아티스트"
+            "value": "많이 들은 아티스트"
           }
         },
         "zh-Hans": {
@@ -312619,7 +312619,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pistas trasladadas"
+            "value": "Pistas incorporadas"
           }
         },
         "fr": {
@@ -314378,7 +314378,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Durchgang %@"
+            "value": "Nr. %@"
           }
         },
         "en": {
@@ -315893,7 +315893,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Activa la escritura segura de etiquetas en Ajustes ▸ General para mover archivos a la papelera"
+            "value": "Activa la escritura segura de etiquetas en Ajustes ▸ General para trasladar archivos a la papelera"
           }
         },
         "fr": {
@@ -317863,7 +317863,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Annuler la mise à la corbeille"
+            "value": "Mise à la corbeille annulée"
           }
         },
         "ja": {
@@ -319367,7 +319367,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Déverrouiller"
+            "value": "Débloquer"
           }
         },
         "ja": {
@@ -324430,7 +324430,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Überprüfen"
+            "value": "Prüfen"
           }
         },
         "en": {
@@ -324477,7 +324477,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alben überprüfen"
+            "value": "Alben prüfen"
           }
         },
         "en": {
@@ -328003,7 +328003,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Palette cascade"
+            "value": "Palette de la cascade"
           }
         },
         "ja": {
@@ -328754,7 +328754,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lorsque cette option est activée, les morceaux modifiés dans SonoKeep conservent leurs tags texte locaux, tout en fusionnant notes et nombres d’écoutes."
+            "value": "Lorsque cette option est activée, les morceaux modifiés dans SonoKeep conservent leurs tags texte. Les notes et nombres d’écoutes sont tout de même fusionnés."
           }
         },
         "ja": {
@@ -331960,7 +331960,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "你的效果链和插件预设仍会保存，并在标准 PCM 输出时自动恢复。"
+            "value": "你的效果链和插件预设仍会保留，并在标准 PCM 输出时自动恢复。"
           }
         }
       }
@@ -332236,7 +332236,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "라이브러리가 현재 라이브러리 전용 모드입니다. 편집 내용을 SonoKeep에만 보관할까요, 아니면 안전한 태그 쓰기를 켜고 파일도 업데이트할까요? SonoKeep은 변경하기 전에 항상 스냅샷을 저장합니다."
+            "value": "현재 라이브러리 전용 모드입니다. 편집 내용을 SonoKeep에만 보관할까요, 아니면 안전한 태그 쓰기를 켜서 자동으로 백업하고 파일도 업데이트할까요?"
           }
         },
         "zh-Hans": {
@@ -336747,7 +336747,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "macOS 통합"
+            "value": "macOS 연동"
           }
         },
         "zh-Hans": {
@@ -337152,7 +337152,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "confianza moderada"
+            "value": "confianza media"
           }
         },
         "fr": {
@@ -338327,7 +338327,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "faltan el token, la clave API o el secreto API"
+            "value": "faltan el token, la clave de la API o el secreto de la API"
           }
         },
         "fr": {
@@ -338351,7 +338351,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "需要令牌、API 密钥和 API 私钥"
+            "value": "需要令牌、API 密钥和 API 共享密钥"
           }
         }
       }
@@ -338515,7 +338515,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "se requieren el nombre de usuario y la clave API para importar las reproducciones"
+            "value": "se requieren el nombre de usuario y la clave de la API para importar las reproducciones"
           }
         },
         "fr": {
@@ -341932,7 +341932,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "クレジットを索引中"
+            "value": "クレジットの索引を作成中"
           }
         },
         "ko": {
@@ -345877,7 +345877,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "✕ Non concordant"
+            "value": "✕ Non concordante"
           }
         },
         "ja": {
@@ -345924,7 +345924,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "✕ Non concordant · piste %lld"
+            "value": "✕ Non concordante · piste %lld"
           }
         },
         "ja": {
@@ -345971,7 +345971,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "✕ Non concordant · pistes %@"
+            "value": "✕ Non concordante · pistes %@"
           }
         },
         "ja": {
@@ -346188,7 +346188,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tone Console mit 6 Bändern, EqualizerAPO-Text im- und exportieren, Suchton für Ohrresonanzen"
+            "value": "Klangkonsole mit 6 Bändern, EqualizerAPO-Text im- und exportieren, Testton für Ohrresonanzen"
           }
         },
         "en": {
@@ -346200,31 +346200,31 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tone Console de 6 bandas, importar y exportar texto de EqualizerAPO, barrido de resonancias del oído"
+            "value": "Consola de tono de 6 bandas, importar y exportar texto de EqualizerAPO, barrido de resonancias del oído"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tone Console à 6 bandes, import et export de texte EqualizerAPO, balayage des résonances de l’oreille"
+            "value": "Console de tonalité à 6 bandes, importation et exportation de texte EqualizerAPO, balayage des résonances de l’oreille"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "6バンドのTone Console、EqualizerAPOテキストの読み込みと書き出し、耳の共鳴スイープ"
+            "value": "6バンドのトーンコンソール、EqualizerAPOテキストの読み込みと書き出し、耳の共鳴スイープ"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "6밴드 Tone Console, EqualizerAPO 텍스트 가져오기 및 내보내기, 귀 공명 스윕"
+            "value": "6밴드 톤 콘솔, EqualizerAPO 텍스트 가져오기 및 내보내기, 귀 공명 스윕"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "6 段 Tone Console、EqualizerAPO 文本导入与导出、耳道共振扫频"
+            "value": "6 段音色调校台、EqualizerAPO 文本导入与导出、耳道共振扫频"
           }
         }
       }
@@ -346587,7 +346587,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "マスタリングEQ。出力スペクトル・大きい方のチャンネル"
+            "value": "マスタリングEQ。出力スペクトラム · 大きい方のチャンネル"
           }
         },
         "ko": {
@@ -346775,7 +346775,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "出力スペクトル・大きい方のチャンネル"
+            "value": "出力スペクトラム · 大きい方のチャンネル"
           }
         },
         "ko": {
@@ -346834,7 +346834,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "纯度  无损 %@%% · 高解析度内容 %@%%%@ · 可疑 %@%%"
+            "value": "纯净度  无损 %@%% · 高解析度内容 %@%%%@ · 可疑 %@%%"
           }
         }
       }
@@ -347198,13 +347198,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@の32ビット浮動小数点PCMに丸め（精度24ビット）"
+            "value": "%@の32ビットFloat PCMに丸め（精度24ビット）"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 32비트 부동소수점 PCM으로 반올림(정밀도 24비트)"
+            "value": "%@ 32비트 Float PCM으로 반올림(정밀도 24비트)"
           }
         },
         "zh-Hans": {
