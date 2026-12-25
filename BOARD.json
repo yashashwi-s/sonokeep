@@ -1239,7 +1239,7 @@
    "title": "Five small mistakes in this week's changes, found by reading them again",
    "type": "bug",
    "status": "done",
-   "note": "Albums: the filter jumped back to All after \"Go to Album\" found nothing. Radio: it stayed very quiet, with the volume locked, after a DSD song. Queue: a restarted song was not marked. Side panel: it could still close by itself. Sample library: deleted files come back when it is loaded again. Repaired; the check of 25 December, 16:45, shows nothing red there.",
+   "note": "Albums: the filter jumped back to All after \"Go to Album\" found nothing. Radio: it stayed very quiet, with the volume locked, after a DSD song. Queue: a restarted song was not marked. Side panel: it could still close by itself. Sample library: deleted files come back when it is loaded again. Repaired; the check of 25 December, 16:37, shows nothing red there.",
    "updated": "2026-12-25T11:09:22Z",
    "commits": [
     "3c333ba1",
