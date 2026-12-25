@@ -791,7 +791,7 @@ public struct CollectionInsightsView: View {
             .chartXAxis(.hidden)
             .chartYAxis {
                 AxisMarks(values: items.map(\.label)) { _ in
-                    AxisValueLabel(centered: true, collisionResolution: .disabled)
+                    AxisValueLabel(collisionResolution: .disabled)
                         .font(SKTokens.monoCaption(textSize))
                         .foregroundStyle(palette.ink)
                 }
@@ -1233,7 +1233,7 @@ public struct CollectionInsightsView: View {
             .chartXAxis(.hidden)
             .chartYAxis {
                 AxisMarks(values: items.map(\.label)) { _ in
-                    AxisValueLabel(centered: true, collisionResolution: .disabled)
+                    AxisValueLabel(collisionResolution: .disabled)
                         .font(SKTokens.monoCaption(textSize))
                         .foregroundStyle(palette.ink)
                 }

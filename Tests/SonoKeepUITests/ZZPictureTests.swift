@@ -76,6 +76,7 @@ final class ZZPictureTests: XCTestCase {
                 song.conductors = ["Herbert von Karajan"]
             }
             song.durationSeconds = Double(120 + index * 7)
+            if index >= 100 { song.format = index < 112 ? .mp3 : .aiff }
             return song
         }
         let robot = try await MacRobot(size: size, tracks: songs) { state in
