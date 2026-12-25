@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-25T01:37:32Z",
- "now": "About twenty small repairs are being built and tested on a Mac. Two helpers read the player, and adding and syncing music, looking for things that go wrong when two things happen at once.",
+ "updated": "2026-12-25T01:44:39Z",
+ "now": "About twenty small repairs are being built and tested on a Mac. The player is read again and seven faults there are repaired; adding and syncing music are still being read.",
  "limits": {
-  "at": "2026-12-25T01:37:20Z",
-  "window": 64,
+  "at": "2026-12-25T01:44:39Z",
+  "window": 67,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 48
+  "week": 49
  },
  "cards": [
   {
@@ -1097,6 +1097,25 @@
    "status": "doing",
    "note": "Two helpers follow what happens when a call, a sync, an import or an edit meets something else.",
    "updated": "2026-12-25T01:37:32Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "14294ea0",
+    "a2d58bf3",
+    "bb977b53",
+    "df4e8fad",
+    "62fdd3ea",
+    "3cdd3043",
+    "051f36af"
+   ],
+   "id": "IOS-68",
+   "title": "Player: when two things meet",
+   "type": "bug",
+   "status": "testing",
+   "note": "A song that cannot be played no longer shows the cover and lyrics of the song before. An album session keeps the shuffle of a saved queue, and Undo ends the session. A swipe over the cover at the last song no longer stops the music. A repeating passage near the end of a song stays in that song, also with crossfade. Undo in the queue takes back what it names. Waits for the next check.",
+   "updated": "2026-12-25T01:44:39Z"
   }
  ],
  "replies": []
