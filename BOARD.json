@@ -1,552 +1,563 @@
 {
- "area": "sound",
- "updated": "2026-12-25T07:46:07Z",
- "now": "This round is finished: everything is green on a real Mac and a simulated iPhone. The next round starts by itself.",
- "cards": [
-  {
-   "id": "SND-1",
-   "title": "Small clicks when buttons are pressed quickly",
-   "type": "bug",
-   "status": "done",
-   "note": "It was the app: clicks after Pause, Next, Stop or a jump in quick succession. All repaired. The random player test finds none any more, proved on a real Mac.",
-   "updated": "2026-12-24T14:11:58Z",
-   "commits": [
-    "178bd82",
-    "73f3d20",
-    "0d6aadf"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-2",
-   "title": "The first 25 ms of some album songs differ from the file",
-   "type": "bug",
-   "status": "done",
-   "note": "The app faded in too long when the disk was late. Repaired and proved on a real Mac: the songs are compared with the file sample by sample.",
-   "updated": "2026-12-24T14:11:58Z",
-   "commits": [
-    "178bd82"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-3",
-   "title": "\"Add to Queue\" with nothing playing, then Play: starts another song",
-   "type": "bug",
-   "status": "done",
-   "note": "It was true: Play threw the added songs out of the queue and started the list on the screen. Now Play starts the songs you added. If you select another song afterwards, Play still starts that one. Proved on a real Mac.",
-   "updated": "2026-12-25T01:54:19Z",
-   "commits": [
-    "aad299e"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-4",
-   "title": "Pressing Next quickly may start songs in the wrong order",
-   "type": "bug",
-   "status": "done",
-   "note": "In a large library the earlier song could play while the later one was shown. Repaired and proved on a real Mac.",
-   "updated": "2026-12-24T14:11:58Z",
-   "commits": [
-    "82377d3"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-5",
-   "title": "Speed: scan, search, sort, start of a song, seek, tags, sync",
-   "type": "speed",
-   "status": "done",
-   "note": "With 50,000 songs in the test lab: a search that finds nothing takes 0.08 seconds instead of 0.40, inside a word 0.09 instead of 0.36, large smart playlists open 1.5 to 7 times faster. Sorting 10,000 songs by album takes 0.08 seconds instead of 0.56. That the answers are right is proved on a real Mac; the times were measured only in the lab. New on 25 December, with 50,000 songs in the lab: the album page asks for its albums in 0.13 seconds instead of 0.35, album names in the column browser take 0.14 instead of 0.37, and loading all songs 0.52 instead of 0.65. That the answers stay the same is proved on a real Mac too; the times are from the lab.",
-   "updated": "2026-12-25T04:10:48Z",
-   "commits": [
-    "c133d0b",
-    "f889603",
-    "0e1c4ef",
-    "0f60488",
-    "f045166",
-    "9225127",
-    "10be4a9",
-    "ef549e0",
-    "58c0fab"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-6",
-   "title": "Honest progress numbers for scans, imports and sync",
-   "type": "polish",
-   "status": "todo",
-   "note": "Done and proved on a real Mac: syncing to a drive counts only what is left to do, files reached through links count once in a scan, and looking for duplicates can report its progress. Left: the pages of the Mac app have to show the new numbers. New on 25 December: moving files, undoing a move, the inbox and the imports from iTunes and MusicBee can report how far they are and be stopped; a stopped move puts everything back. The pages do not show it yet. The new part passed on a real Mac.",
-   "updated": "2026-12-25T04:10:48Z",
-   "commits": [
-    "752cf1f",
-    "7c21989",
-    "e5764693"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-7",
-   "title": "Headphones unplugged and back, a broken file in the middle of the queue",
-   "type": "test",
-   "status": "done",
-   "note": "The song and the place stay when headphones are pulled out. New today: the song goes on exactly where it was; before, it could jump back by up to a quarter of a second. Proved on a real Mac.",
-   "updated": "2026-12-24T15:32:50Z",
-   "commits": [
-    "70c7f7d"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-8",
-   "title": "Files that change during a scan, the app ended while writing tags",
-   "type": "test",
-   "status": "done",
-   "note": "Files that change during a scan and an app that is ended at any moment are tested and repaired. New today: ratings, hearts and edits made while a scan runs stay. Proved on a real Mac.",
-   "updated": "2026-12-24T15:32:50Z",
-   "commits": [
-    "bf2fa02",
-    "f440282",
-    "ea69bc1",
-    "1320225"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-9",
-   "title": "Sync with lost connection, full disk and wrong clock",
-   "type": "test",
-   "status": "done",
-   "note": "The phone: random edits on both sides with lost and doubled messages and wrong clocks found real faults: removed songs, deleted notes and old playlist names could come back, and some tag edits never arrived. All repaired and proved on a real Mac and a simulated iPhone. Also repaired and proved: stopping a copy to a drive could delete playlists there, and songs on a drive that was away never reached the phone.",
-   "updated": "2026-12-24T16:33:27Z",
-   "commits": [
-    "7bd6206",
-    "aea36ed",
-    "f0bdac6",
-    "b32e68c",
-    "84535c1",
-    "d3a9ade",
-    "bc6df64",
-    "6254a4d",
-    "b8f2bc1",
-    "fc6652b",
-    "8d5379a"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-10",
-   "title": "Memory and threads stay calm over a long time",
-   "type": "test",
-   "status": "done",
-   "note": "Hundreds of songs, thousands of tag edits and scans in a row: no growth in memory, threads or open files. Proved on a real Mac for the player, in the test lab for the library.",
-   "updated": "2026-12-24T14:11:58Z",
-   "commits": [
-    "ff66b12"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-11",
-   "title": "Changing the playback speed: clicks, late reaction, missing end",
-   "type": "bug",
-   "status": "done",
-   "note": "On the Mac a new speed is heard at once (before: two to three seconds later) and without clicks, and the next song is shown when it is really heard. The iPhone plays the last song to its end. Proved on a real Mac and a simulated iPhone.",
-   "updated": "2026-12-24T21:34:00Z",
-   "commits": [
-    "a31ace9",
-    "cd39628",
-    "82e968d"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-12",
-   "title": "A bookmark renamed on the Mac kept its old name on the iPhone",
-   "type": "bug",
-   "status": "done",
-   "note": "The new name now reaches the iPhone with the next sync. Proved on a real Mac and a simulated iPhone.",
-   "updated": "2026-12-24T19:55:52Z",
-   "commits": [
-    "b9bece3"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-13",
-   "title": "Crossfade: the next song could suddenly become loud",
-   "type": "bug",
-   "status": "done",
-   "note": "This happened when the ending song was shorter than its file says, for example a broken download. The next song now rises evenly to its level. Proved on a real Mac and a simulated iPhone.",
-   "updated": "2026-12-24T20:50:00Z",
-   "commits": [
-    "8c6a027"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-14",
-   "title": "A cleared A-B loop went on for up to three seconds",
-   "type": "bug",
-   "status": "done",
-   "note": "Repeats that were already prepared still played. Now the song goes on at once. Proved on a real Mac.",
-   "updated": "2026-12-24T20:45:00Z",
-   "commits": [
-    "efe2b30"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-15",
-   "title": "Plays, ratings and edits made during a phone sync",
-   "type": "bug",
-   "status": "done",
-   "note": "What was played, rated or edited on the Mac or the iPhone while they synced could be lost, and plays could count twice after a broken connection. The Mac side is proved on a real Mac, the rules for the iPhone in random tests with a model of the iPhone.",
-   "updated": "2026-12-24T20:50:00Z",
-   "commits": [
-    "d3a892e",
-    "0c1218b"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-16",
-   "title": "Rare tags became unreadable after an edit",
-   "type": "bug",
-   "status": "done",
-   "note": "Compressed parts of some MP3 tags, written by other programs. Repaired and proved on a real Mac.",
-   "updated": "2026-12-24T20:45:00Z",
-   "commits": [
-    "b2deb42"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-17",
-   "title": "iPhone and iPad refused the DSD files they promise to play",
-   "type": "bug",
-   "status": "done",
-   "note": "DSD files (.dsf and .dff) could be added, but Play showed an error. Now they play. Proved on a simulated iPhone with a DSD tone; not tried on a real iPhone.",
-   "updated": "2026-12-24T20:50:00Z",
-   "commits": [
-    "5037f89"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-18",
-   "title": "Searching with signs like / or - showed wrong songs",
-   "type": "bug",
-   "status": "done",
-   "note": "Searching albums for \"C/\" showed \"Café\" but not \"AC/DC\", and \"love-blue\" also showed \"Love Blue\". The list ignored signs. Now it shows only songs that really contain what was typed. Proved on a real Mac and a simulated iPhone, and with 40,000 random searches in the test lab. With 50,000 songs such a search takes 0.02 to 0.07 seconds in the lab.",
-   "updated": "2026-12-24T22:43:12Z",
-   "commits": [
-    "f167486",
-    "d40ee2c"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-19",
-   "title": "A damaged library entry could make the app quit",
-   "type": "bug",
-   "status": "done",
-   "note": "An impossible value for the dynamic range of a song, for example from a damaged library, was too large to calculate with. Now it is removed when the song is saved. Found by random tests; very unlikely in daily use. Proved in the test lab, on a real Mac and on a simulated iPhone.",
-   "updated": "2026-12-24T22:43:12Z",
-   "commits": [
-    "9ba96f2"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-20",
-   "title": "The loudness numbers agree with the official test signals",
-   "type": "test",
-   "status": "done",
-   "note": "Volume matching and the loudness display depend on these numbers. The app's two meters were measured with the ten official test signals (EBU) at up to four sample rates: at most 0.04 dB off, 0.1 is allowed. 60 random signals were compared with another program (ffmpeg); only clips of about a second or less, and the loudness range of short or very uneven music, differ a little. No fault found, nothing had to be changed. Four of the signals are now a permanent test, which also passed on a real Mac.",
-   "updated": "2026-12-25T01:54:19Z",
-   "commits": [
-    "8d0f5ee"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-21",
-   "title": "Long lists sorted by your own tags kept an old order",
-   "type": "bug",
-   "status": "done",
-   "note": "In a large library, a list sorted by a custom tag did not follow when that tag was edited, or when a star, heart or play changed it; songs could show twice or be missing. Repaired. Found by random tests that change songs while lists are read. Proved in the test lab and on a real Mac.",
-   "updated": "2026-12-25T01:54:19Z",
-   "commits": [
-    "ce4cee4",
-    "245a83e"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-22",
-   "title": "Smart playlists saved from a search now find the same songs",
-   "type": "bug",
-   "status": "done",
-   "note": "Songs without a title were left out, a search pattern could begin in the title and end in the album, numbers in your own fields were read differently, and a search for a folder could match hidden letters nobody sees. Proved in the test lab and on a real Mac. Left as it is: a search for an orchestra still becomes \"any text\" when saved.",
-   "updated": "2026-12-25T01:54:19Z",
-   "commits": [
-    "92d1884",
-    "ad4abaf",
-    "fed3073",
-    "783566f"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-23",
-   "title": "The column browser of a large library lists the right names at once",
-   "type": "bug",
-   "status": "done",
-   "note": "For the first moments, until a large library was read, some album artists were missing, DSD had a row that found nothing, 10 came before 9 and the same genre stood there twice. Years now run upwards from the start, as they already did afterwards. Proved in the test lab and on a real Mac.",
-   "updated": "2026-12-25T01:54:19Z",
-   "commits": [
-    "bd487b2"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-24",
-   "title": "Playlists were doubled when the iPhone app was ended during a sync",
-   "type": "bug",
-   "status": "done",
-   "note": "When iOS ended the app while songs were still arriving, the next sync could put every song into a playlist twice, bring back removed songs, or leave another order on the phone. Repaired. If you add the same song to a playlist on the Mac and the phone before a sync, it now stands there once instead of twice. Found by a random test that cuts the connection and ends the apps at any moment. Proved in the test lab with a model of the phone; it also passed on a simulated iPhone and a real Mac.",
-   "updated": "2026-12-25T01:54:19Z",
-   "commits": [
-    "d6c57f16",
-    "d25a154c",
-    "1706a95",
-    "b3e3bda",
-    "acab717b"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-25",
-   "title": "Corrections of tags and album notes were undone by a phone sync",
-   "type": "bug",
-   "status": "done",
-   "note": "Two rare cases: a tag corrected on the Mac after it had been edited on the phone stayed old on the phone, and an album note changed twice within a second could fall back to the old text. Proved in the test lab, it also passed on a real Mac and a simulated iPhone.",
-   "updated": "2026-12-25T02:49:59Z",
-   "commits": [
-    "8432c9e",
-    "9992183f"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-26",
-   "title": "Songs reach the phone complete, whatever happens to the connection",
-   "type": "test",
-   "status": "done",
-   "note": "A new random test cuts, repeats and damages the transfer, changes or removes the song on the Mac meanwhile, and fills up the disk: in 420 rounds in the test lab always the right song or none, never a broken one. No fault found. It also passed on a real Mac.",
-   "updated": "2026-12-25T01:54:19Z",
-   "commits": [
-    "cd06e24"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-27",
-   "title": "A test of the player stood still once on the test Mac",
-   "type": "bug",
-   "status": "done",
-   "note": "One check hung for over an hour, a later one failed in the test of a cleared A-B loop. Explained: after a jump the test player waited for sound before taking its next block, while the app waited for that block. By the code, a real device always takes the next block, so this should not happen in the app. Repeated with the app's own buffer in the test lab: 100 of 200 tries got stuck before, none with the repaired test player. With the repaired test player all tests passed on a real Mac. The test also depended on how fast the Mac is; that is corrected too.",
-   "updated": "2026-12-25T04:10:48Z",
-   "commits": [
-    "c4e1271b",
-    "d40521d4"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-28",
-   "title": "The phone could not take songs or playlists that are in a folder on the Mac",
-   "type": "bug",
-   "status": "done",
-   "note": "Important for 1.1: the phone's library refuses anything in a folder it does not know, and the Mac sent its folders along. By the code, this ended a sync at the first new song, and nearly every song on a Mac is in a music folder. It went unnoticed because no sync test we found used songs in a folder. Now the Mac leaves the folder out, and the phone ignores it. Proved in the test lab with the real library code of both sides; a new test also sends such a song and playlist to the real phone code, and it passed on a simulated iPhone. Please try one sync between your own Mac and iPhone before the launch.",
-   "updated": "2026-12-25T02:16:02Z",
-   "commits": [
-    "5205c464",
-    "af608d37"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-29",
-   "title": "Deleted songs, plays and playlists stay right when a phone sync is cut",
-   "type": "bug",
-   "status": "done",
-   "note": "A song deleted on the phone came back when the next syncs were cut, or came back without its file. A song that returned was missing in its playlists, and could then leave them on the Mac too. One play was counted too many when a song was played during a sync. Half-loaded files stayed on the phone for good. Repaired; proved in the test lab, and all tests passed on a simulated iPhone.",
-   "updated": "2026-12-25T02:16:02Z",
-   "commits": [
-    "ee1efdba",
-    "8a574ff9",
-    "be84b833",
-    "4fcd2080",
-    "863e5c41"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-30",
-   "title": "Scanning reads only the tags of a song, not the whole song",
-   "type": "speed",
-   "status": "done",
-   "note": "Matters most for WAV, AIFF and FLAC on network and external drives. In the test lab, 24 songs of 7 minutes needed 14 MB to be read instead of 372, and 300 songs with large covers took 2.2 seconds of work instead of 5.7. All 3,324 test songs gave the same tags and covers as before. How much is gained on a Mac is not measured; on its own disk probably less. All tests of this part passed on a real Mac and a simulated iPhone.",
-   "updated": "2026-12-25T02:49:59Z",
-   "commits": [
-    "951f0546"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-31",
-   "title": "A tag edit no longer overwrites what another app has just saved",
-   "type": "bug",
-   "status": "done",
-   "note": "When another app replaced, deleted or renamed a song in the moment SonoKeep prepared its edit, the old song was written over it. Now the file is left alone and a message says so. Also: a song moved to another drive could be lost when its original disappeared at the last moment. A song that another app cuts short while SonoKeep edits it could also end the app; that is prevented now. Large songs on drives without quick copies need some time and space for a private copy. Proved in the test lab, and all tests of these repairs passed on a real Mac and a simulated iPhone.",
-   "updated": "2026-12-25T03:43:59Z",
-   "commits": [
-    "6d2ba66c",
-    "224c5aca",
-    "3fcb06e8"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-32",
-   "title": "Plain AAC files were left out of the library",
-   "type": "bug",
-   "status": "done",
-   "note": "Files ending in .aac that are not wrapped in an MP4, for example recorded radio, were refused as \"Invalid MP4\". Now they are read with length, quality and tags. Their tags cannot be changed in SonoKeep yet; an edit is refused and the file stays as it is. Proved in the test lab, also with files made by another program, on a real Mac and on a simulated iPhone.",
-   "updated": "2026-12-25T03:43:59Z",
-   "commits": [
-    "29add28c"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-33",
-   "title": "An A-B loop can click each time it repeats",
-   "type": "bug",
-   "status": "done",
-   "note": "The player jumped from the end of the loop to its start, up to twice the level of the music. Now a fade of 4 thousandths of a second hides the seam, on Mac and iPhone. The loop keeps its exact length, and bit-perfect playback stays untouched, so a click is still possible there. In the test lab the largest jump fell from 0.57 to 0.0045, which is the normal movement of the tone. A test with the real player code passed on a real Mac.",
-   "updated": "2026-12-25T05:54:33Z",
-   "commits": [
-    "3354753a"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-34",
-   "title": "Plays of a song you delete on the phone were lost for the Mac",
-   "type": "bug",
-   "status": "done",
-   "note": "If you played or rated a song on the phone and deleted it there before the next sync, the Mac never heard of it. Now plays, skips and ratings are still sent. A heart given shortly before the deletion is still lost. In the test lab 5 plays were lost in 120 rounds before, none in 450 now. The check on a real Mac and a simulated iPhone passed.",
-   "updated": "2026-12-25T06:20:52Z",
-   "commits": [
-    "305e8dba"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-35",
-   "title": "Songs that move up in Most Played or fit under the space limit did not reach the phone",
-   "type": "bug",
-   "status": "done",
-   "note": "When a song left your chosen music, the next one in line was never sent to the phone, because that song itself had not changed. This concerned Most Played, Recently Added, smart playlists and the space limit. Now the phone notices and fetches it. In the test lab 600 random rounds are without a fault, and the check on a real Mac and a simulated iPhone passed. Also repaired: a smart playlist that picks songs at random sent other songs again and again; now it keeps its choice. That is proved on both too.",
-   "updated": "2026-12-25T06:56:28Z",
-   "commits": [
-    "26afbb59",
-    "96ae8b63",
-    "0e9abba0",
-    "767cf432"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-36",
-   "title": "The loudness range of short songs was shown too large",
-   "type": "bug",
-   "status": "done",
-   "note": "One quiet passage in a short song counted too much: 9.8 instead of 4.0 in the test. The app now counts as the European broadcasting standard says. Long songs change hardly at all. Proved on a real Mac.",
-   "updated": "2026-12-25T06:56:28Z",
-   "commits": [
-    "3fc5c474"
-   ],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "SND-37",
-   "title": "Faults when the phone has little space, or when you change what to sync during a sync",
-   "type": "bug",
-   "status": "done",
-   "note": "Nine faults found with random tests. A new choice of music or a new space limit made during a sync fell back to the old one. New covers from the Mac did not always arrive. A song deleted while it was arriving still took up space in the count. A song lying on two drives failed when one of them was away. And playing a song on the Mac that has no room on the phone brought up the message that it was left out, again and again. All repaired; proved on a real Mac and a simulated iPhone, not yet tried on a real iPhone.",
-   "updated": "2026-12-25T07:46:07Z",
-   "commits": [
-    "bca9dfc4",
-    "653b9442",
-    "dcc1fd58",
-    "802c0e4a",
-    "96f0652b",
-    "dd117d25",
-    "081e97e1",
-    "9900f20b",
-    "c6c0c6cf"
-   ],
-   "media": [],
-   "comments": []
+  "area": "sound",
+  "updated": "2026-12-25T07:50:00Z",
+  "now": "Looking for faults in backups, room correction, file tools and phone pairing.",
+  "cards": [
+    {
+      "id": "SND-1",
+      "title": "Small clicks when buttons are pressed quickly",
+      "type": "bug",
+      "status": "done",
+      "note": "It was the app: clicks after Pause, Next, Stop or a jump in quick succession. All repaired. The random player test finds none any more, proved on a real Mac.",
+      "updated": "2026-12-24T14:11:58Z",
+      "commits": [
+        "178bd82",
+        "73f3d20",
+        "0d6aadf"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-2",
+      "title": "The first 25 ms of some album songs differ from the file",
+      "type": "bug",
+      "status": "done",
+      "note": "The app faded in too long when the disk was late. Repaired and proved on a real Mac: the songs are compared with the file sample by sample.",
+      "updated": "2026-12-24T14:11:58Z",
+      "commits": [
+        "178bd82"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-3",
+      "title": "\"Add to Queue\" with nothing playing, then Play: starts another song",
+      "type": "bug",
+      "status": "done",
+      "note": "It was true: Play threw the added songs out of the queue and started the list on the screen. Now Play starts the songs you added. If you select another song afterwards, Play still starts that one. Proved on a real Mac.",
+      "updated": "2026-12-25T01:54:19Z",
+      "commits": [
+        "aad299e"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-4",
+      "title": "Pressing Next quickly may start songs in the wrong order",
+      "type": "bug",
+      "status": "done",
+      "note": "In a large library the earlier song could play while the later one was shown. Repaired and proved on a real Mac.",
+      "updated": "2026-12-24T14:11:58Z",
+      "commits": [
+        "82377d3"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-5",
+      "title": "Speed: scan, search, sort, start of a song, seek, tags, sync",
+      "type": "speed",
+      "status": "done",
+      "note": "With 50,000 songs in the test lab: a search that finds nothing takes 0.08 seconds instead of 0.40, inside a word 0.09 instead of 0.36, large smart playlists open 1.5 to 7 times faster. Sorting 10,000 songs by album takes 0.08 seconds instead of 0.56. That the answers are right is proved on a real Mac; the times were measured only in the lab. New on 25 December, with 50,000 songs in the lab: the album page asks for its albums in 0.13 seconds instead of 0.35, album names in the column browser take 0.14 instead of 0.37, and loading all songs 0.52 instead of 0.65. That the answers stay the same is proved on a real Mac too; the times are from the lab.",
+      "updated": "2026-12-25T04:10:48Z",
+      "commits": [
+        "c133d0b",
+        "f889603",
+        "0e1c4ef",
+        "0f60488",
+        "f045166",
+        "9225127",
+        "10be4a9",
+        "ef549e0",
+        "58c0fab"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-6",
+      "title": "Honest progress numbers for scans, imports and sync",
+      "type": "polish",
+      "status": "todo",
+      "note": "Done and proved on a real Mac: syncing to a drive counts only what is left to do, files reached through links count once in a scan, and looking for duplicates can report its progress. Left: the pages of the Mac app have to show the new numbers. New on 25 December: moving files, undoing a move, the inbox and the imports from iTunes and MusicBee can report how far they are and be stopped; a stopped move puts everything back. The pages do not show it yet. The new part passed on a real Mac.",
+      "updated": "2026-12-25T04:10:48Z",
+      "commits": [
+        "752cf1f",
+        "7c21989",
+        "e5764693"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-7",
+      "title": "Headphones unplugged and back, a broken file in the middle of the queue",
+      "type": "test",
+      "status": "done",
+      "note": "The song and the place stay when headphones are pulled out. New today: the song goes on exactly where it was; before, it could jump back by up to a quarter of a second. Proved on a real Mac.",
+      "updated": "2026-12-24T15:32:50Z",
+      "commits": [
+        "70c7f7d"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-8",
+      "title": "Files that change during a scan, the app ended while writing tags",
+      "type": "test",
+      "status": "done",
+      "note": "Files that change during a scan and an app that is ended at any moment are tested and repaired. New today: ratings, hearts and edits made while a scan runs stay. Proved on a real Mac.",
+      "updated": "2026-12-24T15:32:50Z",
+      "commits": [
+        "bf2fa02",
+        "f440282",
+        "ea69bc1",
+        "1320225"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-9",
+      "title": "Sync with lost connection, full disk and wrong clock",
+      "type": "test",
+      "status": "done",
+      "note": "The phone: random edits on both sides with lost and doubled messages and wrong clocks found real faults: removed songs, deleted notes and old playlist names could come back, and some tag edits never arrived. All repaired and proved on a real Mac and a simulated iPhone. Also repaired and proved: stopping a copy to a drive could delete playlists there, and songs on a drive that was away never reached the phone.",
+      "updated": "2026-12-24T16:33:27Z",
+      "commits": [
+        "7bd6206",
+        "aea36ed",
+        "f0bdac6",
+        "b32e68c",
+        "84535c1",
+        "d3a9ade",
+        "bc6df64",
+        "6254a4d",
+        "b8f2bc1",
+        "fc6652b",
+        "8d5379a"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-10",
+      "title": "Memory and threads stay calm over a long time",
+      "type": "test",
+      "status": "done",
+      "note": "Hundreds of songs, thousands of tag edits and scans in a row: no growth in memory, threads or open files. Proved on a real Mac for the player, in the test lab for the library.",
+      "updated": "2026-12-24T14:11:58Z",
+      "commits": [
+        "ff66b12"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-11",
+      "title": "Changing the playback speed: clicks, late reaction, missing end",
+      "type": "bug",
+      "status": "done",
+      "note": "On the Mac a new speed is heard at once (before: two to three seconds later) and without clicks, and the next song is shown when it is really heard. The iPhone plays the last song to its end. Proved on a real Mac and a simulated iPhone.",
+      "updated": "2026-12-24T21:34:00Z",
+      "commits": [
+        "a31ace9",
+        "cd39628",
+        "82e968d"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-12",
+      "title": "A bookmark renamed on the Mac kept its old name on the iPhone",
+      "type": "bug",
+      "status": "done",
+      "note": "The new name now reaches the iPhone with the next sync. Proved on a real Mac and a simulated iPhone.",
+      "updated": "2026-12-24T19:55:52Z",
+      "commits": [
+        "b9bece3"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-13",
+      "title": "Crossfade: the next song could suddenly become loud",
+      "type": "bug",
+      "status": "done",
+      "note": "This happened when the ending song was shorter than its file says, for example a broken download. The next song now rises evenly to its level. Proved on a real Mac and a simulated iPhone.",
+      "updated": "2026-12-24T20:50:00Z",
+      "commits": [
+        "8c6a027"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-14",
+      "title": "A cleared A-B loop went on for up to three seconds",
+      "type": "bug",
+      "status": "done",
+      "note": "Repeats that were already prepared still played. Now the song goes on at once. Proved on a real Mac.",
+      "updated": "2026-12-24T20:45:00Z",
+      "commits": [
+        "efe2b30"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-15",
+      "title": "Plays, ratings and edits made during a phone sync",
+      "type": "bug",
+      "status": "done",
+      "note": "What was played, rated or edited on the Mac or the iPhone while they synced could be lost, and plays could count twice after a broken connection. The Mac side is proved on a real Mac, the rules for the iPhone in random tests with a model of the iPhone.",
+      "updated": "2026-12-24T20:50:00Z",
+      "commits": [
+        "d3a892e",
+        "0c1218b"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-16",
+      "title": "Rare tags became unreadable after an edit",
+      "type": "bug",
+      "status": "done",
+      "note": "Compressed parts of some MP3 tags, written by other programs. Repaired and proved on a real Mac.",
+      "updated": "2026-12-24T20:45:00Z",
+      "commits": [
+        "b2deb42"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-17",
+      "title": "iPhone and iPad refused the DSD files they promise to play",
+      "type": "bug",
+      "status": "done",
+      "note": "DSD files (.dsf and .dff) could be added, but Play showed an error. Now they play. Proved on a simulated iPhone with a DSD tone; not tried on a real iPhone.",
+      "updated": "2026-12-24T20:50:00Z",
+      "commits": [
+        "5037f89"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-18",
+      "title": "Searching with signs like / or - showed wrong songs",
+      "type": "bug",
+      "status": "done",
+      "note": "Searching albums for \"C/\" showed \"Café\" but not \"AC/DC\", and \"love-blue\" also showed \"Love Blue\". The list ignored signs. Now it shows only songs that really contain what was typed. Proved on a real Mac and a simulated iPhone, and with 40,000 random searches in the test lab. With 50,000 songs such a search takes 0.02 to 0.07 seconds in the lab.",
+      "updated": "2026-12-24T22:43:12Z",
+      "commits": [
+        "f167486",
+        "d40ee2c"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-19",
+      "title": "A damaged library entry could make the app quit",
+      "type": "bug",
+      "status": "done",
+      "note": "An impossible value for the dynamic range of a song, for example from a damaged library, was too large to calculate with. Now it is removed when the song is saved. Found by random tests; very unlikely in daily use. Proved in the test lab, on a real Mac and on a simulated iPhone.",
+      "updated": "2026-12-24T22:43:12Z",
+      "commits": [
+        "9ba96f2"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-20",
+      "title": "The loudness numbers agree with the official test signals",
+      "type": "test",
+      "status": "done",
+      "note": "Volume matching and the loudness display depend on these numbers. The app's two meters were measured with the ten official test signals (EBU) at up to four sample rates: at most 0.04 dB off, 0.1 is allowed. 60 random signals were compared with another program (ffmpeg); only clips of about a second or less, and the loudness range of short or very uneven music, differ a little. No fault found, nothing had to be changed. Four of the signals are now a permanent test, which also passed on a real Mac.",
+      "updated": "2026-12-25T01:54:19Z",
+      "commits": [
+        "8d0f5ee"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-21",
+      "title": "Long lists sorted by your own tags kept an old order",
+      "type": "bug",
+      "status": "done",
+      "note": "In a large library, a list sorted by a custom tag did not follow when that tag was edited, or when a star, heart or play changed it; songs could show twice or be missing. Repaired. Found by random tests that change songs while lists are read. Proved in the test lab and on a real Mac.",
+      "updated": "2026-12-25T01:54:19Z",
+      "commits": [
+        "ce4cee4",
+        "245a83e"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-22",
+      "title": "Smart playlists saved from a search now find the same songs",
+      "type": "bug",
+      "status": "done",
+      "note": "Songs without a title were left out, a search pattern could begin in the title and end in the album, numbers in your own fields were read differently, and a search for a folder could match hidden letters nobody sees. Proved in the test lab and on a real Mac. Left as it is: a search for an orchestra still becomes \"any text\" when saved.",
+      "updated": "2026-12-25T01:54:19Z",
+      "commits": [
+        "92d1884",
+        "ad4abaf",
+        "fed3073",
+        "783566f"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-23",
+      "title": "The column browser of a large library lists the right names at once",
+      "type": "bug",
+      "status": "done",
+      "note": "For the first moments, until a large library was read, some album artists were missing, DSD had a row that found nothing, 10 came before 9 and the same genre stood there twice. Years now run upwards from the start, as they already did afterwards. Proved in the test lab and on a real Mac.",
+      "updated": "2026-12-25T01:54:19Z",
+      "commits": [
+        "bd487b2"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-24",
+      "title": "Playlists were doubled when the iPhone app was ended during a sync",
+      "type": "bug",
+      "status": "done",
+      "note": "When iOS ended the app while songs were still arriving, the next sync could put every song into a playlist twice, bring back removed songs, or leave another order on the phone. Repaired. If you add the same song to a playlist on the Mac and the phone before a sync, it now stands there once instead of twice. Found by a random test that cuts the connection and ends the apps at any moment. Proved in the test lab with a model of the phone; it also passed on a simulated iPhone and a real Mac.",
+      "updated": "2026-12-25T01:54:19Z",
+      "commits": [
+        "d6c57f16",
+        "d25a154c",
+        "1706a95",
+        "b3e3bda",
+        "acab717b"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-25",
+      "title": "Corrections of tags and album notes were undone by a phone sync",
+      "type": "bug",
+      "status": "done",
+      "note": "Two rare cases: a tag corrected on the Mac after it had been edited on the phone stayed old on the phone, and an album note changed twice within a second could fall back to the old text. Proved in the test lab, it also passed on a real Mac and a simulated iPhone.",
+      "updated": "2026-12-25T02:49:59Z",
+      "commits": [
+        "8432c9e",
+        "9992183f"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-26",
+      "title": "Songs reach the phone complete, whatever happens to the connection",
+      "type": "test",
+      "status": "done",
+      "note": "A new random test cuts, repeats and damages the transfer, changes or removes the song on the Mac meanwhile, and fills up the disk: in 420 rounds in the test lab always the right song or none, never a broken one. No fault found. It also passed on a real Mac.",
+      "updated": "2026-12-25T01:54:19Z",
+      "commits": [
+        "cd06e24"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-27",
+      "title": "A test of the player stood still once on the test Mac",
+      "type": "bug",
+      "status": "done",
+      "note": "One check hung for over an hour, a later one failed in the test of a cleared A-B loop. Explained: after a jump the test player waited for sound before taking its next block, while the app waited for that block. By the code, a real device always takes the next block, so this should not happen in the app. Repeated with the app's own buffer in the test lab: 100 of 200 tries got stuck before, none with the repaired test player. With the repaired test player all tests passed on a real Mac. The test also depended on how fast the Mac is; that is corrected too.",
+      "updated": "2026-12-25T04:10:48Z",
+      "commits": [
+        "c4e1271b",
+        "d40521d4"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-28",
+      "title": "The phone could not take songs or playlists that are in a folder on the Mac",
+      "type": "bug",
+      "status": "done",
+      "note": "Important for 1.1: the phone's library refuses anything in a folder it does not know, and the Mac sent its folders along. By the code, this ended a sync at the first new song, and nearly every song on a Mac is in a music folder. It went unnoticed because no sync test we found used songs in a folder. Now the Mac leaves the folder out, and the phone ignores it. Proved in the test lab with the real library code of both sides; a new test also sends such a song and playlist to the real phone code, and it passed on a simulated iPhone. Please try one sync between your own Mac and iPhone before the launch.",
+      "updated": "2026-12-25T02:16:02Z",
+      "commits": [
+        "5205c464",
+        "af608d37"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-29",
+      "title": "Deleted songs, plays and playlists stay right when a phone sync is cut",
+      "type": "bug",
+      "status": "done",
+      "note": "A song deleted on the phone came back when the next syncs were cut, or came back without its file. A song that returned was missing in its playlists, and could then leave them on the Mac too. One play was counted too many when a song was played during a sync. Half-loaded files stayed on the phone for good. Repaired; proved in the test lab, and all tests passed on a simulated iPhone.",
+      "updated": "2026-12-25T02:16:02Z",
+      "commits": [
+        "ee1efdba",
+        "8a574ff9",
+        "be84b833",
+        "4fcd2080",
+        "863e5c41"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-30",
+      "title": "Scanning reads only the tags of a song, not the whole song",
+      "type": "speed",
+      "status": "done",
+      "note": "Matters most for WAV, AIFF and FLAC on network and external drives. In the test lab, 24 songs of 7 minutes needed 14 MB to be read instead of 372, and 300 songs with large covers took 2.2 seconds of work instead of 5.7. All 3,324 test songs gave the same tags and covers as before. How much is gained on a Mac is not measured; on its own disk probably less. All tests of this part passed on a real Mac and a simulated iPhone.",
+      "updated": "2026-12-25T02:49:59Z",
+      "commits": [
+        "951f0546"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-31",
+      "title": "A tag edit no longer overwrites what another app has just saved",
+      "type": "bug",
+      "status": "done",
+      "note": "When another app replaced, deleted or renamed a song in the moment SonoKeep prepared its edit, the old song was written over it. Now the file is left alone and a message says so. Also: a song moved to another drive could be lost when its original disappeared at the last moment. A song that another app cuts short while SonoKeep edits it could also end the app; that is prevented now. Large songs on drives without quick copies need some time and space for a private copy. Proved in the test lab, and all tests of these repairs passed on a real Mac and a simulated iPhone.",
+      "updated": "2026-12-25T03:43:59Z",
+      "commits": [
+        "6d2ba66c",
+        "224c5aca",
+        "3fcb06e8"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-32",
+      "title": "Plain AAC files were left out of the library",
+      "type": "bug",
+      "status": "done",
+      "note": "Files ending in .aac that are not wrapped in an MP4, for example recorded radio, were refused as \"Invalid MP4\". Now they are read with length, quality and tags. Their tags cannot be changed in SonoKeep yet; an edit is refused and the file stays as it is. Proved in the test lab, also with files made by another program, on a real Mac and on a simulated iPhone.",
+      "updated": "2026-12-25T03:43:59Z",
+      "commits": [
+        "29add28c"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-33",
+      "title": "An A-B loop can click each time it repeats",
+      "type": "bug",
+      "status": "done",
+      "note": "The player jumped from the end of the loop to its start, up to twice the level of the music. Now a fade of 4 thousandths of a second hides the seam, on Mac and iPhone. The loop keeps its exact length, and bit-perfect playback stays untouched, so a click is still possible there. In the test lab the largest jump fell from 0.57 to 0.0045, which is the normal movement of the tone. A test with the real player code passed on a real Mac.",
+      "updated": "2026-12-25T05:54:33Z",
+      "commits": [
+        "3354753a"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-34",
+      "title": "Plays of a song you delete on the phone were lost for the Mac",
+      "type": "bug",
+      "status": "done",
+      "note": "If you played or rated a song on the phone and deleted it there before the next sync, the Mac never heard of it. Now plays, skips and ratings are still sent. A heart given shortly before the deletion is still lost. In the test lab 5 plays were lost in 120 rounds before, none in 450 now. The check on a real Mac and a simulated iPhone passed.",
+      "updated": "2026-12-25T06:20:52Z",
+      "commits": [
+        "305e8dba"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-35",
+      "title": "Songs that move up in Most Played or fit under the space limit did not reach the phone",
+      "type": "bug",
+      "status": "done",
+      "note": "When a song left your chosen music, the next one in line was never sent to the phone, because that song itself had not changed. This concerned Most Played, Recently Added, smart playlists and the space limit. Now the phone notices and fetches it. In the test lab 600 random rounds are without a fault, and the check on a real Mac and a simulated iPhone passed. Also repaired: a smart playlist that picks songs at random sent other songs again and again; now it keeps its choice. That is proved on both too.",
+      "updated": "2026-12-25T06:56:28Z",
+      "commits": [
+        "26afbb59",
+        "96ae8b63",
+        "0e9abba0",
+        "767cf432"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-36",
+      "title": "The loudness range of short songs was shown too large",
+      "type": "bug",
+      "status": "done",
+      "note": "One quiet passage in a short song counted too much: 9.8 instead of 4.0 in the test. The app now counts as the European broadcasting standard says. Long songs change hardly at all. Proved on a real Mac.",
+      "updated": "2026-12-25T06:56:28Z",
+      "commits": [
+        "3fc5c474"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-37",
+      "title": "Faults when the phone has little space, or when you change what to sync during a sync",
+      "type": "bug",
+      "status": "done",
+      "note": "Nine faults found with random tests. A new choice of music or a new space limit made during a sync fell back to the old one. New covers from the Mac did not always arrive. A song deleted while it was arriving still took up space in the count. A song lying on two drives failed when one of them was away. And playing a song on the Mac that has no room on the phone brought up the message that it was left out, again and again. All repaired; proved on a real Mac and a simulated iPhone, not yet tried on a real iPhone.",
+      "updated": "2026-12-25T07:46:07Z",
+      "commits": [
+        "bca9dfc4",
+        "653b9442",
+        "dcc1fd58",
+        "802c0e4a",
+        "96f0652b",
+        "dd117d25",
+        "081e97e1",
+        "9900f20b",
+        "c6c0c6cf"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-38",
+      "title": "Search for faults in backups, room correction, file tools and phone pairing",
+      "type": "test",
+      "status": "doing",
+      "note": "Thousands of random situations are tried in the parts that had few tests so far. Faults that turn up are repaired one by one.",
+      "updated": "2026-12-25T07:50:00Z",
+      "commits": [],
+      "media": [],
+      "comments": []
+    }
+  ],
+  "replies": [],
+  "limits": {
+    "at": "2026-12-25T07:46:29Z",
+    "window": 64,
+    "reset": "2026-12-25T09:50:00Z",
+    "week": 61
   }
- ],
- "replies": [],
- "limits": {
-  "at": "2026-12-25T07:45:50Z",
-  "window": 64,
-  "reset": "2026-12-25T09:50:00Z",
-  "week": 61
- }
 }
