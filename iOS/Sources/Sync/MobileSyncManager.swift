@@ -1139,7 +1139,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 scheduleAutoSyncIfEligible(for: discoveredMacs)
             }
 
-            if pullOutcome.metadataUpdatedCount > 0 || !execution.committedTrackIDs.isEmpty {
+            // Playlists count too: often only a playlist changed on the Mac, and its songs are here already.
+            if pullOutcome.metadataUpdatedCount > 0 || pullOutcome.playlistsChangedCount > 0
+                || !execution.committedTrackIDs.isEmpty {
                 notificationCenter.post(name: .sonoKeepMobileLibraryDidChange, object: nil)
             }
 

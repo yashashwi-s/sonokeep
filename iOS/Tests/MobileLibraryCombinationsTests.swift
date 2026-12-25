@@ -20,6 +20,48 @@ private struct SavedSyncState: Encodable {
     var playlistSnapshots: [UUID: String] = [:]
 }
 
+/// A Mac on this machine on which only a playlist has changed.
+private actor PlaylistMac: SyncServerHandler {
+    let serverPeerID = "mac-combinations-01"
+    let serverDisplayName = "Playlist Mac"
+    let serverDeviceModel = "Mac15,10"
+    private let playlist: ManualPlaylist
+
+    init(playlist: ManualPlaylist) { self.playlist = playlist }
+
+    func handleHello(_ hello: SyncHelloMessage, fromPeerID: String) async throws -> SyncHelloMessage {
+        SyncHelloMessage(peerID: serverPeerID, displayName: serverDisplayName, deviceModel: serverDeviceModel)
+    }
+
+    func handleScopeGet(_ req: SyncScopeGetMessage, fromPeerID: String) async throws -> SyncScopeResponseMessage {
+        SyncScopeResponseMessage(
+            scope: SyncScopeConfiguration(syncEntireLibrary: true), matchedTrackCount: 1, estimatedTransferBytes: 0
+        )
+    }
+
+    func handleScopeUpdate(_ req: SyncScopeUpdateMessage, fromPeerID: String) async throws -> SyncScopeResponseMessage {
+        SyncScopeResponseMessage(scope: req.scope, matchedTrackCount: 1, estimatedTransferBytes: 0)
+    }
+
+    func handleChangeLog(_ req: SyncChangeLogRequestMessage, fromPeerID: String) async throws -> SyncChangeLogResponseMessage {
+        SyncChangeLogResponseMessage(
+            entries: [], latestSeq: 1, hasMore: false, tracks: [], manualPlaylists: [playlist], smartPlaylists: []
+        )
+    }
+
+    func handleMutationPush(_ req: SyncMutationPushMessage, fromPeerID: String) async throws -> SyncMutationAckMessage {
+        SyncMutationAckMessage(batchID: req.batchID, alreadyApplied: false, appliedCount: 0, serverLatestSeq: 1)
+    }
+
+    func handleFileChunk(_ req: SyncFileChunkRequestMessage, fromPeerID: String) async throws -> SyncFileChunkResponseMessage {
+        throw SyncErrorMessage(code: .fileNotFound, message: "None")
+    }
+
+    func handleArtwork(_ req: SyncArtworkRequestMessage, fromPeerID: String) async throws -> SyncArtworkResponseMessage {
+        throw SyncErrorMessage(code: .artworkNotFound, message: "None")
+    }
+}
+
 /// Two things at once: folders inside folders, changes during a sync, songs that leave while they are in the queue.
 final class MobileLibraryCombinationsTests: XCTestCase {
     private var folder: URL!
@@ -248,14 +290,14 @@ final class MobileLibraryCombinationsTests: XCTestCase {
     // MARK: - Sync
 
     @MainActor
-    private func makeSyncManager() -> MobileSyncManager {
+    private func makeSyncManager(notificationCenter: NotificationCenter = NotificationCenter()) -> MobileSyncManager {
         MobileSyncManager(
             database: database, pskStore: InMemorySyncPSKStore(),
             backgroundTasks: MobileSyncBackgroundTasks(
                 checkpointStore: MobileSyncCheckpointStore(checkpointURL: folder.appendingPathComponent("checkpoint.json")),
                 taskSubmitter: SilentTaskSubmitter()
             ),
-            stateDirectoryURL: folder, localPeerID: "iphone-combinations", notificationCenter: NotificationCenter(),
+            stateDirectoryURL: folder, localPeerID: "iphone-combinations", notificationCenter: notificationCenter,
             observeAppLifecycle: false
         )
     }
@@ -282,5 +324,35 @@ final class MobileLibraryCombinationsTests: XCTestCase {
         XCTAssertEqual(manager.pendingDeletions.map(\.trackID), [songs[2].id])
         let left = try await database.fetchTrack(id: songs[2].id)
         XCTAssertNotNil(left)
+    }
+
+    /// The page of the playlist kept the old songs until something else changed the library.
+    @MainActor
+    func testAPlaylistChangedOnTheMacIsShownWhenNoSongArrives() async throws {
+        let playlist = ManualPlaylist(name: "Evening")
+        let mac = PlaylistMac(playlist: playlist)
+        let server = SyncServerListener(handler: mac, pskStore: InMemorySyncPSKStore())
+        defer { Task { await server.stopAll() } }
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (code, pairingPort) = try await server.startPairingWindow()
+        func loopback(_ port: UInt16) throws -> NWEndpoint {
+            .hostPort(host: .ipv4(.loopback), port: try XCTUnwrap(NWEndpoint.Port(rawValue: port)))
+        }
+        let center = NotificationCenter()
+        let manager = makeSyncManager(notificationCenter: center)
+        let found = SyncDiscoveredMac(
+            peerID: mac.serverPeerID, displayName: mac.serverDisplayName, endpoint: try loopback(pairingPort),
+            txtRecords: ["pair": "1"]
+        )
+        try await manager.pair(with: found, sixDigitCode: code.code)
+        let port = await server.syncPort
+        let endpoint = try loopback(try XCTUnwrap(port))
+
+        let isTold = expectation(forNotification: .sonoKeepMobileLibraryDidChange, object: nil, notificationCenter: center)
+        isTold.assertForOverFulfill = false
+        _ = try await manager.syncWithPeer(peerID: mac.serverPeerID, endpoint: endpoint)
+        await fulfillment(of: [isTold], timeout: 5)
+        let saved = try await database.fetchManualPlaylist(id: playlist.id)
+        XCTAssertEqual(saved?.name, "Evening")
     }
 }
