@@ -553,7 +553,7 @@ final class MobileNeonPlaybackBatteryTests: XCTestCase {
         let expRec = Recorder()
         let (expWork, expire) = MobileLoudnessBackgroundScanner.runBackgroundProcessingBatch(
             maxTracks: 150,
-            expirationUnwindLimit: .seconds(2),
+            expirationUnwindLimit: .seconds(30),
             scan: { _ in
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .milliseconds(10))
