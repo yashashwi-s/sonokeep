@@ -16,7 +16,11 @@
  "parts": [
   [
    "first-2.2",
-   "first seen"
+   "first+0.2"
+  ],
+  [
+   "first verdict+0.2",
+   "first seen+0.2"
   ],
   [
    "second verdict+0.25",

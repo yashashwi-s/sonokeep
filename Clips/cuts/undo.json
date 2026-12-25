@@ -2,25 +2,47 @@
  "number": 3,
  "points": 1240,
  "crop": [
-  240,
-  90,
-  1000,
-  562
+  310,
+  96,
+  930,
+  523
  ],
  "parts": [
   [
-   "start+0.4",
-   "undone+6"
+   "start+1.9",
+   "artist"
+  ],
+  [
+   "album-1.4",
+   "saved+3.2"
+  ],
+  [
+   "undo-2.4",
+   "undone+5.5"
   ]
  ],
  "sound": false,
- "caption": [],
+ "caption": [
+  {
+   "text": "One undo. The files themselves were never changed.",
+   "from": 25,
+   "to": 27.9,
+   "at": [
+    60,
+    950
+   ]
+  }
+ ],
  "pan": {
   "at": "undone+1.2",
   "seconds": 1.8,
   "to": [
    0,
-   90
+   56
   ]
- }
+ },
+ "keys": [
+  60,
+  900
+ ]
 }

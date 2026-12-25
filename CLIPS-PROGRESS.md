@@ -33,3 +33,4 @@
 - 05:45: Clip 4 needs the owner's Mac: GitHub's Mac needs up to 9 seconds for one step on the equalizer page while music plays, so the curve is drawn late. The app itself previews every 16 ms (`MasteringEQDeck.swift`, `preview`). Measured in the recording: with the point at 80 Hz the band 55 to 120 Hz rises, at the top 6 to 12 kHz rises by about 10 dB, off again it falls back. Clip 2 tells its story now, only the letters were small.
 - Queued: iPad (51689683803), then two-files, works, moving-in, undo, no-mouse, same-library.
 - 06:00: second iPad recording: the finger is in the right place now; the robot ended at a cover on the edge of the screen (isHittable raises an error there). Repaired, third try queued.
+- 06:50: recordings of 51691276851 are good: clips 1, 2, 3, 6, 7, 8 are cut and go to the critic. A fault in `edit.py` repaired: time without movement was lost at the start of a part, so captions and sound came late. Clip 1 is 13 seconds now, clip 3 28.
