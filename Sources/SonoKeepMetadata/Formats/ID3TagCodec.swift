@@ -442,18 +442,7 @@ public enum ID3TagCodec {
                     break
                 }
                 if majorVersion == 4 {
-                    let syncSz = Int(readSyncsafe32(body, at: offset + 4))
-                    let rawSz = Int(readUInt32BE(body, at: offset + 4))
-                    // Detect buggy taggers writing non-syncsafe sizes in v2.4
-                    if rawSz != syncSz && offset + 10 + syncSz <= body.count {
-                        let probeIdx = offset + 10 + syncSz
-                        let looksValidAfterSync = probeIdx == body.count
-                            || body[probeIdx] == 0x00
-                            || (probeIdx + 4 <= body.count && isLikelyFrameID(body, at: probeIdx))
-                        frameSize = looksValidAfterSync ? syncSz : rawSz
-                    } else {
-                        frameSize = syncSz
-                    }
+                    frameSize = resolveID3v24FrameSize(in: body, headerOffset: offset)
                 } else {
                     frameSize = Int(readUInt32BE(body, at: offset + 4))
                 }
@@ -795,17 +784,7 @@ public enum ID3TagCodec {
                     break
                 }
                 if majorVersion == 4 {
-                    let syncSz = Int(readSyncsafe32(body, at: offset + 4))
-                    let rawSz = Int(readUInt32BE(body, at: offset + 4))
-                    if rawSz != syncSz && offset + 10 + syncSz <= body.count {
-                        let probeIdx = offset + 10 + syncSz
-                        let looksValidAfterSync = probeIdx == body.count
-                            || body[probeIdx] == 0x00
-                            || (probeIdx + 4 <= body.count && isLikelyFrameID(body, at: probeIdx))
-                        frameSize = looksValidAfterSync ? syncSz : rawSz
-                    } else {
-                        frameSize = syncSz
-                    }
+                    frameSize = resolveID3v24FrameSize(in: body, headerOffset: offset)
                 } else {
                     frameSize = Int(readUInt32BE(body, at: offset + 4))
                 }
@@ -1923,6 +1902,32 @@ public enum ID3TagCodec {
         return true
     }
 
+    /// Resolves an ID3v2.4 frame size field, handling buggy taggers that write non-syncsafe 32-bit sizes.
+    /// Per ID3v2.4 §6.2, any byte with bit 7 set (`0x80`) cannot be a valid synchsafe integer and must be
+    /// decoded as raw big-endian UInt32 (otherwise masking bit 7 yields e.g. 0 on a 128-byte ISO-8859-1 frame,
+    /// causing the parser to treat the frame's own 0x00 encoding byte as padding and drop all following frames).
+    private static func resolveID3v24FrameSize(in body: Data, headerOffset offset: Int) -> Int {
+        let rawU32 = readUInt32BE(body, at: offset + 4)
+        let rawSz = Int(rawU32)
+        if (rawU32 & 0x8080_8080) != 0 {
+            return rawSz
+        }
+        let syncSz = Int(readSyncsafe32(body, at: offset + 4))
+        if rawSz != syncSz && offset + 10 + syncSz <= body.count {
+            let probeIdx = offset + 10 + syncSz
+            let looksValidAfterSync = probeIdx == body.count
+                || body[body.startIndex + probeIdx] == 0x00
+                || (probeIdx + 4 <= body.count && isLikelyFrameID(body, at: probeIdx))
+            if looksValidAfterSync {
+                return syncSz
+            }
+            if offset + 10 + rawSz <= body.count {
+                return rawSz
+            }
+        }
+        return syncSz
+    }
+
     private static func mapV22FrameID(_ id3: String) -> String {
         switch id3 {
         case "TT2": return "TIT2"
@@ -2411,17 +2416,7 @@ public enum ID3TagCodec {
                     break
                 }
                 if majorVersion == 4 {
-                    let syncSz = Int(readSyncsafe32(body, at: offset + 4))
-                    let rawSz = Int(readUInt32BE(body, at: offset + 4))
-                    if rawSz != syncSz && offset + 10 + syncSz <= body.count {
-                        let probeIdx = offset + 10 + syncSz
-                        let looksValidAfterSync = probeIdx == body.count
-                            || body[probeIdx] == 0x00
-                            || (probeIdx + 4 <= body.count && isLikelyFrameID(body, at: probeIdx))
-                        frameSize = looksValidAfterSync ? syncSz : rawSz
-                    } else {
-                        frameSize = syncSz
-                    }
+                    frameSize = resolveID3v24FrameSize(in: body, headerOffset: offset)
                 } else {
                     frameSize = Int(readUInt32BE(body, at: offset + 4))
                 }

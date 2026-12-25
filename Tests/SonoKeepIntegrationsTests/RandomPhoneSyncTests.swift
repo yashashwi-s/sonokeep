@@ -1375,6 +1375,7 @@ private final class SyncWorld {
             all["rating|\(track.id)"] = Self.rating(track)
             all["heart|\(track.id)"] = Self.heart(track)
             all["plays|\(track.id)"] = "\(track.playCount)"
+            all["skips|\(track.id)"] = "\(track.skipCount)"
             for field in ["title", "genres", "comment", "lyrics"] { all["\(field)|\(track.id)"] = Self.tag(field, track) }
         }
         for playlist in try await database.fetchManualPlaylists() {
