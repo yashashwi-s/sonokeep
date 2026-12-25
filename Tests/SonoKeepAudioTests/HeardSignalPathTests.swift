@@ -98,7 +98,9 @@ final class HeardSignalPathTests: XCTestCase {
         try await engine.seek(to: 0.5)
         try await Task.sleep(for: .milliseconds(200))
         // As the settings hand it over: nothing is closed and opened again.
-        engine.applyPreferences(AppPreferences(), applyEQ: false)
+        var preferences = AppPreferences()
+        preferences.replayGain.mode = .off // It would change every sample too.
+        engine.applyPreferences(preferences, applyEQ: false)
         try await Task.sleep(for: .milliseconds(300))
         engine.resume()
         let start = player.left.count
