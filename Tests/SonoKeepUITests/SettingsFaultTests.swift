@@ -75,6 +75,15 @@ final class SettingsFaultTests: XCTestCase {
         XCTAssertEqual(done.indexed, 2)
         XCTAssertEqual(index.clearings, 1)
     }
+
+    /// "Albums" in the first choice of a view counted the 60 songs of the preview: "5 albums" for 20,000 songs.
+    func testTheStartingViewCountsAllAlbums() {
+        let sample = MacRobot.songs(60)
+        let preview = StartingViewPreviewSnapshot.build(from: sample, totalTrackCountOverride: 20_000, totalAlbumCountOverride: 1_700)
+        XCTAssertEqual(preview.totalTrackCount, 20_000)
+        XCTAssertEqual(preview.totalAlbumCount, 1_700)
+        XCTAssertEqual(StartingViewPreviewSnapshot.build(from: sample).totalAlbumCount, 5)
+    }
 }
 
 private final class CountingSpotlight: SpotlightIndexBacking, @unchecked Sendable {
