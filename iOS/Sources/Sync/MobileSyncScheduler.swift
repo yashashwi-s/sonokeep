@@ -930,19 +930,9 @@ public final class MobileSyncScheduler: Sendable {
         }
         if let existing = existingLocalTrack {
             Self.keepNewerPhoneEdits(from: existing, in: &local)
-            let existingPending = max(0, existing.playCount - existing.playCountSyncedBaseline)
-            let remotePreservedPending = remoteTrack.playCountSyncedBaseline >= existing.playCountSyncedBaseline
-                && (remoteTrack.playCount - remoteTrack.playCountSyncedBaseline) >= existingPending
-            if remotePreservedPending && (remoteTrack.playCountSyncedBaseline > 0 || existingPending > 0) {
-                local.playCount = max(remoteTrack.playCount, existing.playCount)
-                local.playCountSyncedBaseline = min(remoteTrack.playCountSyncedBaseline, local.playCount)
-            } else {
-                // `remoteTrack` can already hold plays this device has not sent yet. Its baseline is then the Mac's own count.
-                let macCount = remoteTrack.playCountSyncedBaseline > 0 ? remoteTrack.playCountSyncedBaseline : remoteTrack.playCount
-                let remoteIncrease = max(0, macCount - existing.playCountSyncedBaseline)
-                local.playCount = existing.playCountSyncedBaseline + remoteIncrease + existingPending
-                local.playCountSyncedBaseline = existing.playCountSyncedBaseline + remoteIncrease
-            }
+            let plays = SyncMergeEngine.playCounts(ofArrived: remoteTrack, onto: existing)
+            local.playCount = plays.count
+            local.playCountSyncedBaseline = plays.baseline
         } else {
             local.playCountSyncedBaseline = local.playCount
         }

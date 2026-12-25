@@ -198,6 +198,30 @@ final class PhoneSyncRuleTests: XCTestCase {
         XCTAssertFalse(edited > (try XCTUnwrap(merged.tagsUpdatedAt)))
     }
 
+    /// Played on the phone while the sync was running: before the transfer was planned, and again during the transfer.
+    func testPlaysDuringATransferCountOnce() {
+        func song(_ count: Int, _ baseline: Int) -> Track {
+            var track = Track(filePath: "/a", format: .flac, title: "A")
+            track.playCount = count
+            track.playCountSyncedBaseline = baseline
+            return track
+        }
+        for mac in [0, 5] { // How often the Mac has played it, all known here, or two of them new.
+            for new in mac == 0 ? [0] : [0, 2] {
+                for before in 0...2 {
+                    for during in 0...2 {
+                        let local = song(mac - new + before, mac - new)
+                        let planned = SyncMergeEngine.mergePulledTrack(local: local, localPeerID: "phone", remote: song(mac, 0), remoteOrigin: "mac")
+                        let now = song(mac - new + before + during, mac - new)
+                        let plays = SyncMergeEngine.playCounts(ofArrived: planned, onto: now)
+                        XCTAssertEqual(plays.count, mac + before + during, "\(mac) \(new) \(before) \(during)")
+                        XCTAssertEqual(plays.baseline, mac)
+                    }
+                }
+            }
+        }
+    }
+
     /// iOS ended the app while songs were still arriving: the playlist is stored, its entries are not.
     func testAPlaylistTakenOverBeforeThePhoneAppEndedHasNoSongTwice() {
         let (a, b, c) = (UUID(), UUID(), UUID())

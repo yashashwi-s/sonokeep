@@ -341,18 +341,9 @@ private final class Phone: Device {
         local.resumePositionSeconds = existing.resumePositionSeconds
         local.isSkippedInAutomation = existing.isSkippedInAutomation
 
-        let existingPending = max(0, existing.playCount - existing.playCountSyncedBaseline)
-        let remotePreservedPending = remoteTrack.playCountSyncedBaseline >= existing.playCountSyncedBaseline
-            && (remoteTrack.playCount - remoteTrack.playCountSyncedBaseline) >= existingPending
-        if remotePreservedPending && (remoteTrack.playCountSyncedBaseline > 0 || existingPending > 0) {
-            local.playCount = max(remoteTrack.playCount, existing.playCount)
-            local.playCountSyncedBaseline = min(remoteTrack.playCountSyncedBaseline, local.playCount)
-        } else {
-            let macCount = remoteTrack.playCountSyncedBaseline > 0 ? remoteTrack.playCountSyncedBaseline : remoteTrack.playCount
-            let remoteIncrease = max(0, macCount - existing.playCountSyncedBaseline)
-            local.playCount = existing.playCountSyncedBaseline + remoteIncrease + existingPending
-            local.playCountSyncedBaseline = existing.playCountSyncedBaseline + remoteIncrease
-        }
+        let plays = SyncMergeEngine.playCounts(ofArrived: remoteTrack, onto: existing)
+        local.playCount = plays.count
+        local.playCountSyncedBaseline = plays.baseline
         return local
     }
 
