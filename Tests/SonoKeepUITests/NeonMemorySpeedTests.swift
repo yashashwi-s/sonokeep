@@ -1,0 +1,160 @@
+import XCTest
+import SonoKeepTestSupport
+@testable import SonoKeepCore
+@testable import SonoKeepUI
+
+/// Regression tests for Mac app memory safety and speed optimizations.
+@MainActor
+final class NeonMemorySpeedTests: XCTestCase {
+    private func makeState() async throws -> AppState {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SonoKeepNeonMemory-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let state = AppState(
+            appDataDirectory: folder,
+            inMemory: true,
+            launchOverrides: LaunchOverrides(suppressOnboarding: true)
+        )
+        await state.ensureBootstrapped()
+        return state
+    }
+
+    func testUndoManagerDeallocatesAfterTagAndManualPlaylistRegistrations() async throws {
+        let state = try await makeState()
+        let songs = MacRobot.songs(2)
+        try await state.database.upsertTracks(songs)
+        await state.reloadTracksFromDatabase()
+        await state.createManualPlaylist(name: "Night", trackIDs: [songs[0].id])
+        let playlistID = try XCTUnwrap(state.manualPlaylists.first?.id)
+
+        weak var weakTagUndoUM: UndoManager?
+        autoreleasepool {
+            let um = UndoManager()
+            um.groupsByEvent = false
+            weakTagUndoUM = um
+            let tx = TagEditTransaction(operationName: "Edit Tags", modifiedFilesOnDisk: false)
+            um.beginUndoGrouping()
+            _ = state.registerTagCommitUndo(
+                transaction: tx,
+                redoTracks: songs,
+                operationName: "Edit Tags",
+                artworkEdits: [:],
+                forceLibraryOnly: true,
+                on: um
+            )
+            um.endUndoGrouping()
+            XCTAssertTrue(um.canUndo)
+        }
+        XCTAssertNil(weakTagUndoUM, "registerTagCommitUndo must not strongly retain UndoManager")
+
+        weak var weakTagRedoUM: UndoManager?
+        autoreleasepool {
+            let um = UndoManager()
+            um.groupsByEvent = false
+            weakTagRedoUM = um
+            let tx = TagEditTransaction(operationName: "Edit Tags", modifiedFilesOnDisk: false)
+            um.beginUndoGrouping()
+            _ = state.registerTagCommitRedo(
+                transaction: tx,
+                redoTracks: songs,
+                operationName: "Edit Tags",
+                artworkEdits: [:],
+                forceLibraryOnly: true,
+                on: um
+            )
+            um.endUndoGrouping()
+            XCTAssertTrue(um.canUndo)
+        }
+        XCTAssertNil(weakTagRedoUM, "registerTagCommitRedo must not strongly retain UndoManager")
+
+        weak var weakPlaylistUM: UndoManager?
+        autoreleasepool {
+            let um = UndoManager()
+            um.groupsByEvent = false
+            weakPlaylistUM = um
+            um.beginUndoGrouping()
+            state.registerManualPlaylistUndo(
+                playlistID: playlistID,
+                previousIDs: [songs[0].id],
+                nextIDs: songs.map(\.id),
+                actionName: "Add to Night",
+                on: um
+            )
+            um.endUndoGrouping()
+            XCTAssertTrue(um.canUndo)
+        }
+        XCTAssertNil(weakPlaylistUM, "registerManualPlaylistUndo must not strongly retain UndoManager")
+    }
+
+    func testUndoManagerDeallocatesAfterFolderSkipAndFileMoveRegistrations() async throws {
+        let state = try await makeState()
+        let songs = MacRobot.songs(2)
+        try await state.database.upsertTracks(songs)
+        await state.reloadTracksFromDatabase()
+        await state.createPlaylistFolder(name: "Sets")
+        let folderID = try XCTUnwrap(state.playlistFolders.first?.id)
+        await state.createManualPlaylist(name: "Late", trackIDs: [songs[0].id])
+        let playlistID = try XCTUnwrap(state.manualPlaylists.first?.id)
+
+        weak var weakFolderUM: UndoManager?
+        func registerFolderMove() async {
+            let um = UndoManager()
+            weakFolderUM = um
+            um.groupsByEvent = false
+            um.beginUndoGrouping()
+            state.undoManager = um
+            await state.moveManualPlaylist(id: playlistID, toFolder: folderID)
+            um.endUndoGrouping()
+            state.undoManager = nil
+            XCTAssertTrue(um.canUndo)
+        }
+        await registerFolderMove()
+        await Task.yield()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+        XCTAssertNil(weakFolderUM, "registerFolderUndo must not strongly retain UndoManager")
+
+        weak var weakSkipUM: UndoManager?
+        func registerSkipToggle() async {
+            let um = UndoManager()
+            weakSkipUM = um
+            um.groupsByEvent = false
+            um.beginUndoGrouping()
+            state.undoManager = um
+            await state.setTracksSkippedInAutomation(trackIDs: [songs[0].id], isSkipped: true)
+            um.endUndoGrouping()
+            state.undoManager = nil
+            XCTAssertTrue(um.canUndo)
+        }
+        await registerSkipToggle()
+        await Task.yield()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+        XCTAssertNil(weakSkipUM, "registerSkipInAutomationUndo must not strongly retain UndoManager")
+
+        state.preferences.tagWritePolicy = .canWriteTags
+        weak var weakMoveUM: UndoManager?
+        func registerFileMove() async throws {
+            let um = UndoManager()
+            weakMoveUM = um
+            um.groupsByEvent = false
+            um.beginUndoGrouping()
+            let move = FileMoveRecord(
+                trackID: songs[0].id,
+                sourcePath: songs[0].filePath,
+                destinationPath: songs[0].filePath + ".moved.flac"
+            )
+            _ = try await state.executeFileOrganization(
+                moves: [move],
+                removeEmptySourceDirs: false,
+                undoIn: um,
+                moveExecutor: { moves, _, _ in moves }
+            )
+            um.endUndoGrouping()
+            XCTAssertTrue(um.canUndo)
+        }
+        try await registerFileMove()
+        await Task.yield()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+        XCTAssertNil(weakMoveUM, "registerFileMoveUndo must not strongly retain UndoManager")
+    }
+}

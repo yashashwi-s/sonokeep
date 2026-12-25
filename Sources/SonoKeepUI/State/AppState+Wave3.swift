@@ -1548,14 +1548,16 @@ extension AppState {
         let expectedLibraryGen = self.activeLibraryGeneration
         let managerKey = ObjectIdentifier(undoManager)
         undoTransactionStackByManager[managerKey, default: []].append(transaction.id)
-        undoManager.registerUndo(withTarget: self) { target in
+        undoManager.registerUndo(withTarget: self) { [weak undoManager] target in
             guard target.activeLibraryGeneration == expectedLibraryGen else { return }
             if target.undoTransactionStackByManager[managerKey]?.last == transaction.id {
                 target.undoTransactionStackByManager[managerKey]?.removeLast()
             }
-            Task { @MainActor in
+            Task { @MainActor [weak undoManager] in
                 // The drive may be away: the undo is offered again, and all older steps stay.
-                if await !target.restoreTagTransaction(transaction), target.activeLibraryGeneration == expectedLibraryGen {
+                if await !target.restoreTagTransaction(transaction),
+                   target.activeLibraryGeneration == expectedLibraryGen,
+                   let undoManager {
                     target.registerFileMoveUndo(transaction, on: undoManager)
                 }
             }

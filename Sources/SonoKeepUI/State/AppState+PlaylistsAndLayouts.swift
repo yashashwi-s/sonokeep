@@ -125,14 +125,16 @@ extension AppState {
     ) {
         // Opening another library empties these: a restored copy of a library has playlists with the same ids.
         trackRegisteredUndoManager(undoManager)
-        undoManager.registerUndo(withTarget: self) { target in
-            target.registerManualPlaylistUndo(
-                playlistID: playlistID,
-                previousIDs: nextIDs,
-                nextIDs: previousIDs,
-                actionName: actionName,
-                on: undoManager
-            )
+        undoManager.registerUndo(withTarget: self) { [weak undoManager] target in
+            if let undoManager {
+                target.registerManualPlaylistUndo(
+                    playlistID: playlistID,
+                    previousIDs: nextIDs,
+                    nextIDs: previousIDs,
+                    actionName: actionName,
+                    on: undoManager
+                )
+            }
             Task { @MainActor in
                 guard let now = target.manualPlaylists.first(where: { $0.id == playlistID })?.trackIDs else { return }
                 await target.setManualPlaylistTrackIDs(
@@ -564,8 +566,10 @@ extension AppState {
 
     private func registerFolderUndo(playlistID: UUID, previous: UUID?, next: UUID?, on undoManager: UndoManager) {
         trackRegisteredUndoManager(undoManager)
-        undoManager.registerUndo(withTarget: self) { target in
-            target.registerFolderUndo(playlistID: playlistID, previous: next, next: previous, on: undoManager)
+        undoManager.registerUndo(withTarget: self) { [weak undoManager] target in
+            if let undoManager {
+                target.registerFolderUndo(playlistID: playlistID, previous: next, next: previous, on: undoManager)
+            }
             Task { @MainActor in await target.moveManualPlaylist(id: playlistID, toFolder: previous, undoManager: nil) }
         }
         undoManager.setActionName(String(localized: "Move to Folder"))

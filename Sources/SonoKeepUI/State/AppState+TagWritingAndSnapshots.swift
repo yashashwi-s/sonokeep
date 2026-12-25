@@ -718,13 +718,13 @@ extension AppState {
         // Each step has its own target, so that taking one out leaves all others. The closure keeps it alive.
         let mark = UndoMark()
         undoMarkByTransaction[transaction.id] = mark
-        undoManager.registerUndo(withTarget: mark) { [mark, weak self] _ in
+        undoManager.registerUndo(withTarget: mark) { [mark, weak self, weak undoManager] _ in
             guard let target = self else { return }
             _ = mark
             target.undoMarkByTransaction.removeValue(forKey: transaction.id)
             // An undo that could not be done, because the drive is away or files may not change, is offered again.
-            let offerAgain: @MainActor () -> Void = {
-                guard target.activeLibraryGeneration == expectedLibraryGen else { return }
+            let offerAgain: @MainActor () -> Void = { [weak undoManager] in
+                guard target.activeLibraryGeneration == expectedLibraryGen, let undoManager else { return }
                 target.registerTagCommitUndo(
                     transaction: transaction, redoTracks: redoTracks, operationName: operationName,
                     artworkEdits: artworkEdits, forceLibraryOnly: forceLibraryOnly, on: undoManager
@@ -750,21 +750,28 @@ extension AppState {
                 return
             }
 
-            let redo = target.registerTagCommitRedo(
-                transaction: transaction,
-                redoTracks: redoTracks,
-                operationName: operationName,
-                artworkEdits: artworkEdits,
-                forceLibraryOnly: forceLibraryOnly,
-                on: undoManager
-            )
-            Task { @MainActor in
+            let redo: UndoMark?
+            if let undoManager {
+                redo = target.registerTagCommitRedo(
+                    transaction: transaction,
+                    redoTracks: redoTracks,
+                    operationName: operationName,
+                    artworkEdits: artworkEdits,
+                    forceLibraryOnly: forceLibraryOnly,
+                    on: undoManager
+                )
+            } else {
+                redo = nil
+            }
+            Task { @MainActor [weak undoManager] in
                 let ok = await target.restoreTagTransaction(transaction)
                 let afterRestore = target.pendingAfterRestoreCallbacks.removeValue(forKey: transaction.id)
                 if ok {
                     afterRestore?()
                 } else {
-                    undoManager.removeAllActions(withTarget: redo)
+                    if let undoManager, let redo {
+                        undoManager.removeAllActions(withTarget: redo)
+                    }
                     offerAgain()
                 }
             }
@@ -784,12 +791,12 @@ extension AppState {
     ) -> UndoMark {
         trackRegisteredUndoManager(undoManager)
         let expectedLibraryGen = self.activeLibraryGeneration
+        let managerKey = ObjectIdentifier(undoManager)
         let mark = UndoMark()
-        undoManager.registerUndo(withTarget: mark) { [mark, weak self] _ in
+        undoManager.registerUndo(withTarget: mark) { [mark, weak self, weak undoManager] _ in
             guard let target = self else { return }
             _ = mark
             guard target.activeLibraryGeneration == expectedLibraryGen else { return }
-            let managerKey = ObjectIdentifier(undoManager)
             let requiresDiskWrite = !forceLibraryOnly && transaction.modifiedFilesOnDisk
             if requiresDiskWrite && target.preferences.tagWritePolicy == .neverModifyFiles {
                 target.showToast(
@@ -800,15 +807,20 @@ extension AppState {
                 return
             }
 
-            let undo = target.registerTagCommitUndo(
-                transaction: transaction,
-                redoTracks: redoTracks,
-                operationName: operationName,
-                artworkEdits: artworkEdits,
-                forceLibraryOnly: forceLibraryOnly,
-                on: undoManager
-            )
-            Task { @MainActor in
+            let undo: UndoMark?
+            if let undoManager {
+                undo = target.registerTagCommitUndo(
+                    transaction: transaction,
+                    redoTracks: redoTracks,
+                    operationName: operationName,
+                    artworkEdits: artworkEdits,
+                    forceLibraryOnly: forceLibraryOnly,
+                    on: undoManager
+                )
+            } else {
+                undo = nil
+            }
+            Task { @MainActor [weak undoManager] in
                 // Repeat the edit on the rows as they are now, so plays and ratings since then are kept.
                 let current = Dictionary(
                     await target.resolveFullTracks(ids: redoTracks.map(\.id), includeBlobs: true).map { ($0.id, $0) },
@@ -832,7 +844,9 @@ extension AppState {
                     undoManager: nil
                 )
                 if !result.success {
-                    undoManager.removeAllActions(withTarget: undo)
+                    if let undoManager, let undo {
+                        undoManager.removeAllActions(withTarget: undo)
+                    }
                     if let place = target.undoTransactionStackByManager[managerKey]?.lastIndex(of: transaction.id) {
                         target.undoTransactionStackByManager[managerKey]?.remove(at: place)
                     }
