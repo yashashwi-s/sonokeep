@@ -74,6 +74,22 @@ final class PhoneSyncRuleTests: XCTestCase {
         XCTAssertGreaterThan(try XCTUnwrap(saved).updatedAt, ahead)
     }
 
+    /// The file keeps whole seconds, so an edit within the same second was as old as the text it replaced.
+    func testAnAlbumNoteKeepsItsTimeWhenTheAppStartsAgain() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let notes = LocalAlbumNotesStore(storageURL: file)
+        let time = Date(timeIntervalSince1970: 1_700_000_000.4)
+        let first = try await notes.save(albumKey: "k", albumTitle: "T", albumArtist: "A", note: "Old", updatedAt: time)
+        let second = try await notes.save(albumKey: "k", albumTitle: "T", albumArtist: "A", note: "New", updatedAt: time.addingTimeInterval(0.3))
+        XCTAssertGreaterThan(try XCTUnwrap(second).updatedAt, try XCTUnwrap(first).updatedAt)
+        let again = await LocalAlbumNotesStore(storageURL: file).note(forKey: "k")
+        XCTAssertEqual(again, second)
+        // Saving the same text again is no edit.
+        let same = try await notes.save(try XCTUnwrap(second))
+        XCTAssertEqual(same, second)
+    }
+
     func testANewNameOfABookmarkReachesTheOtherDevice() async throws {
         let mac = try LibraryDatabase.inMemory(), phone = try LibraryDatabase.inMemory()
         // Set by a device whose clock runs ahead, so the new name is written with an older time.
