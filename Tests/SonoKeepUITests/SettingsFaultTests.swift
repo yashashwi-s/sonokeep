@@ -1,4 +1,5 @@
 import AppKit
+import CoreSpotlight
 import XCTest
 import SonoKeepTestSupport
 @testable import SonoKeepCore
@@ -49,4 +50,40 @@ final class SettingsFaultTests: XCTestCase {
         let after = try await client.getArtists()
         XCTAssertEqual(after.map(\.name), ["After"])
     }
+
+    /// Switching Spotlight off emptied it, switching it on again left it empty.
+    func testAllSongsReturnToSpotlight() async throws {
+        try await state.database.upsertTracks(MacRobot.songs(5))
+        await state.reloadTracksFromDatabase()
+        let index = CountingSpotlight()
+        let done = try await SpotlightReindex.run(state, into: SpotlightIndexer(backing: index), chunkSize: 2)
+        XCTAssertEqual(done.indexed, 5)
+        XCTAssertEqual(done.total, 5)
+        XCTAssertEqual(index.songs, 5)
+        XCTAssertEqual(index.clearings, 0)
+    }
+
+    /// Switched off while the songs were still being written, after Settings had been closed: they stayed in Spotlight.
+    func testSwitchingSpotlightOffStopsTheRun() async throws {
+        try await state.database.upsertTracks(MacRobot.songs(5))
+        await state.reloadTracksFromDatabase()
+        let index = CountingSpotlight()
+        let state = try XCTUnwrap(self.state)
+        let done = try await SpotlightReindex.run(state, into: SpotlightIndexer(backing: index), chunkSize: 2) { _, _ in
+            state.preferences.spotlightIndexingEnabled = false
+        }
+        XCTAssertEqual(done.indexed, 2)
+        XCTAssertEqual(index.clearings, 1)
+    }
+}
+
+private final class CountingSpotlight: SpotlightIndexBacking, @unchecked Sendable {
+    private let lock = NSLock()
+    private var counts = (songs: 0, clearings: 0)
+    var songs: Int { lock.withLock { counts.songs } }
+    var clearings: Int { lock.withLock { counts.clearings } }
+
+    func indexSearchableItems(_ items: [CSSearchableItem]) async throws { lock.withLock { counts.songs += items.count } }
+    func deleteSearchableItems(withIdentifiers identifiers: [String]) async throws {}
+    func deleteSearchableItems(withDomainIdentifiers domainIdentifiers: [String]) async throws { lock.withLock { counts.clearings += 1 } }
 }
