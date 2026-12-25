@@ -201,8 +201,9 @@ public final class NightContourDSP: @unchecked Sendable {
                 if wasBypassedOnAudioThread {
                     lowShelfFilter.reset()
                     highShelfFilter.reset()
-                    lowShelfFilter.coefficients = .identity
-                    highShelfFilter.coefficients = .identity
+                    // Flat, but already with the poles of the target: moving the poles too is heard as a low bump.
+                    lowShelfFilter.coefficients = targetLow.flattened
+                    highShelfFilter.coefficients = targetHigh.flattened
                     lowShelfFilter.setTargetCoefficients(targetLow, rampFrames: rampFrames)
                     highShelfFilter.setTargetCoefficients(targetHigh, rampFrames: rampFrames)
                     wasBypassedOnAudioThread = false
