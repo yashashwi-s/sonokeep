@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-25T11:20:55Z",
- "now": "The first part of today's repairs passed every test. The newest ones are being tested now.",
+ "updated": "2026-12-25T11:24:10Z",
+ "now": "The first part of today's repairs passed every test. The newest ones wait for a free Mac.",
  "limits": {
-  "at": "2026-12-25T11:21:00Z",
-  "window": 60,
+  "at": "2026-12-25T11:24:14Z",
+  "window": 62,
   "reset": "2026-12-25T14:50:00Z",
-  "week": 72
+  "week": 73
  },
  "cards": [
   {
@@ -1847,13 +1847,14 @@
     "a0da55d9",
     "e3c088bc",
     "48617050",
-    "4e2e1447"
+    "4e2e1447",
+    "ace873c3"
    ],
    "media": [],
    "comments": [],
    "id": "IOS-112",
    "title": "What is there when the app starts again",
-   "note": "Radio stations, servers and Studio Pass are read again when iOS started the app while the iPhone was still locked; before, the next change could have replaced the own list. A new iPad window starts with the layout chosen last. Saving a queue says that songs from a music server cannot be kept, instead of losing them without a word. Written with tests, not checked on a Mac yet; the locked start needs a real iPhone.",
+   "note": "Radio stations, servers and Studio Pass are read again when iOS started the app while the iPhone was still locked; before, the next change could have replaced the own list. A new iPad window starts with the column widths and the player bar chosen last. Saving a queue says that songs from a music server cannot be kept, instead of losing them without a word. Written with tests, not checked on a Mac yet; the locked start needs a real iPhone.",
    "updated": "2026-12-25T10:38:52Z"
   }
  ],
