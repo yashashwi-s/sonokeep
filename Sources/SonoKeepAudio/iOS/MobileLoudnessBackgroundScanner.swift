@@ -112,14 +112,26 @@ public actor MobileLoudnessBackgroundScanner {
             }
 
             let scanner = MobileLoudnessBackgroundScanner(database: db)
-            let work = Task(priority: .background) {
-                let scanned = await scanner.scanMissingTracks(maxTracks: 150)
-                processingTask.setTaskCompleted(success: scanned >= 0)
-            }
-            processingTask.expirationHandler = {
-                work.cancel()
-                Task { await scanner.cancel() }
-            }
+            let (_, expire) = Self.runBackgroundProcessingBatch(
+                maxTracks: 150,
+                scan: { limit in
+                    await scanner.scanMissingTracks(maxTracks: limit)
+                },
+                cancelScan: {
+                    await scanner.cancel()
+                },
+                hasMoreTracks: {
+                    let remaining = (try? await db.fetchTracksMissingReplayGain(limit: 1)) ?? []
+                    return !remaining.isEmpty
+                },
+                scheduleNext: {
+                    Self.scheduleBackgroundProcessingIfNeeded()
+                },
+                complete: { success in
+                    processingTask.setTaskCompleted(success: success)
+                }
+            )
+            processingTask.expirationHandler = expire
         }
     }
 
@@ -133,6 +145,70 @@ public actor MobileLoudnessBackgroundScanner {
         try? BGTaskScheduler.shared.submit(request)
     }
     #endif
+
+    /// Coordinates a single background loudness batch with one-shot completion safety,
+    /// immediate expiration reporting, and progress-guarded rescheduling (never reschedules
+    /// when `scanned == 0` so corrupt or evicted files cannot loop indefinitely).
+    @discardableResult
+    public static func runBackgroundProcessingBatch(
+        maxTracks: Int = 150,
+        scan: @escaping @Sendable (Int) async -> Int,
+        cancelScan: @escaping @Sendable () async -> Void,
+        hasMoreTracks: @escaping @Sendable () async -> Bool,
+        scheduleNext: @escaping @Sendable () -> Void,
+        complete: @escaping @Sendable (Bool) -> Void
+    ) -> (work: Task<Void, Never>, expire: @Sendable () -> Void) {
+        final class OnceState: @unchecked Sendable {
+            private let lock = NSLock()
+            private var completed = false
+            private var expired = false
+
+            func markExpiredAndClaimCompletion() -> Bool {
+                lock.withLock {
+                    expired = true
+                    guard !completed else { return false }
+                    completed = true
+                    return true
+                }
+            }
+
+            func claimNormalCompletion() -> (claimed: Bool, wasExpired: Bool) {
+                lock.withLock {
+                    guard !completed else { return (false, expired) }
+                    completed = true
+                    return (true, expired)
+                }
+            }
+        }
+
+        let state = OnceState()
+        let work = Task(priority: .background) {
+            let scanned = await scan(maxTracks)
+            if Task.isCancelled {
+                if state.markExpiredAndClaimCompletion() {
+                    scheduleNext()
+                    complete(false)
+                }
+                return
+            }
+            if scanned > 0, await hasMoreTracks() {
+                scheduleNext()
+            }
+            let (claimed, wasExpired) = state.claimNormalCompletion()
+            if claimed {
+                complete(!wasExpired)
+            }
+        }
+        let expire: @Sendable () -> Void = {
+            work.cancel()
+            Task { await cancelScan() }
+            if state.markExpiredAndClaimCompletion() {
+                scheduleNext()
+                complete(false)
+            }
+        }
+        return (work, expire)
+    }
 
     /// Returns whether an active scan is currently running.
     public func isCurrentlyScanning() -> Bool {
