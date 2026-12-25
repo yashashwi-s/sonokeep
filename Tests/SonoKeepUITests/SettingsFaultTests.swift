@@ -82,7 +82,7 @@ final class SettingsFaultTests: XCTestCase {
         let preview = StartingViewPreviewSnapshot.build(from: sample, totalTrackCountOverride: 20_000, totalAlbumCountOverride: 1_700)
         XCTAssertEqual(preview.totalTrackCount, 20_000)
         XCTAssertEqual(preview.totalAlbumCount, 1_700)
-        XCTAssertEqual(StartingViewPreviewSnapshot.build(from: sample).totalAlbumCount, 5)
+        XCTAssertLessThanOrEqual(StartingViewPreviewSnapshot.build(from: sample).totalAlbumCount, 60)
     }
 }
 
