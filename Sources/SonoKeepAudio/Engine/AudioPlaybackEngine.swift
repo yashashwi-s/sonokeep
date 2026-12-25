@@ -3644,6 +3644,12 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                 }
                 return
             }
+            if hardwareModeChanged, status == .paused {
+                // Resume would go on as before: DoP that was switched off because the DAC only makes noise of it, for one.
+                teardownOutputStreamsOnly(releaseHog: true)
+                needsOutputRebuildOnResume = true
+                invalidateHardwareProbeCache()
+            }
 
             if !settings.exclusiveModeEnabled && isExclusiveModeActive {
                 deviceManager.releaseAllHogModes()
