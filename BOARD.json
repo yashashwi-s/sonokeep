@@ -1,7 +1,7 @@
 {
  "area": "launch",
  "now": "The comparison pages now speak to everyone with music files and wait for your yes (WEB-1).",
- "updated": "2026-12-25T02:48:11Z",
+ "updated": "2026-12-25T03:48:38Z",
  "cards": [
   {
    "id": "WEB-1",
@@ -150,8 +150,8 @@
   }
  ],
  "limits": {
-  "at": "2026-12-25T02:48:05Z",
-  "window": 83,
+  "at": "2026-12-25T03:48:32Z",
+  "window": 88,
   "reset": "2026-12-25T04:50:00Z",
   "week": 51
  }
