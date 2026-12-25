@@ -1,16 +1,16 @@
 {
   "area": "mac",
   "by": "neon",
-  "now": "First Mac and iPhone check is running with the battery and large-library click repairs; the launch, scrolling and memory repairs are finishing their last review fixes on side branches.",
-  "updated": "2026-12-25T13:35:00Z",
+  "now": "The first check is finished: green on the iPhone. On the Mac two tests of editing a title in the song list are red; a repair is written and waits for the next check. The faults in the launch, memory and list repairs are repaired too.",
+  "updated": "2026-12-25T15:48:57Z",
   "cards": [
     {
       "id": "NSP-1",
       "title": "Clicks, Select All, ratings and song lists react faster in large libraries",
       "type": "speed",
-      "status": "testing",
-      "note": "All seven review faults are repaired with tests and sent to the Macs now: jumping to a song in 500,000 songs dropped from 1,451 ms to under 1 ms in our Linux test, Select All from 28,552 ms to 5.4 ms, and queue updates from 225 ms to under 1 ms. Waiting for the Mac and iPhone check to finish green.",
-      "updated": "2026-12-25T13:35:00Z",
+      "status": "doing",
+      "note": "The first check is green on the iPhone. On the Mac two tests of editing a title directly in the song list are red: the text field closed again as soon as it opened. A small repair is written and waits for the next Mac check. Measured on another computer with 500,000 songs: jumping to a song takes under 1 thousandth of a second instead of 1.5 seconds, and Select All 5 thousandths instead of 28.6 seconds.",
+      "updated": "2026-12-25T15:48:57Z",
       "commits": [
         "c7c789b4",
         "bdf26940",
@@ -29,8 +29,8 @@
       "title": "The Mac app is ready to use sooner after opening",
       "type": "speed",
       "status": "doing",
-      "note": "The external-drive album notes repair is written and proved on Linux; finishing the loading display for the file check history on the side branch before sending to the Macs.",
-      "updated": "2026-12-25T13:35:00Z",
+      "note": "Written on a side branch: album notes on an external drive are safe when the drive is away for a moment, and the file check history says that it is loading instead of showing 0. Not on the Macs yet.",
+      "updated": "2026-12-25T15:48:57Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -40,8 +40,8 @@
       "title": "The Mac app does not use more and more memory",
       "type": "speed",
       "status": "doing",
-      "note": "Written on a side branch: closed extra windows let go of their memory and album lists avoid extra copies. Finishing the repair that reads missing album details for Shuffle Albums in libraries over 10,000 songs before sending to the Macs.",
-      "updated": "2026-12-25T13:35:00Z",
+      "note": "Written on a side branch: closed windows give their memory back, and Shuffle Albums keeps albums together in libraries above 10,000 songs, also after Undo. Not on the Macs yet.",
+      "updated": "2026-12-25T15:48:57Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -51,8 +51,8 @@
       "title": "The app saves battery while music is paused or its window is hidden",
       "type": "speed",
       "status": "testing",
-      "note": "Every review fault is repaired with tests and sent to the Macs now: Hold Bench drops from 167 wakeups a second to 0 when paused, frozen or hidden (and lets go cleanly at the next song or seek), the sleep timer drops from 3,601 to 120 ticks per hour, covered windows stop spinning the vinyl, and closed mini players stop updating. Waiting for the Mac and iPhone check.",
-      "updated": "2026-12-25T13:35:00Z",
+      "note": "All tests of this part passed on the Mac and the iPhone. Still open is one look at the mini player on a real Mac when the app comes back after being hidden. The Bench page rests while music is paused or hidden, the sleep timer looks 120 instead of 3,601 times an hour, and covered windows no longer turn the record.",
+      "updated": "2026-12-25T15:48:57Z",
       "commits": [
         "2822189f",
         "975ebf07",
@@ -69,8 +69,8 @@
       "title": "Song lists and album covers scroll more smoothly",
       "type": "speed",
       "status": "doing",
-      "note": "Written on a side branch: album covers redraw less often and keep their colours at once. Finishing the column browser repairs on the side branch before sending to the Macs.",
-      "updated": "2026-12-25T13:35:00Z",
+      "note": "Written on a side branch: covers are drawn less often and keep their colours, the column browser no longer reads the whole library for columns with your own tags, and switching from text to covers no longer shows empty cards. Not on the Macs yet.",
+      "updated": "2026-12-25T15:48:57Z",
       "commits": [],
       "media": [],
       "comments": []
