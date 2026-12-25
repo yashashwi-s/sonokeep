@@ -3644,6 +3644,12 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                 }
                 return
             }
+            if hardwareModeChanged, status == .paused {
+                // Resume would go on as before: DoP that was switched off because the DAC only makes noise of it, for one.
+                teardownOutputStreamsOnly(releaseHog: true)
+                needsOutputRebuildOnResume = true
+                invalidateHardwareProbeCache()
+            }
 
             if !settings.exclusiveModeEnabled && isExclusiveModeActive {
                 deviceManager.releaseAllHogModes()
@@ -4385,8 +4391,9 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             if isExclusiveModeActive, pinnedOutputDeviceUID == nil { exclusiveDefaultDeviceUID = dev.uid }
         }
 
-        // Never resume DoP if Exclusive/Hog Mode could not be re-acquired -> reopen cleanly via play()
-        if isDoPActive && !isExclusiveModeActive {
+        // Never resume DoP if Exclusive/Hog Mode could not be re-acquired -> reopen cleanly via play().
+        // While paused, anyone could change the device. Fewer than 24 bits or another rate would turn DoP into noise.
+        if isDoPActive, !isExclusiveModeActive || !(halOutputStream?.deviceStillTakesDoP ?? false) {
             let resumePos = currentTimeSeconds
             Task { @MainActor [weak self] in
                 guard let self else { return }
