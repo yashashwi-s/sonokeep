@@ -1,0 +1,28 @@
+{"id": "19878c5c", "form": "", "new": "曲を解析するかダイヤルの領域を選ぶと、キーの相性が良い曲がライブラリから表示されます。", "why": "musical key is キー everywhere else"}
+{"id": "ee4ea164", "form": "", "new": "振幅ヒストグラム。エディションAは上限付近の割合%@パーセント、クリップは%lldか所。エディションBは上限付近の割合%@パーセント、クリップは%lldか所。", "why": "number had no counter; same word as elsewhere"}
+{"id": "8d5bca64", "form": "", "new": "インデックスを再作成", "why": "section is called Spotlightインデックス"}
+{"id": "37ef7bad", "form": "", "new": "インデックスの再作成をキャンセルしました", "why": "索引付け is jargon; follows the button"}
+{"id": "0d21632b", "form": "", "new": "%2$lld曲中%1$lld曲を登録しました。", "why": "word list: 登録, not 索引付け"}
+{"id": "c706b6b1", "form": "", "new": "%2$lld曲中%1$lld曲を登録中…", "why": "word list: 登録, not 索引付け"}
+{"id": "c0fb2c8f", "form": "", "new": "%@を登録しました", "why": "word list: 登録, not 索引付け"}
+{"id": "6a5b1f29", "form": "", "new": "音楽をSpotlightに登録", "why": "word list: 登録, not 索引"}
+{"id": "79d8d513", "form": "", "new": "スクロブルと再生中の曲の送信を有効にする", "why": "it sends the song, no notification; as spoken label"}
+{"id": "3b45dc56", "form": "", "new": "%@ · %lld件がライブラリと一致", "why": "matches the library, not \"the local\""}
+{"id": "4a4fcfca", "form": "", "new": "ファイルの移動を中止し、元に戻しました：%@", "why": "said nothing of the files being put back"}
+{"id": "9731280a", "form": "", "new": "クレジットの索引を作成中", "why": "索引中 is no Japanese verb"}
+{"id": "c7bc2d0e", "form": "", "new": "追加", "why": "count of a preview, nothing added yet", "app": "Mac"}
+{"id": "8194a5e2", "form": "", "new": "暗号化されないHTTPは、信頼できるローカルネットワークでのみ使ってください。できるだけHTTPSを使用してください。", "why": "translated passive 推奨されます"}
+{"id": "0ea91ecd", "form": "", "new": "任意のテキストフィールド", "why": "field, not any text; as on the Mac"}
+{"id": "b13307c1", "form": "", "new": "指定日数以内", "why": "過去（日）以内 is not readable"}
+{"id": "88847270", "form": "", "new": "指定日数以内ではない", "why": "過去（日）以内 is not readable"}
+{"id": "f96c16a6", "form": "", "new": "0 VU = −18 dBFS RMS（ピーク−15 dBFSの正弦波）。サンプルピークはホールド1秒、減衰20 dB/s、OVER ≥ −0.1 dBFSです。ゴニオメーターは45° M/Sベクトルスコープとピアソン位相相関（−1〜+1）を表示します。ラウドネスはITU-R BS.1770-4 / EBU R128に準拠し、4倍オーバーサンプリングのトゥルーピーク（dBTP）を測定します。", "why": "ゴニオメーター and 測定 as elsewhere"}
+{"id": "d0777477", "form": "", "new": "アートワークキャッシュ", "why": "button on the same screen says アートワークキャッシュ"}
+{"id": "9b377137", "form": "", "new": "アートワークキャッシュを消去しました。", "why": "button on the same screen says アートワークキャッシュ"}
+{"id": "0b77c701", "form": "", "new": "どちらのデバイスもローカルネットワーク内だけで通信します。クラウドのアカウントは不要です。", "why": "word-for-word translation"}
+{"id": "8dcd1b11", "form": "", "new": "同じWi-Fiネットワーク上か、デバイス同士の直接接続でMacを探します。クラウドのアカウントは不要です。", "why": "word-for-word translation, subject missing"}
+{"id": "0cab51af", "form": "", "new": "このコードは1回限り有効で、保存されません。SonoKeepは専用の256ビットキーを作成し、両方のデバイスのキーチェーンに保存します。", "why": "clumsy relative clause; 鍵 is キー elsewhere"}
+{"id": "7a8ea4ad", "form": "", "new": "テスト音を再生できませんでした：%@", "why": "word list: テスト音"}
+{"id": "43910a78", "form": "", "new": "%@に−3.0 dBのピンを追加しました（Q 5.0）。", "why": "button says ピンを追加; nothing is fixed"}
+{"id": "e001e44c", "form": "", "new": "出力別EQとAPO", "why": "same EQ is 出力別EQ on this screen"}
+{"id": "ea1687ae", "form": "", "new": "2曲をデコードし、FLACとWAVのように形式が違ってもすべてのサンプルを比較します。32ビット整数のファイルは24ビットで、DSDはPCMに変換してから比較します。「FFT位置合わせ」は両者のずれを探します。", "why": "label on the card is FFT位置合わせ"}
+{"id": "bf1453f0", "form": "", "new": "基準音圧より小さい音で聴くとき、ISO 226:2023の等ラウドネス曲線に基づいて低域（80 Hz）と高域（10 kHz）を補います。基準以上では何も変えません。", "why": "the setting on this screen is called 基準音圧（SPL）"}

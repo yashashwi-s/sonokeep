@@ -1,0 +1,32 @@
+{"id": "1cd59825", "form": "", "new": "그룹 규칙(레벨 %lld)", "why": "header names the rules of the group, not a command"}
+{"id": "00bb6e4e", "form": "", "new": "일부만 비교", "why": "suffix after DIFFERENT too: only part was compared"}
+{"id": "e1ee2876", "form": "", "new": "DSP 없음", "why": "tag shown instead of DSP; 직접 says nothing"}
+{"id": "d527b8db", "form": "", "new": "클리핑 미터", "why": "a detector; 클리핑 방지 is the limiter in Settings"}
+{"id": "5c906445", "form": "", "new": "클리핑 미터", "why": "a detector; 클리핑 방지 is the limiter"}
+{"id": "0acfdecc", "form": "", "new": "클리핑 미터", "why": "a detector; 클리핑 방지 is the limiter"}
+{"id": "dc77ce39", "form": "", "new": "클리핑 미터 및 음량 미세 조정", "why": "a detector; 클리핑 방지 is the limiter"}
+{"id": "e3db3167", "form": "", "new": "ISO 226:2023 라우드니스, 청취량, 클리핑 미터, DAC 음량 미세 조정", "why": "same name as on the screen"}
+{"id": "1a806f9d", "form": "", "new": "나이트 컨투어 및 클리핑 미터…", "why": "menu opens that panel; same name as palette"}
+{"id": "55eae6f9", "form": "", "new": "macOS 연동", "why": "word list: Integration is 연동, not 통합"}
+{"id": "a6d78b28", "form": "", "new": "꺼짐", "why": "state of a switch named … 켜기"}
+{"id": "bb19eafa", "form": "", "new": "스펙트럼 무결성 검사 중…", "why": "same scan is 검사 중 in the other two texts"}
+{"id": "d03dddc2", "form": "", "new": "사이드바 항목을 가운데 클릭하면 새로운 탭에서 열기", "why": "word list and subtitle beside it: 새로운 탭"}
+{"id": "96c99de2", "form": "", "new": "새로운 탭에서 열기", "why": "word list: tabs stay 새로운 탭"}
+{"id": "cb5e3c45", "form": "", "new": "%lld번째 사본의 스펙트로그램 보기", "why": "opens the spectrogram; 검사 is a test"}
+{"id": "8a888346", "form": "", "new": "주파수 스펙트로그램 보기(⇧⌘Y)", "why": "opens the spectrogram; 검사 is a test"}
+{"id": "801a7690", "form": "", "new": "커버 내장 켜기…", "why": "파일에 내장 켜기 is broken grammar"}
+{"id": "723a11b8", "form": "", "new": "클릭하면 태그 쓰기 설정을 변경할 수 있습니다", "why": "the setting is called 태그 쓰기, not 정책"}
+{"id": "f4e4e62a", "form": "", "new": "태그 편집 내용을 SonoKeep 라이브러리에만 저장할지, 오디오 파일에도 쓸지 선택합니다. 파일에 쓰기 전에는 스냅샷이 자동으로 저장됩니다.", "why": "clumsy sentence; it explains a choice"}
+{"id": "0cc0eb28", "form": "", "new": "치찰음 줄이기", "why": "reduces, not removes; same name as iPhone"}
+{"id": "2481de08", "form": "", "new": "후보가 없습니다. 수동 검색어를 다듬거나 다른 소스를 켜세요.", "why": "word list: 켜다, not 활성화"}
+{"id": "d0fe1543", "form": "", "new": "%lld단계 켜기: %@", "why": "word list: 켜다, not 활성화"}
+{"id": "ddedec36", "form": "", "new": "이퀄라이저 켜기", "why": "hints beside it say 이퀄라이저를 켜면"}
+{"id": "130c98d8", "form": "", "new": "이퀄라이저 끄기", "why": "pair of 이퀄라이저 켜기; EQ 끄기 elsewhere"}
+{"id": "7aca4fb5", "form": "", "new": "밴드 켜기", "why": "word list: 켜다, not 활성화"}
+{"id": "118da8a4", "form": "", "new": "톤 콘솔 켜기", "why": "word list: 켜다, not 활성화"}
+{"id": "7a473d6b", "form": "", "new": "매트릭스 켜기", "why": "word list: 켜다, not 활성화"}
+{"id": "5aad27a5", "form": "", "new": "컨볼루션 켜기", "why": "word list: 켜다, not 활성화"}
+{"id": "6eb21b4c", "form": "", "new": "한도 도달", "why": "other chip and text say 한도, not 한계"}
+{"id": "9d2fce2c", "form": "", "new": "종이 질감 및 미터 디자인", "why": "the sheet it opens uses these names"}
+{"id": "cb0ab89b", "form": "", "new": "DSD 트랙은 라우드니스를 맞춰 블라인드 청음할 수 있도록 iPhone과 iPad에서 PCM으로 변환됩니다.", "why": "word list: 청음, 라우드니스; switch there says 라우드니스 맞춤"}
+{"id": "ccaae9e1", "form": "", "new": "이 출력을 0.5 dB씩 낮춥니다. 음량 버튼보다 세밀하며 출력 기기마다 따로 저장됩니다.", "why": "space before dB"}

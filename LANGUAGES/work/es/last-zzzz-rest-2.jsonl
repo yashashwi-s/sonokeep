@@ -1,0 +1,29 @@
+{"id": "3094f043", "form": "", "new": "Contiene un campo desconocido del explorador de columnas o más de un inspector.", "why": "column browser has one name"}
+{"id": "d0d1c674", "form": "", "new": "Incorporado a %@", "why": "promote is incorporar, as on buttons"}
+{"id": "5eff56a8", "form": "", "new": "Error al incorporar desde Entrada", "why": "promote is incorporar, as on buttons"}
+{"id": "5a20f75e", "form": "", "new": "Incorporar desde Entrada", "why": "promote is incorporar, as on buttons"}
+{"id": "ad46bfe8", "form": "", "new": "Incorporar %1$@ a %2$@", "why": "promote is incorporar, as on buttons"}
+{"id": "0a5f6417", "form": "", "new": "Pistas incorporadas", "why": "promote is incorporar, as on buttons"}
+{"id": "4825090e", "form": "", "new": "Las pistas de %@ no están disponibles (no se han eliminado)", "why": "telegram style, now a sentence"}
+{"id": "006cee55", "form": "", "new": "Las pistas de %@ vuelven a estar disponibles", "why": "telegram style, now a sentence"}
+{"id": "e590e9aa", "form": "", "new": "Activa la escritura segura de etiquetas en Ajustes ▸ General para trasladar archivos a la papelera", "why": "trash verb is trasladar everywhere"}
+{"id": "a18d1f97", "form": "", "new": "Insignia de archivo", "why": "badge is insignia everywhere else"}
+{"id": "0364c4d0", "form": "", "new": "Se mide en este dispositivo. Se pausa en el modo de bajo consumo y cuando el dispositivo se calienta.", "why": "missing article, wrong capital"}
+{"id": "2c634f5b", "form": "", "new": "En pausa por el modo de bajo consumo.", "why": "same wording as sibling messages"}
+{"id": "ce35a852", "form": "", "new": "Ninguna carpeta contiene canciones directamente en la vista «Lista única». Cambia a la vista «Jerárquica» para explorar las subcarpetas.", "why": "hint now names the menu options"}
+{"id": "5c99e626", "form": "", "new": "Coincidencias en tu biblioteca por %2$@: %1$@.", "why": "old text was hardly understandable"}
+{"id": "3dbca4e2", "form": "", "new": "Sospechoso (sobremuestreado o de un archivo con pérdida)", "why": "upsampled is sobremuestreado; remuestreado is resampled"}
+{"id": "85cf9b13", "form": "", "new": "Probablemente sobremuestreado (cualquier frecuencia)", "why": "upsampled is sobremuestreado; remuestreado is resampled"}
+{"id": "cb0ab89b", "form": "", "new": "Las canciones DSD se convierten a PCM en el iPhone y el iPad para poder compararlas a ciegas a igual volumen.", "why": "audición means hearing; canción on iPhone"}
+{"id": "e690a990", "form": "", "new": "Esfera de la rueda", "why": "Harmonic Dial is now rueda armónica"}
+{"id": "19878c5c", "form": "", "new": "Analiza canciones o elige un sector de la rueda para ver las de tu biblioteca que son armónicamente compatibles.", "why": "Harmonic Dial is now rueda armónica"}
+{"id": "f96c16a6", "form": "", "new": "0 VU = −18 dBFS RMS (onda sinusoidal con picos de −15 dBFS). El pico de muestra se retiene 1 s, cae 20 dB/s y avisa (OVER) a partir de −0,1 dBFS. El goniómetro muestra un vectorscopio M/S de 45° con correlación de fase de Pearson (−1 a +1). La sonoridad sigue ITU-R BS.1770-4 / EBU R128, con pico real (dBTP) y sobremuestreo 4×.", "why": "word-for-word translation, now readable"}
+{"id": "830ba59e", "form": "", "new": "Con un DAC USB-C, SonoKeep pide a iOS la frecuencia de muestreo de la canción. El DAC e iOS deciden la frecuencia real, que se muestra arriba.", "why": "y becomes e before iOS"}
+{"id": "371f1d32", "form": "plural.one", "new": "La canción activa de %@ no está sincronizada aquí; se ha cargado %lld canción disponible.", "why": "canción on iPhone, as sibling messages"}
+{"id": "371f1d32", "form": "plural.other", "new": "La canción activa de %@ no está sincronizada aquí; se han cargado %lld canciones disponibles.", "why": "canción on iPhone, as sibling messages"}
+{"id": "bc344572", "form": "", "new": "Canciones de «Más reproducidas»", "why": "canción on iPhone, not pista"}
+{"id": "857b21c9", "form": "", "new": "Canciones de «Recién añadido»", "why": "canción on iPhone, not pista"}
+{"id": "afab3b45", "form": "sub.count.plural.one", "new": "%arg pista actualizada (%2$lld en total) en %3$@. %4$@", "why": "two participles without a noun"}
+{"id": "4b52ddf9", "form": "sub.count.plural.one", "new": "%arg pista actualizada (%2$lld en total) en %3$@", "why": "two participles without a noun"}
+{"id": "afab3b45", "form": "sub.count.plural.other", "new": "%arg pistas actualizadas (%2$lld en total) en %3$@. %4$@", "why": "two participles without a noun"}
+{"id": "4b52ddf9", "form": "sub.count.plural.other", "new": "%arg pistas actualizadas (%2$lld en total) en %3$@", "why": "two participles without a noun"}

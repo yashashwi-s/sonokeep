@@ -241,3 +241,21 @@ One key can hold only one text. Each of these needs a key of its own in one of t
 | Filter (iPhone) | iOS/Sources/Library/SongsListView.swift:820, the list is filtered | iOS/Sources/Playback/PerRouteEQSheet.swift:749, the kind of filter in the equalizer: Filtertyp / Tipo de filtro / Type de filtre / フィルタの種類 / 필터 유형 / 滤波器类型. The Mac's text “Filter Type” has exactly these |
 | Scan | SonoKeepUI/Workbench/LibraryHealthView.swift:123, DuplicateQualityMatrixView.swift:614, a button | SonoKeepMetadata/Media/DigitalBookletDiscovery.swift:39, a scanned page: Scan / Escaneo / Numérisation / スキャン画像 / 스캔 이미지 / 扫描件 |
 | Match | SonoKeepUI/Playlists/SmartPlaylistEditorSheet.swift:521, “Match all of the following rules” | SonoKeepUI/Workbench/LibraryHealthView.swift:745, head of a column: Treffer / Coincidencia / Correspondance / 一致 / 일치 / 匹配 |
+| Back | SonoKeepUI/Chrome/MainWindowView.swift:1468, ImportWizardSheet.swift:862, a button | SonoKeepUI/Inspector/InspectorDrawerView.swift:2823, the back cover beside “Front”: Rückseite / Contraportada / Verso / 裏面 / 뒷면 / 背面 |
+| Peak | SonoKeepUI/Workbench/TagWorkbenchView.swift:1739, the peak of the sound | SonoKeepUI/Playlists/ListeningJournalView.swift:91, the hour with the most music: Aktivste Stunde / Hora punta / Heure de pointe / ピーク時間 / 피크 시간 / 高峰时段 |
+| Match | SonoKeepUI/Workbench/LibraryHealthView.swift:747 (German) | SonoKeepUI/Playlists/SmartPlaylistEditorSheet.swift:521 in German: Entspricht (then “allen / einer / keiner der folgenden Regeln”) |
+| Skipped | SonoKeepUI/Workbench/ImportExportView.swift:980, files left out | ListeningJournalView.swift:148 and iOS/Sources/Ecosystem/MobileRadioAndJournalViews.swift:396, 423, songs passed over. Only French differs: Passé, the number Passés |
+| Current | AutoTagWizardView.swift:485, WorkbenchSharedComponents.swift:633, the value of today | SonoKeepUI/Settings/Wave3LibraryManagerView.swift:294, the library in use. Only French differs: Actuelle |
+| Style | SmartPlaylistEditorSheet.swift:953, WorkbenchSharedComponents.swift:43, the tag | MenuBarMiniPlayerView.swift:603, CustomisationStudioView.swift:224, the look of the mini player. Only Chinese differs: 样式 |
+| Studio | AlbumMetadataEnricher.swift:18, a studio album | iOS/Sources/Settings/MobileAppearanceSettingsView.swift:64, the page for the look of the app. Only Chinese differs: 工作室 |
+| Live | AlbumMetadataEnricher.swift:19, a live album | MenuBarMiniPlayerView.swift:148, a radio station, only spoken by VoiceOver. No new key is needed: `String(localized: "LIVE")` has the right words already |
+| Loved | iPhone and CarPlay, the list of loved songs | InspectorDrawerView.swift:1482 and 1484, MainWindowView.swift:1577, TransportBarView.swift:421, the state of one song: Favorit / Favorita / Aimé / お気に入り / 좋아요 표시됨 / 已喜爱 |
+| Resolution (Mac) | CoverMatchPreviewSheet.swift:324, a picture | CollectionInsightsView.swift:838 and 903, bits and sample rate. Only Japanese and Korean differ: 音質 / 음질 |
+| Binary | PreferencesView.swift:2027, the path of a program | SonoKeepMetadata RawTagInspectorCodec.swift:686 and others, not translated at all: Binärdaten / Datos binarios / Données binaires / バイナリデータ / 이진 데이터 / 二进制数据 |
+
+## Too narrow for the translations
+Estimated with `check_width.py`, not seen on a screen. No shorter word fits all places of these texts, so the frame has to grow (or `minWidth` in the place of `width`):
+| Place | Text | Has | Needs |
+|---|---|---|---|
+| SonoKeepUI/Settings/PreferencesView.swift:1814, the crossfade value | Off: Desactivado, Désactivé | 46 | 78 |
+| SonoKeepUI/Browser/Wave2PowerViews.swift:399, how far apart an artist may come | Off: Desactivado, Désactivé | 58 | 78 |

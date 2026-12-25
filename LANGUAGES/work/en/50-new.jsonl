@@ -1,0 +1,10 @@
+{"id": "aff47a47", "form": "", "new": "Turns the equalizer and headphone correction off, at about the same loudness", "why": "article missing"}
+{"id": "0ededf50", "form": "", "new": "Turns the equalizer, headphone correction and crossfeed off, at about the same loudness", "why": "article missing"}
+{"id": "830ba59e", "form": "", "new": "With a USB-C DAC, SonoKeep asks iOS for the sample rate of the song. The DAC and iOS decide the actual rate, shown above.", "why": "really used is clumsy"}
+{"id": "b1e89954", "form": "", "new": "An open window has unsaved edits. Discard them, or cancel and save them first.", "why": "discard them or cancel to save first can be misread"}
+{"id": "a0c349e2", "form": "", "new": "Something changes the sound on the way: an effect, the volume, a stereo mix or fewer bits. The list shows where.", "why": "on its way is not idiomatic here"}
+{"id": "a1022b55", "form": "", "new": "The file is lossless, but SonoKeep changes the sound on the way. The list shows how.", "why": "on its way is not idiomatic here"}
+{"id": "2fe95dc2", "form": "", "new": "Every sample is the same. 32-bit integer files are compared at 24 bits.", "why": "whole-number files is not a term"}
+{"id": "47cfb481", "form": "", "new": "Applies a local WAV, AIFF, or CAF impulse response to playback, for room correction, crossfeed, or the sound of another room.", "why": "convolves playback is jargon"}
+{"id": "d34451f9", "form": "", "new": "Click the Output Device button in the transport bar to select a USB DAC, enable Exclusive Mode, and turn on automatic sample-rate switching. The sample rate is then converted only if the DAC does not support the file’s own rate.", "why": "the one of the file is not English"}
+{"id": "ea1687ae", "form": "", "new": "Decodes two songs and compares every sample, also between formats such as FLAC and WAV. 32-bit integer files are compared at 24 bits, DSD after conversion to PCM. FFT Align looks for a shift between the two.", "why": "whole-number files is not a term"}

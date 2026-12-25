@@ -1,0 +1,1 @@
+{"id": "8337d8bb", "form": "", "verdict": "better", "new": "12か月以上再生していない曲のうち、評価が星4つ以上か、再生回数が10回以上のもの。", "why": "\"評価が星4つ以上または10回以上再生した曲\" joins two different predicates to one noun, and it is unclear that both belong to the 12 months"}
