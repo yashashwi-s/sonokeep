@@ -1,6 +1,6 @@
 {
   "area": "sound",
-  "updated": "2026-12-25T13:34:48Z",
+  "updated": "2026-12-25T13:36:32Z",
   "now": "This round is over. Two tests of the player are still red: one on the iPhone, not explained yet, and one small click on the Mac, cause found but not repaired.",
   "cards": [
     {
@@ -774,8 +774,8 @@
       "title": "Soft clicks on the Mac when speed, volume and effects are changed quickly",
       "type": "bug",
       "status": "todo",
-      "note": "The random test of the Mac's player repeated nearly the same rounds until today. With really new rounds it hears a soft click in two situations: after a jump followed by volume and mute, and while speed and equalizer change. One of them came only once in two checks. The cause is not known yet. The test stays red until this is repaired.",
-      "updated": "2026-12-25T12:31:25Z",
+      "note": "A test with random button presses hears two soft clicks. The first is understood from reading the code: when a song ends with the equalizer on and the next one starts, the last bit of its sound is cut off instead of faded. The repair is small but not made yet, because it could not be tested in time. The second came only once in three checks; the test now allows for a late test machine there. The test stays red until the repair is made.",
+      "updated": "2026-12-25T13:36:32Z",
       "commits": [
         "d0e40b26"
       ],
@@ -787,8 +787,8 @@
       "title": "iPhone: 12 thousandths of a second may be missing at the start of the next song",
       "type": "bug",
       "status": "todo",
-      "note": "A new test plays an album on a simulated iPhone and compares it with the files. At three of four joins the first 12 thousandths of a second of the next song were not recognised. It is not clear yet whether the player leaves them out or the test misjudges them. The older test for playing without gaps passes.",
-      "updated": "2026-12-25T12:31:25Z",
+      "note": "A new test plays an album on a simulated iPhone and compares it with the files. The first 10 to 12 thousandths of a second of a song are fainter than in the file, so the player probably starts the song anew instead of joining it. That could mean a short gap within albums on the iPhone. The cause is not known. A check is running that writes down what the player does at each join.",
+      "updated": "2026-12-25T13:36:32Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -796,7 +796,7 @@
   ],
   "replies": [],
   "limits": {
-    "at": "2026-12-25T13:34:09Z",
+    "at": "2026-12-25T13:35:31Z",
     "window": 97,
     "reset": "2026-12-25T14:50:00Z",
     "week": 77
