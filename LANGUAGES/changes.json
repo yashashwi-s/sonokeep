@@ -16773,6 +16773,24 @@
   "why": "clear that the songs are meant"
  },
  {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Songs from a server are left out. Only songs in your library can be saved.",
+  "language": "de",
+  "form": "",
+  "old": "Titel von einem Server werden ausgelassen. Nur Titel in deiner Mediathek lassen sich speichern.",
+  "new": "Titel von einem Server werden ausgelassen. Nur Titel in deiner Mediathek lassen sich sichern.",
+  "why": "our word for save"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "These songs come from a server. Only songs in your library can be saved.",
+  "language": "de",
+  "form": "",
+  "old": "Diese Titel kommen von einem Server. Nur Titel in deiner Mediathek lassen sich speichern.",
+  "new": "Diese Titel kommen von einem Server. Nur Titel in deiner Mediathek lassen sich sichern.",
+  "why": "our word for save"
+ },
+ {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "All %@",
   "language": "de",
@@ -71238,6 +71256,15 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Background App Refresh is off, so the overnight top-up can’t run. Turn it on for SonoKeep in the Settings app.",
+  "language": "fr",
+  "form": "",
+  "old": "L’actualisation en arrière-plan est désactivée : la synchronisation de nuit ne peut pas se faire. Activez-la pour SonoKeep dans l’app Réglages.",
+  "new": "L’actualisation en arrière-plan est désactivée : la synchronisation de nuit ne peut pas se faire. Activez-la pour SonoKeep dans l’app Réglages.",
+  "why": "typography only"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Still Looking for Your Mac?",
   "language": "fr",
   "form": "",
@@ -71657,15 +71684,6 @@
   "form": "",
   "old": "Tout : %@",
   "new": "Tout : %@",
-  "why": "typography only"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Background App Refresh is off, so the overnight top-up can’t run. Turn it on for SonoKeep in the Settings app.",
-  "language": "fr",
-  "form": "",
-  "old": "L’actualisation en arrière-plan est désactivée : la synchronisation de nuit ne peut pas se faire. Activez-la pour SonoKeep dans l’app Réglages.",
-  "new": "L’actualisation en arrière-plan est désactivée : la synchronisation de nuit ne peut pas se faire. Activez-la pour SonoKeep dans l’app Réglages.",
   "why": "typography only"
  },
  {
@@ -92200,6 +92218,33 @@
   "old": "ラジオ局を一時停止中です。この操作は曲でのみ使えます。先に曲を再生してください。",
   "new": "ラジオを一時停止中です。この操作は曲でのみ使えます。先に曲を再生してください。",
   "why": "same word as the sister message"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Songs from a server are left out. Only songs in your library can be saved.",
+  "language": "ja",
+  "form": "",
+  "old": "サーバーの曲は含まれません。保存できるのはライブラリにある曲だけです。",
+  "new": "サーバの曲は含まれません。保存できるのはライブラリにある曲だけです。",
+  "why": "server as in the rest"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "These songs come from a server. Only songs in your library can be saved.",
+  "language": "ja",
+  "form": "",
+  "old": "これらの曲はサーバーのものです。保存できるのはライブラリにある曲だけです。",
+  "new": "これらの曲はサーバのものです。保存できるのはライブラリにある曲だけです。",
+  "why": "server as in the rest"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "This song plays from a server and is not in your library.",
+  "language": "ja",
+  "form": "",
+  "old": "この曲はサーバーから再生されていて、ライブラリにはありません。",
+  "new": "この曲はサーバから再生されていて、ライブラリにはありません。",
+  "why": "server as in the rest"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -133682,6 +133727,15 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "These songs come from a server. Only songs in your library can be saved.",
+  "language": "ko",
+  "form": "",
+  "old": "이 노래들은 서버에서 온 것입니다. 라이브러리에 있는 노래만 저장할 수 있습니다.",
+  "new": "서버에 있는 노래입니다. 라이브러리에 있는 노래만 저장할 수 있습니다.",
+  "why": "literal, stiff"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Record Sleeve",
   "language": "ko",
   "form": "",
@@ -161886,6 +161940,24 @@
   "old": "无法播放播放列表",
   "new": "无法播放此播放列表",
   "why": "播放播放 reads like a slip"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Songs from a server are left out. Only songs in your library can be saved.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "来自服务器的歌曲不会包含在内。只能保存你资料库中的歌曲。",
+  "new": "来自服务器的歌曲不会包含在内。只能存储你资料库中的歌曲。",
+  "why": "our word for save"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "These songs come from a server. Only songs in your library can be saved.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "这些歌曲来自服务器。只能保存你资料库中的歌曲。",
+  "new": "这些歌曲来自服务器。只能存储你资料库中的歌曲。",
+  "why": "our word for save"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
