@@ -52,6 +52,14 @@ final class ZZPictureTests: XCTestCase {
             try? await Task.sleep(for: .milliseconds(20))
         }
         send(window, name)
+        if name.hasPrefix("dark-") {
+            var views: [NSView] = [host], menus: [String] = []
+            while let view = views.popLast() {
+                if view is NSPopUpButton { menus.append(view.effectiveAppearance.name.rawValue) }
+                views += view.subviews
+            }
+            print("zprobe: error: \(name): window \(window.effectiveAppearance.name.rawValue), menus \(menus)")
+        }
         window.orderOut(nil)
         window.contentView = nil
         window.close()
@@ -231,6 +239,8 @@ final class ZZPictureTests: XCTestCase {
             await send(PreferencesView(initialPane: pane), state, settings, "settings-\(pane.rawValue)")
         }
         state.editLook { $0.scheme = .dark }
+        // The first picture showed a menu with black words in the dark. Is that the change of the look, or does it stay?
+        await robot.settle(1)
         for pane in [SettingsPane.playback, .integrations] {
             await send(PreferencesView(initialPane: pane), state, settings, "dark-settings-\(pane.rawValue)")
         }
