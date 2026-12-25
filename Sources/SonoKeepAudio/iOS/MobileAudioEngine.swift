@@ -1742,6 +1742,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     internal nonisolated var decoderStream: MobileGaplessDecoderStream? { activeStreamBox.current() }
     private nonisolated let decodeLoopActive = CompatAtomicBool(false)
     private nonisolated let decodeCancelGeneration = CompatAtomicUInt64(0)
+    private nonisolated let preloadGeneration = CompatAtomicUInt64(0)
+    private nonisolated let decodeLoopWakeCount = CompatAtomicUInt64(0)
     private nonisolated let decodeWakeCondition = NSCondition()
     private var currentGeneration: UInt64 = 0
 
@@ -1754,7 +1756,15 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     private var isFadingOutAfterStop = false
     /// Skipping, jumping and stopping fade over this time instead of cutting the wave.
     private static let cutFadeSeconds = 0.010
-    private var isBackgroundPlaybackMode: Bool = false
+    public private(set) var isBackgroundPlaybackMode: Bool = false
+    /// Count of decode-loop condition wait wakeups (exposed for unit tests proving 0 wakeups while paused).
+    public nonisolated var decodeLoopWaitWakeupsForTesting: UInt64 {
+        decodeLoopWakeCount.load(ordering: .relaxed)
+    }
+    /// Whether the underlying `AVAudioEngine` is currently running (exposed for idle-engine regression tests).
+    public var isAudioEngineRunningForTesting: Bool {
+        audioEngine?.isRunning == true
+    }
     private var isSeeking: Bool = false
     /// False once the sleep timer's fade was called off. The audio thread may have reported its end just before.
     private var isSleepFading = false
@@ -1829,6 +1839,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         if let obs = engineConfigObserver { NotificationCenter.default.removeObserver(obs) }
         pendingEnginePauseTask?.cancel()
         pollTimer?.invalidate()
+        let nextCancel = decodeCancelGeneration.load(ordering: .acquiring) &+ 1
+        decodeCancelGeneration.store(nextCancel, ordering: .releasing)
         decodeWakeCondition.lock()
         decodeWakeCondition.broadcast()
         decodeWakeCondition.unlock()
@@ -1851,7 +1863,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         }
     }
 
-    private func signalDecodeWake() {
+    private nonisolated func signalDecodeWake() {
         decodeWakeCondition.lock()
         decodeWakeCondition.broadcast()
         decodeWakeCondition.unlock()
@@ -2915,6 +2927,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         }
 
         let wantedNextSong = self.wantedNextSong
+        let preloadGen = self.preloadGeneration
+        let wakeCondition = self.decodeWakeCondition
         let currentTrackForTransition = self.currentTrack
         let transitionConfig = self.transitionIntelligenceSettings
         let fallbackCrossfadeEnabled = self.crossfadeEnabled
@@ -2994,6 +3008,11 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     nextAccessRelease: nextAccessLease
                 )
                 leaseTransferredToStream = true
+                let nextPreload = preloadGen.load(ordering: .acquiring) &+ 1
+                preloadGen.store(nextPreload, ordering: .releasing)
+                wakeCondition.lock()
+                wakeCondition.broadcast()
+                wakeCondition.unlock()
             } catch {
                 stream.clearPreloadedNext()
             }
@@ -3525,6 +3544,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     ) {
         let loopActive = decodeLoopActive
         let cancelGen = decodeCancelGeneration
+        let preloadGen = preloadGeneration
+        let wakeCount = decodeLoopWakeCount
         let wakeCondition = decodeWakeCondition
         let rgBox = liveRGBox
         let transitionsBox = pendingTransitionsBox
@@ -3547,14 +3568,19 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             let lowWatermarkFree = max(chunkFrames, context.ringBuffer.capacityFrames / 3)
 
             while cancelGen.load(ordering: .acquiring) == generation {
+                let observedPreloadGen = preloadGen.load(ordering: .acquiring)
                 let free = context.ringBuffer.availableToWrite
                 if free < lowWatermarkFree {
                     // Ring buffer is comfortably filled (>66% of 2.5s); wait on condition variable so
-                    // cancel/seek wakes in 0 ms while steady-state playback uses <=5 wakeups/sec instead of 67/sec.
-                    let waitInterval = context.isPlayingFlag.load(ordering: .acquiring) ? 0.20 : 0.40
+                    // steady-state playback uses <=5 wakeups/sec and paused playback uses 0 wakeups/sec.
                     wakeCondition.lock()
                     if cancelGen.load(ordering: .acquiring) == generation {
-                        _ = wakeCondition.wait(until: Date().addingTimeInterval(waitInterval))
+                        if context.isPlayingFlag.load(ordering: .acquiring) {
+                            _ = wakeCondition.wait(until: Date().addingTimeInterval(0.20))
+                        } else {
+                            wakeCondition.wait()
+                        }
+                        wakeCount.store(wakeCount.load(ordering: .relaxed) &+ 1, ordering: .relaxed)
                     }
                     wakeCondition.unlock()
                     continue
@@ -3774,10 +3800,15 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                         // The next song may still be opening, and after one shorter than the buffer it is only named once
                         // that one is heard. As long as there is sound left it can follow without a gap.
                         if context.ringBuffer.availableToRead > Int(outRate * 0.2) {
-                            let waitInterval = context.isPlayingFlag.load(ordering: .acquiring) ? 0.05 : 0.40
                             wakeCondition.lock()
                             if cancelGen.load(ordering: .acquiring) == generation {
-                                _ = wakeCondition.wait(until: Date().addingTimeInterval(waitInterval))
+                                if context.isPlayingFlag.load(ordering: .acquiring) {
+                                    _ = wakeCondition.wait(until: Date().addingTimeInterval(0.05))
+                                    wakeCount.store(wakeCount.load(ordering: .relaxed) &+ 1, ordering: .relaxed)
+                                } else if preloadGen.load(ordering: .acquiring) == observedPreloadGen {
+                                    wakeCondition.wait()
+                                    wakeCount.store(wakeCount.load(ordering: .relaxed) &+ 1, ordering: .relaxed)
+                                }
                             }
                             wakeCondition.unlock()
                             continue
@@ -4393,6 +4424,9 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                 updateShownFades(ctx)
                 if isPrivateAuditionActive {
                     onPrivateAuditionStreamCompleted?()
+                    if status == .stopped && !privatePCMSource.isActive && audioEngine?.isRunning == true {
+                        pauseEngineAfterFade(milliseconds: Self.cutFadeSeconds * 1000.0)
+                    }
                 } else {
                     onStreamCompleted?()
                 }
@@ -4400,7 +4434,10 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             case .sleepFadeFinished:
                 guard isSleepFading else {
                     // The timer has stopped the music already, or was called off. An old report must not undo Play.
-                    if status == .playing { ctx.isPlayingFlag.store(true, ordering: .releasing) }
+                    if status == .playing {
+                        ctx.isPlayingFlag.store(true, ordering: .releasing)
+                        signalDecodeWake()
+                    }
                     break
                 }
                 isSleepFading = false
@@ -4439,6 +4476,9 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                 resetClippingCounter()
                 if isPrivateAuditionActive {
                     onPrivateAuditionStreamCompleted?()
+                    if status == .stopped && !privatePCMSource.isActive && audioEngine?.isRunning == true {
+                        pauseEngineAfterFade(milliseconds: Self.cutFadeSeconds * 1000.0)
+                    }
                 } else {
                     onStreamCompleted?()
                 }

@@ -206,6 +206,7 @@ public final class MobilePlaybackClock: ObservableObject {
 public final class MobileWaveformState: ObservableObject {
     @Published public private(set) var envelope: WaveformEnvelope?
     @Published public private(set) var trackID: UUID?
+    internal private(set) var loadedTrackID: UUID?
     private let cache = SpectralWaveformCache(maxBytes: 32 * 1024 * 1024)
     private var revision: UInt64 = 0
     private var analysis: Task<Void, Never>?
@@ -220,7 +221,9 @@ public final class MobileWaveformState: ObservableObject {
         previous?.cancel()
         envelope = nil
         trackID = track?.id
+        loadedTrackID = nil
         guard let track, !track.filePath.isEmpty else { return }
+        loadedTrackID = track.id
         analysis = Task(priority: .utility) { [weak self, cache] in
             // Drain the previous decoder even during rapid gapless skips.
             await previous?.value
@@ -234,6 +237,24 @@ public final class MobileWaveformState: ObservableObject {
             self.envelope = result
             self.analysis = nil
         }
+    }
+
+    fileprivate func cancel() {
+        revision &+= 1
+        analysis?.cancel()
+        analysis = nil
+        if envelope == nil {
+            loadedTrackID = nil
+        }
+    }
+
+    fileprivate func clear(for nextTrackID: UUID?) {
+        revision &+= 1
+        analysis?.cancel()
+        analysis = nil
+        envelope = nil
+        trackID = nextTrackID
+        loadedTrackID = nil
     }
 
     deinit { analysis?.cancel() }
@@ -307,7 +328,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 || oldValue?.cueStartSeconds != currentTrack?.cueStartSeconds
                 || oldValue?.cueEndSeconds != currentTrack?.cueEndSeconds
                 || oldValue?.dateModified != currentTrack?.dateModified || oldValue?.fileSize != currentTrack?.fileSize {
-                waveform.load(currentTrack, accessResolver: engine.securityScopedAccessResolver)
+                if isAppInBackground {
+                    waveform.clear(for: currentTrack?.id)
+                } else {
+                    waveform.load(currentTrack, accessResolver: engine.securityScopedAccessResolver)
+                }
             }
         }
     }
@@ -850,7 +875,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private let userDefaults: UserDefaults
     /// Settings of their own for the place in the song. iOS writes a file of settings as a whole, and the one with the
     /// queue of 50,000 songs has more than 2 MB. The place is noted every ten seconds.
-    private let placeDefaults: UserDefaults
+    internal let placeDefaults: UserDefaults
+    /// Dedicated file storing `MobileImplicitSessionSnapshot` outside App Group `UserDefaults`
+    /// so large queues (50k+ tracks) never bloat `cfprefsd` plists or trigger whole-plist rewrites.
+    internal let sessionStorageURL: URL?
     private let nowPlayingController: NowPlayingController
     /// The radio, which shares the Lock Screen, headphone buttons and sleep timer with songs.
     weak var liveRadio: MobileRadioStore?
@@ -892,7 +920,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private var sleepTimerPausedRemainingSeconds: Double?
     private var sleepTimerTickTask: Task<Void, Never>?
     private var sleepFadeTriggered: Bool = false
-    private var isAppInBackground: Bool = false
+    internal private(set) var isAppInBackground: Bool = false
 
     // Async asset loading & lifecycle observers
     private var assetLoadTask: Task<Void, Never>?
@@ -938,12 +966,27 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         musicDirectoryURL: URL = MobileAppGroup.musicDirectoryURL,
         userDefaults: UserDefaults = .standard,
         legacyDefaults: UserDefaults? = .standard,
-        enableSystemIntegration: Bool = true
+        enableSystemIntegration: Bool = true,
+        placeDefaults: UserDefaults? = nil,
+        sessionStorageURL: URL? = nil,
+        syncInitialBackgroundState: Bool? = nil
     ) {
         self.musicDirectoryURL = musicDirectoryURL
         self.userDefaults = userDefaults
-        self.placeDefaults = userDefaults === UserDefaults.standard
-            ? (UserDefaults(suiteName: "audio.sonokeep.mobile.place") ?? userDefaults) : userDefaults
+        if let placeDefaults {
+            self.placeDefaults = placeDefaults
+        } else if userDefaults === UserDefaults.standard || enableSystemIntegration {
+            self.placeDefaults = UserDefaults(suiteName: "audio.sonokeep.mobile.place") ?? userDefaults
+        } else {
+            self.placeDefaults = userDefaults
+        }
+        if let sessionStorageURL {
+            self.sessionStorageURL = sessionStorageURL
+        } else if enableSystemIntegration {
+            self.sessionStorageURL = MobileAppGroup.containerURL.appendingPathComponent("implicit-session.json", isDirectory: false)
+        } else {
+            self.sessionStorageURL = nil
+        }
         self.enableSystemIntegration = enableSystemIntegration
 
         if let injectedDB = database {
@@ -1087,6 +1130,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         syncEQBypassToSharedGroup()
         syncSleepTimerLiveSnapshot()
 
+        if syncInitialBackgroundState ?? enableSystemIntegration {
+            syncInitialBackgroundStateIfNeeded()
+        }
         if enableSystemIntegration {
             wireRemoteCommands()
             installLifecycleObservers()
@@ -1129,9 +1175,23 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         )
         let defaults = userDefaults
         let key = DefaultsKey.implicitSession
+        let fileURL = sessionStorageURL
         let workItem = DispatchWorkItem {
             guard let data = try? JSONEncoder().encode(snapshot) else { return }
-            defaults.set(data, forKey: key)
+            if let fileURL {
+                let dir = fileURL.deletingLastPathComponent()
+                try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                do {
+                    try data.write(to: fileURL, options: .atomic)
+                    if defaults.object(forKey: key) != nil {
+                        defaults.removeObject(forKey: key)
+                    }
+                } catch {
+                    defaults.set(data, forKey: key)
+                }
+            } else {
+                defaults.set(data, forKey: key)
+            }
         }
         implicitSessionPersistWorkItem = workItem
         if immediate {
@@ -1154,14 +1214,47 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         defaults.set(["track": trackID.uuidString, "seconds": seconds, "date": date], forKey: DefaultsKey.notedPosition)
     }
 
+    private static func notedPosition(
+        for trackID: UUID,
+        after cutoff: Date,
+        in defaults: UserDefaults
+    ) -> (seconds: Double, date: Date)? {
+        guard let noted = defaults.dictionary(forKey: DefaultsKey.notedPosition),
+              noted["track"] as? String == trackID.uuidString,
+              let date = noted["date"] as? Date, date > cutoff,
+              let seconds = noted["seconds"] as? Double, seconds.isFinite else { return nil }
+        return (seconds, date)
+    }
+
     /// The position to go back to: the noted one if it's newer than the saved session and belongs to the same song.
     static func elapsedToRestore(_ snapshot: MobileImplicitSessionSnapshot, in defaults: UserDefaults) -> Double {
-        guard snapshot.queueTrackIDs.indices.contains(snapshot.currentQueueIndex),
-              let noted = defaults.dictionary(forKey: DefaultsKey.notedPosition),
-              noted["track"] as? String == snapshot.queueTrackIDs[snapshot.currentQueueIndex].uuidString,
-              let date = noted["date"] as? Date, date > snapshot.updatedAt,
-              let seconds = noted["seconds"] as? Double, seconds.isFinite else { return snapshot.elapsedSeconds }
-        return seconds
+        elapsedToRestore(snapshot, in: defaults, fallbackDefaults: nil)
+    }
+
+    static func elapsedToRestore(
+        _ snapshot: MobileImplicitSessionSnapshot,
+        in placeDefaults: UserDefaults,
+        fallbackDefaults: UserDefaults?
+    ) -> Double {
+        guard snapshot.queueTrackIDs.indices.contains(snapshot.currentQueueIndex) else {
+            return snapshot.elapsedSeconds
+        }
+        let trackID = snapshot.queueTrackIDs[snapshot.currentQueueIndex]
+        let primary = notedPosition(for: trackID, after: snapshot.updatedAt, in: placeDefaults)
+        let fallback: (seconds: Double, date: Date)? = {
+            guard let fallbackDefaults, fallbackDefaults !== placeDefaults else { return nil }
+            return notedPosition(for: trackID, after: snapshot.updatedAt, in: fallbackDefaults)
+        }()
+        switch (primary, fallback) {
+        case (let p?, let f?):
+            return p.date >= f.date ? p.seconds : f.seconds
+        case (let p?, nil):
+            return p.seconds
+        case (nil, let f?):
+            return f.seconds
+        case (nil, nil):
+            return snapshot.elapsedSeconds
+        }
     }
 
     public func checkpointSession() {
@@ -1206,7 +1299,40 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     /// The last queue is so long that the library should be read first. A song takes about 40 bytes here.
     var hasLongSessionToRestore: Bool {
-        queue.isEmpty && (userDefaults.data(forKey: DefaultsKey.implicitSession)?.count ?? 0) > 100_000
+        guard queue.isEmpty else { return false }
+        if let fileURL = sessionStorageURL,
+           let attrs = try? FileManager.default.attributesOfItem(atPath: fileURL.path),
+           let size = attrs[.size] as? NSNumber,
+           size.int64Value > 100_000 {
+            return true
+        }
+        return (userDefaults.data(forKey: DefaultsKey.implicitSession)?.count ?? 0) > 100_000
+    }
+
+    /// Decodes both the file-backed implicit session and any `UserDefaults` fallback (written when
+    /// disk storage fails, e.g. device full) and returns whichever snapshot has the newer `updatedAt`.
+    internal nonisolated static func loadImplicitSessionSnapshot(
+        fileURL: URL?,
+        defaultsData: Data?
+    ) -> MobileImplicitSessionSnapshot? {
+        let decoder = JSONDecoder()
+        let fileSnapshot: MobileImplicitSessionSnapshot? = fileURL.flatMap { url in
+            guard let fileData = try? Data(contentsOf: url) else { return nil }
+            return try? decoder.decode(MobileImplicitSessionSnapshot.self, from: fileData)
+        }
+        let defaultsSnapshot: MobileImplicitSessionSnapshot? = defaultsData.flatMap { data in
+            try? decoder.decode(MobileImplicitSessionSnapshot.self, from: data)
+        }
+        switch (fileSnapshot, defaultsSnapshot) {
+        case (let file?, let defaults?):
+            return file.updatedAt >= defaults.updatedAt ? file : defaults
+        case (let file?, nil):
+            return file
+        case (nil, let defaults?):
+            return defaults
+        case (nil, nil):
+            return nil
+        }
     }
 
     /// Callers that arrive while the session is being restored wait for the same restore.
@@ -1232,10 +1358,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     private func restoreLastSession() async {
         await waitForSavedSession()
-        let stored = userDefaults.data(forKey: DefaultsKey.implicitSession)
+        let fileURL = sessionStorageURL
+        let defaultsData = userDefaults.data(forKey: DefaultsKey.implicitSession)
         // A long queue takes several frames to read.
-        let session = await Task.detached(priority: .userInitiated) { () -> MobileImplicitSessionSnapshot? in
-            stored.flatMap { try? JSONDecoder().decode(MobileImplicitSessionSnapshot.self, from: $0) }
+        let session = await Task.detached(priority: .userInitiated) {
+            Self.loadImplicitSessionSnapshot(fileURL: fileURL, defaultsData: defaultsData)
         }.value
         guard queue.isEmpty, let database, let snapshot = session, !snapshot.queueTrackIDs.isEmpty else { return }
         let generation = savedQueueSwitchGeneration
@@ -1253,7 +1380,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             let index = min(max(0, snapshot.currentQueueIndex), snapshot.queueTrackIDs.count - 1)
             let restored = min(indices.prefix { $0 < index }.count, tracks.count - 1)
             let limit = max(0, tracks[restored].effectiveDurationSeconds)
-            let elapsed = indices[restored] == index ? min(limit, max(0, Self.elapsedToRestore(snapshot, in: self.placeDefaults))) : 0
+            let elapsed = indices[restored] == index
+                ? min(limit, max(0, Self.elapsedToRestore(snapshot, in: self.placeDefaults, fallbackDefaults: self.userDefaults)))
+                : 0
             self.queue = tracks
             self.currentQueueIndex = restored
             self.currentTime = elapsed
@@ -2159,8 +2288,12 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         implicitSessionPersistWorkItem = nil
         let defaults = userDefaults
         let key = DefaultsKey.implicitSession
+        let fileURL = sessionStorageURL
         MobilePlaybackPersistenceQueue.queue.async {
             defaults.removeObject(forKey: key)
+            if let fileURL {
+                try? FileManager.default.removeItem(at: fileURL)
+            }
         }
         queueSourceLabel = nil
         savedQueueSwitchGeneration += 1
@@ -4201,12 +4334,21 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     // MARK: - Memory Management
 
+    /// Synchronizes cold-launch background playback mode when iOS starts the app in `.background`
+    /// (Widget, Control Center, Lock Screen, AirPods, or CarPlay) without posting `didEnterBackgroundNotification`.
+    internal func syncInitialBackgroundStateIfNeeded() {
+        guard MobileBackgroundWork.isInBackground() else { return }
+        isAppInBackground = true
+        engine.setBackgroundPlaybackMode(true)
+    }
+
     /// Releases retained UI artwork images and switches audio engine into battery-saving
     /// background IO / poll cadence to keep screen-off RAM < 50 MB and minimize wakeups.
     public func handleEnterBackground() {
         isAppInBackground = true
         checkpointSession()
         flushPendingHearingDoseIfNeeded(force: true)
+        waveform.cancel()
         currentArtworkImage = nil
         loadedArtworkHash = nil
         engine.setBackgroundPlaybackMode(true)
@@ -4240,8 +4382,16 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 startTimedSleepTimerTickLoop()
             }
         }
-        if let track = currentTrack, currentArtworkImage == nil {
-            loadArtworkAndLyricsAsync(for: track)
+        if let track = currentTrack {
+            let needsArtworkOrLyrics = currentArtworkImage == nil
+                || lastLoadedLyricsTrackID != track.id
+                || (track.artworkHash != nil && colouredArtworkHash != track.artworkHash)
+            if needsArtworkOrLyrics {
+                loadArtworkAndLyricsAsync(for: track)
+            }
+            if waveform.loadedTrackID != track.id {
+                waveform.load(track, accessResolver: engine.securityScopedAccessResolver)
+            }
         }
         if enableSystemIntegration && isPlaying {
             syncLiveActivity()
@@ -5621,20 +5771,25 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     // MARK: - Artwork Downscaling, Subtle Color Tint & Local Lyrics
 
     private func loadArtworkAndLyricsAsync(for track: Track) {
+        let inBackground = isAppInBackground
         let sameTrack = (lastLoadedLyricsTrackID == track.id)
         if !sameTrack {
             currentLyrics = LyricsData()
             parsedSyncedLyrics = []
             lastLoadedLyricsTrackID = track.id
         }
-        let sameArtworkHash = (track.artworkHash != nil && track.artworkHash == loadedArtworkHash && currentArtworkImage != nil)
+        let sameArtworkHash = (!inBackground && track.artworkHash != nil && track.artworkHash == loadedArtworkHash && currentArtworkImage != nil)
         if !sameArtworkHash {
-            // A cover that a list or the mini player already drew stands in until the full-size one is ready.
-            currentArtworkImage = [600, 300, 160, 96].lazy.compactMap {
-                MobileArtworkCache.shared.cachedImage(forHash: track.artworkHash, trackFilePath: track.filePath, maxPixelSize: $0)
-            }.first
+            if inBackground {
+                currentArtworkImage = nil
+            } else {
+                // A cover that a list or the mini player already drew stands in until the full-size one is ready.
+                currentArtworkImage = [600, 300, 160, 96].lazy.compactMap {
+                    MobileArtworkCache.shared.cachedImage(forHash: track.artworkHash, trackFilePath: track.filePath, maxPixelSize: $0)
+                }.first
+            }
             // Coming back to the app only brings back the picture. Its colours are still right and must not flicker.
-            if track.artworkHash == nil || track.artworkHash != colouredArtworkHash {
+            if (track.artworkHash == nil && !sameTrack) || track.artworkHash != colouredArtworkHash {
                 artworkSeed = nil
                 currentArtworkTintColor = nil
                 currentWidgetArtworkPath = nil
@@ -5649,9 +5804,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         let artworkHash = track.artworkHash
         let db = self.database
         let accessResolver = self.engine.securityScopedAccessResolver
+        let hideLockScreenArtwork = self.hideTrackTitleOnLockScreen
 
-        // Embedded and sidecar .lrc/.txt lyrics, read off the main thread without any network. They appear as soon
-        // as they are read and never wait for the cover, its colours or the lock screen picture.
+        // Embedded and sidecar .lrc/.txt lyrics, read off the main thread without any network. They stay ready
+        // even across background track changes so unlocking never flashes missing lyrics.
         lyricsLoadTask?.cancel()
         lyricsLoadTask = Task { [weak self] in
             let (lyricsData, syncedLines) = await Task.detached(priority: .userInitiated) { () -> (LyricsData, [SyncedLyricLine]) in
@@ -5672,16 +5828,19 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             let artworkCache = MobileArtworkCache.shared
             if let db { artworkCache.configure(database: db) }
 
-            // Show the cover first. Colours and the lock screen picture can take longer.
+            // Show the cover first in foreground. In background, decode transiently for Lock Screen JPEG
+            // and tint fallback without retaining the large UI image on the controller.
             let uiImage = await artworkCache.loadImage(
                 artworkHash: artworkHash,
                 trackFilePath: fileURL.path,
                 maxPixelSize: 600
             )
             guard !Task.isCancelled else { return }
-            await MainActor.run { [weak self] in
-                guard let self, self.currentTrack?.id == trackID else { return }
-                self.currentArtworkImage = uiImage
+            if !inBackground {
+                await MainActor.run { [weak self] in
+                    guard let self, self.currentTrack?.id == trackID, !self.isAppInBackground else { return }
+                    self.currentArtworkImage = uiImage
+                }
             }
 
             let rawArtData = await artworkCache.loadOriginalData(
@@ -5699,11 +5858,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             }
             let seed = extracted
 
-            async let widgetPathTask = artworkCache.ensureWidgetThumbnailPath(
-                artworkHash: artworkHash,
-                trackFilePath: fileURL.path,
-                maxPixelSize: 300
-            )
+            async let widgetPathTask: String? = hideLockScreenArtwork
+                ? nil
+                : artworkCache.ensureWidgetThumbnailPath(
+                    artworkHash: artworkHash,
+                    trackFilePath: fileURL.path,
+                    maxPixelSize: 300
+                )
             async let tintTask = artworkCache.dominantTint(
                 artworkHash: artworkHash,
                 trackFilePath: fileURL.path
@@ -5714,9 +5875,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             let tintColor: Color? = dominantUIColor.map { Color(uiColor: $0) }
                 ?? uiImage.flatMap { Self.extractSubtleTintColor(from: $0) }
 
-            let lockScreenData: Data? = await Task.detached(priority: .utility) {
-                uiImage?.jpegData(compressionQuality: 0.82)
-            }.value
+            let lockScreenData: Data? = hideLockScreenArtwork
+                ? nil
+                : await Task.detached(priority: .utility) {
+                    uiImage?.jpegData(compressionQuality: 0.82)
+                }.value
 
             let processedArt = (
                 image: uiImage,
@@ -5729,13 +5892,15 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             await MainActor.run { [weak self] in
                 guard let self, self.currentTrack?.id == trackID else { return }
                 self.artworkSeed = seed
-                self.currentArtworkImage = processedArt.image
+                if !self.isAppInBackground {
+                    self.currentArtworkImage = processedArt.image
+                    self.loadedArtworkHash = artworkHash
+                }
                 self.currentArtworkTintColor = processedArt.tint
                 self.currentWidgetArtworkPath = processedArt.widgetPath
-                self.loadedArtworkHash = artworkHash
                 self.colouredArtworkHash = artworkHash
                 self.updateSystemNowPlaying(
-                    includeArtwork: true,
+                    includeArtwork: !hideLockScreenArtwork,
                     artworkData: processedArt.downscaledData,
                     reloadWidget: true
                 )

@@ -56,6 +56,11 @@ public actor MobileLoudnessBackgroundScanner {
     private var scanNumber = 0
 
     #if os(iOS)
+    private final class BGTaskBox: @unchecked Sendable {
+        let task: BGProcessingTask
+        init(_ task: BGProcessingTask) { self.task = task }
+    }
+
     private final class BGRegistrationState: @unchecked Sendable {
         let lock = NSLock()
         var hasRegistered = false
@@ -112,14 +117,27 @@ public actor MobileLoudnessBackgroundScanner {
             }
 
             let scanner = MobileLoudnessBackgroundScanner(database: db)
-            let work = Task(priority: .background) {
-                let scanned = await scanner.scanMissingTracks(maxTracks: 150)
-                processingTask.setTaskCompleted(success: scanned >= 0)
-            }
-            processingTask.expirationHandler = {
-                work.cancel()
-                Task { await scanner.cancel() }
-            }
+            let taskBox = BGTaskBox(processingTask)
+            let (_, expire) = Self.runBackgroundProcessingBatch(
+                maxTracks: 150,
+                scan: { limit in
+                    await scanner.scanMissingTracks(maxTracks: limit)
+                },
+                cancelScan: {
+                    await scanner.cancel()
+                },
+                hasMoreTracks: {
+                    let remaining = (try? await db.fetchTracksMissingReplayGain(limit: 1)) ?? []
+                    return !remaining.isEmpty
+                },
+                scheduleNext: {
+                    Self.scheduleBackgroundProcessingIfNeeded()
+                },
+                complete: { success in
+                    taskBox.task.setTaskCompleted(success: success)
+                }
+            )
+            processingTask.expirationHandler = expire
         }
     }
 
@@ -133,6 +151,116 @@ public actor MobileLoudnessBackgroundScanner {
         try? BGTaskScheduler.shared.submit(request)
     }
     #endif
+
+    /// Coordinates a single background loudness batch with one-shot completion safety,
+    /// unwind-safe expiration reporting (waiting for `work` to finish any in-flight SQLite save
+    /// up to `expirationUnwindLimit` before calling `complete(false)`), and progress-guarded
+    /// rescheduling (never reschedules when `scanned == 0` so corrupt or evicted files cannot loop).
+    @discardableResult
+    public static func runBackgroundProcessingBatch(
+        maxTracks: Int = 150,
+        expirationUnwindLimit: Duration = .seconds(2),
+        scan: @escaping @Sendable (Int) async -> Int,
+        cancelScan: @escaping @Sendable () async -> Void,
+        hasMoreTracks: @escaping @Sendable () async -> Bool,
+        scheduleNext: @escaping @Sendable () -> Void,
+        complete: @escaping @Sendable (Bool) -> Void
+    ) -> (work: Task<Void, Never>, expire: @Sendable () -> Void) {
+        final class OnceState: @unchecked Sendable {
+            private let lock = NSLock()
+            private var completed = false
+            private var expired = false
+            private var rescheduled = false
+            private var fallbackTask: Task<Void, Never>?
+
+            func markExpired() -> Bool {
+                lock.withLock {
+                    guard !completed, !expired else { return false }
+                    expired = true
+                    return true
+                }
+            }
+
+            func claimReschedule() -> Bool {
+                lock.withLock {
+                    guard !rescheduled else { return false }
+                    rescheduled = true
+                    return true
+                }
+            }
+
+            func setFallbackTask(_ task: Task<Void, Never>) {
+                let shouldCancel: Bool = lock.withLock {
+                    if completed {
+                        return true
+                    }
+                    fallbackTask = task
+                    return false
+                }
+                if shouldCancel {
+                    task.cancel()
+                }
+            }
+
+            func claimCompletion() -> (claimed: Bool, wasExpired: Bool) {
+                let (result, taskToCancel): ((Bool, Bool), Task<Void, Never>?) = lock.withLock {
+                    guard !completed else { return ((false, expired), nil) }
+                    completed = true
+                    let task = fallbackTask
+                    fallbackTask = nil
+                    return ((true, expired), task)
+                }
+                taskToCancel?.cancel()
+                return result
+            }
+        }
+
+        let state = OnceState()
+        let work = Task(priority: .background) {
+            let scanned = await scan(maxTracks)
+            if Task.isCancelled {
+                if state.claimReschedule() {
+                    scheduleNext()
+                }
+                let (claimed, _) = state.claimCompletion()
+                if claimed {
+                    complete(false)
+                }
+                return
+            }
+            if scanned > 0, await hasMoreTracks() {
+                if state.claimReschedule() {
+                    scheduleNext()
+                }
+            }
+            let (claimed, wasExpired) = state.claimCompletion()
+            if claimed {
+                complete(!wasExpired)
+            }
+        }
+        let expire: @Sendable () -> Void = {
+            let shouldHandle = state.markExpired()
+            work.cancel()
+            guard shouldHandle else { return }
+            if state.claimReschedule() {
+                scheduleNext()
+            }
+            Task(priority: .userInitiated) {
+                await cancelScan()
+            }
+            // Give `work` a short bounded window to unwind any in-flight SQLite save before
+            // calling `complete(false)` (which tells iOS it may suspend the process immediately).
+            let fallback = Task(priority: .userInitiated) {
+                try? await Task.sleep(for: expirationUnwindLimit)
+                let (claimed, _) = state.claimCompletion()
+                if claimed {
+                    complete(false)
+                }
+            }
+            state.setFallbackTask(fallback)
+        }
+        return (work, expire)
+    }
 
     /// Returns whether an active scan is currently running.
     public func isCurrentlyScanning() -> Bool {
