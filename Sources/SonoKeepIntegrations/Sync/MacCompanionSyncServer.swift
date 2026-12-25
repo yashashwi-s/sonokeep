@@ -708,9 +708,9 @@ public actor MacCompanionSyncServer: SyncServerHandler {
 
         let head: SyncChangeLogResponseMessage
         if cursor.isEmpty {
-            let rawEntries = try await database.fetchChangeLog(afterSeq: req.afterSeq, limit: req.limit + 1)
-            let hasMore = rawEntries.count > req.limit
-            let entries = Array(rawEntries.prefix(req.limit))
+            let (entries, hasMore) = try await changesBesidesSnapshot(
+                of: Set(resolved.tracks.lazy.map(\.id)), afterSeq: req.afterSeq, upTo: latestSeq, limit: req.limit
+            )
             await rememberServed(hasMore ? (entries.last?.seq ?? latestSeq) : latestSeq, toPeerID: peerID)
             telemetry.totalTracks = resolved.tracks.count
             telemetry.completedTracks = 0
@@ -789,6 +789,29 @@ public actor MacCompanionSyncServer: SyncServerHandler {
             playlistSnapshots: pageSnapshots,
             nextSnapshotCursor: nextCursor
         )
+    }
+
+    /// The change log that goes with a full snapshot, without the songs the snapshot brings anyway. Each of them has
+    /// several entries in a library that is in use, and the phone would fetch all songs again for every one of them.
+    /// The last entry always stays, a phone recognises this library by it. Later changes than `latestSeq` are left to the
+    /// next sync, because the pages may have passed the place of the song by then.
+    private func changesBesidesSnapshot(
+        of trackIDs: Set<UUID>, afterSeq: Int64, upTo latestSeq: Int64, limit: Int
+    ) async throws -> (entries: [ChangeLogEntry], hasMore: Bool) {
+        var kept: [ChangeLogEntry] = []
+        var cursor = afterSeq
+        while cursor < latestSeq {
+            let part = try await database.fetchChangeLog(afterSeq: cursor, limit: SyncChangeLogRequestMessage.maxLimit)
+            guard let last = part.last else { break }
+            for entry in part where entry.seq <= latestSeq {
+                if entry.entityType == .track, entry.seq < latestSeq,
+                   let id = UUID(uuidString: entry.entityID), trackIDs.contains(id) { continue }
+                if kept.count == limit { return (kept, true) }
+                kept.append(entry)
+            }
+            cursor = last.seq
+        }
+        return (kept, false)
     }
 
     /// Notes how far a phone has been told about changes. An unpaired phone is not brought back.
