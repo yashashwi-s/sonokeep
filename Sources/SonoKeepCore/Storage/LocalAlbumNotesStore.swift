@@ -140,13 +140,19 @@ public actor LocalAlbumNotesStore {
 
     private func ensureLoadedIfNeeded() {
         guard !hasAttemptedInitialLoad else { return }
-        hasAttemptedInitialLoad = true
-        guard FileManager.default.fileExists(atPath: storageURL.path) else {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: storageURL.path) else {
             recordsByKey = [:]
             needsReloadBeforeWriting = false
             lastLoadErrorMessage = nil
+            var isDirectory: ObjCBool = false
+            if fm.fileExists(atPath: storageURL.deletingLastPathComponent().path, isDirectory: &isDirectory),
+               isDirectory.boolValue {
+                hasAttemptedInitialLoad = true
+            }
             return
         }
+        hasAttemptedInitialLoad = true
         do {
             recordsByKey = try Self.decodeRecords(from: Data(contentsOf: storageURL))
             needsReloadBeforeWriting = false
@@ -273,8 +279,10 @@ public actor LocalAlbumNotesStore {
         if needsReloadBeforeWriting { try reloadFromDisk() }
         let previous = recordsByKey[key]
         recordsByKey[key] = record
-        do { try persistToDisk(timestamp: timestamp) }
-        catch {
+        do {
+            try persistToDisk(timestamp: timestamp)
+            hasAttemptedInitialLoad = true
+        } catch {
             recordsByKey[key] = previous
             throw error
         }
@@ -282,14 +290,19 @@ public actor LocalAlbumNotesStore {
 
     /// Reloads notes directly from `storageURL` on disk.
     public func reloadFromDisk() throws {
-        hasAttemptedInitialLoad = true
         let fm = FileManager.default
         guard fm.fileExists(atPath: storageURL.path) else {
             recordsByKey = [:]
             needsReloadBeforeWriting = false
             lastLoadErrorMessage = nil
+            var isDirectory: ObjCBool = false
+            hasAttemptedInitialLoad = fm.fileExists(
+                atPath: storageURL.deletingLastPathComponent().path,
+                isDirectory: &isDirectory
+            ) && isDirectory.boolValue
             return
         }
+        hasAttemptedInitialLoad = true
         needsReloadBeforeWriting = true
         let data = try Data(contentsOf: storageURL)
         recordsByKey = try Self.decodeRecords(from: data)
