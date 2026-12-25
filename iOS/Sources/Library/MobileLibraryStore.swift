@@ -916,13 +916,21 @@ public final class MobileLibraryStore: ObservableObject {
         let worker = Task.detached(priority: .userInitiated) { () throws -> ReloadSnapshot in
             try Task.checkCancellation()
             if shouldRepairContainerPaths {
-                _ = await MobileTrackPathResolver.repairRelocatedContainerPaths(
-                    in: db,
-                    musicDirectoryURL: musicRootURL
-                )
+                _ = await MobileTrackPathResolver.repairRelocatedFolders(in: db, musicDirectoryURL: musicRootURL)
             }
             try Task.checkCancellation()
-            let allTracks = try await db.fetchAllTracks(sort: TrackSortSpec(field: "albumArtist", ascending: true))
+            let inOrder = TrackSortSpec(field: "albumArtist", ascending: true)
+            var readTracks = try await db.fetchAllTracks(sort: inOrder)
+            if shouldRepairContainerPaths {
+                let moved = await MobileTrackPathResolver.repairRelocatedSongs(
+                    readTracks, in: db, musicDirectoryURL: musicRootURL
+                )
+                if moved > 0 {
+                    readTracks.removeAll()
+                    readTracks = try await db.fetchAllTracks(sort: inOrder)
+                }
+            }
+            let allTracks = readTracks
             try Task.checkCancellation()
             let sources = try await db.fetchSources()
             let manual = try await db.fetchManualPlaylists()

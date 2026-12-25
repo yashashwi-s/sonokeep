@@ -114,7 +114,9 @@ final class MobileMemoryTests: XCTestCase {
 
     // MARK: - The library
 
-    private func makeStore(_ songs: [Track]) async throws -> MobileLibraryStore {
+    private func makeStore(
+        _ songs: [Track], music: URL = MobileAppGroup.musicDirectoryURL
+    ) async throws -> MobileLibraryStore {
         let database = try LibraryDatabase.inMemory()
         try await database.upsertTracks(songs)
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("memory-\(UUID().uuidString)")
@@ -125,6 +127,7 @@ final class MobileMemoryTests: XCTestCase {
         let store = MobileLibraryStore(
             database: database,
             artworkCache: MobileArtworkCache(cacheDirectory: folder, database: database),
+            musicDirectoryURL: music,
             userDefaults: defaults
         )
         await store.reload()
@@ -175,6 +178,23 @@ final class MobileMemoryTests: XCTestCase {
         let current = try XCTUnwrap(store.smartPlaylist(by: everything.id))
         XCTAssertEqual(store.tracks(for: current).count, 2_999)
         XCTAssertFalse(store.tracks(for: current).contains { $0.id == id })
+    }
+
+    /// The start of the app read the whole library twice to find songs with the path of an older container.
+    func testSongsOfAnOlderContainerAreFoundWhileTheLibraryIsReadOnce() async throws {
+        let music = FileManager.default.temporaryDirectory
+            .appendingPathComponent("memory-\(UUID().uuidString)/SonoKeepMobile/Music", isDirectory: true)
+        let file = music.appendingPathComponent("Artist/Moved.flac")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("song".utf8).write(to: file)
+        addTeardownBlock { try? FileManager.default.removeItem(at: music) }
+        let old = "/private/var/mobile/Containers/Shared/AppGroup/OLD/SonoKeepMobile/Music/Artist/Moved.flac"
+        var songs = Self.songs(30)
+        songs.append(Track(filePath: old, format: .flac, title: "Moved", artists: ["Artist"], album: "Album"))
+        let store = try await makeStore(songs, music: music)
+        XCTAssertEqual(store.tracks.count, 31)
+        XCTAssertEqual(store.tracks.first { $0.title == "Moved" }?.filePath, file.path)
+        XCTAssertEqual(store.tracks.filter { $0.title != "Moved" }.map(\.filePath).sorted(), songs.dropLast().map(\.filePath).sorted())
     }
 
     func testShuffleKeepsEverySongOnce() {
