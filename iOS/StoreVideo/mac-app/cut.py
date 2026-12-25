@@ -95,8 +95,14 @@ def pictures(shot, count):
     at = [max(0, int(np.searchsorted(times, begin + k / FPS * speed + 1e-4, "right")) - 1) for k in range(count)]
     if begin + count / FPS * speed > facts["seconds"] + 0.1:
         print(f"{shot['clip']}: the recording ends before the shot, the last picture stays")
+    crop = ""
+    if "view" in shot:  # a part of the window: left, top and width in its points; the height follows from its shape
+        x, y, w = shot["view"]
+        wide, tall = plan["window"]
+        assert x + w <= wide and y + w * tall / wide <= tall, "the view leaves the window"
+        crop = f",crop=iw*{w / wide}:ih*{w / wide}:iw*{x / wide}:ih*{y / tall}"
     need = sorted(set(at))  # only these are read: whole recordings would fill the memory
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vf", "select='" + "+".join(f"eq(n,{i})" for i in need) + f"',scale={WIDE}:{TALL}:flags=lanczos", "-fps_mode", "passthrough",
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vf", "select='" + "+".join(f"eq(n,{i})" for i in need) + f"'{crop},scale={WIDE}:{TALL}:flags=lanczos", "-fps_mode", "passthrough",
                           "-frames:v", str(len(need)), "-pix_fmt", "rgb24", "-f", "rawvideo", "-"], capture_output=True).stdout
     got = np.frombuffer(raw, np.uint8).reshape(-1, TALL, WIDE, 3)
     place = {n: min(k, len(got) - 1) for k, n in enumerate(need)}

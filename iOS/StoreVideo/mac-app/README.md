@@ -16,3 +16,6 @@ pictures of each page in `recordings/mac-app-LANGUAGE`. `--cut` cuts again, `--s
 `steps/` is what the hand does (only shortcuts and names of songs, so it works in every language), `recorder/` moves the mouse and
 records the window with ScreenCaptureKit (it comes from the clips of claude/clips), `log.txt` says how many pictures really
 changed, `cuts/main.json` is the cut, `captions.json` the words, `arriving.txt` the albums that land in the watched folder.
+
+In `cuts/main.json`, `view` shows only a part of the window (left, top and width in its points). The large player is always shown
+that way: only cover, title and controls, never the row of buttons above them. Its shot starts when the cover is there.

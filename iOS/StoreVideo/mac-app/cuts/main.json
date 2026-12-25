@@ -48,13 +48,8 @@
    "say": "find",
    "colour": "yellow"
   },
-  {
-   "clip": "play",
-   "from": "large-1.2",
-   "len": 4,
-   "say": "play",
-   "colour": "red"
-  },
+  { "clip": "play", "from": "large-1.2", "len": 1.1, "say": "play", "colour": "red" },
+        { "clip": "play", "from": "large+0.8", "len": 2.9, "say": "play", "colour": "red", "view": [0, 98, 938] },
   {
    "clip": "looks",
    "from": "one",
@@ -83,15 +78,17 @@
    "from": "dark-1.5",
    "len": 1.5,
    "say": "dark",
-   "colour": "sky"
-  },
+   "colour": "sky",
+            "view": [0, 98, 938]
+        },
   {
    "clip": "play",
    "from": "dark+1.3",
    "len": 2.5,
    "say": "dark",
    "colour": "black",
-   "fade": 0.5
-  }
+   "fade": 0.5,
+            "view": [0, 98, 938]
+        }
  ]
 }
