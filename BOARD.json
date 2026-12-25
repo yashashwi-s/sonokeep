@@ -1,7 +1,7 @@
 {
  "area": "film",
- "updated": "2026-12-25T09:07:09Z",
- "now": "STORE: the board takes films again. All seven videos in English are finished for iPhone and iPad; Spanish, French and the rest of Japanese are being cut. The Mac app can be recorded too, its film comes next. A pause until 15:22 for the plan's limit.",
+ "updated": "2026-12-25T09:53:26Z",
+ "now": "STORE: Spanish, French, German and Japanese for the iPhone are here to watch. Korean, Chinese and the Mac app are being recorded, then the iPad in German and Japanese.",
  "cards": [
   {
    "id": "STORE-0",
@@ -22,7 +22,7 @@
    "type": "film",
    "status": "testing",
    "note": "Second version, 22 seconds. Albums arrive and fill the library, an even scroll, a song plays, Home is arranged and really changes, light turns dark. Checked: Apple's format, loudness, every step of the scroll.",
-   "updated": "2026-12-25T05:37:11Z",
+   "updated": "2026-12-25T09:53:26Z",
    "commits": [],
    "media": [
     {
@@ -36,6 +36,14 @@
     {
      "file": "store-main-iphone-de-preview.mp4",
      "caption": "iPhone, German"
+    },
+    {
+     "file": "store-main-iphone-es-preview.mp4",
+     "caption": "iPhone, Spanish"
+    },
+    {
+     "file": "store-main-iphone-ja-preview.mp4",
+     "caption": "iPhone, Japanese"
     }
    ],
    "comments": [
@@ -48,7 +56,7 @@
    "type": "film",
    "status": "testing",
    "note": "iPhone and iPad, 21 seconds. The library, songs arriving from a browser, the album is there, the search finds it, it plays. Checked: Apple's format, loudness, even scrolling. On the iPad the help text that names other platforms is never shown.",
-   "updated": "2026-12-25T05:37:11Z",
+   "updated": "2026-12-25T09:53:26Z",
    "commits": [],
    "media": [
     {
@@ -66,6 +74,14 @@
     {
      "file": "store-own-your-music-iphone-ja-preview.mp4",
      "caption": "iPhone, Japanese"
+    },
+    {
+     "file": "store-own-your-music-iphone-es-preview.mp4",
+     "caption": "iPhone, Spanish"
+    },
+    {
+     "file": "store-own-your-music-iphone-fr-preview.mp4",
+     "caption": "iPhone, French"
     }
    ],
    "comments": [
@@ -78,7 +94,7 @@
    "type": "film",
    "status": "testing",
    "note": "Second version, 20 seconds. A curve is drawn, AirPods get their own setting, two presets, before and after with one tap, and it ends on the curve. The warning that flickered in the first version is gone. Checked: Apple's format and loudness.",
-   "updated": "2026-12-25T05:37:11Z",
+   "updated": "2026-12-25T09:53:26Z",
    "commits": [],
    "media": [
     {
@@ -92,6 +108,18 @@
     {
      "file": "store-equalizer-iphone-de-preview.mp4",
      "caption": "iPhone, German"
+    },
+    {
+     "file": "store-equalizer-iphone-es-preview.mp4",
+     "caption": "iPhone, Spanish"
+    },
+    {
+     "file": "store-equalizer-iphone-fr-preview.mp4",
+     "caption": "iPhone, French"
+    },
+    {
+     "file": "store-equalizer-iphone-ja-preview.mp4",
+     "caption": "iPhone, Japanese"
     }
    ],
    "comments": [
@@ -104,7 +132,7 @@
    "type": "film",
    "status": "testing",
    "note": "iPhone and iPad, 22 seconds. The words follow the song, a tap jumps to a line, light turns dark in the middle of the song. Checked: Apple's format and loudness.",
-   "updated": "2026-12-25T05:37:11Z",
+   "updated": "2026-12-25T09:53:26Z",
    "commits": [],
    "media": [
     {
@@ -122,6 +150,14 @@
     {
      "file": "store-lyrics-iphone-ja-preview.mp4",
      "caption": "iPhone, Japanese"
+    },
+    {
+     "file": "store-lyrics-iphone-es-preview.mp4",
+     "caption": "iPhone, Spanish"
+    },
+    {
+     "file": "store-lyrics-iphone-fr-preview.mp4",
+     "caption": "iPhone, French"
     }
    ],
    "comments": [
@@ -134,7 +170,7 @@
    "type": "film",
    "status": "testing",
    "note": "Second version, 18 seconds. Ten composers, five works by Beethoven, three recordings of the Seventh, the movements, and the second movement runs into the third. No empty screens any more. Checked: Apple's format and loudness.",
-   "updated": "2026-12-25T05:37:11Z",
+   "updated": "2026-12-25T09:53:26Z",
    "commits": [],
    "media": [
     {
@@ -152,6 +188,10 @@
     {
      "file": "store-classical-iphone-ja-preview.mp4",
      "caption": "iPhone, Japanese"
+    },
+    {
+     "file": "store-classical-iphone-fr-preview.mp4",
+     "caption": "iPhone, French"
     }
    ],
    "comments": [
@@ -164,7 +204,7 @@
    "type": "film",
    "status": "testing",
    "note": "Second version, 16 seconds. Another album than the other videos. The signal path opens after two seconds and fills the screen, step by step. No external device is shown, because none can be recorded. Checked: Apple's format and loudness.",
-   "updated": "2026-12-25T05:37:11Z",
+   "updated": "2026-12-25T09:53:26Z",
    "commits": [],
    "media": [
     {
@@ -182,6 +222,14 @@
     {
      "file": "store-hires-dac-iphone-ja-preview.mp4",
      "caption": "iPhone, Japanese"
+    },
+    {
+     "file": "store-hires-dac-iphone-es-preview.mp4",
+     "caption": "iPhone, Spanish"
+    },
+    {
+     "file": "store-hires-dac-iphone-fr-preview.mp4",
+     "caption": "iPhone, French"
     }
    ],
    "comments": [
@@ -194,7 +242,7 @@
    "type": "film",
    "status": "testing",
    "note": "First version, 19 seconds. A real sync: the iPhone finds the Mac, the code is typed, the albums arrive with their covers. Recorded with a small helper that runs the Mac app's own sync. Checked: Apple's format and loudness.",
-   "updated": "2026-12-25T05:37:11Z",
+   "updated": "2026-12-25T09:53:26Z",
    "commits": [],
    "media": [
     {
@@ -204,6 +252,22 @@
     {
      "file": "store-mac-sync-ipad-en-preview.mp4",
      "caption": "iPad, English, with sound"
+    },
+    {
+     "file": "store-mac-sync-iphone-de-preview.mp4",
+     "caption": "iPhone, German"
+    },
+    {
+     "file": "store-mac-sync-iphone-es-preview.mp4",
+     "caption": "iPhone, Spanish"
+    },
+    {
+     "file": "store-mac-sync-iphone-fr-preview.mp4",
+     "caption": "iPhone, French"
+    },
+    {
+     "file": "store-mac-sync-iphone-ja-preview.mp4",
+     "caption": "iPhone, Japanese"
     }
    ],
    "comments": [
