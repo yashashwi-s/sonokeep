@@ -559,7 +559,9 @@
       "status": "testing",
       "note": "When filing albums into the library fails or is stopped, everything goes back. If one song could not go back, because something new lay in its place, nobody was told. Now the message names it. Proved with a test here; the check on a real Mac comes next.",
       "updated": "2026-12-25T08:05:00Z",
-      "commits": [],
+      "commits": [
+        "3d43783b"
+      ],
       "media": [],
       "comments": []
     }

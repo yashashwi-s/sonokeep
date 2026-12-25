@@ -108,7 +108,7 @@
 | dd117d25, 081e97e1, 9900f20b | a space limit, "Save space" or choice of music changed on the phone during a sync fell back to the old one | own tests; lab: random test with the real `MobileSyncManager`, 108 rounds; iPhone check to come |
 | c6c0c6cf | with a space limit, a song left out by it but played on the Mac was fetched, or reported as "left out" at every sync. The answer names such songs now (`leftOutByLimit`), and a phone that does not have them skips them | `testASongThatFitsAfterAnotherIsGoneArrives` failed before; lab with the real phone code; check to come |
 | 3fc5c474 | loudness range: EBU Tech 3342 takes the nearest rank, the app took the lower one; one quiet passage in a short song gave 9.8 instead of 4.0 LU | own test; the gate alone in the lab, old and new; Mac check to come |
-| (inbox) | filing stopped or failed and a song could not go back to its folder: nobody was told. The error names it now (`FileOrganizerRollbackError`) | `testASongThatCannotGoBackIsReported`, lab: failed before; Mac check to come |
+| 3d43783b | filing stopped or failed and a song could not go back to its folder: nobody was told. The error names it now (`FileOrganizerRollbackError`) | `testASongThatCannotGoBackIsReported`, lab: failed before; Mac check to come |
 | (test) | the iPhone's A-B loop has its own test now | iPhone check to come |
 
 **Mac and iPhone checks of 40cb1a9b: both green, so 305e8dba, 26afbb59, 96ae8b63 and the loop test of the iPhone are proven there.**
