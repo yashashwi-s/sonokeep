@@ -1,6 +1,6 @@
 {
  "area": "film",
- "updated": "2026-12-25T10:18:18Z",
+ "updated": "2026-12-25T10:43:28Z",
  "now": "STORE: Spanish, French, German and Japanese for the iPhone are here to watch. Korean, Chinese and the Mac app are being recorded, then the iPad in German and Japanese.",
  "cards": [
   {
@@ -284,9 +284,9 @@
   }
  ],
  "limits": {
-  "at": "2026-12-25T10:18:18Z",
-  "window": 23,
+  "at": "2026-12-25T10:43:28Z",
+  "window": 40,
   "reset": "2026-12-25T14:50:00Z",
-  "week": 67
+  "week": 70
  }
 }
