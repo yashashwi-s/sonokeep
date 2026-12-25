@@ -1047,14 +1047,21 @@ public struct IPadNowPlayingSplitView<
         }
     }
 
+    private func changeOrder(_ change: () -> Void) {
+        if let workspace { workspace.changeOrder(of: playback ?? studio.playback, change) } else { change() }
+    }
+
     private func performIPadArtworkAction(_ action: MobileArtworkGestureAction, previous: Bool) {
         switch action {
         case .none:
             break
         case .nextPreviousTrack:
             // The Next button is off after the last song. Swiping the cover would stop the music there.
-            if !previous, let controller = playback ?? studio.playback,
-               !controller.artworkSwipeNavigatesAlbums, !controller.hasSongToSkipTo { return }
+            if !previous, let controller = playback ?? studio.playback {
+                let hasNext = controller.artworkSwipeNavigatesAlbums
+                    ? controller.nextAlbumIndex != nil : controller.hasSongToSkipTo
+                guard hasNext else { return }
+            }
             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
             if let controller = playback ?? studio.playback, controller.artworkSwipeNavigatesAlbums {
                 Task {
@@ -1085,7 +1092,13 @@ public struct IPadNowPlayingSplitView<
         case .addBookmark:
             if let ctrl = playback ?? studio.playback {
                 let pos = ctrl.currentTime
-                Task { _ = await ctrl.addBookmark(at: pos) }
+                Task {
+                    if let workspace {
+                        await workspace.addBookmark(at: pos, in: ctrl)
+                    } else {
+                        _ = await ctrl.addBookmark(at: pos)
+                    }
+                }
             }
         }
     }
@@ -1643,7 +1656,7 @@ public struct IPadNowPlayingSplitView<
     private var transportControls: some View {
         HStack(spacing: 0) {
             Button {
-                actions.onToggleShuffle()
+                changeOrder(actions.onToggleShuffle)
             } label: {
                 Image(systemName: "shuffle")
                     .font(.body)
@@ -1707,7 +1720,7 @@ public struct IPadNowPlayingSplitView<
             Spacer(minLength: 0)
 
             Button {
-                actions.onCycleRepeatMode()
+                changeOrder(actions.onCycleRepeatMode)
             } label: {
                 Image(systemName: state.repeatMode == .one ? "repeat.1" : "repeat")
                     .font(.body)
@@ -2683,9 +2696,9 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
         case .love:
             if let track = state.currentTrack { actions.onToggleLove(track) }
         case .shuffle:
-            actions.onToggleShuffle()
+            workspace.changeOrder(of: activeController, actions.onToggleShuffle)
         case .repeatMode:
-            actions.onCycleRepeatMode()
+            workspace.changeOrder(of: activeController, actions.onCycleRepeatMode)
         case .inspector:
             cyclePanel()
         case .audioLab:
@@ -2741,6 +2754,7 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
             clock: clock,
             artwork: artwork
         )
+        .modifier(ShowsPlayerAnswers(workspace: workspace))
         .environment(\.playerWindowID, windowID)
         .environment(workspace)
         .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
@@ -2803,8 +2817,8 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
                 onToggleLove: {
                     if let track = state.currentTrack { actions.onToggleLove(track) }
                 },
-                onToggleShuffle: actions.onToggleShuffle,
-                onCycleRepeat: actions.onCycleRepeatMode,
+                onToggleShuffle: { workspace.changeOrder(of: controller, actions.onToggleShuffle) },
+                onCycleRepeat: { workspace.changeOrder(of: controller, actions.onCycleRepeatMode) },
                 onOpenNewWindow: {
                     openWindow(id: MobileWindowID.main)
                 },
@@ -2865,7 +2879,7 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
                     let pos = controller.currentTime
                     Task { @MainActor in
                         guard controller.currentTrack?.id == trackID else { return }
-                        await controller.addBookmark(at: pos)
+                        await workspace.addBookmark(at: pos, in: controller)
                     }
                 },
                 onJumpToPlayingTrack: {

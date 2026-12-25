@@ -91,4 +91,45 @@ final class MobileRound9LeftTests: XCTestCase {
             XCTAssertEqual(player.currentQueueIndex, 1)
         }
     }
+
+    /// Repeat went on during an Album Session, although it is locked, and an iPad window said nothing about either button.
+    func testRepeatAndShuffleStayLockedInAnAlbumSessionAndSaySo() async throws {
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        let songs = [try writeSong("One"), try writeSong("Two")]
+        let window = IPadWorkspacePresentation()
+        await player.play(tracks: songs, startingAt: 0)
+        window.changeOrder(of: player) { player.cycleRepeatMode() }
+        XCTAssertEqual(player.repeatMode, .all)
+        XCTAssertNil(window.playerAnswer)
+
+        await player.albumSessionController.startSession(
+            albumKey: "album", albumTitle: "Album", albumArtist: "Artist", tracks: songs, playback: player
+        )
+        XCTAssertEqual(player.repeatMode, .off)
+        window.changeOrder(of: player) { player.cycleRepeatMode() }
+        XCTAssertEqual(player.repeatMode, .off)
+        XCTAssertNotNil(window.playerAnswer)
+        window.playerAnswer = nil
+        window.changeOrder(of: player) { player.toggleShuffle() }
+        XCTAssertFalse(player.isShuffled)
+        XCTAssertNotNil(window.playerAnswer)
+
+        await player.albumSessionController.endSession(playback: player)
+        XCTAssertEqual(player.repeatMode, .all, "What was set before the session is back")
+        player.cycleRepeatMode()
+        XCTAssertEqual(player.repeatMode, .one)
+    }
+
+    /// On the iPad a bookmark from the cover or Command-B gave no answer.
+    func testAnIPadWindowAnswersToABookmark() async throws {
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        await player.play(tracks: [try writeSong("One")], startingAt: 0)
+        await player.refreshBookmarksForCurrentTrack()
+        let window = IPadWorkspacePresentation()
+        await window.addBookmark(at: 5, in: player)
+        XCTAssertEqual(player.currentTrackBookmarks.count, 1)
+        XCTAssertEqual(window.playerAnswer?.symbol, "bookmark.fill")
+    }
 }

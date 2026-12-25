@@ -112,6 +112,8 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
     var paletteVisible = false
     /// Set when the player is opened for its queue. A narrow window otherwise starts on the cover.
     @ObservationIgnored var opensPlayerOnQueue = false
+    /// What the player answers to a bookmark or a locked button, for a moment.
+    var playerAnswer: ArtworkFeedback?
     /// Goes up when the page that is already chosen is asked for again, which brings its first page back.
     var stackResets = 0
 
@@ -189,6 +191,15 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
         self.preferences = preferences
         storedWidth = preferences.width
         panel = preferences.panel
+    }
+
+    @MainActor func changeOrder(of player: MobilePlaybackController?, _ change: () -> Void) {
+        guard let player else { return change() }
+        if let refusal = ArtworkFeedback.changingOrder(of: player, change) { playerAnswer = refusal }
+    }
+
+    @MainActor func addBookmark(at seconds: Double, in player: MobilePlaybackController) async {
+        if let answer = await ArtworkFeedback.addingBookmark(at: seconds, in: player) { playerAnswer = answer }
     }
 
     func toggleInspector(persistent: Bool) {
@@ -1225,6 +1236,12 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
 
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.mobilePlaybackController) private var playback
+    @Environment(IPadWorkspacePresentation.self) private var workspace: IPadWorkspacePresentation?
+
+    private func changeOrder(_ change: () -> Void) {
+        if let workspace { workspace.changeOrder(of: playback, change) } else { change() }
+    }
 
     public init(
         state: IPadNowPlayingState,
@@ -1303,7 +1320,7 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
                 HStack(spacing: MobileDesignTokens.space4) {
                     if metrics.widthClass == .expanded && !dynamicTypeSize.isAccessibilitySize {
                         Button {
-                            actions.onToggleShuffle()
+                            changeOrder(actions.onToggleShuffle)
                         } label: {
                             Image(systemName: "shuffle")
                                 .foregroundStyle(state.isShuffleEnabled ? palette.accentColor : palette.secondaryInk)
@@ -1354,7 +1371,7 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
 
                     if metrics.widthClass == .expanded && !dynamicTypeSize.isAccessibilitySize {
                         Button {
-                            actions.onCycleRepeatMode()
+                            changeOrder(actions.onCycleRepeatMode)
                         } label: {
                             Image(systemName: state.repeatMode == .one ? "repeat.1" : "repeat")
                                 .foregroundStyle(state.repeatMode == .off ? palette.secondaryInk : palette.accentColor)
@@ -1405,8 +1422,8 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
                                 actions.onToggleLove(track)
                             }
                         }
-                        Button("Shuffle", systemImage: "shuffle", action: actions.onToggleShuffle)
-                        Button("Repeat", systemImage: "repeat", action: actions.onCycleRepeatMode)
+                        Button("Shuffle", systemImage: "shuffle") { changeOrder(actions.onToggleShuffle) }
+                        Button("Repeat", systemImage: "repeat") { changeOrder(actions.onCycleRepeatMode) }
                         Button("Up Next", systemImage: "list.bullet", action: onOpenQueue)
                         Button("Lyrics", systemImage: "quote.bubble", action: onOpenLyrics)
                         if let onDismissMiniPlayer = actions.onDismissMiniPlayer {

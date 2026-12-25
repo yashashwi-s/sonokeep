@@ -3763,6 +3763,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     }
 
     public func cycleRepeatMode() {
+        guard !albumSessionController.isSessionActive else { return } // locked, like shuffle
         switch repeatMode {
         case .off: repeatMode = .all
         case .all: repeatMode = .one
@@ -5938,6 +5939,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
         nowPlayingController.onChangeRepeatMode = { [weak self] mode in
             guard let self else { return }
+            guard !self.albumSessionController.isSessionActive else {
+                self.updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
+                return
+            }
             self.repeatMode = mode
             self.refreshPreloadedNextTrack()
         }
