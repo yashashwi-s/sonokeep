@@ -45,13 +45,13 @@ final class InboxFaultTests: XCTestCase {
     /// Command-Return pressed twice reached for the same files twice: the second one said that filing had failed.
     func testFilingTwiceAtOnceFilesOnce() async throws {
         let store = InboxSessionStore(inboxService: NewMusicInboxService())
-        let album = try album("Twice"), music = folder.appendingPathComponent("Music")
+        let once = try album("Twice"), music = folder.appendingPathComponent("Music")
         let state = try XCTUnwrap(self.state), pattern = pattern
-        let first = Task { try await store.file([album], to: music, pattern: pattern, appState: state, undoManager: nil) }
-        let second = Task { try await store.file([album], to: music, pattern: pattern, appState: state, undoManager: nil) }
+        let first = Task { try await store.file([once], to: music, pattern: pattern, appState: state, undoManager: nil) }
+        let second = Task { try await store.file([once], to: music, pattern: pattern, appState: state, undoManager: nil) }
         let filed = [try await first.value, try await second.value]
         XCTAssertEqual(filed.filter { $0 }.count, 1)
-        XCTAssertFalse(isInInbox(album))
+        XCTAssertFalse(isInInbox(once))
         XCTAssertFalse(store.isMovingFiles)
         XCTAssertEqual(state.allTracks.count, 1)
     }
@@ -69,5 +69,31 @@ final class InboxFaultTests: XCTestCase {
         XCTAssertEqual(undone, 1)
         XCTAssertTrue(isInInbox(new))
         XCTAssertFalse(isInInbox(old))
+    }
+
+    /// Every scan gave the same albums new names of its own: what was selected, opened or corrected was lost with each letter
+    /// typed into the organization rule.
+    func testAlbumsStayTheSameAfterAnotherScan() throws {
+        var known = try album("Known")
+        known.artist = "Corrected"
+        let again = try album("Known"), arrived = try album("Arrived")
+        let merged = InboxSessionStore.recognized([arrived, again], from: [known])
+        XCTAssertEqual(merged.map(\.album), ["Arrived", "Known"])
+        XCTAssertEqual(merged[1].id, known.id)
+        XCTAssertNotEqual(merged[0].id, known.id)
+        // Two albums in one folder with the same name keep different ids.
+        let twins = InboxSessionStore.recognized([again, again], from: [known])
+        XCTAssertEqual(Set(twins.map(\.id)).count, 2)
+    }
+
+    /// An archive stayed in the list after it was unpacked, beside its own album.
+    func testAnUnpackedArchiveLeavesTheList() {
+        let store = InboxSessionStore(inboxService: NewMusicInboxService())
+        let done = PendingInboxZipArchive(archiveURL: folder.appendingPathComponent("a.zip"), fileSizeBytes: 10)
+        let open = PendingInboxZipArchive(archiveURL: folder.appendingPathComponent("b.zip"), fileSizeBytes: 10)
+        store.noteUnpacked(done)
+        XCTAssertEqual(store.notUnpacked([done, open]), [open])
+        let downloadedAgain = PendingInboxZipArchive(archiveURL: done.archiveURL, fileSizeBytes: 11)
+        XCTAssertEqual(store.notUnpacked([downloadedAgain]), [downloadedAgain])
     }
 }
