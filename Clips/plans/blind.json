@@ -40,7 +40,7 @@
    "clip": "blind1",
    "from": "blind1@+0",
    "len": 2.4,
-   "view": 0.14,
+   "view": 0.18,
    "fit": [
     0.78,
     40
@@ -51,7 +51,7 @@
    "clip": "blind1",
    "from": "blind1@+4.8",
    "len": 2.4,
-   "view": 0.14,
+   "view": 0.18,
    "fit": [
     0.78,
     40
@@ -61,7 +61,18 @@
    "page": "tall-blind",
    "clip": "blind1",
    "from": "blind1@+9.6",
-   "len": 9.6,
+   "len": 6.1,
+   "view": 0.18,
+   "fit": [
+    0.78,
+    40
+   ]
+  },
+  {
+   "page": "tall-blind",
+   "clip": "blind1",
+   "from": "blind1@+15.7",
+   "len": 3.5,
    "view": 0.14,
    "fit": [
     0.78,
@@ -69,7 +80,7 @@
    ]
   }
  ],
- "loop": 0.4,
+ "loop": 0.1,
  "music": {
   "song": 853,
   "from": 38.582,

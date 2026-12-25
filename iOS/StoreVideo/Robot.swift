@@ -222,7 +222,7 @@ final class Robot: XCTestCase {
             if verb == "comb" { row.sort { $0.x < $1.x }; row += row.dropLast().reversed() }
             guard row.count > 1 else { return "only one in this row" }
             let part = { (p: CGPoint) in String(format: "%.4f %.4f", (p.x - self.app.frame.minX) / self.app.frame.width, (p.y - self.app.frame.minY) / self.app.frame.height) }
-            var way = part(row[0]) + " " + part(row[0]) + " \(max(pause, 0.6))"
+            var way = part(row[0]) + " " + part(row[0]) + " \(max(pause, 0.77))"
             for place in row.dropFirst() { way += " " + part(place) + " \(step) " + part(place) + " \(pause)" }
             return run("path", way)
         case "pinch": // pinch <x> <y> <distance at the start> <at the end> <seconds>, distances in parts of the width
