@@ -284,6 +284,9 @@ public final class MobileRadioStore: ObservableObject {
         }
     }
 
+    /// For a start before the first unlock of the device, when nothing saved could be read.
+    func readSavedAgain() { loadPersistedState() }
+
     private func loadPersistedState() {
         if let data = userDefaults.data(forKey: DefaultsKey.stations),
            let decoded = try? JSONDecoder().decode([InternetRadioStation].self, from: data),

@@ -213,7 +213,8 @@ final class MobileAppContainer: ObservableObject {
             self.syncManager = nil
         }
 
-        syncWidgetAccentDefaults(reloadTimelines: false)
+        // While the settings can't be read either, this would write the standard accent over the chosen one.
+        if openFailureMessage == nil { syncWidgetAccentDefaults(reloadTimelines: false) }
 
         if !isRunningUnitTests, openFailureMessage == nil, let db, let library = self.libraryStore,
            let importer = self.importManager, let sync = self.syncManager {
@@ -270,6 +271,11 @@ final class MobileAppContainer: ObservableObject {
         let isRunningUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         do {
             let durableDB = try LibraryDatabase(url: MobileAppGroup.databaseURL)
+            // iOS can start the app before the first unlock after a restart. What these read then was empty, and the
+            // next change would have been saved over the user's own stations and servers.
+            radioStore.readSavedAgain()
+            openSubsonicStore.readSavedAgain()
+            supporterManager.readSavedAgain()
             let foldersStore = self.linkedFoldersStore
             let scopedAccessResolver: @Sendable (String) -> (() -> Void)? = { path in
                 foldersStore.beginSecurityScopedAccess(forFilePath: path)

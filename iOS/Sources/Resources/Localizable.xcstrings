@@ -232521,6 +232521,144 @@
           }
         }
       }
+    },
+    "Songs from a server are left out. Only songs in your library can be saved.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titel von einem Server werden ausgelassen. Nur Titel in deiner Mediathek lassen sich speichern."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Songs from a server are left out. Only songs in your library can be saved."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las canciones de un servidor se omiten. Solo se pueden guardar canciones de tu biblioteca."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les morceaux d’un serveur sont laissés de côté. Seuls les morceaux de votre bibliothèque peuvent être enregistrés."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サーバーの曲は含まれません。保存できるのはライブラリにある曲だけです。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서버의 노래는 제외됩니다. 라이브러리에 있는 노래만 저장할 수 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来自服务器的歌曲不会包含在内。只能保存你资料库中的歌曲。"
+          }
+        }
+      }
+    },
+    "These songs come from a server. Only songs in your library can be saved.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Titel kommen von einem Server. Nur Titel in deiner Mediathek lassen sich speichern."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These songs come from a server. Only songs in your library can be saved."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estas canciones vienen de un servidor. Solo se pueden guardar canciones de tu biblioteca."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ces morceaux viennent d’un serveur. Seuls les morceaux de votre bibliothèque peuvent être enregistrés."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "これらの曲はサーバーのものです。保存できるのはライブラリにある曲だけです。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 노래들은 서버에서 온 것입니다. 라이브러리에 있는 노래만 저장할 수 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些歌曲来自服务器。只能保存你资料库中的歌曲。"
+          }
+        }
+      }
+    },
+    "This song plays from a server and is not in your library.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Titel kommt von einem Server und ist nicht in deiner Mediathek."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This song plays from a server and is not in your library."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta canción se reproduce desde un servidor y no está en tu biblioteca."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce morceau est lu depuis un serveur et ne fait pas partie de votre bibliothèque."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この曲はサーバーから再生されていて、ライブラリにはありません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 노래는 서버에서 재생되며 라이브러리에 없습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这首歌曲从服务器播放，不在你的资料库中。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
