@@ -18551,7 +18551,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ans Ende anfügen"
+            "value": "Ans Ende"
           }
         },
         "en": {
@@ -18689,7 +18689,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "An den Anfang setzen"
+            "value": "An den Anfang"
           }
         },
         "en": {
@@ -27146,7 +27146,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Laboratorio de audio"
+            "value": "Laboratorio"
           }
         },
         "fr": {
@@ -110325,7 +110325,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stimmungskarte"
+            "value": "Stimmung"
           }
         },
         "en": {
@@ -110337,13 +110337,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mapa de ambiente"
+            "value": "Ambiente"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Carte d’ambiances"
+            "value": "Ambiances"
           }
         },
         "ja": {
@@ -219163,7 +219163,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tête de lecture"
+            "value": "Lecture"
           }
         },
         "ja": {
@@ -223017,7 +223017,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Épingler l’arrêt"
+            "value": "Épingler"
           }
         },
         "ja": {

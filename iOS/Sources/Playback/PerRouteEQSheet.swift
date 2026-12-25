@@ -75,7 +75,7 @@ public struct PerRouteEQSheet: View {
                 if typeSize.isAccessibilitySize {
                     pagePicker.pickerStyle(.menu)
                 } else {
-                    pagePicker.pickerStyle(.segmented)
+                    pagePicker.mobileSegments()
                 }
                 MobileList {
                     if tab == .lab {
@@ -850,7 +850,7 @@ public struct MobileAutoEQBrowserView: View {
                         Text(factor.shortLabel).tag(AutoEQFormFactor?.some(factor))
                     }
                 }
-                .pickerStyle(.segmented)
+                .mobileSegments()
             }
 
             Section {

@@ -62,7 +62,7 @@ public struct MobileDiscoverView: View {
                     Text("Journey").tag(Tab.journey)
                     Text("Mixes").tag(Tab.mixes)
                 }
-                .pickerStyle(.segmented)
+                .mobileSegments()
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
             }

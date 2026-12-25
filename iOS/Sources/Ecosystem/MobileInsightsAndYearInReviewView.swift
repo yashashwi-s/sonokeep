@@ -74,7 +74,7 @@ public struct MobileInsightsAndYearInReviewView: View {
                     Text("Insights").tag(Mode.insights)
                     Text("Year in Review").tag(Mode.review)
                 }
-                .pickerStyle(.segmented)
+                .mobileSegments()
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
             }
