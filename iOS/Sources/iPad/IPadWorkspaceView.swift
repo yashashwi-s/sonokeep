@@ -1462,6 +1462,7 @@ struct IPadListeningInspector: View {
     @State private var showingSignalPath = false
     @State private var booklets: [DigitalBookletAsset] = []
     @State private var openBooklet: [DigitalBookletAsset]?
+    @State private var queueRows = IPadDefaultUpNextPanel.QueueRows()
     @Environment(\.playerWindowID) private var windowID
 
     private var album: GroupedAlbum? {
@@ -1569,7 +1570,7 @@ struct IPadListeningInspector: View {
     }
 
     private var queue: some View {
-        let entries = IPadDefaultUpNextPanel.rows(for: state.queue)
+        let entries = queueRows.rows(for: state)
         return VStack(spacing: 0) {
             if !state.savedQueues.isEmpty {
                 Menu {
@@ -1608,7 +1609,7 @@ struct IPadListeningInspector: View {
                     List {
                         ForEach(entries) { entry in
                             let index = entry.index
-                            let track = entry.track
+                            let track = state.queue[index]
                             Button {
                                 guard state.queue.indices.contains(index) else { return }
                                 actions.onSelectQueueIndex(index)

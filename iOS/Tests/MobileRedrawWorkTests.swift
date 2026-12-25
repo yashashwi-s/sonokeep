@@ -67,4 +67,77 @@ final class MobileRedrawWorkTests: XCTestCase {
         check(artists + ["Artist 5", "Björk"], ["Zoë"], "", "Not in order, and one name twice")
         check([], [], "", "Nothing")
     }
+
+    // MARK: - The queue on iPad
+
+    private func makePlayer() throws -> MobilePlaybackController {
+        let suite = "redraw-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+        return MobilePlaybackController(
+            database: try LibraryDatabase(inMemory: true),
+            engine: MobileAudioEngine(enableAudioSession: false),
+            musicDirectoryURL: FileManager.default.temporaryDirectory,
+            userDefaults: defaults, enableSystemIntegration: false
+        )
+    }
+
+    func testTheRowsOfTheQueueFollowEveryChange() async throws {
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        let list = Self.songs(300)
+        let page = IPadDefaultUpNextPanel.QueueRows()
+        func check(_ place: String) {
+            let state = IPadNowPlayingState(from: player)
+            XCTAssertNotNil(state.markOfQueue, place)
+            let plain = IPadDefaultUpNextPanel.rows(for: player.queue)
+            for _ in 0..<2 {
+                let rows = page.rows(for: state)
+                XCTAssertEqual(rows.map(\.id), plain.map(\.id), place)
+                XCTAssertEqual(rows.map(\.index), plain.map(\.index), place)
+            }
+        }
+        check("Empty")
+        await player.play(tracks: list, startingAt: 3)
+        check("At the start")
+        player.moveQueueItem(from: [10], to: 200)
+        check("After a move: as many songs as before")
+        player.removeQueueItem(at: [20])
+        check("After a song was removed")
+        player.undoLastQueueMutation()
+        check("After Undo")
+        player.enqueueNext([list[0], list[0]])
+        check("The same song three times")
+        var changed = list[5]
+        changed.rating = 60
+        player.syncUpdatedTracks([changed])
+        check("After a rating")
+        player.clearQueue()
+        check("Cleared")
+    }
+
+    func testRowsAreOnlyRememberedForAQueueThatIsKnown() async throws {
+        let list = Self.songs(6)
+        let page = IPadDefaultUpNextPanel.QueueRows()
+        let one = IPadNowPlayingState(queue: list)
+        let other = IPadNowPlayingState(queue: Array(list.reversed()))
+        XCTAssertNil(one.markOfQueue)
+        XCTAssertEqual(page.rows(for: one).map(\.id.track), list.map(\.id))
+        XCTAssertEqual(page.rows(for: other).map(\.id.track), list.reversed().map(\.id))
+
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        await player.play(tracks: list, startingAt: 0)
+        var state = IPadNowPlayingState(from: player)
+        XCTAssertEqual(page.rows(for: state).map(\.id.track), list.map(\.id))
+        XCTAssertNil(state.withoutQueue(revision: player.queueRevision).markOfQueue)
+        state.queue = Array(list.reversed())
+        XCTAssertNil(state.markOfQueue, "Somebody else's songs")
+        XCTAssertEqual(page.rows(for: state).map(\.id.track), list.reversed().map(\.id))
+
+        let second = try makePlayer()
+        defer { second.stopPlayback() }
+        await second.play(tracks: Array(list.reversed()), startingAt: 0)
+        XCTAssertEqual(page.rows(for: IPadNowPlayingState(from: second)).map(\.id.track), list.reversed().map(\.id))
+    }
 }
