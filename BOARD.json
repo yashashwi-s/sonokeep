@@ -1,7 +1,7 @@
 {
  "area": "ios",
- "updated": "2026-12-25T00:42:14Z",
- "now": "One line was missing in a new file, so the iPhone app did not build. It is corrected and checked again. The Mac half passed.",
+ "updated": "2026-12-25T01:13:22Z",
+ "now": "The repeated check of the iPhone app is waiting for or running on a machine. Nothing new is started until it is through.",
  "limits": {
   "at": "2026-12-25T00:32:29Z",
   "window": 42,
