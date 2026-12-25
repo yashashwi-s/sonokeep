@@ -3204,10 +3204,20 @@ internal struct InspectorLyricsTab: View {
             ) { renderedLRC in
                 guard session.isReady, session.trackID == target.track.id else { return }
                 session.syncedLRC = renderedLRC
-                if appState.inspectorLyricsDraft != nil {
-                    keepDraft()
+                if appState.preferences.tagWritePolicy == .canWriteTags {
+                    if appState.inspectorLyricsDraft != nil {
+                        keepDraft()
+                    }
+                    statusText = String(localized: "Saved synced .lrc sidecar")
+                } else {
+                    if session.plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        session.plainText = LyricsManager.stripTimestamps(from: renderedLRC)
+                    }
+                    if appState.inspectorLyricsDraft != nil {
+                        keepDraft()
+                    }
+                    statusText = String(localized: "Saved Synced Lyrics")
                 }
-                statusText = String(localized: "Saved synced .lrc sidecar")
             }
             .environmentObject(appState)
             .skThemedPresentation(appState: appState)

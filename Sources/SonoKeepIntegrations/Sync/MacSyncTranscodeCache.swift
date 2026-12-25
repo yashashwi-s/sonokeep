@@ -45,9 +45,9 @@ public struct PreparedSyncAudioFile: Codable, Sendable, Hashable {
 /// - Passes already-lossy tracks (AAC, MP3, Opus, Ogg Vorbis) through directly without re-encoding.
 public actor MacSyncTranscodeCache {
     /// Lossless formats eligible for optional "Save space" AAC 256 kbps transcoding.
-    public static let losslessTranscodeFormats: Set<AudioFormat> = [
-        .flac, .alac, .wav, .aiff, .wavpack, .ape
-    ]
+    public static let losslessTranscodeFormats: Set<AudioFormat> = Set(
+        AudioFormat.allCases.filter(\.isEligibleForAAC256SyncTranscode)
+    )
 
     /// Already-lossy mobile-supported formats that always pass through untouched without re-encoding.
     public static let lossyPassthroughFormats: Set<AudioFormat> = [
@@ -95,13 +95,13 @@ public actor MacSyncTranscodeCache {
     public static func shouldTranscode(track: Track, preferAAC256: Bool) -> Bool {
         guard preferAAC256 else { return false }
         let format = resolvedFormat(for: track)
-        return losslessTranscodeFormats.contains(format)
+        return format.isEligibleForAAC256SyncTranscode
     }
 
     /// Returns `true` when `format` should be transcoded to AAC 256 kbps given `preferAAC256`.
     public static func shouldTranscode(format: AudioFormat, preferAAC256: Bool) -> Bool {
         guard preferAAC256 else { return false }
-        return losslessTranscodeFormats.contains(format)
+        return format.isEligibleForAAC256SyncTranscode
     }
 
     /// Estimates transfer bytes for `track` under either original or AAC 256 transcode mode.

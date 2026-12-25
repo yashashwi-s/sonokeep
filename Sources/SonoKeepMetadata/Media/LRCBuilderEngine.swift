@@ -31,9 +31,27 @@ public enum LRCBuilderEngine {
             .components(separatedBy: "\n")
 
         var result: [LRCSyncLine] = []
-        let tagPattern = try? NSRegularExpression(pattern: #"^\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]"#)
-        let metaPattern = try? NSRegularExpression(pattern: #"^\[(ti|ar|al|by|offset|length|re|ve):.*\]$"#, options: [.caseInsensitive])
+        let tagPattern = try? NSRegularExpression(pattern: #"^\[(\d{1,3}):(\d{2})(?:[\.:](\d{1,3}))?\]"#)
+        let metaPattern = try? NSRegularExpression(pattern: #"^\[(ti|ar|al|by|offset|length|re|ve):(.*)\]$"#, options: [.caseInsensitive])
 
+        // First pass: collect [offset:ms] header tag (positive offset shifts lyrics earlier).
+        var offsetSec = 0.0
+        for line in rawLines {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty { continue }
+            if let metaPattern,
+               let match = metaPattern.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)),
+               let keyRange = Range(match.range(at: 1), in: trimmed),
+               let valRange = Range(match.range(at: 2), in: trimmed),
+               trimmed[keyRange].lowercased() == "offset" {
+                let val = trimmed[valRange].trimmingCharacters(in: .whitespaces)
+                if let ms = Double(val), ms.isFinite {
+                    offsetSec = -ms / 1000.0
+                }
+            }
+        }
+
+        // Second pass: collect editable lyric lines and apply offsetSec to stamped timestamps.
         for line in rawLines {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.isEmpty { continue }
@@ -61,7 +79,7 @@ public enum LRCBuilderEngine {
                     let divisor = pow(10.0, Double(fracStr.count))
                     frac = (Double(fracStr) ?? 0) / divisor
                 }
-                extractedTimestamps.append(max(0, mins * 60.0 + secs + frac))
+                extractedTimestamps.append(max(0, mins * 60.0 + secs + frac + offsetSec))
                 remainder = String(remainder[fullRange.upperBound...]).trimmingCharacters(in: .whitespaces)
             }
 
@@ -156,8 +174,12 @@ public enum LRCBuilderEngine {
         forAudioURL audioURL: URL,
         title: String? = nil,
         artist: String? = nil,
-        album: String? = nil
+        album: String? = nil,
+        policy: TagWritePolicy = .canWriteTags
     ) throws -> URL {
+        guard policy == .canWriteTags else {
+            throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Refused writing lyrics sidecar for '\(audioURL.lastPathComponent)' while in read-only mode"))
+        }
         let dest = sidecarLRCURL(forAudioURL: audioURL)
         let content = renderLRC(lines: lines, title: title, artist: artist, album: album)
         try Data(content.utf8).write(to: dest, options: .atomic)
