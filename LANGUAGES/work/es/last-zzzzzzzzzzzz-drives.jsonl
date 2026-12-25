@@ -1,0 +1,3 @@
+{"id": "ec83ae36", "form": "", "new": "No se puede leer el tiempo de la pista %lld. Escríbelo así: 03:25:00 (minutos, segundos, frames).", "why": "one name for audio frames, as beside the field"}
+{"id": "5c8eb633", "form": "", "new": " Sin tocar: %@. La unidad no está conectada.", "why": "same pattern as the sentence before it"}
+{"id": "2e6c5f98", "form": "", "new": " Sin tocar: %@. No se ha encontrado la copia que se iba a conservar.", "why": "same pattern as the sentence before it"}

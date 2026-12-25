@@ -17634,6 +17634,15 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@%% lossless plays · %@%% with hi-res content%@ · %@%% suspect files played",
+  "language": "de",
+  "form": "",
+  "old": "%@ %% verlustfrei gespielt · %@ %% mit Hi-Res-Inhalt%@ · %@ %% verdächtige Dateien gespielt",
+  "new": "%@ %% verlustfrei gespielt · %@ %% mit Hi-Res-Inhalt%@ · %@ %% verdächtige Dateien gespielt",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": " · %@%% bit-perfect minutes",
   "language": "de",
   "form": "",
@@ -17652,11 +17661,11 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "%@%% lossless plays · %@%% with hi-res content%@ · %@%% suspect files played",
+  "key": "PURITY  %@%% lossless · %@%% hi-res content%@ · %@%% suspect",
   "language": "de",
   "form": "",
-  "old": "%@ %% verlustfrei gespielt · %@ %% mit Hi-Res-Inhalt%@ · %@ %% verdächtige Dateien gespielt",
-  "new": "%@ %% verlustfrei gespielt · %@ %% mit Hi-Res-Inhalt%@ · %@ %% verdächtige Dateien gespielt",
+  "old": "REINHEIT  %@ %% verlustfrei · %@ %% Hi-Res-Inhalt%@ · %@ %% verdächtig",
+  "new": "REINHEIT  %@ %% verlustfrei · %@ %% Hi-Res-Inhalt%@ · %@ %% verdächtig",
   "why": "typography only"
  },
  {
@@ -17666,15 +17675,6 @@
   "form": "",
   "old": " · %@ %% bitperfekt",
   "new": " · %@ %% bitperfekt",
-  "why": "typography only"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "PURITY  %@%% lossless · %@%% hi-res content%@ · %@%% suspect",
-  "language": "de",
-  "form": "",
-  "old": "REINHEIT  %@ %% verlustfrei · %@ %% Hi-Res-Inhalt%@ · %@ %% verdächtig",
-  "new": "REINHEIT  %@ %% verlustfrei · %@ %% Hi-Res-Inhalt%@ · %@ %% verdächtig",
   "why": "typography only"
  },
  {
@@ -47050,6 +47050,33 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "The time of track %lld cannot be read. Write it like 03:25:00 (minutes, seconds, frames).",
+  "language": "es",
+  "form": "",
+  "old": "No se puede leer el tiempo de la pista %lld. Escríbelo así: 03:25:00 (minutos, segundos, fotogramas).",
+  "new": "No se puede leer el tiempo de la pista %lld. Escríbelo así: 03:25:00 (minutos, segundos, frames).",
+  "why": "one name for audio frames, as beside the field"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": " Left %@ in place because the drive is not connected.",
+  "language": "es",
+  "form": "",
+  "old": " Sin mover: %@, porque la unidad no está conectada.",
+  "new": " Sin tocar: %@. La unidad no está conectada.",
+  "why": "same pattern as the sentence before it"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": " Left %@ in place because the copy to keep could not be found.",
+  "language": "es",
+  "form": "",
+  "old": " Sin mover: %@, porque no se encontró la copia que se debía conservar.",
+  "new": " Sin tocar: %@. No se ha encontrado la copia que se iba a conservar.",
+  "why": "same pattern as the sentence before it"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Reference Meter Face",
   "language": "es",
   "form": "",
@@ -62859,6 +62886,15 @@
   "why": "the second sentence had no subject"
  },
  {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "The time of track %lld cannot be read. Write it like 03:25:00 (minutes, seconds, frames).",
+  "language": "fr",
+  "form": "",
+  "old": "Le temps de la piste %lld est illisible. Écrivez-le ainsi : 03:25:00 (minutes, secondes, images).",
+  "new": "Le temps de la piste %lld est illisible. Écrivez-le ainsi : 03:25:00 (minutes, secondes, trames).",
+  "why": "one name for audio frames, as beside the field"
+ },
+ {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Untitled Playlist",
   "language": "fr",
@@ -66565,6 +66601,15 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@%% lossless plays · %@%% with hi-res content%@ · %@%% suspect files played",
+  "language": "fr",
+  "form": "",
+  "old": "%@ %% d’écoutes sans perte · %@ %% avec contenu Hi-Res%@ · %@ %% de fichiers suspects lus",
+  "new": "%@ %% d’écoutes sans perte · %@ %% avec contenu Hi-Res%@ · %@ %% de fichiers suspects lus",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": " · %@%% bit-perfect minutes",
   "language": "fr",
   "form": "",
@@ -66583,11 +66628,11 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "%@%% lossless plays · %@%% with hi-res content%@ · %@%% suspect files played",
+  "key": "PURITY  %@%% lossless · %@%% hi-res content%@ · %@%% suspect",
   "language": "fr",
   "form": "",
-  "old": "%@ %% d’écoutes sans perte · %@ %% avec contenu Hi-Res%@ · %@ %% de fichiers suspects lus",
-  "new": "%@ %% d’écoutes sans perte · %@ %% avec contenu Hi-Res%@ · %@ %% de fichiers suspects lus",
+  "old": "PURETÉ  %@ %% sans perte · %@ %% contenu Hi-Res%@ · %@ %% suspect",
+  "new": "PURETÉ  %@ %% sans perte · %@ %% contenu Hi-Res%@ · %@ %% suspect",
   "why": "typography only"
  },
  {
@@ -66597,15 +66642,6 @@
   "form": "",
   "old": " · %@ %% bit-perfect",
   "new": " · %@ %% bit-perfect",
-  "why": "typography only"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "PURITY  %@%% lossless · %@%% hi-res content%@ · %@%% suspect",
-  "language": "fr",
-  "form": "",
-  "old": "PURETÉ  %@ %% sans perte · %@ %% contenu Hi-Res%@ · %@ %% suspect",
-  "new": "PURETÉ  %@ %% sans perte · %@ %% contenu Hi-Res%@ · %@ %% suspect",
   "why": "typography only"
  },
  {
@@ -68536,6 +68572,33 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": " Left %@ in place because the file also holds other tracks.",
+  "language": "fr",
+  "form": "",
+  "old": " Laissé en place : %@, car le fichier contient aussi d’autres pistes.",
+  "new": " Laissé en place : %@, car le fichier contient aussi d’autres pistes.",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": " Left %@ in place because the drive is not connected.",
+  "language": "fr",
+  "form": "",
+  "old": " Laissé en place : %@, car le disque n’est pas connecté.",
+  "new": " Laissé en place : %@, car le disque n’est pas connecté.",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": " Left %@ in place because the copy to keep could not be found.",
+  "language": "fr",
+  "form": "",
+  "old": " Laissé en place : %@, car la copie à conserver est introuvable.",
+  "new": " Laissé en place : %@, car la copie à conserver est introuvable.",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Could not restore %@: %@",
   "language": "fr",
   "form": "",
@@ -68604,15 +68667,6 @@
   "form": "",
   "old": "Trouvé : %@.",
   "new": "Trouvé : %@.",
-  "why": "typography only"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": " Left %@ in place because the file also holds other tracks.",
-  "language": "fr",
-  "form": "",
-  "old": " Laissé en place : %@, car le fichier contient aussi d’autres pistes.",
-  "new": " Laissé en place : %@, car le fichier contient aussi d’autres pistes.",
   "why": "typography only"
  },
  {
@@ -68806,6 +68860,15 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Added %@, updated %@ and %@.",
+  "language": "fr",
+  "form": "",
+  "old": "Ajouté : %1$@ ; mis à jour : %2$@ et %3$@.",
+  "new": "Ajouté : %1$@ ; mis à jour : %2$@ et %3$@.",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Imported %@, %@, %@, %@.",
   "language": "fr",
   "form": "",
@@ -68919,15 +68982,6 @@
   "form": "",
   "old": "Fusion du nombre d’écoutes :",
   "new": "Fusion du nombre d’écoutes :",
-  "why": "typography only"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Added %@, updated %@ and %@.",
-  "language": "fr",
-  "form": "",
-  "old": "Ajouté : %1$@ ; mis à jour : %2$@ et %3$@.",
-  "new": "Ajouté : %1$@ ; mis à jour : %2$@ et %3$@.",
   "why": "typography only"
  },
  {
@@ -132053,6 +132107,24 @@
   "why": "sound gets louder, not the music bigger"
  },
  {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": " Left %@ in place because the drive is not connected.",
+  "language": "ko",
+  "form": "",
+  "old": " 드라이브가 연결되어 있지 않아 %@은(는) 그대로 두었습니다.",
+  "new": " 드라이브가 연결되어 있지 않아 %@는 그대로 두었습니다.",
+  "why": "the count always ends in 개, no double particle"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": " Left %@ in place because the copy to keep could not be found.",
+  "language": "ko",
+  "form": "",
+  "old": " 보관할 사본을 찾을 수 없어 %@은(는) 그대로 두었습니다.",
+  "new": " 보관할 사본을 찾을 수 없어 %@는 그대로 두었습니다.",
+  "why": "the count always ends in 개, no double particle"
+ },
+ {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Record Sleeve",
   "language": "ko",
@@ -159997,6 +160069,24 @@
   "old": "正在等待片段循环关闭。",
   "new": "清除 A–B 循环后将继续。",
   "why": "name of the loop and its button"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": " Left %@ in place because the drive is not connected.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "由于磁盘未连接，%@ 保留在原处。",
+  "new": "由于驱动器未连接，%@保留在原处。",
+  "why": "驱动器 as elsewhere, no gap after the count"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": " Left %@ in place because the copy to keep could not be found.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "由于找不到要保留的副本，%@ 保留在原处。",
+  "new": "由于找不到要保留的副本，%@保留在原处。",
+  "why": "no gap after the count"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
