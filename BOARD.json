@@ -1,10 +1,10 @@
 {
  "area": "ios",
- "updated": "2026-12-25T04:10:46Z",
- "now": "The seventh round is finished: Mac Remote in two iPad windows is repaired, and every test that can run passed on the iPhone and the Mac.",
+ "updated": "2026-12-25T04:12:03Z",
+ "now": "The eighth round: the page of loved songs does less work in large libraries. It goes to the Macs for a check.",
  "limits": {
-  "at": "2026-12-25T04:10:29Z",
-  "window": 89,
+  "at": "2026-12-25T04:12:03Z",
+  "window": 90,
   "reset": "2026-12-25T04:50:00Z",
   "week": 52
  },
@@ -1238,6 +1238,19 @@
    "status": "done",
    "note": "With Mac Remote open in two windows, closing one froze the song, the time and the list of Macs in the other. The search for Macs on the sync pages had the same fault. Proved by two tests of the part that starts and stops the search and the updates; two real windows on an iPad were not tried.",
    "updated": "2026-12-25T04:10:46Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "319af15a"
+   ],
+   "id": "IOS-77",
+   "title": "The page of loved songs does less work in a large library",
+   "type": "speed",
+   "status": "testing",
+   "note": "The page went through the whole library again at every play, pause and song change. Now it does that only after a song changed. A test compares the page with the library after hearts and ratings; the check on the Macs is running. The gain was not measured.",
+   "updated": "2026-12-25T04:12:03Z"
   }
  ],
  "replies": []
