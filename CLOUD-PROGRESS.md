@@ -11,6 +11,8 @@ Written, waiting for the check, nothing proved yet:
 - aa09d119 tests for the coloured waveform, the letters and hidden empty sidebar sections. If one is red: is the choice dead, or the test wrong?
 - bfe7f10c the health check from ⌘K or after a restored backup read `allTracks`, which was still empty (`testTheHealthCheckLooksAtTheWholeLibrary`).
 - All other uses of `allTracks` were gone through by reading: every page except Songs, Albums, Inbox and Theater loads the library first, and folder watching, Auto DJ, play from ⌘K and the journal ask the database. Nothing else found.
+- Queue and equalizer (ba092a1c, 5b333a0a, 46951feb): `measuredOnce()` for rows of controls, `LazyHStack` in `FlowStripView`, number ids in `QueueRow`, `EvenColumns` for faders and the lower columns. Nothing measured yet: compare in `ZZZPagePartsTests` "strip of 100, all columns" with "strip of 100", and look at the pictures `queue-full`, `german-queue`, `equalizer`. If the build fails look first at `MeasuredOnce.swift`. If it helps, `segmentsOrMenu()` could use it for every page.
+- Helpers at work: claude/mac-app-wip-browse (Browser, Inspector), claude/mac-app-wip-tools (Workbench, Devices, Settings, Insights).
 Decided: no undo for Remove Source with its songs. It asks first, and bringing back songs, playlists, ratings and folder permission exactly is too risky before the launch.
 
 ## Cloud run 3 (25 December, from 00:42)

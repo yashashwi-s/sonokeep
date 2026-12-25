@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-25T04:19:32Z",
- "now": "The test Mac is checking the repairs for large libraries.",
+ "updated": "2026-12-25T04:57:04Z",
+ "now": "Making the queue and the equalizer open faster, and going through browsing and editing for faults.",
  "limits": {
-  "at": "2026-12-25T04:19:32Z",
-  "window": 91,
-  "reset": "2026-12-25T04:50:00Z",
-  "week": 52
+  "at": "2026-12-25T04:57:04Z",
+  "window": 8,
+  "reset": "2026-12-25T09:50:00Z",
+  "week": 53
  },
  "cards": [
   {
@@ -875,6 +875,22 @@
     "281b5363",
     "058a8628",
     "bfe7f10c"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-58",
+   "title": "The queue and the equalizer open faster",
+   "type": "speed",
+   "status": "testing",
+   "note": "They were the two slowest pages, 0.7 to 0.8 s on the slow test Mac. The queue built 100 columns of songs although about six are in sight, and rows of buttons were measured many times over. Now it builds only what is seen and measures each row once. Written, not measured yet: the test Mac shows before and after.",
+   "updated": "2026-12-25T04:57:04Z",
+   "commits": [
+    "ba092a1c",
+    "5b333a0a",
+    "46951feb",
+    "fc28e856"
    ],
    "media": [],
    "comments": []
