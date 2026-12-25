@@ -1,0 +1,4 @@
+{"id": "2c1bd1fd", "form": "", "new": "无法使用播放列表文件夹“%@”，播放列表已存放在驱动器的根目录中。", "why": "our names, two sentences"}
+{"id": "ac2dffc4", "form": "", "new": "已跳过%@。目标位置在符号链接的文件夹中。", "why": "says symbolic link like the setting"}
+{"id": "2d8bb05f", "form": "", "new": "已跳过%@。目标位置在驱动器之外。", "why": "same pattern as the other skipped lines"}
+{"id": "f62e3738", "form": "", "new": "已跳过播放列表“%@”。目标位置在驱动器之外。", "why": "same pattern as the other skipped lines"}

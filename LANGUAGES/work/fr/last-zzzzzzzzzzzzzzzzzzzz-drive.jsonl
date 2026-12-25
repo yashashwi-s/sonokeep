@@ -1,0 +1,4 @@
+{"id": "2c1bd1fd", "form": "", "new": "Impossible d’utiliser le dossier de listes « %@ ». Les listes de lecture ont été placées à la racine du disque.", "why": "our names, two sentences"}
+{"id": "ac2dffc4", "form": "", "new": "Ignoré : %@. Sa destination se trouve dans un dossier lié symboliquement.", "why": "says symbolic link like the setting"}
+{"id": "2d8bb05f", "form": "", "new": "Ignoré : %@. Sa destination se trouve en dehors du disque.", "why": "same pattern as the other skipped lines"}
+{"id": "f62e3738", "form": "", "new": "Liste de lecture ignorée : %@. Sa destination se trouve en dehors du disque.", "why": "same pattern as the other skipped lines"}

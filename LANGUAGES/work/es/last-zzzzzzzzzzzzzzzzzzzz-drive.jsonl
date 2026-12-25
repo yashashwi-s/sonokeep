@@ -1,0 +1,4 @@
+{"id": "2c1bd1fd", "form": "", "new": "No se ha podido usar la carpeta de listas «%@». Las listas se han guardado en la raíz de la unidad.", "why": "our names, two sentences"}
+{"id": "ac2dffc4", "form": "", "new": "Omitido: %@. Su destino está en una carpeta con enlace simbólico.", "why": "says symbolic link like the setting"}
+{"id": "2d8bb05f", "form": "", "new": "Omitido: %@. Su destino está fuera de la unidad.", "why": "same pattern as the other skipped lines"}
+{"id": "f62e3738", "form": "", "new": "Lista omitida: %@. Su destino está fuera de la unidad.", "why": "same pattern as the other skipped lines"}

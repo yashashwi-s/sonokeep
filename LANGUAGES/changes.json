@@ -16819,6 +16819,42 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Playlist folder \"%@\" could not be used; playlists were placed in the drive root.",
+  "language": "de",
+  "form": "",
+  "old": "Der Playlist-Ordner „%@“ konnte nicht verwendet werden; Playlists wurden im Stammverzeichnis des Laufwerks abgelegt.",
+  "new": "Der Playlist-Ordner „%@“ konnte nicht verwendet werden. Die Playlists liegen auf der obersten Ebene des Laufwerks.",
+  "why": "our names, two sentences"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Skipped %@ because its destination is in a linked folder.",
+  "language": "de",
+  "form": "",
+  "old": "%@ übersprungen, da das Ziel in einem verknüpften Ordner liegt.",
+  "new": "%@ übersprungen. Der Zielpfad führt über einen symbolischen Link.",
+  "why": "says symbolic link like the setting"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Skipped %@ because its destination path is outside the drive.",
+  "language": "de",
+  "form": "",
+  "old": "%@ übersprungen, da der Zielpfad außerhalb des Laufwerks liegt.",
+  "new": "%@ übersprungen. Der Zielort liegt außerhalb des Laufwerks.",
+  "why": "same pattern as the other skipped lines"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Skipped playlist %@ because its destination path is outside the drive.",
+  "language": "de",
+  "form": "",
+  "old": "Playlist %@ übersprungen, da der Zielpfad außerhalb des Laufwerks liegt.",
+  "new": "Playlist „%@“ übersprungen. Der Zielort liegt außerhalb des Laufwerks.",
+  "why": "same pattern as the other skipped lines"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "All %@",
   "language": "de",
   "form": "",
@@ -47627,6 +47663,42 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Playlist folder \"%@\" could not be used; playlists were placed in the drive root.",
+  "language": "es",
+  "form": "",
+  "old": "No se pudo usar la carpeta de listas de reproducción «%@»; las listas se colocaron en la raíz de la unidad.",
+  "new": "No se ha podido usar la carpeta de listas «%@». Las listas se han guardado en la raíz de la unidad.",
+  "why": "our names, two sentences"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Skipped %@ because its destination is in a linked folder.",
+  "language": "es",
+  "form": "",
+  "old": "Se omitió %@ porque su destino está en una carpeta enlazada.",
+  "new": "Omitido: %@. Su ruta de destino pasa por un enlace simbólico.",
+  "why": "says symbolic link like the setting"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Skipped %@ because its destination path is outside the drive.",
+  "language": "es",
+  "form": "",
+  "old": "Se omitió %@ porque su ruta de destino está fuera de la unidad.",
+  "new": "Omitido: %@. Su destino está fuera de la unidad.",
+  "why": "same pattern as the other skipped lines"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Skipped playlist %@ because its destination path is outside the drive.",
+  "language": "es",
+  "form": "",
+  "old": "Se omitió la lista de reproducción %@ porque su ruta de destino está fuera de la unidad.",
+  "new": "Lista omitida: %@. Su destino está fuera de la unidad.",
+  "why": "same pattern as the other skipped lines"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Reference Meter Face",
   "language": "es",
   "form": "",
@@ -63749,6 +63821,42 @@
    "Choisissez une autre édition ou un autre mastering de « %@ » dans votre bibliothèque pour comparer sonie, dynamique, spectre et forme d’onde.": "Choisissez une autre édition ou un autre mastering de « %@ » dans votre bibliothèque pour comparer la sonie, la dynamique, le spectre et la forme d’onde.",
    "Choisissez une autre édition ou un autre mastering de « %@ » dans votre bibliothèque pour comparer niveau, dynamique, spectre et forme d’onde.": "Choisissez une autre édition ou un autre mastering de « %@ » dans votre bibliothèque pour comparer la sonie, la dynamique, le spectre et la forme d’onde."
   }
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Playlist folder \"%@\" could not be used; playlists were placed in the drive root.",
+  "language": "fr",
+  "form": "",
+  "old": "Le dossier de playlists « %@ » n’a pas pu être utilisé ; les playlists ont été placées à la racine du disque.",
+  "new": "Impossible d’utiliser le dossier de listes « %@ ». Les listes de lecture ont été placées à la racine du disque.",
+  "why": "our names, two sentences"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Skipped %@ because its destination is in a linked folder.",
+  "language": "fr",
+  "form": "",
+  "old": "%@ ignoré car sa destination se trouve dans un dossier lié.",
+  "new": "Ignoré : %@. Son chemin de destination passe par un lien symbolique.",
+  "why": "says symbolic link like the setting"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Skipped %@ because its destination path is outside the drive.",
+  "language": "fr",
+  "form": "",
+  "old": "%@ ignoré car son chemin de destination se trouve en dehors du disque.",
+  "new": "Ignoré : %@. Sa destination se trouve en dehors du disque.",
+  "why": "same pattern as the other skipped lines"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Skipped playlist %@ because its destination path is outside the drive.",
+  "language": "fr",
+  "form": "",
+  "old": "Playlist %@ ignorée car son chemin de destination se trouve en dehors du disque.",
+  "new": "Liste de lecture ignorée : %@. Sa destination se trouve en dehors du disque.",
+  "why": "same pattern as the other skipped lines"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -92343,6 +92451,42 @@
   "also": {
    "ラウドネス一致を利用できません：測定済みのマスターフィンガープリントが揃っておらず、少なくとも片方の曲にReplayGainタグがありません。音量差がブラインドテストの結果に影響する可能性があります。": "ラウドネスを合わせることができません：測定済みのマスターフィンガープリントが揃っておらず、少なくとも片方の曲にReplayGainタグがありません。音量差がブラインドテストの結果に影響する可能性があります。"
   }
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Playlist folder \"%@\" could not be used; playlists were placed in the drive root.",
+  "language": "ja",
+  "form": "",
+  "old": "プレイリストフォルダ「%@」を使用できなかったため、プレイリストをドライブのルートに配置しました。",
+  "new": "プレイリストフォルダ「%@」を使用できなかったため、プレイリストをドライブの最上位の階層に保存しました。",
+  "why": "our names, two sentences"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Skipped %@ because its destination is in a linked folder.",
+  "language": "ja",
+  "form": "",
+  "old": "出力先がリンクされたフォルダ内にあるため、%@ をスキップしました。",
+  "new": "%@をスキップしました。コピー先のパスにシンボリックリンクが含まれています。",
+  "why": "says symbolic link like the setting"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Skipped %@ because its destination path is outside the drive.",
+  "language": "ja",
+  "form": "",
+  "old": "出力先パスがドライブ外にあるため、%@ をスキップしました。",
+  "new": "%@をスキップしました。コピー先がドライブの外にあります。",
+  "why": "same pattern as the other skipped lines"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Skipped playlist %@ because its destination path is outside the drive.",
+  "language": "ja",
+  "form": "",
+  "old": "出力先パスがドライブ外にあるため、プレイリスト「%@」をスキップしました。",
+  "new": "プレイリスト「%@」をスキップしました。保存先がドライブの外にあります。",
+  "why": "same pattern as the other skipped lines"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -133856,6 +134000,42 @@
   }
  },
  {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Playlist folder \"%@\" could not be used; playlists were placed in the drive root.",
+  "language": "ko",
+  "form": "",
+  "old": "재생목록 폴더 \"%@\"을(를) 사용할 수 없어 재생목록을 드라이브 루트에 저장했습니다.",
+  "new": "플레이리스트 폴더 “%@”을(를) 사용할 수 없어 플레이리스트를 드라이브의 최상위 폴더에 저장했습니다.",
+  "why": "our names, two sentences"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Skipped %@ because its destination is in a linked folder.",
+  "language": "ko",
+  "form": "",
+  "old": "대상 위치가 링크된 폴더 안에 있어 %@을(를) 건너뛰었습니다.",
+  "new": "%@ 건너뜀. 대상 위치가 심볼릭 링크로 연결된 폴더 안에 있습니다.",
+  "why": "says symbolic link like the setting"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Skipped %@ because its destination path is outside the drive.",
+  "language": "ko",
+  "form": "",
+  "old": "대상 경로가 드라이브 밖에 있어 %@을(를) 건너뛰었습니다.",
+  "new": "%@ 건너뜀. 대상 위치가 드라이브 밖에 있습니다.",
+  "why": "same pattern as the other skipped lines"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Skipped playlist %@ because its destination path is outside the drive.",
+  "language": "ko",
+  "form": "",
+  "old": "대상 경로가 드라이브 밖에 있어 재생목록 %@을(를) 건너뛰었습니다.",
+  "new": "플레이리스트 “%@” 건너뜀. 대상 위치가 드라이브 밖에 있습니다.",
+  "why": "same pattern as the other skipped lines"
+ },
+ {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Record Sleeve",
   "language": "ko",
@@ -162110,6 +162290,42 @@
   "old": "看看你是否真能听出两个版本的区别。X 暗中是 A 或 B，由你来猜是哪一个。最后会显示你的得分，以及靠猜测取得同样成绩的概率。",
   "new": "看看你是否真能听出两个版本的区别。X 就是 A 或 B，但不会告诉你是哪一个，由你来猜。最后会显示你的得分，以及全凭猜测取得同样成绩的概率。",
   "why": "says it more plainly"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Playlist folder \"%@\" could not be used; playlists were placed in the drive root.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "无法使用播放列表文件夹“%@”；播放列表已放在驱动器根目录中。",
+  "new": "无法使用播放列表文件夹“%@”，播放列表已存放在驱动器的根目录中。",
+  "why": "our names, two sentences"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Skipped %@ because its destination is in a linked folder.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "已跳过 %@，因为其目标位置位于链接文件夹中。",
+  "new": "已跳过%@。目标路径中包含符号链接。",
+  "why": "says symbolic link like the setting"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Skipped %@ because its destination path is outside the drive.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "已跳过 %@，因为其目标路径位于驱动器之外。",
+  "new": "已跳过%@。目标位置在驱动器之外。",
+  "why": "same pattern as the other skipped lines"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Skipped playlist %@ because its destination path is outside the drive.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "已跳过播放列表 %@，因为其目标路径位于驱动器之外。",
+  "new": "已跳过播放列表“%@”。目标位置在驱动器之外。",
+  "why": "same pattern as the other skipped lines"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",

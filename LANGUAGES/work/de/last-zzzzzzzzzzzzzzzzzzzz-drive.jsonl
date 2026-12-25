@@ -1,0 +1,4 @@
+{"id": "2c1bd1fd", "form": "", "new": "Der Playlist-Ordner „%@“ konnte nicht verwendet werden. Die Playlists liegen auf der obersten Ebene des Laufwerks.", "why": "our names, two sentences"}
+{"id": "ac2dffc4", "form": "", "new": "%@ übersprungen. Der Zielort liegt in einem symbolisch verlinkten Ordner.", "why": "says symbolic link like the setting"}
+{"id": "2d8bb05f", "form": "", "new": "%@ übersprungen. Der Zielort liegt außerhalb des Laufwerks.", "why": "same pattern as the other skipped lines"}
+{"id": "f62e3738", "form": "", "new": "Playlist „%@“ übersprungen. Der Zielort liegt außerhalb des Laufwerks.", "why": "same pattern as the other skipped lines"}

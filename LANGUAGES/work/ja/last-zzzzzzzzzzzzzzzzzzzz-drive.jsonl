@@ -1,0 +1,4 @@
+{"id": "2c1bd1fd", "form": "", "new": "プレイリストフォルダ「%@」を使用できなかったため、プレイリストをドライブの最上位の階層に保存しました。", "why": "our names, two sentences"}
+{"id": "ac2dffc4", "form": "", "new": "%@をスキップしました。コピー先がシンボリックリンクのフォルダ内にあります。", "why": "says symbolic link like the setting"}
+{"id": "2d8bb05f", "form": "", "new": "%@をスキップしました。コピー先がドライブの外にあります。", "why": "same pattern as the other skipped lines"}
+{"id": "f62e3738", "form": "", "new": "プレイリスト「%@」をスキップしました。保存先がドライブの外にあります。", "why": "same pattern as the other skipped lines"}

@@ -1,0 +1,4 @@
+{"id": "2c1bd1fd", "form": "", "new": "플레이리스트 폴더 “%@”을(를) 사용할 수 없어 플레이리스트를 드라이브의 최상위 폴더에 저장했습니다.", "why": "our names, two sentences"}
+{"id": "ac2dffc4", "form": "", "new": "%@ 건너뜀. 대상 위치가 심볼릭 링크로 연결된 폴더 안에 있습니다.", "why": "says symbolic link like the setting"}
+{"id": "2d8bb05f", "form": "", "new": "%@ 건너뜀. 대상 위치가 드라이브 밖에 있습니다.", "why": "same pattern as the other skipped lines"}
+{"id": "f62e3738", "form": "", "new": "플레이리스트 “%@” 건너뜀. 대상 위치가 드라이브 밖에 있습니다.", "why": "same pattern as the other skipped lines"}
