@@ -70,6 +70,45 @@ final class UnusualOggTests: XCTestCase {
         }
     }
 
+    /// A jump by one sample too many differs by 0.02 in this tone. A little is left of what the decoder did not hear.
+    private func difference(_ one: [Float], _ other: some Collection<Float>) -> Float {
+        one.count == other.count ? zip(one, other).reduce(0) { max($0, abs($1.0 - $1.1)) } : .infinity
+    }
+
+    /// The pages of a song with another clock and another number of the stream.
+    private func changed(_ song: Data, late: UInt64 = 0, serial: UInt32? = nil, firstPage: (inout Data) -> Void = { _ in }) throws -> Data {
+        var data = Data()
+        for (index, page) in try OggOpusCodec.parsePages(from: song).enumerated() {
+            var page = page
+            if index > 1 { page.granulePosition += late }
+            if index == 0 { firstPage(&page.payload) }
+            if let serial { page.serialNumber = serial }
+            data += page.serializeWithValidCRC()
+        }
+        return data
+    }
+
+    /// The recording of a radio stream goes on with the clock of the station: 15 seconds were read as 20, and jumps missed.
+    func testAnOpusFileThatBeginsLateHasItsRealLengthAndPlaysTheSame() throws {
+        let song = try song("opus")
+        let normal = try NativeSandboxAudioReader(url: write(song, "normal.opus"))
+        XCTAssertEqual(normal.format.totalFrames, 144_000)
+        let sound = try play(normal)
+        XCTAssertEqual(sound.count, 144_000)
+        for late: UInt64 in [312, 240_000, 1 << 33] {
+            let url = try write(try changed(song, late: late), "late.opus")
+            XCTAssertEqual(try MetadataIO.readTrack(at: url).track.durationSeconds, 3, accuracy: 0.000_001, "\(late)")
+            let reader = try NativeSandboxAudioReader(url: url)
+            XCTAssertEqual(reader.format.totalFrames, 144_000, "\(late)")
+            XCTAssertLessThan(difference(try play(reader), sound), 0.0005, "\(late)")
+            for frame: Int64 in [1, 5_000, 50_000, 71_234, 100_000, 143_990] {
+                XCTAssertLessThan(difference(try play(reader, from: frame), sound.suffix(from: Int(frame))), 0.005, "\(late), jump to \(frame)")
+            }
+            reader.close()
+        }
+        normal.close()
+    }
+
     /// Three seconds of a rising tone, one channel, in pages of 0.2 seconds.
     private static let opusTone = """
         T2dnUwACAAAAAAAAAAAAAAAAAAAAAAIotXIBE09wdXNIZWFkAQE4AYC7AAAAAABPZ2dTAAAAAAAAAAAAAAAAAAABAAAASZW+VAEuT3B1c1RhZ3MGAAAAZmZtcGVnAQAAABQAAABlbmNvZGVyPUxhdm

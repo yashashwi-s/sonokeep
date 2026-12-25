@@ -273,8 +273,16 @@ public enum OggOpusCodec {
             track.channels = max(1, channels)
             // Opus internally runs at 48 kHz; display 48000 if inputRate == 0
             track.sampleRate = inputRate > 0 ? inputRate : 48000
-            if lastGranule > UInt64(preSkip) {
-                track.durationSeconds = Double(lastGranule - UInt64(preSkip)) / 48000.0
+            var beginning = NativeOpusDecoder.Beginning()
+            for page in pages[afterTwoPacketsIdx...] where page.serialNumber == serial {
+                beginning.add(lacing: page.segmentTable, body: page.payload)
+                if page.granulePosition != UInt64.max {
+                    beginning.end(granule: page.granulePosition, isLastPage: page.isEOS)
+                    break
+                }
+            }
+            if lastGranule > beginning.granule + UInt64(preSkip) {
+                track.durationSeconds = Double(lastGranule - beginning.granule - UInt64(preSkip)) / 48000.0
             }
             if track.durationSeconds > 0 {
                 // Exclude OpusHead + OpusTags header/artwork pages from audio bitrate calculation

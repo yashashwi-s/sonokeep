@@ -77,6 +77,8 @@ public final class NativeOpusDecoder: @unchecked Sendable {
     private let pages: [PageEntry]
     private let firstAudioPageIndex: Int
     private let lastValidGranule: Int64
+    /// What the clock of the file says at its first sample. Not 0 in the recording of a radio stream.
+    private let startGranule: Int64
 
     private var converter: AudioConverterRef?
     private let feedBox = ConverterFeedBox()
@@ -264,7 +266,17 @@ public final class NativeOpusDecoder: @unchecked Sendable {
                 break
             }
         }
-        let totalFrames: Int64 = lastGranule > Int64(preSkip) ? (lastGranule - Int64(preSkip)) : 0
+        var beginning = Beginning()
+        for p in parsedPages[audioStartPageIdx...] {
+            let lacing = data[(p.offset + 27)..<p.bodyOffset]
+            beginning.add(lacing: lacing, body: data[p.bodyOffset..<(p.bodyOffset + p.bodyLength)])
+            if p.granulePosition >= 0 {
+                beginning.end(granule: UInt64(p.granulePosition), isLastPage: (p.headerType & 0x04) != 0)
+                break
+            }
+        }
+        let start = Int64(beginning.granule)
+        let totalFrames: Int64 = lastGranule > start + Int64(preSkip) ? (lastGranule - start - Int64(preSkip)) : 0
 
         // 4. Create macOS AudioConverter (kAudioFormatOpus -> 48 kHz Float32 interleaved PCM).
         let conv = try Self.makeOpusConverter(channels: channels)
@@ -274,6 +286,7 @@ public final class NativeOpusDecoder: @unchecked Sendable {
         self.pages = parsedPages
         self.firstAudioPageIndex = audioStartPageIdx
         self.lastValidGranule = lastGranule
+        self.startGranule = start
         self.converter = conv
         self.currentPageIndex = audioStartPageIdx
         self.samplesToSkip = Int64(preSkip)
@@ -402,12 +415,12 @@ public final class NativeOpusDecoder: @unchecked Sendable {
         }
 
         // Target absolute granule position including preSkip
-        let targetGranule = clampedTarget + Int64(info.preSkip)
+        let targetGranule = clampedTarget + Int64(info.preSkip) + self.startGranule
         let prerollTarget = max(0, targetGranule - Self.seekPrerollSamples)
 
         // Find the last audio page whose granulePosition <= prerollTarget and does not start with a continued packet
         var chosenPageIdx = firstAudioPageIndex
-        var startGranule: Int64 = 0
+        var startGranule = self.startGranule
 
         for idx in firstAudioPageIndex..<pages.count {
             let p = pages[idx]
@@ -662,6 +675,30 @@ public final class NativeOpusDecoder: @unchecked Sendable {
             throw SonoKeepError.audioEngineError("Unable to initialize macOS CoreAudio Opus decoder (OSStatus \(status)).")
         }
         return converter
+    }
+
+    /// Finds out where the clock of a file starts: its first page with a time says how many samples are behind it, and
+    /// the packets up to there say how many of them are in the file.
+    struct Beginning {
+        private(set) var granule: UInt64 = 0
+        private var samples: UInt64 = 0
+        private var openPacket: UInt64?
+
+        mutating func add(lacing: some Sequence<UInt8>, body: Data) {
+            var position = body.startIndex
+            for length in lacing {
+                let end = min(position + Int(length), body.endIndex)
+                let packet = openPacket ?? UInt64(NativeOpusDecoder.opusPacketFrameCount(body[position..<end]))
+                position = end
+                openPacket = length < 255 ? nil : packet
+                if length < 255 { samples += packet }
+            }
+        }
+
+        /// The last page can say less than it holds, to cut the end of the song.
+        mutating func end(granule last: UInt64, isLastPage: Bool) {
+            if !isLastPage, last > samples { granule = min(last - samples, 1 << 62) }
+        }
     }
 
     /// Parses RFC 6716 §3.1/§3.2 TOC byte to determine exact 48 kHz sample count for an Opus packet.
