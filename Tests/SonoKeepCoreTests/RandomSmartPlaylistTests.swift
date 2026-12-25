@@ -1,0 +1,19 @@
+import XCTest
+@testable import SonoKeepCore
+
+final class RandomSmartPlaylistTests: XCTestCase {
+    private func found(_ text: String, in track: Track, sourceName: String? = nil) -> [Bool] {
+        let search = SearchQueryParser.parse(text)
+        let names = track.sourceID.flatMap { id in sourceName.map { [id: $0] } } ?? [:]
+        let playlist = search.toSmartPlaylist(name: "Saved")
+        return [search.matches(track: track, sourceName: sourceName), !SmartPlaylistEvaluator().evaluate(playlist, tracks: [track], sourceNames: names).isEmpty]
+    }
+
+    func testASongWithoutATitleIsFoundByItsFileName() {
+        let track = Track(filePath: "/disk/Rock/Night train.flac", title: "")
+        XCTAssertEqual(found("title:night", in: track), [true, true])
+        XCTAssertEqual(found("-title:night", in: track), [false, false])
+        let untitled = SmartRulePredicate(field: .title, op: .isEmpty)
+        XCTAssertTrue(SmartPlaylistEvaluator().matches(predicate: untitled, track: track), "It still has no title")
+    }
+}

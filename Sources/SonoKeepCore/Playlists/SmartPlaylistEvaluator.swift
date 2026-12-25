@@ -562,7 +562,9 @@ public struct SmartPlaylistEvaluator: Sendable {
         switch predicate.field {
         // Single-value string fields
         case .title:
-            return evalStrings([track.title], predicate: predicate)
+            // A song without a title is listed by its file name, so rules about the words look there too.
+            let asksForNoTitle = predicate.op == .isEmpty || predicate.op == .isNotEmpty || predicate.rawValue.isEmpty
+            return evalStrings([asksForNoTitle ? track.title : track.displayTitle], predicate: predicate)
         case .album:
             return evalStrings([track.album], predicate: predicate)
         case .work:
