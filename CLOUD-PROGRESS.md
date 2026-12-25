@@ -98,6 +98,7 @@
 | 0438f133 | (no bug found) reading only the tags against reading everything: MP4 with chapters, several mdat, 64-bit lengths; MP3 with several tags; FLAC behind ID3; RF64; old WavPack and Monkey's Audio | 840 random rounds, 27 ffmpeg files with 20 damaged versions each (fewer for the largest) |
 | 29add28c | raw AAC (ADTS, `.aac`) was refused with "Invalid MP4", so a scan left it out although it is a supported kind; `RawAACReader`. Tags are read, not written | RawAACTests, two ffmpeg files, lab; check to come |
 | 3354753a | A-B loop, Mac and iPhone: a repeat jumped from B to A in the middle of a wave, up to twice the level. The last value now fades into the music over 4 ms (`LoopSeam`); same length, never louder; bit-perfect and DSD output keep their samples and so the jump | lab with `LoopSeam` alone: largest step 0.57 -> 0.0045, exact samples after the fade; `testARepeatingSectionDoesNotClick` with the real Mac reader, check to come. The iPhone has no test of its own for this |
+| 305e8dba | phone sync: plays, skips and ratings of a song deleted on the phone before the next sync were never sent (`SyncMergeEngine.unsentChanges`); a heart is still lost, it is not recorded on its own | `testSongsComeAndGo` without its exception: 5 plays lost in 120 rounds before, 0 in 450 now; own test for ratings; iPhone check to come. claude/iphone-ipad has the same place (`fetchPlayStatChanges` in `MobileSyncManager`), take it over there |
 
 **Checks of 66cb0f2f (corrected loop test): both green.**
 
@@ -141,7 +142,7 @@ In `AppState.performScan` (lines of this branch): 6996 the number is sent every 
 - Lists and smart playlists, seen while testing, left as they are: `orchestra:x` saved as a smart playlist becomes "any text contains x" (needs a new rule and a new visible text); `custom:edition:>7` saved also lists words such as "Live"; before the full read the column browser has no "(No Genre)" row; a smart playlist limited to 5 minutes is empty when its first song is longer; `CollectionFocusFilter.toSmartPlaylist` is too wide for 16-bit, but nothing calls it.
 - Phone sync: the Mac stops in the milliseconds between saving a phone's change and noting it; a removal or new name made there before the phone sends again is undone (seeds 186, 4167). Needs one transaction for the batch: too risky before launch.
 - When joining claude/iphone-ipad: it has its own `MobileSyncManager.applyRemoteChanges`; keep `savePersistedState()` right after the manual playlists there too.
-- Phone sync, by reading: a song played or rated on the phone and deleted there before the next sync loses those plays and ratings for the Mac. Seen in the test and accepted: a song put into a playlist on the phone and then deleted there before the next sync never reaches the Mac's playlist.
+- Phone sync, seen in the test and accepted: a song put into a playlist on the phone and then deleted there before the next sync never reaches the Mac's playlist.
 - When joining claude/iphone-ipad: it has its own repair for deleted songs (`removedOnDeviceTrackIDs`), but not the one for folders: keep `sourceID` and `folderID` out there too.
 1. (fixed in 178bd82)
 2. (fixed in 4240e1a)
