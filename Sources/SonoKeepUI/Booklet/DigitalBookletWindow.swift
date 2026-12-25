@@ -208,6 +208,8 @@ public final class DigitalBookletSession: ObservableObject {
     public let albumDirectoryURL: URL
     /// A page asked for while the folder was still being read.
     private var pendingPDFPageIndex: Int?
+    /// Shows the PDF pages and knows how large they are while they fit the window.
+    weak var pdfView: PDFView?
 
     /// Without `items`, the folder is read in the background: on a slow or sleeping drive that can take seconds.
     public init(
@@ -284,14 +286,22 @@ public final class DigitalBookletSession: ObservableObject {
         selectedIndex = min(items.count - 1, selectedIndex + 1)
     }
 
+    /// The first step starts at the size on the screen. A page that fits the window is rarely at 100 %, a picture always is.
+    private var shownScale: CGFloat {
+        guard autoFit else { return zoomScale }
+        return currentItem?.isPDFPage == true ? pdfView?.scaleFactor ?? 1 : 1
+    }
+
     public func zoomIn() {
+        let next = min(4.0, (shownScale * 1.2).roundedToHundredth)
         autoFit = false
-        zoomScale = min(4.0, (zoomScale * 1.2).roundedToTenth)
+        zoomScale = next
     }
 
     public func zoomOut() {
+        let next = max(min(0.25, shownScale), (shownScale / 1.2).roundedToHundredth)
         autoFit = false
-        zoomScale = max(0.25, (zoomScale / 1.2).roundedToTenth)
+        zoomScale = next
     }
 
     public func resetFit() {
@@ -320,8 +330,8 @@ public final class DigitalBookletSession: ObservableObject {
 }
 
 private extension CGFloat {
-    var roundedToTenth: CGFloat {
-        (self * 10.0).rounded() / 10.0
+    var roundedToHundredth: CGFloat {
+        (self * 100.0).rounded() / 100.0
     }
 }
 
@@ -334,6 +344,7 @@ private struct BookletPDFViewRepresentable: NSViewRepresentable {
     let zoomScale: CGFloat
     let autoFit: Bool
     let backgroundColor: NSColor
+    let onMade: (PDFView) -> Void
     let onPageChanged: (Int) -> Void
 
     func makeNSView(context: Context) -> PDFView {
@@ -341,6 +352,7 @@ private struct BookletPDFViewRepresentable: NSViewRepresentable {
         pdfView.displaysPageBreaks = true
         pdfView.backgroundColor = backgroundColor
         pdfView.autoScales = autoFit
+        onMade(pdfView)
         applyDocumentAndMode(to: pdfView, context: context)
         NotificationCenter.default.addObserver(
             context.coordinator,
@@ -731,7 +743,8 @@ public struct DigitalBookletWindowView: View {
                     displayMode: session.pdfDisplayMode,
                     zoomScale: session.zoomScale,
                     autoFit: session.autoFit,
-                    backgroundColor: canvasNSColor
+                    backgroundColor: canvasNSColor,
+                    onMade: { session.pdfView = $0 }
                 ) { newPageIdx in
                     if let targetIdx = session.items.firstIndex(where: {
                         if case .pdfPage(let u, let p, _, _) = $0.content {
@@ -1114,7 +1127,8 @@ struct GatefoldBookletLeaf: View {
                 switch item.content {
                 case .pdfPage(let url, let index, _, _):
                     BookletPDFViewRepresentable(url: url, pageIndex: index, displayMode: session.pdfDisplayMode,
-                        zoomScale: session.zoomScale, autoFit: session.autoFit, backgroundColor: .clear) { page in
+                        zoomScale: session.zoomScale, autoFit: session.autoFit, backgroundColor: .clear,
+                        onMade: { session.pdfView = $0 }) { page in
                             if let found = session.items.firstIndex(where: {
                                 if case .pdfPage(let u, let p, _, _) = $0.content { return u == url && p == page }
                                 return false

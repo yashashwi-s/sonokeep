@@ -52,4 +52,20 @@ final class BookletFaultTests: XCTestCase {
         XCTAssertFalse(controller.handleKey(try key(123, "\u{F702}", arrow.union(.command))), "Previous song, not previous page")
         XCTAssertEqual(controller.session.selectedIndex, 1)
     }
+
+    /// A large page that fits the window is shown at 30 %, say. "Zoom out" went to 80 %, so the page became larger.
+    func testZoomStartsAtTheSizeOnTheScreen() {
+        let session = DigitalBookletSession(albumDirectoryURL: folder, albumTitle: "Album", artistName: "Artist", items: pages(1))
+        let view = PDFView()
+        view.scaleFactor = 0.3
+        session.pdfView = view
+        session.zoomOut()
+        XCTAssertLessThan(session.zoomScale, 0.3)
+        XCTAssertFalse(session.autoFit)
+        session.resetFit()
+        session.zoomIn()
+        XCTAssertEqual(session.zoomScale, 0.36, accuracy: 0.011)
+        session.zoomIn()
+        XCTAssertEqual(session.zoomScale, 0.43, accuracy: 0.011)
+    }
 }
