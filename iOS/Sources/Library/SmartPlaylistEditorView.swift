@@ -95,7 +95,8 @@ public struct SmartPlaylistEditorView: View {
                 orderAndLimits
             }
             .mobileGroupedListSurface()
-            .navigationTitle(isNew ? "New Smart Playlist" : "Edit Smart Playlist")
+            // Between Cancel and Save, "Neue intelligente Playlist" does not fit on an iPhone.
+            .navigationTitle(isNew ? "Smart Playlist" : "Edit Smart Playlist")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -161,7 +162,7 @@ public struct SmartPlaylistEditorView: View {
                     TextField("50", text: Binding(
                         get: { limitText },
                         set: { raw in
-                            let digits = raw.filter(\.isNumber)
+                            let digits = raw.withPlainDigits.filter { $0.isASCII && $0.isNumber }
                             limitText = digits
                             if let parsed = Int(digits), parsed >= 1, parsed <= maxLimitAmount {
                                 limitAmount = parsed
@@ -700,17 +701,21 @@ struct SmartRuleRows: View {
                 )
             }
         } else {
-            TextField(Self.valuePlaceholder(for: field, op: predicate.wrappedValue.op), text: predicate.value)
+            let isNumber = Self.isNumericOrDayField(field, op: predicate.wrappedValue.op)
+            TextField(Self.valuePlaceholder(for: field, op: predicate.wrappedValue.op), text: Binding(
+                get: { predicate.wrappedValue.value },
+                set: { predicate.wrappedValue.value = isNumber ? $0.asStoredNumber() : $0 }
+            ))
                 .textFieldStyle(.roundedBorder)
-                .keyboardType(Self.isNumericOrDayField(field, op: predicate.wrappedValue.op) ? .numbersAndPunctuation : .default)
+                .keyboardType(isNumber ? .numbersAndPunctuation : .default)
 
             if predicate.wrappedValue.op == .between {
                 TextField("And", text: Binding(
                     get: { predicate.wrappedValue.secondaryValue ?? "" },
-                    set: { predicate.wrappedValue.secondaryValue = $0 }
+                    set: { predicate.wrappedValue.secondaryValue = isNumber ? $0.asStoredNumber() : $0 }
                 ))
                 .textFieldStyle(.roundedBorder)
-                .keyboardType(Self.isNumericOrDayField(field, op: predicate.wrappedValue.op) ? .numbersAndPunctuation : .default)
+                .keyboardType(isNumber ? .numbersAndPunctuation : .default)
             }
         }
     }

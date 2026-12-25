@@ -1155,10 +1155,13 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         queueOwner = playback
         let generation = prefetchGeneration
         let targetProfileID = activeProfile?.id
+        let request = playback.beginMusicRequest()
         lastError = nil
         do {
             let firstTrack = try await downloadSongForOffline(songs[index])
             guard prefetchGeneration == generation, activeProfile?.id == targetProfileID else { return }
+            // The song took a while, and the listener started other music meanwhile.
+            guard playback.isNewest(request) else { return }
             await playback.play(tracks: [firstTrack], startingAt: 0)
 
             // Prefetch remaining songs sequentially in background so multi-track albums stay gapless & low-CPU.
@@ -1199,6 +1202,14 @@ public final class MobileOpenSubsonicStore: ObservableObject {
                 lastError = Self.plainMessage(error, fallback: String(localized: "Couldn't stream song from server."))
             }
         }
+    }
+
+    /// Plays songs that are on this device already. An album that still arrives song by song ends here: starting with the
+    /// same song, it would add the rest of its songs to these.
+    func playDownloads(_ tracks: [Track], startingAt index: Int, via playback: MobilePlaybackController) async {
+        cancelPrefetch()
+        queueOwner = playback
+        await playback.play(tracks: tracks, startingAt: index)
     }
 
     /// The next song of the album that is playing. When the connection is gone for a while, for example in a tunnel,

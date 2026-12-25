@@ -27,6 +27,26 @@ final class LibraryRemoval {
 }
 
 extension AppState {
+    /// The song as the library holds it now, or nil when it was removed.
+    func rowToEdit(_ track: Track) async -> Track? {
+        let known = tracksByID[track.id] ?? resolvedTrackCache[track.id]
+        do {
+            return try await database.fetchTrack(id: track.id) ?? known
+        } catch {
+            return known ?? track
+        }
+    }
+
+    /// Said when an edit cannot be saved because its song was removed from the library meanwhile.
+    func showSongIsGone(_ track: Track?) {
+        guard let track else { return }
+        showToast(
+            String(localized: "Save Failed"),
+            detail: String(localized: "Track '\(track.displayTitle)' no longer exists in the active library database."),
+            isError: true
+        )
+    }
+
     /// Asks first, unless that is switched off in Settings.
     func askBeforeRemovingFromLibrary(count: Int, title: String?, in window: NSWindow?, then remove: @escaping @MainActor () -> Void) {
         guard preferences.confirmBeforeRemovingFromLibrary else { return remove() }

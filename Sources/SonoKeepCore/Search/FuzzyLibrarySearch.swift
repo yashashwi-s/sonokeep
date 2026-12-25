@@ -629,7 +629,9 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
                     }
                 }
                 if len >= 3 {
-                    let limit = min(len - 2, 16)
+                    // Japanese and Chinese titles are one long word with three bytes for each character: 16 bytes would leave
+                    // out everything after the sixth character.
+                    let limit = min(len - 2, token.contains { $0 >= 0x80 } ? 94 : 16)
                     for i in 0..<limit {
                         let t3 = (UInt32(token[i]) << 16) | (UInt32(token[i + 1]) << 8) | UInt32(token[i + 2])
                         if seenT3.insert(t3).inserted {

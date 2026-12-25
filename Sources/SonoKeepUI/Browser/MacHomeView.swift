@@ -72,6 +72,7 @@ public struct MacHomeView: View {
 
     @State private var showCustomizePopover: Bool = false
     @State private var hasLoadedOnce: Bool = false
+    @State private var isAllMusicAway = false
     @State private var resumableTrack: Track?
     @State private var heroAlbumTracks: [Track] = []
     @State private var heroAlbumTrackSourceID: UUID?
@@ -140,6 +141,13 @@ public struct MacHomeView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 64)
+                } else if isAllMusicAway {
+                    SonoKeepUnavailableView(
+                        String(localized: "Offline"),
+                        systemImage: "externaldrive.badge.xmark",
+                        description: Text("Reconnect the music folder and try again.")
+                    )
+                    .padding(.vertical, 48)
                 } else if visibleShelves.isEmpty {
                     allShelvesHiddenHint
                 } else {
@@ -905,12 +913,15 @@ public struct MacHomeView: View {
             heavyRotationAlbums = []
             onThisDayAlbums = []
             hiResAlbums = []
-            if appState.allTracks.isEmpty && !appState.isHydratingLargeLibrary {
+            // With all music on a drive that is away there is nothing to prepare either.
+            if !library.isEmpty || !appState.isHydratingLargeLibrary {
                 hasLoadedOnce = true
             }
+            isAllMusicAway = !library.isEmpty
             return
         }
 
+        isAllMusicAway = false
         recomputeTask = Task.detached(priority: .userInitiated) {
             let snapshot = library.filter { !$0.isOffline }
             let now = Date()

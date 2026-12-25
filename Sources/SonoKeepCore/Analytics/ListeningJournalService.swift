@@ -105,6 +105,12 @@ public enum ListeningJournalService {
             }
     }
 
+    /// In Chile, Egypt or Lebanon the clock goes forward at midnight. That day starts at 1:00 and has 23 hours, so days
+    /// are found by their own beginning and not by the hours between them.
+    static func startOfDay(_ days: Int, after day: Date, calendar: Calendar) -> Date? {
+        calendar.date(byAdding: .day, value: days, to: day).map { calendar.startOfDay(for: $0) }
+    }
+
     /// Computes listening streaks, peak listening hour, and top artist/album from local history.
     public static func summarize(
         _ entries: [PlayHistoryEntry],
@@ -133,11 +139,10 @@ public enum ListeningJournalService {
         var run = 1
         if uniqueDays.count >= 2 {
             for i in 1..<uniqueDays.count {
-                let diff = calendar.dateComponents([.day], from: uniqueDays[i - 1], to: uniqueDays[i]).day ?? 0
-                if diff == 1 {
+                if startOfDay(1, after: uniqueDays[i - 1], calendar: calendar) == uniqueDays[i] {
                     run += 1
                     longest = max(longest, run)
-                } else if diff > 1 {
+                } else {
                     run = 1
                 }
             }
@@ -155,7 +160,7 @@ public enum ListeningJournalService {
         }
         while let day = probeDay, daySet.contains(day) {
             currentStreak += 1
-            probeDay = calendar.date(byAdding: .day, value: -1, to: day)
+            probeDay = startOfDay(-1, after: day, calendar: calendar)
         }
 
         // Peak hour of day (0...23)

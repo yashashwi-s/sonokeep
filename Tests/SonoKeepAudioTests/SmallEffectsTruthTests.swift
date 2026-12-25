@@ -47,4 +47,24 @@ final class SmallEffectsTruthTests: XCTestCase {
         let edges = (level(-1.0 / 6) + level(1.0 / 6)) / 2
         XCTAssertEqual(edges - level(0), -3, accuracy: 1)
     }
+
+    /// Switched on while quiet music plays, the bass comes in without a bump louder than the music before and after.
+    func testNightContourComesInWithoutABump() {
+        let night = NightContourDSP(sampleRate: 48_000)
+        var sound: [Float] = []
+        for block in 0..<100 {
+            if block == 20 {
+                night.configure(NightContourSettings(
+                    isEnabled: true, referenceSPLdB: 78, listeningVolumeLinear: 0.05, targetTrackLUFS: -14,
+                    maxBassBoostDb: 15, maxTrebleBoostDb: 9
+                ))
+            }
+            var left = (0..<512).map { Float(0.1 * sin(2 * .pi * 1_000 * Double(block * 512 + $0) / 48_000 + 1)) }
+            var right = left
+            night.processStereo(left: &left, right: &right, frameCount: 512)
+            sound += left
+        }
+        let steady = sound.suffix(5_000).map(abs).max() ?? 0
+        XCTAssertLessThan(sound.map(abs).max() ?? 1, steady * 1.3)
+    }
 }
