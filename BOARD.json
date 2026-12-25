@@ -1,10 +1,10 @@
 {
   "area": "all",
-  "updated": "2026-12-25T11:53:03Z",
-  "now": "The eighth version is green on iPhone and iPad in every test. The Mac is still testing it. The ninth version is joined and follows at seven minutes past seven.",
+  "updated": "2026-12-25T11:58:39Z",
+  "now": "The eighth version is green on iPhone and iPad. On the Mac one single test is red, and its cause is repaired already. The ninth version with that repair goes to the Macs at seven minutes past seven.",
   "limits": {
-    "at": "2026-12-25T11:53:03Z",
-    "window": 79,
+    "at": "2026-12-25T11:58:39Z",
+    "window": 81,
     "reset": "2026-12-25T14:50:00Z",
     "week": 75
   },
@@ -14,8 +14,8 @@
       "title": "One version of the app with everything together",
       "type": "test",
       "status": "testing",
-      "note": "The seventh version was checked: it builds everywhere. On the iPhone one of 500 tests was red, a title too long in German and French. On the Mac three tests had mistakes of their own. One of them stopped the run, so the few tests after it are not proven yet. All but one of these are repaired. The eighth version goes to the Macs at five past four.",
-      "updated": "2026-12-25T08:45:00Z",
+      "note": "Everything of the four runs is together and builds on Mac, iPhone and iPad. The eighth version passed all 533 tests on iPhone and iPad. On the Mac one single test is red: a title typed in the list of a large library could vanish while more songs were read. That is repaired, and the ninth version with the repair is ready for its check.",
+      "updated": "2026-12-25T11:58:39Z",
       "commits": [],
       "media": [],
       "comments": []
