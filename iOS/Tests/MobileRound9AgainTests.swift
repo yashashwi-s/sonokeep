@@ -58,4 +58,21 @@ final class MobileRound9AgainTests: XCTestCase {
         let next = MobileRadioStore(userDefaults: defaults)
         XCTAssertTrue(next.stations.contains { $0.name == "Mine" })
     }
+
+    /// iPadOS forgets what a window stored when the app is swiped away.
+    func testANewWindowStartsWithTheLayoutChosenLast() throws {
+        let last = try JSONEncoder().encode(StudioListeningPreferences(
+            iPadArrangement: .reading, iPadSplitRatio: 0.6, iPadDockHeight: .studio
+        ))
+        var listening = StudioListeningPreferences()
+        StudioWindowLayout.saved(window: nil, last: last)?.apply(to: &listening)
+        XCTAssertEqual(listening.iPadArrangement, .reading)
+        XCTAssertEqual(listening.iPadSplitRatio, 0.6, accuracy: 0.001)
+        XCTAssertEqual(listening.iPadDockHeight, .studio)
+
+        let own = try JSONEncoder().encode(StudioListeningPreferences(iPadArrangement: .player))
+        XCTAssertEqual(StudioWindowLayout.saved(window: own, last: last)?.arrangement, .player)
+        XCTAssertEqual(StudioWindowLayout.saved(window: Data("?".utf8), last: last)?.arrangement, .reading)
+        XCTAssertNil(StudioWindowLayout.saved(window: nil, last: nil))
+    }
 }
