@@ -1546,6 +1546,31 @@ final class MobilePlaybackTests: XCTestCase {
         stream.close()
     }
 
+    /// The end of a loop hardly ever fits its start: each repeat was a jump of up to twice the level.
+    func testARepeatingSectionDoesNotClick() throws {
+        let url = tempDir.appendingPathComponent("loop.wav")
+        _ = try writePhaseContinuousWAV(to: url, sampleRate: 48_000, frameCount: 48_000, frequencyHz: 100.0)
+        let song = makeTrack(url: url, title: "Loop", album: "One", albumArtist: "X", trackNumber: 1, durationSeconds: 1.0)
+        // From one crest of the wave to the opposite one.
+        for (start, end) in [(0.1025, 0.3075), (0.1075, 0.3025)] {
+            let stream = MobileGaplessDecoderStream(track: song, decoder: try AudioDecoderFactory.open(track: song), outputSampleRate: 48_000)
+            stream.setLoopRange(startSeconds: start, endSeconds: end)
+            var heard: [Float] = [], repeats = 0
+            for count in [100, 2_048, 57, 4_096, 9_999, 2_048, 13_000, 9_600] {
+                var l = [Float](repeating: 0, count: count), r = l
+                let result = try stream.readStereoFrames(left: &l, right: &r, maxFrames: count)
+                heard += l.prefix(result.frames)
+                repeats += result.transitions.count
+            }
+            stream.close()
+            let loudest = heard.map(abs).max() ?? 0
+            let step = zip(heard, heard.dropFirst()).map { abs($1 - $0) }.max() ?? 9
+            XCTAssertGreaterThanOrEqual(repeats, 1)
+            XCTAssertGreaterThan(loudest, 0.1)
+            XCTAssertLessThan(step, loudest * 0.05)
+        }
+    }
+
     func testCrossfadeReportsHowMuchOfTheNewSongWasAlreadyHeard() throws {
         let sr = 48_000, frames = 48_000
         let u1 = tempDir.appendingPathComponent("xpos1.wav")
