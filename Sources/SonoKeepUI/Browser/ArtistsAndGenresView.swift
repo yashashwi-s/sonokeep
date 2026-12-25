@@ -58,6 +58,8 @@ public struct ArtistsView: View {
     @State private var albumsTask: Task<Void, Never>?
     @State private var actionTask: Task<Void, Never>?
     @State private var pendingFallbackArtistLookup: String?
+    @State private var pendingOtherwise = ""
+    @State private var artistToScrollTo: String?
 
     public init() {}
 
@@ -238,6 +240,14 @@ public struct ArtistsView: View {
                                 artistProxy.scrollTo(filteredEntries[anchor.firstRowIndex].name, anchor: .top)
                             }
                         }
+                        .task(id: artistToScrollTo) {
+                            guard let name = artistToScrollTo else { return }
+                            // The list needs a moment to have the row.
+                            try? await Task.sleep(for: .milliseconds(60))
+                            guard !Task.isCancelled else { return }
+                            artistProxy.scrollTo(name, anchor: .center)
+                            artistToScrollTo = nil
+                        }
                     }
                 }
             }
@@ -280,6 +290,8 @@ public struct ArtistsView: View {
                 .shownAfterAMoment()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(palette.background)
+            } else if appState.searchHidesAllSongs {
+                NothingFoundView().background(palette.background)
             } else if !artistSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
@@ -314,6 +326,7 @@ public struct ArtistsView: View {
             if let pending = appState.pendingArtistName {
                 selectedArtist = pending
                 pendingFallbackArtistLookup = pending
+                pendingOtherwise = appState.pendingArtistOtherwise
                 selectedAlbumFilterID = nil
                 appState.pendingArtistName = nil
             }
@@ -323,6 +336,7 @@ public struct ArtistsView: View {
             if let newArtist {
                 selectedArtist = newArtist
                 pendingFallbackArtistLookup = newArtist
+                pendingOtherwise = appState.pendingArtistOtherwise
                 selectedAlbumFilterID = nil
                 appState.pendingArtistName = nil
                 refreshSelection()
@@ -601,12 +615,14 @@ public struct ArtistsView: View {
             selectedArtist = match.name
             selectedAlbumFilterID = nil
             pendingFallbackArtistLookup = nil
+            bringIntoView(match)
             refreshSelection()
             return
         }
         if useAlbumArtistsOnly && artistExistsInAllArtistsMode(person) {
             selectedArtist = person
             pendingFallbackArtistLookup = person
+            pendingOtherwise = ""
             selectedAlbumFilterID = nil
             useAlbumArtistsOnly = false
             return
@@ -795,15 +811,53 @@ public struct ArtistsView: View {
         refreshSelection()
     }
 
+    /// The names to look for when a song or an album goes to its artist. "A; B" are two artists here, and an album without
+    /// a name for its artist is filed under a word of ours.
+    nonisolated static func artistNames(for asked: String, otherwise: String) -> [String] {
+        var names: [String] = []
+        for name in [asked, otherwise] where !name.isEmpty {
+            names.append(name == "Unknown Artist" ? "(Unknown Artist)" : name)
+            if name.contains(";") {
+                names += name.components(separatedBy: ";").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            }
+        }
+        return names
+    }
+
+    /// The first of `candidates` that is in the list. "A" also finds "A feat. B", when there is no "A".
+    nonisolated static func entryName(for candidates: [String], among entries: [String]) -> String? {
+        for name in candidates {
+            if let entry = entries.first(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) { return entry }
+        }
+        for name in candidates {
+            if let entry = entries.first(where: { AlbumGrouper.withoutGuests($0).caseInsensitiveCompare(name) == .orderedSame }) { return entry }
+        }
+        return nil
+    }
+
+    /// For an artist that was asked for by name, not clicked in the list: it can be hidden by the filter or far down.
+    private func bringIntoView(_ entry: ArtistEntry) {
+        if !filteredEntries.contains(where: { $0.name == entry.name }) {
+            artistSearch = ""
+            filteredEntries = allEntries
+            rebuildArtistAlphabetAnchors()
+        }
+        artistToScrollTo = entry.name
+    }
+
     private func refreshSelection() {
         albumsTask?.cancel()
         albumsTask = nil
 
         if let pending = pendingFallbackArtistLookup {
-            if let match = allEntries.first(where: { $0.name.caseInsensitiveCompare(pending) == .orderedSame }) {
+            let candidates = Self.artistNames(for: pending, otherwise: pendingOtherwise)
+            if let name = Self.entryName(for: candidates, among: allEntries.map(\.name)),
+               let match = allEntries.first(where: { $0.name == name }) {
                 selectedArtist = match.name
                 pendingFallbackArtistLookup = nil
-            } else if useAlbumArtistsOnly && !allEntries.isEmpty && artistExistsInAllArtistsMode(pending) {
+                bringIntoView(match)
+            } else if useAlbumArtistsOnly, !allEntries.isEmpty, let name = candidates.first(where: { artistExistsInAllArtistsMode($0) }) {
+                pendingFallbackArtistLookup = name
                 useAlbumArtistsOnly = false
                 return
             } else if !allEntries.isEmpty {
@@ -851,6 +905,7 @@ public struct ArtistsView: View {
 
             if tracks.count <= 4_000 {
                 activeArtistAlbums = LibraryDatabase.buildAlbums(from: tracks)
+                leaveAlbumThatIsGone()
                 refreshActiveTableTracks()
             } else {
                 activeArtistAlbums = []
@@ -862,6 +917,7 @@ public struct ArtistsView: View {
                     await MainActor.run {
                         guard self.activeEntry?.name == resolvedName else { return }
                         self.activeArtistAlbums = albums
+                        self.leaveAlbumThatIsGone()
                         self.refreshActiveTableTracks()
                     }
                 }
@@ -871,8 +927,15 @@ public struct ArtistsView: View {
             activeArtistAlbums = []
             activeArtistTopSongs = []
             activeArtistCollaborators = []
+            leaveAlbumThatIsGone()
             refreshActiveTableTracks()
         }
+    }
+
+    /// Another artist is shown, or the album got another name: "All Albums" is the choice again, and not no album at all.
+    private func leaveAlbumThatIsGone() {
+        guard let id = selectedAlbumFilterID, !activeArtistAlbums.contains(where: { $0.id == id }) else { return }
+        selectedAlbumFilterID = nil
     }
 
     private func refreshActiveTableTracks() {
@@ -1137,6 +1200,8 @@ public struct GenresView: View {
                 .shownAfterAMoment()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(palette.background)
+            } else if appState.searchHidesAllSongs {
+                NothingFoundView().background(palette.background)
             } else if !genreSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
@@ -1401,6 +1466,7 @@ public struct GenresView: View {
             activeGenreTracks = tracks
             if tracks.count <= 4_000 {
                 activeGenreAlbums = LibraryDatabase.buildAlbums(from: tracks)
+                leaveAlbumThatIsGone()
                 refreshActiveTableTracks()
             } else {
                 activeGenreAlbums = []
@@ -1412,6 +1478,7 @@ public struct GenresView: View {
                     await MainActor.run {
                         guard self.activeEntry?.name == resolvedName else { return }
                         self.activeGenreAlbums = albums
+                        self.leaveAlbumThatIsGone()
                         self.refreshActiveTableTracks()
                     }
                 }
@@ -1419,8 +1486,15 @@ public struct GenresView: View {
         } else {
             activeGenreTracks = []
             activeGenreAlbums = []
+            leaveAlbumThatIsGone()
             refreshActiveTableTracks()
         }
+    }
+
+    /// Another genre is shown, or the album got another name: "All Albums" is the choice again, and not no album at all.
+    private func leaveAlbumThatIsGone() {
+        guard let id = selectedAlbumFilterID, !activeGenreAlbums.contains(where: { $0.id == id }) else { return }
+        selectedAlbumFilterID = nil
     }
 
     private func refreshActiveTableTracks() {
@@ -1551,6 +1625,8 @@ private struct MiniAlbumStripView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
         }
+        // As high as its tiles. Otherwise it takes half of the height that the songs below need.
+        .heightOfItsOwn()
         .background(palette.background)
         .onDisappear {
             pendingFilterTapTask?.cancel()

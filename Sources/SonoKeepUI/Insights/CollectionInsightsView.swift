@@ -756,13 +756,15 @@ public struct CollectionInsightsView: View {
             subtitle: String(localized: "\(countText(formatCount, "format")) in library"),
             trailing: {
                 if !items.isEmpty {
-                    Menu("Filter") {
+                    Menu {
                         ForEach(items) { bucket in
                             Button("\(bucket.label) (\(bucket.trackCount))") {
                                 let target = CollectionInsightsAggregator.focusFilter(forFormat: bucket.format)
                                 dispatchFocusFilter(title: target.title, filter: target.filter)
                             }
                         }
+                    } label: {
+                        Text("Filter").foregroundStyle(palette.accentText)
                     }
                     .menuStyle(.button).buttonStyle(.plain)
                     .controlSize(.small)
@@ -839,12 +841,14 @@ public struct CollectionInsightsView: View {
             subtitle: String(localized: "Bit depth and sample rate"),
             trailing: {
                 if !nonZeroItems.isEmpty {
-                    Menu("Filter") {
+                    Menu {
                         ForEach(nonZeroItems) { bucket in
                             Button("\(bucket.kind.displayLabel) (\(bucket.trackCount))") {
                                 openResolutionDrillDown(bucket.kind)
                             }
                         }
+                    } label: {
+                        Text("Filter").foregroundStyle(palette.accentText)
                     }
                     .menuStyle(.button).buttonStyle(.plain)
                     .controlSize(.small)
@@ -921,12 +925,14 @@ public struct CollectionInsightsView: View {
                 : String(localized: "\(countText(snapshot.measuredDRTrackCount, "track")) measured"),
             trailing: {
                 if !nonZeroItems.isEmpty {
-                    Menu("Filter") {
+                    Menu {
                         ForEach(nonZeroItems) { bucket in
                             Button("\(bucket.kind.displayLabel) (\(bucket.trackCount))") {
                                 openDynamicRangeDrillDown(bucket.kind)
                             }
                         }
+                    } label: {
+                        Text("Filter").foregroundStyle(palette.accentText)
                     }
                     .menuStyle(.button).buttonStyle(.plain)
                     .controlSize(.small)
@@ -1053,12 +1059,14 @@ public struct CollectionInsightsView: View {
             subtitleIconColor: suspectCount > 0 ? palette.cautionTextColor : palette.tertiaryInk,
             trailing: {
                 if !segments.isEmpty {
-                    Menu("Filter") {
+                    Menu {
                         ForEach(segments) { seg in
                             Button("\(seg.kind.displayLabel) (\(seg.trackCount))") {
                                 openIntegrityDrillDown(seg.kind)
                             }
                         }
+                    } label: {
+                        Text("Filter").foregroundStyle(palette.accentText)
                     }
                     .menuStyle(.button).buttonStyle(.plain)
                     .controlSize(.small)
@@ -1198,13 +1206,15 @@ public struct CollectionInsightsView: View {
             subtitle: String(localized: "\(totalText) total\(freeText)"),
             trailing: {
                 if !items.isEmpty {
-                    Menu("Filter") {
+                    Menu {
                         ForEach(items) { bucket in
                             Button(shownNumber("%@ (%.1f GB)", bucket.label, bucket.gigabytes)) {
                                 let target = CollectionInsightsAggregator.focusFilter(forStorageFormat: bucket.format)
                                 dispatchFocusFilter(title: target.title, filter: target.filter)
                             }
                         }
+                    } label: {
+                        Text("Filter").foregroundStyle(palette.accentText)
                     }
                     .menuStyle(.button).buttonStyle(.plain)
                     .controlSize(.small)
@@ -1281,13 +1291,15 @@ public struct CollectionInsightsView: View {
             trailing: {
                 HStack(spacing: SKTokens.space8) {
                     if !items.isEmpty {
-                        Menu("Filter") {
+                        Menu {
                             ForEach(items) { bucket in
                                 let value = artistSortMode == .byPlays ? bucket.playCount : bucket.trackCount
                                 Button("\(bucket.artist) (\(value))") {
                                     openArtistDrillDown(bucket.artist)
                                 }
                             }
+                        } label: {
+                            Text("Filter").foregroundStyle(palette.accentText)
                         }
                         .menuStyle(.button).buttonStyle(.plain)
                         .controlSize(.small)

@@ -129,7 +129,7 @@ extension MenuBarModel.Contents {
             hasBooklet: state.hasBookletForCurrentSelection,
             canExportYearInReview: canExport,
             tabCount: state.tabs.count,
-            theaterPresented: state.theaterPresented,
+            theaterPresented: state.theaterPresented || state.destination == .theater,
             workspaceComplexityMode: state.preferences.workspaceComplexityMode,
             quickPeekHUDEnabled: state.preferences.quickPeekHUDEnabled,
             showFocusBar: state.showFocusBar,

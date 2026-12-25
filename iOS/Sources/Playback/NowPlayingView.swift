@@ -700,6 +700,7 @@ private struct NowPlayingStage: View {
                                 .foregroundStyle(palette.secondaryInk)
                                 .multilineTextAlignment(.trailing)
                                 .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Signal path, \(spec)")

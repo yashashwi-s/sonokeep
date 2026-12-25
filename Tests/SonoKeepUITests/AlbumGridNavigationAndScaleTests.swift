@@ -495,7 +495,9 @@ final class AlbumGridNavigationAndScaleTests: XCTestCase {
 
         // 3. Search filter
         await vm.loadNow(appState: state, query: AlbumGridQueryState(sortOption: .title, searchQuery: "Album 0009"))
-        XCTAssertEqual(vm.albums.count, 10)
+        // Song titles count too, as in a small library, so a few other albums come along.
+        XCTAssertEqual(vm.albums.filter { $0.album.contains("Album 0009") }.count, 10)
+        XCTAssertLessThan(vm.albums.count, 30)
 
         // 4. Paginated SQLite slice
         let page = await vm.fetchPage(
@@ -582,7 +584,9 @@ final class AlbumGridNavigationAndScaleTests: XCTestCase {
             let tSearch = CFAbsoluteTimeGetCurrent()
             await vm.loadNow(appState: state50k, query: AlbumGridQueryState(sortOption: .title, searchQuery: "Album 0499"))
             let search50kMs = (CFAbsoluteTimeGetCurrent() - tSearch) * 1000.0
-            XCTAssertEqual(vm.albums.count, 10)
+            // Song titles count too, as in a small library, so a few other albums come along.
+            XCTAssertEqual(vm.albums.filter { $0.album.contains("Album 0499") }.count, 10)
+            XCTAssertLessThan(vm.albums.count, 30)
 
             // 4. Pagination / scroll slice latency
             let tPage = CFAbsoluteTimeGetCurrent()
@@ -682,7 +686,9 @@ final class AlbumGridNavigationAndScaleTests: XCTestCase {
             let tSearch = CFAbsoluteTimeGetCurrent()
             await vm.loadNow(appState: state200k, query: AlbumGridQueryState(sortOption: .title, searchQuery: "Album 1999"))
             let search200kMs = (CFAbsoluteTimeGetCurrent() - tSearch) * 1000.0
-            XCTAssertEqual(vm.albums.count, 10)
+            // Song titles count too, as in a small library, so a few other albums come along.
+            XCTAssertEqual(vm.albums.filter { $0.album.contains("Album 1999") }.count, 10)
+            XCTAssertLessThan(vm.albums.count, 30)
 
             // 4. Paginated SQLite slice
             let tPage = CFAbsoluteTimeGetCurrent()
