@@ -81,7 +81,7 @@ public enum PureSwiftZipExtractor {
         guard FileManager.default.fileExists(atPath: archiveURL.path) else {
             throw SonoKeepError.fileNotFound(archiveURL.path)
         }
-        let data = try Data(contentsOf: archiveURL, options: .mappedIfSafe)
+        let data = try SongFileBytes.whole(archiveURL)
         return try extract(archiveData: data, archiveURL: archiveURL, to: destinationDirectory)
     }
 

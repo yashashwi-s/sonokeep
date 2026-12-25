@@ -835,8 +835,8 @@ public enum FLACVorbisCodec {
         defaultPaddingBytes: Int = 4096,
         ifStill stamp: SafeTagWriter.FileStamp?
     ) throws -> Bool {
-        let originalData = try Data(contentsOf: url, options: .mappedIfSafe)
-        let parsed = try parseFLACStructure(originalData)
+        let stamp = stamp ?? SafeTagWriter.FileStamp(of: url)
+        let parsed = try parseFLACStructure(SongFileBytes.load(url))
         let vendor = parsed.existingVendor ?? VorbisCommentCodec.defaultVendor
         let fm = FileManager.default
         let tmpURL = SafeTagWriter.temporarySiblingURL(for: url)
@@ -891,13 +891,14 @@ public enum FLACVorbisCodec {
         }
 
         // Fall back to full atomic rewrite
-        let rebuilt = try writeFLACData(
-            originalData: originalData,
+        let head = Data("fLaC".utf8) + (try buildMetadataSection(
+            existing: parsed,
             track: track,
             artworks: artworks,
-            defaultPaddingBytes: defaultPaddingBytes
-        )
-        try rebuilt.write(to: tmpURL, options: .atomic)
+            paddingBytes: defaultPaddingBytes,
+            vendor: vendor
+        ))
+        try SongFileBytes.write(head, andRestOf: url, from: parsed.audioStartOffset, to: tmpURL)
         DriveFlush.keepOrder(tmpURL)
         try stamp?.check(url)
         _ = try fm.replaceItemAt(url, withItemAt: tmpURL, backupItemName: nil, options: [])

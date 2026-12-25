@@ -75,7 +75,7 @@ public enum RawTagInspectorCodec {
             )
         }
 
-        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
+        guard let data = try? SongFileBytes.load(url) else {
             return RawTagInspectionReport(
                 filePath: url.path,
                 containerKind: .unsupported,
@@ -86,6 +86,11 @@ public enum RawTagInspectorCodec {
             )
         }
 
+        return inspect(data: data, of: url, policy: policy)
+    }
+
+    /// `data` holds at least the parts of the file at `url` that `SongFileBytes.load` loads.
+    static func inspect(data: Data, of url: URL, policy: TagWritePolicy) -> RawTagInspectionReport {
         let format = MetadataIO.detectFormat(data: data, fileExtension: url.pathExtension)
         let parsed: ParsedContainerInspection
 
