@@ -399,7 +399,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private var isBackgroundExpirationActive = false
     private var isAppInForeground = true
     private var autoSyncDebounceTask: Task<Void, Never>?
-    private var lastAutoSyncCompletedAtByPeer: [String: Date] = [:]
+    var lastAutoSyncCompletedAtByPeer: [String: Date] = [:]
     /// The newest choice of music per Mac. A running sync still holds the choice it started with.
     private var chosenScopes: [String: SyncScopeConfiguration] = [:]
     private var lifecycleTokens: [NSObjectProtocol] = []
@@ -905,6 +905,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         isBackgroundExpirationActive = false
         sidecarSyncWarning = nil
         failedTransferSummary = nil
+        // Said again below while it is still true.
+        skippedUnsupportedSummary = nil
 
         let session = SyncClientSession(
             endpoint: endpoint,
@@ -1134,12 +1136,17 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
             backgroundTasks.finishContinuedTask(success: true)
             phase = .idle
-            if persistedState.peerMetadata[peerID]?.hasUnpushedScopeChange == true {
-                // The user changed what to sync while this sync was running.
+            let anotherMacWaits = pairedPeers.contains {
+                lastAutoSyncCompletedAtByPeer[$0.peerID] == nil && isPeerInRange($0.peerID)
+            }
+            if anotherMacWaits || persistedState.peerMetadata[peerID]?.hasUnpushedScopeChange == true {
+                // The user changed what to sync while this sync was running, or a second Mac has had no turn yet.
                 scheduleAutoSyncIfEligible(for: discoveredMacs)
             }
 
-            if pullOutcome.metadataUpdatedCount > 0 || !execution.committedTrackIDs.isEmpty {
+            // Playlists count too: often only a playlist changed on the Mac, and its songs are here already.
+            if pullOutcome.metadataUpdatedCount > 0 || pullOutcome.playlistsChangedCount > 0
+                || !execution.committedTrackIDs.isEmpty {
                 notificationCenter.post(name: .sonoKeepMobileLibraryDidChange, object: nil)
             }
 
@@ -1209,6 +1216,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             explicitlyConsentedDeletions: consentedTrackIDs
         )
 
+        // Songs that left another way since, for example with their linked folder, must not stay listed for ever.
+        forgetPendingDeletions(consentedTrackIDs.subtracting(localTrackIDs))
         guard !decision.allowedToDelete.isEmpty else {
             return decision
         }
@@ -1250,6 +1259,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
     /// Called when the user deletes songs in the library, so the next sync doesn't bring them back.
     func noteTracksRemovedOnDevice(_ ids: Set<UUID>) {
+        forgetPendingDeletions(ids)
         guard !ids.isEmpty, !persistedState.peerMetadata.isEmpty else { return }
         for key in persistedState.peerMetadata.keys {
             // Not only `syncedTrackIDs`: that set is empty for music synced by older versions.
@@ -1257,6 +1267,14 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             persistedState.peerMetadata[key]?.syncedTrackIDs.subtract(ids)
             persistedState.peerMetadata[key]?.tracksToRetry.removeAll { ids.contains($0.id) }
         }
+        savePersistedStateInBackground()
+    }
+
+    /// These songs are gone from this device, so there is nothing left to ask.
+    private func forgetPendingDeletions(_ ids: Set<UUID>) {
+        guard pendingDeletions.contains(where: { ids.contains($0.trackID) }) else { return }
+        pendingDeletions.removeAll { ids.contains($0.trackID) }
+        persistedState.pendingDeletions = pendingDeletions
         savePersistedStateInBackground()
     }
 
@@ -2510,13 +2528,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         if !metadataUpdatesToUpsert.isEmpty {
             var uniqueByID: [UUID: Track] = [:]
             for t in metadataUpdatesToUpsert { uniqueByID[t.id] = t }
-            // The songs were read before every file was looked at. An edit or an undo made since then must not get lost.
-            for current in try await database.fetchTracks(ids: Array(uniqueByID.keys)) {
-                guard var incoming = uniqueByID[current.id] else { continue }
-                MobileSyncScheduler.keepNewerPhoneEdits(from: current, in: &incoming)
-                uniqueByID[current.id] = incoming
-            }
-            try await database.upsertTracks(Array(uniqueByID.values), originDeviceID: peer.peerID)
+            // The songs were read before every file was looked at. What happened to them since then must not get lost.
+            let playsWhenRead = Dictionary(localTracks.map { ($0.id, $0.playCount) }, uniquingKeysWith: { first, _ in first })
+            try await database.savePulledSongs(uniqueByID, playsWhenRead: playsWhenRead, from: peer.peerID)
         }
 
         // 3. Evaluate deletions strictly under zero-silent-delete rules.
@@ -2577,12 +2591,20 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             remoteDeletedManualIDs.remove(remotePlaylist.id)
             let remoteSnapshot = remotePlaylistSnapshotsByID[remotePlaylist.id]
                 ?? makeSnapshot(from: remotePlaylist, originDeviceID: peer.peerID)
-            if let localPlaylist = try await database.fetchManualPlaylist(id: remotePlaylist.id) {
-                let localSnapshot = try await buildUpdatedPlaylistSnapshot(for: localPlaylist)
-                let mergedSnapshot = SyncMergeEngine.mergePlaylist(local: localSnapshot, remote: remoteSnapshot)
-                persistedState.playlistSnapshots[remotePlaylist.id] = mergedSnapshot
-                let mergedManual = mergedSnapshot.toManualPlaylist(dateCreated: localPlaylist.dateCreated)
-                try await database.upsertManualPlaylist(mergedManual, originDeviceID: peer.peerID)
+            var here = try await database.fetchManualPlaylist(id: remotePlaylist.id)
+            if here != nil {
+                // Songs added, moved or taken out on this device while this was worked out must stay as they are now.
+                while let localPlaylist = here {
+                    try Task.checkCancellation()
+                    let localSnapshot = try await buildUpdatedPlaylistSnapshot(for: localPlaylist)
+                    let mergedSnapshot = SyncMergeEngine.mergePlaylist(local: localSnapshot, remote: remoteSnapshot)
+                    let mergedManual = mergedSnapshot.toManualPlaylist(dateCreated: localPlaylist.dateCreated)
+                    if try await database.saveMergedPlaylist(mergedManual, over: localPlaylist, from: peer.peerID) {
+                        persistedState.playlistSnapshots[remotePlaylist.id] = mergedSnapshot
+                        break
+                    }
+                    here = try await database.fetchManualPlaylist(id: remotePlaylist.id)
+                }
             } else {
                 persistedState.playlistSnapshots[remotePlaylist.id] = remoteSnapshot
                 try await database.upsertManualPlaylist(remotePlaylist, originDeviceID: peer.peerID)
@@ -3536,28 +3558,33 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         if case .pairing = phase { return }
         if case .storageFull = phase { return }
 
-        let now = Date()
-        guard let matchedPeer = pairedPeers.first(where: { peer in
-            guard macs.contains(where: { $0.peerID == peer.peerID }) else { return false }
-            if let lastAuto = lastAutoSyncCompletedAtByPeer[peer.peerID],
-               now.timeIntervalSince(lastAuto) < autoSyncCooldownSeconds {
-                let hasCheckpoint = activeCheckpoint?.peerID == peer.peerID
-                return hasPendingScopeChange(forPeerID: peer.peerID) || hasCheckpoint
-            }
-            return true
-        }) else {
-            return
-        }
+        guard let targetPeerID = nextMacForAutoSync(among: macs) else { return }
 
         autoSyncDebounceTask?.cancel()
         let delayNanos = UInt64(autoSyncDebounceSeconds * 1_000_000_000)
-        let targetPeerID = matchedPeer.peerID
         autoSyncDebounceTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: delayNanos)
             guard !Task.isCancelled, let self else { return }
             guard self.autoSyncEnabled, self.isAppInForeground, !self.isActivelySyncing, !self.stoppedByUser else { return }
             guard self.resolveSyncEndpoint(forPeerID: targetPeerID) != nil else { return }
-            await self.syncNow()
+            await self.syncNow(preferredPeerIDString: targetPeerID)
+        }
+    }
+
+    /// An interrupted sync goes on first. Otherwise the Mac that has waited longest is next, so that a second Mac in
+    /// reach gets its turn too.
+    func nextMacForAutoSync(among macs: [SyncDiscoveredMac], now: Date = Date()) -> String? {
+        let ready = pairedPeers.map(\.peerID).filter { peerID in
+            guard macs.contains(where: { $0.peerID == peerID }) else { return false }
+            if let lastAuto = lastAutoSyncCompletedAtByPeer[peerID],
+               now.timeIntervalSince(lastAuto) < autoSyncCooldownSeconds {
+                return hasPendingScopeChange(forPeerID: peerID) || activeCheckpoint?.peerID == peerID
+            }
+            return true
+        }
+        if let interrupted = activeCheckpoint?.peerID, ready.contains(interrupted) { return interrupted }
+        return ready.min { first, second in
+            (lastAutoSyncCompletedAtByPeer[first] ?? .distantPast) < (lastAutoSyncCompletedAtByPeer[second] ?? .distantPast)
         }
     }
 
@@ -3669,6 +3696,16 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             partial.append(Character(UnicodeScalar(UInt8(value))))
         }
         return identifier.isEmpty ? "iPhone" : identifier
+    }
+}
+
+extension LibraryDatabase {
+    /// Saves a playlist with the changes of the Mac. Returns false, and saves nothing, when it is no longer the one they
+    /// were added to: the user changed or deleted it on this device meanwhile.
+    func saveMergedPlaylist(_ merged: ManualPlaylist, over seen: ManualPlaylist, from peerID: String) throws -> Bool {
+        guard let current = try fetchManualPlaylist(id: seen.id), current == seen else { return false }
+        try upsertManualPlaylist(merged, originDeviceID: peerID)
+        return true
     }
 }
 

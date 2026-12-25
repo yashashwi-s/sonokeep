@@ -403,7 +403,12 @@ public struct MobilePhysicalShelfView: View {
 
     private func linkedAlbum(for edition: PhysicalEdition) -> GroupedAlbum? {
         guard let key = edition.albumKey, !key.isEmpty else { return nil }
-        return albumsByKey[key] ?? store.album(by: key)
+        if let named = albumsByKey[key] ?? store.album(by: key) { return named }
+        // The album has another name now. One of the linked songs still leads to it.
+        for link in linksByEditionID[edition.id] ?? [] {
+            if let album = store.album(containing: link.trackID) { return album }
+        }
+        return nil
     }
 
     private func reloadShelf() async {

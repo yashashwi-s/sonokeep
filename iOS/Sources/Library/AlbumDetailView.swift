@@ -99,8 +99,9 @@ public struct AlbumDetailView: View {
                     .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: largeTitleShows)
             }
         }
-        .onAppear {
-            if anchorTrackID == nil { anchorTrackID = store.album(by: albumID)?.tracks.first?.id }
+        // Asked again when the first song changes: once that one was removed, it could not lead to the album any more.
+        .onChange(of: album?.tracks.first?.id, initial: true) { _, first in
+            if let first { anchorTrackID = first }
         }
         .opensSongPages(store: store, from: .album(albumID))
         .iPadNowPlayingToolbarItem()
@@ -863,6 +864,16 @@ public struct AlbumDetailView: View {
                 guard !Task.isCancelled else { return }
                 let matched = try await store.database.fetchPhysicalEditions(albumKey: key)
                 for edition in matched where seen.insert(edition.id).inserted {
+                    combined.append(edition)
+                }
+            }
+            // The album may have had another name when the copy was entered. Its songs still lead to it.
+            let links = try await store.database.fetchAllPhysicalEditionLinks()
+            let songs = Set(album.tracks.map(\.id))
+            let linked = Set(links.filter { $0.value.contains { songs.contains($0.trackID) } }.keys)
+            if !linked.isSubset(of: seen) {
+                for edition in try await store.database.fetchAllPhysicalEditions()
+                where linked.contains(edition.id) && seen.insert(edition.id).inserted {
                     combined.append(edition)
                 }
             }
