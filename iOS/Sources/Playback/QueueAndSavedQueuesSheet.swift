@@ -40,12 +40,13 @@ public struct QueueAndSavedQueuesSheet: View {
     @State private var sonicEnergies: [UUID: Double] = [:]
     @State private var cachedUpcomingIndices: [Int] = []
     @State private var cachedIncomingTransitions: [Int: HarmonicTransition] = [:]
+    @State private var durationIndex: QueueDurationIndex = .empty
     @State private var cachedUpcomingSeconds = 0.0
-    @State private var hasComputedQueueCache = false
     @State private var activeFlowShape: HarmonicFlowShape? = nil
     @State private var isArrangingFlow = false
     @State private var flowArrangeTask: Task<Void, Never>?
     @State private var harmonicRefreshTask: Task<Void, Never>?
+    @State private var durationTask: Task<Void, Never>?
     @State private var searchTask: Task<Void, Never>?
     @State private var undoToastLabel: String? = nil
     @State private var undoToastTask: Task<Void, Never>?
@@ -86,6 +87,8 @@ public struct QueueAndSavedQueuesSheet: View {
                     flowArrangeTask = nil
                     harmonicRefreshTask?.cancel()
                     harmonicRefreshTask = nil
+                    durationTask?.cancel()
+                    durationTask = nil
                     searchTask?.cancel()
                     searchTask = nil
                     undoToastTask?.cancel()
@@ -557,9 +560,15 @@ public struct QueueAndSavedQueuesSheet: View {
                 let currentIdx = max(0, min(controller.queue.count - 1, controller.currentQueueIndex))
                 let tracks = controller.queue
                 let query = queueSearch.trimmingCharacters(in: .whitespacesAndNewlines)
-                let upcoming: [Int] = hasComputedQueueCache
-                    ? cachedUpcomingIndices.filter { $0 > currentIdx && $0 < tracks.count }
-                    : Array((currentIdx + 1)..<tracks.count)
+                let upcomingRange = QueueListWork.upcomingRange(after: currentIdx, trackCount: tracks.count)
+                let filteredUpcoming: [Int] = query.isEmpty
+                    ? []
+                    : QueueListWork.validFilteredUpcoming(
+                        cachedUpcomingIndices,
+                        after: currentIdx,
+                        trackCount: tracks.count
+                    )
+                let upcomingCount = query.isEmpty ? upcomingRange.count : filteredUpcoming.count
 
                 ScrollViewReader { scrollProxy in
                     MobileList {
@@ -614,28 +623,66 @@ public struct QueueAndSavedQueuesSheet: View {
                             }
                         }
                         Section {
-                            if upcoming.isEmpty {
-                                Text(query.isEmpty ? "No more songs in the queue." : "No matching upcoming songs.")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            }
-                            ForEach(upcoming, id: \.self) { index in
-                                upcomingRow(index: index, track: tracks[index], currentIdx: currentIdx)
-                                    .moveDisabled(!query.isEmpty)
-                            }
-                            .onMove { source, destination in
-                                guard query.isEmpty else { return }
-                                let indexes = IndexSet(source.map { upcoming[$0] })
-                                controller.moveQueueItem(from: indexes, to: destination + currentIdx + 1)
-                            }
-                            .onDelete { offsets in
-                                controller.removeQueueItem(at: IndexSet(offsets.map { upcoming[$0] }))
+                            if query.isEmpty {
+                                if upcomingRange.isEmpty {
+                                    Text("No more songs in the queue.")
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                }
+                                ForEach(upcomingRange, id: \.self) { index in
+                                    upcomingRow(index: index, track: tracks[index], currentIdx: currentIdx)
+                                }
+                                .onMove { source, destination in
+                                    let indexes = QueueListWork.upcomingIndices(
+                                        forOffsets: source,
+                                        after: currentIdx,
+                                        trackCount: tracks.count,
+                                        filtered: nil
+                                    )
+                                    guard !indexes.isEmpty else { return }
+                                    let target = QueueListWork.moveDestination(
+                                        forOffset: destination,
+                                        after: currentIdx,
+                                        trackCount: tracks.count
+                                    )
+                                    controller.moveQueueItem(from: indexes, to: target)
+                                }
+                                .onDelete { offsets in
+                                    let indexes = QueueListWork.upcomingIndices(
+                                        forOffsets: offsets,
+                                        after: currentIdx,
+                                        trackCount: tracks.count,
+                                        filtered: nil
+                                    )
+                                    guard !indexes.isEmpty else { return }
+                                    controller.removeQueueItem(at: indexes)
+                                }
+                            } else {
+                                if filteredUpcoming.isEmpty {
+                                    Text("No matching upcoming songs.")
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                }
+                                ForEach(filteredUpcoming, id: \.self) { index in
+                                    upcomingRow(index: index, track: tracks[index], currentIdx: currentIdx)
+                                        .moveDisabled(true)
+                                }
+                                .onDelete { offsets in
+                                    let indexes = QueueListWork.upcomingIndices(
+                                        forOffsets: offsets,
+                                        after: currentIdx,
+                                        trackCount: tracks.count,
+                                        filtered: filteredUpcoming
+                                    )
+                                    guard !indexes.isEmpty else { return }
+                                    controller.removeQueueItem(at: indexes)
+                                }
                             }
                         } header: {
                             HStack {
-                                Text("Up Next (\(upcoming.count))")
+                                Text("Up Next (\(upcomingCount))")
                                 Spacer()
-                                if upcoming.count >= 2 && query.isEmpty {
+                                if upcomingCount >= 2 && query.isEmpty {
                                     if isArrangingFlow {
                                         ProgressView()
                                             .controlSize(.small)
@@ -981,7 +1028,7 @@ public struct QueueAndSavedQueuesSheet: View {
 
     private func recomputeQueueDisplayCache() {
         recomputeUpcoming()
-        recomputeUpcomingSeconds()
+        rebuildDurationIndex()
         // A long queue takes too long for the main thread. Its marks follow in `refreshHarmonicAnalyses`.
         guard controller.queue.count <= QueueListWork.immediateLimit else { return }
         cachedIncomingTransitions = QueueListWork.transitions(
@@ -989,9 +1036,51 @@ public struct QueueAndSavedQueuesSheet: View {
         )
     }
 
+    private func rebuildDurationIndex() {
+        durationTask?.cancel()
+        durationTask = nil
+        let tracks = controller.queue
+        guard !tracks.isEmpty else {
+            durationIndex = .empty
+            cachedUpcomingSeconds = 0
+            return
+        }
+        if tracks.count <= QueueListWork.immediateLimit {
+            let index = QueueDurationIndex(tracks: tracks)
+            durationIndex = index
+            cachedUpcomingSeconds = index.upcomingDuration(after: controller.currentQueueIndex)
+            return
+        }
+        // Build suffix duration sums off MainActor once per queue-order change; every skip is then O(1).
+        durationIndex = .empty
+        durationTask = Task { @MainActor in
+            let worker = Task.detached(priority: .userInitiated) {
+                QueueDurationIndex.build(for: tracks)
+            }
+            let built = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
+            guard !Task.isCancelled, let built, built.trackCount == controller.queue.count else { return }
+            durationIndex = built
+            cachedUpcomingSeconds = built.upcomingDuration(after: controller.currentQueueIndex)
+        }
+    }
+
     private func recomputeUpcomingSeconds() {
-        let upcoming = controller.queue.dropFirst(max(0, controller.currentQueueIndex) + 1)
-        cachedUpcomingSeconds = upcoming.reduce(0.0) { $0 + max(0, $1.effectiveDurationSeconds) }
+        let tracks = controller.queue
+        guard !tracks.isEmpty else {
+            cachedUpcomingSeconds = 0
+            return
+        }
+        if durationIndex.trackCount == tracks.count {
+            cachedUpcomingSeconds = durationIndex.upcomingDuration(after: controller.currentQueueIndex)
+        } else if tracks.count <= QueueListWork.immediateLimit {
+            let index = QueueDurationIndex(tracks: tracks)
+            durationIndex = index
+            cachedUpcomingSeconds = index.upcomingDuration(after: controller.currentQueueIndex)
+        }
     }
 
     /// The songs still to come, narrowed by the search.
@@ -999,14 +1088,21 @@ public struct QueueAndSavedQueuesSheet: View {
         searchTask?.cancel()
         searchTask = nil
         let tracks = controller.queue
-        hasComputedQueueCache = true
         guard !tracks.isEmpty else {
-            cachedUpcomingIndices = []
+            if !cachedUpcomingIndices.isEmpty {
+                cachedUpcomingIndices = []
+            }
+            return
+        }
+        let query = queueSearch.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else {
+            if !cachedUpcomingIndices.isEmpty {
+                cachedUpcomingIndices = []
+            }
             return
         }
         let currentIdx = max(0, min(tracks.count - 1, controller.currentQueueIndex))
-        let query = queueSearch.trimmingCharacters(in: .whitespacesAndNewlines)
-        if query.isEmpty || tracks.count <= QueueListWork.immediateLimit {
+        if tracks.count <= QueueListWork.immediateLimit {
             cachedUpcomingIndices = QueueListWork.upcoming(in: tracks, after: currentIdx, matching: query)
             return
         }
@@ -1027,14 +1123,22 @@ public struct QueueAndSavedQueuesSheet: View {
 
     private func refreshHarmonicAnalyses() async {
         let tracks = controller.queue
-        let ids = tracks.map(\.id)
-        guard !ids.isEmpty else {
+        guard !tracks.isEmpty else {
             harmonicAnalyses = [:]
             sonicEnergies = [:]
             cachedIncomingTransitions = [:]
             return
         }
         if let library {
+            let idsWorker = Task.detached(priority: .userInitiated) {
+                QueueListWork.trackIDs(in: tracks)
+            }
+            let ids = await withTaskCancellationHandler {
+                await idsWorker.value
+            } onCancel: {
+                idsWorker.cancel()
+            }
+            guard !Task.isCancelled else { return }
             if let fetched = try? await library.database.fetchHarmonicAnalyses(trackIDs: ids) {
                 guard !Task.isCancelled else { return }
                 harmonicAnalyses = fetched
@@ -1104,10 +1208,77 @@ final class QueueOrder {
     private var ids: [UUID]?
 
     func isNew(_ queue: [Track]) -> Bool {
-        let now = queue.map(\.id)
-        guard now != ids else { return false }
-        ids = now
+        if let ids, ids.count == queue.count {
+            var unchanged = true
+            for index in 0..<queue.count {
+                if ids[index] != queue[index].id {
+                    unchanged = false
+                    break
+                }
+            }
+            if unchanged {
+                return false
+            }
+        }
+        ids = queue.map(\.id)
         return true
+    }
+}
+
+/// Suffix duration sums for O(1) remaining-queue duration lookup after any track index.
+struct QueueDurationIndex: Sendable, Equatable {
+    static let empty = QueueDurationIndex(suffixDurations: [0])
+
+    /// `suffixDurations[i]` equals the total sanitized duration of `tracks[i..<trackCount]`.
+    private let suffixDurations: [Double]
+
+    var trackCount: Int {
+        max(0, suffixDurations.count - 1)
+    }
+
+    private init(suffixDurations: [Double]) {
+        self.suffixDurations = suffixDurations
+    }
+
+    init(tracks: [Track]) {
+        self.suffixDurations = Self.computeSuffixDurations(for: tracks, checkCancellation: false) ?? [0]
+    }
+
+    static func build(for tracks: [Track]) -> QueueDurationIndex? {
+        guard let sums = computeSuffixDurations(for: tracks, checkCancellation: true) else {
+            return nil
+        }
+        return QueueDurationIndex(suffixDurations: sums)
+    }
+
+    static func sanitizedDuration(_ seconds: Double) -> Double {
+        guard seconds.isFinite, seconds > 0 else { return 0 }
+        return seconds
+    }
+
+    func upcomingDuration(after currentIndex: Int) -> Double {
+        let count = trackCount
+        guard count > 0, currentIndex < count - 1 else { return 0 }
+        let first = max(0, currentIndex) + 1
+        guard first < suffixDurations.count else { return 0 }
+        return suffixDurations[first]
+    }
+
+    private static func computeSuffixDurations(for tracks: [Track], checkCancellation: Bool) -> [Double]? {
+        let count = tracks.count
+        guard count > 0 else { return [0] }
+        var sums = [Double](repeating: 0, count: count + 1)
+        var running = 0.0
+        var index = count - 1
+        while index >= 0 {
+            if checkCancellation, (index & 4095) == 0, Task.isCancelled {
+                return nil
+            }
+            running += sanitizedDuration(tracks[index].effectiveDurationSeconds)
+            sums[index] = running
+            index -= 1
+        }
+        return sums
     }
 }
 
@@ -1130,6 +1301,70 @@ enum QueueListWork {
             }
         }
         return found
+    }
+
+    /// Zero-allocation range of upcoming track indices after `current` when no search filter is active.
+    static func upcomingRange(after current: Int, trackCount: Int) -> Range<Int> {
+        guard trackCount > 0, current < trackCount - 1 else {
+            let end = max(0, trackCount)
+            return end..<end
+        }
+        let first = max(0, current + 1)
+        return first..<trackCount
+    }
+
+    /// Keeps only cached search-result indices that still point strictly after `current` and within `trackCount`.
+    static func validFilteredUpcoming(_ cached: [Int], after current: Int, trackCount: Int) -> [Int] {
+        guard !cached.isEmpty, trackCount > 0 else { return [] }
+        return cached.filter { $0 > current && $0 < trackCount }
+    }
+
+    /// Maps SwiftUI `List` offsets in the Up Next section back to queue track indices.
+    static func upcomingIndices(
+        forOffsets offsets: IndexSet,
+        after current: Int,
+        trackCount: Int,
+        filtered: [Int]?
+    ) -> IndexSet {
+        guard !offsets.isEmpty, trackCount > 0 else { return IndexSet() }
+        var result = IndexSet()
+        if let filtered {
+            for offset in offsets {
+                guard filtered.indices.contains(offset) else { continue }
+                let queueIndex = filtered[offset]
+                if queueIndex > current && queueIndex < trackCount {
+                    result.insert(queueIndex)
+                }
+            }
+        } else {
+            let range = upcomingRange(after: current, trackCount: trackCount)
+            guard !range.isEmpty else { return IndexSet() }
+            let base = range.lowerBound
+            for offset in offsets {
+                guard offset >= 0, offset < range.count else { continue }
+                result.insert(base + offset)
+            }
+        }
+        return result
+    }
+
+    /// Maps a SwiftUI `.onMove` destination offset in the unfiltered Up Next section to a queue destination index.
+    static func moveDestination(forOffset destination: Int, after current: Int, trackCount: Int) -> Int {
+        guard trackCount > 0 else { return 0 }
+        let base = upcomingRange(after: current, trackCount: trackCount).lowerBound
+        let remaining = trackCount - base
+        let clampedOffset = min(remaining, max(0, destination))
+        return base + clampedOffset
+    }
+
+    static func trackIDs(in tracks: [Track]) -> [UUID] {
+        var result: [UUID] = []
+        result.reserveCapacity(tracks.count)
+        for index in tracks.indices {
+            if (index & 4095) == 0, Task.isCancelled { return [] }
+            result.append(tracks[index].id)
+        }
+        return result
     }
 
     /// How well each song follows the one before it. Songs without a known key and tempo have no mark.
