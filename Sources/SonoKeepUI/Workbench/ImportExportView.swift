@@ -160,20 +160,18 @@ public struct ImportExportView: View {
                                     )
                                 }
 
-                                HStack(spacing: SKTokens.space8) {
-                                    ReimportSourceCardView(
-                                        source: .musicBee,
-                                        lastImportedAt: nil
-                                    ) {
-                                        appState.activeSheet = .importWizard(step: .source, source: .musicBee, fileURL: nil)
-                                    }
+                                ReimportSourceCardView(
+                                    source: .musicBee,
+                                    lastImportedAt: nil
+                                ) {
+                                    appState.activeSheet = .importWizard(step: .source, source: .musicBee, fileURL: nil)
+                                }
 
-                                    ReimportSourceCardView(
-                                        source: .foobar2000,
-                                        lastImportedAt: nil
-                                    ) {
-                                        appState.activeSheet = .importWizard(step: .source, source: .foobar2000, fileURL: nil)
-                                    }
+                                ReimportSourceCardView(
+                                    source: .foobar2000,
+                                    lastImportedAt: nil
+                                ) {
+                                    appState.activeSheet = .importWizard(step: .source, source: .foobar2000, fileURL: nil)
                                 }
                             }
                         }
