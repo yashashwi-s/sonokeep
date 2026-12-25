@@ -22,6 +22,10 @@ if [ -n "$again" ]; then
   done
 fi
 if [ "$clip" = two-files ]; then mkdir -p store-videos/tall; python3 Clips/mac/song.py store-videos/tall/two-files.wav 48; fi   # the sound is the first of the two files
+if [ "$clip" = seven ]; then                                          # the sound the Mac played in the recording, from the first note on
+  mkdir -p store-videos/tall; begin=$(python3 -c 'import json; print(next(n["t"] for n in json.load(open("'"$rec"'/mac-seven-files/seven-files.json"))["notes"] if n["text"] == "playing") + 0.519)')
+  ffmpeg -v error -y -i "$rec/mac-seven-files/seven-files.mkv" -vn -af "atrim=$begin:$(python3 -c "print($begin + 27.2)"),asetpts=PTS-STARTPTS" -ar 48000 -ac 2 -c:a pcm_s16le store-videos/tall/seven-heard.wav
+fi
 if [ "$clip" = wall ]; then python3 Clips/follow.py "$rec/tall-wall" wall letters; fi
 if [ "$clip" = curve ]; then python3 Clips/follow.py "$rec/tall-curve" curve; fi
 python3 Clips/tall.py "Clips/plans/$clip.json" "$rec" "$kept/music" "$kept/fonts" store-videos/tall $stills

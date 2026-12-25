@@ -30,4 +30,7 @@ The recording of `two-files` in use is the one of the wide clips (branch claude/
 put its folder's two-files.mkv and two-files.json into `store-videos/recordings/mac-two-files/`. The steps in `mac/steps/two-files.txt` stop at the
 question for the starting view on a fresh Mac and are not needed for it.
 
+`seven` uses the recording of the wide clips too (its clip seven-files): put seven-files.mkv and seven-files.json into `store-videos/recordings/mac-seven-files/`.
+The picture below the list is drawn from the sound in that recording (class Heard in `tall.py`); it is not a screen of the app.
+
 `follow.py` measures where the finger really was (equalizer, letters). `check.py` measures finished clips, `sheets.sh` makes the pictures for a critic.

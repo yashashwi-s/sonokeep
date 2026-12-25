@@ -1,0 +1,134 @@
+{
+ "colour": "navy",
+ "shots": [
+  {
+   "len": 26.4,
+   "high": 376,
+   "points": 900,
+   "left": 18,
+   "stack": [
+    {
+     "page": "mac-seven-files",
+     "clip": "seven-files",
+     "from": "playing+0.519",
+     "crop": [
+      0,
+      91,
+      703.1
+     ],
+     "high": 376
+    }
+   ],
+   "sound": {
+    "file": "seven-heard.wav",
+    "each": 3.6,
+    "wide": 960,
+    "in": [
+     1.6,
+     4.2
+    ],
+    "out": [
+     23.2,
+     25.4
+    ],
+    "names": [
+     "MP3",
+     "FLAC",
+     "AAC",
+     "Ogg",
+     "ALAC",
+     "Opus",
+     "WavPack"
+    ]
+   }
+  }
+ ],
+ "say": [
+  {
+   "from": 0,
+   "to": 2.0,
+   "lines": [
+    "One piece, seven files.",
+    "Listen for the joins."
+   ]
+  },
+  {
+   "from": 2.0,
+   "to": 4.1,
+   "lines": [
+    "MP3: holes",
+    "above 16 kHz."
+   ]
+  },
+  {
+   "from": 4.1,
+   "to": 7.6,
+   "lines": [
+    "FLAC: everything,",
+    "right to the top."
+   ]
+  },
+  {
+   "from": 7.6,
+   "to": 11.2,
+   "lines": [
+    "AAC stops",
+    "just below 22 kHz."
+   ]
+  },
+  {
+   "from": 11.2,
+   "to": 14.8,
+   "lines": [
+    "Ogg Vorbis: ragged",
+    "above 18 kHz."
+   ]
+  },
+  {
+   "from": 14.8,
+   "to": 18.4,
+   "lines": [
+    "ALAC: lossless,",
+    "everything again."
+   ]
+  },
+  {
+   "from": 18.4,
+   "to": 22,
+   "lines": [
+    "Opus stops",
+    "at 20 kHz."
+   ]
+  },
+  {
+   "from": 22,
+   "to": 24.2,
+   "lines": [
+    "WavPack:",
+    "everything again."
+   ]
+  },
+  {
+   "from": 24.2,
+   "to": 99,
+   "lines": [
+    "Six joins.",
+    "Not one sample missing."
+   ]
+  }
+ ],
+ "loop": 0.35,
+ "music": {
+  "file": "seven-heard.wav",
+  "edge": 0.003
+ },
+ "stills": [
+  0,
+  1.8,
+  5,
+  12.5,
+  20,
+  24,
+  26
+ ]
+}

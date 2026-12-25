@@ -297,6 +297,78 @@ class Stack:
         return img
 
 
+class Heard(Stack):
+    """The list of the Mac app above, and below it the picture of the sound that was recorded with it, up to 24 kHz.
+    "sound": {"file", "each": seconds of a part, "names", "wide": pixels of the whole sound in the first and last picture, "in", "out": [from, to]}"""
+    NAMES, PACE, NOW = 50, 130, 620                 # height of the row of names, pixels for a second when the view is near, place of the line
+
+    def __init__(self, s):
+        self.s, self.high = s, [s["high"]]
+        import wave
+        w = wave.open(f"{out}/{s['sound']['file']}")
+        rate, n = w.getframerate(), 2048
+        x = np.frombuffer(w.readframes(w.getnframes()), "<i2").reshape(-1, w.getnchannels()).mean(1)
+        self.long, self.tall = len(x) / rate, H - TOP - self.high[0] - self.NAMES
+        at = ((np.arange(round(self.long * self.PACE)) + 0.5) / self.PACE * rate).astype(int)
+        x = np.pad(x, n)
+        level = 20 * np.log10(np.abs(np.fft.rfft(np.stack([x[a + n // 2:a + n // 2 + n] for a in at]) * np.blackman(n), axis=1)) + 1e-9)
+        khz = np.linspace(24, 0, self.tall)
+        level = np.stack([np.interp(khz * 1000 / rate * n, np.arange(level.shape[1]), l) for l in level], 1)
+        level += np.minimum(0, khz - 12)[:, None] * 2.2      # low tones are much louder: drawn fainter, so that all of it fits on one scale
+        ink = np.clip((level - np.percentile(level, 99.5) + 62) / 62, 0, 1)[..., None]
+        self.paper, dark = np.array([250, 247, 238]), np.array([21, 34, 74])
+        self.heard = Image.fromarray((self.paper * (1 - ink) + dark * ink).astype("uint8"))
+        self.ahead = Image.fromarray((self.paper * (1 - ink * 0.45) + dark * ink * 0.45).astype("uint8"))
+
+    def window(self, t):
+        """First second and pixels for a second."""
+        o = self.s["sound"]
+        near = ease((t - o["in"][0]) / (o["in"][1] - o["in"][0])) - ease((t - o["out"][0]) / (o["out"][1] - o["out"][0]))
+        d = t - self.NOW / self.PACE
+        a = (d + (d * d + 0.5) ** 0.5) / 2              # stays at the beginning, then goes along with the line, without a jolt
+        wide = o["wide"] / self.long
+        pace = wide * (self.PACE / wide) ** near
+        return a * near, pace
+
+    def draw(self, picture, t, moment):
+        o = self.s["sound"]
+        img = Image.new("RGB", (W, H - TOP), tuple(self.paper))
+        x0 = self.s.get("left", 0)
+        part = Image.frombytes("RGB", (W, self.high[0]), picture[0])
+        img.paste(part.crop((0, 0, 1, self.high[0])).resize((x0 + 1, self.high[0])), (0, 0))
+        img.paste(part, (x0, 0))
+        a, pace = self.window(t)
+        y = self.high[0] + self.NAMES
+        place = lambda s: (s - a) * pace
+        k = self.PACE / pace
+        ahead = self.ahead if t >= 1.6 else Image.blend(self.heard, self.ahead, ease(t / 1.6))      # all of it at first, as at the end: so it goes round
+        for source, s0, s1 in ((self.heard, 0, min(t, self.long)), (ahead, t, self.long)):
+            l, r = max(0, int(np.floor(place(s0)))), min(W, int(np.ceil(place(s1))))
+            if r > l:
+                box = [max(0, (l / pace + a) * self.PACE), 0, min(source.width, (r / pace + a) * self.PACE), self.tall]
+                if box[2] > box[0]:
+                    img.paste(source.resize((r - l, self.tall), Image.LANCZOS, box=box), (l, y))
+        d = ImageDraw.Draw(img)
+        small, name = font("Inter.ttf", 30, 560), font("Inter.ttf", 32, 640)
+        for khz in (16, 20):
+            yy = y + round(self.tall * (24 - khz) / 24)
+            for x in range(0, W, 16):
+                d.line([x, yy, x + 6, yy], fill="#1A1712", width=2)
+            d.rectangle([20, yy - 40, 132, yy - 4], fill=tuple(self.paper))
+            d.text((26, yy - 11), f"{khz} kHz", font=small, fill="#1A1712", anchor="ls")
+        d.rectangle([0, self.high[0], W, y - 1], fill="#EFE8D8")
+        for i, text in enumerate(o["names"]):
+            x = place(i * o["each"])
+            now = i * o["each"] <= t < (i + 1) * o["each"] or (i == len(o["names"]) - 1 and t >= i * o["each"])
+            if -400 < x < W:
+                if i:
+                    d.line([round(x), self.high[0], round(x), H - TOP], fill="#D93F1E", width=2)
+                d.text((x + 9, y - 14), text, font=name, fill="#D93F1E" if now else "#1A1712", anchor="ls")
+        x = round(place(t))
+        d.rectangle([x - 2, y, x + 1, H - TOP], fill="#1A1712")
+        return img
+
+
 # ---- the clip
 
 def whole(shot, picture, k, moment, f, total):
@@ -327,7 +399,7 @@ def change(old, new, e, how):
 
 
 def render():
-    shots = [Stack(s) if "stack" in s else Shot(s) for s in plan["shots"]]
+    shots = [Heard(s) if "sound" in s else Stack(s) if "stack" in s else Shot(s) for s in plan["shots"]]
     seconds = lambda s: s.get("wipe", s.get("fade", plan.get("fade", 0.35)))
     total = round(sum(s["len"] for s in plan["shots"]) * FPS)
     loop = round(plan.get("loop", 0) * FPS)
