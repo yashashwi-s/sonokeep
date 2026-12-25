@@ -1,0 +1,15 @@
+iphone: build failure, tests skipped
+/Users/runner/work/sonokeep/sonokeep/iOS/Sources/Library/ListOrder.swift:57:39: error: cannot find type 'Track' in scope
+/Users/runner/work/sonokeep/sonokeep/iOS/Sources/Library/ListOrder.swift:90:42: error: cannot find type 'ManualPlaylist' in scope
+/Users/runner/work/sonokeep/sonokeep/iOS/Sources/Library/ListOrder.swift:90:99: error: cannot find type 'ManualPlaylist' in scope
+/Users/runner/work/sonokeep/sonokeep/iOS/Sources/Library/PlaylistsView.swift:1064:99: error: cannot infer key path type from context; consider explicitly specifying a root type
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileAuditRegressionTests.swift:11:18: error: unable to resolve module dependency: 'SonoKeep'
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileAuditRegressionTests.swift:11:18: error: Unable to resolve module dependency: 'SonoKeep'
+error: The file “SonoKeep.abi.json” couldn’t be opened because there is no such file. (in target 'SonoKeepMobile' from project 'SonoKeepMobile')
+error: The file “SonoKeep.swiftdoc” couldn’t be opened because there is no such file. (in target 'SonoKeepMobile' from project 'SonoKeepMobile')
+error: The file “SonoKeep.swiftmodule” couldn’t be opened because there is no such file. (in target 'SonoKeepMobile' from project 'SonoKeepMobile')
+error: The file “SonoKeep.swiftsourceinfo” couldn’t be opened because there is no such file. (in target 'SonoKeepMobile' from project 'SonoKeepMobile')
+error: The file “SonoKeepMobileTests.abi.json” couldn’t be opened because there is no such file. (in target 'SonoKeepMobileTests' from project 'SonoKeepMobile')
+error: The file “SonoKeepMobileTests.swiftdoc” couldn’t be opened because there is no such file. (in target 'SonoKeepMobileTests' from project 'SonoKeepMobile')
+error: The file “SonoKeepMobileTests.swiftmodule” couldn’t be opened because there is no such file. (in target 'SonoKeepMobileTests' from project 'SonoKeepMobile')
+error: The file “SonoKeepMobileTests.swiftsourceinfo” couldn’t be opened because there is no such file. (in target 'SonoKeepMobileTests' from project 'SonoKeepMobile')
