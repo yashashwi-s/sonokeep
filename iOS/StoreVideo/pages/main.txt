@@ -87,7 +87,7 @@ sleep 1
 clip customize slow
 sleep 0.15
 mark customize
-tap {Customize}
+tap~ {Customize}
 sleep 1.4
 end
 shot customize

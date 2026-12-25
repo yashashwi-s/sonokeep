@@ -77,6 +77,8 @@ key cmd+a
 key delete
 key escape
 sleep 1
+point 1272 792
+sleep 1
 record looks 20 60 1240 700
 sleep 0.6
 mark one
@@ -86,6 +88,6 @@ mark two
 sleep 2
 key ctrl+cmd+3
 mark three
-sleep 2.5
+sleep 4
 cut
 shot looks

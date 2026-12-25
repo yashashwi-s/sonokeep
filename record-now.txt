@@ -1,6 +1,7 @@
-# 25 December, 14:35. The first line brings the recordings of the run before.
-resend 51754666597
+# 25 December, 16:20
 mac en main
+iphone fr main
 iphone es classical
+mac de main
+mac ja main
 ipad de main equalizer own-your-music lyrics classical hires-dac mac-sync
-ipad ja main equalizer own-your-music lyrics classical hires-dac mac-sync
