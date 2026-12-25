@@ -396,7 +396,7 @@
    "title": "The phone could not take songs or playlists that are in a folder on the Mac",
    "type": "bug",
    "status": "testing",
-   "note": "Important for 1.1: the phone's library refuses anything in a folder it does not know, and the Mac sent its folders along. By the code, this ended a sync at the first new song, and nearly every song on a Mac is in a music folder. It went unnoticed because no sync test we found used songs in a folder. Now the Mac leaves the folder out, and the phone ignores it. Proved in the test lab with the real library code of both sides; the check on a simulated iPhone is still to come. Please try one sync between your own Mac and iPhone before the launch.",
+   "note": "Important for 1.1: the phone's library refuses anything in a folder it does not know, and the Mac sent its folders along. By the code, this ended a sync at the first new song, and nearly every song on a Mac is in a music folder. It went unnoticed because no sync test we found used songs in a folder. Now the Mac leaves the folder out, and the phone ignores it. Proved in the test lab with the real library code of both sides; a new test also sends such a song and playlist to the real phone code; that check on a simulated iPhone is still to come. Please try one sync between your own Mac and iPhone before the launch.",
    "updated": "2026-12-25T01:18:11Z",
    "commits": [
     "5205c464",
