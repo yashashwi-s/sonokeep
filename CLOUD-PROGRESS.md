@@ -43,6 +43,7 @@ Left on purpose: after a whole album was renamed and an iPad window changed its 
 IOS-111 (48a5c210 to b2d8ac20), actions tapped twice or left midway, in every page; tests in MobileRound9ActionsTests; not in a check yet.
 Rule: what ends after its page was left says so with `MobileIntentRouter.shared.say(_:title:)`; `PagePresence` knows whether the page is still there.
 Left: errors from deleting a physical copy or a bookmark, Save in Discover and in Years & Formats, and single server downloads are still lost when the page is gone.
+IOS-110 and IOS-111 were read by another helper: two small faults and a doubt, repaired in ae76742a.
 Decision: the queued check of 34a2fc84 is not replaced any more, the Macs are busy and a new push goes to the end of the line.
 Decision: the filter chips stay as they are. Library pages use one kind (rounded, with a check mark), tool pages the instrument kind; making them alike changes looks nobody can see here.
 
