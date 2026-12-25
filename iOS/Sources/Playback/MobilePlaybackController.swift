@@ -5884,6 +5884,25 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             }
             let seed = extracted
 
+            let dominantUIColor = await artworkCache.dominantTint(
+                artworkHash: artworkHash,
+                trackFilePath: fileURL.path
+            )
+            let tintColor: Color? = dominantUIColor.map { Color(uiColor: $0) }
+                ?? uiImage.flatMap { Self.extractSubtleTintColor(from: $0) }
+
+            guard !Task.isCancelled else { return }
+            await MainActor.run { [weak self] in
+                guard let self, self.currentTrack?.id == trackID else { return }
+                self.artworkSeed = seed
+                if !self.isAppInBackground {
+                    self.currentArtworkImage = uiImage
+                    self.loadedArtworkHash = artworkHash
+                }
+                self.currentArtworkTintColor = tintColor
+                self.colouredArtworkHash = artworkHash
+            }
+
             async let widgetPathTask: String? = hideLockScreenArtwork
                 ? nil
                 : artworkCache.ensureWidgetThumbnailPath(
@@ -5891,43 +5910,25 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                     trackFilePath: fileURL.path,
                     maxPixelSize: 300
                 )
-            async let tintTask = artworkCache.dominantTint(
-                artworkHash: artworkHash,
-                trackFilePath: fileURL.path
-            )
-
-            let widgetFilePath = await widgetPathTask
-            let dominantUIColor = await tintTask
-            let tintColor: Color? = dominantUIColor.map { Color(uiColor: $0) }
-                ?? uiImage.flatMap { Self.extractSubtleTintColor(from: $0) }
 
             let lockScreenData: Data? = hideLockScreenArtwork
                 ? nil
                 : await Task.detached(priority: .utility) {
                     uiImage?.jpegData(compressionQuality: 0.82)
                 }.value
-
-            let processedArt = (
-                image: uiImage,
-                downscaledData: lockScreenData,
-                widgetPath: widgetFilePath,
-                tint: tintColor
-            )
+            let widgetFilePath = await widgetPathTask
 
             guard !Task.isCancelled else { return }
             await MainActor.run { [weak self] in
                 guard let self, self.currentTrack?.id == trackID else { return }
-                self.artworkSeed = seed
                 if !self.isAppInBackground {
-                    self.currentArtworkImage = processedArt.image
+                    self.currentArtworkImage = uiImage
                     self.loadedArtworkHash = artworkHash
                 }
-                self.currentArtworkTintColor = processedArt.tint
-                self.currentWidgetArtworkPath = processedArt.widgetPath
-                self.colouredArtworkHash = artworkHash
+                self.currentWidgetArtworkPath = widgetFilePath
                 self.updateSystemNowPlaying(
                     includeArtwork: !hideLockScreenArtwork,
-                    artworkData: processedArt.downscaledData,
+                    artworkData: lockScreenData,
                     reloadWidget: true
                 )
             }
