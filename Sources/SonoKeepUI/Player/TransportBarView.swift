@@ -2037,10 +2037,9 @@ extension AppState {
         let duration = track.effectiveDurationSeconds
         let path = track.filePath
         var starts: [Double] = []
-        for candidate in allTracks {
-            if candidate.filePath == path, let start = candidate.cueStartSeconds {
-                starts.append(start)
-            }
+        // Reads two fields of each song. Copying whole songs held up every "next song" in a large library.
+        SharedTrackValues.forEach(in: allTracks) { song in
+            if let start = song.pointee.cueStartSeconds, song.pointee.filePath == path { starts.append(start) }
         }
         guard starts.count > 1 else {
             return []
