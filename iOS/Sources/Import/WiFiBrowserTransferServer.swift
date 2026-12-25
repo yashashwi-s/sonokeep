@@ -1250,7 +1250,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
                     await sendJSONOutcome(
                         statusCode: 400,
                         reasonPhrase: "Bad Request",
-                        payload: ["status": "failed", "reason": String(localized: "Malformed multipart upload.")],
+                        payload: ["status": "failed", "reason": String(localized: "The file arrived damaged. Send it again.")],
                         on: connection
                     )
                     return
@@ -1394,7 +1394,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
             await sendJSONOutcome(
                 statusCode: 400,
                 reasonPhrase: "Bad Request",
-                payload: ["status": "failed", "reason": String(localized: "Multipart upload was interrupted before completing.")],
+                payload: ["status": "failed", "reason": String(localized: "The transfer was interrupted. Send the files again.")],
                 extraHeaders: extraHeaders,
                 on: connection
             )
@@ -1413,7 +1413,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
             await sendJSONOutcome(
                 statusCode: 400,
                 reasonPhrase: "Bad Request",
-                payload: ["status": "failed", "reason": String(localized: "Could not read multipart upload stream.")],
+                payload: ["status": "failed", "reason": String(localized: "The file could not be received. Send it again.")],
                 extraHeaders: extraHeaders,
                 on: connection
             )
@@ -1742,11 +1742,11 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
 
             let hexToken = sizeLine.split(separator: ";", maxSplits: 1).first?
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            // Any size up to the largest number would overflow once it is added to what is already here.
             guard !hexToken.isEmpty,
                   hexToken.allSatisfy(\.isHexDigit),
                   let chunkSize = Int(hexToken, radix: 16),
-                  chunkSize >= 0,
-                  chunkSize <= (1 << 50) else {
+                  (0...(1 << 50)).contains(chunkSize) else {
                 throw SonoKeepError.corruptFile("Invalid HTTP chunked transfer size")
             }
             if chunkSize == 0 {

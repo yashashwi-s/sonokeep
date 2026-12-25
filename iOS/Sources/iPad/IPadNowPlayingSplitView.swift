@@ -60,6 +60,8 @@ public struct IPadNowPlayingState: Sendable, Equatable {
     public var lyrics: LyricsData?
     public var syncedLines: [SyncedLyricLine]?
     public var isEQEnabled = false
+    /// Also for everything else on the Sound page. The words only speak about the equalizer.
+    var changesSound = false
     public var isMiniPlayerDismissed: Bool = false
     public var canUndoQueue: Bool = false
     public var canRedoQueue: Bool = false
@@ -166,8 +168,6 @@ public struct IPadNowPlayingState: Sendable, Equatable {
                 deviceName: playback.telemetry.outputRouteName
             )
         let isBypassed = concrete?.isEQBypassedForCompare ?? false
-        let stereoMatrixActive = concrete?.stereoMatrixSettings.isEffectivelyActive ?? false
-        let convolutionActive = concrete?.convolutionSettings.isEffectivelyActive ?? false
         self.init(
             currentTrack: playback.currentTrack,
             isPlaying: playback.isPlaying,
@@ -190,7 +190,9 @@ public struct IPadNowPlayingState: Sendable, Equatable {
         queueError = concrete?.queueError
         lyrics = concrete?.currentLyrics
         syncedLines = concrete?.parsedSyncedLyrics
-        isEQEnabled = (!isBypassed && eqSettings.isEffectivelyActive) || stereoMatrixActive || convolutionActive
+        isEQEnabled = !isBypassed
+            && (eqSettings.isEffectivelyActive || concrete?.toneConsoleSettings.isEffectivelyActive == true)
+        changesSound = concrete?.changesSound ?? isEQEnabled
         isMiniPlayerDismissed = concrete?.isMiniPlayerDismissed ?? false
         canUndoQueue = concrete?.canUndoQueueMutation ?? false
         canRedoQueue = concrete?.canRedoQueueMutation ?? false
@@ -317,6 +319,12 @@ public struct IPadNowPlayingActions {
 
 // MARK: - Spacious iPad Now Playing Split View
 
+/// Why the player was opened. Two places look at it when it appears, in an order SwiftUI does not promise, and a plain
+/// object is up to date for both.
+private final class PlayerOpening {
+    var isForQueue = false
+}
+
 /// True iPadOS Now Playing layout: leading artwork, format telemetry, and transport column paired
 /// with a live tabbed Up Next / Saved Queues / Synced Lyrics column. Adapts smoothly to narrow
 /// Stage Manager windows without clipping or stretched-phone whitespace.
@@ -395,6 +403,8 @@ public struct IPadNowPlayingSplitView<
     @State private var showingPractice = false
     @State private var showingLivingRoomDisplay = false
     @Environment(\.playerWindowID) private var windowID
+    @Environment(IPadWorkspacePresentation.self) private var workspace: IPadWorkspacePresentation?
+    @State private var opening = PlayerOpening()
 
     private var practiceMarkers: IPadPracticeMarkers {
         IPadPracticeMarkers(controller: playback ?? studio.playback, trackID: state.currentTrack?.id)
@@ -504,8 +514,13 @@ public struct IPadNowPlayingSplitView<
                 .onChange(of: useSplit, initial: true) { oldSplit, split in
                     isCurrentlySplit = split
                     if oldSplit == split {
+                        let startsOnQueue = workspace?.opensPlayerOnQueue == true
+                        opening.isForQueue = startsOnQueue
+                        workspace?.opensPlayerOnQueue = false
                         if !split {
-                            if selectedPanel == .lyrics || listening.iPadArrangement == .reading || listening.mobileStage == .lyrics {
+                            if startsOnQueue {
+                                stackedSection = .upNext
+                            } else if selectedPanel == .lyrics || listening.iPadArrangement == .reading || listening.mobileStage == .lyrics {
                                 stackedSection = .lyrics
                             } else if selectedPanel == .savedQueues {
                                 stackedSection = .savedQueues
@@ -577,6 +592,8 @@ public struct IPadNowPlayingSplitView<
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { if actions.onDismiss != nil { MobilePreviewBar() } }
         .onChange(of: listening.mobileStage, initial: true) { old, stage in
+            // Opened for its queue: the chosen stage must not put the lyrics or the cover in front of it.
+            if old == stage, opening.isForQueue || workspace?.opensPlayerOnQueue == true { return }
             if stage == .lyrics {
                 selectedPanel = .lyrics
                 stackedSection = .lyrics
@@ -600,24 +617,50 @@ public struct IPadNowPlayingSplitView<
                 stackedSection = .upNext
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileToggleQueue)) { note in
+            guard note.isMeant(forWindow: windowID) else { return }
+            toggleQueue()
+        }
+    }
+
+    private func toggleQueue() {
+        if !isCurrentlySplit {
+            stackedSection = stackedSection == .upNext ? .player : .upNext
+        } else if selectedPanel != .upNext {
+            selectedPanel = .upNext
+        } else {
+            actions.onDismiss?()
+        }
     }
 
     // MARK: - Stacked Compact/Accessibility Layout (Zero Nested ScrollViews)
 
+    private func stackedTabs(symbols: Bool) -> some View {
+        Picker("Now Playing View", selection: $stackedSection) {
+            ForEach(StackedNowPlayingSection.allCases) { section in
+                if symbols {
+                    Image(systemName: section.systemImage).accessibilityLabel(section.title).tag(section)
+                } else {
+                    Text(section.title).tag(section)
+                }
+            }
+        }
+        .pickerStyle(.segmented)
+    }
+
     private func stackedColumnLayout(metrics: MobileLayoutMetrics) -> some View {
         VStack(spacing: 0) {
-            Picker("Now Playing View", selection: $stackedSection) {
-                ForEach(StackedNowPlayingSection.allCases) { section in
-                    if dynamicTypeSize.isAccessibilitySize || metrics.containerWidth < 500 {
-                        Image(systemName: section.systemImage)
-                            .accessibilityLabel(section.title)
-                            .tag(section)
-                    } else {
-                        Text(section.title).tag(section)
+            Group {
+                if dynamicTypeSize.isAccessibilitySize || metrics.containerWidth < 500 {
+                    stackedTabs(symbols: true)
+                } else {
+                    // All segments are equally wide, so one long name in Spanish or French would be cut.
+                    ViewThatFits(in: .horizontal) {
+                        stackedTabs(symbols: false)
+                        stackedTabs(symbols: true)
                     }
                 }
             }
-            .pickerStyle(.segmented)
             .padding(.horizontal, metrics.horizontalMargin)
             .padding(.vertical, MobileDesignTokens.space12)
             .accessibilityLabel("Now Playing view switcher")
@@ -786,13 +829,14 @@ public struct IPadNowPlayingSplitView<
                     .buttonStyle(.plain)
                     .mobilePointerHover(.highlight)
                     .accessibilityLabel("Living-Room Display")
-                    .accessibilityHint("Full-screen StandBy display with large artwork, live lyrics, and telemetry.")
+                    .accessibilityHint("Full-screen display with a large cover, live lyrics and sound levels.")
                     .help("Living-Room Display")
 
                     Button { showingInstruments = true } label: {
                         Image(systemName: "gauge.with.needle").frame(width: 44, height: 44).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .mobilePointerHover(.highlight)
                     .accessibilityLabel("Reference Instruments")
                     .help("Reference Instruments")
 
@@ -1727,7 +1771,7 @@ public struct IPadNowPlayingSplitView<
             Label(state.isEQEnabled ? "EQ On" : "EQ", systemImage: "slider.horizontal.3")
                 .font(.subheadline)
                 .frame(maxWidth: fullWidth ? .infinity : nil)
-                .modifier(PlayerUtilityCapsule(isActive: state.isEQEnabled))
+                .modifier(PlayerUtilityCapsule(isActive: state.changesSound))
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Per-output equalizer")
@@ -1766,18 +1810,31 @@ public struct IPadNowPlayingSplitView<
 
     // MARK: - Trailing Column (Up Next / Saved Queues / Synced Lyrics)
 
+    private func panelTabs(symbols: Bool) -> some View {
+        Picker("Now Playing Panel", selection: $selectedPanel) {
+            ForEach(IPadNowPlayingPanel.allCases) { panel in
+                if symbols {
+                    Image(systemName: panel.systemImage).accessibilityLabel(panel.title).tag(panel)
+                } else {
+                    Text(panel.tabTitle).tag(panel)
+                }
+            }
+        }
+        .pickerStyle(.segmented)
+    }
+
     private func trailingPanelColumn(metrics: MobileLayoutMetrics) -> some View {
         VStack(spacing: 0) {
-            Picker("Now Playing Panel", selection: $selectedPanel) {
-                ForEach(IPadNowPlayingPanel.allCases) { panel in
-                    if dynamicTypeSize.isAccessibilitySize || metrics.containerWidth < 720 {
-                        Image(systemName: panel.systemImage).accessibilityLabel(panel.title).tag(panel)
-                    } else {
-                        Text(panel.tabTitle).tag(panel)
+            Group {
+                if dynamicTypeSize.isAccessibilitySize || metrics.containerWidth < 720 {
+                    panelTabs(symbols: true)
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        panelTabs(symbols: false)
+                        panelTabs(symbols: true)
                     }
                 }
             }
-            .pickerStyle(.segmented)
             .padding(.horizontal, 24)
             .padding(.vertical, MobileDesignTokens.space12)
             .accessibilityLabel("Now Playing side panel")
@@ -1862,6 +1919,7 @@ private struct IPadSessionSideBadge: View {
                 .frame(minHeight: MobileDesignTokens.minTapTarget)
                 .contentShape(Rectangle())
             }
+            .mobilePointerHover(.highlight)
             .accessibilityLabel("Active album session, \(glance)")
         }
     }
@@ -2212,69 +2270,94 @@ public struct IPadDefaultUpNextPanel: View {
         .mobilePointerHover(.highlight)
     }
 
-    @ViewBuilder
     private func queueRow(entry: QueueRowEntry) -> some View {
         let queue = state.resolvedQueue(from: activeController)
         let index = entry.index
-        if queue.indices.contains(index) {
-            let track = queue[index]
-            let isCurrent = index == state.currentQueueIndex
-            let artist = MobileDesignTokens.artistDisplayName(for: track)
-            let album = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
-            let subtitle = album.isEmpty ? artist : "\(artist) · \(album)"
+        return HStack(spacing: 0) {
+            if queue.indices.contains(index) {
+                let track = queue[index]
+                let isCurrent = index == state.currentQueueIndex
+                let artist = MobileDesignTokens.artistDisplayName(for: track)
+                let album = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
+                let subtitle = album.isEmpty ? artist : "\(artist) · \(album)"
 
-            Button {
-                guard state.resolvedQueue(from: activeController).indices.contains(index) else { return }
-                actions.onSelectQueueIndex(index)
-            } label: {
-                HStack(spacing: MobileDesignTokens.space12) {
-                    Image(systemName: isCurrent ? (state.isPlaying ? "waveform" : "speaker.wave.2.fill") : "music.note")
-                        .font(.caption)
-                        .foregroundStyle(isCurrent ? palette.accentColor : palette.tertiaryInk)
-                        .mobileIconColumn(20)
-                        .accessibilityHidden(true)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(MobileDesignTokens.trackDisplayTitle(for: track))
-                            .font(.body.weight(isCurrent ? .semibold : .regular))
-                            .foregroundStyle(isCurrent ? palette.accentColor : palette.primaryInk)
-                            .lineLimit(1)
-
-                        Text(subtitle)
+                Button {
+                    guard state.resolvedQueue(from: activeController).indices.contains(index) else { return }
+                    actions.onSelectQueueIndex(index)
+                } label: {
+                    HStack(spacing: MobileDesignTokens.space12) {
+                        Image(systemName: isCurrent ? (state.isPlaying ? "waveform" : "speaker.wave.2.fill") : "music.note")
                             .font(.caption)
+                            .foregroundStyle(isCurrent ? palette.accentColor : palette.tertiaryInk)
+                            .mobileIconColumn(20)
+                            .accessibilityHidden(true)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(MobileDesignTokens.trackDisplayTitle(for: track))
+                                .font(.body.weight(isCurrent ? .semibold : .regular))
+                                .foregroundStyle(isCurrent ? palette.accentColor : palette.primaryInk)
+                                .lineLimit(1)
+
+                            Text(subtitle)
+                                .font(.caption)
+                                .foregroundStyle(palette.secondaryInk)
+                                .lineLimit(1)
+                        }
+
+                        Spacer()
+
+                        Text(MobileDesignTokens.formatDuration(track.effectiveDurationSeconds))
+                            .font(MobileDesignTokens.timestampFont)
                             .foregroundStyle(palette.secondaryInk)
-                            .lineLimit(1)
                     }
-
-                    Spacer()
-
-                    Text(MobileDesignTokens.formatDuration(track.effectiveDurationSeconds))
-                        .font(MobileDesignTokens.timestampFont)
-                        .foregroundStyle(palette.secondaryInk)
+                    .contentShape(Rectangle())
                 }
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .mobilePointerHover(.highlight)
+                .mobileDraggableTrack(track, fromQueue: true)
+                .contextMenu { // a mouse cannot swipe a row
+                    IPadQueueRowMenu(index: index, state: state, actions: actions, canRemove: !isCurrent)
+                }
+                .focused($focusedQueueIndex, equals: index)
+                .accessibilityLabel("\(MobileDesignTokens.trackDisplayTitle(for: track)) by \(artist)")
+                .accessibilityValue(isCurrent ? (state.isPlaying ? "Playing" : "Current song") : "Position \(index + 1)")
             }
-            .buttonStyle(.plain)
-            .listRowBackground(Color.clear)
-            .mobilePointerHover(.highlight)
-            .mobileDraggableTrack(track, fromQueue: true)
-            .contextMenu { queueRowMenu(index: index, isCurrent: isCurrent) } // a mouse cannot swipe a row
-            .focused($focusedQueueIndex, equals: index)
-            .id(entry.id)
-            .accessibilityLabel("\(MobileDesignTokens.trackDisplayTitle(for: track)) by \(artist)")
-            .accessibilityValue(isCurrent ? (state.isPlaying ? "Playing" : "Current song") : "Position \(index + 1)")
         }
+        .listRowBackground(Color.clear)
+        .id(entry.id)
     }
 }
 
-private extension IPadDefaultUpNextPanel {
-    @ViewBuilder
-    func queueRowMenu(index: Int, isCurrent: Bool) -> some View {
+/// The menu of a song in both queues of the iPad.
+struct IPadQueueRowMenu: View {
+    let index: Int
+    let state: IPadNowPlayingState
+    let actions: IPadNowPlayingActions
+    var canRemove = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.mobilePlaybackController) private var playback
+    @Environment(\.mobileStudio) private var studio
+
+    private var activeController: MobilePlaybackController? {
+        playback ?? studio.playback
+    }
+
+    var body: some View {
         Button("Play", systemImage: "play") {
             guard state.resolvedQueue(from: activeController).indices.contains(index) else { return }
             actions.onSelectQueueIndex(index)
         }
-        if !isCurrent {
+        if QueuePlayNext.isOffered(for: index, current: state.currentQueueIndex) {
+            Button("Play Next", systemImage: "text.insert") {
+                guard state.resolvedQueue(from: activeController).indices.contains(index) else { return }
+                actions.onMoveQueueItems(
+                    IndexSet(integer: index), QueuePlayNext.destination(current: state.currentQueueIndex)
+                )
+                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+            }
+        }
+        if canRemove {
+            Divider()
             Button("Remove", systemImage: "trash", role: .destructive) {
                 guard state.resolvedQueue(from: activeController).indices.contains(index) else { return }
                 actions.onRemoveQueueItems(IndexSet(integer: index))
@@ -2368,8 +2451,15 @@ public struct IPadDefaultSavedQueuesPanel: View {
                         .buttonStyle(.plain)
                         .listRowBackground(Color.clear)
                         .mobilePointerHover(.highlight)
-                        .swipeActions(edge: .trailing, allowsFullSwipe: false) { queueActions(saved) }
-                        .contextMenu { queueActions(saved) }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            deleteButton(saved) // the first one lies at the edge
+                            renameButton(saved)
+                        }
+                        .contextMenu {
+                            renameButton(saved)
+                            Divider()
+                            deleteButton(saved)
+                        }
                         .accessibilityLabel(saved.name)
                         .accessibilityValue(isActive ? String(localized: "Active queue, \(countLabel)") : countLabel)
                     }
@@ -2423,11 +2513,14 @@ public struct IPadDefaultSavedQueuesPanel: View {
         }
     }
 
-    @ViewBuilder
-    private func queueActions(_ saved: SavedQueue) -> some View {
+    private func deleteButton(_ saved: SavedQueue) -> some View {
         Button(role: .destructive) { pendingDeleteQueue = saved } label: {
             Label("Delete", systemImage: "trash")
         }
+    }
+
+    @ViewBuilder
+    private func renameButton(_ saved: SavedQueue) -> some View {
         if actions.onRenameSavedQueue != nil {
             Button {
                 editedName = saved.name
@@ -2770,7 +2863,7 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
                     selectedPanel = selectedPanel == .lyrics ? .upNext : .lyrics
                 },
                 onToggleQueue: {
-                    selectedPanel = .upNext
+                    NotificationCenter.default.post(name: .sonoKeepMobileToggleQueue, object: windowID)
                 },
                 onOpenSettings: { routeMainWindow(to: .settings) },
                 onImportFromFiles: {

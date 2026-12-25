@@ -1,5 +1,6 @@
 import SonoKeepCore
 import SwiftUI
+import UIKit
 
 /// Debounced fuzzy search backed by shared `FuzzyLibrarySearchIndex` / `FuzzySearchMatcher`.
 /// Searches across songs, albums, artists, composers, playlists, and lyrics off the main thread
@@ -11,7 +12,6 @@ public struct MobileSearchView: View {
     @Environment(\.mobileLayoutMetrics) private var metrics
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var filter: MobileSearchFilter = .all
     @State private var query = ""
@@ -238,6 +238,17 @@ public struct MobileSearchView: View {
         }
     }
 
+    /// The words stay in the field. Only the keyboard goes, which covers half of the results and the player.
+    private func hideKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
+    /// Something that was found is played.
+    private func searchIsDone() {
+        store.recordRecentSearch(trimmedQuery)
+        hideKeyboard()
+    }
+
     // MARK: - Empty Query / Recent Searches
 
     private var emptyQueryView: some View {
@@ -247,6 +258,7 @@ public struct MobileSearchView: View {
                     ForEach(store.recentSearches, id: \.self) { recent in
                         Button {
                             query = recent
+                            hideKeyboard()
                         } label: {
                             HStack(spacing: 10) {
                                 Image(systemName: "clock")
@@ -641,7 +653,7 @@ public struct MobileSearchView: View {
             let resolvedTrack = store.track(by: match.trackID)
             let isPlayingThis = store.nowPlayingTrackID == match.trackID
             let button = Button {
-                store.recordRecentSearch(trimmedQuery)
+                searchIsDone()
                 if let track = resolvedTrack {
                     store.play(tracks: [track], startingAt: 0)
                 }
@@ -675,7 +687,7 @@ public struct MobileSearchView: View {
             .contextMenu {
                 if let track = resolvedTrack {
                     searchSongContextMenuContent(for: track) {
-                        store.recordRecentSearch(trimmedQuery)
+                        searchIsDone()
                         store.play(tracks: [track], startingAt: 0)
                     }
                 }
@@ -691,7 +703,7 @@ public struct MobileSearchView: View {
             let resolvedTrack = store.track(by: match.trackID)
             let isPlayingThis = store.nowPlayingTrackID == match.trackID
             let button = Button {
-                store.recordRecentSearch(trimmedQuery)
+                searchIsDone()
                 if let track = resolvedTrack {
                     store.play(tracks: [track], startingAt: 0)
                 }
@@ -734,7 +746,7 @@ public struct MobileSearchView: View {
             .contextMenu {
                 if let track = resolvedTrack {
                     searchSongContextMenuContent(for: track) {
-                        store.recordRecentSearch(trimmedQuery)
+                        searchIsDone()
                         store.play(tracks: [track], startingAt: 0)
                     }
                 }
@@ -753,7 +765,7 @@ public struct MobileSearchView: View {
         let resolvedTrack = store.track(by: match.trackID)
         let isPlayingThis = store.nowPlayingTrackID == match.trackID
         let playAction: () -> Void = {
-            store.recordRecentSearch(trimmedQuery)
+            searchIsDone()
             if let track = resolvedTrack {
                 let startIdx = resolvedTracks.firstIndex(where: { $0.id == track.id }) ?? 0
                 let queueTracks = resolvedTracks.isEmpty ? [track] : resolvedTracks
@@ -881,7 +893,7 @@ public struct MobileSearchView: View {
         let resolvedTrack = store.track(by: match.trackID)
         let isPlayingThis = store.nowPlayingTrackID == match.trackID
         let playAction: () -> Void = {
-            store.recordRecentSearch(trimmedQuery)
+            searchIsDone()
             if let track = resolvedTrack {
                 store.play(tracks: [track], startingAt: 0)
             }
@@ -998,47 +1010,14 @@ public struct MobileSearchView: View {
     @ViewBuilder
     private func albumContextMenuContent(for albumKey: String) -> some View {
         if let album = store.album(by: albumKey) {
-            Button {
-                store.recordRecentSearch(trimmedQuery)
-                store.playAlbum(album, shuffled: false)
-            } label: {
-                Label("Play", systemImage: "play")
-            }
-            Button {
-                store.recordRecentSearch(trimmedQuery)
-                store.playAlbum(album, shuffled: true)
-            } label: {
-                Label("Shuffle", systemImage: "shuffle")
-            }
-            Button {
-                store.playNext(album.tracks)
-                MobileHaptics.queueAdded(reduceMotion: reduceMotion)
-            } label: {
-                Label("Play Next", systemImage: "text.insert")
-            }
-            Button {
-                store.addToQueue(album.tracks)
-                MobileHaptics.queueAdded(reduceMotion: reduceMotion)
-            } label: {
-                Label("Add to Queue", systemImage: "text.append")
-            }
-            Divider()
-            Button {
-                trackIDsToAddToPlaylist = album.trackIDs
-            } label: {
-                Label("Add to Playlist", systemImage: "text.badge.plus")
-            }
-            Button {
-                tracksToEditTags = album.tracks
-            } label: {
-                Label("Edit Album Tags", systemImage: "tag")
-            }
-            Divider()
-            Button(role: .destructive) {
-                pendingRemoval = SongRemoval(album.tracks, album: album.title.shownName)
-            } label: {
-                Label("Remove from Device", systemImage: "trash")
-            }
+            MobileAlbumActionsMenuContent(
+                album: album,
+                store: store,
+                onAddToPlaylist: { trackIDsToAddToPlaylist = $0.trackIDs },
+                onEditTags: { tracksToEditTags = $0.tracks },
+                onRequestRemoval: { pendingRemoval = $0 },
+                onWillPlay: { store.recordRecentSearch(trimmedQuery) }
+            )
         }
     }
 

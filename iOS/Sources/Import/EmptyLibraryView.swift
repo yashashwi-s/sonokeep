@@ -184,6 +184,32 @@ public struct EmptyLibraryView: View {
                     action: onTrySampleMusic
                 )
             }
+
+            // This page stands in for Library, where both are found otherwise. The iPad has them in its sidebar.
+            if selectSidebarDestination == nil {
+                Section {
+                    // By value: the stack keeps these pages open when an import ends and the library takes this place.
+                    NavigationLink(value: IPadSidebarDestination.openSubsonic) {
+                        choiceLabel(
+                            title: "OpenSubsonic Servers",
+                            subtitle: "Play from your own music server, such as Navidrome, Jellyfin or Gonic.",
+                            systemImage: "server.rack"
+                        )
+                    }
+                    .mobilePointerHover(.highlight)
+
+                    NavigationLink(value: IPadSidebarDestination.radio) {
+                        choiceLabel(
+                            title: "Internet Radio",
+                            subtitle: "Listen to stations without any files of your own.",
+                            systemImage: "antenna.radiowaves.left.and.right"
+                        )
+                    }
+                    .mobilePointerHover(.highlight)
+                } header: {
+                    Text("Listen without Files")
+                }
+            }
         }
         .listStyle(.insetGrouped)
         .mobileGroupedListSurface()
@@ -218,23 +244,7 @@ public struct EmptyLibraryView: View {
     ) -> some View {
         Button(action: action) {
             HStack(alignment: .center, spacing: 14) {
-                Image(systemName: systemImage)
-                    .font(.title3)
-                    .foregroundStyle(.tint)
-                    .frame(width: 28, alignment: .center)
-                    .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    // Inside a button, .primary and .secondary turn into shades of the accent colour,
-                    // which made the description too pale to read.
-                    Text(title)
-                        .font(.headline)
-                        .foregroundStyle(palette.primaryInk)
-                    Text(subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(palette.secondaryInk)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                choiceLabel(title: title, subtitle: subtitle, systemImage: systemImage)
 
                 Spacer(minLength: 8)
 
@@ -243,12 +253,36 @@ public struct EmptyLibraryView: View {
                     .foregroundStyle(palette.tertiaryInk)
                     .accessibilityHidden(true)
             }
-            .padding(.vertical, 6)
             .contentShape(Rectangle())
         }
         .disabled(isImporting)
         .mobilePointerHover(.highlight)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+    }
+
+    private func choiceLabel(
+        title: LocalizedStringKey, subtitle: LocalizedStringKey, systemImage: String
+    ) -> some View {
+        HStack(alignment: .center, spacing: 14) {
+            Image(systemName: systemImage)
+                .font(.title3)
+                .foregroundStyle(.tint)
+                .frame(width: 28, alignment: .center)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 3) {
+                // Inside a button, .primary and .secondary turn into shades of the accent colour,
+                // which made the description too pale to read.
+                Text(title)
+                    .font(.headline)
+                    .foregroundStyle(palette.primaryInk)
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(palette.secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.vertical, 6)
     }
 }

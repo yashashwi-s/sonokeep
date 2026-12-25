@@ -158,11 +158,14 @@ struct MobileAlbumsEmptyView: View {
                 description: Text("Albums you sync or import will appear here.")
             )
         case .filter:
-            ContentUnavailableView(
-                "No \(query.filter.title)",
-                systemImage: "square.stack",
-                description: Text("No releases classified under \(query.filter.title).")
-            )
+            ContentUnavailableView {
+                Label("No \(query.filter.title)", systemImage: "square.stack")
+            } description: {
+                Text("No releases classified under \(query.filter.title).")
+            } actions: {
+                Button("Clear Filters", action: onShowAll)
+                    .buttonStyle(MobileTextButtonStyle())
+            }
         case .search:
             ContentUnavailableView.search(text: query.search)
         case .searchWithFilter:

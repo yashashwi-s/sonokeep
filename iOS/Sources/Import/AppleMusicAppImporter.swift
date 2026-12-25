@@ -123,7 +123,7 @@ public struct AppleMusicImportSummary: Sendable, Equatable {
 /// and items without a readable `assetURL`, reporting exact counts.
 public struct AppleMusicAppImporter: Sendable {
     public static let disclosureText =
-        String(localized: "Only local, non-DRM songs downloaded to this device can be imported from the Music app. Apple Music streaming tracks and DRM-protected purchases are skipped.")
+        String(localized: "Only songs that are stored on this device and have no copy protection can be added from the Music app. Songs from an Apple Music subscription and protected purchases are skipped.")
 
     public init() {}
 
@@ -168,7 +168,7 @@ public struct AppleMusicAppImporter: Sendable {
             parts.append(String(localized: "\(countText(failed, "item")) could not be exported."))
         }
         if ranOutOfSpace {
-            parts.append(String(localized: "There isn't enough storage space available."))
+            parts.append(String(localized: "There isn't enough storage space available. Free up some space, then try again."))
         }
         return parts.joined(separator: " ")
     }
@@ -190,11 +190,11 @@ public struct AppleMusicAppImporter: Sendable {
             let msg: String
             switch authStatus {
             case .denied:
-                msg = String(localized: "Media library access is turned off. Enable Media and Apple Music access in Settings to import local songs.")
+                msg = String(localized: "SonoKeep isn’t allowed to see the songs in the Music app. Turn on Media & Apple Music for SonoKeep in Settings.")
             case .restricted:
-                msg = String(localized: "Media library access is restricted on this device.")
+                msg = String(localized: "This device does not let SonoKeep see your music. Check Screen Time in Settings.")
             default:
-                msg = String(localized: "Media library permission is required to inspect local songs in the Music app.")
+                msg = String(localized: "SonoKeep needs your permission to find the songs in the Music app. Try again and allow access.")
             }
             return AppleMusicImportSummary(imported: 0, skippedDRMOrCloud: 0, message: msg, hadAccess: false)
         }

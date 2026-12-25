@@ -143,7 +143,7 @@ public enum EqualizerAPOCodec: Sendable {
                 for entry in value.split(separator: ";") {
                     let parts = entry.split(whereSeparator: { $0.isWhitespace })
                     guard !parts.isEmpty else { continue }
-                    if parts.count >= 2, let hz = parseDecimal(String(parts[0])), hz > 0, let db = parseDecimal(String(parts[1])) {
+                    if parts.count >= 2, let hz = parseDecimal(String(parts[0])), (1...1_000_000).contains(hz), let db = parseDecimal(String(parts[1])) {
                         points.append(CurvePoint(hz: hz, db: limited(db, to: -24...24, "dB", in: "GraphicEQ: \(entry)", &warnings)))
                     } else {
                         warnings.append(leftOut("GraphicEQ: \(entry)"))

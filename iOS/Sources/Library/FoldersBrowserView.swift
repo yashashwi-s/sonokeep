@@ -32,8 +32,8 @@ public enum MobileFolderSortOption: String, CaseIterable, Identifiable, Sendable
     public var title: String {
         switch self {
         case .name: return String(localized: "Name")
-        case .trackCount: return String(localized: "Track Count")
-        case .date: return String(localized: "Date Added")
+        case .trackCount: return String(localized: "Most Songs")
+        case .date: return String(localized: "Recently Added")
         }
     }
 }
@@ -236,7 +236,7 @@ public struct FoldersBrowserView: View {
                         }
                     }
                 } label: {
-                    Label("Folder View & Sort", systemImage: browseMode == .flat ? "list.bullet" : "line.3.horizontal.decrease.circle")
+                    Label("Folder View & Sort", systemImage: "arrow.up.arrow.down")
                 }
                 .mobilePointerHover(.highlight)
                 .accessibilityLabel("Folder layout and sort")
@@ -245,6 +245,30 @@ public struct FoldersBrowserView: View {
     }
 
     private func folderRowLabel(_ folder: MobileFolderNode) -> some View {
+        let isAlone = browseMode == .flat || !searchText.isEmpty
+        return MobileFolderRow(
+            folder: folder,
+            summary: isAlone ? store.folderSummary(folder, songCount: folder.songs.count) : folder.contentSummary
+        )
+    }
+}
+
+private extension MobileFolderNode {
+    /// "3 folders · 120 songs"
+    var contentSummary: String {
+        let songs = MobileLibraryFormatting.songCountLabel(totalTrackCount)
+        return subfolders.isEmpty ? songs : "\(countText(subfolders.count, "folder")) · \(songs)"
+    }
+}
+
+/// A folder in a list, the same on the first page and inside another folder.
+private struct MobileFolderRow: View {
+    let folder: MobileFolderNode
+    let summary: String
+    @Environment(\.mobileThemePalette) private var palette
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
         HStack(spacing: 12) {
             Image(systemName: folder.isLinkedSource ? "folder.badge.gearshape" : "folder")
                 .font(.title3)
@@ -256,19 +280,10 @@ public struct FoldersBrowserView: View {
                 Text(folder.name)
                     .font(.body)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                if browseMode == .flat || !searchText.isEmpty {
-                    Text(store.folderSummary(folder, songCount: folder.songs.count))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                } else {
-                    let subfolderSummary = folder.subfolders.isEmpty
-                        ? MobileLibraryFormatting.songCountLabel(folder.totalTrackCount)
-                        : "\(countText(folder.subfolders.count, "folder")) · \(MobileLibraryFormatting.songCountLabel(folder.totalTrackCount))"
-                    Text(subfolderSummary)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+                Text(summary)
+                    .font(.caption)
+                    .foregroundStyle(palette.secondaryInk)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
             }
         }
     }
@@ -323,20 +338,7 @@ public struct FolderNodeDetailView: View {
                                 NavigationLink {
                                     FolderNodeDetailView(node: child, store: store)
                                 } label: {
-                                    HStack(spacing: 12) {
-                                        Image(systemName: "folder")
-                                            .foregroundStyle(palette.accentColor)
-                                            .mobileIconColumn(26)
-                                            .accessibilityHidden(true)
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(child.name)
-                                                .font(.body)
-                                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                                            Text(MobileLibraryFormatting.songCountLabel(child.totalTrackCount))
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                        }
-                                    }
+                                    MobileFolderRow(folder: child, summary: child.contentSummary)
                                 }
                                 .mobilePointerHover(.highlight)
                                 .songGroupMenu(store: store) { child.allTracksRecursive }

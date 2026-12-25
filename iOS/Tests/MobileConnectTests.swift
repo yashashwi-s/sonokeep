@@ -417,6 +417,32 @@ final class MobileConnectTests: XCTestCase {
         XCTAssertNotNil(console.lastError)
     }
 
+    /// While it connected there was only a grey button, and no way to stop.
+    func testStudioLinkSaysThatItConnectsAndCanBeStopped() async throws {
+        let mac = FakeMac()
+        let server = SyncServerListener(handler: mac, pskStore: InMemorySyncPSKStore())
+        defer { Task { await server.stopAll() } }
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (code, pairingPort) = try await server.startPairingWindow()
+        let manager = makeManager(database: try LibraryDatabase.inMemory())
+        try await manager.pair(with: discovered(mac, port: pairingPort), sixDigitCode: code.code)
+        let port = await server.syncPort
+        manager.setDirectEndpoint(try loopback(try XCTUnwrap(port)), forPeerID: mac.serverPeerID)
+        let peer = try XCTUnwrap(manager.pairedPeers.first)
+
+        let console = StudioLinkSessionController()
+        XCTAssertFalse(console.isConnecting(to: peer.peerID))
+        let connecting = Task { await console.connect(peer: peer, using: manager) }
+        while console.connectionState == .disconnected { await Task.yield() }
+        XCTAssertTrue(console.isConnecting(to: peer.peerID))
+        XCTAssertFalse(console.isConnecting(to: "another Mac"), "Only the Mac that was tapped says so")
+
+        console.disconnect()
+        await connecting.value
+        XCTAssertEqual(console.connectionState, .disconnected, "The late answer does not connect after Cancel")
+        XCTAssertNil(console.lastError)
+    }
+
     // MARK: - Music servers
 
     private func makeServerStore() throws -> MobileOpenSubsonicStore {

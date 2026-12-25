@@ -395,7 +395,9 @@ public actor MobileLoudnessBackgroundScanner {
 
             // Analyze off-actor at `.background` priority; never touches the audio file on disk.
             let measuring = Task.detached(priority: .background) {
-                try? await ReplayGainScanner.scanTrack(at: fileURL)
+                try? await ReplayGainScanner.scanTrack(
+                    at: fileURL, startSeconds: candidate.cueStartSeconds, endSeconds: candidate.cueEndSeconds
+                )
             }
             let scanResult: ReplayGainResult? = await withTaskCancellationHandler {
                 await measuring.value

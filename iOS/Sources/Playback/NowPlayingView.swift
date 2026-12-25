@@ -89,6 +89,10 @@ private struct NowPlayingStage: View {
     }
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
     @State private var queueDetent: PresentationDetent = .medium
+    @State private var pageHeight: CGFloat = 0
+    private var queueOpening: PresentationDetent {
+        QueueAndSavedQueuesSheet.openingHeight(page: pageHeight, largeText: typeSize.isAccessibilitySize)
+    }
     @State private var syncSource: MobileTapToSyncLyricsSheet.Source?
     @State private var showingDrive = false
     @State private var showingLivingRoomDisplay = false
@@ -148,21 +152,17 @@ private struct NowPlayingStage: View {
         controller.activeEQSettings
     }
 
-    private var isActiveRouteDSPActive: Bool {
-        (!controller.isEQBypassedForCompare && activeRouteEQSettings.isEffectivelyActive)
-            || controller.stereoMatrixSettings.isEffectivelyActive
-            || controller.convolutionSettings.isEffectivelyActive
-    }
-
     private var activeRouteDSPAccessibilityValue: String {
         let settings = activeRouteEQSettings
         var activeParts: [String] = []
         if controller.stereoMatrixSettings.isEffectivelyActive { activeParts.append(String(localized: "Stereo matrix on")) }
         if controller.convolutionSettings.isEffectivelyActive { activeParts.append(String(localized: "Convolution on")) }
+        if controller.nightContourSettings.isEffectivelyActive { activeParts.append(String(localized: "Equal-Loudness Contour")) }
         if controller.isEQBypassedForCompare {
             return (activeParts + [String(localized: "Equalizer bypassed")]).joined(separator: ", ")
         }
         if settings.isEnabled { activeParts.append(String(localized: "Equalizer on")) }
+        if controller.toneConsoleSettings.isEffectivelyActive { activeParts.append(String(localized: "Tone Console")) }
         if settings.headphoneProfileID != nil { activeParts.append(String(localized: "Headphone profile on")) }
         if settings.crossfeedPreset != .off { activeParts.append(String(localized: "Crossfeed on")) }
         return activeParts.isEmpty ? String(localized: "Off") : activeParts.joined(separator: ", ")
@@ -204,6 +204,10 @@ private struct NowPlayingStage: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                pageHeight = height
+                if !showingQueue.wrappedValue { queueDetent = queueOpening }
             }
         }
         .foregroundStyle(theme.ink)
@@ -256,7 +260,7 @@ private struct NowPlayingStage: View {
         .sheet(isPresented: $showingSignalPath) {
             SignalPathSheet(controller: controller).mobileSheetTheme()
         }
-        .sheet(isPresented: showingQueue, onDismiss: { queueDetent = .medium }) {
+        .sheet(isPresented: showingQueue, onDismiss: { queueDetent = queueOpening }) {
             QueueAndSavedQueuesSheet(controller: controller,
                                      initialTab: panel.wrappedValue == .savedQueues ? .savedQueues : .upNext)
                 .presentationDetents([.fraction(0.42), .medium, .large], selection: $queueDetent)
@@ -798,7 +802,7 @@ private struct NowPlayingStage: View {
                 guard allowSwipeUpQueue,
                       controller.gesturePreferences.swipeUpForQueuePeek,
                       delta.height < -56, -delta.height > abs(delta.width) * 1.5 else { return }
-                queueDetent = .fraction(0.42)
+                queueDetent = queueOpening == .large ? .large : .fraction(0.42)
                 panel.wrappedValue = .upNext
                 MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
             },
@@ -1066,6 +1070,8 @@ private struct NowPlayingStage: View {
                 if let bookmark = await controller.addBookmark(at: position),
                    controller.currentTrackBookmarks.contains(where: { $0.id == bookmark.id }) {
                     feedback = ArtworkFeedback(text: String(localized: "Bookmark added"), symbol: "bookmark.fill")
+                } else if let problem = controller.markProblem {
+                    feedback = ArtworkFeedback(text: problem, symbol: "exclamationmark.triangle")
                 }
             }
         }
@@ -1339,12 +1345,12 @@ private struct NowPlayingStage: View {
             } label: {
                 Image(systemName: "forward.fill")
                     .font(.title2)
-                    .foregroundStyle(theme.ink)
+                    .foregroundStyle(theme.ink.opacity(controller.hasSongToSkipTo ? 1 : 0.35)) // as in the small player
                     .frame(width: 48, height: 48)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(controller.currentQueueIndex + 1 >= controller.queue.count && controller.repeatMode != .all)
+            .disabled(!controller.hasSongToSkipTo)
             .accessibilityLabel("Next song")
 
             Spacer(minLength: 0)
@@ -1404,7 +1410,7 @@ private struct NowPlayingStage: View {
             } label: {
                 Image(systemName: "slider.horizontal.3")
                     .font(.body)
-                    .foregroundStyle(isActiveRouteDSPActive ? palette.playerAccent : palette.secondaryInk)
+                    .foregroundStyle(controller.changesSound ? palette.playerAccent : palette.secondaryInk)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -1428,6 +1434,7 @@ private struct NowPlayingStage: View {
             Spacer(minLength: 0)
 
             Button {
+                queueDetent = queueOpening
                 panel.wrappedValue = .upNext
             } label: {
                 Image(systemName: "list.bullet.rectangle")
@@ -1660,27 +1667,35 @@ private struct NowPlayingSideBreakBanner: View {
     @ObservedObject var sessionController: MobileAlbumSessionController
     let palette: MobileThemePalette
     let onContinue: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         if let label = sessionController.pendingSideBreakLabel {
-            HStack(spacing: 10) {
-                Image(systemName: "record.circle")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(palette.playerAccent)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("End of side · Ready for \(label)")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(palette.primaryInk)
-                        .lineLimit(2)
-                    if let glance = sessionController.formattedGlanceLine {
-                        Text(glance)
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(palette.secondaryInk)
-                            .lineLimit(1)
+            // Beside the button, large text has room for a few letters on each line.
+            let layout = typeSize >= .xxLarge
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                : AnyLayout(HStackLayout(spacing: 10))
+            layout {
+                HStack(spacing: 10) {
+                    Image(systemName: "record.circle")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(palette.playerAccent)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("End of side · Ready for \(label)")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(palette.primaryInk)
+                            .lineLimit(typeSize >= .xxLarge ? nil : 3)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let glance = sessionController.formattedGlanceLine {
+                            Text(glance)
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(palette.secondaryInk)
+                                .lineLimit(1)
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
                 Button("Continue", action: onContinue)
                     .font(.subheadline.weight(.semibold))
                     .buttonStyle(.borderedProminent)
@@ -1688,6 +1703,7 @@ private struct NowPlayingSideBreakBanner: View {
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1) // like the message about an error
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))

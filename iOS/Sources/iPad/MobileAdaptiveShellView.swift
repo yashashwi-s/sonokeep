@@ -1077,6 +1077,9 @@ public struct MobileAdaptiveShellView<
                             else if isLibraryEmpty { emptyStateContent() }
                             else { libraryCategoryContent(category) }
                         }
+                        .navigationDestination(for: IPadSidebarDestination.self) { source in
+                            compactSourceView(source)
+                        }
                         .navigationTitle(tab.title)
                         .toolbar { compactUtilityToolbar }
                     }
@@ -1096,6 +1099,9 @@ public struct MobileAdaptiveShellView<
                     } else {
                         homeContent()
                     }
+                }
+                .navigationDestination(for: IPadSidebarDestination.self) { source in
+                    compactSourceView(source)
                 }
                 .navigationTitle(isLibraryEmpty ? "SonoKeep" : MobileRootTab.home.title)
                 .navigationBarTitleDisplayMode(.large)
@@ -1180,6 +1186,9 @@ public struct MobileAdaptiveShellView<
                                 }
                             }
                     }
+                }
+                .navigationDestination(for: IPadSidebarDestination.self) { source in
+                    compactSourceView(source)
                 }
             }
         }
@@ -1344,9 +1353,11 @@ public struct MobileAdaptiveShellView<
                 if tier == .compact {
                     compactPanel = isPresentingNowPlaying && compactPanel == .upNext ? nil : .upNext
                     isPresentingNowPlaying = true
-                } else if isPresentingNowPlaying && nowPlayingPanel == .upNext {
-                    isPresentingNowPlaying = false
+                } else if isPresentingNowPlaying {
+                    // Only the player knows whether the queue stands beside the cover or behind it.
+                    NotificationCenter.default.post(name: .sonoKeepMobileToggleQueue, object: windowRouteID)
                 } else {
+                    workspace.opensPlayerOnQueue = true
                     nowPlayingPanel = .upNext
                     isPresentingNowPlaying = true
                 }
@@ -1354,10 +1365,7 @@ public struct MobileAdaptiveShellView<
             onOpenSettings: {
                 guard !workspace.hasOpenSheet else { return }
                 if tier != .compact {
-                    isPresentingNowPlaying = false
-                    workspace.openPage = nil
-                    iPadDetailPath = NavigationPath()
-                    sidebarDestination = .settings
+                    navigate(.settings, tier: tier)
                 } else if isPresentingNowPlaying {
                     pendingActionAfterNowPlayingDismiss = .openCompactSheet(.settings)
                     isPresentingNowPlaying = false

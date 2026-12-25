@@ -754,7 +754,7 @@ public struct MobileHomeView: View {
                 sectionHeader(title: item.displayTitle, subtitle: nil) { EmptyView() }
                 adaptiveCardList(items: shown, dividerLeading: 60) { _, bookmark in
                     if let track = store.track(by: bookmark.trackID) {
-                        Button {
+                        let resume: () -> Void = {
                             guard let playback else { return }
                             forgetMix()
                             Task {
@@ -765,7 +765,8 @@ public struct MobileHomeView: View {
                                     elapsedSeconds: bookmark.positionSeconds
                                 )
                             }
-                        } label: {
+                        }
+                        Button(action: resume) {
                             VStack(alignment: .leading, spacing: 4) {
                                 Label(bookmark.name.isEmpty ? track.displayTitle : bookmark.name, systemImage: "bookmark")
                                 Text("\(track.displayTitle) · \(MobileLibraryFormatting.trackDuration(bookmark.positionSeconds))")
@@ -777,6 +778,7 @@ public struct MobileHomeView: View {
                         .buttonStyle(.plain)
                         .disabled(playback == nil)
                         .accessibilityHint("Plays from the bookmark")
+                        .contextMenu { songMenu(for: track, onPlay: resume) }
                     }
                 }
             }
@@ -905,6 +907,7 @@ public struct MobileHomeView: View {
                         } label: {
                             Label("Resume Queue", systemImage: "play")
                         }
+                        Divider()
                         Button(role: .destructive) {
                             queuePendingDeletion = queue
                         } label: {

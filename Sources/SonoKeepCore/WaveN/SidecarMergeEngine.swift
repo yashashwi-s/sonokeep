@@ -652,84 +652,38 @@ public enum SidecarMergeEngine: Sendable {
             return [single]
         }
 
-        func makeEmptyPage() -> SKS3SidecarBundle {
-            SKS3SidecarBundle(originDeviceID: bundle.originDeviceID)
-        }
-
-        func isPageEmpty(_ page: SKS3SidecarBundle) -> Bool {
-            page.tombstones.isEmpty
-                && page.physicalEditions.isEmpty
-                && page.physicalEditionLinks.isEmpty
-                && page.albumNotes.isEmpty
-                && page.marginalia.isEmpty
-                && page.bookmarks.isEmpty
-                && page.practiceLoops.isEmpty
-                && page.savedQueues.isEmpty
-                && page.hearingDoseRecords.isEmpty
-                && page.playEvents.isEmpty
-        }
-
+        // Every item is encoded once and the sizes are added up. Encoding whole pages again to see what fits took many
+        // seconds at every sync with a long listening history.
+        let emptyPage = SKS3SidecarBundle(originDeviceID: bundle.originDeviceID)
+        let emptyBytes = worstCaseEncodedBytes(emptyPage)
         var pages: [SKS3SidecarBundle] = []
-        var currentPage = makeEmptyPage()
+        var currentPage = emptyPage
+        var isPageEmpty = true
+        var msBytes = emptyBytes, defaultBytes = emptyBytes
 
-        func pack<T>(_ items: [T], into keyPath: WritableKeyPath<SKS3SidecarBundle, [T]>) {
-            var cursor = 0
-            while cursor < items.count {
-                let remaining = items.count - cursor
+        func finishPage() {
+            pages.append(currentPage)
+            currentPage = emptyPage
+            isPageEmpty = true
+            (msBytes, defaultBytes) = (emptyBytes, emptyBytes)
+        }
 
-                // Fast check: try fitting all remaining items in the current page.
-                var allCandidate = currentPage
-                allCandidate[keyPath: keyPath].append(contentsOf: items[cursor..<items.count])
-                if worstCaseEncodedBytes(allCandidate) <= limit {
-                    currentPage = allCandidate
-                    cursor = items.count
-                    break
+        func pack<T: Encodable>(_ items: [T], into keyPath: WritableKeyPath<SKS3SidecarBundle, [T]>) {
+            var start = 0
+            for (index, item) in items.enumerated() {
+                // One byte for the comma. An item that alone exceeds the limit gets a page of its own.
+                let ms = ((try? msEncoder.encode(item).count) ?? limit) + 1
+                let other = ((try? defaultEncoder.encode(item).count) ?? limit) + 1
+                if !isPageEmpty, max(msBytes + ms, defaultBytes + other) > limit {
+                    currentPage[keyPath: keyPath].append(contentsOf: items[start..<index])
+                    start = index
+                    finishPage()
                 }
-
-                // Exponential probe to find upper bound that exceeds limit, then binary search exact fit.
-                func fitsCount(_ count: Int) -> Bool {
-                    var candidate = currentPage
-                    candidate[keyPath: keyPath].append(contentsOf: items[cursor..<(cursor + count)])
-                    return worstCaseEncodedBytes(candidate) <= limit
-                }
-
-                var low = 0
-                var high = 1
-                while high < remaining && fitsCount(high) {
-                    low = high
-                    high = min(remaining, high * 2)
-                }
-                if high == remaining && fitsCount(high) {
-                    low = remaining
-                } else {
-                    var lo = low
-                    var hi = high
-                    while lo + 1 < hi {
-                        let mid = lo + (hi - lo) / 2
-                        if fitsCount(mid) {
-                            lo = mid
-                        } else {
-                            hi = mid
-                        }
-                    }
-                    low = lo
-                }
-
-                if low > 0 {
-                    currentPage[keyPath: keyPath].append(contentsOf: items[cursor..<(cursor + low)])
-                    cursor += low
-                }
-
-                if cursor < items.count {
-                    if isPageEmpty(currentPage) {
-                        // Single item alone exceeds limit: emit on its own page to preserve data and avoid infinite loop.
-                        currentPage[keyPath: keyPath].append(items[cursor])
-                        cursor += 1
-                    }
-                    pages.append(currentPage)
-                    currentPage = makeEmptyPage()
-                }
+                isPageEmpty = false
+                msBytes += ms
+                defaultBytes += other
             }
+            currentPage[keyPath: keyPath].append(contentsOf: items[start...])
         }
 
         // Pack tombstones & editions before links so page-by-page ingestion honors foreign keys cleanly.
@@ -744,9 +698,7 @@ public enum SidecarMergeEngine: Sendable {
         pack(bundle.hearingDoseRecords, into: \.hearingDoseRecords)
         pack(bundle.playEvents, into: \.playEvents)
 
-        if !isPageEmpty(currentPage) || pages.isEmpty {
-            pages.append(currentPage)
-        }
+        if !isPageEmpty || pages.isEmpty { finishPage() }
 
         let total = pages.count
         for idx in pages.indices {

@@ -176,6 +176,11 @@ public struct MobileNightContourView: View {
                 .tint(palette.celadonHigh.color)
                 .disabled(isDSPLocked)
 
+                Text("Adds bass and treble when you listen quietly, so that music doesn’t sound thin. At higher volume nothing changes.")
+                    .font(.caption)
+                    .foregroundStyle(palette.secondaryInk.color)
+                    .fixedSize(horizontal: false, vertical: true)
+
                 // Four values in a row, or two by two where the row would cut them.
                 if horizontalSizeClass == .compact || dynamicTypeSize.isAccessibilitySize {
                     Grid(horizontalSpacing: 10, verticalSpacing: 10) {

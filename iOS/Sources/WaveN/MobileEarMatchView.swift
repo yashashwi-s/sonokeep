@@ -180,6 +180,11 @@ public struct MobileEarMatchView: View {
             infoMessage: String(localized: "Generates hard-limited swept sine, 1/3-octave narrowband noise, phantom center balance, and bass roll-off probes to pinpoint ear-canal resonances and balance shifts.")
         ) {
             VStack(alignment: .leading, spacing: 14) {
+                Text("Put on headphones, choose a frequency and play the tone. Try a little higher and lower, and drop a pin where it sounds clearly louder or sharper. The pins can become a correction in the equalizer.")
+                    .font(.caption)
+                    .foregroundStyle(palette.secondaryInk.color)
+                    .fixedSize(horizontal: false, vertical: true)
+
                 // 4 Probe Modes
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                     ForEach(EarMatchMode.allCases, id: \.self) { mode in

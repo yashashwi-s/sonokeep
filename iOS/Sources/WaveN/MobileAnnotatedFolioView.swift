@@ -15,6 +15,7 @@ public struct MobileAnnotatedFolioView: View {
     @Environment(\.mobileThemePalette) private var theme
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openMobileImportHub) private var openImportHub
 
     @State private var selectedTrack: Track?
     @State private var marginalia: [TrackMarginalia] = []
@@ -52,17 +53,23 @@ public struct MobileAnnotatedFolioView: View {
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                trackHeaderCard
+                if !store.isEmpty || selectedTrack != nil { trackHeaderCard }
                 if let track = selectedTrack {
                     timelinePinCard(track: track)
                     notesListCard(track: track)
                     exportCard(track: track)
-                } else {
-                    ContentUnavailableView(
-                        "No Track Selected",
-                        systemImage: "bookmark.square",
-                        description: Text("Import or play a song to anchor time-coded listening marginalia.")
-                    )
+                } else if store.isEmpty {
+                    ContentUnavailableView {
+                        Label("No Music Yet", systemImage: "music.note")
+                    } description: {
+                        Text("Import songs first. Then you can write notes at exact moments of a song here.")
+                    } actions: {
+                        if let openImportHub {
+                            Button("Add Music") { openImportHub() }
+                                .buttonStyle(.borderedProminent)
+                                .mobileProminentButtonTint()
+                        }
+                    }
                 }
             }
             .padding(16)
@@ -138,6 +145,10 @@ public struct MobileAnnotatedFolioView: View {
             Button("Cancel", role: .cancel) {}
         } message: { item in
             Text(item.note)
+        }
+        .onChange(of: store.isEmpty) { _, isEmpty in
+            // The first songs can arrive while this page is open.
+            if !isEmpty, selectedTrack == nil { selectedTrack = playback.currentTrack ?? store.tracks.first }
         }
         .task(id: selectedTrack?.id) {
             statusMessage = nil
@@ -302,7 +313,7 @@ public struct MobileAnnotatedFolioView: View {
                     .foregroundStyle(palette.secondaryInk.color)
             }
             if marginalia.isEmpty {
-                Text("No marginalia anchored to this track yet. Record mastering observations, score cues, or liner booklet page references.")
+                Text("No notes for this song yet. Write down what you hear, a place in the score or a page of the booklet.")
                     .font(.caption)
                     .foregroundStyle(palette.secondaryInk.color)
             } else {

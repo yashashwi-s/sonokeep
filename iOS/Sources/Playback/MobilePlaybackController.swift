@@ -397,6 +397,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private var originalPositions: [Int]?
     @Published public private(set) var savedQueues: [SavedQueue] = []
     @Published public private(set) var queueError: String?
+    /// Why the last change of a bookmark or a saved loop was not kept.
+    @Published private(set) var markProblem: String?
     private var inMemorySavedTracks: [UUID: [Track]] = [:]
     @Published public private(set) var activeSavedQueueID: UUID?
     @Published public private(set) var telemetry: MobilePlaybackTelemetry = MobilePlaybackTelemetry()
@@ -3542,7 +3544,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             updatedAt: now
         )
         if let database {
-            try? await database.upsertPracticeLoop(loop)
+            guard await keepsMark({ try await database.upsertPracticeLoop(loop) }) else { return nil }
             await refreshPracticeLoopsForCurrentTrack()
         } else {
             currentTrackPracticeLoops.append(loop)
@@ -3566,7 +3568,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         updated.name = trimmed
         updated.updatedAt = Date()
         if let database {
-            try? await database.upsertPracticeLoop(updated)
+            let renamed = updated
+            guard await keepsMark({ try await database.upsertPracticeLoop(renamed) }) else { return false }
             await refreshPracticeLoopsForCurrentTrack()
         } else {
             currentTrackPracticeLoops[index] = updated
@@ -3574,10 +3577,23 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         return true
     }
 
+    /// Runs one change of the bookmarks or loops, and says so when the library could not keep it.
+    private func keepsMark(_ change: () async throws -> Void) async -> Bool {
+        do {
+            try await change()
+            if markProblem != nil { markProblem = nil }
+            return true
+        } catch {
+            logger.error("A bookmark or loop was not saved: \(error.localizedDescription, privacy: .public)")
+            markProblem = String(localized: "Couldn’t save to the library.")
+            return false
+        }
+    }
+
     public func deletePracticeLoop(id: UUID) async {
         let trackID = currentTrackPracticeLoops.first(where: { $0.id == id })?.trackID ?? currentTrack?.id
         if let database {
-            try? await database.deletePracticeLoop(id: id)
+            guard await keepsMark({ try await database.deletePracticeLoop(id: id) }) else { return }
             try? await database.upsertSidecarTombstone(SidecarTombstone(
                 entityKind: SidecarMergeEngine.EntityKind.practiceLoop,
                 entityID: id.uuidString,
@@ -3591,6 +3607,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     }
 
     public func refreshBookmarksForCurrentTrack() async {
+        if markProblem != nil { markProblem = nil } // it was about the song before
         guard let track = currentTrack, let database else {
             currentTrackBookmarks = []
             return
@@ -3623,7 +3640,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             name: resolvedName
         )
         if let database {
-            try? await database.upsertBookmark(bookmark)
+            guard await keepsMark({ try await database.upsertBookmark(bookmark) }) else { return nil }
             await refreshBookmarksForCurrentTrack()
         } else {
             currentTrackBookmarks.append(bookmark)
@@ -3635,7 +3652,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     public func deleteBookmark(_ bookmark: TrackBookmark) async {
         if let database {
-            try? await database.deleteBookmark(id: bookmark.id)
+            guard await keepsMark({ try await database.deleteBookmark(id: bookmark.id) }) else { return }
             try? await database.upsertSidecarTombstone(SidecarTombstone(
                 entityKind: SidecarMergeEngine.EntityKind.bookmark,
                 entityID: bookmark.id.uuidString,
@@ -5223,7 +5240,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         scrobbleMessage = nil
         scrobbleBaseline = playSessionAccumulatedSeconds
         guard let database else {
-            scrobbleMessage = String(localized: "Scrobbling needs an available library database.")
+            scrobbleMessage = String(localized: "Scrobbling can’t start because your library could not be opened. Close SonoKeep and open it again.")
             return
         }
         if !settings.activeServices.isEmpty {
@@ -5298,7 +5315,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 guard !Task.isCancelled, self.scrobbleGeneration == generation else { return }
                 self.pendingScrobbles = remaining
                 self.scrobbleMessage = result.failedCount > 0
-                    ? String(localized: "Submission failed. Check your connection and credentials. Listens remain queued.")
+                    ? String(localized: "Your plays could not be sent. Check your internet connection and your keys. SonoKeep keeps the plays until they are sent.")
                     : (result.submittedCount > 0 ? String(localized: "Sent \(countText(result.submittedCount, "scrobble")).") : nil)
             } catch {
                 if !Task.isCancelled, self.scrobbleGeneration == generation {
@@ -5536,6 +5553,15 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             effective.isEnabled = true
         }
         return effective
+    }
+
+    /// Whether anything on the Sound page changes the music right now. The button that opens the page shows it.
+    var changesSound: Bool {
+        let equalizer = !isEQBypassedForCompare
+            && (activeEQSettings.isEffectivelyActive || toneConsoleSettings.isEffectivelyActive)
+        return equalizer || nightContourSettings.isEffectivelyActive
+            || stereoMatrixSettings.isEffectivelyActive || convolutionSettings.isEffectivelyActive
+            || fineDigitalTrimDb < -0.05
     }
 
     /// Previews a live EQ configuration (such as dragging a Mastering EQ node or graphic band)
@@ -6497,7 +6523,7 @@ struct MobileScrobbleSettings: Codable, Equatable, Sendable {
         case server, lastFM, listenBrainz, keychain
         var errorDescription: String? {
             switch self {
-            case .server: String(localized: "Enter an HTTPS ListenBrainz server URL without credentials, query or fragment.")
+            case .server: String(localized: "Enter only the address of your ListenBrainz server. It has to begin with https://.")
             case .lastFM: String(localized: "Enter your Last.fm API key, API secret and session key.")
             case .listenBrainz: String(localized: "Enter your ListenBrainz user token.")
             case .keychain: String(localized: "Couldn’t save credentials in Keychain. Unlock your device and try again.")

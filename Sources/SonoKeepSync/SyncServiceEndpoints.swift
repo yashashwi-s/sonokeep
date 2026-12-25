@@ -259,6 +259,8 @@ public actor SyncServerListener {
     private var activeConnections: [UUID: SyncFramedConnection] = [:]
     /// Which peer each connection belongs to, once known (pairing connections use the pairing identity).
     private var connectionPeerIDs: [UUID: String] = [:]
+    /// The pairing window that is being opened, see `startPairingWindow`.
+    private var openingPairingWindow: Task<Void, Never>?
     /// Pairing connections whose TLS handshake has not finished yet.
     private var pendingPairingHandshakes: Set<UUID> = []
     /// Bumped when a peer is unpaired, so a connection accepted under the old keys is refused.
@@ -397,9 +399,22 @@ public actor SyncServerListener {
 
     /// Opens a temporary single-use 6-digit pairing window (180s expiry, 5-attempt lockout) and
     /// starts an ephemeral TLS 1.2 PSK pairing listener derived from the 6-digit code.
+    /// A second call waits for the first and then closes its window. When both ran at once, one listener stayed open for good.
     public func startPairingWindow(
         code: String? = nil,
         ttlSeconds: TimeInterval = SyncPairingManager.defaultTTLSeconds
+    ) async throws -> (session: SyncPairingSessionSnapshot, pairingPort: UInt16) {
+        let earlier = openingPairingWindow
+        let opening = Task {
+            await earlier?.value
+            return try await openPairingWindow(code: code, ttlSeconds: ttlSeconds)
+        }
+        openingPairingWindow = Task { _ = try? await opening.value }
+        return try await opening.value
+    }
+
+    private func openPairingWindow(
+        code: String?, ttlSeconds: TimeInterval
     ) async throws -> (session: SyncPairingSessionSnapshot, pairingPort: UInt16) {
         stopPairingWindow()
         pendingPairingHandshakes.removeAll()

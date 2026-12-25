@@ -360,7 +360,7 @@ public final class LinkedFoldersStore: @unchecked Sendable {
                 )
             } catch {
                 return .fallbackToCopy(
-                    reason: String(localized: "This storage provider does not allow persistent folder links. Files were copied into SonoKeep instead.")
+                    reason: String(localized: "Folders in this place can’t stay linked, so the files were copied into SonoKeep.")
                 )
             }
 
@@ -376,7 +376,7 @@ public final class LinkedFoldersStore: @unchecked Sendable {
                 )
             } catch {
                 return .fallbackToCopy(
-                    reason: String(localized: "This storage provider does not support direct in-place reads. Files were copied into SonoKeep instead.")
+                    reason: String(localized: "SonoKeep can’t play files directly from this place, so they were copied into SonoKeep.")
                 )
             }
 
@@ -393,7 +393,7 @@ public final class LinkedFoldersStore: @unchecked Sendable {
 
             guard canReadResolved else {
                 return .fallbackToCopy(
-                    reason: String(localized: "This folder could not be read directly in place. Files were copied into SonoKeep instead.")
+                    reason: String(localized: "This folder couldn’t be linked, so the files were copied into SonoKeep.")
                 )
             }
 

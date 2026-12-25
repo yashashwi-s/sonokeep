@@ -368,7 +368,7 @@ public struct MobileStorageAndPrivacyView: View {
         } header: {
             Text("Album Notes")
         } footer: {
-            Text("Album notes are stored in plain JSON on this device and generated into Markdown on demand when shared.")
+            Text("Album notes are kept on this device and, if you sync, on your Mac. When you share them, SonoKeep makes a plain text file (Markdown).")
         }
     }
 
