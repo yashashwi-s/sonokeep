@@ -4,50 +4,76 @@
   {
    "page": "tall-stars-live",
    "clip": "stars",
-   "from": "rate2+0.15",
-   "len": 2.6,
+   "from": "rate2+-0.2",
+   "len": 2.0,
    "view": 0.34
   },
   {
    "page": "tall-stars-live",
    "clip": "stars",
-   "from": "close2+0.1",
-   "len": 3.2,
-   "view": 0.06,
-   "fade": 0.3
+   "from": "close2+-0.2",
+   "len": 3.3,
+   "view": [
+    [
+     0,
+     0.34
+    ],
+    [
+     0.4,
+     0.34
+    ],
+    [
+     1.2,
+     0.06
+    ]
+   ],
+   "fade": 0.2
   },
   {
    "page": "tall-stars-live",
    "clip": "stars",
-   "from": "clear2+0.15",
-   "len": 2.4,
+   "from": "clear2+-0.2",
+   "len": 1.8,
    "view": 0.34,
    "fade": 0.3
   },
   {
    "page": "tall-stars-live",
    "clip": "stars",
-   "from": "away2+0.1",
-   "len": 3.8,
-   "view": 0.06,
-   "fade": 0.3
+   "from": "away2+-0.2",
+   "len": 2.9,
+   "view": [
+    [
+     0,
+     0.34
+    ],
+    [
+     0.4,
+     0.34
+    ],
+    [
+     1.2,
+     0.06
+    ]
+   ],
+   "fade": 0.2
   }
  ],
  "say": [
   {
    "from": 0,
-   "to": 5.7,
+   "to": 5.2,
    "lines": [
-    "This playlist",
-    "fills itself."
+    "Five stars, and it is",
+    "in the playlist."
    ]
   },
   {
-   "from": 6.0,
+   "from": 5.5,
    "to": 99,
    "lines": [
-    "No stars,",
-    "no place in it."
+    "Take them away,",
+    "it is gone."
    ]
   }
  ],
@@ -60,12 +86,9 @@
  "stills": [
   0,
   1,
-  2.2,
-  3.5,
-  5,
-  6.5,
-  8,
-  9,
-  11
+  2.5,
+  4,
+  6,
+  8
  ]
 }
