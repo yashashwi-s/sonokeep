@@ -1,5 +1,6 @@
 import SonoKeepAudio
 import SonoKeepCore
+import SwiftUI
 import XCTest
 @testable import SonoKeep
 
@@ -78,5 +79,13 @@ final class MobileRound9StartTests: XCTestCase {
         XCTAssertTrue(presentation.showsEmptyLibraryPage(isLoaded: true, isEmpty: false))
         presentation.showingListeningRoom = false // Done
         XCTAssertFalse(presentation.showsEmptyLibraryPage(isLoaded: true, isEmpty: false))
+    }
+
+    /// A page opened from Home or Search stays open when an iPad window gets narrow: the Library tab does not know
+    /// `LibraryPage`, so the page has to take its place there under the name every stack knows.
+    func testPageFromHomeMovesToTheNarrowLayout() {
+        let wide = NavigationPath([LibraryPage(route: .album("a"))])
+        XCTAssertEqual(wide.showing(.album("a")), NavigationPath([IPadPageRoute.album("a")]))
+        XCTAssertEqual(wide.showing(.artist("b")), NavigationPath([IPadPageRoute.artist("b")]))
     }
 }
