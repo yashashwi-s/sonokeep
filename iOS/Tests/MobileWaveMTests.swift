@@ -158,7 +158,7 @@ final class MobileWaveMTests: XCTestCase {
             for locale in locales {
                 let path = try XCTUnwrap(Bundle.main.path(forResource: locale, ofType: "lproj"))
                 let bundle = try XCTUnwrap(Bundle(path: path))
-                for key in ["map.title","lines.title","deck.title","bench.hold","flight.title"] {
+                for key in ["map.title","lines.title","deck.title","bench.title","flight.title"] {
                     let id = "waveM." + key
                     XCTAssertNotEqual(bundle.localizedString(forKey: id, value: nil, table: nil),id)
                 }

@@ -43335,6 +43335,52 @@
         }
       }
     },
+    "Choose two songs to find out whether they hold exactly the same sound, even in different file formats.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose two songs to find out whether they hold exactly the same sound, even in different file formats."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle zwei Titel, um herauszufinden, ob sie genau denselben Klang enthalten, auch in verschiedenen Dateiformaten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige dos canciones para saber si contienen exactamente el mismo sonido, incluso en formatos de archivo distintos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez deux morceaux pour savoir s’ils contiennent exactement le même son, même dans des formats de fichier différents."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2曲を選ぶと、ファイル形式が違っていても、まったく同じ音が入っているかどうかを確認できます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "노래 두 곡을 선택하면 파일 형식이 달라도 완전히 같은 소리가 들어 있는지 확인할 수 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择两首歌曲，即可查明它们的声音是否完全相同，文件格式不同也没关系。"
+          }
+        }
+      }
+    },
     "Compare Edition A": {
       "localizations": {
         "de": {
@@ -63647,6 +63693,52 @@
         }
       }
     },
+    "Put on headphones, choose a frequency and play the tone. Try a little higher and lower, and drop a pin where it sounds clearly louder or sharper. The pins can become a correction in the equalizer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Put on headphones, choose a frequency and play the tone. Try a little higher and lower, and drop a pin where it sounds clearly louder or sharper. The pins can become a correction in the equalizer."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setz Kopfhörer auf, wähle eine Frequenz und spiele den Testton ab. Probiere es etwas höher und tiefer, und setze dort eine Markierung, wo er deutlich lauter oder schärfer klingt. Aus den Markierungen kann eine Korrektur im Equalizer werden."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ponte los auriculares, elige una frecuencia y reproduce el tono. Prueba un poco más arriba y más abajo, y coloca una marca donde suene claramente más fuerte o agresivo. Las marcas pueden convertirse en una corrección del ecualizador."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mettez un casque, choisissez une fréquence et lancez la tonalité. Essayez un peu plus haut et plus bas, et placez un repère là où elle semble nettement plus forte ou agressive. Les repères peuvent devenir une correction dans l’égaliseur."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヘッドフォンを着け、周波数を選んでテスト音を鳴らします。少し上や下でも試し、はっきり大きく、または鋭く聞こえる所にピンを追加します。ピンはイコライザの補正に使えます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "헤드폰을 쓰고 주파수를 골라 테스트 톤을 재생하세요. 조금 높거나 낮은 주파수도 들어 보고, 확실히 더 크거나 날카롭게 들리는 곳에 핀을 꽂으세요. 핀은 이퀄라이저 보정에 쓸 수 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "戴上耳机，选择一个频率并播放测试音。再试试稍高和稍低的频率，在声音明显更大或更刺耳的位置打点标记。这些标记可用作均衡器校正。"
+          }
+        }
+      }
+    },
     "Drop audio files or folders here": {
       "extractionState": "manual",
       "localizations": {
@@ -70392,6 +70484,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "等响度曲线"
+          }
+        }
+      }
+    },
+    "Adds bass and treble when you listen quietly, so that music doesn’t sound thin. At higher volume nothing changes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adds bass and treble when you listen quietly, so that music doesn’t sound thin. At higher volume nothing changes."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hebt Bässe und Höhen an, wenn du leise hörst, damit Musik nicht dünn klingt. Bei höherer Lautstärke ändert sich nichts."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refuerza graves y agudos cuando escuchas a bajo volumen, para que la música no suene pobre. A mayor volumen no cambia nada."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renforce les graves et les aigus quand vous écoutez à bas volume, pour que la musique garde du corps. À volume plus élevé, rien ne change."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "小さな音量で聴くときに低音と高音を補い、音楽が薄く聞こえないようにします。大きな音量では何も変わりません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작은 음량으로 들을 때 저음과 고음을 보강해 음악이 얇게 들리지 않게 합니다. 음량이 크면 아무것도 바뀌지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "小音量聆听时补偿低音和高音，让音乐不显单薄。音量较大时不作任何改变。"
           }
         }
       }
@@ -88816,6 +88954,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "在资料库中导入或关联文件夹，即可将其固定到主页。"
+          }
+        }
+      }
+    },
+    "Import songs first. Then you can write notes at exact moments of a song here.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import songs first. Then you can write notes at exact moments of a song here."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importiere zuerst Titel. Dann kannst du hier Notizen an genauen Stellen eines Titels schreiben."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importa canciones primero. Después podrás escribir aquí notas en momentos exactos de una canción."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importez d’abord des morceaux. Vous pourrez ensuite écrire ici des notes à des instants précis d’un morceau."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "まず曲を読み込んでください。その後、曲の正確な位置にここでメモを書けます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "먼저 노래를 가져오세요. 그러면 여기에서 노래의 정확한 지점에 메모를 쓸 수 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先导入歌曲。之后你可以在这里为歌曲的精确时刻写笔记。"
           }
         }
       }
@@ -107925,6 +108109,144 @@
         }
       }
     },
+    "Measured: %@. Not possible: %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measured: %1$@. Not possible: %2$@."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemessen: %1$@. Nicht möglich: %2$@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medido: %1$@. No ha sido posible: %2$@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesuré : %1$@. Impossible : %2$@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "測定済み：%1$@。測定できず：%2$@。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "측정함: %1$@. 측정할 수 없음: %2$@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已测量：%1$@。无法测量：%2$@。"
+          }
+        }
+      }
+    },
+    "Measured: %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measured: %@."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemessen: %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medido: %@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesuré : %@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "測定済み：%@。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "측정함: %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已测量：%@。"
+          }
+        }
+      }
+    },
+    "Each dot is an album. The higher it is, the greater the difference between its quiet and loud passages. Tap a dot to see which album it is.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each dot is an album. The higher it is, the greater the difference between its quiet and loud passages. Tap a dot to see which album it is."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeder Punkt ist ein Album. Je höher er steht, desto größer ist der Unterschied zwischen leisen und lauten Stellen. Tippe auf einen Punkt, um das Album zu sehen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cada punto es un álbum. Cuanto más alto está, mayor es la diferencia entre los pasajes suaves y los fuertes. Toca un punto para ver qué álbum es."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chaque point est un album. Plus il est haut, plus l’écart entre les passages calmes et forts est grand. Touchez un point pour voir de quel album il s’agit."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点の1つ1つがアルバムです。上にあるほど、静かな部分と大きな部分の差が大きくなります。点をタップするとアルバムがわかります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "점 하나가 앨범 하나입니다. 위에 있을수록 조용한 부분과 큰 부분의 차이가 큽니다. 점을 탭하면 어떤 앨범인지 볼 수 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每个点代表一张专辑。位置越高，安静段落与响亮段落的差别越大。轻点某个点即可查看是哪张专辑。"
+          }
+        }
+      }
+    },
     "Mastering EQ": {
       "extractionState": "manual",
       "localizations": {
@@ -119034,6 +119356,52 @@
         }
       }
     },
+    "No checks yet. Check a song now and again later to see whether its file was damaged or replaced.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No checks yet. Check a song now and again later to see whether its file was damaged or replaced."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Prüfungen. Prüfe einen Titel jetzt und später noch einmal, um zu sehen, ob seine Datei beschädigt oder ausgetauscht wurde."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay comprobaciones. Comprueba una canción ahora y otra vez más adelante para ver si su archivo se ha dañado o sustituido."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune vérification pour l’instant. Vérifiez un morceau maintenant, puis plus tard, pour voir si son fichier a été endommagé ou remplacé."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "まだ確認の記録がありません。曲を今確認し、後でもう一度確認すると、ファイルが破損したり入れ替わったりしていないかがわかります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아직 확인한 기록이 없습니다. 지금 노래를 확인하고 나중에 다시 확인하면 파일이 손상되거나 바뀌었는지 알 수 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚无检查记录。现在检查一首歌曲，日后再检查一次，即可了解文件是否损坏或被替换。"
+          }
+        }
+      }
+    },
     "No clipping detected": {
       "localizations": {
         "de": {
@@ -119727,6 +120095,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "已不在资料库中"
+          }
+        }
+      }
+    },
+    "No notes for this song yet. Write down what you hear, a place in the score or a page of the booklet.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No notes for this song yet. Write down what you hear, a place in the score or a page of the booklet."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Notizen zu diesem Titel. Halte fest, was du hörst, eine Stelle in der Partitur oder eine Seite im Booklet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay notas de esta canción. Anota lo que oyes, un punto de la partitura o una página del libreto."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune note pour ce morceau. Notez ce que vous entendez, un passage de la partition ou une page du livret."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この曲のメモはまだありません。聞こえたこと、楽譜の箇所、ブックレットのページなどを書き留められます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 노래의 메모가 아직 없습니다. 들리는 것, 악보의 위치, 책자의 쪽을 적어 두세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这首歌曲还没有笔记。你可以记下听到的内容、乐谱位置或内页页码。"
           }
         }
       }
@@ -222461,6 +222875,53 @@
         }
       }
     },
+    "waveM.bench.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold Bench"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signalanalyse"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Banco de análisis"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Banc d’analyse"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "信号分析"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "신호 분석"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "信号分析台"
+          }
+        }
+      }
+    },
     "waveM.bench.single": {
       "extractionState": "manual",
       "localizations": {
@@ -222504,6 +222965,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "单次"
+          }
+        }
+      }
+    },
+    "waveM.bench.start": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows the sound of the playing song as a live curve. Hold freezes a moment, so that you can measure it. Play a song to begin."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeigt den Klang des laufenden Titels als Kurve. „Einfrieren“ hält einen Moment fest, damit du ihn messen kannst. Spiele zum Start einen Titel ab."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muestra el sonido de la canción en curso como una curva en directo. Congelar detiene un instante para que puedas medirlo. Reproduce una canción para empezar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Montre le son du morceau en cours sous forme de courbe. Figer arrête un instant pour que vous puissiez le mesurer. Lancez un morceau pour commencer."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再生中の曲の音を波形で表示します。「ホールド」で一瞬を止めて測定できます。始めるには曲を再生してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "재생 중인 노래의 소리를 실시간 곡선으로 보여 줍니다. ‘고정’을 누르면 한 순간을 멈춰 측정할 수 있습니다. 시작하려면 노래를 재생하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以实时曲线显示正在播放的歌曲的声音。“冻结”可停住某一瞬间，方便你测量。播放一首歌曲即可开始。"
           }
         }
       }
@@ -225751,6 +226259,53 @@
         }
       }
     },
+    "waveM.lines.hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything by this name in your library. Choose a destination to see how two names are connected through your recordings."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles von diesem Namen in deiner Mediathek. Wähle ein Ziel, um zu sehen, wie zwei Namen über deine Aufnahmen verbunden sind."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo lo de este nombre en tu biblioteca. Elige un destino para ver cómo se conectan dos nombres a través de tus grabaciones."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout ce que votre bibliothèque contient de ce nom. Choisissez une destination pour voir comment vos enregistrements relient deux noms."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ライブラリにあるこの名前の録音すべてです。行き先を選ぶと、2つの名前が録音を通じてどうつながるかを確認できます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보관함에 있는 이 이름의 모든 녹음입니다. 도착지를 선택하면 두 이름이 녹음을 통해 어떻게 이어지는지 볼 수 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是资料库中与此姓名相关的全部录音。选择终点，即可查看两个姓名如何通过录音相连。"
+          }
+        }
+      }
+    },
     "waveM.lines.more": {
       "extractionState": "manual",
       "localizations": {
@@ -225794,6 +226349,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "搜索已暂停 · 继续"
+          }
+        }
+      }
+    },
+    "waveM.lines.nobody": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No names found in the tags of your songs. Once artists or credits are entered there, you can follow them here."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In den Tags deiner Titel stehen keine Namen. Sobald dort Interpreten oder Mitwirkende eingetragen sind, kannst du ihnen hier folgen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay nombres en las etiquetas de tus canciones. Cuando incluyan artistas o créditos, podrás seguirlos aquí."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun nom dans les tags de vos morceaux. Dès que des artistes ou des crédits y figurent, vous pouvez les suivre ici."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "曲のタグに名前が見つかりません。アーティストやクレジットを入力すると、ここでたどれるようになります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "노래의 태그에서 이름을 찾지 못했습니다. 아티스트나 크레딧을 입력하면 여기에서 따라갈 수 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "歌曲标签中没有找到姓名。填写艺人或署名后，即可在这里查看其关联。"
           }
         }
       }
@@ -226597,6 +227199,53 @@
         }
       }
     },
+    "waveM.map.earlier": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Up"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach oben"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subir"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monter"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上へ移動"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "위로 이동"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上移"
+          }
+        }
+      }
+    },
     "waveM.map.empty": {
       "extractionState": "manual",
       "localizations": {
@@ -226687,6 +227336,100 @@
           "stringUnit": {
             "state": "translated",
             "value": "无匹配 · 扩大搜索范围"
+          }
+        }
+      }
+    },
+    "waveM.map.hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Songs that sound alike lie close together. Choose Draw and pull a line across the map: the songs along it become a running order."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titel, die ähnlich klingen, liegen nah beieinander. Wähle „Zeichnen“ und zieh eine Linie über die Karte: Die Titel entlang der Linie werden zur Reihenfolge."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las canciones que suenan parecido están cerca. Elige Dibujar y traza una línea en el mapa: las canciones que recorre forman el orden de reproducción."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les morceaux au son proche sont voisins. Choisissez Tracer et tirez une ligne sur la carte : les morceaux qu’elle longe forment l’ordre de lecture."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "似た響きの曲は近くに並びます。「描く」を選んで地図に線を引くと、線に沿った曲が再生順になります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비슷하게 들리는 노래는 가까이 있습니다. ‘그리기’를 선택하고 맵에 선을 그으면 그 선을 따라 있는 노래가 재생 순서가 됩니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "声音相近的歌曲彼此靠近。选择“绘制”并在地图上画一条线，沿线的歌曲就会组成播放顺序。"
+          }
+        }
+      }
+    },
+    "waveM.map.later": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Down"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach unten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bajar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descendre"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下へ移動"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아래로 이동"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下移"
           }
         }
       }

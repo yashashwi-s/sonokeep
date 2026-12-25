@@ -21,7 +21,7 @@ extension MusicSurface {
     var mobileTitle: String {
         switch self {
         case .map: return wm("map.title")
-        case .bench: return wm("bench.hold")
+        case .bench: return wm("bench.title")
         case .lines: return wm("lines.title")
         case .rehearsal: return wm("deck.title")
         }
