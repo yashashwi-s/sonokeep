@@ -1,7 +1,7 @@
 {
   "area": "sound",
-  "updated": "2026-12-25T09:52:31Z",
-  "now": "The repairs of this round are proved on a real Mac. Now scrobbling, network access and unusual music files are tested.",
+  "updated": "2026-12-25T09:54:41Z",
+  "now": "The iPhone's player and unusual music files are being tested with thousands of random situations.",
   "cards": [
     {
       "id": "SND-1",
@@ -701,13 +701,26 @@
       "commits": [],
       "media": [],
       "comments": []
+    },
+    {
+      "id": "SND-50",
+      "title": "Plays from other music apps could count twice",
+      "type": "bug",
+      "status": "testing",
+      "note": "Apps that play music from the Mac over the network send their plays again when the answer got lost. Each play now counts once. The check on a real Mac comes next. Sending plays to Last.fm and ListenBrainz was read as well, without a fault.",
+      "updated": "2026-12-25T09:54:41Z",
+      "commits": [
+        "3ae8eff8"
+      ],
+      "media": [],
+      "comments": []
     }
   ],
   "replies": [],
   "limits": {
-    "at": "2026-12-25T09:52:02Z",
-    "window": 1,
+    "at": "2026-12-25T09:54:34Z",
+    "window": 5,
     "reset": "2026-12-25T14:50:00Z",
-    "week": 64
+    "week": 65
   }
 }
