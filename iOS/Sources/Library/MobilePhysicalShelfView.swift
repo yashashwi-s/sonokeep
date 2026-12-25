@@ -234,11 +234,7 @@ public struct MobilePhysicalShelfView: View {
             Task {
                 guard let message = await handleImportedFile(result) else { return }
                 // A long list takes a while, and another page may be open by now.
-                if presence.isLeft {
-                    MobileIntentRouter.shared.say(message, title: String(localized: "Physical Shelf"))
-                } else {
-                    statusMessage = message
-                }
+                presence.say(message, title: String(localized: "Physical Shelf")) { statusMessage = $0 }
             }
         }
         .confirmationDialog(
@@ -457,7 +453,8 @@ public struct MobilePhysicalShelfView: View {
             try await store.database.deletePhysicalEditionForGood(edition)
             await reloadShelf()
         } catch {
-            statusMessage = String(localized: "Couldn't remove physical copy: \(error.plainText)")
+            let problem = String(localized: "Couldn't remove physical copy: \(error.plainText)")
+            presence.say(problem, title: String(localized: "Physical Shelf")) { statusMessage = $0 }
         }
     }
 

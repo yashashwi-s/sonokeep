@@ -853,11 +853,7 @@ private struct ServerSongRows: View {
 
     /// The download goes on when its page was left, and then an alert here would never show.
     private func sayAboutDownload(_ text: String, of song: OpenSubsonicSong) {
-        if presence.isLeft {
-            MobileIntentRouter.shared.say(text, title: song.title)
-        } else {
-            message = text
-        }
+        presence.say(text, title: song.title) { message = $0 }
     }
 }
 

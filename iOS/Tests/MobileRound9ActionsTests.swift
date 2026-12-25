@@ -40,6 +40,24 @@ final class MobileRound9ActionsTests: XCTestCase {
         XCTAssertFalse(router.hasWindowMessage)
     }
 
+    /// A download from a server, a playlist from Sonic Discover and a copy on the shelf use this.
+    func testAProblemIsSaidByTheWindowWhenItsPageWasLeft() throws {
+        let router = MobileIntentRouter()
+        let presence = PagePresence()
+        var onPage: [String] = []
+        presence.appeared()
+        presence.say("No connection.", title: "Song", router: router) { onPage.append($0) }
+        XCTAssertEqual(onPage, ["No connection."])
+        XCTAssertFalse(router.hasWindowMessage)
+
+        presence.disappeared()
+        presence.say("The disk is full.", title: "Song", router: router) { onPage.append($0) }
+        XCTAssertEqual(onPage, ["No connection."], "The page can't show it any more")
+        let message = try XCTUnwrap(router.takeWindowMessage())
+        XCTAssertEqual(message.kind, .page("Song"))
+        XCTAssertEqual(message.text, "The disk is full.")
+    }
+
     func testAChangeThatFailsOnItsPageIsSaidThere() async {
         let router = MobileIntentRouter()
         let change = LibraryChange(router: router)

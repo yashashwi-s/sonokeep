@@ -28,6 +28,7 @@ public struct MobileDiscoverView: View {
     @State private var namingPlaylist = false
     @State private var tracksPendingPlaylistSave: [Track] = []
     @State private var status: String?
+    @State private var presence = PagePresence()
 
     public init(store: MobileLibraryStore) {
         self.store = store
@@ -119,6 +120,7 @@ public struct MobileDiscoverView: View {
             }
             .mobileSheetTheme()
         }
+        .keepsTrack(in: presence)
         .alert("Save as Playlist", isPresented: $namingPlaylist) {
             TextField("Playlist name", text: $playlistName)
             Button("Save") {
@@ -130,7 +132,8 @@ public struct MobileDiscoverView: View {
                         let saved = try await store.createManualPlaylist(name: name, trackIDs: trackIDs)
                         status = String(localized: "Saved “\(saved.name)”")
                     } catch {
-                        status = String(localized: "Couldn’t save the playlist. \(error.plainText)")
+                        let problem = String(localized: "Couldn’t save the playlist. \(error.plainText)")
+                        presence.say(problem, title: String(localized: "Save as Playlist")) { status = $0 }
                     }
                 }
             }

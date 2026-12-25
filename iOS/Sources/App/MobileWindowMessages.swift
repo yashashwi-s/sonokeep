@@ -32,6 +32,15 @@ final class PagePresence {
 
     func appeared() { shown = (shown ?? 0) + 1 }
     func disappeared() { shown = max(0, (shown ?? 0) - 1) }
+
+    /// Says a problem on the page while it is there, and in the window when it was left meanwhile.
+    func say(_ problem: String, title: String, router: MobileIntentRouter? = nil, onPage: (String) -> Void) {
+        if isLeft {
+            (router ?? .shared).say(problem, title: title)
+        } else {
+            onPage(problem)
+        }
+    }
 }
 
 extension View {
