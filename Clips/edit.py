@@ -88,11 +88,12 @@ def make(name, crop, w, h, captions, rate):
     if seen:
         first, whole = when(seen["first"]), f"{folder}/{name}-sound.wav"
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(first), "-to", str(parts[-1][1]), "-i", source, "-vn", "-c:a", "pcm_s16le", whole], check=True)
-        subprocess.run([sys.executable, f"{here}/spectrum.py", whole, whole[:-3] + "png", str(w), str(seen["height"]), font, *[f"{i * seen['each']}:{n}" for i, n in enumerate(seen["names"])]], check=True)
+        subprocess.run([sys.executable, f"{here}/spectrum.py", whole, whole[:-3] + "png", str(w), str(seen["height"]), font, *[str(i * seen["each"]) for i in range(len(seen["names"]))]], check=True)
         for picture in (whole[:-4] + ".png", whole[:-4] + "-mark.png"): cmd += ["-loop", "1", "-framerate", "60", "-i", picture]
-        start = first - parts[0][0]; run = f"max(0\\,(t-{start:.3f})/{parts[-1][1] - first:.3f})*{w}"
-        g.append(f"[under][1:v]overlay=0:{seen['y']}:shortest=1[drawn];color=0xfaf9f6:s={w}x{seen['height']}:r=60[later];[drawn][later]overlay=x='{run}':y={seen['y']}:shortest=1[played];"
-                 f"color=0x1c1b19:s=4x{seen['height']}:r=60[now];[played][now]overlay=x='{run}':y={seen['y']}:shortest=1[line];[line][2:v]overlay=0:{seen['y']}:shortest=1,format=yuv420p[video]")
+        start = first - parts[0][0]; run = f"max(0\\,(t-{start:.3f})/{parts[-1][1] - first:.3f})*{w - 130}"
+        names = ",".join(f"drawtext=fontfile={font}:text='{n}':fontsize=34:fontcolor=0x1c1b19:x={round(i * seen['each'] / (parts[-1][1] - first) * (w - 130)) + 12}:y={seen['y'] + 8}:enable='gte(t,{start + i * seen['each'] + .1:.2f})'" for i, n in enumerate(seen["names"]))      # a name comes whole, when its part begins
+        g.append(f"[1:v]split[p1][p2];[p2]crop=130:{seen['height']}:{w - 130}:0[scale];[under][p1]overlay=0:{seen['y']}:shortest=1[drawn];color=0xfaf9f6:s={w - 130}x{seen['height']}:r=60[later];[drawn][later]overlay=x='{run}':y={seen['y']}:shortest=1[played];"
+                 f"color=0x1c1b19:s=4x{seen['height']}:r=60[now];[played][now]overlay=x='{run}':y={seen['y']}:shortest=1[line];[line][scale]overlay={w - 130}:{seen['y']}:shortest=1[scaled];[scaled][2:v]overlay=0:{seen['y']}:shortest=1,{names},format=yuv420p[video]")
     level = "loudnorm=I=-14:TP=-3:LRA=11"
     if audio and cut.get("even"):      # the same gain from the first to the last sample, as loud as the peaks allow
         said = subprocess.run(["ffmpeg", "-hide_banner", "-ss", str(parts[0][0]), "-to", str(parts[-1][1]), "-i", source, "-vn", "-af", "ebur128=peak=true", "-f", "null", "-"], capture_output=True, text=True).stderr.split("Summary:")[-1]

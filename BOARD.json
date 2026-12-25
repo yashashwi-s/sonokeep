@@ -1,7 +1,7 @@
 {
  "area": "film",
- "now": "Two new clips are being recorded for the first time: a blind listening test, and one song in a quiet and a loud version.",
- "updated": "2026-12-25T09:58:44Z",
+ "now": "Clip 12 has a better version. Two new clips wait for a free Mac at GitHub: a blind listening test, and one song in a quiet and a loud version.",
+ "updated": "2026-12-25T10:19:16Z",
  "cards": [
   {
    "id": "CLIP-0",
@@ -160,7 +160,7 @@
    "title": "One piece of music, seven files, seven formats",
    "type": "film",
    "status": "done",
-   "note": "Finished. The critic gave the wide version 8 of 10: a real test that one can check with one's own ears. Measured in the recording: at all six joins not one sample is missing. The square version had a small fault in the words; it is repaired and not judged again. All seven files have the same sample rate; with different ones there can be a short pause.",
+   "note": "A better version. While the piece plays through seven files, its high tones are drawn, and one sees what each format leaves out. At all six joins not one sample is missing, that is measured. The last critic gave 7 of 10 for the square one and 6 and a half for the wide one; after that some words were corrected. The blue picture is computed from the recorded sound, it is not a page of the app.",
    "commits": [],
    "media": [
     {
@@ -169,7 +169,7 @@
     }
    ],
    "comments": [],
-   "updated": "2026-12-25T09:55:55Z"
+   "updated": "2026-12-25T10:19:16Z"
   },
   {
    "id": "CLIP-13",
@@ -196,9 +196,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T09:58:19Z",
-  "window": 9,
+  "at": "2026-12-25T10:11:59Z",
+  "window": 19,
   "reset": "2026-12-25T14:50:00Z",
-  "week": 65
+  "week": 67
  }
 }
