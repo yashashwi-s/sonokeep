@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-25T00:41:38Z",
- "now": "Repairs of long lists and smart playlists go to a real Mac. The phone sync with a broken connection is still being tested.",
+ "updated": "2026-12-25T00:52:21Z",
+ "now": "Repairs of the lists and of the phone sync wait for their check on a real Mac and a simulated iPhone.",
  "cards": [
   {
    "id": "SND-1",
@@ -330,6 +330,50 @@
    "updated": "2026-12-25T00:41:38Z",
    "commits": [
     "bd487b2"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "SND-24",
+   "title": "Playlists were doubled when the iPhone app was ended during a sync",
+   "type": "bug",
+   "status": "testing",
+   "note": "When iOS ended the app while songs were still arriving, the next sync could put every song into a playlist twice, bring back removed songs, or leave another order on the phone. Repaired. If you add the same song to a playlist on the Mac and the phone before a sync, it now stands there once instead of twice. Found by a random test that cuts the connection and ends the apps at any moment. Proved in the test lab with a model of the phone; the check on a real Mac and a simulated iPhone is still to come.",
+   "updated": "2026-12-25T00:52:21Z",
+   "commits": [
+    "d6c57f16",
+    "d25a154c",
+    "1706a95",
+    "b3e3bda",
+    "acab717b"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "SND-25",
+   "title": "Corrections of tags and album notes were undone by a phone sync",
+   "type": "bug",
+   "status": "testing",
+   "note": "Two rare cases: a tag corrected on the Mac after it had been edited on the phone stayed old on the phone, and an album note changed twice within a second could fall back to the old text. Proved in the test lab, the check on a real Mac and a simulated iPhone is still to come.",
+   "updated": "2026-12-25T00:52:21Z",
+   "commits": [
+    "8432c9e",
+    "9992183f"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "SND-26",
+   "title": "Songs reach the phone complete, whatever happens to the connection",
+   "type": "test",
+   "status": "testing",
+   "note": "A new random test cuts, repeats and damages the transfer, changes or removes the song on the Mac meanwhile, and fills up the disk: in 420 rounds in the test lab always the right song or none, never a broken one. No fault found. Its first run on a real Mac is still to come.",
+   "updated": "2026-12-25T00:52:21Z",
+   "commits": [
+    "cd06e24"
    ],
    "media": [],
    "comments": []
