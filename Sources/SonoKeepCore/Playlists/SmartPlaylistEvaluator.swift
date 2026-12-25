@@ -1059,6 +1059,19 @@ public struct SmartPlaylistEvaluator: Sendable {
 
     // MARK: - Sorting
 
+    /// A random order that belongs to the seed: every item keeps its place among the others when some come or go.
+    private static func drawn<Item>(_ items: [Item], seed: UInt64, by key: (Item) -> String) -> [Item] {
+        items.map { item -> (UInt64, String, Item) in
+            let name = key(item)
+            // FNV-1a, because `hashValue` differs at every start.
+            let hash = name.utf8.reduce(0xCBF2_9CE4_8422_2325 as UInt64) { ($0 ^ UInt64($1)) &* 0x100_0000_01B3 }
+            var generator = SeededRandomGenerator(seed: seed ^ hash)
+            return (generator.next(), name, item)
+        }
+        .sorted { ($0.0, $0.1) < ($1.0, $1.1) }
+        .map(\.2)
+    }
+
     private func sortTracks(
         _ tracks: [Track],
         by field: SmartSortField,
@@ -1066,14 +1079,8 @@ public struct SmartPlaylistEvaluator: Sendable {
         randomSeed: UInt64?
     ) -> [Track] {
         if field == .random {
-            var copy = tracks
-            if let seed = randomSeed {
-                var rng = SeededRandomGenerator(seed: seed)
-                copy.shuffle(using: &rng)
-            } else {
-                copy.shuffle()
-            }
-            return copy
+            guard let seed = randomSeed else { return tracks.shuffled() }
+            return Self.drawn(tracks, seed: seed) { $0.id.uuidString }
         }
 
         let mainRanks = textKey(for: field).map { key in TextOrder.ranks(of: tracks.map(key)) }
@@ -1218,8 +1225,7 @@ public struct SmartPlaylistEvaluator: Sendable {
 
         if playlist.sortBy == .random {
             if let seed = randomSeed {
-                var rng = SeededRandomGenerator(seed: seed)
-                buckets.shuffle(using: &rng)
+                buckets = Self.drawn(buckets, seed: seed, by: \.key)
             } else {
                 buckets.shuffle()
             }

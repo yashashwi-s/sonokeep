@@ -91,6 +91,33 @@ final class RandomPhoneSyncTests: XCTestCase {
         XCTAssertFalse(phone.state.needsFullScopePull, "everything is asked for once, not at every sync")
     }
 
+    /// "Two songs, chosen at random" must not send two others at every sync until the phone is full.
+    func testAPlaylistOfRandomSongsSendsTheSameSongsAgain() async throws {
+        let world = try await SyncWorld(seed: 1, crashes: false, phones: 1, songsComeAndGo: true)
+        defer { world.cleanUp() }
+        let phone = world.phones[0]
+        let playlist = SmartPlaylist(name: "Surprise", sortBy: .random, limit: SmartPlaylistLimit(amount: 2, unit: .tracks))
+        try await world.mac.database.upsertSmartPlaylist(playlist)
+        for index in 0..<40 {
+            var song = Track(id: UUID(), filePath: "/drive/more \(index).flac", format: .flac, title: "More \(index)")
+            song.contentSHA256 = SyncSHA256.hashData(Data("more \(index)".utf8))
+            try await world.mac.database.upsertTracks([song])
+        }
+        let scope = SyncScopeConfiguration(smartPlaylistIDs: [playlist.id])
+        let first = Set(try await world.server.resolveScopedLibrary(scope: scope).tracks.map(\.id))
+        XCTAssertEqual(first.count, 2)
+        for _ in 0..<5 {
+            let again = Set(try await world.server.resolveScopedLibrary(scope: scope).tracks.map(\.id))
+            XCTAssertEqual(again, first)
+        }
+        // Another song can take the place of one, never of all.
+        var new = Track(id: UUID(), filePath: "/drive/new.flac", format: .flac, title: "New")
+        new.contentSHA256 = SyncSHA256.hashData(Data("new".utf8))
+        try await world.mac.database.upsertTracks([new])
+        let after = Set(try await world.server.resolveScopedLibrary(scope: scope).tracks.map(\.id))
+        XCTAssertGreaterThanOrEqual(after.intersection(first).count, 1)
+    }
+
     private func play(crashes: Bool, phones: Int = 1, songsComeAndGo: Bool = false, rounds: Int) async throws {
         let environment = ProcessInfo.processInfo.environment
         let rounds = environment["SONOKEEP_SYNC_ROUNDS"].flatMap(Int.init) ?? rounds
