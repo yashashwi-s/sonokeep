@@ -1,10 +1,10 @@
 {
  "area": "ios",
- "updated": "2026-12-25T09:02:25Z",
- "now": "Four small leftovers are being checked. Next come faults that only show on real devices.",
+ "updated": "2026-12-25T09:03:53Z",
+ "now": "All of this hour's repairs are waiting for a Mac to check them. Next: more faults that only show on real devices.",
  "limits": {
-  "at": "2026-12-25T09:02:30Z",
-  "window": 86,
+  "at": "2026-12-25T09:03:58Z",
+  "window": 87,
   "reset": "2026-12-25T09:50:00Z",
   "week": 64
  },
@@ -1645,6 +1645,19 @@
    "title": "A bookmark or loop that cannot be saved says so",
    "note": "When the library could not keep a bookmark or a saved loop, for example on a full device, the player and Siri still said it was added. Now they say that it did not work. Songs with bookmarks are also sorted like everywhere else. Written with a test, not checked on a Mac yet.",
    "updated": "2026-12-25T09:02:25Z"
+  },
+  {
+   "type": "bug",
+   "status": "testing",
+   "commits": [
+    "4f3c8e6d"
+   ],
+   "media": [],
+   "comments": [],
+   "id": "IOS-102",
+   "title": "Internet Radio stays open when the first import ends",
+   "note": "Somebody who adds music for the first time and opens Internet Radio or Servers while waiting was probably thrown back to the start when the import ended. Now the page belongs to the tab and stays. Seen by reading the code, not on a device; there is no test for it.",
+   "updated": "2026-12-25T09:03:53Z"
   }
  ],
  "replies": []
