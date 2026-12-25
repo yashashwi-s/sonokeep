@@ -1072,7 +1072,8 @@ private struct SavedQueuePreview: View {
                         ContentUnavailableView("No Available Songs", systemImage: "music.note")
                     } else {
                         MobileList {
-                            ForEach(Array(tracks.enumerated()), id: \.offset) { index, track in
+                            ForEach(tracks.indices, id: \.self) { index in
+                                let track = tracks[index]
                                 HStack {
                                     Text("\(index + 1)").monospacedDigit().foregroundStyle(.secondary)
                                     VStack(alignment: .leading) {
