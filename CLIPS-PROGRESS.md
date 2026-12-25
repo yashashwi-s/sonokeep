@@ -57,3 +57,4 @@
 - Recordings do come back later: they wait encrypted on claude/files-film-* until the board answers, nothing is lost. Next run: when clip-rec-seven-files.zip is in the private store, look at it, run joins.py, set the crop, critic, board, kit.
 - Clip 11 is left out: it needs a real iPhone and there is none.
 - 13:30: the first try ended before it began: ffmpeg on GitHub's Mac has no Ogg encoder. Now oggenc, opusenc and Apple's own AAC encoder make these files. Second try queued. The board still does not answer.
+- 13:55: second try (Actions run 51751621104) recorded without a failed step; the recording waits encrypted for the board. A third one measures the joins on the Mac itself and writes the result into its log, so that we know now whether the app has a gap.
