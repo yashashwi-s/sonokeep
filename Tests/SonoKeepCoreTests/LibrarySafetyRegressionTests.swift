@@ -287,6 +287,35 @@ final class LibrarySafetyRegressionTests: XCTestCase {
         XCTAssertEqual(offlineTrack2?.isOffline, true)
         let stats = try await db.fetchLibraryStats()
         XCTAssertEqual(stats.offlineTrackCount, 2)
+
+        // 5. Korean Hangul (LVT/NFD) and Japanese dakuten multi-decomposable paths must match narrowed index ranges.
+        let hangulNFDTrack = Track(
+            sourceID: mixedSource.id,
+            filePath: "/Volumes/Drive/\u{1112}\u{1161}\u{11AB}\u{1100}\u{116E}\u{11A8}\u{110B}\u{1165}/\u{C568}\u{BC94}/06.flac",
+            title: "HangulNFD"
+        )
+        let jpDakutenTrack = Track(
+            sourceID: mixedSource.id,
+            filePath: "/Volumes/Drive/アーティスト/カ\u{3099}シ\u{3099}ェット/07.flac",
+            title: "JapaneseDakuten"
+        )
+        try await db.upsertTracks([hangulNFDTrack, jpDakutenTrack])
+        let hangulMoved = try await db.updateTrackPathsForDirectoryRename(
+            sourceID: mixedSource.id,
+            oldPrefix: "/Volumes/Drive/한국어/앨범",
+            newPrefix: "/Volumes/Drive/한국어/신보"
+        )
+        XCTAssertEqual(hangulMoved, 1)
+        let afterHangul = try await db.fetchTrack(id: hangulNFDTrack.id)
+        XCTAssertEqual(afterHangul?.filePath, "/Volumes/Drive/한국어/신보/06.flac")
+
+        let jpOffline = try await db.markDirectoryOffline(
+            sourceID: mixedSource.id,
+            dirPrefix: "/Volumes/Drive/アーティスト/ガジェット"
+        )
+        XCTAssertEqual(jpOffline, 1)
+        let afterJP = try await db.fetchTrack(id: jpDakutenTrack.id)
+        XCTAssertEqual(afterJP?.isOffline, true)
     }
 
     func testAScanKeepsResumePositionAutomationSkipSyncBaselineAndAnalysisWrittenMeanwhile() async throws {
