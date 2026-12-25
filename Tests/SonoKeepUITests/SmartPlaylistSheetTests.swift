@@ -4,7 +4,7 @@ import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepUI
 
-/// The editor for smart playlists saves once, and saves what its fields show.
+/// The sheets for playlists save once, and save what their fields show.
 @MainActor
 final class SmartPlaylistSheetTests: XCTestCase {
     private func fields(in window: NSWindow) -> [NSTextField] {
@@ -25,6 +25,29 @@ final class SmartPlaylistSheetTests: XCTestCase {
         robot.state.activeSheet = .smartPlaylistEditor(nil)
         await robot.settle(0.9)
         let sheet = try XCTUnwrap(robot.window.attachedSheet)
+        try pressReturnTwice(in: sheet)
+        let closed = await eventually(within: 5) { robot.window.attachedSheet == nil }
+        XCTAssertTrue(closed)
+        await robot.settle(0.5)
+        XCTAssertEqual(robot.state.smartPlaylists.count, before + 1)
+    }
+
+    func testReturnPressedTwiceMakesOnePlainPlaylist() async throws {
+        let robot = try await MacRobot(tracks: MacRobot.songs(20)) { $0.destination = .allTracks }
+        defer { robot.close() }
+        await robot.show()
+        robot.state.activeSheet = .newManualPlaylist
+        await robot.settle(0.9)
+        let sheet = try XCTUnwrap(robot.window.attachedSheet)
+        await robot.type("night", in: sheet)
+        try pressReturnTwice(in: sheet)
+        let closed = await eventually(within: 5) { robot.window.attachedSheet == nil }
+        XCTAssertTrue(closed)
+        await robot.settle(0.5)
+        XCTAssertEqual(robot.state.manualPlaylists.map(\.name), ["night"])
+    }
+
+    private func pressReturnTwice(in sheet: NSWindow) throws {
         for _ in 1...2 {
             for type in [NSEvent.EventType.keyDown, .keyUp] {
                 let event = try XCTUnwrap(NSEvent.keyEvent(
@@ -35,10 +58,6 @@ final class SmartPlaylistSheetTests: XCTestCase {
                 sheet.sendEvent(event)
             }
         }
-        let closed = await eventually(within: 5) { robot.window.attachedSheet == nil }
-        XCTAssertTrue(closed)
-        await robot.settle(0.5)
-        XCTAssertEqual(robot.state.smartPlaylists.count, before + 1)
     }
 
     /// The number is typed and Save is clicked, without Return in the field.
