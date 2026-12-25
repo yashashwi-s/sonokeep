@@ -66,12 +66,12 @@ public struct MobilePhysicalShelfView: View {
                 return false
             }
             guard !query.isEmpty else { return true }
-            return item.title.localizedCaseInsensitiveContains(query)
-                || item.artist.localizedCaseInsensitiveContains(query)
-                || (item.catalogNumber?.localizedCaseInsensitiveContains(query) ?? false)
-                || (item.label?.localizedCaseInsensitiveContains(query) ?? false)
-                || (item.barcode?.localizedCaseInsensitiveContains(query) ?? false)
-                || item.matrixRunout.contains(where: { $0.localizedCaseInsensitiveContains(query) })
+            return item.title.localizedStandardContains(query)
+                || item.artist.localizedStandardContains(query)
+                || (item.catalogNumber?.localizedStandardContains(query) ?? false)
+                || (item.label?.localizedStandardContains(query) ?? false)
+                || (item.barcode?.localizedStandardContains(query) ?? false)
+                || item.matrixRunout.contains(where: { $0.localizedStandardContains(query) })
         }
     }
 
@@ -336,6 +336,7 @@ public struct MobilePhysicalShelfView: View {
                     RoundedRectangle(cornerRadius: 4)
                         .stroke(palette.steelReference.color.opacity(isSelected ? 0 : 0.5), lineWidth: hairline)
                 )
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
@@ -495,14 +496,26 @@ public struct MobilePhysicalShelfView: View {
 
                 switch parsed {
                 case .jsonArchive(let archive):
+                    guard !archive.editions.isEmpty else {
+                        statusMessage = Self.noCopiesMessage
+                        return
+                    }
                     try await persistArchive(archive)
                     statusMessage = String(localized: "Imported \(countText(archive.editions.count, "copy", plural: "copies")) from JSON backup.")
                     MobileHaptics.selectionConfirmed()
                 case .sonoKeepCSV(let archive):
+                    guard !archive.editions.isEmpty else {
+                        statusMessage = Self.noCopiesMessage
+                        return
+                    }
                     try await persistArchive(archive)
                     statusMessage = String(localized: "Imported \(countText(archive.editions.count, "copy", plural: "copies")) from SonoKeep CSV.")
                     MobileHaptics.selectionConfirmed()
                 case .discogsCSV(let imported):
+                    guard !imported.editions.isEmpty else {
+                        statusMessage = Self.noCopiesMessage
+                        return
+                    }
                     let merged = ShelfImportMerge(
                         imported: imported,
                         shelf: try await store.database.fetchAllPhysicalEditions(),
@@ -532,6 +545,9 @@ public struct MobilePhysicalShelfView: View {
             }
         }
     }
+
+    /// A list with headings only, for example of an empty collection. Nothing said so, it only felt like a success.
+    private static var noCopiesMessage: String { String(localized: "This file contains no copies.") }
 
     private func persistArchive(_ archive: PhysicalShelfArchive) async throws {
         let grouped = Dictionary(grouping: archive.links, by: \.editionID)
@@ -808,7 +824,7 @@ public struct PhysicalEditionEditorSheet: View {
     }
 
     private var releaseYearValidationError: String? {
-        let trimmed = releaseYearText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = releaseYearText.withPlainDigits.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         guard let parsed = Int(trimmed), (1800...2100).contains(parsed) else {
             return String(localized: "Enter a 4-digit year between 1800 and 2100.")
@@ -996,7 +1012,7 @@ public struct PhysicalEditionEditorSheet: View {
             catalogNumber: trimmedCat.isEmpty ? nil : trimmedCat,
             barcode: trimmedBarcode.isEmpty ? nil : trimmedBarcode,
             country: trimmedCountry.isEmpty ? nil : trimmedCountry,
-            releaseYear: Int(releaseYearText.trimmingCharacters(in: .whitespacesAndNewlines)),
+            releaseYear: Int(releaseYearText.withPlainDigits.trimmingCharacters(in: .whitespacesAndNewlines)),
             matrixRunout: matrix,
             mediaGrade: mediaGrade,
             sleeveGrade: sleeveGrade,

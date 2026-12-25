@@ -207,13 +207,13 @@ public struct ManageLayoutsSheet: View {
 
             Spacer(minLength: 8)
 
-            Button("Apply") {
-                appState.applyLayout(layout)
-            }
-            .controlSize(.small)
-            .disabled(isActive)
-
-            if isActive {
+            // The layout in use needs no Apply, and in German there is no room for it beside the name.
+            if !isActive {
+                Button("Apply") {
+                    appState.applyLayout(layout)
+                }
+                .controlSize(.small)
+            } else {
                 Button("Update") {
                     Task { await appState.updateLayout(id: layout.id) }
                 }

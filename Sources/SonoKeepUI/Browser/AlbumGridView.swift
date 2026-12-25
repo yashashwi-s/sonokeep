@@ -269,6 +269,10 @@ public struct AlbumGridView: View {
         AlbumGridSortOption(rawValue: sortOptionRaw) ?? .artist
     }
 
+    private var showsLetters: Bool {
+        appState.studioWorkspace.showAlphabetIndex && (sortOption == .title || sortOption == .artist)
+    }
+
     private var qualityFilter: AlbumGridQualityFilter {
         AlbumGridQualityFilter(rawValue: qualityFilterRaw) ?? .all
     }
@@ -307,7 +311,9 @@ public struct AlbumGridView: View {
             selectedTypes: selectedAlbumTypes,
             searchQuery: appState.searchQuery,
             sourceID: appState.virtualizedActiveSourceID,
-            includeOffline: false
+            // As in a small library: albums on a drive that is away stay in the grid. Asked for only when there are
+            // any, because leaving them out is faster.
+            includeOffline: appState.libraryStats.offlineTrackCount > 0
         )
     }
 
@@ -393,7 +399,9 @@ public struct AlbumGridView: View {
                 GeometryReader { geo in
                     let horizontalPadding: CGFloat = SKTokens.space16
                     let spacing: CGFloat = appState.studioDensity == .compact ? SKTokens.space12 : SKTokens.space16
-                    let availableWidth = max(200, geo.size.width - horizontalPadding * 2)
+                    // The cards leave room for the letters. Otherwise they pushed them out of the window, and nobody ever saw them.
+                    let gridWidth = max(0, geo.size.width - (showsLetters ? AlphabetIndexRail.width : 0))
+                    let availableWidth = max(200, gridWidth - horizontalPadding * 2)
                     let columnCount = AlbumGridNavigator.columnsCount(
                         availableWidth: availableWidth,
                         cardSize: cardSize,
@@ -536,6 +544,7 @@ public struct AlbumGridView: View {
                                 }
                                 .padding(horizontalPadding)
                             }
+                            .frame(width: gridWidth)
 
                             AlbumAlphabetRailHost(state: alphabetRailState) { anchor in
                                 guard albums.indices.contains(anchor.firstRowIndex) else { return }
@@ -546,7 +555,7 @@ public struct AlbumGridView: View {
                             }
                         }
                         .task(id: AlbumAlphabetTaskKey(
-                            enabled: appState.studioWorkspace.showAlphabetIndex,
+                            enabled: showsLetters,
                             sortOption: sortOption,
                             loadGeneration: viewModel.loadGeneration,
                             collapseEditions: collapseEditions,
@@ -556,8 +565,7 @@ public struct AlbumGridView: View {
                             libraryRevision: appState.libraryDataRevision
                         )) {
                             visibilityTracker.reset()
-                            guard appState.studioWorkspace.showAlphabetIndex,
-                                  sortOption == .title || sortOption == .artist else {
+                            guard showsLetters else {
                                 alphabetRailState.setAnchors([])
                                 return
                             }
@@ -978,6 +986,10 @@ public struct AlbumGridView: View {
                 requestScroll(to: match.id, anchor: .center)
             }
             appState.pendingAlbumSelection = nil
+        } else if viewModel.loadedQuery == currentQueryState, qualityFilter != .all || !selectedAlbumTypes.isEmpty {
+            // "Go to Album" while the page shows only Hi-Res, for example: the album would never come up.
+            qualityFilterRaw = AlbumGridQualityFilter.all.rawValue
+            selectedAlbumTypes.removeAll()
         }
     }
 
@@ -1307,7 +1319,7 @@ public struct AlbumGridView: View {
         }
         .menuStyle(.button).buttonStyle(.plain)
         .menuIndicator(.hidden)
-        .help("Sort: \(sortOption.rawValue)")
+        .help("Sort: \(NSLocalizedString(sortOption.rawValue, comment: ""))")
         .accessibilityLabel("Sort albums")
         .accessibilityValue(sortOption.rawValue)
     }

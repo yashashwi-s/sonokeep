@@ -71,6 +71,103 @@ final class ZZZZCustomizeEffectTests: XCTestCase {
         }
     }
 
+    private func grab(_ robot: MacRobot) throws -> NSBitmapImageRep {
+        NSBitmapImageRep(cgImage: try XCTUnwrap(ZZPictureTests.onScreen(robot.window)))
+    }
+
+    /// Like `look`, but at the screen.
+    private func screen(_ robot: MacRobot, against base: NSBitmapImageRep, _ expected: (Int) -> Bool) async throws -> Int {
+        let end = Date().addingTimeInterval(timeLimit(3))
+        while true {
+            await robot.settle(0.2)
+            let found = difference(base, try grab(robot))
+            if expected(found) || Date() >= end { return found }
+        }
+    }
+
+    /// Two seconds of a low tone and two of a high one, so that the waveform has two colours.
+    private func writeTwoTones(to url: URL) throws {
+        let rate = 44_100, frames = rate * 4
+        var data = Data()
+        func add<T: FixedWidthInteger>(_ value: T) { withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) } }
+        data.append(contentsOf: Array("RIFF".utf8)); add(UInt32(36 + frames * 2))
+        data.append(contentsOf: Array("WAVEfmt ".utf8)); add(UInt32(16)); add(UInt16(1)); add(UInt16(1))
+        add(UInt32(rate)); add(UInt32(rate * 2)); add(UInt16(2)); add(UInt16(16))
+        data.append(contentsOf: Array("data".utf8)); add(UInt32(frames * 2))
+        for frame in 0..<frames {
+            let tone: Double = frame < frames / 2 ? 80 : 9_000
+            let turns: Double = tone * Double(frame) / Double(rate)
+            add(Int16(20_000 * sin(turns * 2 * Double.pi)))
+        }
+        try data.write(to: url)
+    }
+
+    /// The big test has no measured waveform and only names with the same first letter.
+    func testColouredWaveformAndLettersShow() async throws {
+        StudioPassManager.shared.setOwnedForTesting(true)
+        defer { StudioPassManager.shared.setOwnedForTesting(false) }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepTones-\(UUID().uuidString).wav")
+        try writeTwoTones(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let names = ["Amber", "Birch", "Cedar", "Dune", "Ember", "Fjord", "Grove", "Harbor"]
+        var songs = names.map { name in
+            Track(filePath: "/Records/\(name).flac", format: .flac, isLossless: true, title: name, artists: [name], album: name, trackNumber: 1)
+        }
+        songs[0] = Track(
+            filePath: file.path, format: .wav, sampleRate: 44_100, bitDepth: 16, channels: 1, durationSeconds: 4, isLossless: true,
+            title: names[0], artists: [names[0]], album: names[0], trackNumber: 1
+        )
+        let robot = try await MacRobot(tracks: songs) { state in
+            state.preferences.studioAppearance = StudioAppearancePreferences(scheme: .light)
+            state.sortSpec = TrackSortSpec(field: "title", ascending: true)
+            state.destination = .allTracks
+            state.currentTrack = state.allTracks.first { $0.title == names[0] }
+            state.playbackProgress.durationSeconds = 4
+        }
+        defer { robot.close() }
+        let state = robot.state
+        await robot.show()
+        state.playbackProgress.loadSpectralWaveform(for: songs[0])
+        await eventually { state.playbackProgress.spectralWaveformEnvelope?.spectralBins?.isEmpty == false }
+        XCTAssertNotNil(state.playbackProgress.spectralWaveformEnvelope?.spectralBins)
+
+        func check(_ name: String, _ change: (AppState) -> Void) async throws {
+            await robot.settle(1)
+            let base = try XCTUnwrap(robot.picture())
+            change(state)
+            let shown = try await look(robot, against: base) { $0 > 100 }
+            XCTAssertGreaterThan(shown, 100, "\(name) changes nothing that can be seen")
+            state.undoStudio()
+            let after = try await look(robot, against: base) { $0 < 50 }
+            XCTAssertLessThan(after, 50, "\(name) stays after Undo")
+        }
+        try await check("The coloured waveform") { $0.editLook { $0.waveformPresentation = .referenceSpectral } }
+        try await check("Letters beside the songs") { $0.editWorkspace { $0.showAlphabetIndex = true } }
+        state.destination = .albums
+        try await check("Letters beside the albums") { $0.editWorkspace { $0.showAlphabetIndex = true } }
+    }
+
+    /// There are no playlists and no music folders here, so their headings go.
+    func testEmptySidebarSectionsGoAndComeBack() async throws {
+        StudioPassManager.shared.setOwnedForTesting(true)
+        defer { StudioPassManager.shared.setOwnedForTesting(false) }
+        let robot = try await MacRobot(tracks: MacRobot.songs(20)) { state in
+            state.preferences.studioAppearance = StudioAppearancePreferences(scheme: .light)
+            state.destination = .allTracks
+        }
+        defer { robot.close() }
+        await robot.show()
+        await robot.settle(1)
+        XCTAssertTrue(robot.state.manualPlaylists.isEmpty && robot.state.sources.isEmpty)
+        let base = try grab(robot)
+        robot.state.editWorkspace { $0.hideEmptySidebarSections = true }
+        let shown = try await screen(robot, against: base) { $0 > 200 }
+        XCTAssertGreaterThan(shown, 200, "The empty sections are still there")
+        robot.state.undoStudio()
+        let after = try await screen(robot, against: base) { $0 < 100 }
+        XCTAssertLessThan(after, 100, "The empty sections did not come back")
+    }
+
     /// The sidebar can only be seen in what the window server shows.
     func testTheSidebarCoverShowsAndGoes() async throws {
         StudioPassManager.shared.setOwnedForTesting(true)
@@ -82,25 +179,14 @@ final class ZZZZCustomizeEffectTests: XCTestCase {
         }
         defer { robot.close() }
         await robot.show()
-        func grab() throws -> NSBitmapImageRep {
-            NSBitmapImageRep(cgImage: try XCTUnwrap(ZZPictureTests.onScreen(robot.window)))
-        }
-        func change(from base: NSBitmapImageRep, _ expected: (Int) -> Bool) async throws -> Int {
-            let end = Date().addingTimeInterval(timeLimit(3))
-            while true {
-                await robot.settle(0.2)
-                let found = difference(base, try grab())
-                if expected(found) || Date() >= end { return found }
-            }
-        }
         await robot.settle(1)
-        let base = try grab()
+        let base = try grab(robot)
         for mode in [StudioSidebarArtworkMode.compact, .sleeve] {
             robot.state.editWorkspace { $0.sidebarArtworkMode = mode }
-            let shown = try await change(from: base) { $0 > 1_000 }
+            let shown = try await screen(robot, against: base) { $0 > 1_000 }
             XCTAssertGreaterThan(shown, 1_000, "the sidebar shows no \(mode) cover")
             robot.state.undoStudio()
-            let after = try await change(from: base) { $0 < 500 }
+            let after = try await screen(robot, against: base) { $0 < 500 }
             XCTAssertLessThan(after, 500, "the \(mode) cover stays after Undo")
         }
     }

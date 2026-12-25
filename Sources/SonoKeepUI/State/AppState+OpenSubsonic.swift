@@ -44,6 +44,11 @@ public final class OpenSubsonicBridgeCoordinator: ObservableObject {
         return bound
     }
 
+    /// The running server goes on with the library that is open now. The one before is closed and would answer with nothing.
+    func use(_ database: LibraryDatabase, insteadOf closed: LibraryDatabase) {
+        server?.use(database, insteadOf: closed)
+    }
+
     public func stopServer() {
         server?.stop()
         server = nil

@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import XCTest
 import SonoKeepTestSupport
 @testable import SonoKeepAudio
@@ -36,6 +37,25 @@ final class RadioAnswersFirstTests: XCTestCase {
         XCTAssertTrue(state.internetRadioPlayer.isOn, file: file, line: line)
     }
 
+    /// They used to change only the songs, and the station played on as loud as before.
+    func testMuteAndTheVolumeSliderMeanTheRadioToo() {
+        let radio = state.internetRadioPlayer
+        radio.volume = 0.8
+        state.volume = 1
+        turnOn()
+        XCTAssertEqual(radio.loudness, 0.8, accuracy: 0.001)
+        state.volume = 0.5
+        XCTAssertLessThan(radio.loudness, 0.4)
+        XCTAssertGreaterThan(radio.loudness, 0)
+        XCTAssertEqual(radio.volume, 0.8, "The station's own slider stays")
+        state.isMuted = true
+        XCTAssertEqual(radio.loudness, 0)
+        let other = state.makeSecondaryBrowserState()
+        other.isMuted = false
+        other.volume = 1
+        XCTAssertEqual(radio.loudness, 0.8, accuracy: 0.001, "from a second window")
+    }
+
     /// Shortcuts, AppleScript, links and Studio Link come through these.
     func testPauseAndPlayFromOutside() async {
         turnOn()
@@ -55,6 +75,14 @@ final class RadioAnswersFirstTests: XCTestCase {
         turnOn()
         state.performCommand(.stop, triggeredGlobally: true)
         XCTAssertNil(state.internetRadioPlayer.systemStation)
+    }
+
+    /// Import .pls / .m3u: the panel must not show such files in grey.
+    func testStationListsCanBeChosen() throws {
+        for ending in ["pls", "m3u", "m3u8", "txt"] {
+            let type = try XCTUnwrap(UTType(filenameExtension: ending))
+            XCTAssertTrue(InternetRadioTunerView.stationListTypes.contains { type.conforms(to: $0) }, ending)
+        }
     }
 
     /// "Pause when headphones are unplugged" counts for the radio too.

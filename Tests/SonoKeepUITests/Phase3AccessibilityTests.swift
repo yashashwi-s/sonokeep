@@ -547,6 +547,14 @@ final class Phase3AccessibilityTests: XCTestCase {
         let fourthStar = cell.starButtons[3]
         XCTAssertEqual(fourthStar.tag, 4)
 
+        // A test before may have clicked; its mouse event would still be the current one.
+        if let key = NSEvent.keyEvent(
+            with: .keyUp, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: 0,
+            context: nil, characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49
+        ) {
+            NSApplication.shared.postEvent(key, atStart: true)
+            _ = NSApplication.shared.nextEvent(matching: .keyUp, until: Date(), inMode: .default, dequeue: true)
+        }
         // Direct action invocation simulates VoiceOver AXPress / keyboard activation on unselected row
         cell.starClicked(fourthStar)
         XCTAssertEqual(emittedRatings, [80], "Activating 4th star on unselected row must emit rating 80")
