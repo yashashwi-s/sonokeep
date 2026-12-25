@@ -105,6 +105,8 @@
 | 3fc5c474 | loudness range: EBU Tech 3342 takes the nearest rank, the app took the lower one; one quiet passage in a short song gave 9.8 instead of 4.0 LU | own test; the gate alone in the lab, old and new; Mac check to come |
 | (test) | the iPhone's A-B loop has its own test now | iPhone check to come |
 
+**Mac and iPhone checks of 40cb1a9b: both green, so 305e8dba, 26afbb59, 96ae8b63 and the loop test of the iPhone are proven there.** 0e9abba0, 767cf432 and 3fc5c474 wait for the check of 2819f25f.
+
 **Mac and iPhone checks of 1eba7905: both green, so the A-B loop (3354753a) is proven on the Mac and does no harm on the iPhone.**
 
 **Checks of 66cb0f2f (corrected loop test): both green.**

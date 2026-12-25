@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-25T06:00:23Z",
- "now": "Repairs for syncing chosen music to the phone are being checked on a real Mac and a simulated iPhone.",
+ "updated": "2026-12-25T06:20:52Z",
+ "now": "The last two repairs, playlists of random songs and the loudness range, are being checked on a real Mac and a simulated iPhone.",
  "cards": [
   {
    "id": "SND-1",
@@ -482,9 +482,9 @@
    "id": "SND-34",
    "title": "Plays of a song you delete on the phone were lost for the Mac",
    "type": "bug",
-   "status": "testing",
-   "note": "If you played or rated a song on the phone and deleted it there before the next sync, the Mac never heard of it. Now plays, skips and ratings are still sent. A heart given shortly before the deletion is still lost. In the test lab 5 plays were lost in 120 rounds before, none in 450 now; the check on a simulated iPhone is still to come.",
-   "updated": "2026-12-25T04:57:31Z",
+   "status": "done",
+   "note": "If you played or rated a song on the phone and deleted it there before the next sync, the Mac never heard of it. Now plays, skips and ratings are still sent. A heart given shortly before the deletion is still lost. In the test lab 5 plays were lost in 120 rounds before, none in 450 now. The check on a real Mac and a simulated iPhone passed.",
+   "updated": "2026-12-25T06:20:52Z",
    "commits": [
     "305e8dba"
    ],
@@ -496,8 +496,8 @@
    "title": "Songs that move up in Most Played or fit under the space limit did not reach the phone",
    "type": "bug",
    "status": "testing",
-   "note": "When a song left your chosen music, the next one in line was never sent to the phone, because that song itself had not changed. This concerned Most Played, Recently Added, smart playlists and the space limit. Now the phone notices and fetches it. In the test lab 600 random rounds are without a fault; the check on a real Mac and a simulated iPhone is still running. Also repaired: a smart playlist that picks songs at random sent other songs again and again; now it keeps its choice.",
-   "updated": "2026-12-25T06:00:23Z",
+   "note": "When a song left your chosen music, the next one in line was never sent to the phone, because that song itself had not changed. This concerned Most Played, Recently Added, smart playlists and the space limit. Now the phone notices and fetches it. In the test lab 600 random rounds are without a fault, and the check on a real Mac and a simulated iPhone passed. Also repaired: a smart playlist that picks songs at random sent other songs again and again; now it keeps its choice. Only this last part still waits for its check.",
+   "updated": "2026-12-25T06:20:52Z",
    "commits": [
     "26afbb59",
     "96ae8b63",
@@ -523,9 +523,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T05:59:56Z",
-  "window": 36,
+  "at": "2026-12-25T06:20:26Z",
+  "window": 42,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 57
+  "week": 58
  }
 }
