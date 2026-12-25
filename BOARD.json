@@ -1,12 +1,12 @@
 {
  "area": "all",
- "updated": "2026-12-25T02:05:05Z",
+ "updated": "2026-12-25T02:25:58Z",
  "now": "The fifth version did not build: two branches had changed the same function in different ways. That is repaired. The sixth version, with fifty more small iPhone repairs, goes to the Macs at five past ten.",
  "limits": {
-  "at": "2026-12-25T02:05:05Z",
-  "window": 73,
+  "at": "2026-12-25T02:25:58Z",
+  "window": 78,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 49
+  "week": 50
  },
  "cards": [
   {
