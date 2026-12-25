@@ -1518,10 +1518,17 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         }
     }
 
+    /// The files that wait under "Files to Try Again".
+    func failedFiles() -> [URL] { stagedFiles(in: retryDirectory) }
+
     /// Files that will never be readable would otherwise ask to be tried again for ever.
-    func deleteFailedImports() async {
+    /// Only those somebody was asked about: a shared file that failed since then is still to be tried again.
+    func deleteFailedImports(_ asked: [URL]) async {
+        let names = Set(asked.map(\.lastPathComponent))
         await runSerializedImport {
-            for file in stagedFiles(in: retryDirectory) { try? FileManager.default.removeItem(at: file) }
+            for file in stagedFiles(in: retryDirectory) where names.contains(file.lastPathComponent) {
+                try? FileManager.default.removeItem(at: file)
+            }
             retryableFileCount = stagedFiles(in: retryDirectory).count
         }
     }
