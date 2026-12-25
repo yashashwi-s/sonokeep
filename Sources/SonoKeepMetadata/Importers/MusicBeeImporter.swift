@@ -242,7 +242,8 @@ public enum MusicBeeImporter {
         from xmlURL: URL,
         sourceID: UUID? = nil,
         pathRemappings: [(from: String, to: String)] = [],
-        additionalPlaylistURLs: [URL] = []
+        additionalPlaylistURLs: [URL] = [],
+        onProgress: ((_ done: Int, _ total: Int) throws -> Void)? = nil
     ) throws -> MusicBeeImportResult {
         guard FileManager.default.fileExists(atPath: xmlURL.path) else {
             throw SonoKeepError.fileNotFound(xmlURL.path)
@@ -253,7 +254,8 @@ public enum MusicBeeImporter {
             data: data,
             baseDirectory: baseDir,
             sourceID: sourceID,
-            pathRemappings: pathRemappings
+            pathRemappings: pathRemappings,
+            onProgress: onProgress
         )
 
         if !additionalPlaylistURLs.isEmpty {
@@ -288,21 +290,26 @@ public enum MusicBeeImporter {
         from xmlURL: URL,
         sourceID: UUID? = nil,
         remappingRules: [PathRemappingRule],
-        additionalPlaylistURLs: [URL] = []
+        additionalPlaylistURLs: [URL] = [],
+        onProgress: ((_ done: Int, _ total: Int) throws -> Void)? = nil
     ) throws -> MusicBeeImportResult {
         try importLibrary(
             from: xmlURL,
             sourceID: sourceID,
             pathRemappings: remappingRules.map { ($0.from, $0.to) },
-            additionalPlaylistURLs: additionalPlaylistURLs
+            additionalPlaylistURLs: additionalPlaylistURLs,
+            onProgress: onProgress
         )
     }
 
+    /// `onProgress` hears after every hundredth song, and at the end, how many are read and how many there are. The import
+    /// ends when it throws; nothing has been changed by then.
     public static func importLibrary(
         data: Data,
         baseDirectory: URL? = nil,
         sourceID: UUID? = nil,
-        pathRemappings: [(from: String, to: String)] = []
+        pathRemappings: [(from: String, to: String)] = [],
+        onProgress: ((_ done: Int, _ total: Int) throws -> Void)? = nil
     ) throws -> MusicBeeImportResult {
         let rules = pathRemappings.map { PathRemappingRule(from: $0.from, to: $0.to) }
         if isPlistXML(data) {
@@ -310,14 +317,16 @@ public enum MusicBeeImporter {
                 data: data,
                 baseDirectory: baseDirectory,
                 sourceID: sourceID,
-                rules: rules
+                rules: rules,
+                onProgress: onProgress
             )
         }
         return try importNativeMusicBeeXML(
             data: data,
             baseDirectory: baseDirectory,
             sourceID: sourceID,
-            rules: rules
+            rules: rules,
+            onProgress: onProgress
         )
     }
 
@@ -411,7 +420,8 @@ public enum MusicBeeImporter {
         data: Data,
         baseDirectory: URL?,
         sourceID: UUID?,
-        rules: [PathRemappingRule]
+        rules: [PathRemappingRule],
+        onProgress: ((_ done: Int, _ total: Int) throws -> Void)?
     ) throws -> MusicBeeImportResult {
         let plistObj: Any
         do {
@@ -428,7 +438,8 @@ public enum MusicBeeImporter {
 
         if let tracksDict = root["Tracks"] as? [String: [String: Any]] {
             let sortedEntries = tracksDict.sorted { (Int($0.key) ?? 0) < (Int($1.key) ?? 0) }
-            for (keyStr, dict) in sortedEntries {
+            for (index, (keyStr, dict)) in sortedEntries.enumerated() {
+                if index > 0, index % 100 == 0 { try onProgress?(index, sortedEntries.count) }
                 if (dict["Has Video"] as? Bool) == true || (dict["Movie"] as? Bool) == true || (dict["TV Show"] as? Bool) == true {
                     continue
                 }
@@ -442,6 +453,7 @@ public enum MusicBeeImporter {
                 trackIDMap[mbID] = parsed.track.id
                 result.tracks.append(parsed.track)
             }
+            if !sortedEntries.isEmpty { try onProgress?(sortedEntries.count, sortedEntries.count) }
         }
 
         if let playlistsArr = root["Playlists"] as? [[String: Any]] {
@@ -764,7 +776,8 @@ public enum MusicBeeImporter {
         data: Data,
         baseDirectory: URL?,
         sourceID: UUID?,
-        rules: [PathRemappingRule]
+        rules: [PathRemappingRule],
+        onProgress: ((_ done: Int, _ total: Int) throws -> Void)?
     ) throws -> MusicBeeImportResult {
         let delegate = NativeMusicBeeXMLDelegate()
         let parser = XMLParser(data: data)
@@ -778,7 +791,9 @@ public enum MusicBeeImporter {
         var result = MusicBeeImportResult()
         var trackIDByCanonicalPath: [String: UUID] = [:]
 
-        for fields in delegate.trackFieldsList {
+        let songCount = delegate.trackFieldsList.count
+        for (index, fields) in delegate.trackFieldsList.enumerated() {
+            if index > 0, index % 100 == 0 { try onProgress?(index, songCount) }
             var anyDict: [String: Any] = [:]
             for (k, v) in fields {
                 anyDict[k] = v
@@ -792,6 +807,7 @@ public enum MusicBeeImporter {
             trackIDByCanonicalPath[CanonicalPath.key(parsed.track.filePath)] = parsed.track.id
             result.tracks.append(parsed.track)
         }
+        if songCount > 0 { try onProgress?(songCount, songCount) }
 
         for rawPl in delegate.playlists {
             var ids: [UUID] = []

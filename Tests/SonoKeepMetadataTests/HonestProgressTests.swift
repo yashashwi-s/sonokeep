@@ -71,4 +71,43 @@ final class HonestProgressTests: XCTestCase {
         XCTAssertTrue(rest.groups.isEmpty, "Groups with songs missing are no result")
         XCTAssertEqual(rest.enrichedTracks.count, 6)
     }
+
+    func testReadingTheInboxCountsEverySongAndCanBeStopped() throws {
+        let root = try makeFolder()
+        let downloads = root.appendingPathComponent("Downloads", isDirectory: true)
+        for album in ["Ann - Red", "Bob - Blue"] {
+            let folder = downloads.appendingPathComponent(album, isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            for number in 1...4 { try Data("song".utf8).write(to: folder.appendingPathComponent("0\(number) Song.flac")) }
+        }
+        let service = NewMusicInboxService()
+        var steps: [Int] = []
+        _ = try service.scan(watchFolders: [downloads], libraryRoot: root) { done, total in
+            XCTAssertEqual(total, 8)
+            steps.append(done)
+        }
+        XCTAssertEqual(steps, Array(0...8))
+        XCTAssertThrowsError(try service.scan(watchFolders: [downloads], libraryRoot: root) { done, _ in if done == 3 { throw Stopped() } }) {
+            XCTAssertTrue($0 is Stopped)
+        }
+    }
+
+    func testImportsFromOtherPlayersCountEverySongAndCanBeStopped() throws {
+        let songs = Dictionary(uniqueKeysWithValues: (1...250).map { number in
+            ("\(number)", ["Track ID": number, "Name": "Song \(number)", "Location": "file:///Music/\(number).mp3"] as [String: Any])
+        })
+        let library = try PropertyListSerialization.data(fromPropertyList: ["Tracks": songs], format: .xml, options: 0)
+        let native = Data("<MusicBeeLibrary>\((1...250).map { "<Track><Name>Song \($0)</Name><Location>/Music/\($0).mp3</Location></Track>" }.joined())</MusicBeeLibrary>".utf8)
+
+        var steps: [[Int]] = []
+        XCTAssertEqual(try ITunesLibraryImporter.importLibrary(data: library) { steps.append([$0, $1]) }.tracks.count, 250)
+        XCTAssertEqual(steps, [[100, 250], [200, 250], [250, 250]])
+        for data in [library, native] {
+            steps = []
+            XCTAssertEqual(try MusicBeeImporter.importLibrary(data: data) { steps.append([$0, $1]) }.tracks.count, 250)
+            XCTAssertEqual(steps, [[100, 250], [200, 250], [250, 250]])
+            XCTAssertThrowsError(try MusicBeeImporter.importLibrary(data: data) { _, _ in throw Stopped() }) { XCTAssertTrue($0 is Stopped) }
+        }
+        XCTAssertThrowsError(try ITunesLibraryImporter.importLibrary(data: library) { _, _ in throw Stopped() }) { XCTAssertTrue($0 is Stopped) }
+    }
 }
