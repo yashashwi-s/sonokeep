@@ -460,7 +460,7 @@ private final class Link {
             throw Broken()
         }
         let sent = try wire(message)
-        listsOnTheWay.formUnion(message.playlistSnapshots.map(\.playlistID))
+        listsOnTheWay.formUnion(message.playlistSnapshots.map(\.playlistID) + message.smartPlaylists.map(\.id))
         let server = server, phoneID = phoneID
         // Sometimes the phone gives up waiting and sends the same again while the Mac still works on the first one.
         let deliveries = (0..<(dice.chance(trouble) ? 2 : 1)).map { _ in
@@ -541,7 +541,8 @@ private final class SyncWorld {
     /// Songs taken out of a playlist before it was deleted. The device that brings it back may not know of that yet.
     var mayReturn: [UUID: Set<UUID>] = [:]
     /// Playlists whose entries were not saved when an app stopped (MobileSyncManager saves them at the end of a sync, the
-    /// Mac a moment after the playlist). What is removed or renamed there before the next sync may come back.
+    /// Mac a moment after the playlist), or that are sent again because the Mac's answer was not saved. What is removed,
+    /// renamed or deleted there before the next sync may come back.
     var unsure = Set<UUID>()
     /// The times of the tag edits that replaced a value.
     var tagTimes: [String: [String: Date]] = [:]
@@ -601,13 +602,16 @@ private final class SyncWorld {
 
     /// Starts again whatever has stopped.
     func startAgain(_ link: Link) async throws {
+        if phone.power.isOff || mac.power.isOff { unsure.formUnion(link.listsOnTheWay) }
         if phone.power.isOff {
             let before = phone.snapshots
             try await phone.startAgain()
-            unsure.formUnion(before.filter { phone.snapshots[$0.key]?.liveTrackIDs != $0.value.liveTrackIDs }.keys)
+            unsure.formUnion(before.filter {
+                let saved = phone.snapshots[$0.key]
+                return saved?.liveTrackIDs != $0.value.liveTrackIDs || saved?.name != $0.value.name
+            }.keys)
         } else { try phone.power.start() }
         if mac.power.isOff {
-            unsure.formUnion(link.listsOnTheWay)
             try await mac.startAgain()
             server = try await Self.startServer(on: mac, writesTags: writesTags, pageBytes: seed % 5 == 0 ? 6_000 : 5_500_000)
         } else { try mac.power.start() }
@@ -981,7 +985,8 @@ private final class SyncWorld {
         })
         for (key, old) in replaced.sorted(by: { $0.key < $1.key }) {
             // An edit brings back a playlist that the other device deleted, with the name the editor knew.
-            if key.hasPrefix("playlist|"), deletedOnce.contains(key) || unsure.contains(UUID(uuidString: String(key.suffix(36)))!) { continue }
+            if key.hasPrefix("playlist|"), deletedOnce.contains(key) { continue }
+            if key.hasPrefix("playlist|") || key.hasPrefix("smart|"), unsure.contains(UUID(uuidString: String(key.suffix(36)))!) { continue }
             // The file with the album notes keeps whole seconds, so an edit on a slower clock can lose after a restart.
             if key.hasPrefix("album|"), crashes { continue }
             // Tags have one time for the whole song: a later edit of another field on the other device wins.
