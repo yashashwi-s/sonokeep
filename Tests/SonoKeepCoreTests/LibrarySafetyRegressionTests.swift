@@ -289,6 +289,87 @@ final class LibrarySafetyRegressionTests: XCTestCase {
         XCTAssertEqual(stats.offlineTrackCount, 2)
     }
 
+    func testAScanKeepsResumePositionAutomationSkipSyncBaselineAndAnalysisWrittenMeanwhile() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let stamp = Date(timeIntervalSince1970: 1_700_000_000)
+        var song = Track(
+            filePath: "/music/mix.flac",
+            fileSize: 42_000,
+            dateModified: stamp,
+            title: "Long Mix",
+            playCount: 4,
+            playCountSyncedBaseline: 2
+        )
+        song.resumePositionSeconds = nil
+        let finished = Track(
+            filePath: "/music/finished.flac",
+            fileSize: 12_000,
+            dateModified: stamp,
+            title: "Finished Mix",
+            resumePositionSeconds: 900.0
+        )
+        try await db.upsertTracks([song, finished])
+
+        // Scan reads stale snapshots before concurrent user, sync, and analysis updates.
+        let fetchedSong = try await db.fetchTrack(id: song.id)
+        let fetchedFinished = try await db.fetchTrack(id: finished.id)
+        var scannedSong = try XCTUnwrap(fetchedSong)
+        var scannedFinished = try XCTUnwrap(fetchedFinished)
+        scannedSong.title = "Long Mix (Tag)"
+        scannedFinished.title = "Finished Mix (Tag)"
+
+        // Concurrent updates while scan is in flight:
+        try await db.updateResumePosition(trackID: song.id, seconds: 2400.0)
+        try await db.updateResumePosition(trackID: finished.id, seconds: nil)
+        try await db.updateTrackSkipInAutomation(trackIDs: [song.id], isSkipped: true)
+        try await db.updateDynamicRange([song.id: (dynamicRangeDR: 11, peakToLoudnessRatio: 14.5)])
+        try await db.updateSpectralAnalysis(trackID: song.id, verdict: "lossless", effectiveCutoffHz: 22050.0)
+        try await db.updateAlbumType(trackID: song.id, albumType: "live")
+        var withIdentifiers = song
+        withIdentifiers.fileHash = "sha256-abc"
+        withIdentifiers.audioFingerprint = "fp-123"
+        try await db.updateContentIdentifiers(of: [withIdentifiers])
+        try await db.updatePlayCountSyncedBaseline(trackID: song.id, baseline: 4)
+
+        let saved = try await db.upsertScannedTracks([scannedSong, scannedFinished])
+        let savedSong = try XCTUnwrap(saved.first { $0.id == song.id })
+        let savedFinished = try XCTUnwrap(saved.first { $0.id == finished.id })
+
+        XCTAssertEqual(savedSong.resumePositionSeconds, 2400.0)
+        XCTAssertNil(savedFinished.resumePositionSeconds)
+        XCTAssertEqual(savedSong.isSkippedInAutomation, true)
+        XCTAssertEqual(savedSong.playCountSyncedBaseline, 4)
+        XCTAssertEqual(savedSong.dynamicRangeDR, 11)
+        XCTAssertEqual(savedSong.peakToLoudnessRatio, 14.5)
+        XCTAssertEqual(savedSong.spectralVerdict, "lossless")
+        XCTAssertEqual(savedSong.effectiveCutoffHz, 22050.0)
+        XCTAssertEqual(savedSong.albumType, "live")
+        XCTAssertEqual(savedSong.fileHash, "sha256-abc")
+        XCTAssertEqual(savedSong.audioFingerprint, "fp-123")
+
+        let fetchedAfter = try await db.fetchTrack(id: song.id)
+        let storedSong = try XCTUnwrap(fetchedAfter)
+        XCTAssertEqual(storedSong.resumePositionSeconds, 2400.0)
+        XCTAssertEqual(storedSong.isSkippedInAutomation, true)
+        XCTAssertEqual(storedSong.playCountSyncedBaseline, 4)
+        XCTAssertEqual(storedSong.dynamicRangeDR, 11)
+        XCTAssertEqual(storedSong.spectralVerdict, "lossless")
+        XCTAssertEqual(storedSong.albumType, "live")
+        XCTAssertEqual(storedSong.fileHash, "sha256-abc")
+        XCTAssertEqual(storedSong.audioFingerprint, "fp-123")
+
+        // When the file bytes actually changed on disk, stale fileHash/audioFingerprint must NOT be carried over.
+        var replaced = scannedSong
+        replaced.fileSize = 99_999
+        replaced.dateModified = stamp.addingTimeInterval(60)
+        replaced.fileHash = nil
+        replaced.audioFingerprint = nil
+        let afterReplace = try await db.upsertScannedTracks([replaced])
+        XCTAssertNil(afterReplace[0].fileHash)
+        XCTAssertNil(afterReplace[0].audioFingerprint)
+        XCTAssertEqual(afterReplace[0].resumePositionSeconds, 2400.0)
+    }
+
     func testSavingHashesKeepsEditsMadeDuringTheScan() async throws {
         let db = try LibraryDatabase.inMemory()
         var scanned = Track(filePath: "/music/01.flac", title: "Before")
