@@ -287,7 +287,7 @@ public struct ArtistDetailView: View {
     @State private var trackIDsToAddToPlaylist: [UUID]?
     @State private var removal: SongRemoval?
     @State private var cachedTopSongs: [Track] = []
-    @State private var anchorTrackID: UUID?
+    @State private var place: ArtistPagePlace?
 
     public init(artistKey: String, store: MobileLibraryStore) {
         self.artistKey = artistKey
@@ -297,14 +297,7 @@ public struct ArtistDetailView: View {
     private var artist: MobileArtistGroup? {
         store.artist(byNormalizedKey: artistKey)
             ?? store.resolvedArtistKey(for: artistKey).flatMap { store.artist(byNormalizedKey: $0) }
-            ?? renamedArtist
-    }
-
-    /// The artist's key is the name itself. After the name is edited, one of the songs still leads to the artist.
-    private var renamedArtist: MobileArtistGroup? {
-        guard let anchorTrackID, let track = store.track(by: anchorTrackID) else { return nil }
-        if let listed = store.listedArtist(of: anchorTrackID) { return listed }
-        return store.resolvedArtistKey(for: track.artistDisplay).flatMap { store.artist(byNormalizedKey: $0) }
+            ?? place?.artist(in: store)
     }
 
     public var body: some View {
@@ -323,9 +316,8 @@ public struct ArtistDetailView: View {
                 )
             }
         }
-        // Asked again when the first song changes: once that one was removed, it could not lead to the artist any more.
-        .onChange(of: artist?.songs.first?.id, initial: true) { _, first in
-            if let first { anchorTrackID = first }
+        .onChange(of: artist.map { ArtistPagePlace($0) }, initial: true) { _, shown in
+            if let shown { place = shown }
         }
         .opensSongPages(store: store, from: .artist(artistKey))
         .iPadNowPlayingToolbarItem()

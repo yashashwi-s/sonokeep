@@ -43,16 +43,15 @@ public struct AlbumDetailView: View {
     @State private var showingSessionDialog: Bool = false
     @State private var cachedDiscSections: [DiscSection] = []
     @State private var cachedDiscSectionsKey: String = ""
-    @State private var anchorTrackID: UUID?
+    @State private var place: AlbumPagePlace?
 
     public init(albumID: String, store: MobileLibraryStore) {
         self.albumID = albumID
         self.store = store
     }
 
-    /// An album's ID is made from its name and artist. One of its songs still leads to it after either is edited.
     private var album: GroupedAlbum? {
-        store.album(by: albumID) ?? anchorTrackID.flatMap { store.album(containing: $0) }
+        store.album(by: albumID) ?? place?.album(in: store)
     }
 
     private struct DiscSection: Identifiable, Sendable {
@@ -99,9 +98,8 @@ public struct AlbumDetailView: View {
                     .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: largeTitleShows)
             }
         }
-        // Asked again when the first song changes: once that one was removed, it could not lead to the album any more.
-        .onChange(of: album?.tracks.first?.id, initial: true) { _, first in
-            if let first { anchorTrackID = first }
+        .onChange(of: album.map { AlbumPagePlace($0) }, initial: true) { _, shown in
+            if let shown { place = shown }
         }
         .opensSongPages(store: store, from: .album(albumID))
         .iPadNowPlayingToolbarItem()
