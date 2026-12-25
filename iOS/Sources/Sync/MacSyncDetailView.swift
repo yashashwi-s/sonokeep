@@ -171,7 +171,7 @@ public struct MacSyncDetailView: View {
                 case .pausedBackground:
                     Button("Resume Sync") {
                         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                        Task { await syncManager.syncNow() }
+                        Task { await syncManager.syncNow(preferredPeerIDString: syncManager.lastTriedPeerID) }
                     }
                     .buttonStyle(.borderedProminent)
                     .mobileProminentButtonTint()
@@ -193,7 +193,7 @@ public struct MacSyncDetailView: View {
                 case .error:
                     Button("Try Again") {
                         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                        Task { await syncManager.syncNow() }
+                        Task { await syncManager.syncNow(preferredPeerIDString: syncManager.lastTriedPeerID) }
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.regular)
