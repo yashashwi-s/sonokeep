@@ -544,6 +544,12 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         if case .searching = phase, !macs.isEmpty {
             phase = .idle
         }
+        // "… is not in range" is no longer true once this Mac is seen again. Without automatic sync nothing else takes it away.
+        if let peer = pairedPeers.first(where: { $0.peerID == lastTriedPeerID }),
+           macs.contains(where: { $0.peerID == peer.peerID }),
+           phase == .error(MobileSyncClientError.pairedMacNotInRange(peer.displayName).localizedDescription) {
+            phase = .idle
+        }
 
         scheduleAutoSyncIfEligible(for: macs)
     }

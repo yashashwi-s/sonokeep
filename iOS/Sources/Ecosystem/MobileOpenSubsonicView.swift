@@ -723,6 +723,7 @@ private struct ServerSongRows: View {
     @State private var message: String?
     @State private var downloadedIDs: Set<String> = []
     @State private var knowsDownloads = false
+    @State private var presence = PagePresence()
 
     var body: some View {
         // Playlist entries may reference the same recording more than once.
@@ -810,6 +811,7 @@ private struct ServerSongRows: View {
             knowsDownloads = true
             downloadedIDs = Set(ServerDownloads.songs(profileID: profileID).map(\.id))
         }
+        .keepsTrack(in: presence)
         .alert("Server Music", isPresented: Binding(
             get: { message != nil }, set: { if !$0 { message = nil } }
         )) {
@@ -834,16 +836,27 @@ private struct ServerSongRows: View {
         guard servers.activeProfile?.id == profileID else { return }
         servers.downloadSong(song) { problem in
             if let problem {
-                message = MobileOpenSubsonicStore.plainMessage(problem, fallback: String(localized: "Couldn’t download this song."))
+                let text = MobileOpenSubsonicStore.plainMessage(problem, fallback: String(localized: "Couldn’t download this song."))
+                sayAboutDownload(text, of: song)
                 return
             }
             guard servers.isSongCachedOffline(song.id) else {
-                message = String(localized: "The song couldn’t be kept on this device. Check the free storage, then try again.")
+                let text = String(localized: "The song couldn’t be kept on this device. Check the free storage, then try again.")
+                sayAboutDownload(text, of: song)
                 return
             }
             ServerDownloads.record(song, profileID: profileID, paths: servers.cachedSongPathsByID)
             downloadedIDs.insert(song.id)
             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+        }
+    }
+
+    /// The download goes on when its page was left, and then an alert here would never show.
+    private func sayAboutDownload(_ text: String, of song: OpenSubsonicSong) {
+        if presence.isLeft {
+            MobileIntentRouter.shared.say(text, title: song.title)
+        } else {
+            message = text
         }
     }
 }
