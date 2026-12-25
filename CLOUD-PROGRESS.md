@@ -28,7 +28,11 @@ GREEN on both, everything: 59ec950c (505 iPhone tests, 2 skipped; all Mac tests)
 IOS-103 and IOS-104 (f393edf1 to f85ba90f), first minutes, Home and Search; tests in MobileRound9StartTests; in the check after that.
 Rule: a row that can leave its list opens its page by value (`LibraryPageLink` with `opensLibraryPages`, or `IPadPageRoute`), never with a link that holds the page. That SwiftUI closes such pages is assumed, not seen.
 To try on a device: an album opened from Home and from Search, and back, on iPhone and iPad, also while the iPad is turned.
-Helpers work in claude/iphone-ipad-wip-ipad, -library, -player.
+IOS-105 and IOS-106 (b3d7aa47 to 8ed2e1d6), iPad and tool pages; tests in MobileRound9IpadTests; in the same check.
+Rule: a layout that swaps its pages asks `workspace.layout(shown:measured:)`, so that an open sheet is not torn down.
+Left: Command-B in the iPad player shows nothing when the bookmark can't be saved; Option-Command-1 to 4 can open a tool behind an open sheet; a deleted Ear-Match pin keeps its band after Apply (sound).
+To try on an iPad: turn it with lyrics timing open, and with the inspector in its own column.
+Helpers work in claude/iphone-ipad-wip-library, -player, -outside.
 Decision: the filter chips stay as they are. Library pages use one kind (rounded, with a check mark), tool pages the instrument kind; making them alike changes looks nobody can see here.
 
 ## State (25 December, 14:25, end of the eighth cloud run)

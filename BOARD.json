@@ -1,9 +1,9 @@
 {
  "area": "ios",
- "updated": "2026-12-25T10:02:00Z",
- "now": "Everything of the first hour passed on both machines. The repairs of the first minutes go to the Macs now, three helpers look for more faults.",
+ "updated": "2026-12-25T10:02:55Z",
+ "now": "The iPad pages are finished. Helpers still look at the library, the player, widgets and sharing.",
  "limits": {
-  "at": "2026-12-25T10:02:05Z",
+  "at": "2026-12-25T10:02:57Z",
   "window": 12,
   "reset": "2026-12-25T14:50:00Z",
   "week": 66
@@ -1690,6 +1690,47 @@
    "title": "First minutes: nothing is lost or claimed without a word",
    "note": "Keeping the sample songs goes on when another tab is opened. A folder that could not be unlinked stays and says so. After deleting everything the app no longer says that songs were just added. Grey Pin buttons in Customize Home say why. Written with tests, not checked on a Mac yet.",
    "updated": "2026-12-25T09:59:56Z"
+  },
+  {
+   "type": "bug",
+   "status": "testing",
+   "commits": [
+    "7e9699e6",
+    "30a68456"
+   ],
+   "media": [],
+   "comments": [],
+   "id": "IOS-105",
+   "title": "iPad: an open sheet survives turning the iPad and the next song",
+   "note": "Turning or resizing the iPad closed sheets opened from the player or the side panel, and lyrics being set in time were lost when the next song began. The layout now waits until the sheet is closed. A real iPad should prove it. Written with a test, not checked on a Mac yet.",
+   "updated": "2026-12-25T10:02:55Z"
+  },
+  {
+   "type": "bug",
+   "status": "testing",
+   "commits": [
+    "b3d7aa47",
+    "1060c768",
+    "67c5bb93",
+    "9896234b",
+    "8ed2e1d6",
+    "d1d8e944",
+    "9dfce1e3",
+    "bad1d841",
+    "34487f23",
+    "48844ce6",
+    "318baabb",
+    "06439b4b",
+    "43e15b11",
+    "6c135edf",
+    "9ba37533"
+   ],
+   "media": [],
+   "comments": [],
+   "id": "IOS-106",
+   "title": "Tool pages: nothing is lost, and every button answers",
+   "note": "Notes in the Annotated Folio stay on screen when they cannot be saved. Play in the Hold Bench no longer replaces a paused queue. The Mac Remote keeps its page while it reconnects. Pairing a Mac from Studio Link no longer closes the page. Own radio stations can be deleted with a long press. Not checked on a Mac yet.",
+   "updated": "2026-12-25T10:02:55Z"
   }
  ],
  "replies": []
