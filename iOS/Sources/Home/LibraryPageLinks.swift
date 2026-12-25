@@ -36,7 +36,7 @@ extension View {
 
 /// Composers and folders keep what they were opened with: when a change of tags empties one, its page says so itself,
 /// and a sheet that is open on it stays.
-private struct LibraryPageView: View {
+struct LibraryPageView: View {
     let route: IPadPageRoute
     let store: MobileLibraryStore
     @State private var composer: MobileCategoryGroup?

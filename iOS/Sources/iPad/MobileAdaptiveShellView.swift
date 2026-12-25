@@ -1133,6 +1133,10 @@ public struct MobileAdaptiveShellView<
                 .navigationDestination(for: IPadPageRoute.self) { route in
                     if let library { IPadPageRouteView(route: route, store: library) }
                 }
+                .navigationDestination(for: LibraryPage.self) { page in
+                    // From Home, when an iPad window gets narrow with two pages open.
+                    if let library { LibraryPageView(route: page.route, store: library) }
+                }
                 .navigationDestination(for: MobileDeepLinkDestination.self) { destination in
                     deepLinkDestinationContent(destination)
                 }
