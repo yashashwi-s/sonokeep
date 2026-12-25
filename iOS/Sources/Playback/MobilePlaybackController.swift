@@ -837,6 +837,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private let database: LibraryDatabase?
     private let musicDirectoryURL: URL
     private let userDefaults: UserDefaults
+    /// Settings of their own for the place in the song. iOS writes a file of settings as a whole, and the one with the
+    /// queue of 50,000 songs has more than 2 MB. The place is noted every ten seconds.
+    private let placeDefaults: UserDefaults
     private let nowPlayingController: NowPlayingController
     /// The radio, which shares the Lock Screen, headphone buttons and sleep timer with songs.
     weak var liveRadio: MobileRadioStore?
@@ -925,6 +928,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     ) {
         self.musicDirectoryURL = musicDirectoryURL
         self.userDefaults = userDefaults
+        self.placeDefaults = userDefaults === UserDefaults.standard
+            ? (UserDefaults(suiteName: "audio.sonokeep.mobile.place") ?? userDefaults) : userDefaults
         self.enableSystemIntegration = enableSystemIntegration
 
         if let injectedDB = database {
@@ -1128,7 +1133,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         guard isPlaying, seconds.isFinite, let track = currentTrack,
               Date().timeIntervalSince(lastNotedPositionAt) >= 10 else { return }
         lastNotedPositionAt = Date()
-        Self.notePosition(seconds, of: track.id, at: lastNotedPositionAt, in: userDefaults)
+        Self.notePosition(seconds, of: track.id, at: lastNotedPositionAt, in: placeDefaults)
     }
 
     static func notePosition(_ seconds: Double, of trackID: UUID, at date: Date, in defaults: UserDefaults) {
@@ -1234,7 +1239,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             let index = min(max(0, snapshot.currentQueueIndex), snapshot.queueTrackIDs.count - 1)
             let restored = min(indices.prefix { $0 < index }.count, tracks.count - 1)
             let limit = max(0, tracks[restored].effectiveDurationSeconds)
-            let elapsed = indices[restored] == index ? min(limit, max(0, Self.elapsedToRestore(snapshot, in: self.userDefaults))) : 0
+            let elapsed = indices[restored] == index ? min(limit, max(0, Self.elapsedToRestore(snapshot, in: self.placeDefaults))) : 0
             self.queue = tracks
             self.currentQueueIndex = restored
             self.currentTime = elapsed
