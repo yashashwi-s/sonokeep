@@ -17,19 +17,19 @@ sweep 0.4 0.4 Raven,|Vine|The Red Kerchief|Rain Below|Préludes|Sunny Autumn|Vio
 sleep 1
 shot after one
 tree after one
-# the third shelf goes up to just above the card with the cover; the finger begins between two shelves, on a record it would take that one
-slide 0.5 0.679 0.5 0.533 0.8
-sleep 1.5
+# the letter W: the last shelf comes and stands just above the card with the cover
+touch 0.955 0.677
+sleep 2
 shot low shelf
 tree low shelf
-sweep 0.3 0.3 Goldberg|Red Fuji|Wilderness|Gymnop|Composition,|Nocturnes|Fireworks
-sleep 1
-sweep 0.3 0.3 Fireworks|Nocturnes|Composition,|Gymnop|Wilderness|Red Fuji|Goldberg
-sleep 1
+comb 0.3 0.3 Plum Branches|Seascape|Symphony No. 9|Yellow Room|Weather Systems|Church Bells|Low Tide|Old Road|Lake Misaka|Hemlock
+sleep 1.5
+shot ready
+tree ready
 clip shelf slow
 sleep 0.3
-# there and back in twelve steps of two beats (130 a minute)
-sweep 0.573 0.35 Goldberg|Red Fuji|Wilderness|Gymnop|Composition,|Nocturnes|Fireworks|Nocturnes|Composition,|Gymnop|Wilderness|Red Fuji|Goldberg
+# there and back in steps of two beats (130 a minute)
+comb 0.573 0.35 Plum Branches|Seascape|Symphony No. 9|Yellow Room|Weather Systems|Church Bells|Low Tide|Old Road|Lake Misaka|Hemlock
 mark lifted
 sleep 1.5
 end

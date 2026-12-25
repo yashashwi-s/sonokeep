@@ -3,55 +3,37 @@
  "say": [
   {
    "from": 0,
-   "to": 1.9,
-   "lines": [
-    "42 albums,",
-    "from A to Z."
-   ]
-  },
-  {
-   "from": 2.2,
    "to": 99,
    "lines": [
-    "The same albums,",
-    "by colour."
+    "42 albums, in the",
+    "order of their colours."
    ]
   }
  ],
  "shots": [
   {
    "page": "tall-colour",
-   "clip": "sort",
-   "from": "grid+0.2",
-   "len": 10,
-   "view": [
-    [
-     0,
-     0.1
-    ],
-    [
-     2.9,
-     0.1
-    ],
-    [
-     4.0,
-     0.215
-    ]
+   "clip": "colours",
+   "from": "reds+0.05",
+   "len": 7.2,
+   "view": 0.215,
+   "fit": [
+    0.9999,
+    0
    ]
   }
  ],
- "loop": 0.5,
+ "loop": 0.3,
  "music": {
-  "song": 1044,
-  "from": 25.043478,
+  "song": 1039,
+  "from": 28.8,
   "round": true
  },
  "stills": [
   0,
   1.5,
-  2.2,
-  3,
-  5,
-  8
+  2.5,
+  3.6,
+  5
  ]
 }
