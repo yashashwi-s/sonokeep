@@ -42,4 +42,21 @@ final class MobileToolPagesTests: XCTestCase {
         XCTAssertEqual(Page.auditionStep(status: .paused, isInterrupted: false), .stop)
         XCTAssertEqual(Page.auditionStep(status: .stopped, isInterrupted: false), .stop)
     }
+
+    // MARK: - Harmonic dial
+
+    func testAnalyzeLibraryOnlyCountsSongsItCanAnalyze() {
+        let new = song("New"), known = song("Known"), old = song("Old")
+        let others = [song("Disc", format: .dsf), song("Away", offline: true)]
+        let analyses = [
+            known.id: TrackHarmonicAnalysis(trackID: known.id, key: nil, confidence: 0),
+            old.id: TrackHarmonicAnalysis(
+                trackID: old.id, key: nil, confidence: 0,
+                analyzerVersion: TrackHarmonicAnalysis.currentAnalyzerVersion - 1
+            )
+        ]
+        let found = MobileHarmonicDial.songsToAnalyze(in: [new, known, old] + others, known: analyses)
+        XCTAssertEqual(found.map(\.id), [new.id, old.id])
+        XCTAssertTrue(MobileHarmonicDial.songsToAnalyze(in: others, known: [:]).isEmpty, "No button that does nothing")
+    }
 }
