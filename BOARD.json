@@ -1,7 +1,7 @@
 {
  "area": "film",
- "now": "Clips 1, 7 and 8 are finished. Clips 3 and 6 are cut once more and looked at a last time, the iPad waits for a Mac.",
- "updated": "2026-12-25T02:36:00Z",
+ "now": "Four clips are finished: 1, 3, 7 and 8, with the kit. The iPad clip waits for a free Mac.",
+ "updated": "2026-12-25T02:39:00Z",
  "cards": [
   {
    "id": "CLIP-0",
@@ -45,12 +45,17 @@
    "id": "CLIP-3",
    "title": "An ugly album put right, and one step back",
    "type": "film",
-   "status": "testing",
-   "note": "The order is better now: the corrected list stands beside the files, which still say 2011, and only then everything is taken back. The critic looks at this version.",
+   "status": "done",
+   "note": "Finished. The critic gave 8 of 10: the clean list, the files beside it still from 2011, then one key brings the old state back. A real recording, the typing is cut short.",
    "commits": [],
-   "media": [],
+   "media": [
+    {
+     "file": "clip-3-undo-preview.mp4",
+     "caption": "An album put right, the files untouched, and one step back"
+    }
+   ],
    "comments": [],
-   "updated": "2026-12-25T02:36:00Z"
+   "updated": "2026-12-25T02:39:00Z"
   },
   {
    "id": "CLIP-4",

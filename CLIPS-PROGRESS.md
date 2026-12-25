@@ -40,3 +40,4 @@
 - 08:05: critics: clip 1: 8 (square 8.5), clip 8: 8, both finished. Clip 2: 5, dropped: every player keeps playing while its window changes. Clip 3: 7, clip 6: 6, both cut shorter as asked and looked at once more.
 - For January, clip 3: a stronger version turns Safe Tag Writing on, corrects, undoes, and shows that the files are as before.
 - 08:10: clip 6: 5 of 10, dropped: nothing a keyboard person does not expect. Clip 3: 7; new order from the same recording: files beside the corrected list first, then the undo.
+- 08:15: clip 3: 8 of 10, finished. Finished: 1, 3, 7, 8, all sent, kit too.
