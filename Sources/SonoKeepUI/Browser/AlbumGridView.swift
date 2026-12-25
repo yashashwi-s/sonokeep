@@ -269,6 +269,12 @@ public struct AlbumGridView: View {
         AlbumGridSortOption(rawValue: sortOptionRaw) ?? .artist
     }
 
+    /// Nothing while the scroll bars only show up when somebody scrolls.
+    static var scrollBarWidth: CGFloat {
+        guard NSScroller.preferredScrollerStyle == .legacy else { return 0 }
+        return NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
+    }
+
     private var showsLetters: Bool {
         appState.studioWorkspace.showAlphabetIndex && (sortOption == .title || sortOption == .artist)
     }
@@ -401,7 +407,8 @@ public struct AlbumGridView: View {
                     let spacing: CGFloat = appState.studioDensity == .compact ? SKTokens.space12 : SKTokens.space16
                     // The cards leave room for the letters. Otherwise they pushed them out of the window, and nobody ever saw them.
                     let gridWidth = max(0, geo.size.width - (showsLetters ? AlphabetIndexRail.width : 0))
-                    let availableWidth = max(200, gridWidth - horizontalPadding * 2)
+                    // A scroll bar that is always shown takes its width from the cards. Not counted, the page stuck out on both sides.
+                    let availableWidth: CGFloat = max(200, gridWidth - Self.scrollBarWidth - horizontalPadding * 2)
                     let columnCount = AlbumGridNavigator.columnsCount(
                         availableWidth: availableWidth,
                         cardSize: cardSize,
