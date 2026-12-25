@@ -630,7 +630,26 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 // The Mac starts with an empty choice for a newly paired device. The choice made here stays.
                 // Keep any pending outbound queue so in-flight batches retain their idempotent batchIDs
                 // (Mac preserves appliedBatchIDs on re-pair), while `lastOutSeq` resets to 0 so phone edits
-                // made since an older Mac backup still sync to a restored Mac.
+                // made since an older Mac backup still sync to a restored Mac. Clear `upToOutSeq` on each
+                // preserved parcel so acknowledging it does not advance `lastOutSeq` past older local edits.
+                meta.pendingOutboundQueue = meta.pendingOutboundQueue.map {
+                    MobilePendingOutboundBatch(
+                        payload: $0.payload,
+                        pushedBaselineByTrackID: $0.pushedBaselineByTrackID,
+                        statChangeIDs: $0.statChangeIDs,
+                        upToOutSeq: 0,
+                        studioUpdatedAt: $0.studioUpdatedAt
+                    )
+                }
+                if let pendingBatch = meta.pendingOutboundBatch {
+                    meta.pendingOutboundBatch = MobilePendingOutboundBatch(
+                        payload: pendingBatch.payload,
+                        pushedBaselineByTrackID: pendingBatch.pushedBaselineByTrackID,
+                        statChangeIDs: pendingBatch.statChangeIDs,
+                        upToOutSeq: 0,
+                        studioUpdatedAt: pendingBatch.studioUpdatedAt
+                    )
+                }
                 meta.scopeUpdatedAt = SyncMergeEngine.nextMonotonicTimestamp(after: meta.scopeUpdatedAt)
                 meta.hasUnpushedScopeChange = true
             } else {
