@@ -24,10 +24,11 @@ clip colours slow
 sleep 0.3
 mark reds
 sleep 0.9
-slide 0.5 0.75 0.5 0.45 2.2 0.2
+# not as far as the page goes: beyond its ends it springs back at once in a slow recording
+slide 0.5 0.73 0.5 0.49 2.2 0.2
 mark blues
 sleep 0.9
-slide 0.5 0.45 0.5 0.75 1.6 0.2
+slide 0.5 0.49 0.5 0.73 1.6 0.2
 mark back
 sleep 0.9
 end

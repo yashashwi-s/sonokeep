@@ -1,2 +1,2 @@
-# recordings of 25 December: the last shelf
-iphone en tall-shelf
+# recordings of 25 December: the last shelf, and the colours without a jump at the ends
+iphone en tall-shelf tall-colour
