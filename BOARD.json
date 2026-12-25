@@ -1,9 +1,9 @@
 {
  "area": "sound",
- "updated": "2026-12-25T11:33:45Z",
- "now": "Finished: every sound repair is proven on Mac and iPhone. Only a try with your own hi-fi device is open.",
+ "updated": "2026-12-25T11:35:39Z",
+ "now": "Three reviewers read all sound repairs of the last day once more and look for mistakes in them.",
  "limits": {
-  "at": "2026-12-25T11:33:11Z",
+  "at": "2026-12-25T11:34:21Z",
   "window": 64,
   "reset": "2026-12-25T14:50:00Z",
   "week": 73
@@ -516,6 +516,17 @@
    ],
    "media": [],
    "comments": []
+  },
+  {
+   "id": "HIFI-37",
+   "title": "Every sound repair of the last day is doubted once more",
+   "type": "test",
+   "status": "doing",
+   "note": "One reviewer measures the effects, one checks the players on Mac and iPhone, one reads all words about sound in seven languages.",
+   "commits": [],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-25T11:35:39Z"
   }
  ],
  "replies": []
