@@ -5579,6 +5579,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public func togglePlayPause() {
         if (primaryState ?? self).playbackStatus == .stopped, blockedByBlindTest() { return }
         if let primary = primaryState {
+            // Switched on again while the music stood still, it means the song that starts now.
+            queueManager.stopAfterCurrent = false
             if primary.internetRadioPlayer.activeStation != nil,
                primary.playbackStatus != .playing {
                 primary.stopInternetRadio()
