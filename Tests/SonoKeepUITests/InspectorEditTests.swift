@@ -208,4 +208,49 @@ final class InspectorEditTests: XCTestCase {
             XCTAssertEqual(window.selectedTracks.map(\.id), [songs[1].id], name)
         }
     }
+
+    // MARK: - Editing in the list
+
+    /// In a large library, a heart given while a title was edited in the list was taken back when the editing ended.
+    func testAnEditInTheListKeepsWhatHappenedMeanwhile() async throws {
+        let songs = (0..<4).map { Track(filePath: "/Music/\($0).flac", format: .flac, isLossless: true, title: "Song \($0)", genres: ["Rock"]) }
+        let robot = try await MacRobot(tracks: songs) { state in
+            state.preferences.tagWritePolicy = .neverModifyFiles
+            state.preferences.hasAnsweredFirstTagEditPrompt = true
+            state.virtualizationThreshold = 2
+            state.sortSpec = TrackSortSpec(field: "title", ascending: true)
+            state.destination = .allTracks
+            await state.reloadTracksFromDatabase()
+        }
+        defer { robot.close() }
+        let state = robot.state
+        let isShown = await eventually { await robot.settle(0.05); return robot.table?.numberOfRows == 4 }
+        XCTAssertTrue(isShown)
+        let table = try XCTUnwrap(robot.table)
+        robot.window.makeFirstResponder(table)
+        table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+        await robot.settle(0.2)
+        table.onOptionReturnPressed?()
+        let isEditing = await eventually { await robot.settle(0.05); return robot.isTyping }
+        XCTAssertTrue(isEditing, robot.focus)
+        await state.setTrackLoved(trackID: songs[1].id, isLoved: true)
+        var elsewhere = songs[1]
+        elsewhere.isLoved = true
+        elsewhere.genres = ["Jazz"]
+        try await state.database.upsertTracks([elsewhere])
+
+        let editor = try XCTUnwrap(robot.window.firstResponder as? NSTextView, robot.focus)
+        editor.selectAll(nil)
+        editor.insertText("Renamed", replacementRange: editor.selectedRange())
+        robot.window.makeFirstResponder(table)
+        var stored: Track?
+        for _ in 0..<100 {
+            await robot.settle(0.05)
+            stored = try await state.database.fetchTrack(id: songs[1].id)
+            if stored?.title == "Renamed" { break }
+        }
+        XCTAssertEqual(stored?.title, "Renamed")
+        XCTAssertEqual(stored?.isLoved, true)
+        XCTAssertEqual(stored?.genres, ["Jazz"])
+    }
 }
