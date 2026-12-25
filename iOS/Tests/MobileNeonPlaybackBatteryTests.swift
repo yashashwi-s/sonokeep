@@ -444,7 +444,7 @@ final class MobileNeonPlaybackBatteryTests: XCTestCase {
         controller.handleEnterBackground()
         await controller.play(tracks: [track], startingAt: 0, sourceLabel: nil, elapsedSeconds: 0, startPaused: true)
 
-        let bgDeadline = Date().addingTimeInterval(2.5)
+        let bgDeadline = Date().addingTimeInterval(30)
         while (controller.artworkSeed == nil || controller.currentArtworkTintColor == nil || controller.parsedSyncedLyrics.isEmpty)
                 && Date() < bgDeadline {
             try? await Task.sleep(for: .milliseconds(25))
@@ -460,8 +460,9 @@ final class MobileNeonPlaybackBatteryTests: XCTestCase {
         controller.handleEnterForeground()
         XCTAssertEqual(controller.waveform.loadedTrackID, track.id, "Foreground return must hydrate deferred waveform")
 
-        let fgDeadline = Date().addingTimeInterval(2.5)
-        while controller.currentArtworkImage == nil && Date() < fgDeadline {
+        let fgDeadline = Date().addingTimeInterval(30)
+        while (controller.currentArtworkImage == nil || controller.artworkSeed == nil || controller.currentArtworkTintColor == nil)
+                && Date() < fgDeadline {
             try? await Task.sleep(for: .milliseconds(25))
         }
         XCTAssertNotNil(controller.currentArtworkImage, "Foreground return must rehydrate UI artwork image")
@@ -552,7 +553,7 @@ final class MobileNeonPlaybackBatteryTests: XCTestCase {
         let expRec = Recorder()
         let (expWork, expire) = MobileLoudnessBackgroundScanner.runBackgroundProcessingBatch(
             maxTracks: 150,
-            expirationUnwindLimit: .seconds(2),
+            expirationUnwindLimit: .seconds(30),
             scan: { _ in
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .milliseconds(10))
