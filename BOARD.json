@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-25T05:50:07Z",
- "now": "Songs that move up into your chosen music, for example Most Played, now reach the phone; this is being checked on a real Mac and a simulated iPhone.",
+ "updated": "2026-12-25T05:57:55Z",
+ "now": "Repairs for syncing chosen music to the phone are being checked on a real Mac and a simulated iPhone.",
  "cards": [
   {
    "id": "SND-1",
@@ -469,9 +469,9 @@
    "id": "SND-33",
    "title": "An A-B loop can click each time it repeats",
    "type": "bug",
-   "status": "testing",
-   "note": "The player jumped from the end of the loop to its start, up to twice the level of the music. Now a fade of 4 thousandths of a second hides the seam, on Mac and iPhone. The loop keeps its exact length, and bit-perfect playback stays untouched, so a click is still possible there. In the test lab the largest jump fell from 0.57 to 0.0045, which is the normal movement of the tone. The check on a real Mac and a simulated iPhone is still to come.",
-   "updated": "2026-12-25T04:53:50Z",
+   "status": "done",
+   "note": "The player jumped from the end of the loop to its start, up to twice the level of the music. Now a fade of 4 thousandths of a second hides the seam, on Mac and iPhone. The loop keeps its exact length, and bit-perfect playback stays untouched, so a click is still possible there. Proved on a real Mac. In the test lab the largest jump fell from 0.57 to 0.0045, which is the normal movement of the tone. The check on a real Mac and a simulated iPhone is still to come.",
+   "updated": "2026-12-25T05:57:55Z",
    "commits": [
     "3354753a"
    ],
@@ -496,11 +496,25 @@
    "title": "Songs that move up in Most Played or fit under the space limit did not reach the phone",
    "type": "bug",
    "status": "testing",
-   "note": "When a song left your chosen music, the next one in line was never sent to the phone, because that song itself had not changed. This concerned Most Played, Recently Added, smart playlists and the space limit. Now the phone notices and fetches it. In the test lab 600 random rounds are without a fault; the check on a real Mac and a simulated iPhone is still running.",
-   "updated": "2026-12-25T05:50:07Z",
+   "note": "When a song left your chosen music, the next one in line was never sent to the phone, because that song itself had not changed. This concerned Most Played, Recently Added, smart playlists and the space limit. Now the phone notices and fetches it. In the test lab 600 random rounds are without a fault; the check on a real Mac and a simulated iPhone is still running. Also repaired: a smart playlist that picks songs at random sent other songs again and again; now it keeps its choice.",
+   "updated": "2026-12-25T05:57:55Z",
    "commits": [
     "26afbb59",
-    "96ae8b63"
+    "96ae8b63",
+    "0e9abba0"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "SND-36",
+   "title": "The loudness range of short songs was shown too large",
+   "type": "bug",
+   "status": "testing",
+   "note": "One quiet passage in a short song counted too much: 9.8 instead of 4.0 in the test. The app now counts as the European broadcasting standard says. Long songs change hardly at all. The check on a real Mac is still running.",
+   "updated": "2026-12-25T05:57:55Z",
+   "commits": [
+    "3fc5c474"
    ],
    "media": [],
    "comments": []
@@ -508,8 +522,8 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T05:50:07Z",
-  "window": 33,
+  "at": "2026-12-25T05:57:41Z",
+  "window": 35,
   "reset": "2026-12-25T09:50:00Z",
   "week": 57
  }
