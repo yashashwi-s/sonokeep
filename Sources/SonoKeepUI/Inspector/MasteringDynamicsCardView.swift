@@ -117,7 +117,8 @@ public struct MasteringDynamicsCardView: View {
             isAnalyzing = false
         }
         .task(id: "\(track.id.uuidString)|\(appState.libraryDataRevision)") {
-            editionCandidates = appState.findEditionCandidates(for: track)
+            let found = await appState.editionCandidates(for: track)
+            if !Task.isCancelled { editionCandidates = found }
         }
     }
 

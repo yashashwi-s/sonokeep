@@ -250,7 +250,9 @@ public extension AppState {
 
         // Populate queue from visible/library tracks if nothing is currently queued
         if queueTrackIDs.isEmpty {
-            let sourcePool = !displayedTracks.isEmpty ? displayedTracks : allTracks
+            // The list of a large library is not in memory.
+            let sourcePool = displayedTracks.isEmpty ? ((try? await wholeLibraryTracks()) ?? []) : displayedTracks
+            guard isNeedleDropActive, needleDropSessionID == expectedSessionID, waveNLibraryGeneration == expectedGen else { return }
             let playable = sourcePool.filter { !$0.isOffline }
             guard !playable.isEmpty else {
                 isNeedleDropActive = false
@@ -1449,7 +1451,15 @@ public extension AppState {
         vaultScanOperationID &+= 1
         vaultLedgerRefreshToken &+= 1
         let operationID = vaultScanOperationID
-        let sourceTracks = targetTracks ?? (allTracks.isEmpty ? displayedTracks : allTracks)
+        isRunningVaultIntegrityScan = true
+        var songs = targetTracks ?? allTracks
+        if targetTracks == nil, songs.isEmpty {
+            // A large library is not in memory.
+            songs = (try? await wholeLibraryTracks()) ?? []
+            guard vaultScanOperationID == operationID else { return [] }
+            if songs.isEmpty { songs = displayedTracks }
+        }
+        let sourceTracks = songs
         guard !sourceTracks.isEmpty else {
             isRunningVaultIntegrityScan = false
             vaultIntegrityScanProgress = nil
@@ -1457,7 +1467,6 @@ public extension AppState {
             return []
         }
 
-        isRunningVaultIntegrityScan = true
         vaultIntegrityScanProgress = (0, min(sourceTracks.count, max(1, limit)))
         let work = runningWork.begin(String(localized: "Checking files for damage…"), total: min(sourceTracks.count, max(1, limit)))
         let expectedGen = waveNLibraryGeneration

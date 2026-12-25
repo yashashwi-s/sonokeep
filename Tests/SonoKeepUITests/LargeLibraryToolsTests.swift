@@ -1,0 +1,87 @@
+import XCTest
+import SonoKeepTestSupport
+@testable import SonoKeepCore
+@testable import SonoKeepUI
+
+/// Above 10,000 songs the library is not in memory. These tools read it from there and did nothing at all.
+@MainActor
+final class LargeLibraryToolsTests: XCTestCase {
+    private var folder: URL!
+    private var state: AppState!
+    private var songs: [Track] = []
+
+    override func setUp() async throws {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepLargeTools-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        state = AppState(
+            appDataDirectory: folder.appendingPathComponent("Data"), inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true)
+        )
+        await state.ensureBootstrapped()
+        state.volume = 0
+        for (index, title) in ["Don’t Look: Back", "Night", "Don’t Look: Back (2014 Remaster)"].enumerated() {
+            let url = folder.appendingPathComponent("\(index).wav")
+            try TestFixtures.writeSilentWAV(to: url, durationSeconds: 1)
+            songs.append(Track(
+                filePath: url.path, format: .wav, sampleRate: 44_100, bitDepth: 16, channels: 2,
+                durationSeconds: 1, isLossless: true, title: title, artists: ["Artist"],
+                album: "Album \(index)", albumArtists: ["Artist"], trackNumber: 1
+            ))
+        }
+        try await state.database.upsertTracks(songs)
+        state.destination = .allTracks
+        state.virtualizationThreshold = 1
+        await state.reloadTracksFromDatabase()
+        XCTAssertTrue(state.isVirtualizedLibraryMode)
+        XCTAssertTrue(state.allTracks.isEmpty)
+    }
+
+    override func tearDown() async throws {
+        state?.playbackEngine.stop()
+        state = nil
+        if let folder { try? FileManager.default.removeItem(at: folder) }
+    }
+
+    private func analyzed() async throws -> Set<UUID> {
+        Set(try await state.database.fetchHarmonicAnalyses(trackIDs: songs.map(\.id)).keys)
+    }
+
+    func testKeysAreFoundForTheQueueAndForTheLibrary() async throws {
+        state.analyzeMissingHarmonicTracks(ids: [songs[1].id, songs[1].id])
+        XCTAssertTrue(state.isAnalyzingHarmonicLibrary)
+        await eventually { !self.state.isAnalyzingHarmonicLibrary }
+        let first = try await analyzed()
+        XCTAssertEqual(first, [songs[1].id], "Only the songs asked for")
+
+        state.analyzeMissingHarmonicTracks()
+        await eventually { !self.state.isAnalyzingHarmonicLibrary }
+        let all = try await analyzed()
+        XCTAssertEqual(all, Set(songs.map(\.id)))
+    }
+
+    func testOtherEditionsAreFound() async throws {
+        let found = await state.editionCandidates(for: songs[0])
+        XCTAssertEqual(found.map(\.track.id), [songs[2].id])
+    }
+
+    func testFilesAreCheckedForDamage() async throws {
+        let checked = await state.runVaultIntegrityScan(limit: 10)
+        XCTAssertEqual(Set(checked.map(\.trackID)), Set(songs.map(\.id)))
+        XCTAssertFalse(state.isRunningVaultIntegrityScan)
+    }
+
+    func testNeedleDropFindsSongs() async throws {
+        state.displayedTracks = []
+        await state.startNeedleDrop(secondsPerTrack: 60)
+        XCTAssertEqual(Set(state.queueManager.queue), Set(songs.map(\.id)))
+        state.stopNeedleDrop()
+    }
+
+    /// Without key and tempo nobody knows whether two songs go together, so the queue must not call them "workable".
+    func testUnknownKeysAreNotCalledWorkable() {
+        func profile(_ bpm: Double?) -> HarmonicTrackProfile {
+            HarmonicTrackProfile(trackID: UUID(), key: nil, keyConfidence: 0, tuningCents: 0, bpm: bpm, bpmConfidence: 0, energy: 0.5)
+        }
+        XCTAssertFalse(FlowStripView.isKnown(HarmonicFlowPlanner.transition(from: profile(nil), to: profile(120))))
+        XCTAssertTrue(FlowStripView.isKnown(HarmonicFlowPlanner.transition(from: profile(120), to: profile(121))))
+    }
+}
