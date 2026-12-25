@@ -1,0 +1,2 @@
+{"id": "d6042c7b", "form": "", "new": "Alignement du niveau sonore indisponible : il manque une empreinte de master mesurée et au moins un des deux morceaux n’a pas de tags ReplayGain. Des écarts de niveau peuvent fausser les résultats du test à l’aveugle.", "why": "one track without tags is enough"}
+{"id": "cd3db7bb", "form": "", "new": "Choisissez une autre édition ou un autre mastering de « %@ » dans votre bibliothèque pour comparer la sonie, la dynamique, le spectre et la forme d’onde.", "why": "our word for measured loudness"}

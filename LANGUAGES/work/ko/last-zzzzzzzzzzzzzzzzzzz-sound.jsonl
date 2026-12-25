@@ -1,0 +1,3 @@
+{"id": "85bd4669", "form": "", "new": "두 버전의 차이가 정말 들리는지 확인합니다. X는 A 또는 B 중 하나이며, 어느 쪽인지 맞히면 됩니다. 마지막에 점수와 찍어서 그만큼 맞힐 확률이 표시됩니다.", "why": "says it more plainly"}
+{"id": "52d56ba5", "form": "", "new": "파형 전체가 0에서 위나 아래로 약간 치우쳐 있습니다. 주로 아날로그 음원을 옮길 때 생기며 대개 문제가 없습니다.", "why": "transfer means copying a recording"}
+{"id": "d6042c7b", "form": "", "new": "라우드니스를 맞출 수 없습니다. 두 트랙의 측정된 마스터 지문이 모두 갖춰지지 않았고, 하나 이상의 트랙에 ReplayGain 태그가 없습니다. 음량 차이가 블라인드 테스트 결과에 영향을 줄 수 있습니다.", "why": "one track without tags is enough"}

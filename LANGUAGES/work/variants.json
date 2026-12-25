@@ -198,5 +198,501 @@
   "form": "",
   "old": "Die Ziel-Warteschlange wurde geändert. Bitte versuche es erneut.",
   "new": "Die Ziel-Warteschlange wurde geändert. Versuche es erneut."
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Double-click to add a filter or reset gain. Shift-drag for precision. Option-scroll for Q. Right-click for filter options.",
+  "language": "de",
+  "form": "",
+  "old": "Doppelklicken, um einen Filter hinzuzufügen oder den Gain zurückzusetzen. ⇧ + Ziehen für Feineinstellung. ⌥ + Scrollen für Q. Rechtsklick für Filteroptionen.",
+  "new": "Doppelklicken, um ein Band hinzuzufügen oder den Gain zurückzusetzen. ⇧ + Ziehen für Feineinstellung. ⌥ + Scrollen für Q. Rechtsklick für Band-Optionen."
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Enable Night Contour",
+  "language": "es",
+  "form": "",
+  "old": "Activar contorno nocturno",
+  "new": "Activar Contorno nocturno"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Enable Night Contour equal-loudness compensation",
+  "language": "de",
+  "form": "",
+  "old": "Gehörrichtige Kompensation der Nachtkontur aktivieren",
+  "new": "Nachtkontur (gehörrichtiger Lautstärkeausgleich) aktivieren"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Enable Night Contour equal-loudness compensation",
+  "language": "es",
+  "form": "",
+  "old": "Activar la compensación isofónica del contorno nocturno",
+  "new": "Activar la compensación isofónica Contorno nocturno"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Enable Night Contour equal-loudness compensation",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "启用夜间等响度补偿",
+  "new": "启用夜间等响度曲线补偿"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Files & Dynamic",
+  "language": "de",
+  "form": "",
+  "old": "Dateien & Dynamisches",
+  "new": "Dateien & Sonstiges"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Integrity: possibly upsampled",
+  "language": "es",
+  "form": "",
+  "old": "Integridad: posiblemente sobremuestreado",
+  "new": "Integridad: posible sobremuestreo"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Integrity: possibly upsampled from %@ kilohertz",
+  "language": "es",
+  "form": "",
+  "old": "Integridad: posiblemente sobremuestreado desde %@ kilohercios",
+  "new": "Integridad: posible sobremuestreo desde %@ kilohercios"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Integrity: possibly upsampled from 44.1 kilohertz",
+  "language": "es",
+  "form": "",
+  "old": "Integridad: posiblemente sobremuestreado desde 44,1 kilohercios",
+  "new": "Integridad: posible sobremuestreo desde 44,1 kilohercios"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
+  "language": "de",
+  "form": "",
+  "old": "Lautheitsanpassung nicht möglich: Es fehlt ein gemessener Master-Fingerabdruck, und mindestens einer der beiden Titel hat keine ReplayGain-Tags. Pegelunterschiede können die Blindergebnisse verfälschen.",
+  "new": "Lautheitsabgleich nicht möglich: Es fehlt ein gemessener Master-Fingerabdruck, und mindestens einer der beiden Titel hat keine ReplayGain-Tags. Pegelunterschiede können das Ergebnis des Blindtests verfälschen."
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
+  "language": "es",
+  "form": "",
+  "old": "Igualación de sonoridad no disponible: falta una huella de máster medida y al menos una de las dos pistas no tiene etiquetas ReplayGain. Las diferencias de nivel pueden sesgar los resultados a ciegas.",
+  "new": "No se puede igualar la sonoridad: falta una huella de máster medida y al menos una de las dos pistas no tiene etiquetas ReplayGain. Las diferencias de nivel pueden influir en el resultado."
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
+  "language": "fr",
+  "form": "",
+  "old": "Alignement du niveau sonore indisponible : il manque une empreinte de master mesurée et au moins un des deux morceaux n’a pas de tags ReplayGain. Des écarts de niveau peuvent fausser les résultats à l’aveugle.",
+  "new": "Alignement du niveau sonore indisponible : il manque une empreinte de master mesurée et au moins un des deux morceaux n’a pas de tags ReplayGain. Des écarts de niveau peuvent fausser les résultats du test à l’aveugle."
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
+  "language": "ja",
+  "form": "",
+  "old": "ラウドネス一致を利用できません：測定済みのマスターフィンガープリントが揃っておらず、少なくとも片方の曲にReplayGainタグがありません。音量差がブラインドテストの結果に影響する可能性があります。",
+  "new": "ラウドネスを合わせることができません：測定済みのマスターフィンガープリントが揃っておらず、少なくとも片方の曲にReplayGainタグがありません。音量差がブラインドテストの結果に影響する可能性があります。"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
+  "language": "ko",
+  "form": "",
+  "old": "라우드니스 매칭을 사용할 수 없음: 측정된 마스터 지문이 갖춰지지 않았고, 두 트랙 중 하나 이상에 ReplayGain 태그가 없습니다. 음량 차이로 인해 블라인드 결과가 왜곡될 수 있습니다.",
+  "new": "라우드니스를 맞출 수 없습니다. 두 트랙의 측정된 마스터 지문이 모두 갖춰지지 않았고, 하나 이상의 트랙에 ReplayGain 태그가 없습니다. 음량 차이가 블라인드 테스트 결과에 영향을 줄 수 있습니다."
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "No EQ, Audio Units, headphone correction, or crossfeed applied",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "未应用均衡器、Audio Units、耳机校正或交叉馈送",
+  "new": "未应用均衡器、Audio Unit、耳机校正或交叉馈送"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Open Master Diff comparing loudness, dynamics, spectrum, and matched A/B",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "打开母带差异，对比响度、动态、频谱和匹配音量的 A/B",
+  "new": "打开版本对比，比较响度、动态、频谱，并进行响度匹配的 A/B 试听"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Open live 48-band spectrum, stereo RMS & peak-hold meters in the Right Panel",
+  "language": "fr",
+  "form": "",
+  "old": "Ouvrir dans le panneau droit le spectre 48 bandes en direct et les indicateurs stéréo RMS et de maintien de crête",
+  "new": "Ouvrir dans le panneau droit le spectre 48 bandes en direct et les indicateurs RMS et crête stéréo"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Possibly upsampled from %@ kHz: there is almost no sound above that range. Quiet or old recordings can look the same.",
+  "language": "es",
+  "form": "",
+  "old": "Posiblemente sobremuestreado desde %@ kHz: casi no hay sonido por encima de ese rango. Las grabaciones flojas o antiguas pueden verse igual.",
+  "new": "Posible sobremuestreo desde %@ kHz: casi no hay sonido por encima de ese límite. Las grabaciones antiguas o de volumen bajo pueden verse igual."
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Probably upsampled from 44.1 kHz (the sound stops at %@)",
+  "language": "es",
+  "form": "",
+  "old": "Probablemente sobremuestreado desde 44,1 kHz (el sonido se corta en %@)",
+  "new": "Probable sobremuestreo desde 44,1 kHz (el sonido se corta en %@)"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Probably upsampled from 44.1 kHz (the sound stops below 22.05 kHz)",
+  "language": "es",
+  "form": "",
+  "old": "Probablemente sobremuestreado desde 44,1 kHz (el sonido se corta por debajo de 22,05 kHz)",
+  "new": "Probable sobremuestreo desde 44,1 kHz (el sonido se corta por debajo de 22,05 kHz)"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Probably upsampled: the sound stops at the limit of a CD",
+  "language": "es",
+  "form": "",
+  "old": "Probablemente sobremuestreado: el sonido se corta en el límite de un CD",
+  "new": "Probable sobremuestreo: el sonido se corta en el límite de un CD"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Tone Console & Ear-Match Bench",
+  "language": "de",
+  "form": "",
+  "old": "Klangkonsole & Gehörabgleich",
+  "new": "Klangkonsole & Ear-Match-Messplatz"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Tone Console & Ear-Match Bench",
+  "language": "fr",
+  "form": "",
+  "old": "Console de tonalité et calage à l’oreille",
+  "new": "Console de tonalité et banc Ear-Match"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Tone Console & Ear-Match Bench",
+  "language": "ja",
+  "form": "",
+  "old": "トーンコンソールと耳合わせベンチ",
+  "new": "トーンコンソールとEar-Matchベンチ"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "UPSAMPLED?",
+  "language": "es",
+  "form": "",
+  "old": "¿SOBREMUESTREADO?",
+  "new": "¿SOBREMUESTREO?"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "⚠ POSSIBLY UPSAMPLED · %@ kHz",
+  "language": "es",
+  "form": "",
+  "old": "⚠ POSIBLEMENTE SOBREMUESTREADO · %@ kHz",
+  "new": "⚠ POSIBLE SOBREMUESTREO · %@ kHz"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Add a filter to begin.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "请先添加滤波器。",
+  "new": "添加频段以开始。"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Apply to Route EQ",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "应用至输出均衡器",
+  "new": "应用到输出均衡器"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Audition A, B, hidden X, and complementary Y with isolated private playback. Output sample rate and telemetry stay locked, and trial identities remain strictly sealed until the session finishes.",
+  "language": "ko",
+  "form": "",
+  "old": "독립된 비공개 재생으로 A, B, 숨겨진 X 및 X의 반대인 Y를 청음합니다. 출력 샘플레이트와 텔레메트리는 고정되며, 세션이 끝날 때까지 각 시행의 정체는 엄격하게 비공개로 유지됩니다.",
+  "new": "따로 재생되는 A, B, 숨겨진 X, 그 반대인 Y를 들어 보세요. 테스트 중에는 출력 샘플 레이트와 미터 표시가 바뀌지 않으며, 세션이 끝날 때까지 정답은 공개되지 않습니다."
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Audition A, B, hidden X, and complementary Y with isolated private playback. Output sample rate and telemetry stay locked, and trial identities remain strictly sealed until the session finishes.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "通过独立私密回放试听 A、B、隐藏样本 X 及与 X 相反的 Y。测试期间输出采样率与遥测信息保持锁定，样本身份严格保密直至测试结束。",
+  "new": "比较 A、B、隐藏的 X 和与之相对的 Y。测试期间输出采样率保持不变，答案在测试结束前不会揭晓。"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose another edition or mastering of “%@” from your library to compare loudness, dynamics, spectrum, and waveform alignment.",
+  "language": "fr",
+  "form": "",
+  "old": "Choisissez une autre édition ou un autre mastering de « %@ » dans votre bibliothèque pour comparer sonie, dynamique, spectre et forme d’onde.",
+  "new": "Choisissez une autre édition ou un autre mastering de « %@ » dans votre bibliothèque pour comparer la sonie, la dynamique, le spectre et la forme d’onde."
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Ear-Match probes and Route EQ apply are paused while a blind ABX or private audition is active.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "进行双盲 ABX 测试或私密试听时，听感匹配测试音与输出均衡器应用将暂时停用。",
+  "new": "盲测或私密试听期间，听感匹配测试音和输出均衡器的更改会暂停。"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Estimated Listening Level",
+  "language": "ko",
+  "form": "",
+  "old": "추정 청취 음압",
+  "new": "예상 감상 음량"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "ISO 226:2023 loudness, hearing dose, clip guard & DAC trim",
+  "language": "de",
+  "form": "",
+  "old": "Gehörrichtige Kompensation nach ISO 226:2023, Hördosis, Übersteuerungsschutz und feine DAC-Lautstärke",
+  "new": "Gehörrichtige Lautstärke nach ISO 226:2023, Hördosis, Clipping-Schutz und DAC-Feinabgleich"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
+  "language": "de",
+  "form": "",
+  "old": "Lautheitsanpassung nicht möglich: Es fehlt ein gemessener Master-Fingerabdruck, und mindestens einer der beiden Titel hat keine ReplayGain-Tags. Pegelunterschiede können die Blindergebnisse verfälschen.",
+  "new": "Lautheitsabgleich nicht möglich: Es fehlt ein gemessener Master-Fingerabdruck, und mindestens einer der beiden Titel hat keine ReplayGain-Tags. Pegelunterschiede können das Ergebnis des Blindtests verfälschen."
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
+  "language": "es",
+  "form": "",
+  "old": "Igualación de sonoridad no disponible: falta una huella de máster medida y al menos una de las dos pistas no tiene etiquetas ReplayGain. Las diferencias de nivel pueden sesgar los resultados a ciegas.",
+  "new": "No se puede igualar la sonoridad: falta una huella de máster medida y al menos una de las dos pistas no tiene etiquetas ReplayGain. Las diferencias de nivel pueden influir en el resultado."
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
+  "language": "fr",
+  "form": "",
+  "old": "Alignement du niveau sonore indisponible : il manque une empreinte de master mesurée et au moins un des deux morceaux n’a pas de tags ReplayGain. Des écarts de niveau peuvent fausser les résultats à l’aveugle.",
+  "new": "Alignement du niveau sonore indisponible : il manque une empreinte de master mesurée et au moins un des deux morceaux n’a pas de tags ReplayGain. Des écarts de niveau peuvent fausser les résultats du test à l’aveugle."
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
+  "language": "ja",
+  "form": "",
+  "old": "ラウドネス一致を利用できません：測定済みのマスターフィンガープリントが揃っておらず、少なくとも片方の曲にReplayGainタグがありません。音量差がブラインドテストの結果に影響する可能性があります。",
+  "new": "ラウドネスを合わせることができません：測定済みのマスターフィンガープリントが揃っておらず、少なくとも片方の曲にReplayGainタグがありません。音量差がブラインドテストの結果に影響する可能性があります。"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
+  "language": "ko",
+  "form": "",
+  "old": "라우드니스 매칭을 사용할 수 없음: 측정된 마스터 지문이 갖춰지지 않았고, 두 트랙 중 하나 이상에 ReplayGain 태그가 없습니다. 음량 차이로 인해 블라인드 결과가 왜곡될 수 있습니다.",
+  "new": "라우드니스를 맞출 수 없습니다. 두 트랙의 측정된 마스터 지문이 모두 갖춰지지 않았고, 하나 이상의 트랙에 ReplayGain 태그가 없습니다. 음량 차이가 블라인드 테스트 결과에 영향을 줄 수 있습니다."
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "No EQ, Audio Units, headphone correction, or crossfeed applied",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "未应用均衡器、Audio Units、耳机校正或交叉馈送",
+  "new": "未应用均衡器、Audio Unit、耳机校正或交叉馈送"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Possibly upsampled",
+  "language": "es",
+  "form": "",
+  "old": "Posiblemente sobremuestreado",
+  "new": "Posible sobremuestreo"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Probably upsampled from 44.1 kHz (the sound stops at %@)",
+  "language": "es",
+  "form": "",
+  "old": "Probablemente sobremuestreado desde 44,1 kHz (el sonido se corta en %@)",
+  "new": "Probable sobremuestreo desde 44,1 kHz (el sonido se corta en %@)"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Probably upsampled from 44.1 kHz (the sound stops below 22.05 kHz)",
+  "language": "es",
+  "form": "",
+  "old": "Probablemente sobremuestreado desde 44,1 kHz (el sonido se corta por debajo de 22,05 kHz)",
+  "new": "Probable sobremuestreo desde 44,1 kHz (el sonido se corta por debajo de 22,05 kHz)"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Probably upsampled: the sound stops at the limit of a CD",
+  "language": "es",
+  "form": "",
+  "old": "Probablemente sobremuestreado: el sonido se corta en el límite de un CD",
+  "new": "Probable sobremuestreo: el sonido se corta en el límite de un CD"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Route EQ cannot be changed while a blind ABX or private audition is active.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "ABX 盲测或私密试听进行时，无法更改输出均衡器。",
+  "new": "盲测或私密试听期间，无法更改输出均衡器。"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Six musical mastering macros stacked non-destructively onto your active EQ with automatic headroom protection.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "六项音乐母带微调宏功能，以非破坏方式叠加于当前均衡器之上，并内置自动动态余量保护。",
+  "new": "在当前均衡器之上叠加六个简单的音色控制。你的均衡器设置保持不变，动态余量会自动得到保护。"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Tap Drop Pin while sweeping a piercing ear-canal peak (often 6–8 kHz on IEMs) to capture an exact parametric cut and fine-tune gain and Q.",
+  "language": "de",
+  "form": "",
+  "old": "Tippe beim Durchlauf auf „Markieren“, sobald ein Ton stechend klingt (bei In-Ears oft 6–8 kHz). SonoKeep legt dort eine Absenkung an, deren Gain und Q du fein einstellen kannst.",
+  "new": "Tippe beim Durchlauf auf „Markierung setzen“, sobald ein Ton stechend klingt (bei In-Ears oft 6–8 kHz). SonoKeep legt dort eine Absenkung an, deren Gain und Q du fein einstellen kannst."
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "⚠ POSSIBLY UPSAMPLED · %@ kHz",
+  "language": "es",
+  "form": "",
+  "old": "⚠ POSIBLEMENTE SOBREMUESTREADO · %@ kHz",
+  "new": "⚠ POSIBLE SOBREMUESTREO · %@ kHz"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Double-click to add a filter or reset gain. Shift-drag for precision. Option-scroll for Q. Right-click for filter options.",
+  "language": "de",
+  "form": "",
+  "old": "Doppelklicken, um ein Band hinzuzufügen oder den Pegel zurückzusetzen. ⇧ + Ziehen für Feineinstellung. ⌥ + Scrollen für Q. Rechtsklick für Band-Optionen.",
+  "new": "Doppelklicken, um ein Band hinzuzufügen oder den Gain zurückzusetzen. ⇧ + Ziehen für Feineinstellung. ⌥ + Scrollen für Q. Rechtsklick für Band-Optionen."
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
+  "language": "de",
+  "form": "",
+  "old": "Lautheitsabgleich nicht möglich: Für beide Titel gibt es weder einen gemessenen Master-Fingerabdruck noch ReplayGain-Tags. Pegelunterschiede können die Blindergebnisse verfälschen.",
+  "new": "Lautheitsabgleich nicht möglich: Es fehlt ein gemessener Master-Fingerabdruck, und mindestens einer der beiden Titel hat keine ReplayGain-Tags. Pegelunterschiede können das Ergebnis des Blindtests verfälschen."
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
+  "language": "es",
+  "form": "",
+  "old": "No se puede igualar la sonoridad: alguna de las pistas no tiene huella de máster medida ni etiquetas ReplayGain. Las diferencias de nivel pueden influir en el resultado.",
+  "new": "No se puede igualar la sonoridad: falta una huella de máster medida y al menos una de las dos pistas no tiene etiquetas ReplayGain. Las diferencias de nivel pueden influir en el resultado."
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
+  "language": "fr",
+  "form": "",
+  "old": "Alignement du niveau sonore indisponible : les deux morceaux n’ont ni empreinte de master mesurée ni tags ReplayGain. Des écarts de niveau peuvent fausser les résultats à l’aveugle.",
+  "new": "Alignement du niveau sonore indisponible : il manque une empreinte de master mesurée et au moins un des deux morceaux n’a pas de tags ReplayGain. Des écarts de niveau peuvent fausser les résultats du test à l’aveugle."
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
+  "language": "ko",
+  "form": "",
+  "old": "라우드니스를 맞출 수 없습니다. 두 트랙에 측정된 마스터 지문도, ReplayGain 태그도 없습니다. 음량 차이가 블라인드 결과에 영향을 줄 수 있습니다.",
+  "new": "라우드니스를 맞출 수 없습니다. 두 트랙의 측정된 마스터 지문이 모두 갖춰지지 않았고, 하나 이상의 트랙에 ReplayGain 태그가 없습니다. 음량 차이가 블라인드 테스트 결과에 영향을 줄 수 있습니다."
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose another edition or mastering of “%@” from your library to compare loudness, dynamics, spectrum, and waveform alignment.",
+  "language": "fr",
+  "form": "",
+  "old": "Choisissez une autre édition ou un autre mastering de « %@ » dans votre bibliothèque pour comparer niveau, dynamique, spectre et forme d’onde.",
+  "new": "Choisissez une autre édition ou un autre mastering de « %@ » dans votre bibliothèque pour comparer la sonie, la dynamique, le spectre et la forme d’onde."
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "ISO 226:2023 loudness, hearing dose, clip guard & DAC trim",
+  "language": "de",
+  "form": "",
+  "old": "Lautstärkeausgleich nach ISO 226:2023, Hördosis, Clipping-Schutz und DAC-Feinabgleich",
+  "new": "Gehörrichtige Lautstärke nach ISO 226:2023, Hördosis, Clipping-Schutz und DAC-Feinabgleich"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
+  "language": "de",
+  "form": "",
+  "old": "Lautheitsabgleich nicht möglich: Für beide Titel gibt es weder einen gemessenen Master-Fingerabdruck noch ReplayGain-Tags. Pegelunterschiede können die Blindergebnisse verfälschen.",
+  "new": "Lautheitsabgleich nicht möglich: Es fehlt ein gemessener Master-Fingerabdruck, und mindestens einer der beiden Titel hat keine ReplayGain-Tags. Pegelunterschiede können das Ergebnis des Blindtests verfälschen."
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
+  "language": "es",
+  "form": "",
+  "old": "No se puede igualar la sonoridad: alguna de las pistas no tiene huella de máster medida ni etiquetas ReplayGain. Las diferencias de nivel pueden influir en el resultado.",
+  "new": "No se puede igualar la sonoridad: falta una huella de máster medida y al menos una de las dos pistas no tiene etiquetas ReplayGain. Las diferencias de nivel pueden influir en el resultado."
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
+  "language": "fr",
+  "form": "",
+  "old": "Alignement du niveau sonore indisponible : les deux morceaux n’ont ni empreinte de master mesurée ni tags ReplayGain. Des écarts de niveau peuvent fausser les résultats à l’aveugle.",
+  "new": "Alignement du niveau sonore indisponible : il manque une empreinte de master mesurée et au moins un des deux morceaux n’a pas de tags ReplayGain. Des écarts de niveau peuvent fausser les résultats du test à l’aveugle."
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
+  "language": "ko",
+  "form": "",
+  "old": "라우드니스를 맞출 수 없습니다. 두 트랙에 측정된 마스터 지문도, ReplayGain 태그도 없습니다. 음량 차이가 블라인드 결과에 영향을 줄 수 있습니다.",
+  "new": "라우드니스를 맞출 수 없습니다. 두 트랙의 측정된 마스터 지문이 모두 갖춰지지 않았고, 하나 이상의 트랙에 ReplayGain 태그가 없습니다. 음량 차이가 블라인드 테스트 결과에 영향을 줄 수 있습니다."
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Maximum group nesting depth reached. Swipe left to remove a rule.",
+  "language": "de",
+  "form": "",
+  "old": "Gruppen lassen sich nicht tiefer verschachteln. Streiche nach links, um eine Regel zu entfernen.",
+  "new": "Gruppen lassen sich nicht tiefer verschachteln. Wische nach links, um eine Regel zu entfernen."
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Save Queue as Playlist…",
+  "language": "de",
+  "form": "",
+  "old": "Als Playlist sichern …",
+  "new": "Warteschlange als Playlist sichern …"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Start an Album Session from any album detail view and listen straight through in album order without skipping to record an archival entry here.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "从任意专辑详情页开始一次“专辑聆听”，按曲序完整听完、中途不跳过，即可在此留下一条典藏记录。",
+  "new": "从任意专辑开始一次“专辑聆听”，从头听到尾、中途不跳过，这张专辑就会记录在这里。"
  }
 ]

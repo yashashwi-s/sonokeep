@@ -5129,7 +5129,7 @@
   "new": "Double-click to add a band or reset gain. Shift-drag for precision. Option-scroll for Q. Right-click for band options.",
   "why": "band is 频段",
   "translations": {
-   "de": "Doppelklicken, um ein Band hinzuzufügen oder den Pegel zurückzusetzen. ⇧ + Ziehen für Feineinstellung. ⌥ + Scrollen für Q. Rechtsklick für Band-Optionen.",
+   "de": "Doppelklicken, um ein Band hinzuzufügen oder den Gain zurückzusetzen. ⇧ + Ziehen für Feineinstellung. ⌥ + Scrollen für Q. Rechtsklick für Band-Optionen.",
    "es": "Haz doble clic para añadir una banda o restablecer la ganancia. Arrastra con Mayúsculas para mayor precisión. Desplázate con Opción para ajustar Q. Haz clic derecho para ver las opciones de la banda.",
    "fr": "Double-cliquez pour ajouter une bande ou réinitialiser le gain. Maj-glisser pour la précision. Option-défilement pour Q. Clic droit pour les options de la bande.",
    "ja": "ダブルクリックでバンドを追加、またはゲインをリセット。Shiftキー＋ドラッグで微調整。Optionキー＋スクロールでQを調整。右クリックでバンドのオプション。",
@@ -16207,7 +16207,7 @@
   "new": "Double-tap to add a band or zero its gain. Drag a node to tune frequency and gain, pinch to adjust Q, or press and hold for filter type options.",
   "why": "band is 频段; pinch goes both ways",
   "translations": {
-   "de": "Tippe doppelt, um ein Band hinzuzufügen oder seinen Pegel auf null zu setzen. Ziehe einen Punkt für Frequenz und Pegel, ziehe zwei Finger auf oder zu für Q oder halte für Filtertypen gedrückt.",
+   "de": "Tippe doppelt, um ein Band hinzuzufügen oder seinen Gain auf null zu setzen. Ziehe einen Punkt für Frequenz und Gain, ziehe zwei Finger auf oder zu für Q oder halte für Filtertypen gedrückt.",
    "es": "Toca dos veces para añadir una banda o poner su ganancia a cero. Arrastra un nodo para ajustar frecuencia y ganancia, pellizca para ajustar Q o mantén pulsado para elegir el tipo de filtro.",
    "fr": "Touchez deux fois pour ajouter une bande ou remettre son gain à zéro. Faites glisser un point pour régler la fréquence et le gain, pincez pour ajuster le facteur Q ou maintenez appuyé pour choisir le type de filtre.",
    "ja": "ダブルタップでバンドを追加、またはゲインを0にします。ノードをドラッグして周波数とゲインを調整、ピンチでQ値を調整、長押しでフィルタの種類を選択できます。",

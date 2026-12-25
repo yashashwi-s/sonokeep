@@ -50,6 +50,7 @@ How sure: **Apple** = seen in German text of Apple's support pages (24 December 
 | preset | Preset | own; most used | Vorgabe, Voreinstellung |
 | loudness | Lautheit | own; term of EBU R128 in German | Loudness, Lautstärke |
 | volume | Lautstärke | known | Pegel |
+| gain (EQ band) | Gain | usual on equalizers | Pegel |
 | level | Pegel | own | – |
 | headroom | Headroom | own | Aussteuerungsreserve |
 | bit-perfect | bitperfekt | own; 20 to 7 in the app | bitgenau, bit-perfect |

@@ -187,24 +187,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
-  "language": "de",
-  "form": "",
-  "old": "Lautheitsanpassung nicht möglich: Für beide Titel gibt es weder einen gemessenen Master-Fingerabdruck noch ReplayGain-Tags. Pegelunterschiede können die Blindergebnisse verfälschen.",
-  "new": "Lautheitsabgleich nicht möglich: Für beide Titel gibt es weder einen gemessenen Master-Fingerabdruck noch ReplayGain-Tags. Pegelunterschiede können die Blindergebnisse verfälschen.",
-  "why": "word list: Lautheitsabgleich"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
-  "language": "de",
-  "form": "",
-  "old": "Lautheitsanpassung nicht möglich: Für beide Titel gibt es weder einen gemessenen Master-Fingerabdruck noch ReplayGain-Tags. Pegelunterschiede können die Blindergebnisse verfälschen.",
-  "new": "Lautheitsabgleich nicht möglich: Für beide Titel gibt es weder einen gemessenen Master-Fingerabdruck noch ReplayGain-Tags. Pegelunterschiede können die Blindergebnisse verfälschen.",
-  "why": "word list: Lautheitsabgleich"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Suspected fake lossless (%@). Parts of the treble drop in and out, which is typical of an MP3 or AAC source.",
   "language": "de",
   "form": "",
@@ -2145,7 +2127,10 @@
   "form": "",
   "old": "Klangkonsole & Hörvergleich",
   "new": "Klangkonsole & Ear-Match-Messplatz",
-  "why": "the window's own name"
+  "why": "the window's own name",
+  "also": {
+   "Klangkonsole & Gehörabgleich": "Klangkonsole & Ear-Match-Messplatz"
+  }
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -3759,7 +3744,10 @@
   "form": "",
   "old": "Dateien & Dynamik",
   "new": "Dateien & Sonstiges",
-  "why": "Dynamik reads as dynamic range"
+  "why": "Dynamik reads as dynamic range",
+  "also": {
+   "Dateien & Dynamisches": "Dateien & Sonstiges"
+  }
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -4830,7 +4818,10 @@
   "form": "",
   "old": "Night-Contour-Lautstärkeausgleich (Equal Loudness) aktivieren",
   "new": "Nachtkontur (gehörrichtiger Lautstärkeausgleich) aktivieren",
-  "why": "one name; plain German term"
+  "why": "one name; plain German term",
+  "also": {
+   "Gehörrichtige Kompensation der Nachtkontur aktivieren": "Nachtkontur (gehörrichtiger Lautstärkeausgleich) aktivieren"
+  }
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -6811,24 +6802,6 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Reduce band gain for more headroom.",
-  "language": "de",
-  "form": "",
-  "old": "Verringere den Band-Gain für mehr Headroom.",
-  "new": "Verringere den Pegel der Bänder für mehr Headroom.",
-  "why": "Gain is Pegel here"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Drag a band up or down to adjust gain.",
-  "language": "de",
-  "form": "",
-  "old": "Ziehe ein Band nach oben oder unten, um den Gain anzupassen.",
-  "new": "Ziehe ein Band nach oben oder unten, um den Pegel anzupassen.",
-  "why": "Gain is Pegel here"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "10-Band Graphic EQ",
   "language": "de",
   "form": "",
@@ -6980,7 +6953,8 @@
   "new": "Warteschlange als Playlist sichern …",
   "why": "word list: sichern",
   "also": {
-   "Als Playlist speichern…": "Als Playlist sichern …"
+   "Als Playlist speichern…": "Als Playlist sichern …",
+   "Als Playlist sichern …": "Warteschlange als Playlist sichern …"
   },
   "earlier": [
    "Warteschlange als Playlist speichern …"
@@ -7654,15 +7628,6 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Tap Drop Pin while sweeping a piercing ear-canal peak (often 6–8 kHz on IEMs) to capture an exact parametric cut and fine-tune gain and Q.",
-  "language": "de",
-  "form": "",
-  "old": "Tippe beim Durchlauf auf „Markieren“, sobald ein Ton stechend klingt (bei In-Ears oft 6–8 kHz). SonoKeep legt dort eine Absenkung an, deren Pegel und Q du fein einstellen kannst.",
-  "new": "Tippe beim Durchlauf auf „Markierung setzen“, sobald ein Ton stechend klingt (bei In-Ears oft 6–8 kHz). SonoKeep legt dort eine Absenkung an, deren Pegel und Q du fein einstellen kannst.",
-  "why": "must name the button as shown"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "This song could not be measured: %@",
   "language": "de",
   "form": "",
@@ -7741,15 +7706,6 @@
   "old": "Übersteuerungsschutz",
   "new": "Clipping-Schutz",
   "why": "same name as on the Mac"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "ISO 226:2023 loudness, hearing dose, clip guard & DAC trim",
-  "language": "de",
-  "form": "",
-  "old": "Lautstärkeausgleich nach ISO 226:2023, Hördosis, Übersteuerungsschutz und feine DAC-Lautstärke",
-  "new": "Lautstärkeausgleich nach ISO 226:2023, Hördosis, Clipping-Schutz und DAC-Feinabgleich",
-  "why": "same names as in the tool"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -11719,15 +11675,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Double-click to add a filter or reset gain. Shift-drag for precision. Option-scroll for Q. Right-click for filter options.",
-  "language": "de",
-  "form": "",
-  "old": "Doppelklicken, um einen Filter hinzuzufügen oder den Pegel zurückzusetzen. ⇧ + Ziehen für Feineinstellung. ⌥ + Scrollen für Q. Rechtsklick für Filteroptionen.",
-  "new": "Doppelklicken, um ein Band hinzuzufügen oder den Pegel zurückzusetzen. ⇧ + Ziehen für Feineinstellung. ⌥ + Scrollen für Q. Rechtsklick für Band-Optionen.",
-  "why": "clearer: band is 频段"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "%@ has its own setting, so changes here affect only this device. To share one setting, choose Use Global for the device in Settings > Audio.",
   "language": "de",
   "form": "",
@@ -14044,15 +13991,6 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
-  "language": "de",
-  "form": "",
-  "old": "Wähle, was passiert, wenn du in einer Liste über einen Titel wischst. In deinen eigenen Playlists entfernt das Wischen am Ende den Titel aus der Playlist. Auf dem iPad gibt es in breiten Tabellen und auf den Seiten von Künstlern und Genres kein Wischen: Nutze dort das Menü neben dem Titel. Diese Aktionen funktionieren auch mit VoiceOver.",
-  "new": "Wähle, was passiert, wenn du in einer Liste über einen Titel wischst. In deinen eigenen Playlists entfernt das Wischen von rechts den Titel aus der Playlist. Auf dem iPad gibt es in breiten Tabellen und auf den Seiten von Künstlern und Genres kein Wischen: Nutze dort das Menü neben dem Titel. Diese Aktionen funktionieren auch mit VoiceOver.",
-  "why": "clearer: programmer word \"trailing\""
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Off by default with zero network traffic unless enabled. Saving an enabled service shares song titles, artists, albums, and listening times with that service, including queued listens.",
   "language": "de",
   "form": "",
@@ -15227,18 +15165,6 @@
   "old": "Aktiviere den Equalizer, um Filter einzustellen.",
   "new": "Aktiviere den Equalizer, um Bänder einzustellen.",
   "why": "clearer: band is 频段"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Double-tap to add a filter or zero its gain. Drag a node to tune frequency and gain, pinch to adjust Q, or press and hold for filter type options.",
-  "language": "de",
-  "form": "",
-  "old": "Tippe doppelt, um einen Filter hinzuzufügen oder zurückzusetzen. Ziehe einen Punkt für Frequenz und Gain, spreize/ziehe zwei Finger für Q oder halte für Filtertypen gedrückt.",
-  "new": "Tippe doppelt, um ein Band hinzuzufügen oder seinen Pegel auf null zu setzen. Ziehe einen Punkt für Frequenz und Pegel, ziehe zwei Finger auf oder zu für Q oder halte für Filtertypen gedrückt.",
-  "why": "clearer: band is 频段; pinch goes both ways",
-  "earlier": [
-   "Tippe doppelt, um einen Filter hinzuzufügen oder seinen Pegel auf null zu setzen. Ziehe einen Punkt für Frequenz und Pegel, ziehe zwei Finger auf oder zu für Q oder halte für Filtertypen gedrückt."
-  ]
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -16611,9 +16537,9 @@
   "old": "Maximale Verschachtelungstiefe erreicht. Streiche nach links, um eine Regel zu entfernen.",
   "new": "Gruppen lassen sich nicht tiefer verschachteln. Wische nach links, um eine Regel zu entfernen.",
   "why": "swipe is wischen on all other pages",
-  "earlier": [
-   "Gruppen lassen sich nicht tiefer verschachteln. Streiche nach links, um eine Regel zu entfernen."
-  ]
+  "also": {
+   "Gruppen lassen sich nicht tiefer verschachteln. Streiche nach links, um eine Regel zu entfernen.": "Gruppen lassen sich nicht tiefer verschachteln. Wische nach links, um eine Regel zu entfernen."
+  }
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -16789,6 +16715,107 @@
   "old": "Diese Titel kommen von einem Server. Nur Titel in deiner Mediathek lassen sich speichern.",
   "new": "Diese Titel kommen von einem Server. Nur Titel in deiner Mediathek lassen sich sichern.",
   "why": "our word for save"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Find out whether you can really hear a difference between two versions. X is secretly A or B, and you guess which. At the end you see your score and how likely it is to do that well by guessing.",
+  "language": "de",
+  "form": "",
+  "old": "Finde heraus, ob du wirklich einen Unterschied zwischen zwei Versionen hörst. X ist insgeheim A oder B, und du rätst, welche. Am Ende siehst du dein Ergebnis und wie wahrscheinlich man es durch bloßes Raten erreicht.",
+  "new": "Finde heraus, ob du wirklich einen Unterschied zwischen zwei Versionen hörst. X ist insgeheim A oder B, und du rätst, was von beiden. Am Ende siehst du dein Ergebnis und wie wahrscheinlich es ist, durch bloßes Raten genauso gut abzuschneiden.",
+  "why": "says it more plainly"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
+  "language": "de",
+  "form": "",
+  "old": "Lautheitsanpassung nicht möglich: Für beide Titel gibt es weder einen gemessenen Master-Fingerabdruck noch ReplayGain-Tags. Pegelunterschiede können die Blindergebnisse verfälschen.",
+  "new": "Lautheitsabgleich nicht möglich: Es fehlt ein gemessener Master-Fingerabdruck, und mindestens einer der beiden Titel hat keine ReplayGain-Tags. Pegelunterschiede können das Ergebnis des Blindtests verfälschen.",
+  "why": "one track without tags is enough",
+  "also": {
+   "Lautheitsanpassung nicht möglich: Es fehlt ein gemessener Master-Fingerabdruck, und mindestens einer der beiden Titel hat keine ReplayGain-Tags. Pegelunterschiede können die Blindergebnisse verfälschen.": "Lautheitsabgleich nicht möglich: Es fehlt ein gemessener Master-Fingerabdruck, und mindestens einer der beiden Titel hat keine ReplayGain-Tags. Pegelunterschiede können das Ergebnis des Blindtests verfälschen.",
+   "Lautheitsabgleich nicht möglich: Für beide Titel gibt es weder einen gemessenen Master-Fingerabdruck noch ReplayGain-Tags. Pegelunterschiede können die Blindergebnisse verfälschen.": "Lautheitsabgleich nicht möglich: Es fehlt ein gemessener Master-Fingerabdruck, und mindestens einer der beiden Titel hat keine ReplayGain-Tags. Pegelunterschiede können das Ergebnis des Blindtests verfälschen."
+  }
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
+  "language": "de",
+  "form": "",
+  "old": "Lautheitsanpassung nicht möglich: Für beide Titel gibt es weder einen gemessenen Master-Fingerabdruck noch ReplayGain-Tags. Pegelunterschiede können die Blindergebnisse verfälschen.",
+  "new": "Lautheitsabgleich nicht möglich: Es fehlt ein gemessener Master-Fingerabdruck, und mindestens einer der beiden Titel hat keine ReplayGain-Tags. Pegelunterschiede können das Ergebnis des Blindtests verfälschen.",
+  "why": "one track without tags is enough",
+  "also": {
+   "Lautheitsanpassung nicht möglich: Es fehlt ein gemessener Master-Fingerabdruck, und mindestens einer der beiden Titel hat keine ReplayGain-Tags. Pegelunterschiede können die Blindergebnisse verfälschen.": "Lautheitsabgleich nicht möglich: Es fehlt ein gemessener Master-Fingerabdruck, und mindestens einer der beiden Titel hat keine ReplayGain-Tags. Pegelunterschiede können das Ergebnis des Blindtests verfälschen.",
+   "Lautheitsabgleich nicht möglich: Für beide Titel gibt es weder einen gemessenen Master-Fingerabdruck noch ReplayGain-Tags. Pegelunterschiede können die Blindergebnisse verfälschen.": "Lautheitsabgleich nicht möglich: Es fehlt ein gemessener Master-Fingerabdruck, und mindestens einer der beiden Titel hat keine ReplayGain-Tags. Pegelunterschiede können das Ergebnis des Blindtests verfälschen."
+  }
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Double-click to add a filter or reset gain. Shift-drag for precision. Option-scroll for Q. Right-click for filter options.",
+  "language": "de",
+  "form": "",
+  "old": "Doppelklicken, um einen Filter hinzuzufügen oder den Pegel zurückzusetzen. ⇧ + Ziehen für Feineinstellung. ⌥ + Scrollen für Q. Rechtsklick für Filteroptionen.",
+  "new": "Doppelklicken, um ein Band hinzuzufügen oder den Gain zurückzusetzen. ⇧ + Ziehen für Feineinstellung. ⌥ + Scrollen für Q. Rechtsklick für Band-Optionen.",
+  "why": "gain has one name now",
+  "also": {
+   "Doppelklicken, um einen Filter hinzuzufügen oder den Gain zurückzusetzen. ⇧ + Ziehen für Feineinstellung. ⌥ + Scrollen für Q. Rechtsklick für Filteroptionen.": "Doppelklicken, um ein Band hinzuzufügen oder den Gain zurückzusetzen. ⇧ + Ziehen für Feineinstellung. ⌥ + Scrollen für Q. Rechtsklick für Band-Optionen.",
+   "Doppelklicken, um ein Band hinzuzufügen oder den Pegel zurückzusetzen. ⇧ + Ziehen für Feineinstellung. ⌥ + Scrollen für Q. Rechtsklick für Band-Optionen.": "Doppelklicken, um ein Band hinzuzufügen oder den Gain zurückzusetzen. ⇧ + Ziehen für Feineinstellung. ⌥ + Scrollen für Q. Rechtsklick für Band-Optionen."
+  }
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Tap Drop Pin while sweeping a piercing ear-canal peak (often 6–8 kHz on IEMs) to capture an exact parametric cut and fine-tune gain and Q.",
+  "language": "de",
+  "form": "",
+  "old": "Tippe beim Durchlauf auf „Markieren“, sobald ein Ton stechend klingt (bei In-Ears oft 6–8 kHz). SonoKeep legt dort eine Absenkung an, deren Pegel und Q du fein einstellen kannst.",
+  "new": "Tippe beim Durchlauf auf „Markierung setzen“, sobald ein Ton stechend klingt (bei In-Ears oft 6–8 kHz). SonoKeep legt dort eine Absenkung an, deren Gain und Q du fein einstellen kannst.",
+  "why": "gain has one name now",
+  "also": {
+   "Tippe beim Durchlauf auf „Markieren“, sobald ein Ton stechend klingt (bei In-Ears oft 6–8 kHz). SonoKeep legt dort eine Absenkung an, deren Gain und Q du fein einstellen kannst.": "Tippe beim Durchlauf auf „Markierung setzen“, sobald ein Ton stechend klingt (bei In-Ears oft 6–8 kHz). SonoKeep legt dort eine Absenkung an, deren Gain und Q du fein einstellen kannst."
+  },
+  "earlier": [
+   "Tippe beim Durchlauf auf „Markierung setzen“, sobald ein Ton stechend klingt (bei In-Ears oft 6–8 kHz). SonoKeep legt dort eine Absenkung an, deren Pegel und Q du fein einstellen kannst."
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Double-tap to add a filter or zero its gain. Drag a node to tune frequency and gain, pinch to adjust Q, or press and hold for filter type options.",
+  "language": "de",
+  "form": "",
+  "old": "Tippe doppelt, um einen Filter hinzuzufügen oder zurückzusetzen. Ziehe einen Punkt für Frequenz und Gain, spreize/ziehe zwei Finger für Q oder halte für Filtertypen gedrückt.",
+  "new": "Tippe doppelt, um ein Band hinzuzufügen oder seinen Gain auf null zu setzen. Ziehe einen Punkt für Frequenz und Gain, ziehe zwei Finger auf oder zu für Q oder halte für Filtertypen gedrückt.",
+  "why": "gain has one name now",
+  "earlier": [
+   "Tippe doppelt, um ein Band hinzuzufügen oder seinen Pegel auf null zu setzen. Ziehe einen Punkt für Frequenz und Pegel, ziehe zwei Finger auf oder zu für Q oder halte für Filtertypen gedrückt.",
+   "Tippe doppelt, um einen Filter hinzuzufügen oder seinen Pegel auf null zu setzen. Ziehe einen Punkt für Frequenz und Pegel, ziehe zwei Finger auf oder zu für Q oder halte für Filtertypen gedrückt."
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Reduce band gain for more headroom.",
+  "language": "de",
+  "form": "",
+  "old": "Verringere den Band-Gain für mehr Headroom.",
+  "new": "Verringere den Gain der Bänder für mehr Headroom.",
+  "why": "gain has one name now",
+  "earlier": [
+   "Verringere den Pegel der Bänder für mehr Headroom."
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "ISO 226:2023 loudness, hearing dose, clip guard & DAC trim",
+  "language": "de",
+  "form": "",
+  "old": "Lautstärkeausgleich nach ISO 226:2023, Hördosis, Übersteuerungsschutz und feine DAC-Lautstärke",
+  "new": "Gehörrichtige Lautstärke nach ISO 226:2023, Hördosis, Clipping-Schutz und DAC-Feinabgleich",
+  "why": "says what kind of compensation",
+  "also": {
+   "Gehörrichtige Kompensation nach ISO 226:2023, Hördosis, Übersteuerungsschutz und feine DAC-Lautstärke": "Gehörrichtige Lautstärke nach ISO 226:2023, Hördosis, Clipping-Schutz und DAC-Feinabgleich",
+   "Lautstärkeausgleich nach ISO 226:2023, Hördosis, Clipping-Schutz und DAC-Feinabgleich": "Gehörrichtige Lautstärke nach ISO 226:2023, Hördosis, Clipping-Schutz und DAC-Feinabgleich"
+  }
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -20035,24 +20062,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
-  "language": "es",
-  "form": "",
-  "old": "Igualación de sonoridad no disponible: ninguna de las dos pistas tiene una huella de máster medida ni etiquetas ReplayGain. Las diferencias de nivel pueden sesgar los resultados a ciegas.",
-  "new": "No se puede igualar la sonoridad: alguna de las pistas no tiene huella de máster medida ni etiquetas ReplayGain. Las diferencias de nivel pueden influir en el resultado.",
-  "why": "sense was wrong: not both tracks"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
-  "language": "es",
-  "form": "",
-  "old": "Igualación de sonoridad no disponible: ninguna de las dos pistas tiene una huella de máster medida ni etiquetas ReplayGain. Las diferencias de nivel pueden sesgar los resultados a ciegas.",
-  "new": "No se puede igualar la sonoridad: alguna de las pistas no tiene huella de máster medida ni etiquetas ReplayGain. Las diferencias de nivel pueden influir en el resultado.",
-  "why": "sense was wrong: not both tracks"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Insufficient audio frames to perform spectral analysis.",
   "language": "es",
   "form": "",
@@ -22947,7 +22956,10 @@
   "form": "",
   "old": "⚠ POSIBLEMENTE REMUESTREADO · %@ kHz",
   "new": "⚠ POSIBLE SOBREMUESTREO · %@ kHz",
-  "why": "upsampled is sobremuestreo"
+  "why": "upsampled is sobremuestreo",
+  "also": {
+   "⚠ POSIBLEMENTE SOBREMUESTREADO · %@ kHz": "⚠ POSIBLE SOBREMUESTREO · %@ kHz"
+  }
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -22956,7 +22968,10 @@
   "form": "",
   "old": "⚠ POSIBLEMENTE REMUESTREADO · %@ kHz",
   "new": "⚠ POSIBLE SOBREMUESTREO · %@ kHz",
-  "why": "upsampled is sobremuestreo"
+  "why": "upsampled is sobremuestreo",
+  "also": {
+   "⚠ POSIBLEMENTE SOBREMUESTREADO · %@ kHz": "⚠ POSIBLE SOBREMUESTREO · %@ kHz"
+  }
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -24948,7 +24963,10 @@
   "form": "",
   "old": "Probablemente remuestreado desde 44,1 kHz (el sonido se corta en %@)",
   "new": "Probable sobremuestreo desde 44,1 kHz (el sonido se corta en %@)",
-  "why": "upsampled, not resampled"
+  "why": "upsampled, not resampled",
+  "also": {
+   "Probablemente sobremuestreado desde 44,1 kHz (el sonido se corta en %@)": "Probable sobremuestreo desde 44,1 kHz (el sonido se corta en %@)"
+  }
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -24957,7 +24975,10 @@
   "form": "",
   "old": "Probablemente remuestreado desde 44,1 kHz (el sonido se corta en %@)",
   "new": "Probable sobremuestreo desde 44,1 kHz (el sonido se corta en %@)",
-  "why": "upsampled, not resampled"
+  "why": "upsampled, not resampled",
+  "also": {
+   "Probablemente sobremuestreado desde 44,1 kHz (el sonido se corta en %@)": "Probable sobremuestreo desde 44,1 kHz (el sonido se corta en %@)"
+  }
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -24966,7 +24987,10 @@
   "form": "",
   "old": "Probablemente remuestreado desde 44,1 kHz (el sonido se corta por debajo de 22,05 kHz)",
   "new": "Probable sobremuestreo desde 44,1 kHz (el sonido se corta por debajo de 22,05 kHz)",
-  "why": "upsampled, not resampled"
+  "why": "upsampled, not resampled",
+  "also": {
+   "Probablemente sobremuestreado desde 44,1 kHz (el sonido se corta por debajo de 22,05 kHz)": "Probable sobremuestreo desde 44,1 kHz (el sonido se corta por debajo de 22,05 kHz)"
+  }
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -24975,7 +24999,10 @@
   "form": "",
   "old": "Probablemente remuestreado desde 44,1 kHz (el sonido se corta por debajo de 22,05 kHz)",
   "new": "Probable sobremuestreo desde 44,1 kHz (el sonido se corta por debajo de 22,05 kHz)",
-  "why": "upsampled, not resampled"
+  "why": "upsampled, not resampled",
+  "also": {
+   "Probablemente sobremuestreado desde 44,1 kHz (el sonido se corta por debajo de 22,05 kHz)": "Probable sobremuestreo desde 44,1 kHz (el sonido se corta por debajo de 22,05 kHz)"
+  }
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -24984,7 +25011,10 @@
   "form": "",
   "old": "Probablemente remuestreado: el sonido se corta en el límite de un CD",
   "new": "Probable sobremuestreo: el sonido se corta en el límite de un CD",
-  "why": "upsampled, not resampled"
+  "why": "upsampled, not resampled",
+  "also": {
+   "Probablemente sobremuestreado: el sonido se corta en el límite de un CD": "Probable sobremuestreo: el sonido se corta en el límite de un CD"
+  }
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -24993,7 +25023,10 @@
   "form": "",
   "old": "Probablemente remuestreado: el sonido se corta en el límite de un CD",
   "new": "Probable sobremuestreo: el sonido se corta en el límite de un CD",
-  "why": "upsampled, not resampled"
+  "why": "upsampled, not resampled",
+  "also": {
+   "Probablemente sobremuestreado: el sonido se corta en el límite de un CD": "Probable sobremuestreo: el sonido se corta en el límite de un CD"
+  }
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -27699,7 +27732,10 @@
   "form": "",
   "old": "¿REMUESTREADO?",
   "new": "¿SOBREMUESTREO?",
-  "why": "upsampled, not resampled"
+  "why": "upsampled, not resampled",
+  "also": {
+   "¿SOBREMUESTREADO?": "¿SOBREMUESTREO?"
+  }
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -27717,7 +27753,10 @@
   "form": "",
   "old": "Posiblemente remuestreado desde %@ kHz: casi no hay sonido por encima de ese rango. Las grabaciones flojas o antiguas pueden verse igual.",
   "new": "Posible sobremuestreo desde %@ kHz: casi no hay sonido por encima de ese límite. Las grabaciones antiguas o de volumen bajo pueden verse igual.",
-  "why": "right term; \"flojas\" is unclear"
+  "why": "right term; \"flojas\" is unclear",
+  "also": {
+   "Posiblemente sobremuestreado desde %@ kHz: casi no hay sonido por encima de ese rango. Las grabaciones flojas o antiguas pueden verse igual.": "Posible sobremuestreo desde %@ kHz: casi no hay sonido por encima de ese límite. Las grabaciones antiguas o de volumen bajo pueden verse igual."
+  }
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -27726,7 +27765,10 @@
   "form": "",
   "old": "Integridad: posiblemente remuestreado desde 44,1 kilohercios",
   "new": "Integridad: posible sobremuestreo desde 44,1 kilohercios",
-  "why": "upsampled, not resampled"
+  "why": "upsampled, not resampled",
+  "also": {
+   "Integridad: posiblemente sobremuestreado desde 44,1 kilohercios": "Integridad: posible sobremuestreo desde 44,1 kilohercios"
+  }
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -27735,7 +27777,10 @@
   "form": "",
   "old": "Integridad: posiblemente remuestreado desde %@ kilohercios",
   "new": "Integridad: posible sobremuestreo desde %@ kilohercios",
-  "why": "upsampled, not resampled"
+  "why": "upsampled, not resampled",
+  "also": {
+   "Integridad: posiblemente sobremuestreado desde %@ kilohercios": "Integridad: posible sobremuestreo desde %@ kilohercios"
+  }
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -27744,7 +27789,10 @@
   "form": "",
   "old": "Integridad: posiblemente remuestreado",
   "new": "Integridad: posible sobremuestreo",
-  "why": "upsampled, not resampled"
+  "why": "upsampled, not resampled",
+  "also": {
+   "Integridad: posiblemente sobremuestreado": "Integridad: posible sobremuestreo"
+  }
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -33084,7 +33132,10 @@
   "form": "",
   "old": "Activar Night Contour",
   "new": "Activar Contorno nocturno",
-  "why": "one name for Night Contour"
+  "why": "one name for Night Contour",
+  "also": {
+   "Activar contorno nocturno": "Activar Contorno nocturno"
+  }
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -33093,7 +33144,10 @@
   "form": "",
   "old": "Activar la compensación isofónica Night Contour",
   "new": "Activar la compensación isofónica Contorno nocturno",
-  "why": "one name for Night Contour"
+  "why": "one name for Night Contour",
+  "also": {
+   "Activar la compensación isofónica del contorno nocturno": "Activar la compensación isofónica Contorno nocturno"
+  }
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -36600,7 +36654,10 @@
   "form": "",
   "old": "Posiblemente remuestreado",
   "new": "Posible sobremuestreo",
-  "why": "upsampled, not resampled"
+  "why": "upsampled, not resampled",
+  "also": {
+   "Posiblemente sobremuestreado": "Posible sobremuestreo"
+  }
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -38176,15 +38233,6 @@
   "old": "Deslizamiento final",
   "new": "Deslizar desde la derecha",
   "why": "\"final\" is unclear"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
-  "language": "es",
-  "form": "",
-  "old": "Elige qué ocurre al deslizar una canción en una lista. En tus propias listas de reproducción, el deslizamiento final quita la canción de la lista. En el iPad, las tablas anchas y las páginas de artistas y géneros no admiten deslizamientos: usa allí el menú junto a la canción. También puedes usar estas acciones con VoiceOver.",
-  "new": "Elige qué ocurre al deslizar una canción en una lista. En tus propias listas de reproducción, al deslizar desde la derecha la canción se quita de la lista. En el iPad, las tablas anchas y las páginas de artistas y géneros no admiten deslizamientos: usa allí el menú junto a la canción. También puedes usar estas acciones con VoiceOver.",
-  "why": "matches the new names"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -47058,24 +47106,6 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Suspect (upsampled or from a lossy file)",
-  "language": "es",
-  "form": "",
-  "old": "Sospechoso (remuestreado o de un archivo con pérdida)",
-  "new": "Sospechoso (sobremuestreado o de un archivo con pérdida)",
-  "why": "upsampled is sobremuestreado; remuestreado is resampled"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Probably upsampled (any rate)",
-  "language": "es",
-  "form": "",
-  "old": "Probablemente remuestreado (cualquier frecuencia)",
-  "new": "Probablemente sobremuestreado (cualquier frecuencia)",
-  "why": "upsampled is sobremuestreado; remuestreado is resampled"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "DSD tracks are converted to PCM on iPhone and iPad for loudness-matched blind audition.",
   "language": "es",
   "form": "",
@@ -47559,6 +47589,41 @@
   "old": "No se pudo reproducir la lista",
   "new": "No se ha podido reproducir la lista",
   "why": "same tense as all other errors"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Find out whether you can really hear a difference between two versions. X is secretly A or B, and you guess which. At the end you see your score and how likely it is to do that well by guessing.",
+  "language": "es",
+  "form": "",
+  "old": "Comprueba si de verdad oyes la diferencia entre dos versiones. X es en secreto A o B, y tú adivinas cuál. Al final verás tu puntuación y la probabilidad de acertar tanto adivinando.",
+  "new": "Comprueba si de verdad oyes la diferencia entre dos versiones. X es en secreto A o B, y tú tienes que adivinar cuál. Al final verás tu puntuación y la probabilidad de acertar tanto por azar.",
+  "why": "says it more plainly"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
+  "language": "es",
+  "form": "",
+  "old": "Igualación de sonoridad no disponible: ninguna de las dos pistas tiene una huella de máster medida ni etiquetas ReplayGain. Las diferencias de nivel pueden sesgar los resultados a ciegas.",
+  "new": "No se puede igualar la sonoridad: falta una huella de máster medida y al menos una de las dos pistas no tiene etiquetas ReplayGain. Las diferencias de nivel pueden influir en el resultado.",
+  "why": "one track without tags is enough",
+  "also": {
+   "Igualación de sonoridad no disponible: falta una huella de máster medida y al menos una de las dos pistas no tiene etiquetas ReplayGain. Las diferencias de nivel pueden sesgar los resultados a ciegas.": "No se puede igualar la sonoridad: falta una huella de máster medida y al menos una de las dos pistas no tiene etiquetas ReplayGain. Las diferencias de nivel pueden influir en el resultado.",
+   "No se puede igualar la sonoridad: alguna de las pistas no tiene huella de máster medida ni etiquetas ReplayGain. Las diferencias de nivel pueden influir en el resultado.": "No se puede igualar la sonoridad: falta una huella de máster medida y al menos una de las dos pistas no tiene etiquetas ReplayGain. Las diferencias de nivel pueden influir en el resultado."
+  }
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
+  "language": "es",
+  "form": "",
+  "old": "Igualación de sonoridad no disponible: ninguna de las dos pistas tiene una huella de máster medida ni etiquetas ReplayGain. Las diferencias de nivel pueden sesgar los resultados a ciegas.",
+  "new": "No se puede igualar la sonoridad: falta una huella de máster medida y al menos una de las dos pistas no tiene etiquetas ReplayGain. Las diferencias de nivel pueden influir en el resultado.",
+  "why": "one track without tags is enough",
+  "also": {
+   "Igualación de sonoridad no disponible: falta una huella de máster medida y al menos una de las dos pistas no tiene etiquetas ReplayGain. Las diferencias de nivel pueden sesgar los resultados a ciegas.": "No se puede igualar la sonoridad: falta una huella de máster medida y al menos una de las dos pistas no tiene etiquetas ReplayGain. Las diferencias de nivel pueden influir en el resultado.",
+   "No se puede igualar la sonoridad: alguna de las pistas no tiene huella de máster medida ni etiquetas ReplayGain. Las diferencias de nivel pueden influir en el resultado.": "No se puede igualar la sonoridad: falta una huella de máster medida y al menos una de las dos pistas no tiene etiquetas ReplayGain. Las diferencias de nivel pueden influir en el resultado."
+  }
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -50477,7 +50542,10 @@
   "form": "",
   "old": "Console de tonalité et banc d’écoute comparée",
   "new": "Console de tonalité et banc Ear-Match",
-  "why": "Ear-Match is a name, as on the page"
+  "why": "Ear-Match is a name, as on the page",
+  "also": {
+   "Console de tonalité et calage à l’oreille": "Console de tonalité et banc Ear-Match"
+  }
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -55323,7 +55391,7 @@
   "key": "DSD tracks are converted to PCM on iPhone and iPad for loudness-matched blind audition.",
   "language": "fr",
   "form": "",
-  "old": "Les titres DSD sont convertis en PCM sur iPhone et iPad pour l’écoute à l’aveugle à niveau égal.",
+  "old": "Les titres DSD sont convertis en PCM sur iPhone et iPad pour l’écoute à l’aveugle à sonie égale.",
   "new": "Les morceaux DSD sont convertis en PCM sur iPhone et iPad pour l’écoute à l’aveugle à niveau égalisé.",
   "why": "morceau; à niveau égalisé, word list"
  },
@@ -60885,18 +60953,6 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
-  "language": "fr",
-  "form": "",
-  "old": "Choisissez ce qui se passe lorsque vous balayez un morceau dans une liste. Dans vos propres listes de lecture, le balayage de fin retire le morceau de la liste. Sur iPad, les tableaux larges et les pages des artistes et des genres n’ont pas de balayage : utilisez-y le menu à côté du morceau. Ces actions sont également accessibles avec VoiceOver.",
-  "new": "Choisissez ce qui se passe lorsque vous balayez un morceau dans une liste. Dans vos propres listes de lecture, le balayage depuis la droite retire le morceau de la liste. Sur iPad, les tableaux larges et les pages des artistes et des genres n’ont pas de balayage : utilisez-y le menu à côté du morceau. Ces actions sont également accessibles avec VoiceOver.",
-  "why": "clearer: programmer word \"trailing\"",
-  "earlier": [
-   "Choisissez ce qui se passe lorsque vous balayez un morceau dans une liste. Dans vos propres listes de lecture, le balayage de fin retire le morceau de la liste. Sur iPad, les tableaux larges et les pages des artistes et des genres n’ont pas de balayage : utilisez-y le menu à côté du morceau. Ces actions sont également accessibles avec VoiceOver."
-  ]
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Off by default with zero network traffic unless enabled. Saving an enabled service shares song titles, artists, albums, and listening times with that service, including queued listens.",
   "language": "fr",
   "form": "",
@@ -62797,7 +62853,10 @@
   "form": "",
   "old": "Ouvrir dans le panneau droit le spectre 48 bandes en direct et les vumètres RMS et crête stéréo",
   "new": "Ouvrir dans le panneau droit le spectre 48 bandes en direct et les indicateurs RMS et crête stéréo",
-  "why": "meters are indicateurs everywhere else"
+  "why": "meters are indicateurs everywhere else",
+  "also": {
+   "Ouvrir dans le panneau droit le spectre 48 bandes en direct et les indicateurs stéréo RMS et de maintien de crête": "Ouvrir dans le panneau droit le spectre 48 bandes en direct et les indicateurs RMS et crête stéréo"
+  }
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -63653,6 +63712,45 @@
   "why": "same words as the sister message"
  },
  {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
+  "language": "fr",
+  "form": "",
+  "old": "Alignement du niveau sonore indisponible : les deux morceaux n’ont ni empreinte de master mesurée ni tags ReplayGain. Des écarts de niveau peuvent fausser les résultats à l’aveugle.",
+  "new": "Alignement du niveau sonore indisponible : il manque une empreinte de master mesurée et au moins un des deux morceaux n’a pas de tags ReplayGain. Des écarts de niveau peuvent fausser les résultats du test à l’aveugle.",
+  "why": "one track without tags is enough",
+  "also": {
+   "Alignement du niveau sonore indisponible : il manque une empreinte de master mesurée et au moins un des deux morceaux n’a pas de tags ReplayGain. Des écarts de niveau peuvent fausser les résultats à l’aveugle.": "Alignement du niveau sonore indisponible : il manque une empreinte de master mesurée et au moins un des deux morceaux n’a pas de tags ReplayGain. Des écarts de niveau peuvent fausser les résultats du test à l’aveugle.",
+   "Alignement du niveau sonore indisponible : les deux morceaux n’ont ni empreinte de master mesurée ni tags ReplayGain. Des écarts de niveau peuvent fausser les résultats à l’aveugle.": "Alignement du niveau sonore indisponible : il manque une empreinte de master mesurée et au moins un des deux morceaux n’a pas de tags ReplayGain. Des écarts de niveau peuvent fausser les résultats du test à l’aveugle."
+  }
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
+  "language": "fr",
+  "form": "",
+  "old": "Alignement du niveau sonore indisponible : les deux morceaux n’ont ni empreinte de master mesurée ni tags ReplayGain. Des écarts de niveau peuvent fausser les résultats à l’aveugle.",
+  "new": "Alignement du niveau sonore indisponible : il manque une empreinte de master mesurée et au moins un des deux morceaux n’a pas de tags ReplayGain. Des écarts de niveau peuvent fausser les résultats du test à l’aveugle.",
+  "why": "one track without tags is enough",
+  "also": {
+   "Alignement du niveau sonore indisponible : il manque une empreinte de master mesurée et au moins un des deux morceaux n’a pas de tags ReplayGain. Des écarts de niveau peuvent fausser les résultats à l’aveugle.": "Alignement du niveau sonore indisponible : il manque une empreinte de master mesurée et au moins un des deux morceaux n’a pas de tags ReplayGain. Des écarts de niveau peuvent fausser les résultats du test à l’aveugle.",
+   "Alignement du niveau sonore indisponible : les deux morceaux n’ont ni empreinte de master mesurée ni tags ReplayGain. Des écarts de niveau peuvent fausser les résultats à l’aveugle.": "Alignement du niveau sonore indisponible : il manque une empreinte de master mesurée et au moins un des deux morceaux n’a pas de tags ReplayGain. Des écarts de niveau peuvent fausser les résultats du test à l’aveugle."
+  }
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose another edition or mastering of “%@” from your library to compare loudness, dynamics, spectrum, and waveform alignment.",
+  "language": "fr",
+  "form": "",
+  "old": "Choisissez une autre édition ou un autre mastering de « %@ » dans votre bibliothèque pour comparer niveau, dynamique, spectre et forme d’onde.",
+  "new": "Choisissez une autre édition ou un autre mastering de « %@ » dans votre bibliothèque pour comparer la sonie, la dynamique, le spectre et la forme d’onde.",
+  "why": "our word for measured loudness",
+  "also": {
+   "Choisissez une autre édition ou un autre mastering de « %@ » dans votre bibliothèque pour comparer sonie, dynamique, spectre et forme d’onde.": "Choisissez une autre édition ou un autre mastering de « %@ » dans votre bibliothèque pour comparer la sonie, la dynamique, le spectre et la forme d’onde.",
+   "Choisissez une autre édition ou un autre mastering de « %@ » dans votre bibliothèque pour comparer niveau, dynamique, spectre et forme d’onde.": "Choisissez une autre édition ou un autre mastering de « %@ » dans votre bibliothèque pour comparer la sonie, la dynamique, le spectre et la forme d’onde."
+  }
+ },
+ {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Untitled Playlist",
   "language": "fr",
@@ -63728,24 +63826,6 @@
   "form": "",
   "old": "Vérificateur d'intégrité par lot",
   "new": "Vérificateur d’intégrité par lot",
-  "why": "typography only"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
-  "language": "fr",
-  "form": "",
-  "old": "Alignement du niveau sonore indisponible : les deux morceaux n’ont ni empreinte de master mesurée ni tags ReplayGain. Des écarts de niveau peuvent fausser les résultats à l’aveugle.",
-  "new": "Alignement du niveau sonore indisponible : les deux morceaux n’ont ni empreinte de master mesurée ni tags ReplayGain. Des écarts de niveau peuvent fausser les résultats à l’aveugle.",
-  "why": "typography only"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
-  "language": "fr",
-  "form": "",
-  "old": "Alignement du niveau sonore indisponible : les deux morceaux n’ont ni empreinte de master mesurée ni tags ReplayGain. Des écarts de niveau peuvent fausser les résultats à l’aveugle.",
-  "new": "Alignement du niveau sonore indisponible : les deux morceaux n’ont ni empreinte de master mesurée ni tags ReplayGain. Des écarts de niveau peuvent fausser les résultats à l’aveugle.",
   "why": "typography only"
  },
  {
@@ -70230,15 +70310,6 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Choose another edition or mastering of “%@” from your library to compare loudness, dynamics, spectrum, and waveform alignment.",
-  "language": "fr",
-  "form": "",
-  "old": "Choisissez une autre édition ou un autre mastering de « %@ » dans votre bibliothèque pour comparer niveau, dynamique, spectre et forme d’onde.",
-  "new": "Choisissez une autre édition ou un autre mastering de « %@ » dans votre bibliothèque pour comparer niveau, dynamique, spectre et forme d’onde.",
-  "why": "typography only"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Measuring both songs: %lld of 4 steps done",
   "language": "fr",
   "form": "",
@@ -71252,15 +71323,6 @@
   "form": "",
   "old": "Reçu : %@",
   "new": "Reçu : %@",
-  "why": "typography only"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Background App Refresh is off, so the overnight top-up can’t run. Turn it on for SonoKeep in the Settings app.",
-  "language": "fr",
-  "form": "",
-  "old": "L’actualisation en arrière-plan est désactivée : la synchronisation de nuit ne peut pas se faire. Activez-la pour SonoKeep dans l’app Réglages.",
-  "new": "L’actualisation en arrière-plan est désactivée : la synchronisation de nuit ne peut pas se faire. Activez-la pour SonoKeep dans l’app Réglages.",
   "why": "typography only"
  },
  {
@@ -74552,7 +74614,10 @@
   "form": "",
   "old": "トーンコンソールと聴き比べベンチ",
   "new": "トーンコンソールとEar-Matchベンチ",
-  "why": "the page itself says Ear-Match"
+  "why": "the page itself says Ear-Match",
+  "also": {
+   "トーンコンソールと耳合わせベンチ": "トーンコンソールとEar-Matchベンチ"
+  }
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -80112,15 +80177,6 @@
   "old": "末尾側のスワイプ",
   "new": "右端からスワイプ",
   "why": "末尾側 is a developer's word"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
-  "language": "ja",
-  "form": "",
-  "old": "リストで曲をスワイプしたときの動作を選択します。自分で作ったプレイリストでは、末尾側のスワイプで曲をプレイリストから外します。iPadの幅の広い表と、アーティストやジャンルのページではスワイプを使えません。曲の横のメニューを使ってください。VoiceOverでも同じ操作が可能です。",
-  "new": "リストで曲をスワイプしたときの動作を選択します。自分で作ったプレイリストでは、右端からスワイプすると曲がプレイリストから削除されます。iPadの幅の広い表と、アーティストやジャンルのページではスワイプを使えません。曲の横のメニューを使ってください。VoiceOverでも同じ操作が可能です。",
-  "why": "same words as the options"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -92248,6 +92304,48 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Find out whether you can really hear a difference between two versions. X is secretly A or B, and you guess which. At the end you see your score and how likely it is to do that well by guessing.",
+  "language": "ja",
+  "form": "",
+  "old": "2つのバージョンの違いを本当に聴き分けられるか確かめます。XはひそかにAかBのどちらかで、それを当てます。最後に、正解数と、当て推量でその成績になる確率が表示されます。",
+  "new": "2つのバージョンの違いを本当に聴き分けられるか確かめます。XはAかBのどちらかです。どちらなのかを当ててください。最後に、正解数と、当て推量でその成績になる確率が表示されます。",
+  "why": "says it more plainly"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "The waveform sits slightly above or below zero, often from an analog transfer. Usually harmless.",
+  "language": "ja",
+  "form": "",
+  "old": "波形全体がゼロからわずかに上または下へずれています。アナログ転送が原因のことが多く、通常は問題ありません。",
+  "new": "波形全体がゼロからわずかに上または下へずれています。アナログ音源の取り込みが原因のことが多く、通常は問題ありません。",
+  "why": "transfer means copying a recording"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
+  "language": "ja",
+  "form": "",
+  "old": "ラウドネス一致を利用できません：両方の曲に、測定済みのマスターフィンガープリントもReplayGainタグもありません。音量差がブラインドテストの結果に影響する可能性があります。",
+  "new": "ラウドネスを合わせることができません：測定済みのマスターフィンガープリントが揃っておらず、少なくとも片方の曲にReplayGainタグがありません。音量差がブラインドテストの結果に影響する可能性があります。",
+  "why": "one track without tags is enough",
+  "also": {
+   "ラウドネス一致を利用できません：測定済みのマスターフィンガープリントが揃っておらず、少なくとも片方の曲にReplayGainタグがありません。音量差がブラインドテストの結果に影響する可能性があります。": "ラウドネスを合わせることができません：測定済みのマスターフィンガープリントが揃っておらず、少なくとも片方の曲にReplayGainタグがありません。音量差がブラインドテストの結果に影響する可能性があります。"
+  }
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
+  "language": "ja",
+  "form": "",
+  "old": "ラウドネス一致を利用できません：両方の曲に、測定済みのマスターフィンガープリントもReplayGainタグもありません。音量差がブラインドテストの結果に影響する可能性があります。",
+  "new": "ラウドネスを合わせることができません：測定済みのマスターフィンガープリントが揃っておらず、少なくとも片方の曲にReplayGainタグがありません。音量差がブラインドテストの結果に影響する可能性があります。",
+  "why": "one track without tags is enough",
+  "also": {
+   "ラウドネス一致を利用できません：測定済みのマスターフィンガープリントが揃っておらず、少なくとも片方の曲にReplayGainタグがありません。音量差がブラインドテストの結果に影響する可能性があります。": "ラウドネスを合わせることができません：測定済みのマスターフィンガープリントが揃っておらず、少なくとも片方の曲にReplayGainタグがありません。音量差がブラインドテストの結果に影響する可能性があります。"
+  }
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Play as Album Session",
   "language": "ja",
   "form": "",
@@ -93583,24 +93681,6 @@
   "old": "통계적으로 유의미한 차이 없음 (p ≥ 0.05)",
   "new": "통계적으로 유의미한 차이 없음(p ≥ 0.05)",
   "why": "no space before bracket"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
-  "language": "ko",
-  "form": "",
-  "old": "라우드니스 매칭을 사용할 수 없음: 두 트랙 모두 측정된 마스터 지문이나 ReplayGain 태그가 없습니다. 음량 차이로 인해 블라인드 결과가 왜곡될 수 있습니다.",
-  "new": "라우드니스를 맞출 수 없습니다. 두 트랙에 측정된 마스터 지문도, ReplayGain 태그도 없습니다. 음량 차이가 블라인드 결과에 영향을 줄 수 있습니다.",
-  "why": "natural"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
-  "language": "ko",
-  "form": "",
-  "old": "라우드니스 매칭을 사용할 수 없음: 두 트랙 모두 측정된 마스터 지문이나 ReplayGain 태그가 없습니다. 음량 차이로 인해 블라인드 결과가 왜곡될 수 있습니다.",
-  "new": "라우드니스를 맞출 수 없습니다. 두 트랙에 측정된 마스터 지문도, ReplayGain 태그도 없습니다. 음량 차이가 블라인드 결과에 영향을 줄 수 있습니다.",
-  "why": "natural"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -120516,7 +120596,10 @@
   "form": "",
   "old": "독립된 비공개 재생으로 A, B, 숨겨진 X 및 대조군 Y를 청음합니다. 출력 샘플레이트와 텔레메트리는 고정되며, 세션이 끝날 때까지 각 시행의 정체는 엄격하게 비공개로 유지됩니다.",
   "new": "따로 재생되는 A, B, 숨겨진 X, 그 반대인 Y를 들어 보세요. 테스트 중에는 출력 샘플 레이트와 미터 표시가 바뀌지 않으며, 세션이 끝날 때까지 정답은 공개되지 않습니다.",
-  "why": "plain words"
+  "why": "plain words",
+  "also": {
+   "독립된 비공개 재생으로 A, B, 숨겨진 X 및 X의 반대인 Y를 청음합니다. 출력 샘플레이트와 텔레메트리는 고정되며, 세션이 끝날 때까지 각 시행의 정체는 엄격하게 비공개로 유지됩니다.": "따로 재생되는 A, B, 숨겨진 X, 그 반대인 Y를 들어 보세요. 테스트 중에는 출력 샘플 레이트와 미터 표시가 바뀌지 않으며, 세션이 끝날 때까지 정답은 공개되지 않습니다."
+  }
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -121533,7 +121616,10 @@
   "form": "",
   "old": "추정 청취 음량",
   "new": "예상 감상 음량",
-  "why": "natural"
+  "why": "natural",
+  "also": {
+   "추정 청취 음압": "예상 감상 음량"
+  }
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -122770,15 +122856,6 @@
   "old": "오른쪽 가장자리에서 쓸어넘기면 %@.",
   "new": "오른쪽 가장자리에서 쓸어넘기기: %@.",
   "why": "name follows"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
-  "language": "ko",
-  "form": "",
-  "old": "목록에서 노래를 쓸어넘겼을 때 실행할 동작을 선택하세요. 직접 만든 플레이리스트에서는 뒤쪽 쓸어넘기기로 노래를 플레이리스트에서 제거합니다. iPad의 넓은 표와 아티스트 및 장르 페이지에서는 쓸어넘길 수 없으므로 노래 옆의 메뉴를 사용합니다. 이 동작은 VoiceOver에서도 사용할 수 있습니다.",
-  "new": "목록에서 노래를 쓸어넘겼을 때 실행할 동작을 선택하세요. 직접 만든 플레이리스트에서는 오른쪽에서 쓸어넘기면 노래가 플레이리스트에서 제거됩니다. iPad의 넓은 표와 아티스트 및 장르 페이지에서는 쓸어넘길 수 없으므로 노래 옆의 메뉴를 사용하세요. 이 동작은 VoiceOver에서도 사용할 수 있습니다.",
-  "why": "natural"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -133735,6 +133812,50 @@
   "why": "literal, stiff"
  },
  {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Find out whether you can really hear a difference between two versions. X is secretly A or B, and you guess which. At the end you see your score and how likely it is to do that well by guessing.",
+  "language": "ko",
+  "form": "",
+  "old": "두 버전의 차이를 정말 들을 수 있는지 확인합니다. X는 몰래 A 또는 B이며, 어느 쪽인지 맞히면 됩니다. 마지막에 점수와, 찍어서 그만큼 맞힐 확률이 표시됩니다.",
+  "new": "두 버전의 차이가 정말 들리는지 확인합니다. X는 A 또는 B 중 하나이며, 어느 쪽인지 맞히면 됩니다. 마지막에 점수와 찍어서 그만큼 맞힐 확률이 표시됩니다.",
+  "why": "says it more plainly"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "The waveform sits slightly above or below zero, often from an analog transfer. Usually harmless.",
+  "language": "ko",
+  "form": "",
+  "old": "파형 전체가 0에서 위나 아래로 약간 치우쳐 있으며, 주로 아날로그 변환 때문입니다. 대개 문제가 없습니다.",
+  "new": "파형 전체가 0에서 위나 아래로 약간 치우쳐 있습니다. 주로 아날로그 음원을 옮길 때 생기며 대개 문제가 없습니다.",
+  "why": "transfer means copying a recording"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
+  "language": "ko",
+  "form": "",
+  "old": "라우드니스 매칭을 사용할 수 없음: 두 트랙 모두 측정된 마스터 지문이나 ReplayGain 태그가 없습니다. 음량 차이로 인해 블라인드 결과가 왜곡될 수 있습니다.",
+  "new": "라우드니스를 맞출 수 없습니다. 두 트랙의 측정된 마스터 지문이 모두 갖춰지지 않았고, 하나 이상의 트랙에 ReplayGain 태그가 없습니다. 음량 차이가 블라인드 테스트 결과에 영향을 줄 수 있습니다.",
+  "why": "one track without tags is enough",
+  "also": {
+   "라우드니스 매칭을 사용할 수 없음: 측정된 마스터 지문이 갖춰지지 않았고, 두 트랙 중 하나 이상에 ReplayGain 태그가 없습니다. 음량 차이로 인해 블라인드 결과가 왜곡될 수 있습니다.": "라우드니스를 맞출 수 없습니다. 두 트랙의 측정된 마스터 지문이 모두 갖춰지지 않았고, 하나 이상의 트랙에 ReplayGain 태그가 없습니다. 음량 차이가 블라인드 테스트 결과에 영향을 줄 수 있습니다.",
+   "라우드니스를 맞출 수 없습니다. 두 트랙에 측정된 마스터 지문도, ReplayGain 태그도 없습니다. 음량 차이가 블라인드 결과에 영향을 줄 수 있습니다.": "라우드니스를 맞출 수 없습니다. 두 트랙의 측정된 마스터 지문이 모두 갖춰지지 않았고, 하나 이상의 트랙에 ReplayGain 태그가 없습니다. 음량 차이가 블라인드 테스트 결과에 영향을 줄 수 있습니다."
+  }
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.",
+  "language": "ko",
+  "form": "",
+  "old": "라우드니스 매칭을 사용할 수 없음: 두 트랙 모두 측정된 마스터 지문이나 ReplayGain 태그가 없습니다. 음량 차이로 인해 블라인드 결과가 왜곡될 수 있습니다.",
+  "new": "라우드니스를 맞출 수 없습니다. 두 트랙의 측정된 마스터 지문이 모두 갖춰지지 않았고, 하나 이상의 트랙에 ReplayGain 태그가 없습니다. 음량 차이가 블라인드 테스트 결과에 영향을 줄 수 있습니다.",
+  "why": "one track without tags is enough",
+  "also": {
+   "라우드니스 매칭을 사용할 수 없음: 측정된 마스터 지문이 갖춰지지 않았고, 두 트랙 중 하나 이상에 ReplayGain 태그가 없습니다. 음량 차이로 인해 블라인드 결과가 왜곡될 수 있습니다.": "라우드니스를 맞출 수 없습니다. 두 트랙의 측정된 마스터 지문이 모두 갖춰지지 않았고, 하나 이상의 트랙에 ReplayGain 태그가 없습니다. 음량 차이가 블라인드 테스트 결과에 영향을 줄 수 있습니다.",
+   "라우드니스를 맞출 수 없습니다. 두 트랙에 측정된 마스터 지문도, ReplayGain 태그도 없습니다. 음량 차이가 블라인드 결과에 영향을 줄 수 있습니다.": "라우드니스를 맞출 수 없습니다. 두 트랙의 측정된 마스터 지문이 모두 갖춰지지 않았고, 하나 이상의 트랙에 ReplayGain 태그가 없습니다. 음량 차이가 블라인드 테스트 결과에 영향을 줄 수 있습니다."
+  }
+ },
+ {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Record Sleeve",
   "language": "ko",
@@ -134813,7 +134934,10 @@
   "form": "",
   "old": "未应用均衡器、Audio Units、耳机校正或串音馈送",
   "new": "未应用均衡器、Audio Unit、耳机校正或交叉馈送",
-  "why": "one name for crossfeed"
+  "why": "one name for crossfeed",
+  "also": {
+   "未应用均衡器、Audio Units、耳机校正或交叉馈送": "未应用均衡器、Audio Unit、耳机校正或交叉馈送"
+  }
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -134822,7 +134946,10 @@
   "form": "",
   "old": "未应用均衡器、Audio Units、耳机校正或串音馈送",
   "new": "未应用均衡器、Audio Unit、耳机校正或交叉馈送",
-  "why": "one name for crossfeed"
+  "why": "one name for crossfeed",
+  "also": {
+   "未应用均衡器、Audio Units、耳机校正或交叉馈送": "未应用均衡器、Audio Unit、耳机校正或交叉馈送"
+  }
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -146224,7 +146351,10 @@
   "form": "",
   "old": "启用 Night Contour 等响度补偿",
   "new": "启用夜间等响度曲线补偿",
-  "why": "still English"
+  "why": "still English",
+  "also": {
+   "启用夜间等响度补偿": "启用夜间等响度曲线补偿"
+  }
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -151562,15 +151692,6 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
-  "language": "zh-Hans",
-  "form": "",
-  "old": "选择在列表中轻扫歌曲时执行的操作。在你自己的播放列表中，尾随轻扫会将歌曲从播放列表中移除。在 iPad 上，宽表格以及艺人和流派页面不支持轻扫，请使用歌曲旁边的菜单。你也可以配合旁白使用这些操作。",
-  "new": "选择在列表中轻扫歌曲时执行的操作。在你自己的播放列表中，从右侧轻扫会将歌曲从播放列表中移除。在 iPad 上，宽表格以及艺人和流派页面不支持轻扫，请使用歌曲旁边的菜单。你也可以配合“旁白”使用这些操作。",
-  "why": "尾随轻扫 is unclear"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Swiping from the left edge is off.",
   "language": "zh-Hans",
   "form": "",
@@ -152538,7 +152659,10 @@
   "form": "",
   "old": "应用至通道均衡器",
   "new": "应用到输出均衡器",
-  "why": "通道 is a channel"
+  "why": "通道 is a channel",
+  "also": {
+   "应用至输出均衡器": "应用到输出均衡器"
+  }
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -159269,7 +159393,8 @@
   "new": "从任意专辑开始一次“专辑聆听”，从头听到尾、中途不跳过，这张专辑就会记录在这里。",
   "why": "clearer: flowery: leaves a collector's record",
   "also": {
-   "从任意专辑详情页开始一次“专辑会话”，按原曲序不跳过完整听完，即可在此留下典藏记录。": "从任意专辑详情页开始一次“专辑聆听”，按曲序完整听完、中途不跳过，即可在此留下一条典藏记录。"
+   "从任意专辑详情页开始一次“专辑会话”，按原曲序不跳过完整听完，即可在此留下典藏记录。": "从任意专辑详情页开始一次“专辑聆听”，按曲序完整听完、中途不跳过，即可在此留下一条典藏记录。",
+   "从任意专辑详情页开始一次“专辑聆听”，按曲序完整听完、中途不跳过，即可在此留下一条典藏记录。": "从任意专辑开始一次“专辑聆听”，从头听到尾、中途不跳过，这张专辑就会记录在这里。"
   }
  },
  {
@@ -159541,6 +159666,9 @@
   "old": "通过独立私密回放试听 A、B、隐藏样本 X 及对照样本 Y。测试期间输出采样率与遥测信息保持锁定，样本身份严格保密直至测试结束。",
   "new": "比较 A、B、隐藏的 X 和与之相对的 Y。测试期间输出采样率保持不变，答案在测试结束前不会揭晓。",
   "why": "clearer: jargon the English dropped",
+  "also": {
+   "通过独立私密回放试听 A、B、隐藏样本 X 及与 X 相反的 Y。测试期间输出采样率与遥测信息保持锁定，样本身份严格保密直至测试结束。": "比较 A、B、隐藏的 X 和与之相对的 Y。测试期间输出采样率保持不变，答案在测试结束前不会揭晓。"
+  },
   "earlier": [
    "通过独立的私密播放试听 A、B、隐藏的 X 和与之相反的 Y。输出采样率和实时数据保持锁定，答案在测试结束前不会揭晓。"
   ]
@@ -159637,6 +159765,9 @@
   "old": "六项音乐母带微调宏功能，无损叠加于当前均衡器之上，并内置自动动态余量保护。",
   "new": "在当前均衡器之上叠加六个简单的音色控制。你的均衡器设置保持不变，动态余量会自动得到保护。",
   "why": "clearer: jargon non-destructive",
+  "also": {
+   "六项音乐母带微调宏功能，以非破坏方式叠加于当前均衡器之上，并内置自动动态余量保护。": "在当前均衡器之上叠加六个简单的音色控制。你的均衡器设置保持不变，动态余量会自动得到保护。"
+  },
   "earlier": [
    "六个音色控制，非破坏性地叠加在当前均衡器之上，并自动保护动态余量。"
   ]
@@ -159964,6 +160095,9 @@
   "old": "进行双盲 ABX 测试或私密试听时，听感匹配测试音与通道均衡器应用将暂时停用。",
   "new": "盲测或私密试听期间，听感匹配测试音和输出均衡器的更改会暂停。",
   "why": "clearer: stiff: application of the equalizer pauses",
+  "also": {
+   "进行双盲 ABX 测试或私密试听时，听感匹配测试音与输出均衡器应用将暂时停用。": "盲测或私密试听期间，听感匹配测试音和输出均衡器的更改会暂停。"
+  },
   "earlier": [
    "ABX 盲测或私密试听进行期间，听感匹配测试音和输出均衡器的应用会暂停。"
   ]
@@ -159988,6 +160122,9 @@
   "old": "ABX 盲测或私密试听进行时，无法更改通道均衡器。",
   "new": "盲测或私密试听期间，无法更改输出均衡器。",
   "why": "clearer: same name for the test",
+  "also": {
+   "ABX 盲测或私密试听进行时，无法更改输出均衡器。": "盲测或私密试听期间，无法更改输出均衡器。"
+  },
   "earlier": [
    "ABX 盲测或私密试听进行期间，无法更改输出均衡器。"
   ]
@@ -160771,6 +160908,9 @@
   "old": "添加筛选条件以开始。",
   "new": "添加频段以开始。",
   "why": "clearer: band is 频段",
+  "also": {
+   "请先添加滤波器。": "添加频段以开始。"
+  },
   "earlier": [
    "添加滤波器以开始。"
   ]
@@ -161545,6 +161685,9 @@
   "old": "打开母版差异，对比响度、动态、频谱和匹配音量的 A/B",
   "new": "打开版本对比，比较响度、动态、频谱，并进行响度匹配的 A/B 试听",
   "why": "the window is now called 版本对比",
+  "also": {
+   "打开母带差异，对比响度、动态、频谱和匹配音量的 A/B": "打开版本对比，比较响度、动态、频谱，并进行响度匹配的 A/B 试听"
+  },
   "earlier": [
    "打开母带对比，比较响度、动态、频谱，并进行响度匹配的 A/B 试听",
    "打开母版对比，比较响度、动态、频谱，并进行响度匹配的 A/B 试听"
@@ -161961,6 +162104,15 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Find out whether you can really hear a difference between two versions. X is secretly A or B, and you guess which. At the end you see your score and how likely it is to do that well by guessing.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "看看你是否真能听出两个版本的区别。X 暗中是 A 或 B，由你来猜是哪一个。最后会显示你的得分，以及靠猜测取得同样成绩的概率。",
+  "new": "看看你是否真能听出两个版本的区别。X 就是 A 或 B，但不会告诉你是哪一个，由你来猜。最后会显示你的得分，以及全凭猜测取得同样成绩的概率。",
+  "why": "says it more plainly"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Performers",
   "language": "zh-Hans",
   "form": "",
@@ -162363,6 +162515,108 @@
   "old": "打开 Live Customisation Studio…",
   "new": "打开自定义工作室…",
   "why": "only the iPhone branch has this old text"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Drag a band up or down to adjust gain.",
+  "language": "de",
+  "form": "",
+  "old": "Ziehe ein Band nach oben oder unten, um den Pegel anzupassen.",
+  "new": "Ziehe ein Band nach oben oder unten, um den Gain anzupassen.",
+  "why": "the earlier correction is taken back",
+  "earlier": []
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
+  "language": "de",
+  "form": "",
+  "old": "Wähle, was passiert, wenn du in einer Liste über einen Titel wischst. In deinen eigenen Playlists entfernt das Wischen von rechts den Titel aus der Playlist. Auf dem iPad gibt es in breiten Tabellen und auf den Seiten von Künstlern und Genres kein Wischen: Nutze dort das Menü neben dem Titel. Diese Aktionen funktionieren auch mit VoiceOver.",
+  "new": "Wähle, was passiert, wenn du in einer Liste über einen Titel wischst. In deinen eigenen Playlists entfernt das Wischen am Ende den Titel aus der Playlist. Auf dem iPad gibt es in breiten Tabellen und auf den Seiten von Künstlern und Genres kein Wischen: Nutze dort das Menü neben dem Titel. Diese Aktionen funktionieren auch mit VoiceOver.",
+  "why": "the earlier correction is taken back",
+  "earlier": []
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
+  "language": "es",
+  "form": "",
+  "old": "Elige qué ocurre al deslizar una canción en una lista. En tus propias listas de reproducción, al deslizar desde la derecha la canción se quita de la lista. En el iPad, las tablas anchas y las páginas de artistas y géneros no admiten deslizamientos: usa allí el menú junto a la canción. También puedes usar estas acciones con VoiceOver.",
+  "new": "Elige qué ocurre al deslizar una canción en una lista. En tus propias listas de reproducción, el deslizamiento final quita la canción de la lista. En el iPad, las tablas anchas y las páginas de artistas y géneros no admiten deslizamientos: usa allí el menú junto a la canción. También puedes usar estas acciones con VoiceOver.",
+  "why": "the earlier correction is taken back",
+  "earlier": []
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Suspect (upsampled or from a lossy file)",
+  "language": "es",
+  "form": "",
+  "old": "Sospechoso (sobremuestreado o de un archivo con pérdida)",
+  "new": "Sospechoso (remuestreado o de un archivo con pérdida)",
+  "why": "the earlier correction is taken back",
+  "earlier": []
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Probably upsampled (any rate)",
+  "language": "es",
+  "form": "",
+  "old": "Probablemente sobremuestreado (cualquier frecuencia)",
+  "new": "Probablemente remuestreado (cualquier frecuencia)",
+  "why": "the earlier correction is taken back",
+  "earlier": []
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
+  "language": "fr",
+  "form": "",
+  "old": "Choisissez ce qui se passe lorsque vous balayez un morceau dans une liste. Dans vos propres listes de lecture, le balayage depuis la droite retire le morceau de la liste. Sur iPad, les tableaux larges et les pages des artistes et des genres n’ont pas de balayage : utilisez-y le menu à côté du morceau. Ces actions sont également accessibles avec VoiceOver.",
+  "new": "Choisissez ce qui se passe lorsque vous balayez un morceau dans une liste. Dans vos propres listes de lecture, le balayage de fin retire le morceau de la liste. Sur iPad, les tableaux larges et les pages des artistes et des genres n’ont pas de balayage : utilisez-y le menu à côté du morceau. Ces actions sont également accessibles avec VoiceOver.",
+  "why": "the earlier correction is taken back",
+  "earlier": [
+   "Choisissez ce qui se passe lorsque vous balayez un morceau dans une liste. Dans vos propres listes de lecture, le balayage de fin retire le morceau de la liste. Sur iPad, les tableaux larges et les pages des artistes et des genres n’ont pas de balayage : utilisez-y le menu à côté du morceau. Ces actions sont également accessibles avec VoiceOver."
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Background App Refresh is off, so the overnight top-up can’t run. Turn it on for SonoKeep in the Settings app.",
+  "language": "fr",
+  "form": "",
+  "old": "L’actualisation en arrière-plan est désactivée : la synchronisation de nuit ne peut pas se faire. Activez-la pour SonoKeep dans l’app Réglages.",
+  "new": "L’actualisation en arrière-plan est désactivée : la synchronisation de nuit ne peut pas se faire. Activez-la pour SonoKeep dans l’app Réglages.",
+  "why": "the earlier correction is taken back",
+  "earlier": []
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
+  "language": "ja",
+  "form": "",
+  "old": "リストで曲をスワイプしたときの動作を選択します。自分で作ったプレイリストでは、右端からスワイプすると曲がプレイリストから削除されます。iPadの幅の広い表と、アーティストやジャンルのページではスワイプを使えません。曲の横のメニューを使ってください。VoiceOverでも同じ操作が可能です。",
+  "new": "リストで曲をスワイプしたときの動作を選択します。自分で作ったプレイリストでは、末尾側のスワイプで曲をプレイリストから外します。iPadの幅の広い表と、アーティストやジャンルのページではスワイプを使えません。曲の横のメニューを使ってください。VoiceOverでも同じ操作が可能です。",
+  "why": "the earlier correction is taken back",
+  "earlier": []
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
+  "language": "ko",
+  "form": "",
+  "old": "목록에서 노래를 쓸어넘겼을 때 실행할 동작을 선택하세요. 직접 만든 플레이리스트에서는 오른쪽에서 쓸어넘기면 노래가 플레이리스트에서 제거됩니다. iPad의 넓은 표와 아티스트 및 장르 페이지에서는 쓸어넘길 수 없으므로 노래 옆의 메뉴를 사용하세요. 이 동작은 VoiceOver에서도 사용할 수 있습니다.",
+  "new": "목록에서 노래를 쓸어넘겼을 때 실행할 동작을 선택하세요. 직접 만든 플레이리스트에서는 뒤쪽 쓸어넘기기로 노래를 플레이리스트에서 제거합니다. iPad의 넓은 표와 아티스트 및 장르 페이지에서는 쓸어넘길 수 없으므로 노래 옆의 메뉴를 사용합니다. 이 동작은 VoiceOver에서도 사용할 수 있습니다.",
+  "why": "the earlier correction is taken back",
+  "earlier": []
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "选择在列表中轻扫歌曲时执行的操作。在你自己的播放列表中，从右侧轻扫会将歌曲从播放列表中移除。在 iPad 上，宽表格以及艺人和流派页面不支持轻扫，请使用歌曲旁边的菜单。你也可以配合“旁白”使用这些操作。",
+  "new": "选择在列表中轻扫歌曲时执行的操作。在你自己的播放列表中，尾随轻扫会将歌曲从播放列表中移除。在 iPad 上，宽表格以及艺人和流派页面不支持轻扫，请使用歌曲旁边的菜单。你也可以配合旁白使用这些操作。",
+  "why": "the earlier correction is taken back",
+  "earlier": []
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
