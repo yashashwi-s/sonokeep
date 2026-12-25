@@ -1161,6 +1161,16 @@ public enum SyncMergeEngine {
             }
             merged.dateModified = max(local.dateModified, remote.dateModified)
             merged.userEditedFields = []
+        } else {
+            merged.copyDescriptiveTags(from: remote)
+            merged.copyUserEdits(from: local)
+            merged.replayGainTrackDb = remote.replayGainTrackDb ?? local.replayGainTrackDb
+            merged.replayGainTrackPeak = remote.replayGainTrackPeak ?? local.replayGainTrackPeak
+            merged.replayGainAlbumDb = remote.replayGainAlbumDb ?? local.replayGainAlbumDb
+            merged.replayGainAlbumPeak = remote.replayGainAlbumPeak ?? local.replayGainAlbumPeak
+            merged.userEditedFields = local.userEditedFields
+            merged.tagsUpdatedAt = local.tagsUpdatedAt
+            merged.dateModified = max(local.dateModified, remote.dateModified)
         }
 
         if let remoteSHA = remote.contentSHA256, !remoteSHA.isEmpty {

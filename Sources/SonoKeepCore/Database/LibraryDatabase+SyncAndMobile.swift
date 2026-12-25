@@ -495,10 +495,21 @@ extension LibraryDatabase {
                     track.isLoved = now.isLoved
                     track.lovedUpdatedAt = now.lovedUpdatedAt
                 }
-                if isNewer(now.tagsUpdatedAt, than: old.tagsUpdatedAt, track.tagsUpdatedAt), let edited = try fetchTrack(id: now.id) {
-                    track.copyDescriptiveTags(from: edited)
-                    track.userEditedFields = edited.userEditedFields
-                    track.tagsUpdatedAt = edited.tagsUpdatedAt
+                let localTagEditedDuringPull = now.tagsUpdatedAt != old.tagsUpdatedAt
+                    && (now.tagsUpdatedAt ?? .distantPast) > (old.tagsUpdatedAt ?? .distantPast)
+                if (isNewer(now.tagsUpdatedAt, than: old.tagsUpdatedAt, track.tagsUpdatedAt)
+                    || (localTagEditedDuringPull && !now.userEditedFields.isEmpty)),
+                   let edited = try fetchTrack(id: now.id) {
+                    if !edited.userEditedFields.isEmpty {
+                        track.copyUserEdits(from: edited)
+                        track.userEditedFields.formUnion(edited.userEditedFields)
+                    } else {
+                        track.copyDescriptiveTags(from: edited)
+                        track.userEditedFields = edited.userEditedFields
+                    }
+                    if let editedAt = edited.tagsUpdatedAt {
+                        track.tagsUpdatedAt = max(editedAt, track.tagsUpdatedAt ?? editedAt)
+                    }
                 }
                 return track
             }, originDeviceID: originDeviceID)
@@ -541,6 +552,75 @@ extension LibraryDatabase {
             try upsertSmartPlaylist(playlist, originDeviceID: originDeviceID)
             return true
         }
+    }
+
+    /// Deletes a manual playlist only if no unpushed local edit exists in `change_log` after `afterChangeLogSeq`.
+    /// Immune to clock skew between Mac and iPhone because it checks local monotonic `change_log` sequence numbers.
+    @discardableResult
+    public func deleteManualPlaylistIfNoLocalEdits(
+        id: UUID,
+        afterChangeLogSeq: Int64,
+        localPeerID: String = "local",
+        originDeviceID: String
+    ) throws -> Bool {
+        try withTransaction {
+            guard try !hasLocalPlaylistEdit(
+                entityType: .manualPlaylist,
+                id: id,
+                afterChangeLogSeq: afterChangeLogSeq,
+                localPeerID: localPeerID
+            ) else {
+                return false
+            }
+            try deleteManualPlaylist(id: id, originDeviceID: originDeviceID)
+            return true
+        }
+    }
+
+    /// Deletes a smart playlist only if no unpushed local edit exists in `change_log` after `afterChangeLogSeq`.
+    @discardableResult
+    public func deleteSmartPlaylistIfNoLocalEdits(
+        id: UUID,
+        afterChangeLogSeq: Int64,
+        localPeerID: String = "local",
+        originDeviceID: String
+    ) throws -> Bool {
+        try withTransaction {
+            guard try !hasLocalPlaylistEdit(
+                entityType: .smartPlaylist,
+                id: id,
+                afterChangeLogSeq: afterChangeLogSeq,
+                localPeerID: localPeerID
+            ) else {
+                return false
+            }
+            try deleteSmartPlaylist(id: id, originDeviceID: originDeviceID)
+            return true
+        }
+    }
+
+    private func hasLocalPlaylistEdit(
+        entityType: ChangeLogEntityType,
+        id: UUID,
+        afterChangeLogSeq: Int64,
+        localPeerID: String
+    ) throws -> Bool {
+        let stmt = try prepare("""
+        SELECT 1 FROM change_log
+        WHERE seq > ?
+          AND entity_type = ?
+          AND LOWER(entity_id) = LOWER(?)
+          AND origin_device_id IN ('local', ?)
+          AND op != ?
+        LIMIT 1;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_int64(stmt, 1, afterChangeLogSeq)
+        Self.bindText(stmt, 2, entityType.rawValue)
+        Self.bindText(stmt, 3, id.uuidString)
+        Self.bindText(stmt, 4, localPeerID)
+        Self.bindText(stmt, 5, ChangeLogOperation.delete.rawValue)
+        return sqlite3_step(stmt) == SQLITE_ROW
     }
 
     private static func readSyncPeer(from stmt: OpaquePointer) -> SyncPeerRecord {
@@ -906,7 +986,7 @@ extension LibraryDatabase {
 
     public func updatePlayCountSyncedBaseline(trackID: UUID, baseline: Int) throws {
         let handle = try requireHandle()
-        let stmt = try prepare("UPDATE tracks SET play_count_synced_baseline = ? WHERE id = ?;")
+        let stmt = try prepare("UPDATE tracks SET play_count_synced_baseline = MAX(COALESCE(play_count_synced_baseline, 0), ?) WHERE id = ?;")
         defer { sqlite3_finalize(stmt) }
         sqlite3_bind_int(stmt, 1, Int32(clamping: max(0, baseline)))
         Self.bindText(stmt, 2, trackID.uuidString)

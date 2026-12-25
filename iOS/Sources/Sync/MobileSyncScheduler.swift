@@ -45,6 +45,7 @@ public struct MobileSyncTransferPlan: Sendable, Hashable {
     public let tracks: [MobileSyncPlannedTrack]
     public let uniqueArtworkHashes: [String]
     public let skippedUnsupportedTracks: [Track]
+    public let missingHashTracks: [Track]
 
     public var audioDownloadsCount: Int {
         tracks.filter(\.requiresAudioDownload).count
@@ -53,11 +54,13 @@ public struct MobileSyncTransferPlan: Sendable, Hashable {
     public init(
         tracks: [MobileSyncPlannedTrack],
         uniqueArtworkHashes: [String],
-        skippedUnsupportedTracks: [Track] = []
+        skippedUnsupportedTracks: [Track] = [],
+        missingHashTracks: [Track] = []
     ) {
         self.tracks = tracks
         self.uniqueArtworkHashes = uniqueArtworkHashes
         self.skippedUnsupportedTracks = skippedUnsupportedTracks
+        self.missingHashTracks = missingHashTracks
     }
 }
 
@@ -405,6 +408,7 @@ public final class MobileSyncScheduler: Sendable {
 
         var uniqueArtworkHashes: [String] = []
         var seenArtworkHashes = Set<String>()
+        var missingHashTracks: [Track] = []
 
         for (track, tier) in ordered {
             if let artHash = track.artworkHash, !artHash.isEmpty, seenArtworkHashes.insert(artHash).inserted {
@@ -414,7 +418,10 @@ public final class MobileSyncScheduler: Sendable {
             }
 
             let rawSHA = (track.contentSHA256?.isEmpty == false ? track.contentSHA256 : track.fileHash) ?? ""
-            guard !rawSHA.isEmpty else { continue }
+            guard !rawSHA.isEmpty else {
+                missingHashTracks.append(track)
+                continue
+            }
 
             // 1. Check if a local file with matching contentSHA256 already exists on disk.
             if let existing = try await database.fetchTrack(contentSHA256: rawSHA),
@@ -473,7 +480,8 @@ public final class MobileSyncScheduler: Sendable {
         return MobileSyncTransferPlan(
             tracks: planned,
             uniqueArtworkHashes: uniqueArtworkHashes,
-            skippedUnsupportedTracks: unsupported
+            skippedUnsupportedTracks: unsupported,
+            missingHashTracks: missingHashTracks
         )
     }
 
@@ -984,9 +992,11 @@ public final class MobileSyncScheduler: Sendable {
             incoming.lovedUpdatedAt = existing.lovedUpdatedAt
         }
         if !existing.userEditedFields.isEmpty, isNewer(existing.tagsUpdatedAt, than: incoming.tagsUpdatedAt) {
-            incoming.copyDescriptiveTags(from: existing)
-            incoming.userEditedFields = existing.userEditedFields
-            incoming.tagsUpdatedAt = existing.tagsUpdatedAt
+            incoming.copyUserEdits(from: existing)
+            incoming.userEditedFields.formUnion(existing.userEditedFields)
+            if let existingAt = existing.tagsUpdatedAt {
+                incoming.tagsUpdatedAt = max(existingAt, incoming.tagsUpdatedAt ?? existingAt)
+            }
         }
         if let played = existing.lastPlayed {
             incoming.lastPlayed = max(played, incoming.lastPlayed ?? .distantPast)

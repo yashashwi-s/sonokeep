@@ -766,3 +766,125 @@ public enum SidecarMergeEngine: Sendable {
         id.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 }
+
+/// Buffers and reassembles multi-page `SKS3SidecarBundle` uploads in O(N) via array concatenation
+/// before scoped filtering and single-transaction persistence, enforcing strict sequential order
+/// and bounded page/byte caps.
+public struct SidecarUploadPageAssembler: Sendable {
+    public static let defaultMaxBufferedPages = 64
+    public static let defaultMaxBufferedBytes = 64 * 1024 * 1024
+
+    public enum StepResult: Sendable {
+        case bufferedWaitingForMore
+        case complete(SKS3SidecarBundle)
+    }
+
+    public enum AssemblyError: Error, Sendable, Equatable {
+        case invalidPagination(String)
+        case limitExceeded(String)
+    }
+
+    public let maxBufferedPages: Int
+    public let maxBufferedBytes: Int
+
+    private var buffered: SKS3SidecarBundle?
+    private var expectedTotalPages: Int = 0
+    private var expectedPageIndex: Int = 0
+    private var bufferedBytes: Int = 0
+
+    public init(
+        maxBufferedPages: Int = defaultMaxBufferedPages,
+        maxBufferedBytes: Int = defaultMaxBufferedBytes
+    ) {
+        self.maxBufferedPages = max(1, maxBufferedPages)
+        self.maxBufferedBytes = max(1, maxBufferedBytes)
+    }
+
+    public mutating func reset() {
+        buffered = nil
+        expectedTotalPages = 0
+        expectedPageIndex = 0
+        bufferedBytes = 0
+    }
+
+    public mutating func ingest(_ page: SKS3SidecarBundle, encodedByteCount: Int) throws -> StepResult {
+        guard page.totalPages >= 1, page.pageIndex >= 0, page.pageIndex < page.totalPages else {
+            reset()
+            throw AssemblyError.invalidPagination(
+                "Invalid sidecar page bounds: pageIndex=\(page.pageIndex), totalPages=\(page.totalPages)."
+            )
+        }
+
+        if page.totalPages == 1 {
+            reset()
+            return .complete(page)
+        }
+
+        guard page.totalPages <= maxBufferedPages else {
+            reset()
+            throw AssemblyError.limitExceeded(
+                "Sidecar upload exceeds maximum page count (\(page.totalPages) > \(maxBufferedPages))."
+            )
+        }
+
+        let safeBytes = max(0, encodedByteCount)
+        if page.pageIndex == 0 {
+            reset()
+            guard safeBytes <= maxBufferedBytes else {
+                throw AssemblyError.limitExceeded(
+                    "Sidecar upload exceeds maximum buffered bytes (\(safeBytes) > \(maxBufferedBytes))."
+                )
+            }
+            var initial = page
+            initial.pageIndex = 0
+            initial.totalPages = 1
+            initial.requestedResponsePageIndex = nil
+            buffered = initial
+            expectedTotalPages = page.totalPages
+            expectedPageIndex = 1
+            bufferedBytes = safeBytes
+            return .bufferedWaitingForMore
+        }
+
+        guard var current = buffered,
+              page.totalPages == expectedTotalPages,
+              page.pageIndex == expectedPageIndex else {
+            reset()
+            throw AssemblyError.invalidPagination(
+                "Out-of-order sidecar upload page: expected \(expectedPageIndex) of \(expectedTotalPages), got \(page.pageIndex) of \(page.totalPages)."
+            )
+        }
+
+        guard bufferedBytes <= maxBufferedBytes - safeBytes else {
+            reset()
+            throw AssemblyError.limitExceeded(
+                "Sidecar upload exceeds maximum buffered bytes (limit \(maxBufferedBytes))."
+            )
+        }
+
+        if current.originDeviceID.isEmpty {
+            current.originDeviceID = page.originDeviceID
+        }
+        current.playEvents.append(contentsOf: page.playEvents)
+        current.albumNotes.append(contentsOf: page.albumNotes)
+        current.physicalEditions.append(contentsOf: page.physicalEditions)
+        current.physicalEditionLinks.append(contentsOf: page.physicalEditionLinks)
+        current.bookmarks.append(contentsOf: page.bookmarks)
+        current.practiceLoops.append(contentsOf: page.practiceLoops)
+        current.marginalia.append(contentsOf: page.marginalia)
+        current.savedQueues.append(contentsOf: page.savedQueues)
+        current.hearingDoseRecords.append(contentsOf: page.hearingDoseRecords)
+        current.tombstones.append(contentsOf: page.tombstones)
+
+        bufferedBytes += safeBytes
+        expectedPageIndex += 1
+
+        if expectedPageIndex == expectedTotalPages {
+            reset()
+            return .complete(current)
+        }
+
+        buffered = current
+        return .bufferedWaitingForMore
+    }
+}

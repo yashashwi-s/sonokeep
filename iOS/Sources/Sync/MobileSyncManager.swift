@@ -401,6 +401,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private var activeSyncPeerID: String?
     private var isBackgroundExpirationActive = false
     private var isAppInForeground = true
+    private var isDiscoveryActive = false
+    private var discoverySuspendedInBackground = false
+    private var isOvernightDiscoveryActive = false
     private var autoSyncDebounceTask: Task<Void, Never>?
     var lastAutoSyncCompletedAtByPeer: [String: Date] = [:]
     /// When automatic sync last tried each Mac, whatever came of it.
@@ -480,6 +483,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         configureBrowserCallbacks()
 
         if observeAppLifecycle {
+            self.isAppInForeground = !MobileBackgroundWork.isInBackground()
             registerLifecycleObservers()
             registerBackgroundTaskHandlers()
         }
@@ -501,6 +505,12 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     // MARK: - Discovery & Auto-Sync
 
     public func startDiscovery() {
+        guard isAppInForeground || isOvernightDiscoveryActive else {
+            discoverySuspendedInBackground = true
+            return
+        }
+        discoverySuspendedInBackground = false
+        isDiscoveryActive = true
         peerBrowser.start()
         if case .idle = phase, discoveredMacs.isEmpty {
             phase = .searching
@@ -527,6 +537,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     public func stopDiscovery() {
         autoSyncDebounceTask?.cancel()
         autoSyncDebounceTask = nil
+        isDiscoveryActive = false
+        discoverySuspendedInBackground = false
         peerBrowser.stop()
         discoveredMacs = []
         if case .searching = phase {
@@ -606,10 +618,18 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
 
             var meta = persistedState.peerMetadata[result.peerID] ?? MobilePeerSyncMetadata()
+            meta.lastChange = nil
             if known != nil {
                 // The Mac starts with an empty choice for a newly paired device. The choice made here stays.
+                // Keep any pending outbound queue so in-flight batches retain their idempotent batchIDs
+                // (Mac preserves appliedBatchIDs on re-pair), while `lastOutSeq` resets to 0 so phone edits
+                // made since an older Mac backup still sync to a restored Mac.
                 meta.scopeUpdatedAt = SyncMergeEngine.nextMonotonicTimestamp(after: meta.scopeUpdatedAt)
                 meta.hasUnpushedScopeChange = true
+            } else {
+                meta.pendingOutboundBatch = nil
+                meta.pendingOutboundBatchID = nil
+                meta.pendingOutboundQueue = []
             }
             persistedState.peerMetadata[result.peerID] = meta
             savePersistedState()
@@ -1122,7 +1142,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
             backgroundTasks.checkpointStore.clear()
             activeCheckpoint = nil
-            if execution.failedTracks.isEmpty, execution.tracksOverSpaceLimit.isEmpty {
+            let allFailedTracks = execution.failedTracks + plan.missingHashTracks
+            if allFailedTracks.isEmpty, execution.tracksOverSpaceLimit.isEmpty {
                 // Everything arrived, so parts of other downloads belong to music that is no longer chosen.
                 scheduler.removeLeftoverParts()
             }
@@ -1133,7 +1154,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
             // Keep the flag if the scope was edited while this sync was running.
             if persistedState.peerMetadata[peerID]?.hasUnpushedScopeChange != true {
-                persistedState.peerMetadata[peerID]?.needsFullScopePull = retryRecordsAreOutdated
+                persistedState.peerMetadata[peerID, default: MobilePeerSyncMetadata()].needsFullScopePull =
+                    retryRecordsAreOutdated || !plan.missingHashTracks.isEmpty
             }
             if let latestChange = pullOutcome.latestChange {
                 persistedState.peerMetadata[peerID, default: MobilePeerSyncMetadata()].lastChange = latestChange
@@ -1151,7 +1173,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 )
             }
             let failures = [
-                Self.formatFailedSummary(tracks: execution.failedTracks),
+                Self.formatFailedSummary(tracks: allFailedTracks),
                 Self.formatOverLimitSummary(tracks: execution.tracksOverSpaceLimit)
             ].compactMap { $0 }
             failedTransferSummary = failures.isEmpty ? nil : failures.joined(separator: "\n")
@@ -1185,7 +1207,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 latestInSeq: peer.lastInSeq,
                 latestOutSeq: peer.lastOutSeq,
                 sidecarSyncWarning: runSidecarWarning,
-                failedTrackCount: execution.failedTracks.count
+                failedTrackCount: allFailedTracks.count
             )
         } catch SyncTransferError.storageFull(let required, let available, let shortfall) {
             let needed = shortfall > 0 ? shortfall : max(1, required - available)
@@ -1314,6 +1336,23 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         stoppedByUser = false
         backgroundTasks.restoreIdleTimer()
 
+        autoSyncDebounceTask?.cancel()
+        autoSyncDebounceTask = nil
+        if !isOvernightDiscoveryActive {
+            let wantsDiscovery = isDiscoveryActive
+                || !discoveryViewers.isEmpty
+                || (!pairedPeers.isEmpty && autoSyncEnabled)
+            if wantsDiscovery {
+                discoverySuspendedInBackground = true
+            }
+            if isDiscoveryActive {
+                isDiscoveryActive = false
+            }
+            // Stop Bonjour browsing in background to save battery; keep `cachedEndpointsByPeerID`
+            // intact so iOS 26 `BGContinuedProcessingTask` transfers can still resolve their peer.
+            peerBrowser.stop()
+        }
+
         if case .syncing = phase {
             // Also on iOS 26: until the task below runs, or when iOS refuses it, this keeps the sync alive for a moment
             // and lets it stop cleanly.
@@ -1351,10 +1390,24 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         endLegacyBackgroundTaskIfNeeded()
         updateForegroundKeepAwake()
 
-        if isLocalNetworkOff {
-            startDiscovery()
+        let wantsDiscovery = discoverySuspendedInBackground
+            || !discoveryViewers.isEmpty
+            || (!pairedPeers.isEmpty && autoSyncEnabled)
+            || isLocalNetworkOff
+        discoverySuspendedInBackground = false
+
+        if wantsDiscovery {
+            if case .idle = phase, !discoveredMacs.isEmpty {
+                isDiscoveryActive = true
+                peerBrowser.start()
+            } else if isLocalNetworkOff || !isDiscoveryActive {
+                startDiscovery()
+            } else {
+                peerBrowser.start()
+            }
         } else if case .searching = phase {
             // A search does not survive the app being suspended, or Local Network being turned on in Settings.
+            isDiscoveryActive = true
             peerBrowser.start()
         }
 
@@ -1899,18 +1952,20 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         if !batch.statChangeIDs.isEmpty {
             try await database.clearPlayStatChanges(ids: batch.statChangeIDs)
         }
+        if batch.upToOutSeq > 0 {
+            peer.lastOutSeq = max(peer.lastOutSeq, batch.upToOutSeq)
+            try await database.upsertSyncPeer(withNewestScope(peer))
+        }
+        if !meta.pendingOutboundQueue.isEmpty, meta.pendingOutboundQueue[0].payload.batchID == batch.payload.batchID {
+            meta.pendingOutboundQueue.removeFirst()
+        }
         meta.pendingOutboundBatch = nil
         meta.pendingOutboundBatchID = meta.pendingOutboundQueue.first?.payload.batchID
         if let studioUpdatedAt = batch.studioUpdatedAt {
             meta.lastSyncedStudioAppearanceAt = studioUpdatedAt
         }
         storeOutboundState(meta, forPeerID: peer.peerID)
-        savePersistedStateInBackground()
-
-        if batch.upToOutSeq > 0 {
-            peer.lastOutSeq = max(peer.lastOutSeq, batch.upToOutSeq)
-            try? await database.upsertSyncPeer(withNewestScope(peer))
-        }
+        await savePersistedStateInBackground().value
 
         if !ack.alreadyApplied {
             let p = batch.payload
@@ -1999,7 +2054,6 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
 
             let ack = try await session.pushMutations(head.payload)
-            meta.pendingOutboundQueue.removeFirst()
             try await commitAcknowledgedOutboundBatch(
                 head,
                 ack: ack,
@@ -2652,33 +2706,40 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
             playlistsChangedCount += 1
         }
+        let pushedOutSeq = peer.lastOutSeq
         for deletedID in remoteDeletedManualIDs {
-            try await database.deleteManualPlaylist(id: deletedID, originDeviceID: peer.peerID)
-            persistedState.playlistSnapshots.removeValue(forKey: deletedID)
-            playlistsChangedCount += 1
+            if try await database.deleteManualPlaylistIfNoLocalEdits(
+                id: deletedID,
+                afterChangeLogSeq: pushedOutSeq,
+                localPeerID: localPeerID,
+                originDeviceID: peer.peerID
+            ) {
+                persistedState.playlistSnapshots.removeValue(forKey: deletedID)
+                playlistsChangedCount += 1
+            }
         }
 
         // The rest of a sync can take minutes. If iOS ends the app meanwhile, the playlists above would have entries that
         // nobody remembers, and the next sync would take every song as added here.
         if playlistsChangedCount > 0 { savePersistedState() }
 
-        // 5. Upsert smart playlists (LWW by dateModified) & apply remote smart playlist deletes.
+        // 5. Upsert smart playlists (atomic LWW by dateModified) & apply remote smart playlist deletes.
         for var remoteSmart in remoteSmartPlaylistsByID.values {
             remoteSmart.folderID = nil
             remoteDeletedSmartIDs.remove(remoteSmart.id)
-            if let localSmart = try await database.fetchSmartPlaylist(id: remoteSmart.id) {
-                if remoteSmart.dateModified >= localSmart.dateModified {
-                    try await database.upsertSmartPlaylist(remoteSmart, originDeviceID: peer.peerID)
-                    playlistsChangedCount += 1
-                }
-            } else {
-                try await database.upsertSmartPlaylist(remoteSmart, originDeviceID: peer.peerID)
+            if try await database.upsertSmartPlaylistUnlessOlder(remoteSmart, originDeviceID: peer.peerID) {
                 playlistsChangedCount += 1
             }
         }
         for deletedSmartID in remoteDeletedSmartIDs {
-            try await database.deleteSmartPlaylist(id: deletedSmartID, originDeviceID: peer.peerID)
-            playlistsChangedCount += 1
+            if try await database.deleteSmartPlaylistIfNoLocalEdits(
+                id: deletedSmartID,
+                afterChangeLogSeq: pushedOutSeq,
+                localPeerID: localPeerID,
+                originDeviceID: peer.peerID
+            ) {
+                playlistsChangedCount += 1
+            }
         }
 
         // 6. Apply incoming Mac Studio Customisation if newer than local iOS/iPadOS edits.
@@ -2709,11 +2770,18 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private func putBackIntoPlaylists(_ returning: Set<UUID>, originDeviceID: String) async throws {
         guard !returning.isEmpty else { return }
         for snapshot in Array(persistedState.playlistSnapshots.values) where !returning.isDisjoint(with: snapshot.liveTrackIDs) {
-            guard var playlist = try await database.fetchManualPlaylist(id: snapshot.playlistID) else { continue }
-            let whole = try await buildUpdatedPlaylistSnapshot(for: playlist).liveTrackIDs
-            guard whole != playlist.trackIDs else { continue }
-            playlist.trackIDs = whole
-            try await database.upsertManualPlaylist(playlist, originDeviceID: originDeviceID)
+            var here = try await database.fetchManualPlaylist(id: snapshot.playlistID)
+            while let localPlaylist = here {
+                try Task.checkCancellation()
+                let whole = try await buildUpdatedPlaylistSnapshot(for: localPlaylist).liveTrackIDs
+                guard whole != localPlaylist.trackIDs else { break }
+                var updated = localPlaylist
+                updated.trackIDs = whole
+                if try await database.saveMergedPlaylist(updated, over: localPlaylist, from: originDeviceID) {
+                    break
+                }
+                here = try await database.fetchManualPlaylist(id: snapshot.playlistID)
+            }
         }
     }
 
@@ -2918,10 +2986,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                     sourceTrack: remoteTrack,
                     preferAAC256: preferAAC256
                 )
-                let audioAlreadyMatches = (remoteSHA != nil && remoteSHA == localSHA)
-                    && !local.filePath.isEmpty
-                    && fm.fileExists(atPath: local.filePath)
+                let localFilePresent = !local.filePath.isEmpty && fm.fileExists(atPath: local.filePath)
+                let audioAlreadyMatches = localFilePresent
                     && transcodeMatches
+                    && (remoteSHA == nil || remoteSHA == localSHA)
 
                 if audioAlreadyMatches {
                     // Tag/rating/loved/play-only change: update metadata in DB, NEVER re-download audio!
@@ -3071,6 +3139,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         var startedDiscovery = false
         if !alreadyReachable {
             startedDiscovery = true
+            isOvernightDiscoveryActive = true
             peerBrowser.start()
             let deadline = Date().addingTimeInterval(6.0)
             while Date() < deadline && !Task.isCancelled && !isBackgroundExpirationActive {
@@ -3081,8 +3150,11 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
         }
         defer {
-            if startedDiscovery && !isAppInForeground {
-                peerBrowser.stop()
+            if startedDiscovery {
+                isOvernightDiscoveryActive = false
+                if !isAppInForeground {
+                    peerBrowser.stop()
+                }
             }
         }
 
