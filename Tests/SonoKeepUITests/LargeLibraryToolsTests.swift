@@ -76,6 +76,15 @@ final class LargeLibraryToolsTests: XCTestCase {
         XCTAssertEqual(counts, [am: 1, cMajor: 2])
     }
 
+    func testAScriptGetsTheNumberOfSongsInASmartPlaylist() async throws {
+        let all = SmartPlaylist(name: "All")
+        state.smartPlaylists = [all]
+        XCTAssertEqual(state.scriptCount(of: all), 3)
+        XCTAssertEqual(state.scriptCount(of: all), 3)
+        try await state.database.deleteTracks(ids: [songs[0].id])
+        XCTAssertEqual(state.scriptCount(of: all), 2, "The count of before the change was kept")
+    }
+
     func testOtherEditionsAreFound() async throws {
         let found = await state.editionCandidates(for: songs[0])
         XCTAssertEqual(found.map(\.track.id), [songs[2].id])

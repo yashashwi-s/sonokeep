@@ -495,6 +495,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     internal var masteringAtlasMeasureTask: Task<Void, Never>?
     internal var masteringAtlasRunToken: UInt64 = 0
     internal var harmonicAnalysisTask: Task<Void, Never>?
+    var scriptCounts: ScriptCounts?
     internal var harmonicFlowPlanTask: Task<Void, Never>?
 
     // MARK: - Wave N: Power Scoop, Tiny Delighters & Reference Instruments State (All Free)
@@ -3484,12 +3485,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         AppleScriptBridge.playlistsProvider = { [weak self] in
             guard let self else { return [] }
-            let manual = self.manualPlaylists.map {
-                SonoKeepScriptPlaylist(id: $0.id, name: $0.name, isSmart: false, trackCount: $0.trackIDs.count)
+            let manual = self.manualPlaylists.map { playlist in
+                SonoKeepScriptPlaylist(id: playlist.id, name: playlist.name, isSmart: false) { playlist.trackIDs.count }
             }
             let smart = self.smartPlaylists.map { sp in
-                let count = self.evaluateSmartPlaylist(sp).count
-                return SonoKeepScriptPlaylist(id: sp.id, name: sp.name, isSmart: true, trackCount: count)
+                SonoKeepScriptPlaylist(id: sp.id, name: sp.name, isSmart: true) { [weak self] in self?.scriptCount(of: sp) ?? 0 }
             }
             return manual + smart
         }
