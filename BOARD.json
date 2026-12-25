@@ -1,9 +1,9 @@
 {
  "area": "ios",
- "updated": "2026-12-25T02:37:28Z",
- "now": "The fifth round is built and all 444 iPhone tests that can run in a simulator passed. The Mac half of the check is still running; nothing in the Mac app was changed.",
+ "updated": "2026-12-25T02:37:44Z",
+ "now": "The fifth round is finished: built, and every test that can run passed on the iPhone and the Mac. The next round looks for more.",
  "limits": {
-  "at": "2026-12-25T02:37:28Z",
+  "at": "2026-12-25T02:37:43Z",
   "window": 82,
   "reset": "2026-12-25T04:50:00Z",
   "week": 51
