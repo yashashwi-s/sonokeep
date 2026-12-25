@@ -54,8 +54,14 @@ public enum FormatConverter {
 
         // Automatically apply virtual CUE sub-track trim bounds when converting a CUE track directly
         let isCueTrack = track.cueSheetPath != nil || track.cueTrackNumber != nil
-        let effectiveTrimStart = trimStartSeconds ?? (isCueTrack ? track.cueStartSeconds : nil)
-        let effectiveTrimEnd = trimEndSeconds ?? (isCueTrack ? track.cueEndSeconds : nil)
+        // Both on whole samples: at 32 kHz the 75ths of a second of a CUE sheet are not, and the end of one song and the
+        // start of the next would be rounded apart by a sample.
+        func onSample(_ seconds: Double?) -> Double? {
+            guard let seconds, track.sampleRate > 0 else { return seconds }
+            return (seconds * Double(track.sampleRate)).rounded() / Double(track.sampleRate)
+        }
+        let effectiveTrimStart = onSample(trimStartSeconds ?? (isCueTrack ? track.cueStartSeconds : nil))
+        let effectiveTrimEnd = onSample(trimEndSeconds ?? (isCueTrack ? track.cueEndSeconds : nil))
 
         // Extract source artwork if preserveArtwork is enabled and no override was passed
         let artworksToWrite: [EmbeddedArtwork]
@@ -127,6 +133,15 @@ public enum FormatConverter {
                 trimStartSeconds: effectiveTrimStart,
                 trimEndSeconds: effectiveTrimEnd
             )
+            // ffmpeg reports success for a file that was cut off. These four kinds say exactly how long they are.
+            if [.flac, .wavpack, .ape, .aiff].contains(track.format),
+               let whole = try? MetadataIO.readTrack(at: sourceURL).track.durationSeconds,
+               let copied = try? MetadataIO.readTrack(at: tempOut).track.durationSeconds {
+                try requireWholeSource(
+                    url: sourceURL, wholeSeconds: whole, copiedSeconds: copied,
+                    startSeconds: effectiveTrimStart, endSeconds: effectiveTrimEnd
+                )
+            }
             #endif
         }
 
@@ -714,12 +729,20 @@ public enum FormatConverter {
         endSeconds: Double?
     ) throws {
         guard format.totalFrames > 0, format.sampleRate > 0 else { return }
+        try requireWholeSource(
+            url: url, wholeSeconds: format.durationSeconds, copiedSeconds: Double(copiedFrames) / format.sampleRate,
+            startSeconds: startSeconds, endSeconds: endSeconds
+        )
+    }
+
+    private static func requireWholeSource(
+        url: URL, wholeSeconds: Double, copiedSeconds: Double, startSeconds: Double?, endSeconds: Double?
+    ) throws {
         let start = max(0, startSeconds ?? 0)
-        let wanted = min(format.durationSeconds, endSeconds ?? format.durationSeconds) - start
-        let copied = Double(copiedFrames) / format.sampleRate
-        if wanted - copied > 0.5 {
+        let wanted = min(wholeSeconds, endSeconds ?? wholeSeconds) - start
+        if wanted - copiedSeconds > 0.5 {
             throw SonoKeepError.corruptFile(
-                String(localized: "\(url.lastPathComponent) is cut off: only \(Int(clamped: start + copied)) of its \(Int(clamped: format.durationSeconds)) seconds are there.")
+                String(localized: "\(url.lastPathComponent) is cut off: only \(Int(clamped: start + copiedSeconds)) of its \(Int(clamped: wholeSeconds)) seconds are there.")
             )
         }
     }
