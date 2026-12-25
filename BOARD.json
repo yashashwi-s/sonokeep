@@ -2,15 +2,15 @@
   "area": "mac",
   "by": "neon",
   "now": "About ten speed, memory and battery repairs for the Mac are written on side branches. A second reader found faults in some of them; these come first, then the first check on a Mac.",
-  "updated": "2026-12-25T11:33:25Z",
+  "updated": "2026-12-25T11:58:51Z",
   "cards": [
     {
       "id": "NSP-1",
       "title": "Clicks, Select All, ratings and song lists react faster in large libraries",
       "type": "speed",
       "status": "doing",
-      "note": "Written on a side branch: jumping to a song, counting totals and giving stars or hearts do less work in a library of 500,000 songs. Not ready yet: a second window could go on showing removed songs, and Undo would end after 30 steps. Both have to be repaired first. Nothing is checked on a Mac.",
-      "updated": "2026-12-25T10:41:38Z",
+      "note": "Written on a side branch: jumping to a song, counting totals and giving stars or hearts do less work in a library of 500,000 songs. Not ready yet: a second window could go on showing removed songs, and Undo would end after 30 steps. After a title was edited in the list, a row could in a rare case stand for another song. All three have to be repaired first. Nothing is checked on a Mac.",
+      "updated": "2026-12-25T11:58:51Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -31,8 +31,8 @@
       "title": "The Mac app does not use more and more memory",
       "type": "speed",
       "status": "doing",
-      "note": "Written on a side branch: closed windows let go of their memory, albums are no longer copied when nothing needs it, and Shuffle Albums works again after Undo. One rare case is left, where it could still mix single songs. Nothing is checked on a Mac.",
-      "updated": "2026-12-25T11:33:25Z",
+      "note": "Written on a side branch: closed windows let go of their memory, albums are no longer copied when nothing needs it, and Shuffle Albums works again after Undo. Not ready yet: in a library above 10,000 songs Shuffle Albums could still mix single songs. Nothing is checked on a Mac.",
+      "updated": "2026-12-25T11:58:51Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -42,8 +42,8 @@
       "title": "The app saves battery while music is paused or its window is hidden",
       "type": "speed",
       "status": "doing",
-      "note": "Written on a side branch and read by a second reader without an open fault: paused pages no longer wake the Mac 166 times a second, covered windows stop moving, a closed mini player does no work, and one hidden with the app still takes the right colours. It waits for the first check on a Mac.",
-      "updated": "2026-12-25T10:41:38Z",
+      "note": "Written on a side branch and read twice, with one small fault left (Hold on the Bench page does not let go at the next song): paused pages no longer wake the Mac 166 times a second, covered windows stop moving, a closed mini player does no work, and one hidden with the app still takes the right colours. It waits for the first check on a Mac.",
+      "updated": "2026-12-25T11:58:51Z",
       "commits": [],
       "media": [],
       "comments": []
