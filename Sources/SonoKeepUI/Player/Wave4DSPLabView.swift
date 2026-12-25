@@ -215,7 +215,7 @@ public struct Wave4DSPLabView: View {
                 }
             }
             .labelsHidden()
-            .frame(width: 104)
+            .frame(width: 104, alignment: .leading)
             .controlSize(.small)
             .disabled(isProtectedOrBlind)
             .accessibilityLabel("Band \(index + 1) filter type")
@@ -235,7 +235,7 @@ public struct Wave4DSPLabView: View {
                     in: log10(20.0)...log10(20_000.0),
                     onEditingChanged: { editing in if !editing { flushPendingPersist() } }
                 )
-                .frame(width: 82)
+                .frame(minWidth: 60, maxWidth: 82)
                 .controlSize(.small)
                 .disabled(isProtectedOrBlind)
                 .accessibilityLabel("Band \(index + 1) frequency")
@@ -263,7 +263,7 @@ public struct Wave4DSPLabView: View {
                     step: 0.5,
                     onEditingChanged: { editing in if !editing { flushPendingPersist() } }
                 )
-                .frame(width: 78)
+                .frame(minWidth: 58, maxWidth: 78)
                 .controlSize(.small)
                 .disabled(!usesGain || isProtectedOrBlind)
                 .opacity(usesGain ? 1.0 : 0.45)
@@ -288,7 +288,7 @@ public struct Wave4DSPLabView: View {
                     in: 0.3...10.0,
                     onEditingChanged: { editing in if !editing { flushPendingPersist() } }
                 )
-                .frame(width: 72)
+                .frame(minWidth: 56, maxWidth: 72)
                 .controlSize(.small)
                 .disabled(isProtectedOrBlind)
                 .accessibilityLabel("Band \(index + 1) Q factor")

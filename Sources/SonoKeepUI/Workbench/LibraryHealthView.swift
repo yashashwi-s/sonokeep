@@ -596,37 +596,39 @@ public struct LibraryHealthView: View {
 
     private var relinkerDetailView: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Text("Moved-File Relinker")
-                    .font(.subheadline.weight(.semibold))
-                Text("\(missingTracksForRelink.count) missing / offline")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-                Spacer()
-
-                Button("Choose Folders…") {
-                    let picked = NativeFilePanels.chooseDirectories(title: String(localized: "Choose Search Folders for Moved Files"))
-                    if !picked.isEmpty {
-                        relinkSearchFolders = picked
-                    }
+            RowOrStack(spacing: 10, lineSpacing: 8) {
+                HStack(spacing: 10) {
+                    Text("Moved-File Relinker")
+                        .font(.subheadline.weight(.semibold))
+                    Text("\(missingTracksForRelink.count) missing / offline")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-
-                Button {
-                    startFileRelinkerScan()
-                } label: {
-                    if isRelinkingScan {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Text("Scan & Match")
+                HStack(spacing: 10) {
+                    Button("Choose Folders…") {
+                        let picked = NativeFilePanels.chooseDirectories(title: String(localized: "Choose Search Folders for Moved Files"))
+                        if !picked.isEmpty {
+                            relinkSearchFolders = picked
+                        }
                     }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+
+                    Button {
+                        startFileRelinkerScan()
+                    } label: {
+                        if isRelinkingScan {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Text("Scan & Match")
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(palette.buttonTint)
+                    .controlSize(.small)
+                    .disabled(isRelinkingScan || missingTracksForRelink.isEmpty || relinkSearchFolders.isEmpty)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(palette.buttonTint)
-                .controlSize(.small)
-                .disabled(isRelinkingScan || missingTracksForRelink.isEmpty || relinkSearchFolders.isEmpty)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -730,36 +732,37 @@ public struct LibraryHealthView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 // Action strip
-                HStack(spacing: 8) {
+                RowOrStack(spacing: 8) {
                     Text("\(countText(relinkCandidates.count, "match", plural: "matches")) · \(selectedRelinkTrackIDs.count) selected")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(palette.secondaryInk)
-                    Spacer()
-                    Button("Select All") {
-                        selectedRelinkTrackIDs = Set(relinkCandidates.map(\.trackID))
-                    }
-                    .buttonStyle(.textLink)
-                    .font(.caption)
-
-                    Button("None") {
-                        selectedRelinkTrackIDs.removeAll()
-                    }
-                    .buttonStyle(.textLink)
-                    .font(.caption)
-
-                    Button {
-                        Task { await applySelectedRelinks() }
-                    } label: {
-                        if isCommittingRelink {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            Text("Relink Selected (\(selectedRelinkTrackIDs.count))")
+                    HStack(spacing: 8) {
+                        Button("Select All") {
+                            selectedRelinkTrackIDs = Set(relinkCandidates.map(\.trackID))
                         }
+                        .buttonStyle(.textLink)
+                        .font(.caption)
+
+                        Button("None") {
+                            selectedRelinkTrackIDs.removeAll()
+                        }
+                        .buttonStyle(.textLink)
+                        .font(.caption)
+
+                        Button {
+                            Task { await applySelectedRelinks() }
+                        } label: {
+                            if isCommittingRelink {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Text("Relink Selected (\(selectedRelinkTrackIDs.count))")
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(palette.buttonTint)
+                        .controlSize(.small)
+                        .disabled(selectedRelinkTrackIDs.isEmpty || isCommittingRelink)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(palette.buttonTint)
-                    .controlSize(.small)
-                    .disabled(selectedRelinkTrackIDs.isEmpty || isCommittingRelink)
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)

@@ -3,6 +3,7 @@ import SwiftUI
 import XCTest
 import SonoKeepTestSupport
 @testable import SonoKeepCore
+import SonoKeepIntegrations
 @testable import SonoKeepUI
 
 /// Small pictures of pages to look at (`zprobe: error: PIC name base64`), and with each one that nothing lies outside the window.
@@ -39,14 +40,14 @@ final class ZZPictureTests: XCTestCase {
     }
 
     /// A view of its own, such as a sheet or the mini player.
-    private func send<V: View>(_ view: V, _ state: AppState, _ size: NSSize, _ name: String) async {
+    private func send<V: View>(_ view: V, _ state: AppState, _ size: NSSize, _ name: String, turns: Int = 40) async {
         let host = NSHostingView(rootView: view.environmentObject(state).skThemedPresentation(appState: state))
         host.frame = NSRect(origin: .zero, size: size)
         let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host
         window.orderFrontRegardless()
-        for _ in 0..<40 {
+        for _ in 0..<turns {
             host.layoutSubtreeIfNeeded()
             window.displayIfNeeded()
             try? await Task.sleep(for: .milliseconds(20))
@@ -236,13 +237,13 @@ final class ZZPictureTests: XCTestCase {
         // Higher than the smallest window, so that more of a pane is seen.
         let settings = NSSize(width: 780, height: 860)
         for pane in SettingsPane.allCases {
-            await send(PreferencesView(initialPane: pane), state, settings, "settings-\(pane.rawValue)")
+            await send(PreferencesView(initialPane: pane), state, settings, "settings-\(pane.rawValue)", turns: 15)
         }
         state.editLook { $0.scheme = .dark }
         // The first picture showed a menu with black words in the dark. Is that the change of the look, or does it stay?
-        await robot.settle(1)
+        await robot.settle(0.5)
         for pane in [SettingsPane.playback, .integrations] {
-            await send(PreferencesView(initialPane: pane), state, settings, "dark-settings-\(pane.rawValue)")
+            await send(PreferencesView(initialPane: pane), state, settings, "dark-settings-\(pane.rawValue)", turns: 15)
         }
         state.editLook { $0.scheme = .light }
 
@@ -260,13 +261,13 @@ final class ZZPictureTests: XCTestCase {
         ])
         state.selectedTrackIDs = Set(state.allTracks.prefix(3).map(\.id))
         let sheets: [(String, Double, () -> Void)] = [
-            ("library-manager", 0.9, { state.showLibraryManagerSheet = true }),
-            ("starting-view", 0.9, { state.activeSheet = .startingViewPicker }),
-            ("onboarding", 0.9, { state.activeSheet = .onboarding }),
-            ("new-playlist", 0.9, { state.activeSheet = .newManualPlaylist }),
-            ("smart-group", 0.9, { state.activeSheet = .smartPlaylistEditor(SmartPlaylist(name: "Jazz of the Sixties and Seventies", rootGroup: rules)) }),
-            ("layouts", 0.9, { state.isManageLayoutsSheetPresented = true }),
-            ("spectrogram", 2, { state.activeSheet = .spectrogram(song) })
+            ("library-manager", 0.5, { state.showLibraryManagerSheet = true }),
+            ("starting-view", 0.5, { state.activeSheet = .startingViewPicker }),
+            ("onboarding", 0.5, { state.activeSheet = .onboarding }),
+            ("new-playlist", 0.5, { state.activeSheet = .newManualPlaylist }),
+            ("smart-group", 0.5, { state.activeSheet = .smartPlaylistEditor(SmartPlaylist(name: "Jazz of the Sixties and Seventies", rootGroup: rules)) }),
+            ("layouts", 0.5, { state.isManageLayoutsSheetPresented = true }),
+            ("spectrogram", 1.5, { state.activeSheet = .spectrogram(song) })
         ]
         for (name, wait, open) in sheets {
             open()
@@ -280,19 +281,19 @@ final class ZZPictureTests: XCTestCase {
         }
 
         state.isCommandPalettePresented = true
-        await robot.settle(0.6)
+        await robot.settle(0.4)
         await robot.type("blue")
-        await robot.settle(0.5)
+        await robot.settle(0.4)
         send(robot, "palette")
         state.isCommandPalettePresented = false
         state.studioTab = .layout
         state.studioPresented = true
-        await robot.settle(1)
+        await robot.settle(0.7)
         send(robot, "customize-layout")
         state.studioPresented = false
         for (name, page) in [("inbox-empty", SidebarDestination.inbox), ("year-too-few-plays", .insights(.yearInReview))] {
             state.destination = page
-            await robot.settle(1.2)
+            await robot.settle(0.8)
             send(robot, name)
         }
 
@@ -315,5 +316,214 @@ final class ZZPictureTests: XCTestCase {
         let booklet = DigitalBookletSession(albumDirectoryURL: folder, albumTitle: "The Complete Recordings", artistName: "Nina Simone")
         await eventually(within: 5) { !booklet.isLoading }
         await send(DigitalBookletWindowView(session: booklet), state, NSSize(width: 900, height: 700), "booklet")
+    }
+
+    /// Presses a button of the page by the words it shows or says. SwiftUI's own buttons are no views, so they are asked for as
+    /// VoiceOver would. Without an answer the picture is still made, and the log says which button was not found.
+    @discardableResult
+    private func press(_ words: String, _ robot: MacRobot) async -> Bool {
+        var waiting: [Any] = [robot.window.contentView as Any], seen = 0
+        while !waiting.isEmpty, seen < 8_000 {
+            seen += 1
+            guard let part = waiting.removeFirst() as? NSAccessibilityProtocol else { continue }
+            if part.accessibilityLabel() == words || part.accessibilityTitle() == words, part.accessibilityPerformPress() {
+                await robot.settle(0.3)
+                return true
+            }
+            waiting += part.accessibilityChildren() ?? []
+        }
+        print("zprobe: error: no button \(words) among \(seen) parts")
+        return false
+    }
+
+    /// Shows the end of the page's own scroll view.
+    private func scrollToEnd(_ robot: MacRobot) async {
+        let pages = robot.views(NSScrollView.self).filter { $0.contentView.bounds.width > 400 && $0.contentView.bounds.height > 200 }
+        guard let page = pages.max(by: { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }),
+              let document = page.documentView else { return }
+        document.scroll(NSPoint(x: 0, y: document.isFlipped ? max(0, document.frame.height - page.contentView.bounds.height) : 0))
+        page.reflectScrolledClipView(page.contentView)
+        await robot.settle(0.3)
+    }
+
+    /// Pages in a state that no other picture shows: 15 in the smallest window, 9 in a wider one.
+    func testPagesInUse() async throws {
+        let start = Date()
+        defer { print("zprobe: error: pictures of pages in use took \(Int(Date().timeIntervalSince(start))) s") }
+        let files = FileManager.default
+        let folder = files.temporaryDirectory.appendingPathComponent("SonoKeepInUse-\(UUID().uuidString)", isDirectory: true)
+        let music = folder.appendingPathComponent("Music", isDirectory: true)
+        let incoming = folder.appendingPathComponent("Downloads", isDirectory: true)
+        let drive = folder.appendingPathComponent("Player", isDirectory: true)
+        for place in [music, incoming, drive] { try files.createDirectory(at: place, withIntermediateDirectories: true) }
+        defer { try? files.removeItem(at: folder) }
+
+        let robot = try await library(NSSize(width: 900, height: 700))
+        defer { robot.close() }
+        let state = robot.state
+
+        // An album with files, for the converter, the CUE sheet and the check of a rip.
+        var ripped: [Track] = []
+        for number in 1...3 {
+            let file = music.appendingPathComponent("The Long Way Home/0\(number) Part \(number).wav")
+            let size = try TestFixtures.writeSilentWAV(to: file, durationSeconds: 1)
+            var song = Track(filePath: file.path, format: .wav, isLossless: true, title: "The Long Way Home, Part \(number)",
+                             artists: ["Nina Simone"], album: "The Long Way Home", trackNumber: number)
+            song.fileSize = size
+            song.durationSeconds = 1
+            ripped.append(song)
+        }
+        let sheet = music.appendingPathComponent("The Long Way Home/The Long Way Home.cue")
+        var lines = ["PERFORMER \"Nina Simone\"", "TITLE \"The Long Way Home\"", "FILE \"The Long Way Home.wav\" WAVE"]
+        for number in 1...3 {
+            lines += ["  TRACK 0\(number) AUDIO", "    TITLE \"The Long Way Home, Part \(number)\"", "    PERFORMER \"Nina Simone\"", "    INDEX 01 0\(number - 1):30:00"]
+        }
+        try Data(lines.joined(separator: "\n").utf8).write(to: sheet)
+        ripped[0].cueSheetPath = sheet.path
+        try await state.database.upsertTracks(ripped)
+        for album in ["Harbour Lights (Deluxe Edition)", "Both Shores"] {
+            for number in 1...2 {
+                try TestFixtures.writeTaggedWAV(
+                    to: incoming.appendingPathComponent("\(album)/0\(number).wav"), title: "Song \(number)", artist: "Björk", album: album, trackNumber: number
+                )
+            }
+        }
+        // What was played, and how the songs sound.
+        for (index, song) in state.allTracks.prefix(48).enumerated() {
+            if index < 30 {
+                try await state.database.insertPlayHistoryEntry(PlayHistoryEntry(
+                    trackID: song.id, trackTitle: song.title, artistDisplay: song.artistDisplay, album: song.album,
+                    playedAt: Date().addingTimeInterval(Double(index) * -9_000), durationPlayedSeconds: 180, completed: index % 6 != 5
+                ))
+            }
+            let sound = SonicFeatureVector(rawValues: (0..<SonicFeatureVector.dimension).map { Float((index * ($0 + 3)) % 17) / 17 + 0.05 })
+            try await state.database.upsertSonicFeatures(SonicFeaturesRecord(
+                trackID: song.id, vector: sound.toBytes(), bpm: Double(80 + index), energy: Double(index % 10) / 10, brightness: Double(index % 7) / 7
+            ))
+        }
+        await state.reloadTracksFromDatabase()
+        let songs = state.allTracks
+        let plain = songs.filter { $0.filePath.hasPrefix("/Records") }
+        state.queueManager.replaceQueue(plain.prefix(40).map(\.id), startAt: 3, tracksByID: state.tracksByID)
+        state.syncQueueSnapshot()
+
+        func show(_ page: SidebarDestination, _ name: String, _ wait: Double = 0.9) async {
+            state.destination = page
+            await robot.settle(wait)
+            send(robot, name)
+        }
+
+        // The smallest window.
+        for (name, tab) in [("dsp-lab", AppState.EQConsoleTab.dspLab), ("audio-units", .audioUnits), ("routing", .routing), ("abx", .abxComparator)] {
+            state.eqConsoleTab = tab
+            await show(.eqAndDSP, name)
+        }
+        for (name, mode) in [("radio-mixer", RadioWorkspaceMode.mixer), ("radio-journeys", .discover), ("radio-live", .liveRadio)] {
+            state.radioWorkspaceMode = mode
+            await show(.radio, name)
+        }
+        state.selectedTrackIDs = Set(plain.prefix(12).map(\.id))
+        state.workbenchTab = .copyAndSort
+        state.destination = .tagWorkbench
+        await robot.settle(0.7)
+        await press("Preview Sort Tags", robot)
+        send(robot, "workbench-preview")
+        state.workbenchTab = .filenameAndMove
+        await robot.settle(0.5)
+        await scrollToEnd(robot)
+        await press("Dry-Run Preview", robot)
+        await scrollToEnd(robot)
+        send(robot, "workbench-moves")
+        state.hasUnsavedWorkbenchDrafts = false
+
+        let copies = Array(plain.prefix(4))
+        let scores: [UUID: Double] = [copies[0].id: 95, copies[1].id: 56, copies[2].id: 80, copies[3].id: 78]
+        state.latestDuplicateGroups = [[copies[0], copies[1]], [copies[2], copies[3]]].map { pair in
+            DuplicateGroup(method: .tags, matchKey: pair[0].title, confidence: 0.99, trackIDs: pair.map(\.id),
+                           recommendedKeepTrackID: pair[0].id, qualityScores: scores, reason: "Same artist, album, and track title")
+        }
+        await show(.duplicateFinder, "duplicates-found")
+
+        state.preferences.inboxWatchFolders = [incoming.path]
+        await show(.inbox, "inbox-two", 1.4)
+
+        state.selectedTrackIDs = Set(ripped.map(\.id))
+        await show(.cueAndConverter, "cue-sheet")
+        if let modes = robot.views(NSSegmentedControl.self).first(where: { $0.segmentCount == 2 }) {
+            await robot.click(modes, at: NSPoint(x: modes.bounds.width * 0.8, y: modes.bounds.midY))
+        } else {
+            print("zprobe: error: no switch between CUE sheet and converter")
+        }
+        await robot.settle(0.4)
+        send(robot, "converter")
+
+        state.destination = .playQueue
+        await robot.settle(0.4)
+        state.openListeningJournalNonce &+= 1
+        await robot.settle(0.7)
+        send(robot, "journal")
+
+        state.destination = .allTracks
+        state.selectedTrackIDs = Set(plain.prefix(5).map(\.id))
+        state.setStudioRightPanel(.artworkInspector)
+        await robot.settle(0.6)
+        await eventually(within: 3) { NarrowWindowTests.panesOutside(robot).isEmpty && NarrowWindowTests.panelIsIn(robot) }
+        await robot.settle(0.3)
+        send(robot, "inspector-five-songs")
+        state.setStudioRightPanel(.none)
+
+        // A wider window.
+        robot.window.setContentSize(NSSize(width: 1_200, height: 760))
+        state.selectedTrackIDs = []
+        state.destination = .albums
+        await robot.settle(0.8)
+        await press("Record Rack", robot)
+        send(robot, "record-rack")
+        await press("Chromatic Archive", robot)
+        await robot.settle(0.4)
+        send(robot, "archive")
+        await press("Grid", robot)
+        if let song = plain.first { state.pendingAlbumSelection = PendingAlbumSelection(album: song.album, albumArtist: "") }
+        await robot.settle(0.9)
+        send(robot, "album-open")
+
+        state.preferences.ripVerificationEnabled = true
+        state.destination = .libraryHealth
+        await robot.settle(0.7)
+        // From the end: audio check, rip verification, their header, relinker.
+        let rows = LibraryHealthIssueKind.allCases.count + 6
+        for (name, fromEnd) in [("health-relinker", 4), ("health-rips", 2)] {
+            if let list = robot.views(NSTableView.self).first(where: { $0.numberOfRows == rows }) {
+                list.scrollRowToVisible(rows - 1)
+                let row = list.rect(ofRow: rows - fromEnd)
+                await robot.click(list, at: NSPoint(x: row.midX, y: row.midY))
+            } else {
+                print("zprobe: error: no list with \(rows) rows, but \(robot.views(NSTableView.self).map(\.numberOfRows))")
+            }
+            await robot.settle(0.6)
+            send(robot, name)
+        }
+
+        var profile = PortableSyncProfile.defaultProfile(for: .portablePlayer, name: "Player", destinationURL: drive)
+        profile.syncEntireLibrary = true
+        let device = PairedDeviceDescriptor(name: "Player", kind: .portableFolder, mountURL: drive, isConnected: true, portableProfile: profile)
+        state.pairedDevices = [device]
+        await show(.device(device.id), "drive-plan", 1)
+        await show(.hiResAndFormats, "formats")
+
+        state.openMusic(.map)
+        await robot.settle(1.2)
+        send(robot, "sound-map")
+        state.musicWorkspace.close()
+        await robot.settle(0.4)
+
+        await press("Up Next Queue", robot)
+        await robot.settle(0.4)
+        if let popover = NSApp.windows.first(where: { $0.isVisible && "\(type(of: $0))".contains("Popover") }) {
+            send(popover, "queue-popover")
+            await press("Up Next Queue", robot)
+        } else {
+            print("zprobe: error: PIC queue-popover none")
+        }
     }
 }

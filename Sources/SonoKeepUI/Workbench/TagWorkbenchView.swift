@@ -779,7 +779,7 @@ public struct TagWorkbenchView: View {
                     }
                     .labelsHidden()
                     .controlSize(.small)
-                    .frame(width: 150)
+                    .frame(width: 150, alignment: .leading)
                     .disabled(isReadOnly)
                 }
 
@@ -856,7 +856,7 @@ public struct TagWorkbenchView: View {
                     }
                     .labelsHidden()
                     .controlSize(.small)
-                    .frame(width: 130)
+                    .frame(width: 130, alignment: .leading)
                     .disabled(isReadOnly)
 
                     TextField("%artist% - %title%", text: step.parameterA)
@@ -1339,7 +1339,7 @@ public struct TagWorkbenchView: View {
                         }
                         .labelsHidden()
                         .controlSize(.small)
-                        .frame(width: 165)
+                        .frame(width: 165, alignment: .leading)
 
                         if formatTargetField == .custom {
                             TextField("Custom key", text: $formatCustomKey)
