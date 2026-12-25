@@ -11,12 +11,11 @@ launch
 sleep 5
 tap Albums
 sleep 1.5
-tap Hide Listening Inspector
-sleep 1
-find Point of Light, by
-tap~ Point of Light, by
+? tap Close Listening Inspector
+sleep 1.5
+tap~ Raven, by
 sleep 2
-tap~ Moonrise
+tap~ Nevermore
 sleep 1.5
 tap Albums
 sleep 3
@@ -77,10 +76,10 @@ sleep 1
 shot queue
 tree queue
 learn song Lilac Hour
-learn queue Tidal
-learncarry song queue 7, Lilac Hour
+learn queue Perch
+learncarry song queue 8, Lilac Hour
 sleep 1
-learn arrived 7, Lilac Hour
+learn arrived 8, Lilac Hour
 shot carried
 tree carried
 key cmd+right
@@ -122,8 +121,8 @@ tap Show Listening Inspector
 sleep 1.5
 shot wall and queue
 learn cover Raven, by
-learn queue Tidal
-learncarry cover queue 7, Raven
+learn queue Perch
+learncarry cover queue 8, Raven
 sleep 1
 do ready
 tap Show Listening Inspector

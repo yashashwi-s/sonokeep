@@ -1,7 +1,7 @@
 {
  "area": "film",
  "now": "Clip 7 is finished and clip 1 nearly. Clips 2, 3, 6 and 8 are recorded once more after the critic.",
- "updated": "2026-12-25T01:33:00Z",
+ "updated": "2026-12-25T01:37:00Z",
  "cards": [
   {
    "id": "CLIP-0",
@@ -67,12 +67,12 @@
    "id": "CLIP-5",
    "title": "The iPad in landscape, with keyboard and finger",
    "type": "film",
-   "status": "testing",
-   "note": "Recorded in an iPad simulator, the robot went through every step. It is being cut and looked at now.",
+   "status": "doing",
+   "note": "The iPad looks right and the finger touches the right places now. But the robot started with the side panel open and missed its first album, so there is no clip yet. Changed, recorded again.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-25T01:33:00Z"
+   "updated": "2026-12-25T01:37:00Z"
   },
   {
    "id": "CLIP-6",

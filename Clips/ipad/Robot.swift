@@ -221,7 +221,8 @@ final class Robot: XCTestCase {
             guard n.count == 5 else { return "bad step" }
             return move(point(n[0], n[1]), point(n[2], n[3]), n[4], soft: verb == "slide")
         case "learn":
-            guard words.count > 1, let found = waitFor(words.dropFirst().joined(separator: " "), partly: true, seconds: 8) else { return "not on screen" }
+            guard words.count > 1, let found = waitFor(words.dropFirst().joined(separator: " "), partly: false, seconds: 1)
+                ?? waitFor(words.dropFirst().joined(separator: " "), partly: true, seconds: 8) else { return "not on screen" }
             places[words[0]] = CGPoint(x: found.frame.midX, y: found.frame.midY)
         case "learncarry":
             guard words.count > 2, let from = place(words[0]), let to = place(words[1]) else { return "nothing learned about it" }
