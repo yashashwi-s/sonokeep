@@ -45,7 +45,7 @@ jobs:
           read -r what w f s c n out hash < film-wide-now.txt; test "$what" = draw
           # the source is only in the private draft and may still be on its way there
           for i in $(seq 40); do
-            I=$(gh api "$API/$DRAFT/assets?per_page=100" --jq '.[]|select(.name=="film-wide-source.tar.gz").id') || I=
+            I=$(for p in 1 2 3 4; do gh api "$API/$DRAFT/assets?per_page=100&page=$p" --jq '.[]|select(.name=="film-wide-source.tar.gz").id'; done | head -1) || I=
             H=$([ -n "$I" ] && gh api -H 'Accept: application/octet-stream' $API/assets/$I | sha256sum | cut -c1-8) || H=
             [ "$H" = "$hash" ] && break; sleep 20
           done
@@ -68,9 +68,10 @@ jobs:
           set -euo pipefail
           read -r W FPS SUB CRF N OUT <<< "${{ needs.plan.outputs.args }}"
           P=film-old-part-${{ needs.plan.outputs.hash }}-$W-$FPS-$SUB-$N-$(printf %02d ${{ matrix.part }}).mp4
-          gh api "$API/$DRAFT/assets?per_page=100" --jq '.[]|[.id,.name]|@tsv' > list.txt
+          for p in 1 2 3 4; do gh api "$API/$DRAFT/assets?per_page=100&page=$p" --jq '.[]|[.id,.name]|@tsv'; done > list.txt  # the store holds more than one page
           if grep -q "$P" list.txt; then echo "already there"; exit 0; fi
           get() { gh api -H 'Accept: application/octet-stream' $API/assets/$(awk -v n=$1 '$2==n{print $1}' list.txt); }
+          for n in film-wide-source.tar.gz source.tar.aa source.tar.ab assets.tar; do cut -f2 list.txt | grep -qx "$n" || { echo "missing in the store: $n"; exit 1; }; done
           mkdir all; get film-wide-source.tar.gz | tar -xz
           (get source.tar.aa; get source.tar.ab) | tar -x -C all & get assets.tar | tar -x -C all & wait
           cp -R all/Source/vendor all/Source/fonts film-wide/; ln -s $PWD/all/Source/media film-wide/media; ln -s $PWD/all/Source/assets film-wide/assets
@@ -86,7 +87,7 @@ jobs:
       - run: |
           set -euo pipefail
           read -r W FPS SUB CRF N OUT <<< "${{ needs.plan.outputs.args }}"
-          gh api "$API/$DRAFT/assets?per_page=100" --jq '.[]|[.id,.name]|@tsv' > list.txt
+          for p in 1 2 3 4; do gh api "$API/$DRAFT/assets?per_page=100&page=$p" --jq '.[]|[.id,.name]|@tsv'; done > list.txt  # the store holds more than one page
           get() { gh api -H 'Accept: application/octet-stream' $API/assets/$(awk -v n=$1 '$2==n{print $1}' list.txt); }
           PARTS=$(grep -o "film-old-part-${{ needs.plan.outputs.hash }}-$W-$FPS-$SUB-$N-..\.mp4" list.txt | sort)
           test "$(echo "$PARTS" | wc -l)" = "$N"
