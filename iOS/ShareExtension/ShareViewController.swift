@@ -174,6 +174,9 @@ final class ShareViewController: UIViewController {
             guard !Task.isCancelled else { break }
             showProgress(index, of: providers.count)
             await handleItemProvider(provider, inboxDirectory: inboxDir, outcome: &outcome)
+            if outcome.isDeviceFull && Self.isVolumeAtOrBelowReserve(in: inboxDir) {
+                break
+            }
         }
 
         if outcome.stagedCount > 0 {
@@ -381,23 +384,34 @@ final class ShareViewController: UIViewController {
         applyStageResult(result, to: &outcome)
     }
 
-    private static func hasSufficientSpace(for sourceURL: URL, in inboxDirectory: URL) -> Bool {
-        let sourceSize = (try? sourceURL.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
-        guard sourceSize > 0 else { return true }
-        let values = try? inboxDirectory.resourceValues(forKeys: [
+    private static func resolveAvailableVolumeBytes(important: Int64?, regular: Int64?) -> Int64? {
+        if let important, important > 0 { return important }
+        if let regular, regular >= 0 { return regular }
+        if let important, important == 0 { return 0 }
+        return nil
+    }
+
+    private static func availableVolumeBytes(in directory: URL) -> Int64? {
+        let values = try? directory.resourceValues(forKeys: [
             .volumeAvailableCapacityForImportantUsageKey,
             .volumeAvailableCapacityKey
         ])
-        let available: Int64?
-        if let important = values?.volumeAvailableCapacityForImportantUsage, important > 0 {
-            available = important
-        } else if let regular = values?.volumeAvailableCapacity, regular > 0 {
-            available = Int64(regular)
-        } else {
-            available = nil
-        }
-        guard let available else { return true }
-        return available >= sourceSize + storageSafetyReserveBytes
+        return resolveAvailableVolumeBytes(
+            important: values?.volumeAvailableCapacityForImportantUsage,
+            regular: values?.volumeAvailableCapacity.map(Int64.init)
+        )
+    }
+
+    private static func isVolumeAtOrBelowReserve(in directory: URL) -> Bool {
+        guard let available = availableVolumeBytes(in: directory) else { return false }
+        return available <= storageSafetyReserveBytes
+    }
+
+    private static func hasSufficientSpace(for sourceURL: URL, in inboxDirectory: URL) -> Bool {
+        let sourceSize = (try? sourceURL.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+        guard let available = availableVolumeBytes(in: inboxDirectory) else { return true }
+        guard available > storageSafetyReserveBytes else { return false }
+        return sourceSize <= available - storageSafetyReserveBytes
     }
 
     private static func validateAndStageAtomically(
@@ -491,9 +505,15 @@ final class ShareViewController: UIViewController {
     }
 
     private static func sanitizeFilename(_ raw: String) -> String {
-        let base = URL(fileURLWithPath: raw.replacingOccurrences(of: "\\", with: "/")).lastPathComponent
+        let stripped = raw
+            .replacingOccurrences(of: "\0", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !stripped.isEmpty else {
+            return "shared-audio.audio"
+        }
+        let base = URL(fileURLWithPath: stripped.replacingOccurrences(of: "\\", with: "/")).lastPathComponent
         let cleaned = base.replacingOccurrences(of: "\0", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if cleaned.isEmpty || cleaned == "." || cleaned == ".." {
+        if cleaned.isEmpty || cleaned == "." || cleaned == ".." || cleaned == "/" || cleaned.contains("/") {
             return "shared-audio.audio"
         }
         return cleaned

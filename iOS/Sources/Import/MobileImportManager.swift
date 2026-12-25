@@ -141,6 +141,10 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     private var sampleTask: Task<(FlightReceipt, [Track]), any Error>?
     /// Songs of the running import that are in the library already.
     private var savedTrackIDs = Set<UUID>()
+    /// Artwork hashes already written to `artwork_cache` during the current import.
+    private var savedArtworkHashes = Set<String>()
+    internal private(set) var artworkSaveCountForTesting = 0
+    internal var availableBytesProviderForTesting: (@Sendable (URL) -> Int64?)?
     private static let songsPerSave = 25
     /// The notes of copied songs that are not in the library yet.
     private var openNotes: [UUID: URL] = [:]
@@ -262,6 +266,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         await previous?.value
         stopRequested = false
         savedTrackIDs = []
+        savedArtworkHashes = []
+        artworkSaveCountForTesting = 0
         openNotes = [:]
         backgroundTime = importBackgroundTime()
         defer {
@@ -321,18 +327,34 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     }
 
     /// Saves a long import on the way. Everything would be lost if iOS ended the app before the last song.
-    private func saveOnTheWay(_ tracks: inout [Track], in database: LibraryDatabase) async {
-        let unsaved = tracks.suffix(Self.songsPerSave).filter { !savedTrackIDs.contains($0.id) }
-        guard unsaved.count == Self.songsPerSave else { return }
-        guard (try? await database.upsertTracks(unsaved)) != nil else { return } // The end of the import tries again.
-        savedTrackIDs.formUnion(unsaved.map(\.id))
-        // Their row in the library counts from now on. The lyrics of 50,000 songs would take hundreds of megabytes here.
-        for index in tracks.indices.suffix(Self.songsPerSave) where savedTrackIDs.contains(tracks[index].id) {
-            tracks[index].lyricsPlain = nil
-            tracks[index].lyricsSyncedLRC = nil
-            tracks[index].waveformPeaks = []
+    /// Uses a monotonic `cursor` so an interleaved already-saved track (e.g. `giveFile`) or a transient SQLite
+    /// write error never strands earlier unsaved tracks outside a fixed trailing window.
+    @discardableResult
+    private func saveOnTheWay(
+        _ tracks: inout [Track],
+        cursor: inout Int,
+        in database: LibraryDatabase
+    ) async -> [UUID] {
+        let start = min(cursor, tracks.count)
+        var unsavedIndices: [Int] = []
+        unsavedIndices.reserveCapacity(Self.songsPerSave)
+        for idx in start..<tracks.count where !savedTrackIDs.contains(tracks[idx].id) {
+            unsavedIndices.append(idx)
         }
+        guard unsavedIndices.count >= Self.songsPerSave else { return [] }
+        let unsaved = unsavedIndices.map { tracks[$0] }
+        guard (try? await database.upsertTracks(unsaved)) != nil else { return [] } // The end of the import tries again.
+        let newlySavedIDs = unsaved.map(\.id)
+        savedTrackIDs.formUnion(newlySavedIDs)
+        // Their row in the library counts from now on. The lyrics of 50,000 songs would take hundreds of megabytes here.
+        for idx in unsavedIndices {
+            tracks[idx].lyricsPlain = nil
+            tracks[idx].lyricsSyncedLRC = nil
+            tracks[idx].waveformPeaks = []
+        }
+        cursor = tracks.count
         await forgetNotes(of: unsaved)
+        return newlySavedIDs
     }
 
     /// The library has these songs now.
@@ -403,6 +425,19 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                     leftover.file, reason: reason, filename: leftover.file.lastPathComponent
                 ))
                 copies.remove(leftover.note)
+            case .outOfSpace(let reason, let isVolumeExhausted):
+                report.failedItems.append(retainForRetry(
+                    leftover.file, reason: reason, filename: leftover.file.lastPathComponent
+                ))
+                copies.remove(leftover.note)
+                if isVolumeExhausted {
+                    for rest in leftovers.dropFirst(index + 1) {
+                        report.failedItems.append(
+                            MobileImportFailedItem(filename: rest.file.lastPathComponent, reason: reason, stagedFilePath: nil)
+                        )
+                    }
+                    break
+                }
             }
         }
         guard !tracks.isEmpty || !report.failedItems.isEmpty else { return }
@@ -480,6 +515,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
         var report = MobileImportReport()
         var newlyImportedTracks: [Track] = []
+        var flushCursor = 0
         var managedCopies = Set<UUID>()
         var seenHashes = Set<String>()
         var changedKnownSongs = false
@@ -619,7 +655,16 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 )
                 if !alreadyInMusicDir, case .imported(let track) = outcome { managedCopies.insert(track.id) }
                 applySingleOutcome(outcome, filename: rawURL.lastPathComponent, to: &report, newlyImported: &newlyImportedTracks)
-                await saveOnTheWay(&newlyImportedTracks, in: database)
+                await saveOnTheWay(&newlyImportedTracks, cursor: &flushCursor, in: database)
+                if case .outOfSpace(let reason, true) = outcome {
+                    for rest in urls.dropFirst(index + 1) {
+                        report.failedCount += 1
+                        report.failedItems.append(
+                            MobileImportFailedItem(filename: rest.lastPathComponent, reason: reason, stagedFilePath: nil)
+                        )
+                    }
+                    break
+                }
             }
         }
 
@@ -1229,7 +1274,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 case .refused(let reason):
                     collector.refuse(reason)
                     return .refused(reason)
-                case .failed(let reason):
+                case .failed(let reason), .outOfSpace(let reason, _):
                     collector.fail(MobileImportFailedItem(filename: suggestedFilename, reason: reason, stagedFilePath: nil))
                     return .failed(reason)
                 }
@@ -1452,8 +1497,12 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 try await finalizeImportedTracks([track], in: database)
             } catch {
                 let reason = String(localized: "Couldn’t save this song to the library.")
-                report.failedItems.append(retainForRetry(URL(fileURLWithPath: track.filePath),
-                                                         reason: reason, filename: originalFilename))
+                if !savedTrackIDs.contains(track.id) {
+                    report.failedItems.append(retainForRetry(URL(fileURLWithPath: track.filePath),
+                                                             reason: reason, filename: originalFilename))
+                } else {
+                    report.failedItems.append(MobileImportFailedItem(filename: originalFilename, reason: reason, stagedFilePath: nil))
+                }
                 applyFinishedReport(report, imported: [], fromBrowser: true)
                 return .failed(reason: reason)
             }
@@ -1470,6 +1519,10 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             report.failedItems = [retainForRetry(stagedURL, reason: reason, filename: originalFilename)]
             applyFinishedReport(report, imported: [], fromBrowser: true)
             return .failed(reason: reason)
+        case .outOfSpace(let reason, _):
+            report.failedItems = [retainForRetry(stagedURL, reason: reason, filename: originalFilename)]
+            applyFinishedReport(report, imported: [], fromBrowser: true)
+            return .outOfSpace(reason: reason)
         }
     }
 
@@ -1543,8 +1596,9 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
         var report = MobileImportReport()
         var tracks: [Track] = []
-        var pending: [URL] = []
-        var pendingDuplicates = 0
+        var flushCursor = 0
+        var pendingImported: [(trackID: UUID, url: URL)] = []
+        var pendingDuplicateURLs: [URL] = []
         var seenHashes = Set<String>()
         for (index, url) in files.enumerated() {
             guard await mayGoOn() else {
@@ -1566,6 +1620,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             switch outcome {
             case .failed(let reason):
                 report.failedItems.append(retainForRetry(url, reason: reason))
+            case .outOfSpace(let reason, _):
+                report.failedItems.append(retainForRetry(url, reason: reason))
             case .refused:
                 applySingleOutcome(outcome, filename: name, to: &report, newlyImported: &tracks)
                 try? FileManager.default.removeItem(at: url)
@@ -1573,27 +1629,61 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 // A previously committed row already owns this content.
                 report.duplicatesSkipped += 1
                 try? FileManager.default.removeItem(at: url)
-            case .imported, .duplicate:
+            case .duplicate:
                 // A duplicate may refer to another item in this still-uncommitted transaction.
-                pending.append(url)
-                if case .duplicate = outcome {
-                    pendingDuplicates += 1
-                } else if case .imported(let track) = outcome {
-                    tracks.append(track)
+                pendingDuplicateURLs.append(url)
+            case .imported(let track):
+                tracks.append(track)
+                if savedTrackIDs.contains(track.id) {
+                    try? FileManager.default.removeItem(at: url)
+                } else {
+                    pendingImported.append((track.id, url))
                 }
+                let flushed = await saveOnTheWay(&tracks, cursor: &flushCursor, in: database)
+                if !flushed.isEmpty {
+                    let flushedSet = Set(flushed)
+                    pendingImported.removeAll { entry in
+                        if flushedSet.contains(entry.trackID) {
+                            try? FileManager.default.removeItem(at: entry.url)
+                            return true
+                        }
+                        return false
+                    }
+                    if flushCursor == tracks.count && !pendingDuplicateURLs.isEmpty {
+                        report.duplicatesSkipped += pendingDuplicateURLs.count
+                        for dupURL in pendingDuplicateURLs {
+                            try? FileManager.default.removeItem(at: dupURL)
+                        }
+                        pendingDuplicateURLs.removeAll()
+                    }
+                }
+            }
+            if case .outOfSpace(let reason, true) = outcome {
+                for rest in files.dropFirst(index + 1) {
+                    let restName = Self.stripInboxTimestampPrefix(from: rest.lastPathComponent)
+                    let existingRetryPath = rest.deletingLastPathComponent().standardizedFileURL == retryDirectory.standardizedFileURL
+                        ? rest.path
+                        : nil
+                    report.failedItems.append(
+                        MobileImportFailedItem(filename: restName, reason: reason, stagedFilePath: existingRetryPath)
+                    )
+                }
+                break
             }
         }
         if let database {
             do {
                 try await finalizeImportedTracks(tracks, in: database)
-                report.duplicatesSkipped += pendingDuplicates
-                for url in pending { try? FileManager.default.removeItem(at: url) }
+                report.duplicatesSkipped += pendingDuplicateURLs.count
+                for entry in pendingImported { try? FileManager.default.removeItem(at: entry.url) }
+                for dupURL in pendingDuplicateURLs { try? FileManager.default.removeItem(at: dupURL) }
             } catch {
                 let kept = tracks.filter { savedTrackIDs.contains($0.id) }
                 for track in tracks where !savedTrackIDs.contains(track.id) {
                     try? FileManager.default.removeItem(atPath: track.filePath)
                 }
-                report.failedItems += pending.map { retainForRetry($0, reason: String(localized: "Couldn’t save to the library.")) }
+                let uncommittedURLs = pendingImported.map(\.url) + pendingDuplicateURLs
+                report.failedItems += uncommittedURLs.map { retainForRetry($0, reason: String(localized: "Couldn’t save to the library.")) }
                 tracks = kept
             }
         }
@@ -1607,6 +1697,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         case duplicate(existing: Track)
         case refused(reason: String)
         case failed(reason: String)
+        case outOfSpace(reason: String, isVolumeExhausted: Bool)
     }
 
     private struct DirectoryScanResult {
@@ -1664,6 +1755,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
         var report = MobileImportReport()
         var tracks: [Track] = []
+        var flushCursor = 0
         // All of them, also when the user stops before the end: a file that was not read yet is still there.
         var discoveredPaths = scan.localPaths
         var refreshedTrackIDs = Set<UUID>()
@@ -1671,7 +1763,9 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         var unreadableNames = Set<String>()
         var unreadableSizes = Set<Int64>()
         var failedDownloads = 0
+        var hitVolumeExhaustion = false
         var copies = knownCopies.filter { presentPaths.contains($0.key) }
+        let sidecarCache = SidecarArtworkDirectoryCache()
 
         for (idx, candidate) in candidates.enumerated() {
             guard await mayGoOn() else {
@@ -1728,7 +1822,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                         inPlace: inPlace,
                         sourceID: sourceID,
                         linkedRootURL: linkedRootURL,
-                        seenHashes: &seenHashes
+                        seenHashes: &seenHashes,
+                        sidecarCache: sidecarCache
                     )
                 }
                 copies[standardizedPath] = nil
@@ -1764,11 +1859,21 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                     try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize
                 }
                 if let size, size > 0 { unreadableSizes.insert(Int64(size)) }
-            case .imported, .duplicate, .refused:
+            case .imported, .duplicate, .refused, .outOfSpace:
                 break
             }
             applySingleOutcome(outcome, filename: fileURL.lastPathComponent, to: &report, newlyImported: &tracks)
-            await saveOnTheWay(&tracks, in: database)
+            await saveOnTheWay(&tracks, cursor: &flushCursor, in: database)
+            if case .outOfSpace(let reason, true) = outcome {
+                hitVolumeExhaustion = true
+                for rest in candidates.dropFirst(idx + 1) {
+                    report.failedCount += 1
+                    report.failedItems.append(
+                        MobileImportFailedItem(filename: rest.url.lastPathComponent, reason: reason, stagedFilePath: nil)
+                    )
+                }
+                break
+            }
         }
 
         if let sourceID, copies != knownCopies {
@@ -1786,7 +1891,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             evictedPaths: evictedPaths,
             totalKnownTrackCount: scan.unchangedCount + refreshedTrackIDs.count + tracks.count,
             refreshedTrackIDs: refreshedTrackIDs,
-            isIncomplete: scan.isIncomplete || report.wasStopped || hasUnreadCloudFiles || foundNothing,
+            isIncomplete: scan.isIncomplete || report.wasStopped || hasUnreadCloudFiles || foundNothing || hitVolumeExhaustion,
             hasUnreadFolder: scan.isIncomplete,
             duplicatePaths: duplicatePaths,
             unreadableNames: unreadableNames,
@@ -1934,7 +2039,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             }
             return changed?.first?.id
 
-        case .refused, .failed:
+        case .refused, .failed, .outOfSpace:
             return nil
         }
     }
@@ -1968,7 +2073,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         inPlace: Bool,
         sourceID: UUID?,
         linkedRootURL: URL?,
-        seenHashes: inout Set<String>
+        seenHashes: inout Set<String>,
+        sidecarCache: SidecarArtworkDirectoryCache? = nil
     ) async -> SingleFileImportOutcome {
         // 1. Extension-level DSD / WMA refusal check
         let preferredExt = URL(fileURLWithPath: preferredFilename).pathExtension.lowercased()
@@ -2040,6 +2146,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         // 4. Read metadata, copy into app music container if not linked in place, load sidecar lyrics & artwork
         let musicDir = self.musicDirectoryURL
         let copies = unsavedCopies
+        let availableBytesProvider = self.availableBytesProviderForTesting
 
         let preparedResult: Result<(track: Track, artworkToCache: CachedArtwork?, note: URL?), Error> = await Task.detached(priority: .userInitiated) {
             Self.withCoordinatedUbiquitousRead(at: sourceURL) { readableSourceURL -> Result<(track: Track, artworkToCache: CachedArtwork?, note: URL?), Error> in
@@ -2054,7 +2161,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                             sourceURL: readableSourceURL,
                             preferredFilename: preferredFilename,
                             musicDirectoryURL: musicDir,
-                            copies: copies
+                            copies: copies,
+                            availableBytesProvider: availableBytesProvider
                         )
                         finalURL = copied.audioURL
                         note = copied.note
@@ -2105,25 +2213,31 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
                     // Embedded or sidecar folder artwork extraction & disk caching
                     var cachedArt: CachedArtwork? = nil
-                    let chosenArtData: Data?
-                    if let primaryEmbedded = embeddedArtworks.first(where: { $0.kind == .frontCover }) ?? embeddedArtworks.first {
-                        chosenArtData = primaryEmbedded.data
-                    } else {
-                        chosenArtData = Self.loadSidecarArtworkData(near: readableSourceURL)
-                    }
-
-                    if let artData = chosenArtData, let dims = ArtworkManager.inspectImage(artData) {
-                        track.artworkHash = dims.sha256
-                        track.artworkWidth = dims.width
-                        track.artworkHeight = dims.height
-                        track.hasFrontCover = true
+                    if let primaryEmbedded = embeddedArtworks.first(where: { $0.kind == .frontCover }) ?? embeddedArtworks.first,
+                       let dims = ArtworkManager.inspectImage(primaryEmbedded.data) {
                         cachedArt = CachedArtwork(
                             hash: dims.sha256,
                             mimeType: dims.mimeType,
                             width: dims.width,
                             height: dims.height,
-                            data: artData
+                            data: primaryEmbedded.data
                         )
+                    } else {
+                        let sourceDir = readableSourceURL.deletingLastPathComponent()
+                        if let sidecarCache {
+                            cachedArt = sidecarCache.artwork(forDirectory: sourceDir) { dir in
+                                Self.loadAndInspectSidecarArtwork(in: dir)
+                            }
+                        } else {
+                            cachedArt = Self.loadAndInspectSidecarArtwork(in: sourceDir)
+                        }
+                    }
+
+                    if let cachedArt {
+                        track.artworkHash = cachedArt.hash
+                        track.artworkWidth = cachedArt.width
+                        track.artworkHeight = cachedArt.height
+                        track.hasFrontCover = true
                     }
 
                     return .success((track, cachedArt, note))
@@ -2144,21 +2258,30 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         case .success(let prepared):
             seenHashes.insert(contentSHA256)
             if let note = prepared.note { openNotes[prepared.track.id] = note }
-            if let art = prepared.artworkToCache {
-                try? await database.saveArtwork(
+            if let art = prepared.artworkToCache, !savedArtworkHashes.contains(art.hash) {
+                if (try? await database.saveArtwork(
                     hash: art.hash,
                     mimeType: art.mimeType,
                     width: art.width,
                     height: art.height,
                     data: art.data
-                )
+                )) != nil {
+                    savedArtworkHashes.insert(art.hash)
+                    artworkSaveCountForTesting += 1
+                }
             }
             return .imported(prepared.track)
         case .failure(let error):
-            return .failed(reason: UserFacingErrorFormatter.format(
+            let formatted = UserFacingErrorFormatter.format(
                 error,
                 fallback: String(localized: "Could not import this audio file.")
-            ))
+            )
+            if Self.isOutOfSpaceError(error) {
+                let freeBytes = availableBytesProvider?(musicDir) ?? Self.availableVolumeBytes(for: musicDir)
+                let isVolumeExhausted = freeBytes == nil || (freeBytes ?? 0) <= Self.copyStorageReserveBytes
+                return .outOfSpace(reason: formatted, isVolumeExhausted: isVolumeExhausted)
+            }
+            return .failed(reason: formatted)
         }
     }
 
@@ -2169,13 +2292,15 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     ) async -> SingleFileImportOutcome {
         let musicDir = musicDirectoryURL
         let copies = unsavedCopies
+        let availableBytesProvider = self.availableBytesProviderForTesting
         let copied: Result<(file: URL, note: URL?), Error> = await Task.detached(priority: .userInitiated) {
             Self.withCoordinatedUbiquitousRead(at: sourceURL) { readableURL -> Result<(file: URL, note: URL?), Error> in
                 if inPlace { return .success((readableURL.resolvingSymlinksInPath().standardizedFileURL, nil)) }
                 do {
                     let copy = try Self.copyIntoMusicDirectory(
                         sourceURL: readableURL, preferredFilename: preferredFilename,
-                        musicDirectoryURL: musicDir, copies: copies
+                        musicDirectoryURL: musicDir, copies: copies,
+                        availableBytesProvider: availableBytesProvider
                     )
                     return .success((copy.audioURL, copy.note))
                 } catch {
@@ -2185,9 +2310,15 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         }.value
         switch copied {
         case .failure(let error):
-            return .failed(reason: UserFacingErrorFormatter.format(
+            let formatted = UserFacingErrorFormatter.format(
                 error, fallback: String(localized: "Could not import this audio file.")
-            ))
+            )
+            if Self.isOutOfSpaceError(error) {
+                let freeBytes = availableBytesProvider?(musicDir) ?? Self.availableVolumeBytes(for: musicDir)
+                let isVolumeExhausted = freeBytes == nil || (freeBytes ?? 0) <= Self.copyStorageReserveBytes
+                return .outOfSpace(reason: formatted, isVolumeExhausted: isVolumeExhausted)
+            }
+            return .failed(reason: formatted)
         case .success(let copy):
             let path = copy.file.path
             let resolvedPath = copy.file.resolvingSymlinksInPath().standardizedFileURL.path
@@ -2313,7 +2444,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             if !report.refusalMessages.contains(reason) {
                 report.refusalMessages.append(reason)
             }
-        case .failed(let reason):
+        case .failed(let reason), .outOfSpace(let reason, _):
             report.failedCount += 1
             report.failedItems.append(MobileImportFailedItem(filename: filename, reason: reason, stagedFilePath: nil))
         }
@@ -2545,33 +2676,60 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         return stem + ending
     }
 
+    internal nonisolated static func resolveAvailableVolumeBytes(important: Int64?, regular: Int64?) -> Int64? {
+        if let important, important > 0 { return important }
+        if let regular, regular >= 0 { return regular }
+        if let important, important == 0 { return 0 }
+        return nil
+    }
+
+    private nonisolated static func availableVolumeBytes(for directory: URL) -> Int64? {
+        let values = try? directory.resourceValues(forKeys: [
+            .volumeAvailableCapacityForImportantUsageKey,
+            .volumeAvailableCapacityKey
+        ])
+        return resolveAvailableVolumeBytes(
+            important: values?.volumeAvailableCapacityForImportantUsage,
+            regular: values?.volumeAvailableCapacity.map(Int64.init)
+        )
+    }
+
+    private nonisolated static func isOutOfSpaceError(_ error: Error) -> Bool {
+        if let cocoa = error as? CocoaError, cocoa.code == .fileWriteOutOfSpace {
+            return true
+        }
+        if let posix = error as? POSIXError, posix.code == .ENOSPC {
+            return true
+        }
+        let nsError = error as NSError
+        if nsError.domain == NSCocoaErrorDomain && nsError.code == NSFileWriteOutOfSpaceError {
+            return true
+        }
+        if nsError.domain == NSPOSIXErrorDomain && nsError.code == Int(POSIXErrorCode.ENOSPC.rawValue) {
+            return true
+        }
+        if let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? Error {
+            return isOutOfSpaceError(underlying)
+        }
+        return false
+    }
+
     private nonisolated static func copyIntoMusicDirectory(
         sourceURL: URL,
         preferredFilename: String,
         musicDirectoryURL: URL,
-        copies: UnsavedCopies
+        copies: UnsavedCopies,
+        availableBytesProvider: (@Sendable (URL) -> Int64?)? = nil
     ) throws -> (audioURL: URL, copiedLRCURL: URL?, note: URL) {
         let fm = FileManager.default
         try fm.createDirectory(at: musicDirectoryURL, withIntermediateDirectories: true)
 
         // Check available device storage before copying large lossless audio files.
         let sourceSize = (try? sourceURL.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
-        if sourceSize > 0 {
-            let capValues = try? musicDirectoryURL.resourceValues(forKeys: [
-                .volumeAvailableCapacityForImportantUsageKey,
-                .volumeAvailableCapacityKey
-            ])
-            let available: Int64?
-            if let important = capValues?.volumeAvailableCapacityForImportantUsage, important > 0 {
-                available = important
-            } else if let regular = capValues?.volumeAvailableCapacity, regular > 0 {
-                available = Int64(regular)
-            } else {
-                available = nil
-            }
-            if let available, available < sourceSize + copyStorageReserveBytes {
-                throw CocoaError(.fileWriteOutOfSpace)
-            }
+        let available = availableBytesProvider?(musicDirectoryURL) ?? availableVolumeBytes(for: musicDirectoryURL)
+        if let available,
+           available <= copyStorageReserveBytes || sourceSize > available - copyStorageReserveBytes {
+            throw CocoaError(.fileWriteOutOfSpace)
         }
 
         let safeFileName = shortName(WiFiBrowserTransferServer.sanitizeFilename(preferredFilename))
@@ -2638,8 +2796,65 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         return (finalURL, copiedLRCURL, note)
     }
 
-    private nonisolated static func loadSidecarArtworkData(near audioURL: URL) -> Data? {
-        let dir = audioURL.deletingLastPathComponent()
+    /// Bounded per-directory sidecar artwork cache used during folder scans to avoid O(N^2)
+    /// `contentsOfDirectory` calls and repeated `cover.jpg` reads/hashes for tracks in the same folder.
+    internal final class SidecarArtworkDirectoryCache: @unchecked Sendable {
+        private enum Entry {
+            case missing
+            case artwork(CachedArtwork)
+        }
+
+        private let lock = NSLock()
+        private var order: [String] = []
+        private var entries: [String: Entry] = [:]
+        private let maxEntries: Int
+        private(set) var directoryScanCount = 0
+
+        init(maxEntries: Int = 8) {
+            self.maxEntries = max(1, maxEntries)
+        }
+
+        func artwork(forDirectory dir: URL, loader: (URL) -> CachedArtwork?) -> CachedArtwork? {
+            let key = dir.standardizedFileURL.path
+            if let existing = lock.withLock({ entries[key] }) {
+                switch existing {
+                case .missing: return nil
+                case .artwork(let cached): return cached
+                }
+            }
+
+            let loaded = loader(dir)
+            let entry: Entry = loaded.map(Entry.artwork) ?? .missing
+            lock.withLock {
+                directoryScanCount += 1
+                if entries[key] == nil {
+                    order.append(key)
+                    if order.count > maxEntries {
+                        let oldest = order.removeFirst()
+                        entries.removeValue(forKey: oldest)
+                    }
+                }
+                entries[key] = entry
+            }
+            return loaded
+        }
+    }
+
+    private nonisolated static func loadAndInspectSidecarArtwork(in dir: URL) -> CachedArtwork? {
+        guard let artData = loadSidecarArtworkData(in: dir),
+              let dims = ArtworkManager.inspectImage(artData) else {
+            return nil
+        }
+        return CachedArtwork(
+            hash: dims.sha256,
+            mimeType: dims.mimeType,
+            width: dims.width,
+            height: dims.height,
+            data: artData
+        )
+    }
+
+    private nonisolated static func loadSidecarArtworkData(in dir: URL) -> Data? {
         guard let entries = try? FileManager.default.contentsOfDirectory(
             at: dir,
             includingPropertiesForKeys: [.isRegularFileKey],
