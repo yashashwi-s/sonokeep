@@ -1,12 +1,12 @@
 {
  "area": "sound",
- "updated": "2026-12-25T05:14:56Z",
- "now": "Untouched DSD output is measured bit by bit. The next check on Apple's machines starts at 12:22 and also brings pictures of the new meters.",
+ "updated": "2026-12-25T05:47:34Z",
+ "now": "Every test on Mac and iPhone passed. The next check at 12:22 covers untouched DSD output and the thump, and brings pictures of the new meters.",
  "limits": {
-  "at": "2026-12-25T05:12:00Z",
-  "window": 19,
+  "at": "2026-12-25T05:47:27Z",
+  "window": 32,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 55
+  "week": 56
  },
  "cards": [
   {
@@ -146,9 +146,9 @@
    "id": "HIFI-7",
    "title": "What listeners from other hi-fi players miss in the first hour",
    "type": "feature",
-   "status": "testing",
-   "note": "The list with reasons is written. Two things were added: comparing with and without equalizer at the same loudness, and a sentence that says so when an equalizer makes the music louder, because louder often seems better. Everything else people look for was already there or would be more risk than use before the launch. The sentence is still to be tested on Apple's machines.",
-   "updated": "2026-12-25T03:22:39Z",
+   "status": "done",
+   "note": "The list with reasons is written. Two things were added: comparing with and without equalizer at the same loudness, and a sentence that says so when an equalizer makes the music louder, because louder often seems better. Everything else people look for was already there or would be more risk than use before the launch. Proved by tests on a Mac and an iPhone simulator.",
+   "updated": "2026-12-25T05:47:34Z",
    "commits": [
     "0cfa9df",
     "64f9df8d"
