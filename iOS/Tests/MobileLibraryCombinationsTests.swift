@@ -164,4 +164,20 @@ final class MobileLibraryCombinationsTests: XCTestCase {
         XCTAssertEqual(songs.first?.isOffline, false)
         XCTAssertEqual(importer.linkedFolders.first?.lastTrackCount, 1)
     }
+
+    func testAFolderLinkedInsideAnotherShowsItsSongs() throws {
+        let outer = LibrarySource(name: "Music", rootPath: "/drive/Music")
+        let inner = LibrarySource(name: "Zappa", rootPath: "/drive/Music/Zappa")
+        let song = Track(sourceID: outer.id, filePath: "/drive/Music/Zappa/Live/One.flac", title: "One")
+        let later = Track(sourceID: inner.id, filePath: "/drive/Music/Zappa/Two.flac", title: "Two")
+        let tree = MobileLibraryStore.buildFolderTree(
+            tracks: [song, later], sources: [outer, inner], musicRootPath: "/app/Music"
+        )
+        XCTAssertEqual(tree.map(\.name), ["Music", "Zappa"])
+        XCTAssertEqual(tree.map(\.totalTrackCount), [2, 2])
+        let through = try XCTUnwrap(tree.first?.subfolders.first)
+        XCTAssertEqual(through.path, tree.last?.path)
+        XCTAssertEqual(through.songs, tree.last?.songs)
+        XCTAssertEqual(tree.last?.subfolders.map(\.name), ["Live"])
+    }
 }

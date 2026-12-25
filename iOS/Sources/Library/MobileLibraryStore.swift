@@ -3422,9 +3422,10 @@ public final class MobileLibraryStore: ObservableObject {
 
     public func allFlattenedFolders() -> [MobileFolderNode] {
         var result: [MobileFolderNode] = []
+        var seen = Set<String>()
         func collect(_ nodes: [MobileFolderNode]) {
             for node in nodes {
-                result.append(node)
+                if seen.insert(node.path).inserted { result.append(node) }
                 collect(node.subfolders)
             }
         }
@@ -3786,6 +3787,11 @@ public final class MobileLibraryStore: ObservableObject {
                 )
             }
         }
+        // One linked folder can lie inside another. A song belongs to only one of them, but both pages show it.
+        let sourceRoots = sources.map { normalizeDirPath($0.rootPath) }
+        let overlappingRoots = sourceRoots.filter { root in
+            sourceRoots.contains { $0.hasPrefix(root + "/") || root.hasPrefix($0 + "/") }
+        }
 
         for track in tracks {
             let fileURL = URL(fileURLWithPath: track.filePath)
@@ -3805,6 +3811,11 @@ public final class MobileLibraryStore: ObservableObject {
                 }()
                 let relativeComponents = relativeFolderComponents(from: dirPath, strippingPrefix: sourceRoot)
                 insert(song: shared.shared(track), under: topNode, relativeComponents: relativeComponents)
+                for other in overlappingRoots where other != sourceRoot && (dirPath == other || dirPath.hasPrefix(other + "/")) {
+                    guard let node = root.children[other] else { continue }
+                    let components = relativeFolderComponents(from: dirPath, strippingPrefix: other)
+                    insert(song: shared.shared(track), under: node, relativeComponents: components)
+                }
                 continue
             }
 

@@ -81,10 +81,12 @@ public struct FoldersBrowserView: View {
 
     private nonisolated static func flattenFolders(_ roots: [MobileFolderNode]) -> [MobileFolderNode] {
         var result: [MobileFolderNode] = []
+        // A linked folder inside another one is in the tree twice.
+        var seen = Set<String>()
         func collect(_ nodes: [MobileFolderNode]) {
             for node in nodes {
                 if Task.isCancelled { return }
-                result.append(node)
+                if seen.insert(node.path).inserted { result.append(node) }
                 collect(node.subfolders)
             }
         }
