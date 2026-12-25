@@ -207,6 +207,15 @@ final class BroadcastLoudnessDetectorTests: XCTestCase {
         XCTAssertEqual(lraGate.loudnessRangeLU(), 0.0, accuracy: 0.01)
     }
 
+    /// EBU Tech 3342 rounds to the nearest rank. The lower one counted a single quiet passage in a short song.
+    func testLoudnessRangeTakesTheNearestRank() {
+        var gate = BroadcastLoudnessDetector.ExactLoudnessGateBuffer()
+        for lufs in [-20.0, -14.0, -13.0, -12.0, -11.0, -10.5, -10.2, -10.0] {
+            gate.record(energy: pow(10.0, (lufs - BroadcastLoudnessDetector.lufsOffset) / 10.0))
+        }
+        XCTAssertEqual(gate.loudnessRangeLU(), 4.0, accuracy: 0.01)
+    }
+
     /// Astra H2 regression: CrossfeedFrequencyCurve must match measured CrossfeedDSP sine-wave output within 0.15 dB.
     func testCrossfeedFrequencyCurveMatchesMeasuredCrossfeedDSPOutput() {
         let rate = 48_000.0
