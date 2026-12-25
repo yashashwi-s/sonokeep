@@ -35,7 +35,7 @@ def read(clip):
 
 def check(steps, patient):
     """Mistakes that would otherwise be found on a Mac an hour later."""
-    known = "launch quit rotate sleep clip end mark mac tap tap~ touch slide flick learn learncarry carry key keytest typecode see find shot tree allow".split()
+    known = "launch quit rotate sleep clip end mark mac tap tap~ until touch slide flick learn learncarry carry key keytest typecode see find shot tree allow".split()
     learned, recording = set(), False
     for s in steps:
         w = s.lstrip("? ").removeprefix("nokeys ").split()
@@ -50,7 +50,7 @@ def check(steps, patient):
             recording = True
         if w[0] == "end": recording = False
         # Looking for something takes seconds, and those would be in the clip.
-        assert patient or not recording or w[0] not in ("tap", "tap~", "learn", "learncarry", "find"), "not while recording: " + s
+        assert patient or not recording or w[0] not in ("tap", "tap~", "until", "learn", "learncarry", "find"), "not while recording: " + s
     assert not recording, "the last recording does not end"
 
 
