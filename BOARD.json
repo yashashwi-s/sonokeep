@@ -1,10 +1,10 @@
 {
   "area": "all",
-  "updated": "2026-12-25T13:40:24Z",
-  "now": "The ninth version is being checked on Mac, iPhone and iPad. The newest small repairs of both apps are already joined for the tenth.",
+  "updated": "2026-12-25T13:42:45Z",
+  "now": "The ninth version is being checked on Mac, iPhone and iPad. For the tenth, the newest repairs of the sound, the Mac and the iPhone are already joined.",
   "limits": {
-    "at": "2026-12-25T13:38:22Z",
-    "window": 98,
+    "at": "2026-12-25T13:42:32Z",
+    "window": 99,
     "reset": "2026-12-25T14:50:00Z",
     "week": 77
   },
@@ -25,8 +25,8 @@
       "title": "Reading every change of the other runs for faults",
       "type": "test",
       "status": "doing",
-      "note": "102 faults found so far, each proven in the source or by a test. Most are repaired. Each repair is read a second time: of the last thirty on the Mac and the iPhone, 22 are right, and the others led to 14 new entries, most of them small.",
-      "updated": "2026-12-25T02:05:05Z",
+      "note": "105 faults found so far, each proven in the source or by a test. Most are repaired. Each repair is read a second time: of the last thirty on the Mac and the iPhone, 22 are right, and the others led to 14 new entries, most of them small.",
+      "updated": "2026-12-25T13:42:45Z",
       "commits": [],
       "media": [],
       "comments": []
