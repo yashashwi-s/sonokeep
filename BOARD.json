@@ -1,8 +1,20 @@
 {
   "area": "all",
   "by": "neon",
-  "now": "Starting the safety, crash, test, and clean-code review of the whole app.",
-  "updated": "2026-12-25T05:05:00Z",
-  "cards": [],
+  "now": "The review of the whole app for safety and crashes has started. There is no result yet.",
+  "updated": "2026-12-25T05:41:49Z",
+  "cards": [
+    {
+      "id": "NSF-1",
+      "title": "The whole app is checked for safety, crashes and missing tests",
+      "type": "test",
+      "status": "doing",
+      "note": "The review has started. There is no result yet and nothing is changed.",
+      "updated": "2026-12-25T05:41:49Z",
+      "commits": [],
+      "media": [],
+      "comments": []
+    }
+  ],
   "replies": []
 }
