@@ -1149,10 +1149,6 @@ public enum SyncMergeEngine {
 
         if shouldTakeRemoteTags {
             merged.copyDescriptiveTags(from: remote)
-            merged.replayGainTrackDb = remote.replayGainTrackDb ?? local.replayGainTrackDb
-            merged.replayGainTrackPeak = remote.replayGainTrackPeak ?? local.replayGainTrackPeak
-            merged.replayGainAlbumDb = remote.replayGainAlbumDb ?? local.replayGainAlbumDb
-            merged.replayGainAlbumPeak = remote.replayGainAlbumPeak ?? local.replayGainAlbumPeak
             merged.tagsUpdatedAt = remote.tagsUpdatedAt ?? local.tagsUpdatedAt
             // Without the lost digits the same edit looks newer on the phone once the file has arrived, and the Mac's
             // tags would be put back there for good.
@@ -1164,13 +1160,30 @@ public enum SyncMergeEngine {
         } else {
             merged.copyDescriptiveTags(from: remote)
             merged.copyUserEdits(from: local)
+            merged.userEditedFields = local.userEditedFields
+            merged.tagsUpdatedAt = local.tagsUpdatedAt
+            merged.dateModified = max(local.dateModified, remote.dateModified)
+        }
+
+        // When both file hashes are known and differ, local ReplayGain measurements belong to the
+        // replaced audio file and must not survive onto the new content (e.g. after Permanent Gain).
+        let fileContentChanged: Bool = {
+            guard let localSHA = local.contentSHA256, !localSHA.isEmpty,
+                  let remoteSHA = remote.contentSHA256, !remoteSHA.isEmpty else {
+                return false
+            }
+            return localSHA != remoteSHA
+        }()
+        if fileContentChanged {
+            merged.replayGainTrackDb = remote.replayGainTrackDb
+            merged.replayGainTrackPeak = remote.replayGainTrackPeak
+            merged.replayGainAlbumDb = remote.replayGainAlbumDb
+            merged.replayGainAlbumPeak = remote.replayGainAlbumPeak
+        } else {
             merged.replayGainTrackDb = remote.replayGainTrackDb ?? local.replayGainTrackDb
             merged.replayGainTrackPeak = remote.replayGainTrackPeak ?? local.replayGainTrackPeak
             merged.replayGainAlbumDb = remote.replayGainAlbumDb ?? local.replayGainAlbumDb
             merged.replayGainAlbumPeak = remote.replayGainAlbumPeak ?? local.replayGainAlbumPeak
-            merged.userEditedFields = local.userEditedFields
-            merged.tagsUpdatedAt = local.tagsUpdatedAt
-            merged.dateModified = max(local.dateModified, remote.dateModified)
         }
 
         if let remoteSHA = remote.contentSHA256, !remoteSHA.isEmpty {
