@@ -1211,7 +1211,7 @@
   {
    "id": "MAC-74",
    "title": "A side panel opened right after closing one stays open",
-   "type": "fix",
+   "type": "bug",
    "status": "testing",
    "note": "Closing the panel on the right and opening one again at once could leave the window without a panel. Found by a test on 25 December, 13:17. Repaired with a new test, not checked yet.",
    "updated": "2026-12-25T07:50:12Z",
