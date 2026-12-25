@@ -228,6 +228,24 @@ final class MobileMemoryTests: XCTestCase {
         XCTAssertFalse(store.tracks(for: current).contains { $0.id == id })
     }
 
+    func testALongListIsPlayedWithTheNewestHearts() async throws {
+        let store = try await makeStore(Self.songs(2_400))
+        let list = store.tracks
+        await store.setLoved(true, for: [list[1_500].id])
+        var played: [Track] = []
+        var place = 0
+        store.onPlayTracks = { songs, index in
+            played = songs
+            place = index
+        }
+        store.play(tracks: list, startingAt: 1_499)
+        let isPlayed = await eventually { !played.isEmpty }
+        XCTAssertTrue(isPlayed)
+        XCTAssertEqual(place, 1_499)
+        XCTAssertEqual(played.map(\.id), list.map(\.id))
+        XCTAssertEqual(played.filter(\.isLoved).map(\.id), [list[1_500].id])
+    }
+
     func testAMemoryWarningLetsGoOfTheSortedCopyOfTheLibrary() async throws {
         let store = try await makeStore(Self.songs(50))
         store.cachedSongListResult = MobileLibraryStore.CachedSongListResult(

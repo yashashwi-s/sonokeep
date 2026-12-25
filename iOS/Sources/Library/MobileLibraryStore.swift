@@ -2267,6 +2267,18 @@ public final class MobileLibraryStore: ObservableObject {
         guard !tracks.isEmpty else { return }
         let clamped = max(0, min(tracks.count - 1, index))
         guard let handler = onPlayTracks else { return }
+        let changed = trackIDsNewerThanLists
+        // Copying a whole library for one changed song takes several frames, so that happens beside the main thread.
+        if tracks.count > 2_000, !changed.isEmpty {
+            let table = tracksByID
+            Task {
+                let songs = await Task.detached(priority: .userInitiated) {
+                    Self.replacing(changed, in: tracks, from: table)
+                }.value
+                await handler(songs, clamped)
+            }
+            return
+        }
         let songs = upToDate(tracks)
         Task {
             await handler(songs, clamped)
@@ -2516,9 +2528,13 @@ public final class MobileLibraryStore: ObservableObject {
 
     /// Only looks up what changed. A genre can hold half the library.
     private func replacing(_ changed: Set<UUID>, in songs: [Track]) -> [Track] {
+        Self.replacing(changed, in: songs, from: tracksByID)
+    }
+
+    private nonisolated static func replacing(_ changed: Set<UUID>, in songs: [Track], from table: SongTable) -> [Track] {
         var next = songs
         for index in songs.indices where changed.contains(songs[index].id) {
-            if let live = tracksByID[songs[index].id] { next[index] = live }
+            if let live = table[songs[index].id] { next[index] = live }
         }
         return next
     }
