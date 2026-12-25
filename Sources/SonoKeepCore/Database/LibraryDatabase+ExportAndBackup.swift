@@ -87,7 +87,8 @@ extension LibraryDatabase {
     public nonisolated static func copyLibraryFile(at source: URL, to destination: URL) throws {
         let folder = destination.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let temporary = folder.appendingPathComponent(".\(UUID().uuidString).sqlite")
+        deleteAbandonedCopies(in: folder)
+        let temporary = folder.appendingPathComponent("\(unfinishedCopyPrefix)\(UUID().uuidString).sqlite")
         defer {
             for ending in ["", "-wal", "-shm", "-journal"] {
                 try? FileManager.default.removeItem(atPath: temporary.path + ending)
@@ -112,6 +113,18 @@ extension LibraryDatabase {
             _ = try FileManager.default.replaceItemAt(destination, withItemAt: temporary)
         } else {
             try FileManager.default.moveItem(at: temporary, to: destination)
+        }
+    }
+
+    private nonisolated static let unfinishedCopyPrefix = ".unfinished-backup-"
+
+    /// Copies as large as the library that nobody sees, left behind when the app ended in the middle of a backup.
+    private nonisolated static func deleteAbandonedCopies(in folder: URL) {
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where name.hasPrefix(unfinishedCopyPrefix) {
+            let file = folder.appendingPathComponent(name)
+            guard let date = try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date,
+                  abs(date.timeIntervalSinceNow) > 3_600 else { continue }
+            try? FileManager.default.removeItem(at: file)
         }
     }
 

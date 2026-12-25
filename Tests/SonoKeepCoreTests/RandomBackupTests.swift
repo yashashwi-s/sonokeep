@@ -243,6 +243,22 @@ final class RandomBackupTests: XCTestCase {
 
     // MARK: - Damage
 
+    /// Quitting the app in the middle of a backup leaves a hidden copy, which may be large.
+    func testTheNextBackupClearsAwayTheOneThatWasCutOff() async throws {
+        let url = folder.appendingPathComponent("library.sqlite"), backups = folder.appendingPathComponent("Backups")
+        let db = try LibraryDatabase(url: url)
+        try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
+        for (name, age) in [("old", 7_200.0), ("running", 0)] {
+            let file = backups.appendingPathComponent(".unfinished-backup-\(name).sqlite")
+            try Data("half a library".utf8).write(to: file)
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -age)], ofItemAtPath: file.path)
+        }
+        try LibraryDatabase.copyLibraryFile(at: url, to: backups.appendingPathComponent("new.sqlite"))
+        let names = try FileManager.default.contentsOfDirectory(atPath: backups.path)
+        XCTAssertEqual(Set(names), [".unfinished-backup-running.sqlite", "new.sqlite"])
+        await db.close()
+    }
+
     /// A backup that is taken as good must give back every song, answer a search and take changes.
     func testDamagedBackupsAreRefusedOrWork() async throws {
         var random = Random(1)
