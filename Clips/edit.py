@@ -52,9 +52,10 @@ def make(name, crop, w, h, captions, rate):
         t = f"clip((t-{begin:.3f})/{cut['pan']['seconds']},0,1)"; soft = f"({t}*{t}*{t}*({t}*({t}*6-15)+10))"
         moved = f"'{x}+({end[0] - x})*{soft}'", f"'{y}+({end[1] - y})*{soft}'"
     else: moved = x, y
+    begin_at, whole = (x, y), (cw, ch)
     for i, (a, b) in enumerate(parts):
-        if i == len(parts) - 1: x, y = moved
-        if w > h and str(i) in cut.get('crops', {}): x, y, cw, ch = [round(v * scale / 2) * 2 for v in cut['crops'][str(i)]]
+        x, y = moved if i == len(parts) - 1 else begin_at
+        x, y, cw, ch = own if (own := w > h and [round(v * scale / 2) * 2 for v in cut.get('crops', {}).get(str(i), [])]) else (x, y, *whole)
         g.append(f"[0:v]fps=60:start_time=0,tpad=stop_mode=clone:stop_duration=20,trim={a}:{b},setpts=PTS-STARTPTS,crop={cw}:{ch}:{x}:{y},scale={seenwide}:{round(min(h, ch / cw * seenwide) / 2) * 2}:flags=lanczos,pad={w}:{h}:0:{'0' if cut.get('strip') and w > h else cut.get('top', '(oh-ih)/2') if w == h else '(oh-ih)/2'}:0xf4f1ea,format=yuv420p,settb=1/60[v{i}]")
         if audio: g.append(f"[0:a]atrim={a}:{b},asetpts=PTS-STARTPTS[a{i}]")
     v, a, length = "v0", "a0", parts[0][1] - parts[0][0]

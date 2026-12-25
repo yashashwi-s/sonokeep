@@ -1,0 +1,14 @@
+{
+ "number": 14,
+ "points": 900,
+ "crop": [0, 150, 720, 246],
+ "crops": {"0": [0, 90, 640, 130], "1": [0, 90, 640, 130]},
+ "strip": true,
+ "even": true,
+ "size": 72,
+ "parts": [["first+2.1", "second+0.95"], ["second+1.75", "second+6.2"], ["a+0.9", "b"], ["b+1.25", "a again"], ["a again+0.95", "b again"], ["b again+1.0", "b again+4.1"]],
+ "caption": [
+  {"text": "The same song, 1987.", "from": 0, "to": 5.9, "at": [60, 520]},
+  {"text": "The 2012 remaster. Better?", "from": 7.4, "to": 11.6, "at": [60, 520]}
+ ]
+}

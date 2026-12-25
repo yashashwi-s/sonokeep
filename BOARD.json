@@ -1,7 +1,7 @@
 {
  "area": "film",
- "now": "The blind test clip has a first version on the board. The clip with the quiet and the loud version of a song is being recorded again.",
- "updated": "2026-12-25T11:00:53Z",
+ "now": "One clip is left in work: the same song in a quiet and a loud version, played equally loud. It is being recorded again, with both waveforms on the screen.",
+ "updated": "2026-12-25T11:02:07Z",
  "cards": [
   {
    "id": "CLIP-0",
@@ -183,9 +183,9 @@
    ],
    "comments": [],
    "title": "A blind test: is X the lossless file or the MP3?",
-   "status": "testing",
-   "note": "First version. It explains in 19 seconds how a blind test works and why a few right answers prove nothing. In the first of two recordings one song stayed silent once when it was pressed; the second time it was heard. So the app may have a fault there that comes now and then; the times are written down for the sound team.",
-   "updated": "2026-12-25T11:00:53Z"
+   "status": "done",
+   "note": "Dropped. Three critics gave it 6, 6 and 5 of 10: correct and honest, but dry, and a film cannot carry the difference between a FLAC and a good MP3. The first version stays on the board, if you see it differently. In the first of two recordings one song stayed silent once when it was pressed; that is written down for the sound team.",
+   "updated": "2026-12-25T11:02:07Z"
   },
   {
    "id": "CLIP-14",
@@ -195,14 +195,14 @@
    "comments": [],
    "title": "One song, quiet original and loud remaster, at equal loudness",
    "status": "doing",
-   "note": "The comparison at equal loudness works. The app warned that the two versions may be different recordings, although they are the same: its check has trouble with a steady beat. That is written down for the app. With a livelier song it is being recorded again.",
-   "updated": "2026-12-25T11:00:53Z"
+   "note": "The app does what it promises: after matching, both versions are equally loud, measured in the recording. The next recording shows both waveforms while one switches between them.",
+   "updated": "2026-12-25T11:02:07Z"
   }
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T10:59:38Z",
-  "window": 45,
+  "at": "2026-12-25T11:01:00Z",
+  "window": 47,
   "reset": "2026-12-25T14:50:00Z",
   "week": 70
  }

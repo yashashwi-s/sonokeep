@@ -61,7 +61,12 @@ window 0 40 720 640
 sleep 1
 shot the comparison
 tree the comparison
-point 360 520
+point 360 420
+scroll 4000 2
+sleep 2
+shot the waveforms
+tree the waveforms
+point 360 610
 sleep 1
 mark a
 key a
