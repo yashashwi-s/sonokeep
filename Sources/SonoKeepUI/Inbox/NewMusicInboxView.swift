@@ -766,6 +766,21 @@ public final class InboxSessionStore: ObservableObject {
         archives.filter { !unpackedArchives.contains($0) }
     }
 
+    /// What lies in the folders, by name and date: enough to see whether a download arrived, without reading any song.
+    nonisolated static func contents(of folders: [URL]) -> Set<String> {
+        var found = Set<String>()
+        for folder in folders {
+            let items = (try? FileManager.default.contentsOfDirectory(
+                at: folder, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles]
+            )) ?? []
+            for item in items {
+                let date = (try? item.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+                found.insert("\(item.path)\n\(date?.timeIntervalSinceReferenceDate ?? 0)")
+            }
+        }
+        return found
+    }
+
     /// Albums found again keep their ids, so what is selected, opened or in focus stays that way.
     static func recognized(_ found: [InboxAlbumGroup], from known: [InboxAlbumGroup]) -> [InboxAlbumGroup] {
         func key(_ group: InboxAlbumGroup) -> String { "\(group.sourceDirectory.standardizedFileURL.path)\n\(group.album)" }
@@ -968,6 +983,8 @@ public struct NewMusicInboxView: View {
     /// Only the newest scan counts: an older one still lists what was filed meanwhile.
     @State private var scanNumber = 0
     @State private var ruleScanTask: Task<Void, Never>?
+    /// What lay in the watch folders at the last scan.
+    @State private var scannedContents: Set<String> = []
     /// Albums whose suggested fixes were accepted. The fixes are not in the files yet, so every scan needs them again.
     @State private var fixedGroupIDs: Set<UUID> = []
     @State private var isFiling: Bool = false
@@ -1108,6 +1125,9 @@ public struct NewMusicInboxView: View {
             if !watchFolderURLs.isEmpty && albumGroups.isEmpty && pendingArchives.isEmpty {
                 Task { await scanWatchFolders() }
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await scanIfSomethingArrived() }
         }
         .onChange(of: appState.preferences.inboxWatchFolders) { _, _ in
             Task { await scanWatchFolders() }
@@ -1953,6 +1973,18 @@ public struct NewMusicInboxView: View {
         appState.savePreferences()
     }
 
+    /// Back from the browser: the download that was just saved shows without a click on Rescan.
+    private func scanIfSomethingArrived() async {
+        let paths = appState.preferences.inboxWatchFolders
+        guard !paths.isEmpty, !isScanning, !sessionStore.isMovingFiles else { return }
+        let resolved = sessionStore.resolveScopedURLs(for: paths)
+        let folders = resolved.urls
+        let now = await Task.detached(priority: .utility) { InboxSessionStore.contents(of: folders) }.value
+        for handle in resolved.scopedHandles { handle.stopAccessingSecurityScopedResource() }
+        guard now != scannedContents, !isScanning, !sessionStore.isMovingFiles else { return }
+        await scanWatchFolders()
+    }
+
     private func scanWatchFolders() async {
         let rawPaths = appState.preferences.inboxWatchFolders
         scanNumber += 1
@@ -1983,6 +2015,8 @@ public struct NewMusicInboxView: View {
         let service = inboxService
 
         do {
+            let contents = await Task.detached(priority: .utility) { InboxSessionStore.contents(of: folders) }.value
+            if number == scanNumber { scannedContents = contents }
             let existingTracks = try await appState.wholeLibraryTracks()
             // Discover ZIP files WITHOUT extracting (Opus Spec §3: never auto-extract)
             let zips = discoverPendingZipArchives(in: folders)

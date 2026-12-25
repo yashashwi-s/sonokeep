@@ -96,4 +96,15 @@ final class InboxFaultTests: XCTestCase {
         let downloadedAgain = PendingInboxZipArchive(archiveURL: done.archiveURL, fileSizeBytes: 11)
         XCTAssertEqual(store.notUnpacked([downloadedAgain]), [downloadedAgain])
     }
+
+    /// Downloads that arrived while the page was open showed only after a click on Rescan, although it says "Watching".
+    func testAnArrivedDownloadIsNoticed() throws {
+        _ = try album("First")
+        let inbox = folder.appendingPathComponent("Inbox")
+        let before = InboxSessionStore.contents(of: [inbox])
+        XCTAssertEqual(before.count, 1)
+        XCTAssertEqual(InboxSessionStore.contents(of: [inbox]), before, "Nothing new, no scan")
+        _ = try album("Second")
+        XCTAssertNotEqual(InboxSessionStore.contents(of: [inbox]), before)
+    }
 }
