@@ -10,9 +10,9 @@
      "from": "second verdict+0.1",
      "rest": 6,
      "crop": [
-      572,
+      512,
       64,
-      420
+      430
      ],
      "high": 365
     },
@@ -22,9 +22,9 @@
      "from": "first verdict+0.6",
      "rest": 6,
      "crop": [
-      572,
+      512,
       64,
-      420
+      430
      ],
      "high": 1045
     }
