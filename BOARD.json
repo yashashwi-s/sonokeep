@@ -1,7 +1,7 @@
 {
  "area": "film",
- "now": "This round is finished: clips 1, 3, 7, 8 and now 12, with the kit. Clips 4 and 9 need your Mac in January.",
- "updated": "2026-12-25T09:55:55Z",
+ "now": "Two new clips are being recorded for the first time: a blind listening test, and one song in a quiet and a loud version.",
+ "updated": "2026-12-25T09:58:44Z",
  "cards": [
   {
    "id": "CLIP-0",
@@ -170,12 +170,34 @@
    ],
    "comments": [],
    "updated": "2026-12-25T09:55:55Z"
+  },
+  {
+   "id": "CLIP-13",
+   "type": "film",
+   "commits": [],
+   "media": [],
+   "comments": [],
+   "title": "A blind test: is X the lossless file or the MP3?",
+   "status": "doing",
+   "note": "New idea. You hear A, B and X and guess along. In the end the app says what the score is worth. First recording is under way, nothing proved yet.",
+   "updated": "2026-12-25T09:58:44Z"
+  },
+  {
+   "id": "CLIP-14",
+   "type": "film",
+   "commits": [],
+   "media": [],
+   "comments": [],
+   "title": "One song, quiet original and loud remaster, at equal loudness",
+   "status": "doing",
+   "note": "New idea. First the loud one wins, then the app plays both equally loud. First recording is under way, nothing proved yet.",
+   "updated": "2026-12-25T09:58:44Z"
   }
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T09:55:51Z",
-  "window": 7,
+  "at": "2026-12-25T09:58:19Z",
+  "window": 9,
   "reset": "2026-12-25T14:50:00Z",
   "week": 65
  }

@@ -1,0 +1,97 @@
+# A blind test: A is the FLAC, B the MP3, X is one of them. The answers are a list thrown with a coin beforehand: nobody listens here.
+launch
+sleep 4
+click~ Choose Folder
+sleep 3
+folder music
+wait 90 Choose Your Starting View
+sleep 20
+try~ Not Now
+sleep 1
+window 0 40 900 640
+key ctrl+cmd+1
+sleep 1.5
+click All Tracks
+sleep 1
+key cmd+f
+sleep 1
+type slow lantern
+sleep 2
+key ctrl+cmd+s
+sleep 1
+menu View > Hide Right Panel
+sleep 0.5
+key cmd+=
+key cmd+=
+sleep 1
+click Slow Lantern (FLAC)
+sleep 0.5
+key cmd+a
+sleep 0.5
+shot two rows
+menu Playback > Sound & DSP > ABX Comparator…
+sleep 2
+shot the test
+tree the test
+click 16 (Standard)
+sleep 0.6
+type 8
+key return
+sleep 0.8
+shot eight rounds
+point 450 480
+sleep 0.5
+record blind-test 0 40 900 640
+sleep 1.5
+mark start
+click Start Blind ABX Session
+sleep 0.9
+mark a
+click~ Play A
+sleep 3
+mark b
+click~ Play B
+sleep 3
+mark x
+click~ Play X
+sleep 4
+mark guess
+click~ guess: X is Reference A
+sleep 0.6
+click~ Play X
+sleep 0.7
+click~ guess: X is Reference B
+sleep 0.3
+click~ Play X
+sleep 0.7
+click~ guess: X is Reference B
+sleep 0.3
+click~ Play X
+sleep 0.7
+click~ guess: X is Reference A
+sleep 0.3
+click~ Play X
+sleep 0.7
+click~ guess: X is Reference B
+sleep 0.3
+click~ Play X
+sleep 0.7
+click~ guess: X is Reference A
+sleep 0.3
+click~ Play X
+sleep 0.7
+click~ guess: X is Reference A
+sleep 0.3
+mark last
+click~ Play X
+sleep 1.2
+click~ guess: X is Reference B
+mark result
+sleep 0.8
+point 450 610
+sleep 6
+mark end
+cut
+shot the end
+tree the end
+quit
