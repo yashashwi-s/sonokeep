@@ -1,10 +1,10 @@
 {
  "area": "ios",
- "updated": "2026-12-25T01:32:37Z",
- "now": "The first repairs of the fifth round are being checked. Meanwhile three helpers read Home, Search and Settings, two windows on the iPad, and the servers and tools.",
+ "updated": "2026-12-25T01:34:04Z",
+ "now": "The first repairs of the fifth round are being checked on a Mac. The servers and tools are read and six faults there are repaired; Home, Search, Settings and two windows are still being read.",
  "limits": {
-  "at": "2026-12-25T01:32:00Z",
-  "window": 61,
+  "at": "2026-12-25T01:33:50Z",
+  "window": 62,
   "reset": "2026-12-25T04:50:00Z",
   "week": 48
  },
@@ -980,6 +980,36 @@
    "status": "testing",
    "note": "An album without a name was still called Unknown Album in English in the bar of its page and in the list of related albums. Not proved yet: the check is running.",
    "updated": "2026-12-25T01:32:37Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "9b9198b0",
+    "10213312"
+   ],
+   "id": "IOS-60",
+   "title": "Comparing two recordings: fair and in step",
+   "type": "bug",
+   "status": "testing",
+   "note": "The blind test turned the quieter song up, which can distort; now the louder one is turned down, and the page shows by how much. In Compare Editions the line kept running when a call came or the headphones were pulled out; now it waits for the call and stops with the headphones. Calls and headphones need a real iPhone to be proved.",
+   "updated": "2026-12-25T01:34:04Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "a4748ee9",
+    "e8f64422",
+    "4c69d761",
+    "551f835d"
+   ],
+   "id": "IOS-61",
+   "title": "Tool pages: buttons that did nothing",
+   "type": "bug",
+   "status": "testing",
+   "note": "Analyze Library stayed on screen for songs it cannot analyze. Follow in Session Lines failed when one song was missing; it now leaves that song out. Stop beside Contacting Server works again after you left the page. A practice loop no longer starts after you closed its page.",
+   "updated": "2026-12-25T01:34:04Z"
   }
  ],
  "replies": []
