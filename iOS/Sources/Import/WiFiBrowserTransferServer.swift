@@ -1576,6 +1576,10 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
                     lineRange = r
                     break
                 }
+                // A size takes a few letters. Without this, a line that never ends would fill the memory.
+                guard buffer.count < 131_072 else {
+                    throw SonoKeepError.corruptFile("Invalid HTTP chunked transfer size")
+                }
                 guard try await readMore() else {
                     throw WiFiTransferStreamError.truncatedUpload(expected: totalWritten + 1, received: totalWritten)
                 }
@@ -1586,7 +1590,8 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
 
             let hexToken = sizeLine.split(separator: ";", maxSplits: 1).first?
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? "0"
-            guard let chunkSize = Int(hexToken, radix: 16) else {
+            // Any size up to the largest number would overflow once it is added to what is already here.
+            guard let chunkSize = Int(hexToken, radix: 16), (0...(1 << 50)).contains(chunkSize) else {
                 throw SonoKeepError.corruptFile("Invalid HTTP chunked transfer size")
             }
             if chunkSize == 0 {
