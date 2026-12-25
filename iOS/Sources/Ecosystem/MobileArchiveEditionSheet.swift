@@ -297,7 +297,7 @@ private struct EditionAlbumPicker: View {
     }
 
     private nonisolated static func filter(_ albums: [GroupedAlbum], query: String) async -> [GroupedAlbum] {
-        albums.filter { $0.title.localizedCaseInsensitiveContains(query) || $0.albumArtist.localizedCaseInsensitiveContains(query) }
+        albums.filter { $0.title.localizedStandardContains(query) || $0.albumArtist.localizedStandardContains(query) }
     }
 }
 

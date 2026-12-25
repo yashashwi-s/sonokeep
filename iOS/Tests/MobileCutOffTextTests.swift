@@ -84,6 +84,17 @@ final class MobileCutOffTextTests: XCTestCase {
         }
     }
 
+    func testTitlesOfTheLyricsTimerAndANewCopyFitBetweenTheirButtons() throws {
+        for language in languages {
+            let cancel = width(try word("Cancel", language), size: 17, weight: .regular)
+            for (key, button) in [("Tap to Sync", "Save .lrc"), ("New Accession Card", "Save")] {
+                let title = try word(key, language)
+                let room: CGFloat = 375 - 32 - 16 - cancel - width(try word(button, language), size: 17, weight: .semibold)
+                XCTAssertLessThan(width(title, size: 17, weight: .semibold), room, "\(language): \(title)")
+            }
+        }
+    }
+
     func testPlayAndShuffleAreHighEnoughForAFinger() {
         for language in ["de", "ja"] {
             let bar = MobilePlayShuffleBar(onPlay: {}, onShuffle: {})

@@ -19,6 +19,7 @@ public struct PerRouteEQSheet: View {
     @State private var expanded = false
     @State private var showingSavePresetAlert = false
     @State private var presetPendingDeletion: EQPreset?
+    @State private var presetPendingReplacement: EQPreset?
     @State private var newPresetName = ""
     @State private var importingAPO = false
     @State private var apoStatusMessage: String?
@@ -129,14 +130,21 @@ public struct PerRouteEQSheet: View {
         .alert("Save EQ Preset", isPresented: $showingSavePresetAlert) {
             TextField("Preset Name", text: $newPresetName)
             Button("Save") {
-                let saved = controller.saveCustomEQPreset(name: newPresetName, from: currentSettings)
-                change(custom: false) { $0.presetID = saved.id }
-                newPresetName = ""
+                if let existing = controller.customEQPreset(named: newPresetName) {
+                    presetPendingReplacement = existing
+                } else {
+                    savePreset(named: newPresetName)
+                }
             }
             Button("Cancel", role: .cancel) { newPresetName = "" }
         } message: {
             Text("Save the current preamp, graphic, and parametric bands as a reusable custom preset.")
         }
+        .modifier(PresetReplacementQuestion(
+            preset: $presetPendingReplacement,
+            replace: { savePreset(named: $0.name) },
+            cancel: { newPresetName = "" }
+        ))
         .fileImporter(isPresented: $importingAPO, allowedContentTypes: [.plainText, .text]) { result in
             importEqualizerAPO(result)
         }
@@ -307,6 +315,12 @@ public struct PerRouteEQSheet: View {
         }
         .font(.subheadline.weight(.medium))
         .buttonStyle(.plain)
+    }
+
+    private func savePreset(named name: String) {
+        let saved = controller.saveCustomEQPreset(name: name, from: currentSettings)
+        change(custom: false) { $0.presetID = saved.id }
+        newPresetName = ""
     }
 
     private var presetSection: some View {
@@ -1548,5 +1562,24 @@ private struct AudioLabSections: View {
         }
         .frame(height: 60)
         .accessibilityHidden(true)
+    }
+}
+
+private struct PresetReplacementQuestion: ViewModifier {
+    @Binding var preset: EQPreset?
+    let replace: (EQPreset) -> Void
+    let cancel: () -> Void
+
+    func body(content: Content) -> some View {
+        content.alert(
+            "Replace \"\(preset?.name ?? "")\"?",
+            isPresented: Binding(get: { preset != nil }, set: { if !$0 { preset = nil } }),
+            presenting: preset
+        ) { existing in
+            Button("Replace", role: .destructive) { replace(existing) }
+            Button("Cancel", role: .cancel, action: cancel)
+        } message: { _ in
+            Text("You already have a preset with this name. Its settings will be lost.")
+        }
     }
 }

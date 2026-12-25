@@ -561,7 +561,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     // MARK: - One-Time 6-Digit Pairing
 
     public func pair(with mac: SyncDiscoveredMac, sixDigitCode: String) async throws {
-        let digits = sixDigitCode.filter { $0.isASCII && $0.isNumber }
+        let digits = sixDigitCode.withPlainDigits.filter { $0.isASCII && $0.isNumber }
         guard digits.count == SyncPairingManager.codeLength else {
             throw MobileSyncClientError.invalidSixDigitCode
         }

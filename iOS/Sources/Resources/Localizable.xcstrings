@@ -186891,7 +186891,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zum Synchronisieren tippen"
+            "value": "Zeiten setzen"
           }
         },
         "en": {
@@ -186903,13 +186903,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tocar para sincronizar"
+            "value": "Marcar tiempos"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toucher pour synchroniser"
+            "value": "Minutage"
           }
         },
         "ja": {
@@ -191306,6 +191306,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "此下载项已不可用。"
+          }
+        }
+      }
+    },
+    "This file contains no copies.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Datei enthält keine Exemplare."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file contains no copies."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este archivo no contiene ningún ejemplar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce fichier ne contient aucun exemplaire."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このファイルには登録できる盤がありません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 파일에는 음반이 없습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此文件中没有唱片。"
           }
         }
       }
@@ -226194,6 +226240,190 @@
           "stringUnit": {
             "state": "translated",
             "value": "iPad 工作区"
+          }
+        }
+      }
+    },
+    "Replace \"%@\"?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ ersetzen?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace \"%@\"?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Reemplazar \"%@\"?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remplacer « %@ » ?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」を置き換えますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\"%@\"을(를) 대치하시겠습니까?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要替换“%@”吗？"
+          }
+        }
+      }
+    },
+    "You already have a preset with this name. Its settings will be lost.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du hast schon eine Voreinstellung mit diesem Namen. Ihre Einstellungen gehen verloren."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You already have a preset with this name. Its settings will be lost."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya tienes un preajuste con este nombre. Sus ajustes se perderán."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous avez déjà un préréglage portant ce nom. Ses réglages seront perdus."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同じ名前のプリセットがすでにあります。その設定は失われます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "같은 이름의 프리셋이 이미 있습니다. 해당 설정은 사라집니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已有同名预设，其设置将会丢失。"
+          }
+        }
+      }
+    },
+    "Turn off all scrobbling?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesamtes Scrobbling deaktivieren?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn off all scrobbling?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Desactivar todo el scrobbling?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Désactiver tout le scrobbling ?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてのスクロブルをオフにしますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모든 스크로블링을 끄시겠습니까?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要关闭所有 Scrobble 同步吗？"
+          }
+        }
+      }
+    },
+    "Your saved tokens and keys are deleted from this device. Pending listens are kept.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine gespeicherten Token und Schlüssel werden von diesem Gerät gelöscht. Ausstehende Wiedergaben bleiben erhalten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your saved tokens and keys are deleted from this device. Pending listens are kept."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tus tokens y claves guardados se eliminan de este dispositivo. Las escuchas pendientes se conservan."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vos jetons et clés enregistrés sont supprimés de cet appareil. Les écoutes en attente sont conservées."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存したトークンとキーはこのデバイスから削除されます。未送信の再生履歴は残ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장된 토큰과 키가 이 기기에서 삭제됩니다. 대기 중인 감상 기록은 유지됩니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存的令牌和密钥将从此设备删除，待同步的播放记录会保留。"
           }
         }
       }

@@ -113,12 +113,12 @@ public struct MobileTravelVaultView: View {
     nonisolated static func matches(_ query: String, albums: [GroupedAlbum], tracks: [Track]) -> Matches {
         Matches(
             albums: albums.filter {
-                !Task.isCancelled && ($0.title.localizedCaseInsensitiveContains(query)
-                    || $0.albumArtist.localizedCaseInsensitiveContains(query))
+                !Task.isCancelled && ($0.title.localizedStandardContains(query)
+                    || $0.albumArtist.localizedStandardContains(query))
             },
             tracks: tracks.filter {
-                !Task.isCancelled && ($0.displayTitle.localizedCaseInsensitiveContains(query)
-                    || $0.artistDisplay.localizedCaseInsensitiveContains(query))
+                !Task.isCancelled && ($0.displayTitle.localizedStandardContains(query)
+                    || $0.artistDisplay.localizedStandardContains(query))
             }
         )
     }

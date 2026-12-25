@@ -346,8 +346,8 @@ final class ScopeAlbumMatches {
             return known.found
         }
         let found = albums.filter {
-            $0.title.localizedCaseInsensitiveContains(query)
-                || $0.albumArtist.localizedCaseInsensitiveContains(query)
+            $0.title.localizedStandardContains(query)
+                || $0.albumArtist.localizedStandardContains(query)
         }
         known = (albums, query, found)
         return found
@@ -366,7 +366,7 @@ final class ScopeArtistNames {
         let query = typed.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return all }
         if let matches, matches.query == query { return matches.names }
-        let found = all.filter { $0.localizedCaseInsensitiveContains(query) }
+        let found = all.filter { $0.localizedStandardContains(query) }
         matches = (query, found)
         return found
     }
