@@ -120,7 +120,7 @@ public struct StereoMatrixSettings: Codable, Sendable, Hashable {
             parts.append(String(localized: "Swap L/R"))
         }
         if invertPolarityLeft && invertPolarityRight {
-            parts.append(String(localized: "Invert Phase"))
+            parts.append(String(localized: "Invert Polarity"))
         } else if invertPolarityLeft {
             parts.append(String(localized: "Invert L"))
         } else if invertPolarityRight {
