@@ -135,6 +135,8 @@
 
 **Mac and iPhone checks of 40cb1a9b: both green, so 305e8dba, 26afbb59, 96ae8b63 and the loop test of the iPhone are proven there.**
 
+**Checks of f5e0fdc9: iPhone green; Mac: only the backup test of review R-104, which is sometimes red by chance (corrected).** So the three rows of Ogg and Opus are proven there.
+
 **Mac check of 981c8f24: green in every test, so every row up to 894da70b is proven there.** Its iPhone check too.
 
 **Checks of b935877e: iPhone green; Mac: only RandomExportTests, the same invisible sign, this time in an artist (test corrected).**
@@ -176,6 +178,7 @@ Loading all songs 750 to 1170; a search that mixes text OR other rules still bui
 In `AppState.performScan` (lines of this branch): 6996 the number is sent every 25 files, so it ends below the total; 6728 pass `onFound` for "n found so far"; 6882 CUE sheets are not counted; 7021 skipped files with CUE rows are missing from the final total (`skippedUnchangedCount += existingFPs.count`); 6732 a scan cannot be stopped (when it is: write `pendingBatch` and `pendingMoves` first and never go on to "mark missing songs offline"); 6695 two sources share one text. `AudioIntegrityVerifierView.swift:184`: the number can go back, use `max`. `DuplicateQualityMatrixView.swift:1123` can pass `onProgress`.
 
 ## Open: found by reading, not proven
+- Review R-104 is taken over. R-106 (b434bd56) and R-108 concern only the joined version: R-106 needs the dates per field of claude/mac-app and does not build here; the repair of R-108 was not on claude/all yet (25 December, 17:20). Whoever joins the branches keeps both.
 - iPhone's player, shown by runs: when opening a song takes longer than the buffer lasts (up to 2.7 s, 0.3 s right after a jump) the old song breaks off with a click (`MobileAudioEngine.play`, about 1940). By reading: a song removed in the last 2 to 3 s before it begins is still played; "end of song" of the sleep timer switched on inside a running crossfade now stops after the next song (the fade is finished; before, it clicked) - claude/iphone-ipad 7abea37b has its own rule for it.
 - When joining claude/iphone-ipad and claude/audiophile: 1d4ace95 meets `decodeAgainFromHere`; then set the two switches at the top of `MobileStateMachineTests` to true.
 - Pairing, by reading: when the last answer is lost the Mac has the new key and the phone none, so pair again (`SyncServiceEndpoints.swift` about 516); Cancel while a new code opens shows a dead code (about 402); `MobileSyncManager.swift` about 1645 saves the whole waiting queue after each piece. If the Mac app is quit between removing a phone and pairing it again, plays of a lost answer still count twice.
