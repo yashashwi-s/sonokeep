@@ -243,7 +243,7 @@ final class Robot: XCTestCase {
             let proof = words.dropFirst(2).joined(separator: " ")
             for wait in [0.55, 0.75, 1.0, 0.4] {
                 self.hold = wait
-                if let wrong = move(from, to, 1.2, wait: wait, stay: 0.4, curve: 0.08) { return wrong }
+                if let wrong = move(from, to, 1.2, wait: wait, stay: 1.4, curve: 0.08) { return wrong }
                 if waitFor(proof, partly: true, seconds: 3) != nil {
                     log += String(format: "0\t0\tnote\ta finger has to rest %.2f s\t\n", wait)
                     return nil
@@ -255,7 +255,7 @@ final class Robot: XCTestCase {
             return "it could not be carried"
         case "carry":
             guard words.count == 3, let from = place(words[0]), let to = place(words[1]), let seconds = Double(words[2]) else { return "nothing learned about it" }
-            return move(from, to, seconds, wait: self.hold, stay: 0.4, curve: 0.08)
+            return move(from, to, seconds, wait: self.hold, stay: 1.4, curve: 0.08)
         case "key": return keysWork ? key(rest) : nil
         case "keytest":
             keysWork = waitFor(rest, partly: true, seconds: 4) != nil
