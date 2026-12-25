@@ -5,7 +5,8 @@
 **The owner's board (24 December, 15:20): read `scripts/board/README.md` now, then go on.** The owner follows the work on the phone, sees tickets and pictures there and writes comments that come before all other work. Keep `BOARD.json` up to date from now on: the tickets in it are a first draft, correct what is wrong. Send pictures of what you change.
 
 ## Cloud run 4 (25 December, from 09:44)
-Written, waiting for the check, nothing proved yet:
+**Check of 45d6771 (10:38): iPhone green, Mac one test red.** Proved: the key dial, AppleScript's counts, the coloured waveform, the letters beside the songs, hidden empty sections. Red and a real fault: the letters beside the albums were pushed out of the window, because the cards were as wide as the page (15afc2b8, `testColouredWaveformAndLettersShow`; the cause is read, not measured).
+Written after it, not checked:
 - 281b5363 key dial above 10,000 songs (`countSongsByKey` asks the database, `testTheKeyDialCountsTheWholeLibrary`).
 - 058a8628 AppleScript's `track count` of smart playlists (`AppState+ScriptCounts.swift`): counted only when asked, before for every script that only read names. In a large library the main thread waits while all songs are read; that is how scripting works, only a script can cause it, and the count is kept until something is saved, at most 60 s.
 - aa09d119 tests for the coloured waveform, the letters and hidden empty sidebar sections. If one is red: is the choice dead, or the test wrong?
