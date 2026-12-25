@@ -116,7 +116,7 @@ public struct FoldersBrowserView: View {
                 let tops = roots.map(\.path)
                 base = nonEmpty.filter { folder in
                     let way = tops.first { folder.path.hasPrefix($0 + "/") }.map { folder.path.dropFirst($0.count) } ?? ""
-                    return folder.name.localizedCaseInsensitiveContains(query) || way.localizedCaseInsensitiveContains(query)
+                    return folder.name.localizedStandardContains(query) || way.localizedStandardContains(query)
                 }
             }
         } else {

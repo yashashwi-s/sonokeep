@@ -141,15 +141,18 @@ public struct MobileMasteringAtlasView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 if isScanning {
-                    Button("Stop") {
+                    Button {
                         scanTask?.cancel()
                         scanTask = nil
                         isScanning = false
+                    } label: {
+                        Text("Stop")
+                            .font(.system(.caption, design: .monospaced, weight: .semibold))
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 44)
+                            .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.oxblood.color, lineWidth: hairline))
+                            .contentShape(Rectangle())
                     }
-                    .font(.system(.caption, design: .monospaced, weight: .semibold))
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 44)
-                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.oxblood.color, lineWidth: hairline))
                     .buttonStyle(.plain)
                 } else {
                     Button {
@@ -365,6 +368,7 @@ public struct MobileMasteringAtlasView: View {
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.primaryInk.color, lineWidth: hairline))
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }

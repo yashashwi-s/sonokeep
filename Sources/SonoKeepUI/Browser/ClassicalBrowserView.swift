@@ -67,6 +67,8 @@ public struct ClassicalBrowserView: View {
                 .shownAfterAMoment()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(palette.background)
+            } else if allComposers.isEmpty && appState.hasActiveTrackFilters {
+                NothingFoundView().background(palette.background)
             } else if allComposers.isEmpty {
                 emptyClassicalState
             } else {
