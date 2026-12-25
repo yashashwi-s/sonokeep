@@ -1,12 +1,12 @@
 {
  "area": "film",
- "updated": "2026-12-24T22:36:31Z",
- "now": "SHORT: waiting for the new window at 05:22; six pages of the iPhone app are recorded and get cut then.",
+ "updated": "2026-12-25T00:01:56Z",
+ "now": "SHORT: eight clips are cut and on the board in new versions; two strict viewers are judging them now.",
  "limits": {
-  "at": "2026-12-24T21:54:00Z",
-  "window": 94,
-  "reset": "2026-12-24T23:50:00Z",
-  "week": 39
+  "at": "2026-12-25T00:01:56Z",
+  "window": 22,
+  "reset": "2026-12-25T04:50:00Z",
+  "week": 43
  },
  "cards": [
   {
@@ -24,14 +24,14 @@
    "id": "SHORT-1",
    "title": "SHORT-1: one player, many looks",
    "type": "film",
-   "status": "doing",
-   "note": "The six looks have to begin at the same line. The steps are mended, and it is recorded again.",
-   "updated": "2026-12-24T20:36:00Z",
+   "status": "testing",
+   "note": "The six looks now begin at the same line, so the words run through all of them. Being judged.",
+   "updated": "2026-12-25T00:01:56Z",
    "commits": [],
    "media": [
     {
      "file": "short-1-six-looks-preview.mp4",
-     "caption": "First version"
+     "caption": "Newest version"
     },
     {
      "file": "short-1-six-looks-cover.jpg",
@@ -44,14 +44,14 @@
    "id": "SHORT-2",
    "title": "SHORT-2: a finger on the equalizer",
    "type": "film",
-   "status": "doing",
-   "note": "New version on the board: the finger lies exactly on the dot it pulls. A strict viewer gave 6 of 10: the words should say what one hears, and the drags are too quick. Both are being changed.",
-   "updated": "2026-12-24T19:50:00Z",
+   "status": "testing",
+   "note": "Slower drags, the finger lies exactly on its dot, and the words say what one hears. Being judged.",
+   "updated": "2026-12-25T00:01:56Z",
    "commits": [],
    "media": [
     {
      "file": "short-2-finger-on-the-sound-preview.mp4",
-     "caption": "First version"
+     "caption": "Newest version"
     },
     {
      "file": "short-2-finger-on-the-sound-cover.jpg",
@@ -64,25 +64,34 @@
    "id": "SHORT-3",
    "title": "SHORT-3: messy files become an album",
    "type": "film",
-   "status": "doing",
-   "note": "Almost there: all seven names and the cover were recorded, only the name of the album was missing. It is recorded again.",
-   "updated": "2026-12-24T20:36:00Z",
+   "status": "testing",
+   "note": "Complete now: one messy name becomes a proper one, then all seven get one cover, and at the end it is an album. Being judged.",
+   "updated": "2026-12-25T00:01:56Z",
    "commits": [],
-   "media": [],
+   "media": [
+    {
+     "file": "short-3-final-real-mp3-preview.mp4",
+     "caption": "Newest version"
+    },
+    {
+     "file": "short-3-final-real-mp3-cover.jpg",
+     "caption": "Cover"
+    }
+   ],
    "comments": []
   },
   {
    "id": "SHORT-4",
    "title": "SHORT-4: the wall of covers",
    "type": "film",
-   "status": "doing",
-   "note": "A strict viewer gave 4 of 10: scrolling covers is nothing new, the letters are the point. Recorded again: it starts with the finger on the letters.",
-   "updated": "2026-12-24T21:22:00Z",
+   "status": "testing",
+   "note": "New idea: it starts with the finger on the letters, and the covers follow it. Being judged.",
+   "updated": "2026-12-25T00:01:56Z",
    "commits": [],
    "media": [
     {
      "file": "short-4-the-wall-preview.mp4",
-     "caption": "First version"
+     "caption": "Newest version"
     },
     {
      "file": "short-4-the-wall-cover.jpg",
@@ -95,14 +104,14 @@
    "id": "SHORT-5",
    "title": "SHORT-5: tap a line of the lyrics",
    "type": "film",
-   "status": "doing",
-   "note": "A strict viewer gave 5 of 10: best idea, but the line that lights up lay under the captions of the phone, and there was only one tap. Recorded again with a tap every few seconds.",
-   "updated": "2026-12-24T21:22:00Z",
+   "status": "testing",
+   "note": "A tap every few seconds now, and the line that lights up is clear of the captions of the phone. The song has no singing, the words are made up; the clip text says so. Being judged.",
+   "updated": "2026-12-25T00:01:56Z",
    "commits": [],
    "media": [
     {
      "file": "short-5-tap-the-line-preview.mp4",
-     "caption": "First version"
+     "caption": "Newest version"
     },
     {
      "file": "short-5-tap-the-line-cover.jpg",
@@ -135,11 +144,20 @@
    "id": "SHORT-7",
    "title": "SHORT-7: five stars and play counts",
    "type": "film",
-   "status": "doing",
-   "note": "A strict viewer gave 4 of 10: too long and too much like a lesson, and the player stood still while music was heard. It is recorded again in about 12 seconds, while the song plays.",
-   "updated": "2026-12-24T19:50:00Z",
+   "status": "testing",
+   "note": "Twelve seconds instead of nineteen, recorded while the song plays. Being judged.",
+   "updated": "2026-12-25T00:01:56Z",
    "commits": [],
-   "media": [],
+   "media": [
+    {
+     "file": "short-7-five-stars-preview.mp4",
+     "caption": "Newest version"
+    },
+    {
+     "file": "short-7-five-stars-cover.jpg",
+     "caption": "Cover"
+    }
+   ],
    "comments": []
   },
   {
