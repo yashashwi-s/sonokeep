@@ -21,6 +21,30 @@ final class RandomSongTransferTests: XCTestCase {
         }
     }
 
+    /// The same song lies on two drives and one of them is away.
+    func testASongIsSentFromTheCopyThatIsThere() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Copies-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent("song.flac"), data = Data([1, 2, 3])
+        try data.write(to: file)
+        var away = Track(id: UUID(), filePath: "/Volumes/away/song.flac", format: .flac, title: "Song")
+        away.contentSHA256 = SyncSHA256.hashData(data)
+        away.isOffline = true
+        var here = Track(id: UUID(), filePath: file.path, format: .flac, title: "Song")
+        here.contentSHA256 = away.contentSHA256
+        let database = try LibraryDatabase.inMemory()
+        try await database.upsertTracks([away])
+        try await database.upsertTracks([here])
+        let server = MacCompanionSyncServer(
+            database: database, pskStore: InMemorySyncPSKStore(), stateDirectory: folder.appendingPathComponent("state"),
+            serverPeerID: "mac", serverDisplayName: "Mac", serverDeviceModel: "Mac"
+        )
+        let request = SyncFileChunkRequestMessage(contentSHA256: SyncSHA256.hashData(data), byteOffset: 0, maxLength: 100)
+        let answer = try await server.handleFileChunk(request, fromPeerID: "phone")
+        XCTAssertEqual(answer.chunkData, data)
+    }
+
     func testOnlyHalfLoadedFilesNobodyWillFinishAreDeleted() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Parts-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }

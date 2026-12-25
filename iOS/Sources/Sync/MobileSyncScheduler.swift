@@ -372,8 +372,10 @@ public final class MobileSyncScheduler: Sendable {
     /// - Filters out unsupported mobile formats (DSD `.dsf`/`.dff`, WMA `.wma`).
     /// - Deduplicates audio by `contentSHA256` against existing local tracks and within the batch.
     /// - Deduplicates album artwork hashes so each unique cover is downloaded at most once per album.
+    /// - `updatedTracks` are here already and only their tags changed. Their covers may still be missing.
     public func buildPlan(
         incomingTracks: [Track],
+        updatedTracks: [Track] = [],
         preferAAC256: Bool,
         prioritizedTrackIDs: [UUID] = [],
         explicitRecentlyAddedIDs: Set<UUID> = [],
@@ -406,13 +408,15 @@ public final class MobileSyncScheduler: Sendable {
         var uniqueArtworkHashes: [String] = []
         var seenArtworkHashes = Set<String>()
 
-        for (track, tier) in ordered {
+        for track in ordered.map(\.track) + updatedTracks {
             if let artHash = track.artworkHash, !artHash.isEmpty, seenArtworkHashes.insert(artHash).inserted {
-                if try await database.fetchArtwork(hash: artHash) == nil {
+                if try await !database.hasArtwork(hash: artHash) {
                     uniqueArtworkHashes.append(artHash)
                 }
             }
+        }
 
+        for (track, tier) in ordered {
             let rawSHA = (track.contentSHA256?.isEmpty == false ? track.contentSHA256 : track.fileHash) ?? ""
             guard !rawSHA.isEmpty else { continue }
 
@@ -557,6 +561,16 @@ public final class MobileSyncScheduler: Sendable {
             ))
         }
 
+        /// Clean up a superseded AAC-256 copy once its song has moved to another file and no other row uses it.
+        func removeSupersededAAC(of previous: Track?, replacedBy path: String) async {
+            guard let priorPath = previous?.filePath, priorPath != path, priorPath.hasSuffix("-aac256.m4a"),
+                  (try? await database.fetchTrack(filePath: priorPath)) == nil else { return }
+            let oldSize = (try? FileManager.default.attributesOfItem(atPath: priorPath)[.size] as? NSNumber)?.int64Value ?? 0
+            if (try? FileManager.default.removeItem(atPath: priorPath)) != nil, hasSpaceLimit {
+                trackedUsedBytes = max(0, trackedUsedBytes - oldSize)
+            }
+        }
+
         var failedTracks: [Track] = []
         var tracksOverSpaceLimit: [Track] = []
         var failuresInARow = 0
@@ -584,6 +598,8 @@ public final class MobileSyncScheduler: Sendable {
                     isTranscodedAAC256: existingPath.hasSuffix("-aac256.m4a")
                 )
                 try await database.upsertTrack(committedTrack, originDeviceID: peerID)
+                // Songs with the same audio share the copy, so it goes with the last one.
+                await removeSupersededAAC(of: existingLocalTrack, replacedBy: existingPath)
                 committedIDs.append(committedTrack.id)
                 deduplicatedAudioCount += 1
 
@@ -606,7 +622,8 @@ public final class MobileSyncScheduler: Sendable {
             }
 
             // Case B: Download audio file into `.skpart`, verify SHA-256, and commit atomically.
-            let preferAAC = scope.saveSpaceTranscodeAAC256 && item.track.format.isLossless
+            let preferAAC = scope.saveSpaceTranscodeAAC256
+                && MobileSyncManager.losslessTranscodeFormats.contains(item.track.format)
             let destURL = destinationURL(
                 for: item.track,
                 contentSHA256: item.contentSHA256,
@@ -689,7 +706,11 @@ public final class MobileSyncScheduler: Sendable {
 
                 if await isRemovedOnDevice?(item.track.id) == true {
                     if (try? await database.fetchTrack(filePath: committedURL.path)) == nil {
-                        try? FileManager.default.removeItem(at: committedURL)
+                        let size = (try? FileManager.default.attributesOfItem(atPath: committedURL.path)[.size] as? NSNumber)?.int64Value ?? 0
+                        // Counted above, but it takes no space any more.
+                        if (try? FileManager.default.removeItem(at: committedURL)) != nil, hasSpaceLimit {
+                            trackedUsedBytes = max(0, trackedUsedBytes - size)
+                        }
                     }
                     continue
                 }
@@ -707,16 +728,7 @@ public final class MobileSyncScheduler: Sendable {
                 // Commit immediately to SQLite and post library change notification so playback works right away.
                 try await database.upsertTrack(committedTrack, originDeviceID: peerID)
 
-                // Clean up superseded AAC-256 copy if this track just upgraded back to lossless and no other row uses it.
-                if let priorPath = existingLocalTrack?.filePath,
-                   priorPath != committedURL.path,
-                   priorPath.hasSuffix("-aac256.m4a"),
-                   (try? await database.fetchTrack(filePath: priorPath)) == nil {
-                    let oldSize = (try? FileManager.default.attributesOfItem(atPath: priorPath)[.size] as? NSNumber)?.int64Value ?? 0
-                    if (try? FileManager.default.removeItem(atPath: priorPath)) != nil, hasSpaceLimit {
-                        trackedUsedBytes = max(0, trackedUsedBytes - oldSize)
-                    }
-                }
+                await removeSupersededAAC(of: existingLocalTrack, replacedBy: committedURL.path)
 
                 committedIDs.append(committedTrack.id)
                 downloadedAudioCount += 1
@@ -806,7 +818,7 @@ public final class MobileSyncScheduler: Sendable {
 
     public func destinationURL(for track: Track, contentSHA256: String, preferAAC256: Bool) -> URL {
         let sanitized = Self.sanitizeHashToken(contentSHA256)
-        if preferAAC256 && track.format.isLossless {
+        if preferAAC256 && MobileSyncManager.losslessTranscodeFormats.contains(track.format) {
             return musicDirectoryURL.appendingPathComponent("\(sanitized)-aac256.m4a")
         }
         let ext = track.format.defaultFileExtension

@@ -623,7 +623,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             try await session.connect(timeoutSeconds: 8.0)
             defer { Task { await session.disconnect() } }
             let resp = try await session.updateScope(newScope)
-            applyScopeResponse(resp, forPeerID: targetPeer.peerID, markSynced: true)
+            applyScopeResponse(resp, forPeerID: targetPeer.peerID, markSynced: true, askedAfterEdit: meta.scopeUpdatedAt)
         } catch {
             // Leave `hasUnpushedScopeChange = true` so the next sync pushes this scope via LWW.
         }
@@ -828,6 +828,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             let effectivePriorityIDs = overridePriorityIDs ?? self.prioritizedTrackIDs
             let plan = try await scheduler.buildPlan(
                 incomingTracks: pullOutcome.tracksNeedingAudioOrCommit + tracksToRetry,
+                updatedTracks: pullOutcome.updatedTracks,
                 preferAAC256: negotiatedScope.saveSpaceTranscodeAAC256,
                 prioritizedTrackIDs: effectivePriorityIDs
             )
@@ -924,7 +925,15 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             peer.lastInSeq = max(peer.lastInSeq, pullOutcome.latestServerSeq)
             peer.lastSyncAt = Date()
             peer.scope = negotiatedScope
-            try await database.upsertSyncPeer(peer)
+            let finished = peer
+            // Another choice of music made while this sync was running is sent with the next one, so it must stay.
+            let scopeWasEdited = persistedState.peerMetadata[peerID]?.hasUnpushedScopeChange == true
+            _ = try await database.updateSyncPeer(peerID: peerID) {
+                $0.lastInSeq = finished.lastInSeq
+                $0.lastOutSeq = finished.lastOutSeq
+                $0.lastSyncAt = finished.lastSyncAt
+                if !scopeWasEdited { $0.scope = finished.scope }
+            }
 
             let receipt = MobileLastSyncReceipt(
                 completedAt: peer.lastSyncAt ?? Date(),
@@ -1289,15 +1298,17 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             let macUnchangedSinceLastSync = (meta.lastSyncedScope == remoteResp.scope)
             let localIsNewer = (meta.scopeUpdatedAt ?? .distantPast) >= (peer.lastSyncAt ?? .distantPast)
             if macUnchangedSinceLastSync || localIsNewer {
-                let updatedResp = try await session.updateScope(peer.scope)
-                applyScopeResponse(updatedResp, forPeerID: peer.peerID, markSynced: true)
+                // `peer` was read when the sync began, and the user may have chosen since then.
+                let chosen = try await database.fetchSyncPeer(peerID: peer.peerID)?.scope ?? peer.scope
+                let updatedResp = try await session.updateScope(chosen)
+                applyScopeResponse(updatedResp, forPeerID: peer.peerID, markSynced: true, askedAfterEdit: meta.scopeUpdatedAt)
                 peer.scope = updatedResp.scope
                 return updatedResp.scope
             }
         }
 
         // Pull Mac scope directly via LWW when there is no newer local scope edit.
-        applyScopeResponse(remoteResp, forPeerID: peer.peerID, markSynced: true)
+        applyScopeResponse(remoteResp, forPeerID: peer.peerID, markSynced: true, askedAfterEdit: meta.scopeUpdatedAt)
         peer.scope = remoteResp.scope
         return remoteResp.scope
     }
@@ -1305,10 +1316,13 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private func applyScopeResponse(
         _ resp: SyncScopeResponseMessage,
         forPeerID peerID: String,
-        markSynced: Bool
+        markSynced: Bool,
+        askedAfterEdit lastEdit: Date?
     ) {
+        // The Mac can take seconds to answer. What the user chose meanwhile is newer than the answer and still has to be sent.
+        let wasEditedSince = persistedState.peerMetadata[peerID]?.scopeUpdatedAt != lastEdit
         let selectedID = selectedScopePeerID ?? pairedPeers.first?.peerID
-        if selectedID == nil || selectedID == peerID || pairedPeers.count <= 1 {
+        if !wasEditedSince, selectedID == nil || selectedID == peerID || pairedPeers.count <= 1 {
             scope = resp.scope
         }
         matchedTrackCount = resp.matchedTrackCount
@@ -1334,7 +1348,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             // Songs that got into "most played" or a smart playlist without a change of their own are in no change log.
             if let selection = resp.selection, selection != meta.lastSelection { meta.needsFullScopePull = true }
             meta.lastSelection = resp.selection
-            meta.hasUnpushedScopeChange = false
+            if !wasEditedSince { meta.hasUnpushedScopeChange = false }
             meta.lastSyncedScope = resp.scope
             persistedState.peerMetadata[peerID] = meta
             savePersistedState()
@@ -1596,6 +1610,22 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         return chunks
     }
 
+    /// The user can choose other music, or delete songs, while changes are sent. So only what belongs to the sending is
+    /// written back, never the whole record as it was when the sync began.
+    private func noteOutbound(_ meta: MobilePeerSyncMetadata, forPeerID peerID: String) {
+        var current = persistedState.peerMetadata[peerID] ?? MobilePeerSyncMetadata()
+        current.pendingOutboundBatchID = meta.pendingOutboundBatchID
+        current.pendingOutboundBatch = meta.pendingOutboundBatch
+        current.pendingOutboundQueue = meta.pendingOutboundQueue
+        current.lastSyncedStudioAppearanceAt = meta.lastSyncedStudioAppearanceAt
+        persistedState.peerMetadata[peerID] = current
+    }
+
+    private func saveOutSeq(of peer: SyncPeerRecord) async {
+        let seq = peer.lastOutSeq
+        _ = try? await database.updateSyncPeer(peerID: peer.peerID) { $0.lastOutSeq = seq }
+    }
+
     private func commitAcknowledgedOutboundBatch(
         _ batch: MobilePendingOutboundBatch,
         ack: SyncMutationAckMessage,
@@ -1614,12 +1644,12 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         if let studioUpdatedAt = batch.studioUpdatedAt {
             meta.lastSyncedStudioAppearanceAt = studioUpdatedAt
         }
-        persistedState.peerMetadata[peer.peerID] = meta
+        noteOutbound(meta, forPeerID: peer.peerID)
         savePersistedState()
 
         if batch.upToOutSeq > 0 {
             peer.lastOutSeq = max(peer.lastOutSeq, batch.upToOutSeq)
-            try? await database.upsertSyncPeer(peer)
+            await saveOutSeq(of: peer)
         }
 
         if !ack.alreadyApplied {
@@ -1663,7 +1693,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             meta.pendingOutboundQueue.insert(contentsOf: migrated, at: 0)
             meta.pendingOutboundBatch = nil
             meta.pendingOutboundBatchID = meta.pendingOutboundQueue.first?.payload.batchID
-            persistedState.peerMetadata[peer.peerID] = meta
+            noteOutbound(meta, forPeerID: peer.peerID)
             savePersistedState()
         }
 
@@ -1683,11 +1713,11 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                     meta.pendingOutboundQueue.removeFirst()
                     if head.upToOutSeq > 0 {
                         peer.lastOutSeq = max(peer.lastOutSeq, head.upToOutSeq)
-                        try? await database.upsertSyncPeer(peer)
+                        await saveOutSeq(of: peer)
                     }
                 }
                 meta.pendingOutboundBatchID = meta.pendingOutboundQueue.first?.payload.batchID
-                persistedState.peerMetadata[peer.peerID] = meta
+                noteOutbound(meta, forPeerID: peer.peerID)
                 savePersistedState()
                 continue
             }
@@ -1700,10 +1730,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 meta.pendingOutboundQueue.removeFirst()
                 if head.upToOutSeq > 0 {
                     peer.lastOutSeq = max(peer.lastOutSeq, head.upToOutSeq)
-                    try? await database.upsertSyncPeer(peer)
+                    await saveOutSeq(of: peer)
                 }
                 meta.pendingOutboundBatchID = meta.pendingOutboundQueue.first?.payload.batchID
-                persistedState.peerMetadata[peer.peerID] = meta
+                noteOutbound(meta, forPeerID: peer.peerID)
                 savePersistedState()
                 continue
             }
@@ -2041,7 +2071,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         meta.pendingOutboundBatch = nil
         meta.pendingOutboundQueue = subBatches
         meta.pendingOutboundBatchID = subBatches.first?.payload.batchID
-        persistedState.peerMetadata[peer.peerID] = meta
+        noteOutbound(meta, forPeerID: peer.peerID)
         savePersistedState()
 
         try await drainPendingOutboundQueue(session: session, peer: &peer, meta: &meta, stats: &stats)
@@ -2051,7 +2081,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private struct RemotePullOutcome {
         let entriesCount: Int
         let latestServerSeq: Int64
-        let metadataUpdatedCount: Int
+        /// Songs that are here already and got new tags, ratings or covers.
+        let updatedTracks: [Track]
+        var metadataUpdatedCount: Int { updatedTracks.count }
         let tracksNeedingAudioOrCommit: [Track]
         /// Songs whose full record arrived, or that the Mac removed.
         let replacedOrRemovedTrackIDs: Set<UUID>
@@ -2390,7 +2422,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         return RemotePullOutcome(
             entriesCount: allEntries.count,
             latestServerSeq: highestSeq,
-            metadataUpdatedCount: metadataUpdatesToUpsert.count,
+            updatedTracks: metadataUpdatesToUpsert,
             tracksNeedingAudioOrCommit: tracksNeedingTransfer,
             replacedOrRemovedTrackIDs: Set(remoteTracksByID.keys).union(
                 allEntries.lazy.filter { $0.entityType == .track && $0.op == .delete }.compactMap { UUID(uuidString: $0.entityID) }
@@ -3110,7 +3142,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         )
     }
 
-    nonisolated private static let losslessTranscodeFormats: Set<AudioFormat> = [
+    /// What the Mac converts for "Save space" (`MacSyncTranscodeCache`). DSD is lossless too, but comes as it is.
+    nonisolated static let losslessTranscodeFormats: Set<AudioFormat> = [
         .flac, .alac, .wav, .aiff, .wavpack, .ape
     ]
 
