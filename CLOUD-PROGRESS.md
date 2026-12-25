@@ -131,7 +131,7 @@
 
 **Mac and iPhone checks of 40cb1a9b: both green, so 305e8dba, 26afbb59, 96ae8b63 and the loop test of the iPhone are proven there.**
 
-**Mac check of 981c8f24: green in every test, so every row up to 894da70b is proven there.** Its iPhone check was still running when this was written.
+**Mac check of 981c8f24: green in every test, so every row up to 894da70b is proven there.** Its iPhone check too.
 
 **Checks of b935877e: iPhone green; Mac: only RandomExportTests, the same invisible sign, this time in an artist (test corrected).**
 
@@ -172,6 +172,7 @@ Loading all songs 750 to 1170; a search that mixes text OR other rules still bui
 In `AppState.performScan` (lines of this branch): 6996 the number is sent every 25 files, so it ends below the total; 6728 pass `onFound` for "n found so far"; 6882 CUE sheets are not counted; 7021 skipped files with CUE rows are missing from the final total (`skippedUnchangedCount += existingFPs.count`); 6732 a scan cannot be stopped (when it is: write `pendingBatch` and `pendingMoves` first and never go on to "mark missing songs offline"); 6695 two sources share one text. `AudioIntegrityVerifierView.swift:184`: the number can go back, use `max`. `DuplicateQualityMatrixView.swift:1123` can pass `onProgress`.
 
 ## Open: found by reading, not proven
+- Unfinished: claude/sound-library-wip-phone-player, repairs and a random test for the iPhone's player (25 December, 16:45), not yet read or joined.
 - Pairing, by reading: when the last answer is lost the Mac has the new key and the phone none, so pair again (`SyncServiceEndpoints.swift` about 516); Cancel while a new code opens shows a dead code (about 402); `MobileSyncManager.swift` about 1645 saves the whole waiting queue after each piece. If the Mac app is quit between removing a phone and pairing it again, plays of a lost answer still count twice.
 - Lab only: two of the `MobileSyncClientTests` (pairing keys, auto-sync) fail on Linux, before and after this round.
 - Shown by runs, not repaired: 27 or more foreign bytes behind or inside an Ogg file give an error instead of a song (`OggOpusCodec.swift:110`); parts of a chained file with another rate or channel count are left out; joined MP3s whose first part has a Xing header show only that part's length. By reading: the file check calls a cut Ogg clean (`AudioIntegrityVerifier.swift:320`).
