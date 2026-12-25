@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-25T10:45:00Z",
+  "updated": "2026-12-25T11:10:00Z",
   "now": "The eighth version, with everything up to three o'clock, is being checked on Mac and iPhone. One fault from joining was found and repaired before that.",
   "limits": {
-    "at": "2026-12-25T10:38:31Z",
-    "window": 36,
+    "at": "2026-12-25T11:07:41Z",
+    "window": 50,
     "reset": "2026-12-25T14:50:00Z",
-    "week": 69
+    "week": 71
   },
   "cards": [
     {
