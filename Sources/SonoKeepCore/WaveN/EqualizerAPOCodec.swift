@@ -82,7 +82,7 @@ public enum EqualizerAPOCodec: Sendable {
                 for entry in rhs.split(separator: ";") {
                     let parts = entry.split(whereSeparator: { $0.isWhitespace })
                     if parts.count >= 2,
-                       let f = parseDecimal(String(parts[0])), f > 0,
+                       let f = parseDecimal(String(parts[0])), (1...1_000_000).contains(f),
                        let g = parseDecimal(String(parts[1])) {
                         graphicPairs.append((f, g))
                     }
@@ -112,7 +112,7 @@ public enum EqualizerAPOCodec: Sendable {
 
         // Convert GraphicEQ pairs if no parametric Filter bands were found
         if bands.isEmpty && !graphicPairs.isEmpty {
-            let sortedPairs = graphicPairs.sorted { $0.0 < $1.0 }
+            let sortedPairs = EQPlotGeometry.thinned(graphicPairs.sorted { $0.0 < $1.0 })
             for idx in 0..<sortedPairs.count {
                 let (freq, gain) = sortedPairs[idx]
                 let bwOctaves: Double

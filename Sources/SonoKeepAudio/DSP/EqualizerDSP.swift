@@ -538,7 +538,7 @@ public extension HeadphoneProfile {
         }
 
         if parsedBands.isEmpty && !graphicPairs.isEmpty {
-            let sortedPairs = graphicPairs.sorted { $0.0 < $1.0 }
+            let sortedPairs = EQPlotGeometry.thinned(graphicPairs.sorted { $0.0 < $1.0 })
             for idx in 0..<sortedPairs.count {
                 let (freq, gain) = sortedPairs[idx]
                 // Estimate octave bandwidth from adjacent frequencies for accurate Q

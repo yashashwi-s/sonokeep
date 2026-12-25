@@ -390,6 +390,14 @@ public enum EQPlotGeometry: Sendable {
         return total
     }
 
+    /// As many points of a "GraphicEQ" line as the equalizer has bands for, spread evenly over the whole line.
+    /// Files from AutoEQ have 127. Every point is compared with every other one, so a line with 100,000 would take hours.
+    public static func thinned(_ points: [(Double, Double)], to limit: Int = 182) -> [(Double, Double)] {
+        guard limit > 1, points.count > limit else { return points }
+        let step = Double(points.count - 1) / Double(limit - 1)
+        return (0..<limit).map { points[min(points.count - 1, Int((Double($0) * step).rounded()))] }
+    }
+
     /// Gains for peaking `bands` whose summed response passes through `targetsDb` at each band's own frequency.
     /// Neighbouring bands overlap, so giving every band the wanted gain adds up to about twice the wanted curve.
     public static func gainsMatchingCurve(

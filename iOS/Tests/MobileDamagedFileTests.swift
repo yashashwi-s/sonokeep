@@ -50,4 +50,26 @@ final class MobileDamagedFileTests: XCTestCase {
         }
         XCTAssertTrue(server.isRunning)
     }
+
+    // MARK: - Equalizer files
+
+    /// Every point is compared with every other one, so a line with 100,000 points kept the page busy for hours.
+    func testAnEqualizerLineWithTooManyPointsIsReadAtOnce() {
+        let points = (0..<100_000).map { "\(20 + Double($0) * 0.19) 3" }.joined(separator: "; ")
+        let start = Date()
+        let profile = EqualizerAPOCodec.parse("GraphicEQ: " + points)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 20)
+        XCTAssertGreaterThan(profile.bands.count, 100)
+        XCTAssertLessThanOrEqual(profile.bands.count, 182)
+        // The whole line is still covered, up to the treble.
+        XCTAssertLessThan(profile.bands.map(\.frequencyHz).min() ?? 0, 21)
+        XCTAssertGreaterThan(profile.bands.map(\.frequencyHz).max() ?? 0, 18_000)
+        XCTAssertEqual(profile.preampDb, -3, accuracy: 0.001)
+    }
+
+    func testAnEqualizerLineWithImpossibleFrequenciesGivesNoBrokenBands() {
+        let profile = EqualizerAPOCodec.parse("GraphicEQ: 1e-320 1; 25 -1.2; 1000 2; 1e308 3")
+        XCTAssertEqual(profile.bands.count, 2)
+        XCTAssertTrue(profile.bands.allSatisfy { $0.q.isFinite && $0.gainDb.isFinite })
+    }
 }
