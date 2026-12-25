@@ -1,16 +1,16 @@
 {
   "area": "all",
   "by": "neon",
-  "now": "All first-round safety, lyrics, drive sync, redo, and test repairs are merged with the latest app and sent to the Macs and iPhone for checking.",
-  "updated": "2026-12-25T13:28:00Z",
+  "now": "First Mac and iPhone check finished: iPhone is completely green; Mac built cleanly and our new drive-cleanup test caught a real macOS leftover-file bug, now repaired. Working on crash and stability repairs for the next check.",
+  "updated": "2026-12-25T14:45:00Z",
   "cards": [
     {
       "id": "NSF-1",
       "title": "The whole app is checked for safety, crashes and missing tests",
       "type": "test",
       "status": "doing",
-      "note": "The first batch of repairs and new tests is written, checked on Linux where possible, and sent to the Macs and iPhone. Waiting for the results before moving on to the next round.",
-      "updated": "2026-12-25T13:28:00Z",
+      "note": "First check finished on Mac and iPhone: iPhone passed every test; Mac built cleanly and passed all new safety, lyrics, redo, remote, and import tests except our new drive-cleanup test caught a real macOS bug with leftover hidden files (repaired, ready for the next check). Now repairing eight crash and stability faults found in the second pass.",
+      "updated": "2026-12-25T14:45:00Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -20,8 +20,8 @@
       "title": "Songs, covers, archives, and drive sync stay inside their chosen folders",
       "type": "bug",
       "status": "testing",
-      "note": "Downloaded server songs, cover images, update links, extracted archives, CUE sheets, and portable drive copies now stay within their expected folders and safe file types. Linked artist folders on portable drives are skipped without copying duplicates or miscounting free space, names with ~ or backslashes copy normally, and checking 50,000 songs in a drive list dropped from 15.6 seconds to 0.05 seconds on Linux. Sent to the Macs and iPhone; waiting for a green check.",
-      "updated": "2026-12-25T13:28:00Z",
+      "note": "Passed all iPhone tests and built cleanly on Mac. Our new portable-drive cleanup test caught a real macOS bug where leftover hidden temp twins were skipped; repaired and ready for the next Mac check. Checking 50,000 songs in a drive list dropped from 15.6 seconds to 0.05 seconds on Linux.",
+      "updated": "2026-12-25T14:45:00Z",
       "commits": [
         "4ba5e089",
         "6efa14a8",
@@ -30,6 +30,7 @@
         "7e0fbd75",
         "41f3ca89",
         "b441e574",
+        "00723160",
         "29c6c0d1",
         "3f6a63d3",
         "bbb7cd8f",
@@ -45,8 +46,8 @@
       "title": "Timed lyrics stay saved in library-only mode and keep word timing everywhere",
       "type": "bug",
       "status": "testing",
-      "note": "Saving in Lyrics Sync Studio now keeps timed lyrics and untimed lines in the library when files are left untouched, updates the library when a lyrics file is saved beside the song, and keeps word-by-word timing aligned across offsets, shifts, and the living-room TV display. Tested on Linux; waiting for the Mac and iPhone check.",
-      "updated": "2026-12-25T13:28:00Z",
+      "note": "Passed all Mac and iPhone tests in the first check. Also repaired a small follow-up where shifting lyrics dropped the end-of-word mark at the end of a line; ready for the next check.",
+      "updated": "2026-12-25T14:45:00Z",
       "commits": [
         "72701241",
         "22971dd6",
@@ -56,7 +57,8 @@
         "d0fa10fd",
         "4a0365c5",
         "f3437546",
-        "25a03146"
+        "25a03146",
+        "17ade816"
       ],
       "media": [],
       "comments": []
@@ -66,8 +68,8 @@
       "title": "Redo of tag edits and file moves works reliably and protects newer edits",
       "type": "bug",
       "status": "testing",
-      "note": "Redoing a tag edit or file move now replays moved files, binds the next Undo to the new step, re-offers Redo if file changes are switched off, and never undoes a newer edit with the same name if Redo fails. Written with tests; waiting for the Mac check.",
-      "updated": "2026-12-25T13:28:00Z",
+      "note": "All new Redo and safety tests passed on Mac; waiting for a completely green Mac run to mark done.",
+      "updated": "2026-12-25T14:45:00Z",
       "commits": [
         "655aaca7",
         "bce86e82"
@@ -80,8 +82,8 @@
       "title": "Remote display and server controls handle repeated bad sign-ins cleanly",
       "type": "bug",
       "status": "testing",
-      "note": "Remote control and the living-room TV display now limit repeated wrong sign-ins separately, do not lock out a TV when an old page keeps retrying the same expired link, and stop retrying automatically once a link expires. Tested on Linux; waiting for the Mac check.",
-      "updated": "2026-12-25T13:28:00Z",
+      "note": "All new remote control and TV display tests passed on Mac; waiting for a completely green Mac run to mark done.",
+      "updated": "2026-12-25T14:45:00Z",
       "commits": [
         "fb0956c6",
         "b32a401b"
@@ -94,8 +96,8 @@
       "title": "DSD sync format choice, Windows CSV playlists, and missing safety tests",
       "type": "test",
       "status": "testing",
-      "note": "Mac and iPhone now share one list of formats converted to AAC when saving space (so DSD stays original), Windows-formatted CSV playlists split rows properly, silent test skips were replaced with real checks, and new tests cover backup snapshot cleanup, Swinsian imports, smart playlist sync, and remote polling without touching saved logins. Passed on Linux where runnable; waiting for the Mac and iPhone check.",
-      "updated": "2026-12-25T13:28:00Z",
+      "note": "All new iPhone and Mac tests for DSD format choice, Windows CSV playlists, snapshot cleanup, Swinsian imports, smart playlist sync, and remote polling passed in the first check; waiting for a completely green Mac run to mark done.",
+      "updated": "2026-12-25T14:45:00Z",
       "commits": [
         "5c7c2aeb",
         "0a29b459",
