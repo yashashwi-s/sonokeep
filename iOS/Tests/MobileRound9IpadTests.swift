@@ -112,4 +112,15 @@ final class MobileRound9IpadTests: XCTestCase {
         XCTAssertFalse(MobileRemoteControlClient.keepsMacOnPage(in: .disconnected))
         XCTAssertFalse(MobileRemoteControlClient.keepsMacOnPage(in: .failed("Gone")))
     }
+
+    /// "2 ALBUMS" stood on the Travel Vault although one of them had been deleted, and nothing on the page could unpin it.
+    func testPinsOfDeletedAlbumsAreNotCounted() {
+        let here = Track(filePath: "/music/a.flac", title: "One", artists: ["Artist"], album: "Here")
+        let gone = Track(filePath: "/music/b.flac", title: "Two", artists: ["Artist"], album: "Gone")
+        let pinned: Set<String> = [
+            TravelVaultPlanner.canonicalAlbumKey(for: here), TravelVaultPlanner.canonicalAlbumKey(for: gone)
+        ]
+        let left = pinned.intersection(MobileTravelVaultView.albumKeys(of: [here]))
+        XCTAssertEqual(left, [TravelVaultPlanner.canonicalAlbumKey(for: here)])
+    }
 }
