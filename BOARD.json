@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-25T11:46:00Z",
- "now": "Waiting for the test Mac. It checks the scroll bar of the albums and typing a title in the song list.",
+ "updated": "2026-12-25T12:05:15Z",
+ "now": "Waiting until 18:40, because most of the usage window is spent. Everything is saved, and the test Mac is checking the last repairs.",
  "limits": {
-  "at": "2026-12-25T11:46:00Z",
-  "window": 74,
+  "at": "2026-12-25T12:05:04Z",
+  "window": 85,
   "reset": "2026-12-25T14:50:00Z",
-  "week": 74
+  "week": 75
  },
  "cards": [
   {
