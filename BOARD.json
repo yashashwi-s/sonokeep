@@ -1,7 +1,7 @@
 {
  "area": "mac",
- "updated": "2026-12-25T00:22:00Z",
- "now": "Only small things are red now; the check of this morning's work is next.",
+ "updated": "2026-12-25T01:23:00Z",
+ "now": "All open work is written; two checks run one after the other, then what is red gets repaired.",
  "limits": {
   "at": "2026-12-25T00:13:18Z",
   "window": 37,
@@ -690,6 +690,35 @@
    "media": [],
    "comments": [],
    "updated": "2026-12-25T00:06:00Z"
+  },
+  {
+   "id": "MAC-48",
+   "title": "The iPhone finds the Mac again when macOS stopped the sync service",
+   "type": "bug",
+   "status": "testing",
+   "note": "The Sync page showed sync as on although nobody could connect. Now it starts again once by itself, and says so when it stays off. Written with a test, the check is still to come.",
+   "commits": [
+    "ddfc174b",
+    "d38dc9ce"
+   ],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-25T01:23:00Z"
+  },
+  {
+   "id": "MAC-49",
+   "title": "Next song, very long queues and edits of thousands of songs",
+   "type": "speed",
+   "status": "testing",
+   "note": "The player looked through all songs at every song change, a long queue was added up while the window stood still, and an edit of thousands of songs was worked out in the foreground. Written with tests, not measured yet.",
+   "commits": [
+    "1915e523",
+    "2fa8955a",
+    "80a801d9"
+   ],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-25T01:23:00Z"
   }
  ],
  "replies": []
