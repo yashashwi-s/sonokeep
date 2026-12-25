@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-25T12:05:15Z",
- "now": "Waiting until 18:40, because most of the usage window is spent. Everything is saved, and the test Mac is checking the last repairs.",
+ "updated": "2026-12-25T13:13:04Z",
+ "now": "Round finished. Two tests are still red: typing a title in the song list, and the list starting at the top after a click on a column. Their cause is not found yet.",
  "limits": {
-  "at": "2026-12-25T12:05:04Z",
-  "window": 85,
+  "at": "2026-12-25T13:13:04Z",
+  "window": 94,
   "reset": "2026-12-25T14:50:00Z",
-  "week": 75
+  "week": 77
  },
  "cards": [
   {
@@ -1255,9 +1255,9 @@
    "id": "MAC-77",
    "title": "Albums: the scroll bar is inside the window",
    "type": "bug",
-   "status": "testing",
-   "note": "With scroll bars that are always shown, as with a mouse, the bar of the Albums page stood half outside the window and the covers a little too far left. Older than this week, found in a picture. Repaired, not checked by the test Mac yet.",
-   "updated": "2026-12-25T10:25:20Z",
+   "status": "done",
+   "note": "With scroll bars that are always shown, as with a mouse, the bar of the Albums page stood half outside the window and the covers a little too far left. Older than this week, found in a picture. Repaired, and proved by a new test on 25 December, 17:46.",
+   "updated": "2026-12-25T13:13:04Z",
    "commits": [
     "a7a83817"
    ],
@@ -1269,11 +1269,22 @@
    "title": "Typing a title in the song list is not interrupted",
    "type": "bug",
    "status": "testing",
-   "note": "With more than 10,000 songs, the list read more songs in the background, drew itself again and took away the field somebody was typing in. Repaired, not checked by the test Mac yet.",
-   "updated": "2026-12-25T11:09:22Z",
+   "note": "With more than 10,000 songs, the list could draw itself again and take away the field somebody was typing in. One gap is closed, but the test is still red, so the real cause is not found yet.",
+   "updated": "2026-12-25T13:13:04Z",
    "commits": [
     "9486601c"
    ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-79",
+   "title": "The song list starts at the top after a click on a column",
+   "type": "bug",
+   "status": "testing",
+   "note": "On the Genres page, the list once stood at its end after a click on a column. Seen in one check on 25 December, 17:46; it was in order in the checks before. Cause not found yet.",
+   "updated": "2026-12-25T13:13:04Z",
+   "commits": [],
    "media": [],
    "comments": []
   }
