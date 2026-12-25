@@ -1078,6 +1078,9 @@ public struct MobileAdaptiveShellView<
                             else if isLibraryEmpty { emptyStateContent() }
                             else { libraryCategoryContent(category) }
                         }
+                        .navigationDestination(for: IPadSidebarDestination.self) { source in
+                            compactSourceView(source)
+                        }
                         .navigationTitle(tab.title)
                         .toolbar { compactUtilityToolbar }
                     }
@@ -1097,6 +1100,9 @@ public struct MobileAdaptiveShellView<
                     } else {
                         homeContent()
                     }
+                }
+                .navigationDestination(for: IPadSidebarDestination.self) { source in
+                    compactSourceView(source)
                 }
                 .navigationTitle(isLibraryEmpty ? "SonoKeep" : MobileRootTab.home.title)
                 .navigationBarTitleDisplayMode(.large)
@@ -1181,6 +1187,9 @@ public struct MobileAdaptiveShellView<
                                 }
                             }
                     }
+                }
+                .navigationDestination(for: IPadSidebarDestination.self) { source in
+                    compactSourceView(source)
                 }
             }
         }

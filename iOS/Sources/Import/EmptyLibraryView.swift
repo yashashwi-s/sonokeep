@@ -188,9 +188,8 @@ public struct EmptyLibraryView: View {
             // This page stands in for Library, where both are found otherwise. The iPad has them in its sidebar.
             if selectSidebarDestination == nil {
                 Section {
-                    NavigationLink {
-                        MobileOpenSubsonicView()
-                    } label: {
+                    // By value: the stack keeps these pages open when an import ends and the library takes this place.
+                    NavigationLink(value: IPadSidebarDestination.openSubsonic) {
                         choiceLabel(
                             title: "OpenSubsonic Servers",
                             subtitle: "Play from your own music server, such as Navidrome, Jellyfin or Gonic.",
@@ -199,9 +198,7 @@ public struct EmptyLibraryView: View {
                     }
                     .mobilePointerHover(.highlight)
 
-                    NavigationLink {
-                        MobileInternetRadioView()
-                    } label: {
+                    NavigationLink(value: IPadSidebarDestination.radio) {
                         choiceLabel(
                             title: "Internet Radio",
                             subtitle: "Listen to stations without any files of your own.",
