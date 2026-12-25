@@ -87,4 +87,24 @@ final class BrowsePageTests: XCTestCase {
             XCTAssertTrue(isShown, "\(search): \(robot.table?.numberOfRows ?? -1) songs, not \(rows)")
         }
     }
+
+    /// A search without a result said "No Artists" and "No Classical Works Tagged", as if the library had none.
+    func testPagesKnowThatTheSearchHidesTheSongs() async throws {
+        let state = AppState(inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.ensureBootstrapped()
+        for destination in [SidebarDestination.artists, .genres, .folders, .classical, .yearsAndDecades] {
+            state.destination = destination
+            XCTAssertFalse(state.searchHidesAllSongs, "an empty library, \(destination)")
+        }
+        try await state.database.upsertTracks([Track(filePath: "/Music/1.flac", format: .flac, title: "Song", artists: ["Björk"])])
+        await state.reloadTracksFromDatabase()
+        for destination in [SidebarDestination.artists, .genres, .folders, .classical, .yearsAndDecades] {
+            state.destination = destination
+            for (search, hides) in [("", false), ("bjork", false), ("zzzz", true)] {
+                state.searchQuery = search
+                await state.finishSearching()
+                XCTAssertEqual(state.searchHidesAllSongs, hides, "\(destination) \(search)")
+            }
+        }
+    }
 }

@@ -289,6 +289,8 @@ public struct ArtistsView: View {
                 .shownAfterAMoment()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(palette.background)
+            } else if appState.searchHidesAllSongs {
+                NothingFoundView().background(palette.background)
             } else if !artistSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
@@ -1167,6 +1169,8 @@ public struct GenresView: View {
                 .shownAfterAMoment()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(palette.background)
+            } else if appState.searchHidesAllSongs {
+                NothingFoundView().background(palette.background)
             } else if !genreSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")

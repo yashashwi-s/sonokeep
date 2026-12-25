@@ -128,7 +128,7 @@ public struct FolderTreeView: View {
                         Image(systemName: isFiltered ? "magnifyingglass" : "folder")
                             .font(.system(size: 24, weight: .light))
                             .foregroundStyle(palette.tertiaryInk)
-                        Text(isFiltered ? "No Matching Folders" : "No Folders Indexed")
+                        Text(isFiltered || appState.searchHidesAllSongs ? "No Matching Folders" : "No Folders Indexed")
                             .font(SKTokens.bodyFont(textSize, weight: .medium))
                             .foregroundStyle(palette.secondaryInk)
                         if isFiltered {
@@ -238,6 +238,8 @@ public struct FolderTreeView: View {
                 .shownAfterAMoment()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(palette.background)
+            } else if appState.searchHidesAllSongs {
+                NothingFoundView().background(palette.background)
             } else {
                 let isFiltered = !folderFilter.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 VStack(spacing: 8) {

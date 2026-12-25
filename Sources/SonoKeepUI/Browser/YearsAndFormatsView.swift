@@ -151,7 +151,9 @@ public struct YearsAndDecadesView: View {
                 customTracksRevision: hasYearFilter ? filteredTracksRevision : nil
             )
             .overlay {
-                if !isFiltering && !appState.isHydratingLargeLibrary && hasYearFilter && filteredTracks.isEmpty {
+                if appState.searchHidesAllSongs {
+                    NothingFoundView().background(palette.background)
+                } else if !isFiltering && !appState.isHydratingLargeLibrary && hasYearFilter && filteredTracks.isEmpty {
                     VStack(spacing: 8) {
                         Image(systemName: "calendar")
                             .font(.system(size: 26, weight: .light))
@@ -753,7 +755,9 @@ public struct FormatsAndHiResView: View {
                 customTracksRevision: hasActiveFilters ? filteredTracksRevision : nil
             )
             .overlay {
-                if !isFiltering && !appState.isHydratingLargeLibrary && hasActiveFilters && filteredTracks.isEmpty {
+                if appState.searchHidesAllSongs {
+                    NothingFoundView().background(palette.background)
+                } else if !isFiltering && !appState.isHydratingLargeLibrary && hasActiveFilters && filteredTracks.isEmpty {
                     VStack(spacing: 8) {
                         Image(systemName: "waveform")
                             .font(.system(size: 26, weight: .light))
