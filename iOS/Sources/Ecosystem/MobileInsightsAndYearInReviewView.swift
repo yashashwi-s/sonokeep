@@ -140,6 +140,8 @@ public struct MobileInsightsAndYearInReviewView: View {
         do {
             let source = try await MobileListeningHistory(database: store.database, tracks: store.tracks)
             let allTimeReport = try await source.insights(.allTime)
+            let askedPeriod = period
+            let askedYear = year
             let resolvedPeriod: InsightsTimePeriod
             if case let .customYear(y) = period, !allTimeReport.availableYears.contains(y) {
                 resolvedPeriod = .allTime
@@ -149,20 +151,23 @@ public struct MobileInsightsAndYearInReviewView: View {
             let activeReport = resolvedPeriod == .allTime
                 ? allTimeReport
                 : try await source.insights(resolvedPeriod)
-            let resolvedYear = allTimeReport.availableYears.contains(year)
-                ? year
-                : (allTimeReport.availableYears.first ?? year)
+            let resolvedYear = allTimeReport.availableYears.contains(askedYear)
+                ? askedYear
+                : (allTimeReport.availableYears.first ?? askedYear)
             let totalFull = (try? await store.database.fetchHeardInFullCount(year: nil)) ?? 0
             let yearFull = (try? await store.database.fetchHeardInFullCount(year: resolvedYear)) ?? 0
             guard !Task.isCancelled, store.searchIndexVersion == revision else { return }
             history = source
             hasPlays = allTimeReport.totalPlays > 0
-            period = resolvedPeriod
-            year = resolvedYear
+            // Both can be changed while a long history is read again. The new choice stays, and `updateReport` works it out.
+            if period == askedPeriod { period = resolvedPeriod }
+            if year == askedYear {
+                year = resolvedYear
+                heardInFullYearCount = yearFull
+            }
             insights = activeReport
             review = nil
             heardInFullTotalCount = totalFull
-            heardInFullYearCount = yearFull
         } catch {
             if !Task.isCancelled { loadError = String(localized: "Couldn’t read local history. \(error.plainText)") }
         }
