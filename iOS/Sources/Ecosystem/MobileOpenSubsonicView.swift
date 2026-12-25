@@ -91,6 +91,7 @@ private struct ServerBrowser: View {
             }
         }
         .mobileGroupedListSurface()
+        .mobileReadableFormMargins()
         .task { await servers.loadSavedCatalog() }
         .sheet(isPresented: $adding) {
             ServerSheet(servers: servers).mobileSheetTheme()
@@ -910,6 +911,7 @@ private struct ServerDownloadsView: View {
             }
         }
         .mobileGroupedListSurface()
+        .mobileReadableFormMargins()
         .navigationTitle("Downloads")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { downloads = ServerDownloads.songs(profileID: profileID) }
