@@ -82,8 +82,12 @@ public final class MacRemoteControlServer: @unchecked Sendable {
     private static let maxConnections = 64
     /// Each connection serves one request.
     private static let connectionLifetimeSeconds = 30.0
+    private var _onUnexpectedStop: (@Sendable (Error) -> Void)?
     /// Called when macOS ends a running server, for example because the network went away.
-    public var onUnexpectedStop: (@Sendable (Error) -> Void)?
+    public var onUnexpectedStop: (@Sendable (Error) -> Void)? {
+        get { lock.withLock { _onUnexpectedStop } }
+        set { lock.withLock { _onUnexpectedStop = newValue } }
+    }
 
     public init(handlers: MacRemoteControlHandlers) {
         self.handlers = handlers
@@ -118,11 +122,6 @@ public final class MacRemoteControlServer: @unchecked Sendable {
             )
         }
 
-        lock.withLock {
-            self.listener = nwListener
-            self.activeConfig = configuration
-        }
-
         nwListener.newConnectionHandler = { [weak self] connection in
             self?.handleConnection(connection)
         }
@@ -142,7 +141,8 @@ public final class MacRemoteControlServer: @unchecked Sendable {
                     if gate.claim() {
                         continuation.resume(throwing: error)
                     } else {
-                        self?.onUnexpectedStop?(error)
+                        let callback = self?.onUnexpectedStop
+                        callback?(error)
                     }
                 case .cancelled:
                     if gate.claim() {
@@ -151,6 +151,10 @@ public final class MacRemoteControlServer: @unchecked Sendable {
                 default:
                     break
                 }
+            }
+            lock.withLock {
+                self.listener = nwListener
+                self.activeConfig = configuration
             }
             nwListener.start(queue: queue)
         }

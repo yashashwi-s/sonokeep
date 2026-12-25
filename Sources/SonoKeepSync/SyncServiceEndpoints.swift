@@ -67,9 +67,18 @@ public final class SyncPeerBrowser: @unchecked Sendable {
     private var discoveredByID: [String: SyncDiscoveredMac] = [:]
     private var continuations: [UUID: AsyncStream<[SyncDiscoveredMac]>.Continuation] = [:]
 
-    public var onPeersChanged: (@Sendable ([SyncDiscoveredMac]) -> Void)?
+    private var _onPeersChanged: (@Sendable ([SyncDiscoveredMac]) -> Void)?
+    private var _onAccessDenied: (@Sendable (Bool) -> Void)?
+
+    public var onPeersChanged: (@Sendable ([SyncDiscoveredMac]) -> Void)? {
+        get { lock.withLock { _onPeersChanged } }
+        set { lock.withLock { _onPeersChanged = newValue } }
+    }
     /// `true` when the system does not let this app look around the local network, `false` once it does.
-    public var onAccessDenied: (@Sendable (Bool) -> Void)?
+    public var onAccessDenied: (@Sendable (Bool) -> Void)? {
+        get { lock.withLock { _onAccessDenied } }
+        set { lock.withLock { _onAccessDenied = newValue } }
+    }
 
     public init() {}
 
@@ -115,10 +124,14 @@ public final class SyncPeerBrowser: @unchecked Sendable {
             guard let self, let nwBrowser else { return }
             switch state {
             case .ready:
-                self.onAccessDenied?(false)
+                let callback = self.onAccessDenied
+                callback?(false)
             case .waiting(let error):
                 // kDNSServiceErr_PolicyDenied: Local Network is turned off for this app in Settings.
-                if case .dns(let code) = error, code == -65570 { self.onAccessDenied?(true) }
+                if case .dns(let code) = error, code == -65570 {
+                    let callback = self.onAccessDenied
+                    callback?(true)
+                }
             default:
                 break
             }
@@ -171,11 +184,11 @@ public final class SyncPeerBrowser: @unchecked Sendable {
         }
 
         let sorted = next.values.sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
-        let conts: [AsyncStream<[SyncDiscoveredMac]>.Continuation] = lock.withLock {
+        let (conts, callback) = lock.withLock { () -> ([AsyncStream<[SyncDiscoveredMac]>.Continuation], (@Sendable ([SyncDiscoveredMac]) -> Void)?) in
             discoveredByID = next
-            return Array(continuations.values)
+            return (Array(continuations.values), _onPeersChanged)
         }
-        onPeersChanged?(sorted)
+        callback?(sorted)
         for c in conts { c.yield(sorted) }
     }
 }

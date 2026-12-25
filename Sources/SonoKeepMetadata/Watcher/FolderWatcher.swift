@@ -111,9 +111,17 @@ public final class FolderWatcher: @unchecked Sendable {
     private var workspaceObservers: [NSObjectProtocol] = []
 
     private var continuations: [UUID: AsyncStream<FileWatchEvent>.Continuation] = [:]
-    public var onEvent: (@Sendable (FileWatchEvent) -> Void)?
+    private var _onEvent: (@Sendable (FileWatchEvent) -> Void)?
+    public var onEvent: (@Sendable (FileWatchEvent) -> Void)? {
+        get { lock.withLock { _onEvent } }
+        set { lock.withLock { _onEvent = newValue } }
+    }
+    private var _onBeforeNetworkReconcileDispatchForTesting: (@Sendable ([FileWatchEvent]) -> Void)?
     /// Optional deterministic test hook invoked inside `reconcileNetworkSource` right after diffing and before event dispatch.
-    public var onBeforeNetworkReconcileDispatchForTesting: (@Sendable ([FileWatchEvent]) -> Void)?
+    public var onBeforeNetworkReconcileDispatchForTesting: (@Sendable ([FileWatchEvent]) -> Void)? {
+        get { lock.withLock { _onBeforeNetworkReconcileDispatchForTesting } }
+        set { lock.withLock { _onBeforeNetworkReconcileDispatchForTesting = newValue } }
+    }
 
     public init(
         coalesceIntervalSeconds: TimeInterval = 0.15,
@@ -762,7 +770,8 @@ public final class FolderWatcher: @unchecked Sendable {
             nextInterval = networkPollIntervalSeconds
         }
 
-        onBeforeNetworkReconcileDispatchForTesting?(eventsToEmit)
+        let beforeDispatchHook = onBeforeNetworkReconcileDispatchForTesting
+        beforeDispatchHook?(eventsToEmit)
 
         for event in eventsToEmit {
             dispatchEvent(event, expectedEpoch: pollEpoch, sourceID: sourceID, expectedWatchToken: pollToken)
@@ -1316,7 +1325,7 @@ public final class FolderWatcher: @unchecked Sendable {
             return
         }
         let conts = Array(continuations.values)
-        let callback = onEvent
+        let callback = _onEvent
         lock.unlock()
         callback?(event)
         for c in conts {
