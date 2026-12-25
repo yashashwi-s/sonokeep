@@ -75,21 +75,29 @@ public enum OggOpusCodec {
     // MARK: - Page Parsing
 
     public static func parsePages(from data: Data) throws -> [OggPage] {
-        try parsePages(from: data, copyingPayload: true)
+        let (pages, damage) = try parsePages(from: data, copyingPayload: true)
+        if let damage { throw SonoKeepError.corruptFile(damage) }
+        return pages
     }
 
     /// Without copies the payloads are slices of `data`: enough to read the tags, and an hour of music is not copied twice.
-    private static func parsePages(from data: Data, copyingPayload: Bool) throws -> [OggPage] {
+    /// `damage` says that the end of the file is missing; the pages are the ones in front of the cut.
+    private static func parsePages(from data: Data, copyingPayload: Bool) throws -> (pages: [OggPage], damage: String?) {
         guard !data.isEmpty else {
             throw SonoKeepError.corruptFile("No Ogg pages found")
         }
         var pages: [OggPage] = []
         var reader = BinaryReader(data: data)
 
+        func cut(_ reason: String) throws -> (pages: [OggPage], damage: String?) {
+            guard !pages.isEmpty else { throw SonoKeepError.corruptFile(reason) }
+            return (pages, reason)
+        }
+
         while reader.remaining > 0 {
             let pageStart = reader.offset
             guard reader.remaining >= 27 else {
-                throw SonoKeepError.corruptFile(
+                return try cut(
                     "Truncated Ogg page or trailing unparsed bytes at offset \(pageStart) (\(reader.remaining) byte(s) remaining)"
                 )
             }
@@ -113,13 +121,13 @@ public enum OggOpusCodec {
             let crc = try reader.readUInt32LE()
             let segCount = Int(try reader.readUInt8())
             guard segCount <= reader.remaining else {
-                throw SonoKeepError.corruptFile("Truncated Ogg segment table at offset \(pageStart)")
+                return try cut("Truncated Ogg segment table at offset \(pageStart)")
             }
             let segBytes = try reader.readBytes(segCount)
             let segmentTable = Array(segBytes)
             let payloadSize = segmentTable.reduce(0) { $0 + Int($1) }
             guard payloadSize <= reader.remaining else {
-                throw SonoKeepError.corruptFile(
+                return try cut(
                     "Truncated Ogg page payload at offset \(pageStart) (expected \(payloadSize), remaining \(reader.remaining))"
                 )
             }
@@ -147,7 +155,7 @@ public enum OggOpusCodec {
         guard !pages.isEmpty, reader.offset == data.count else {
             throw SonoKeepError.corruptFile("Incomplete Ogg container consumption (\(reader.offset)/\(data.count) bytes)")
         }
-        return pages
+        return (pages, nil)
     }
 
     /// Reconstructs logical packets from a sequence of pages for a given bitstream serial number.
@@ -202,15 +210,15 @@ public enum OggOpusCodec {
     // MARK: - Read Ogg Vorbis / Ogg Opus
 
     public static func readOggOrOpus(data: Data, url: URL, sourceID: UUID? = nil) throws -> (track: Track, artworks: [EmbeddedArtwork]) {
-        let pages = try parsePages(from: data, copyingPayload: false)
+        let (pages, damage) = try parsePages(from: data, copyingPayload: false)
         guard let bosPage = pages.first(where: { $0.isBOS }) ?? pages.first else {
             throw SonoKeepError.corruptFile("Ogg file missing BOS page")
         }
         let serial = bosPage.serialNumber
 
         // Verify first page CRC for quick corruption check
-        var isCorrupt = false
-        var corruptionReason: String? = nil
+        var isCorrupt = damage != nil
+        var corruptionReason = damage
         let expectedFirstCRC = bosPage.serializeWithValidCRC()
         let firstStoredCRC = bosPage.checksum
         let firstCalcCRC = UInt32(expectedFirstCRC[22])
