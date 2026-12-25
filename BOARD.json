@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-25T05:10:39Z",
- "now": "Twenty-one repairs of this morning wait for one check on the Macs.",
+ "updated": "2026-12-25T06:01:11Z",
+ "now": "This morning's repairs are being built and tested on the Macs. Nothing new starts before the result is there.",
  "limits": {
-  "at": "2026-12-25T05:10:02Z",
-  "window": 18,
+  "at": "2026-12-25T05:49:49Z",
+  "window": 33,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 55
+  "week": 57
  },
  "cards": [
   {
