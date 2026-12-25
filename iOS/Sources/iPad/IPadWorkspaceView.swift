@@ -360,9 +360,15 @@ final class SheetPlace {
     var isCovered: Bool {
         isOpen && page?.presentedViewController != nil
     }
+
+    /// The same for a page that is no sheet itself. A search field in use counts as a presented page in UIKit.
+    var hasPageOnTop: Bool {
+        guard let top = page?.presentedViewController else { return false }
+        return !(top is UISearchController)
+    }
 }
 
-private struct SheetPlaceReader: UIViewRepresentable {
+struct SheetPlaceReader: UIViewRepresentable {
     let place: SheetPlace
 
     final class Probe: UIView {
