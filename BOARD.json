@@ -1,9 +1,9 @@
 {
  "area": "ios",
- "updated": "2026-12-25T01:35:07Z",
- "now": "The first repairs of the fifth round are being checked on a Mac. Tools and windows are read and repaired; Home, Search and Settings are still being read.",
+ "updated": "2026-12-25T01:36:28Z",
+ "now": "All pages that were only looked over so far are read. About twenty small repairs are being built and tested on a Mac now.",
  "limits": {
-  "at": "2026-12-25T01:34:40Z",
+  "at": "2026-12-25T01:36:12Z",
   "window": 63,
   "reset": "2026-12-25T04:50:00Z",
   "week": 48
@@ -951,9 +951,9 @@
    "id": "IOS-57",
    "title": "Read the pages that were only looked over so far",
    "type": "test",
-   "status": "doing",
-   "note": "Home, Search, Settings and looks; two windows on the iPad, widgets, Siri and sharing; servers, radio and the tools.",
-   "updated": "2026-12-25T01:30:53Z"
+   "status": "testing",
+   "note": "Every file of Home, Search, Settings, the looks, the windows of the iPad, widgets, Siri, sharing, servers and tools was read line by line. What was wrong is in the tickets IOS-56 to IOS-65.",
+   "updated": "2026-12-25T01:36:28Z"
   },
   {
    "media": [],
@@ -1040,6 +1040,37 @@
    "status": "testing",
    "note": "A song called Symphony No.5 could be refused in the share sheet, because the 5 was taken for the kind of file. Only the syntax was checked so far; no test can run in the share sheet.",
    "updated": "2026-12-25T01:35:07Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "765ed04c",
+    "15489e48",
+    "2f8c725d",
+    "e00dcbba",
+    "6da874fe"
+   ],
+   "id": "IOS-64",
+   "title": "Home and Search do what you tapped",
+   "type": "bug",
+   "status": "testing",
+   "note": "Add to Playlist and Edit Tags could open without songs the first time. In a very large library a mix that was still being put together could start over the song you tapped after it. A pinned playlist now takes its new name when you rename it, and has a heading when you clear the title. Rescan Linked Folders in Settings answers to the whole row.",
+   "updated": "2026-12-25T01:36:28Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "97d5ae22",
+    "ba40aa84"
+   ],
+   "id": "IOS-65",
+   "title": "A new look is not lost, and speaks your language",
+   "type": "bug",
+   "status": "testing",
+   "note": "When you chose a look and then changed another setting, the look of the Mac could come back at the next sync. A few English words in the studio and on the Studio Pass page are translated.",
+   "updated": "2026-12-25T01:36:28Z"
   }
  ],
  "replies": []

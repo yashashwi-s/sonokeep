@@ -14,6 +14,15 @@
 
 For this branch: The iPhone and iPad app.
 
+## State (25 December, 07:10, fifth cloud run)
+
+Waiting for the check of the whole round (see the newest commit without [skip ci]); tickets IOS-56 to IOS-65. Tests: MobileShelfImportTests, MobileToolPagesTests, MobileTwoWindowsTests, MobileHomeSearchSettingsTests, and one each in MobileScanSafetyTests and MobileCloudImportTests.
+Read completely in this round: Home, Search, Settings, Design, Store, iPad, App, Intents, Shared, Widgets, ShareExtension, Ecosystem, WaveM, WaveN, TagEditor, Remote.
+Decision: a Discogs file read again only fills empty fields of copies that are on the shelf (Library/ShelfImportMerge.swift). The Mac still replaces them (AppState+WaveL.swift:1833).
+Decision: library windows prefer links with "sonokeep:" and "file:" (`handlesExternalEvents`, App/MobileWindowLinks.swift), as Apple describes it. If an iPad opens windows it should not, or a link goes to the wrong one, take out that one line.
+Needs a real iPad: two library windows, then only the player window, each with a tap on a widget and a file from Files.
+Doubts, not changed: the sound map's scan waits while the device is hot without saying why (MobileSoundMap.swift:534); the server form loses a typed address when it is swiped down; Play in the long-press menu of an album on Home does not stop a mix that is still being put together; changing an option while a picture is exported drops the export silently (MobileArchiveEditionSheet.swift:241); after a refund of Studio Pass a chosen app icon stays.
+
 ## State (25 December, 07:00, end of the fourth cloud run)
 
 GREEN on both, everything: 6f9f2161 (404 iPhone tests, 1 skipped: file protection, needs a real device; all Mac tests). What was done stands ticket by ticket with commits in BOARD.json (IOS-32 to IOS-55).
@@ -30,8 +39,6 @@ REVIEW.md: every finding for ios up to R-90 is repaired, except R-30, R-86 and R
 **When claude/sound-library comes in:** MobileSyncManager already uses SyncMergeEngine.mergePulledTrack, take its tests from there; the body of `mobileLook(keeping:)` (MobileAppearanceCoordinator.swift) becomes `toAppearancePreferences(keeping: current)`; the DSD change is the same on both.
 
 **Open, small**
-- Two iPad windows: "Couldn't Resume Queue" and "Import Failed" show in both (SavedQueueResumeFeedback in SonoKeepMobileApp.swift); Stop beside "Contacting server" works only in the window that asked.
-- The app killed while sample songs are added leaves WAV files in Music/ListeningRoom-v1. A song deleted while a rescan reads its changed file can come back as a new song.
 - AudioDecoder.swift:260 has an English message that shows for about two seconds.
 
 **Left on purpose**
@@ -92,7 +99,6 @@ Decision: a full swipe no longer removes a song from a playlist, it takes a tap 
 - Links from widgets wait until an open sheet is closed; nothing on screen says so.
 - A song taken out of a playlist and then deleted from the phone before the next sync stays in the Mac's playlist (chosen over losing songs).
 - A heart or rating that can't be saved shows its reason only on Home and Library (MobileLibraryStore.lastErrorMessage).
-- Importing the same Discogs file again overwrites grades, notes and hand-made links of those copies (DiscogsCollectionCSVImporter.swift:294): needs a decision how to merge.
 - iOS 26: a background task that starts while nothing syncs and an old checkpoint is left waits until iOS ends it (MobileSyncManager, handleContinuedTaskLaunched; a test expects it).
 - The widget's play button starts the last song while the radio plays. Decision: left, because the widget shows that song.
 - iPhone sideways in the Living-Room Display: the play buttons cover the lower part of the cover for four seconds after a tap (MobileLivingRoomDisplayView.swift:153).
