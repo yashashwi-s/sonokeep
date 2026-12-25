@@ -655,11 +655,12 @@ public enum FileOrganizer {
 
     /// P2-6: Same-volume moves use atomic rename; cross-volume moves copy to a `.sktmp` sibling first,
     /// rename atomically into place, and remove the source so a force-quit never leaves a partial destination file blocking retries.
-    private static func moveItemSafely(from srcURL: URL, to dstURL: URL, fileManager fm: FileManager) throws {
+    /// `acrossDrives` is for tests, which have one drive only.
+    static func moveItemSafely(from srcURL: URL, to dstURL: URL, fileManager fm: FileManager, acrossDrives: Bool = false) throws {
         let srcVol = (try? srcURL.resourceValues(forKeys: [.volumeIdentifierKey]).volumeIdentifier) as? NSObject
         let dstVol = (try? dstURL.deletingLastPathComponent().resourceValues(forKeys: [.volumeIdentifierKey]).volumeIdentifier) as? NSObject
         let sameVolume = (srcVol != nil && dstVol != nil && srcVol!.isEqual(dstVol!))
-        if sameVolume {
+        if sameVolume && !acrossDrives {
             try fm.moveItem(at: srcURL, to: dstURL)
             return
         }
@@ -676,6 +677,8 @@ public enum FileOrganizer {
             try? fm.removeItem(at: tmpSibling)
             // P2-5: If deleting the source failed after placing dstURL, remove the orphaned copy before rethrowing.
             if movedToDestination {
+                // The source is gone, taken away by another app or with its drive. The copy is the song now.
+                guard fm.fileExists(atPath: srcURL.path) else { return }
                 try? fm.removeItem(at: dstURL)
             }
             throw error

@@ -160,4 +160,32 @@ final class ChangingFilesTests: XCTestCase {
         }
         XCTAssertGreaterThan(written, 0)
     }
+
+    /// Another app deletes the original at the moment the copy on the other drive is complete.
+    func testTheCopyOnAnotherDriveStaysWhenTheOriginalIsGone() throws {
+        final class Files: FileManager, @unchecked Sendable {
+            var song: URL?
+            var isTakenAway = false
+            override func removeItem(at url: URL) throws {
+                guard url == song else { return try super.removeItem(at: url) }
+                if isTakenAway { try super.removeItem(at: url) }
+                throw CocoaError(isTakenAway ? .fileNoSuchFile : .fileWriteNoPermission)
+            }
+        }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepMove-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let song = folder.appendingPathComponent("a.flac"), copy = folder.appendingPathComponent("b.flac")
+        let files = Files()
+        files.song = song
+
+        try Data("music".utf8).write(to: song)
+        XCTAssertThrowsError(try FileOrganizer.moveItemSafely(from: song, to: copy, fileManager: files, acrossDrives: true))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: song.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path), "One song, not two")
+
+        files.isTakenAway = true
+        try FileOrganizer.moveItemSafely(from: song, to: copy, fileManager: files, acrossDrives: true)
+        XCTAssertEqual(try Data(contentsOf: copy), Data("music".utf8))
+    }
 }

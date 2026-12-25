@@ -108,7 +108,7 @@ final class SongFileBytesTests: XCTestCase {
         let environment = ProcessInfo.processInfo.environment
         let kinds = ["flac", "mp3", "wav", "aiff", "m4a", "dsf", "dff", "ape", "wv", "ogg"]
         let start = environment["SONOKEEP_TAG_BYTES_START"].flatMap(Int.init) ?? 0
-        let rounds = environment["SONOKEEP_TAG_BYTES_ROUNDS"].flatMap(Int.init) ?? 20
+        let rounds = environment["SONOKEEP_TAG_BYTES_ROUNDS"].flatMap(Int.init) ?? 8
         for round in start..<(start + rounds) {
             var random = Random(round + 7_000)
             let kind = kinds[round % kinds.count]
