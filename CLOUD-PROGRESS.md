@@ -32,7 +32,11 @@ IOS-105 and IOS-106 (b3d7aa47 to 8ed2e1d6), iPad and tool pages; tests in Mobile
 Rule: a layout that swaps its pages asks `workspace.layout(shown:measured:)`, so that an open sheet is not torn down.
 Left: Command-B in the iPad player shows nothing when the bookmark can't be saved; Option-Command-1 to 4 can open a tool behind an open sheet; a deleted Ear-Match pin keeps its band after Apply (sound).
 To try on an iPad: turn it with lyrics timing open, and with the inspector in its own column.
-Helpers work in claude/iphone-ipad-wip-library, -player, -outside.
+IOS-107 (664a0ddb to 8181423b), library pages, and IOS-108 (cf16554c to c9b8144f), player; tests in MobileRound9LibraryTests and MobileRound9PlayerTests; not in a check yet.
+Rule: rows in lists of the library open their page with `SongPageLink` or `OpeningRow` (Library/OpeningRows.swift); the page needs `opensSongPages`, or the row is dead.
+For whoever merges claude/neon-mobile: PerRouteEQSheet keeps its `importEqualizerAPO`, but calls `saveImportedEQPreset` and shows `saved.name`; `unlinkFolder` is the one of this branch.
+Left: after "Stop After Current" at a normal end Play repeats the song, after a sleep timer it goes on (handleStreamCompleted); Repeat can be switched on during an Album Session; the sleeve in the player closes when its layout changes.
+A helper works in claude/iphone-ipad-wip-outside.
 Decision: the filter chips stay as they are. Library pages use one kind (rounded, with a check mark), tool pages the instrument kind; making them alike changes looks nobody can see here.
 
 ## State (25 December, 14:25, end of the eighth cloud run)

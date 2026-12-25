@@ -1,10 +1,10 @@
 {
  "area": "ios",
- "updated": "2026-12-25T10:02:55Z",
- "now": "The iPad pages are finished. Helpers still look at the library, the player, widgets and sharing.",
+ "updated": "2026-12-25T10:07:23Z",
+ "now": "Library and player are finished too. One helper still looks at widgets, sharing and Mac Sync; another one reads all of today's changes for mistakes.",
  "limits": {
-  "at": "2026-12-25T10:02:57Z",
-  "window": 12,
+  "at": "2026-12-25T10:07:28Z",
+  "window": 17,
   "reset": "2026-12-25T14:50:00Z",
   "week": 66
  },
@@ -1731,6 +1731,48 @@
    "title": "Tool pages: nothing is lost, and every button answers",
    "note": "Notes in the Annotated Folio stay on screen when they cannot be saved. Play in the Hold Bench no longer replaces a paused queue. The Mac Remote keeps its page while it reconnects. Pairing a Mac from Studio Link no longer closes the page. Own radio stations can be deleted with a long press. Not checked on a Mac yet.",
    "updated": "2026-12-25T10:02:55Z"
+  },
+  {
+   "type": "bug",
+   "status": "testing",
+   "commits": [
+    "664a0ddb",
+    "2ef433f2",
+    "514db9ea",
+    "a28f921e",
+    "6a8462e9",
+    "8181423b",
+    "a57b853f"
+   ],
+   "media": [],
+   "comments": [],
+   "id": "IOS-107",
+   "title": "Tidying the library: pages stay with what they show",
+   "note": "The page of an album or artist stays open after it was renamed and songs were removed. The Record Rack keeps its mark for owned records after a rename. Booklets stay open when the iPhone is turned. Unlinking an album from a new shelf copy is no longer undone by Save. A date rule in a smart playlist can be saved at once. Written with tests, not checked on a Mac yet.",
+   "updated": "2026-12-25T10:07:23Z"
+  },
+  {
+   "type": "bug",
+   "status": "testing",
+   "commits": [
+    "cf16554c",
+    "f63c29bd",
+    "3d8be323",
+    "d126d039",
+    "cb5d0107",
+    "f2eb46e5",
+    "9f97e8e3",
+    "608246f7",
+    "d42cc0c4",
+    "86d8bbbf",
+    "c9b8144f"
+   ],
+   "media": [],
+   "comments": [],
+   "id": "IOS-108",
+   "title": "The player: nothing typed or timed is lost when the next song begins",
+   "note": "Setting lyrics in time has a way back to its song. Renaming a loop and holding an equalizer slider survive a change of song. Shuffle says why it does nothing during an Album Session, and the session can be ended on the iPhone. An imported equalizer file no longer replaces a preset of the same name. Drive Mode and the Living-Room Display say why a song is silent. Written with tests, not checked on a Mac yet.",
+   "updated": "2026-12-25T10:07:23Z"
   }
  ],
  "replies": []
