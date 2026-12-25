@@ -1632,6 +1632,7 @@ struct SonoKeepCommands: Commands {
                         Text("End of Current Track")
                     }
                 }
+                .disabled(isRadioPlaying)
                 Button {
                     lastSelectedSleepMinutes = nil
                     appState.playbackEngine.setSleepTimerEndOfAlbum(fadeOutSeconds: fade)
@@ -1642,6 +1643,7 @@ struct SonoKeepCommands: Commands {
                         Text("End of Current Album")
                     }
                 }
+                .disabled(isRadioPlaying)
                 if appState.sleepTimer.isActive {
                     Divider()
                     Button("Cancel Sleep Timer") {
@@ -1650,7 +1652,7 @@ struct SonoKeepCommands: Commands {
                     }
                 }
             }
-            .disabled(appState.currentTrack == nil && !appState.sleepTimer.isActive)
+            .disabled(appState.currentTrack == nil && !appState.sleepTimer.isActive && !isRadioPlaying)
 
             Menu("Playback Speed") {
                 if let bypassReason = appState.playbackSpeedBypassExplanation {
