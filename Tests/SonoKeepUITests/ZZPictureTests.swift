@@ -66,6 +66,7 @@ final class ZZPictureTests: XCTestCase {
             song.artists = [artists[(index / 12) % artists.count]]
             song.album = index % 24 < 12 ? "The Complete Recordings on Deutsche Grammophon, Vol. \(index / 24 + 1)" : "Blue \(index / 12)"
             song.rating = (index % 6) * 20
+            song.isLoved = index % 5 == 2
             song.year = 1_960 + index % 60
             song.genres = [["Classical", "Jazz & Blues", "Alternative and Independent Rock", "Electronic"][(index / 12) % 4]]
             if (index / 12) % 4 == 0 {
@@ -143,6 +144,11 @@ final class ZZPictureTests: XCTestCase {
     func testBrowsePages() async throws {
         let robot = try await library(small)
         defer { robot.close() }
+        // The marks of the current and of loved songs at the end of their titles.
+        robot.state.playbackStatus = .paused
+        robot.state.destination = .allTracks
+        await robot.settle(1.2)
+        send(robot, "songs-marks")
         for (name, page) in [("artists", SidebarDestination.artists), ("genres", .genres), ("classical", .classical)] {
             robot.state.destination = page
             await robot.settle(1.2)
