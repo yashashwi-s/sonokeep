@@ -253,7 +253,27 @@ public final class VirtualTagEngine: @unchecked Sendable {
         "file_path", "record_label", "grouping", "comment", "mood", "style"
     ]
 
-    private func validateAST(_ expr: Expr, staticRegexes: inout [String: NSRegularExpression]) throws {
+    private static let maxDepth = 100
+
+    /// Converts a finite `Double` to `Int` by truncation, clamping finite out-of-range values
+    /// to `Int.min...Int.max`. Returns `nil` for NaN and ±Infinity.
+    private static func clampedInt(from value: Double) -> Int? {
+        guard value.isFinite else { return nil }
+        let truncated = value.rounded(.towardZero)
+        if let exact = Int(exactly: truncated) {
+            return exact
+        }
+        return truncated < 0 ? Int.min : Int.max
+    }
+
+    private func validateAST(
+        _ expr: Expr,
+        staticRegexes: inout [String: NSRegularExpression],
+        depth: Int = 0
+    ) throws {
+        guard depth <= Self.maxDepth else {
+            throw SonoKeepError.invalidExpression("Expression exceeds maximum nesting depth of \(Self.maxDepth)")
+        }
         switch expr {
         case .literal:
             return
@@ -263,10 +283,10 @@ public final class VirtualTagEngine: @unchecked Sendable {
                 throw SonoKeepError.invalidExpression("Unknown identifier '\(raw)'")
             }
         case .unary(_, let inner):
-            try validateAST(inner, staticRegexes: &staticRegexes)
+            try validateAST(inner, staticRegexes: &staticRegexes, depth: depth + 1)
         case .binary(_, let lhs, let rhs):
-            try validateAST(lhs, staticRegexes: &staticRegexes)
-            try validateAST(rhs, staticRegexes: &staticRegexes)
+            try validateAST(lhs, staticRegexes: &staticRegexes, depth: depth + 1)
+            try validateAST(rhs, staticRegexes: &staticRegexes, depth: depth + 1)
         case .call(let rawName, let args):
             let name = rawName.lowercased()
             switch name {
@@ -309,7 +329,7 @@ public final class VirtualTagEngine: @unchecked Sendable {
                 throw SonoKeepError.invalidExpression("Unknown function '\(rawName)'")
             }
             for arg in args {
-                try validateAST(arg, staticRegexes: &staticRegexes)
+                try validateAST(arg, staticRegexes: &staticRegexes, depth: depth + 1)
             }
         }
     }
@@ -320,15 +340,19 @@ public final class VirtualTagEngine: @unchecked Sendable {
         _ expr: Expr,
         track: Track,
         staticRegexes: [String: NSRegularExpression],
-        fallbackEngine: VirtualTagEngine?
+        fallbackEngine: VirtualTagEngine?,
+        depth: Int = 0
     ) throws -> Value {
+        guard depth <= maxDepth else {
+            throw SonoKeepError.invalidExpression("Expression exceeds maximum nesting depth of \(maxDepth)")
+        }
         switch expr {
         case .literal(let v):
             return v
         case .identifier(let raw):
             return resolveIdentifier(raw.lowercased(), track: track)
         case .unary(let op, let inner):
-            let v = try eval(inner, track: track, staticRegexes: staticRegexes, fallbackEngine: fallbackEngine)
+            let v = try eval(inner, track: track, staticRegexes: staticRegexes, fallbackEngine: fallbackEngine, depth: depth + 1)
             switch op {
             case .not:
                 return .bool(!v.asBool)
@@ -340,21 +364,21 @@ public final class VirtualTagEngine: @unchecked Sendable {
         case .binary(let op, let lhsExpr, let rhsExpr):
             switch op {
             case .and:
-                let lhs = try eval(lhsExpr, track: track, staticRegexes: staticRegexes, fallbackEngine: fallbackEngine)
+                let lhs = try eval(lhsExpr, track: track, staticRegexes: staticRegexes, fallbackEngine: fallbackEngine, depth: depth + 1)
                 if !lhs.asBool { return .bool(false) }
-                let rhs = try eval(rhsExpr, track: track, staticRegexes: staticRegexes, fallbackEngine: fallbackEngine)
+                let rhs = try eval(rhsExpr, track: track, staticRegexes: staticRegexes, fallbackEngine: fallbackEngine, depth: depth + 1)
                 return .bool(rhs.asBool)
             case .or:
-                let lhs = try eval(lhsExpr, track: track, staticRegexes: staticRegexes, fallbackEngine: fallbackEngine)
+                let lhs = try eval(lhsExpr, track: track, staticRegexes: staticRegexes, fallbackEngine: fallbackEngine, depth: depth + 1)
                 if lhs.asBool { return .bool(true) }
-                let rhs = try eval(rhsExpr, track: track, staticRegexes: staticRegexes, fallbackEngine: fallbackEngine)
+                let rhs = try eval(rhsExpr, track: track, staticRegexes: staticRegexes, fallbackEngine: fallbackEngine, depth: depth + 1)
                 return .bool(rhs.asBool)
             default:
                 break
             }
 
-            let lhs = try eval(lhsExpr, track: track, staticRegexes: staticRegexes, fallbackEngine: fallbackEngine)
-            let rhs = try eval(rhsExpr, track: track, staticRegexes: staticRegexes, fallbackEngine: fallbackEngine)
+            let lhs = try eval(lhsExpr, track: track, staticRegexes: staticRegexes, fallbackEngine: fallbackEngine, depth: depth + 1)
+            let rhs = try eval(rhsExpr, track: track, staticRegexes: staticRegexes, fallbackEngine: fallbackEngine, depth: depth + 1)
             switch op {
             case .add:
                 if case .string = lhs {
@@ -398,7 +422,14 @@ public final class VirtualTagEngine: @unchecked Sendable {
                 return .bool(false)
             }
         case .call(let rawName, let args):
-            return try evalCall(rawName.lowercased(), args: args, track: track, staticRegexes: staticRegexes, fallbackEngine: fallbackEngine)
+            return try evalCall(
+                rawName.lowercased(),
+                args: args,
+                track: track,
+                staticRegexes: staticRegexes,
+                fallbackEngine: fallbackEngine,
+                depth: depth + 1
+            )
         }
     }
 
@@ -548,10 +579,11 @@ public final class VirtualTagEngine: @unchecked Sendable {
         args: [Expr],
         track: Track,
         staticRegexes: [String: NSRegularExpression],
-        fallbackEngine: VirtualTagEngine?
+        fallbackEngine: VirtualTagEngine?,
+        depth: Int
     ) throws -> Value {
         func evalArg(_ expr: Expr) throws -> Value {
-            try eval(expr, track: track, staticRegexes: staticRegexes, fallbackEngine: fallbackEngine)
+            try eval(expr, track: track, staticRegexes: staticRegexes, fallbackEngine: fallbackEngine, depth: depth)
         }
 
         switch name {
@@ -643,8 +675,8 @@ public final class VirtualTagEngine: @unchecked Sendable {
             let nsString = s as NSString
             let range = NSRange(location: 0, length: nsString.length)
             if args.count == 3 {
-                let groupIdx = Int(try evalArg(args[2]).asNumber)
-                guard let match = regex.firstMatch(in: s, range: range),
+                guard let groupIdx = clampedInt(from: try evalArg(args[2]).asNumber),
+                      let match = regex.firstMatch(in: s, range: range),
                       groupIdx >= 0, groupIdx < match.numberOfRanges else {
                     return .string("")
                 }
@@ -664,7 +696,9 @@ public final class VirtualTagEngine: @unchecked Sendable {
         case "split":
             let s = try evalArg(args[0]).asString
             let delim = try evalArg(args[1]).asString
-            let idx = Int(try evalArg(args[2]).asNumber)
+            guard let idx = clampedInt(from: try evalArg(args[2]).asNumber) else {
+                return .string("")
+            }
             let parts = delim.isEmpty ? s.map(String.init) : s.components(separatedBy: delim)
             let resolvedIdx = idx < 0 ? (parts.count + idx) : idx
             guard resolvedIdx >= 0 && resolvedIdx < parts.count else {
@@ -674,13 +708,20 @@ public final class VirtualTagEngine: @unchecked Sendable {
 
         case "substr":
             let s = try evalArg(args[0]).asString
-            let start = max(0, Int(try evalArg(args[1]).asNumber))
-            guard start < s.count else { return .string("") }
+            guard let rawStart = clampedInt(from: try evalArg(args[1]).asNumber) else {
+                return .string("")
+            }
+            let start = max(0, rawStart)
+            let count = s.count
+            guard start < count else { return .string("") }
             let startIdx = s.index(s.startIndex, offsetBy: start)
             if args.count == 3 {
-                let length = max(0, Int(try evalArg(args[2]).asNumber))
-                let endOffset = min(s.count, start + length)
-                let endIdx = s.index(s.startIndex, offsetBy: endOffset)
+                guard let rawLength = clampedInt(from: try evalArg(args[2]).asNumber) else {
+                    return .string("")
+                }
+                let maxLength = count - start
+                let length = min(max(0, rawLength), maxLength)
+                let endIdx = s.index(startIdx, offsetBy: length)
                 return .string(String(s[startIdx..<endIdx]))
             }
             return .string(String(s[startIdx...]))
@@ -923,6 +964,7 @@ public final class VirtualTagEngine: @unchecked Sendable {
     private struct Parser {
         private let tokens: [Token]
         private var pos: Int = 0
+        private var depth: Int = 0
 
         init(tokens: [Token]) {
             self.tokens = tokens
@@ -1036,13 +1078,28 @@ public final class VirtualTagEngine: @unchecked Sendable {
         private mutating func parseUnary() throws -> Expr {
             switch current.kind {
             case .bang:
+                guard depth < VirtualTagEngine.maxDepth else {
+                    throw SonoKeepError.invalidExpression("Expression exceeds maximum nesting depth of \(VirtualTagEngine.maxDepth)")
+                }
                 pos += 1
+                depth += 1
+                defer { depth -= 1 }
                 return .unary(.not, try parseUnary())
             case .minus:
+                guard depth < VirtualTagEngine.maxDepth else {
+                    throw SonoKeepError.invalidExpression("Expression exceeds maximum nesting depth of \(VirtualTagEngine.maxDepth)")
+                }
                 pos += 1
+                depth += 1
+                defer { depth -= 1 }
                 return .unary(.negate, try parseUnary())
             case .plus:
+                guard depth < VirtualTagEngine.maxDepth else {
+                    throw SonoKeepError.invalidExpression("Expression exceeds maximum nesting depth of \(VirtualTagEngine.maxDepth)")
+                }
                 pos += 1
+                depth += 1
+                defer { depth -= 1 }
                 return .unary(.plus, try parseUnary())
             default:
                 return try parsePrimary()
@@ -1064,7 +1121,12 @@ public final class VirtualTagEngine: @unchecked Sendable {
             case .identifier(let name):
                 pos += 1
                 if current.kind == .leftParen {
+                    guard depth < VirtualTagEngine.maxDepth else {
+                        throw SonoKeepError.invalidExpression("Expression exceeds maximum nesting depth of \(VirtualTagEngine.maxDepth)")
+                    }
                     pos += 1
+                    depth += 1
+                    defer { depth -= 1 }
                     var args: [Expr] = []
                     if current.kind != .rightParen {
                         while true {
@@ -1084,7 +1146,12 @@ public final class VirtualTagEngine: @unchecked Sendable {
                 }
                 return .identifier(name)
             case .leftParen:
+                guard depth < VirtualTagEngine.maxDepth else {
+                    throw SonoKeepError.invalidExpression("Expression exceeds maximum nesting depth of \(VirtualTagEngine.maxDepth)")
+                }
                 pos += 1
+                depth += 1
+                defer { depth -= 1 }
                 let inner = try parseOr()
                 guard current.kind == .rightParen else {
                     throw SonoKeepError.invalidExpression("Expected ')' at position \(current.position)")
