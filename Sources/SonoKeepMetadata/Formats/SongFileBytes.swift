@@ -218,15 +218,19 @@ struct SongFileBytes {
 
     private mutating func loadChunks(sound: Set<String>, from start: Int, sizeBytes: Int, littleEndian: Bool = false) throws -> Bool {
         var position = start
+        var largeSoundSize: UInt64?
         while position + 4 + sizeBytes <= size {
             try need(position, position + 4 + sizeBytes)
             let name = String(decoding: UnsafeRawBufferPointer(start: bytes + position, count: 4), as: UTF8.self)
-            let length = number(position + 4, bytes: sizeBytes, littleEndian: littleEndian)
+            var length = number(position + 4, bytes: sizeBytes, littleEndian: littleEndian)
             position += 4 + sizeBytes
-            // Cut off, longer than 4 GB or of unknown length: rare enough to read all of it.
+            // Files over 4 GB have the length of the sound in a chunk before it.
+            if littleEndian, name == "data", length == 0xFFFF_FFFF, let largeSoundSize { length = largeSoundSize }
+            // Cut off or of unknown length: rare enough to read all of it, as there can be tags anywhere behind.
             guard length <= UInt64(size - position) else { return false }
             // The sound of a compressed DFF file begins with its length.
             try need(position, position + (sound.contains(name) ? 32 : Int(length)))
+            if littleEndian, name == "ds64", length >= 16 { largeSoundSize = number(position + 8, bytes: 8, littleEndian: true) }
             position += Int(length) + Int(length & 1)
         }
         return true
