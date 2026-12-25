@@ -374,22 +374,12 @@ public struct ArtistDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 HStack(spacing: 12) {
-                    Button {
-                        store.play(tracks: artist.tracks, startingAt: 0)
-                    } label: {
-                        Label("Play All", systemImage: "play.fill")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .mobileProminentButtonTint()
-                    .mobilePointerHover(.highlight)
-
-                    Button {
-                        store.play(tracks: artist.tracks.shuffled(), startingAt: 0)
-                    } label: {
-                        Label("Shuffle", systemImage: "shuffle")
-                    }
-                    .buttonStyle(.bordered)
-                    .mobilePointerHover(.highlight)
+                    MobilePlayShuffleBar(
+                        playTitle: "Play All",
+                        regularMaxWidth: 380,
+                        onPlay: { store.play(tracks: artist.tracks, startingAt: 0) },
+                        onShuffle: { store.play(tracks: artist.tracks.shuffled(), startingAt: 0) }
+                    )
 
                     Spacer()
 
@@ -529,28 +519,12 @@ public struct ArtistDetailView: View {
                             NavigationLink {
                                 AlbumDetailView(albumID: album.id, store: store)
                             } label: {
-                                HStack(spacing: 12) {
-                                    MobileArtworkImage(
-                                        artworkHash: album.artworkHash,
-                                        trackFilePath: album.artworkFallbackFilePath,
-                                        size: 52,
-                                        cornerRadius: 6,
-                                        cache: store.artworkCache
-                                    )
-                                    .frame(width: 52, height: 52)
-
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(album.title.shownName)
-                                            .font(.body)
-                                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                                        let meta = album.year.map { "\($0) · \(MobileLibraryFormatting.songCountLabel(album.trackCount))" }
-                                            ?? MobileLibraryFormatting.songCountLabel(album.trackCount)
-                                        Text(meta)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                            .monospacedDigit()
-                                    }
-                                }
+                                AlbumListRow(
+                                    album: album,
+                                    detail: album.year.map { "\($0) · \(MobileLibraryFormatting.songCountLabel(album.trackCount))" }
+                                        ?? MobileLibraryFormatting.songCountLabel(album.trackCount),
+                                    store: store
+                                )
                             }
                             .mobilePointerHover(.highlight)
                             .contextMenu { albumMenu(album) }

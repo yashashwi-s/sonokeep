@@ -763,26 +763,7 @@ public struct MobileCategoryDetailView: View {
                         NavigationLink {
                             AlbumDetailView(albumID: album.id, store: store)
                         } label: {
-                            HStack(spacing: 12) {
-                                MobileArtworkImage(
-                                    artworkHash: album.artworkHash,
-                                    trackFilePath: album.artworkFallbackFilePath,
-                                    size: 48,
-                                    cornerRadius: 6,
-                                    cache: store.artworkCache
-                                )
-                                .frame(width: 48, height: 48)
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(album.title.shownName)
-                                        .font(.body)
-                                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                                    Text(album.albumArtist.shownName)
-                                        .font(.caption)
-                                        .foregroundStyle(palette.secondaryInk)
-                                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                                }
-                            }
+                            AlbumListRow(album: album, store: store)
                         }
                         .mobilePointerHover(.highlight)
                         .contextMenu { albumMenu(album) }
