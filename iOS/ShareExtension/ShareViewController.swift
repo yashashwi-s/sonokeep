@@ -491,9 +491,15 @@ final class ShareViewController: UIViewController {
     }
 
     private static func sanitizeFilename(_ raw: String) -> String {
-        let base = URL(fileURLWithPath: raw.replacingOccurrences(of: "\\", with: "/")).lastPathComponent
+        let stripped = raw
+            .replacingOccurrences(of: "\0", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !stripped.isEmpty else {
+            return "shared-audio.audio"
+        }
+        let base = URL(fileURLWithPath: stripped.replacingOccurrences(of: "\\", with: "/")).lastPathComponent
         let cleaned = base.replacingOccurrences(of: "\0", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if cleaned.isEmpty || cleaned == "." || cleaned == ".." {
+        if cleaned.isEmpty || cleaned == "." || cleaned == ".." || cleaned == "/" || cleaned.contains("/") {
             return "shared-audio.audio"
         }
         return cleaned

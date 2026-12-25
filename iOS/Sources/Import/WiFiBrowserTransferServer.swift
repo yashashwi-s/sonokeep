@@ -10,6 +10,7 @@ public enum WiFiUploadImportOutcome: Sendable, Equatable {
     case duplicate(existingTitle: String)
     case refused(reason: String)
     case failed(reason: String)
+    case outOfSpace(reason: String)
 }
 
 /// Live transfer log entry surfaced in `WiFiBrowserTransferView` as files arrive from a browser.
@@ -226,6 +227,10 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
     private static let sessionCookieName = "sk_wifi_session"
     private static let storageSafetyReserveBytes: Int64 = 1_073_741_824 // 1 GiB
     private static let maxFailuresBeforeLockout = 5
+    private static let maxConcurrentConnections = 16
+    private static let maxChunkSizeLineBytes = 4_096
+    private static let defaultHeaderIdleTimeoutSeconds: TimeInterval = 30
+    private static let defaultBodyIdleTimeoutSeconds: TimeInterval = 60
 
     private let stagingDirectory: URL
     private let onFileReceived: FileHandler
@@ -233,6 +238,8 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
     /// Called a few times a second for a file that takes a while, and with nil when it is there or was given up.
     private let onReceiving: (@Sendable (WiFiIncomingFile?) -> Void)?
     private let availableBytesProvider: @Sendable () -> Int64?
+    private let headerIdleTimeoutSeconds: TimeInterval
+    private let bodyIdleTimeoutSeconds: TimeInterval
     private let queue = DispatchQueue(label: "audio.sonokeep.mobile.wifi-transfer", qos: .userInitiated, attributes: .concurrent)
     private let lock = NSLock()
     private var listener: NWListener?
@@ -240,6 +247,8 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
     private var pendingReadyGate: ReadyGate?
     private var startEpoch: UInt64 = 0
     private var activeConnections: [ObjectIdentifier: NWConnection] = [:]
+    private var inFlightFileHandlers = 0
+    private var pendingStagingCleanup = false
     private var recentRecords: [WiFiTransferRecord] = []
     private var _port: UInt16?
     private var _sessionPIN: String?
@@ -277,11 +286,20 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
     init(
         stagingDirectory: URL = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepWiFiStaging", isDirectory: true),
         availableBytesProvider: (@Sendable () -> Int64?)? = nil,
+        ioIdleTimeoutSeconds: TimeInterval? = nil,
         onFileReceived: @escaping FileHandler,
         onTransferRecorded: TransferObserver? = nil,
         onReceiving: (@Sendable (WiFiIncomingFile?) -> Void)? = nil
     ) {
         self.stagingDirectory = stagingDirectory
+        if let overrideTimeout = ioIdleTimeoutSeconds {
+            let clamped = max(0.05, overrideTimeout)
+            self.headerIdleTimeoutSeconds = clamped
+            self.bodyIdleTimeoutSeconds = clamped
+        } else {
+            self.headerIdleTimeoutSeconds = Self.defaultHeaderIdleTimeoutSeconds
+            self.bodyIdleTimeoutSeconds = Self.defaultBodyIdleTimeoutSeconds
+        }
         self.availableBytesProvider = availableBytesProvider ?? {
             let dir = stagingDirectory
             if let values = try? dir.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey]) {
@@ -306,6 +324,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
     /// Starts the local HTTP transfer server on `preferredPort` (falling back to an OS-assigned ephemeral port if busy).
     public func start(preferredPort: UInt16 = WiFiBrowserTransferServer.defaultPort) async throws -> StartInfo {
         let epoch = teardownAndBumpEpoch()
+        lock.withLock { pendingStagingCleanup = false }
         try FileManager.default.createDirectory(at: stagingDirectory, withIntermediateDirectories: true)
 
         let startedListener: NWListener
@@ -476,10 +495,62 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
     }
 
     /// Stops any active or in-flight listener, resumes pending startup with `CancellationError`,
-    /// cancels all active client sockets immediately, and removes transient staging files.
+    /// cancels all active client sockets immediately, and removes transient staging files once
+    /// any in-flight `onFileReceived` imports have finished reading their staged files.
     public func stop() {
         _ = teardownAndBumpEpoch()
-        try? FileManager.default.removeItem(at: stagingDirectory)
+        let shouldRemoveNow = lock.withLock { () -> Bool in
+            if inFlightFileHandlers == 0 {
+                pendingStagingCleanup = false
+                return true
+            }
+            pendingStagingCleanup = true
+            return false
+        }
+        if shouldRemoveNow {
+            try? FileManager.default.removeItem(at: stagingDirectory)
+        }
+    }
+
+    private func invokeFileHandler(stagedURL: URL, originalFilename: String) async -> WiFiUploadImportOutcome {
+        lock.withLock { inFlightFileHandlers += 1 }
+        defer {
+            let shouldCleanupStaging = lock.withLock { () -> Bool in
+                inFlightFileHandlers = max(0, inFlightFileHandlers - 1)
+                guard pendingStagingCleanup,
+                      inFlightFileHandlers == 0,
+                      !_isRunning,
+                      pendingListener == nil else {
+                    return false
+                }
+                pendingStagingCleanup = false
+                return true
+            }
+            if shouldCleanupStaging {
+                try? FileManager.default.removeItem(at: stagingDirectory)
+            }
+        }
+        return await onFileReceived(stagedURL, originalFilename)
+    }
+
+    private static func isOutOfSpaceError(_ error: Error) -> Bool {
+        if let cocoa = error as? CocoaError, cocoa.code == .fileWriteOutOfSpace {
+            return true
+        }
+        if let posix = error as? POSIXError, posix.code == .ENOSPC {
+            return true
+        }
+        let nsError = error as NSError
+        if nsError.domain == NSCocoaErrorDomain && nsError.code == NSFileWriteOutOfSpaceError {
+            return true
+        }
+        if nsError.domain == NSPOSIXErrorDomain && nsError.code == Int(ENOSPC) {
+            return true
+        }
+        if let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? Error {
+            return isOutOfSpaceError(underlying)
+        }
+        return false
     }
 
     /// Atomically tears down all active/pending listener state and allocates a new `startEpoch`
@@ -546,7 +617,12 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
             throw CancellationError()
         }
 
-        let params = NWParameters.tcp
+        let tcpOptions = NWProtocolTCP.Options()
+        tcpOptions.enableKeepalive = true
+        tcpOptions.keepaliveIdle = 15
+        tcpOptions.keepaliveInterval = 5
+        tcpOptions.keepaliveCount = 3
+        let params = NWParameters(tls: nil, tcp: tcpOptions)
         params.allowLocalEndpointReuse = true
         let newListener: NWListener
         if let port, let nwPort = NWEndpoint.Port(rawValue: port) {
@@ -657,8 +733,16 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
 
     private func accept(_ connection: NWConnection) {
         let key = ObjectIdentifier(connection)
-        lock.withLock {
+        let accepted = lock.withLock { () -> Bool in
+            guard activeConnections.count < Self.maxConcurrentConnections else {
+                return false
+            }
             activeConnections[key] = connection
+            return true
+        }
+        guard accepted else {
+            connection.cancel()
+            return
         }
 
         connection.stateUpdateHandler = { [weak self] state in
@@ -924,12 +1008,41 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
         connection: NWConnection
     ) async {
         let rawFilename = head.queryItems["filename"]
-            ?? head.headers["x-filename"]
+            ?? head.headers["x-filename"].map { $0.removingPercentEncoding ?? $0 }
             ?? "upload.audio"
         let sanitizedFilename = Self.sanitizeFilename(rawFilename)
         let ext = URL(fileURLWithPath: sanitizedFilename).pathExtension.lowercased()
         let contentLength = head.declaredContentLength
         let isChunked = head.headers["transfer-encoding"]?.lowercased().contains("chunked") == true
+
+        if !isChunked && contentLength == nil {
+            if head.headers["content-length"] != nil {
+                await sendJSONOutcome(
+                    statusCode: 400,
+                    reasonPhrase: "Bad Request",
+                    payload: [
+                        "status": "failed",
+                        "filename": sanitizedFilename,
+                        "reason": "Invalid Content-Length header."
+                    ],
+                    extraHeaders: extraHeaders,
+                    on: connection
+                )
+            } else {
+                await sendJSONOutcome(
+                    statusCode: 411,
+                    reasonPhrase: "Length Required",
+                    payload: [
+                        "status": "failed",
+                        "filename": sanitizedFilename,
+                        "reason": "Content-Length or Transfer-Encoding: chunked is required."
+                    ],
+                    extraHeaders: extraHeaders,
+                    on: connection
+                )
+            }
+            return
+        }
 
         // Early extension refusal for unsupported formats (e.g. WMA) before writing to disk.
         if !ext.isEmpty && SupportedMobileFormats.refusedExtensions.contains(ext) {
@@ -965,13 +1078,6 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
                         into: handle,
                         from: connection,
                         filename: sanitizedFilename
-                    )
-                } else {
-                    bytesWritten = try await streamUntilEOF(
-                        initialBuffer: head.leftoverBody,
-                        maxBytes: maxBytes,
-                        into: handle,
-                        from: connection
                     )
                 }
                 try handle.synchronize()
@@ -1021,6 +1127,27 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
             )
             return
         } catch {
+            if Self.isOutOfSpaceError(error) {
+                let reason = String(localized: "Not enough free storage on this device for \(sanitizedFilename) (keeps 1 GB free).")
+                recordTransfer(WiFiTransferRecord(
+                    filename: sanitizedFilename,
+                    displayTitle: sanitizedFilename,
+                    byteCount: bytesWritten,
+                    status: .failed(reason)
+                ))
+                await sendJSONOutcome(
+                    statusCode: 507,
+                    reasonPhrase: "Insufficient Storage",
+                    payload: [
+                        "status": "failed",
+                        "filename": sanitizedFilename,
+                        "reason": reason
+                    ],
+                    extraHeaders: extraHeaders,
+                    on: connection
+                )
+                return
+            }
             let reason = String(localized: "Transfer interrupted while saving \(sanitizedFilename).")
             recordTransfer(WiFiTransferRecord(
                 filename: sanitizedFilename,
@@ -1028,9 +1155,11 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
                 byteCount: bytesWritten,
                 status: .failed(reason)
             ))
+            let statusCode = (error is SonoKeepError) ? 400 : 500
+            let reasonPhrase = statusCode == 400 ? "Bad Request" : "Internal Server Error"
             await sendJSONOutcome(
-                statusCode: 500,
-                reasonPhrase: "Internal Server Error",
+                statusCode: statusCode,
+                reasonPhrase: reasonPhrase,
                 payload: [
                     "status": "failed",
                     "filename": sanitizedFilename,
@@ -1042,7 +1171,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
             return
         }
 
-        let outcome = await onFileReceived(stagedURL, sanitizedFilename)
+        let outcome = await invokeFileHandler(stagedURL: stagedURL, originalFilename: sanitizedFilename)
         await respondToSingleOutcome(
             outcome: outcome,
             filename: sanitizedFilename,
@@ -1076,7 +1205,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
                 if let expected = contentLength, totalBytesRead >= expected {
                     return false
                 }
-                guard let chunk = try await receiveChunk(from: connection), !chunk.isEmpty else {
+                guard let chunk = try await receiveChunk(from: connection, timeoutSeconds: bodyIdleTimeoutSeconds), !chunk.isEmpty else {
                     return false
                 }
                 if let expected = contentLength {
@@ -1243,7 +1372,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
                             status: .refused(refusedEarlyReason)
                         ))
                     } else if let stagedPartURL = tempFileURL {
-                        let outcome = await onFileReceived(stagedPartURL, sanitized)
+                        let outcome = await invokeFileHandler(stagedURL: stagedPartURL, originalFilename: sanitized)
                         outcomes.append((sanitized, partBytesWritten, outcome))
                         recordOutcome(outcome, filename: sanitized, byteCount: partBytesWritten)
                     }
@@ -1268,6 +1397,16 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
             )
             return
         } catch {
+            if Self.isOutOfSpaceError(error) {
+                await sendJSONOutcome(
+                    statusCode: 507,
+                    reasonPhrase: "Insufficient Storage",
+                    payload: ["status": "failed", "reason": String(localized: "Not enough free storage on this device (keeps 1 GB free).")],
+                    extraHeaders: extraHeaders,
+                    on: connection
+                )
+                return
+            }
             await sendJSONOutcome(
                 statusCode: 400,
                 reasonPhrase: "Bad Request",
@@ -1305,18 +1444,38 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
             if case .refused(let reason) = item.outcome { return reason }
             return nil
         }
+        let outOfSpaceItems = outcomes.compactMap { item -> String? in
+            if case .outOfSpace(let reason) = item.outcome { return reason }
+            return nil
+        }
         let importedCount = outcomes.filter {
             if case .imported = $0.outcome { return true }
             return false
         }.count
-        let statusCode = (!refusedItems.isEmpty && importedCount == 0) ? 415 : 200
-        let reasonPhrase = statusCode == 415 ? "Unsupported Media Type" : "OK"
+        let statusCode: Int
+        let reasonPhrase: String
+        let statusString: String
+        if !outOfSpaceItems.isEmpty && importedCount == 0 {
+            statusCode = 507
+            reasonPhrase = "Insufficient Storage"
+            statusString = "failed"
+        } else if !refusedItems.isEmpty && importedCount == 0 {
+            statusCode = 415
+            reasonPhrase = "Unsupported Media Type"
+            statusString = "refused"
+        } else {
+            statusCode = 200
+            reasonPhrase = "OK"
+            statusString = "completed"
+        }
         var payload: [String: Any] = [
-            "status": statusCode == 415 ? "refused" : "completed",
+            "status": statusString,
             "imported": importedCount,
             "total": outcomes.count
         ]
-        if let firstRefusal = refusedItems.first {
+        if let firstSpace = outOfSpaceItems.first, statusCode == 507 {
+            payload["reason"] = firstSpace
+        } else if let firstRefusal = refusedItems.first {
             payload["reason"] = firstRefusal
         }
         await sendJSONOutcome(
@@ -1392,6 +1551,18 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
                 extraHeaders: extraHeaders,
                 on: connection
             )
+        case .outOfSpace(let reason):
+            await sendJSONOutcome(
+                statusCode: 507,
+                reasonPhrase: "Insufficient Storage",
+                payload: [
+                    "status": "failed",
+                    "filename": filename,
+                    "reason": reason
+                ],
+                extraHeaders: extraHeaders,
+                on: connection
+            )
         }
     }
 
@@ -1404,7 +1575,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
             record = WiFiTransferRecord(filename: filename, displayTitle: existingTitle.isEmpty ? filename : existingTitle, byteCount: byteCount, status: .duplicate)
         case .refused(let reason):
             record = WiFiTransferRecord(filename: filename, displayTitle: filename, byteCount: byteCount, status: .refused(reason))
-        case .failed(let reason):
+        case .failed(let reason), .outOfSpace(let reason):
             record = WiFiTransferRecord(filename: filename, displayTitle: filename, byteCount: byteCount, status: .failed(reason))
         }
         recordTransfer(record)
@@ -1435,7 +1606,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
             if buffer.count > 65_536 {
                 throw SonoKeepError.corruptFile("HTTP request header exceeded 64 KB limit")
             }
-            guard let chunk = try await receiveChunk(from: connection), !chunk.isEmpty else {
+            guard let chunk = try await receiveChunk(from: connection, timeoutSeconds: headerIdleTimeoutSeconds), !chunk.isEmpty else {
                 return nil
             }
             buffer.append(chunk)
@@ -1508,7 +1679,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
                 hasReported = true
                 onReceiving(WiFiIncomingFile(filename: filename, received: written, total: expectedLength))
             }
-            guard let chunk = try await receiveChunk(from: connection), !chunk.isEmpty else {
+            guard let chunk = try await receiveChunk(from: connection, timeoutSeconds: bodyIdleTimeoutSeconds), !chunk.isEmpty else {
                 break
             }
             let remaining = expectedLength - written
@@ -1527,30 +1698,6 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
         return written
     }
 
-    private func streamUntilEOF(
-        initialBuffer: Data,
-        maxBytes: Int64?,
-        into handle: FileHandle,
-        from connection: NWConnection
-    ) async throws -> Int64 {
-        var written: Int64 = 0
-        if !initialBuffer.isEmpty {
-            if let maxBytes, Int64(initialBuffer.count) > maxBytes {
-                throw WiFiTransferStreamError.storageLimitExceeded(maxBytes: maxBytes)
-            }
-            try handle.write(contentsOf: initialBuffer)
-            written += Int64(initialBuffer.count)
-        }
-        while let chunk = try await receiveChunk(from: connection), !chunk.isEmpty {
-            if let maxBytes, written + Int64(chunk.count) > maxBytes {
-                throw WiFiTransferStreamError.storageLimitExceeded(maxBytes: maxBytes)
-            }
-            try handle.write(contentsOf: chunk)
-            written += Int64(chunk.count)
-        }
-        return written
-    }
-
     private func streamChunkedBody(
         initialBuffer: Data,
         maxBytes: Int64?,
@@ -1562,7 +1709,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
         let crlf = Data("\r\n".utf8)
 
         func readMore() async throws -> Bool {
-            guard let chunk = try await receiveChunk(from: connection), !chunk.isEmpty else {
+            guard let chunk = try await receiveChunk(from: connection, timeoutSeconds: bodyIdleTimeoutSeconds), !chunk.isEmpty else {
                 return false
             }
             buffer.append(chunk)
@@ -1576,17 +1723,26 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
                     lineRange = r
                     break
                 }
+                guard buffer.count <= Self.maxChunkSizeLineBytes else {
+                    throw SonoKeepError.corruptFile("HTTP chunk size line exceeded limit")
+                }
                 guard try await readMore() else {
                     throw WiFiTransferStreamError.truncatedUpload(expected: totalWritten + 1, received: totalWritten)
                 }
             }
             guard let r = lineRange else { break }
+            guard r.lowerBound - buffer.startIndex <= Self.maxChunkSizeLineBytes else {
+                throw SonoKeepError.corruptFile("HTTP chunk size line exceeded limit")
+            }
             let sizeLine = String(decoding: buffer[buffer.startIndex..<r.lowerBound], as: UTF8.self)
             buffer.removeSubrange(buffer.startIndex..<r.upperBound)
 
             let hexToken = sizeLine.split(separator: ";", maxSplits: 1).first?
-                .trimmingCharacters(in: .whitespacesAndNewlines) ?? "0"
-            guard let chunkSize = Int(hexToken, radix: 16) else {
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !hexToken.isEmpty,
+                  hexToken.allSatisfy(\.isHexDigit),
+                  let chunkSize = Int(hexToken, radix: 16),
+                  chunkSize >= 0 else {
                 throw SonoKeepError.corruptFile("Invalid HTTP chunked transfer size")
             }
             if chunkSize == 0 {
@@ -1623,27 +1779,80 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
         return totalWritten
     }
 
+    private final class OneShotContinuation<T: Sendable>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var resumed = false
+        private let continuation: CheckedContinuation<T, Error>
+        private var timeoutItem: DispatchWorkItem?
+
+        init(continuation: CheckedContinuation<T, Error>) {
+            self.continuation = continuation
+        }
+
+        func armTimeout(seconds: TimeInterval, on queue: DispatchQueue, onTimeout: @escaping @Sendable () -> Void) {
+            let item = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                let didWin = self.lock.withLock { () -> Bool in
+                    guard !self.resumed else { return false }
+                    self.resumed = true
+                    self.timeoutItem = nil
+                    return true
+                }
+                guard didWin else { return }
+                onTimeout()
+                self.continuation.resume(throwing: URLError(.timedOut))
+            }
+            let shouldSchedule = lock.withLock { () -> Bool in
+                guard !resumed else { return false }
+                timeoutItem = item
+                return true
+            }
+            if shouldSchedule {
+                queue.asyncAfter(deadline: .now() + seconds, execute: item)
+            }
+        }
+
+        func resume(with result: Result<T, Error>) {
+            let (didWin, item) = lock.withLock { () -> (Bool, DispatchWorkItem?) in
+                guard !resumed else { return (false, nil) }
+                resumed = true
+                let pending = timeoutItem
+                timeoutItem = nil
+                return (true, pending)
+            }
+            item?.cancel()
+            if didWin {
+                continuation.resume(with: result)
+            }
+        }
+    }
+
     private func drainBytes(_ count: Int64, on connection: NWConnection) async {
         var remaining = count
         while remaining > 0 {
-            guard let chunk = try? await receiveChunk(from: connection), !chunk.isEmpty else {
+            guard let chunk = try? await receiveChunk(from: connection, timeoutSeconds: headerIdleTimeoutSeconds), !chunk.isEmpty else {
                 break
             }
             remaining -= Int64(chunk.count)
         }
     }
 
-    private func receiveChunk(from connection: NWConnection) async throws -> Data? {
-        try await withCheckedThrowingContinuation { continuation in
+    private func receiveChunk(from connection: NWConnection, timeoutSeconds: TimeInterval? = nil) async throws -> Data? {
+        let timeout = timeoutSeconds ?? bodyIdleTimeoutSeconds
+        return try await withCheckedThrowingContinuation { continuation in
+            let oneShot = OneShotContinuation(continuation: continuation)
+            oneShot.armTimeout(seconds: timeout, on: queue) {
+                connection.cancel()
+            }
             connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { content, _, isComplete, error in
                 if let error {
-                    continuation.resume(throwing: error)
+                    oneShot.resume(with: .failure(error))
                 } else if let content, !content.isEmpty {
-                    continuation.resume(returning: content)
+                    oneShot.resume(with: .success(content))
                 } else if isComplete {
-                    continuation.resume(returning: nil)
+                    oneShot.resume(with: .success(nil))
                 } else {
-                    continuation.resume(returning: nil)
+                    oneShot.resume(with: .success(nil))
                 }
             }
         }
@@ -1691,11 +1900,15 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
 
     private func sendRaw(_ data: Data, on connection: NWConnection) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            let oneShot = OneShotContinuation(continuation: continuation)
+            oneShot.armTimeout(seconds: headerIdleTimeoutSeconds, on: queue) {
+                connection.cancel()
+            }
             connection.send(content: data, completion: .contentProcessed { error in
                 if let error {
-                    continuation.resume(throwing: error)
+                    oneShot.resume(with: .failure(error))
                 } else {
-                    continuation.resume()
+                    oneShot.resume(with: .success(()))
                 }
             })
         }
@@ -1704,20 +1917,25 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
     // MARK: - Header & Filename Parsing Helpers
 
     public static func sanitizeFilename(_ raw: String) -> String {
-        let decoded = raw.removingPercentEncoding ?? raw
-        let normalizedSlashes = decoded.replacingOccurrences(of: "\\", with: "/")
+        let stripped = raw
+            .replacingOccurrences(of: "\0", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !stripped.isEmpty else {
+            return "upload.audio"
+        }
+        let normalizedSlashes = stripped.replacingOccurrences(of: "\\", with: "/")
         let base = URL(fileURLWithPath: normalizedSlashes).lastPathComponent
         let cleaned = base
             .replacingOccurrences(of: "\0", with: "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        if cleaned.isEmpty || cleaned == "." || cleaned == ".." {
+        if cleaned.isEmpty || cleaned == "." || cleaned == ".." || cleaned == "/" || cleaned.contains("/") {
             return "upload.audio"
         }
         return cleaned
     }
 
     private static func extractMultipartBoundary(from contentType: String) -> String? {
-        for part in contentType.split(separator: ";") {
+        for part in splitHeaderParameters(contentType) {
             let trimmed = part.trimmingCharacters(in: .whitespaces)
             if trimmed.lowercased().hasPrefix("boundary=") {
                 var val = String(trimmed.dropFirst("boundary=".count))
@@ -1730,25 +1948,69 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
         return nil
     }
 
-    private static func extractMultipartFilename(from headerData: Data) -> String? {
+    internal static func splitHeaderParameters(_ headerLine: String) -> [String] {
+        var result: [String] = []
+        var current = ""
+        var inQuotes = false
+        var escaped = false
+        for ch in headerLine {
+            if escaped {
+                current.append(ch)
+                escaped = false
+                continue
+            }
+            if ch == "\\" && inQuotes {
+                escaped = true
+                current.append(ch)
+                continue
+            }
+            if ch == "\"" {
+                inQuotes.toggle()
+                current.append(ch)
+            } else if ch == ";" && !inQuotes {
+                result.append(current)
+                current = ""
+            } else {
+                current.append(ch)
+            }
+        }
+        if !current.isEmpty {
+            result.append(current)
+        }
+        return result
+    }
+
+    internal static func extractMultipartFilename(from headerData: Data) -> String? {
         guard let text = String(data: headerData, encoding: .utf8) else { return nil }
         for line in text.components(separatedBy: "\r\n") {
             guard line.lowercased().hasPrefix("content-disposition:") else { continue }
-            for segment in line.split(separator: ";") {
+            var extendedFilename: String?
+            var basicFilename: String?
+            for segment in splitHeaderParameters(line) {
                 let trimmed = segment.trimmingCharacters(in: .whitespaces)
-                if trimmed.lowercased().hasPrefix("filename*=") {
-                    let raw = String(trimmed.dropFirst("filename*=".count))
+                let lower = trimmed.lowercased()
+                if lower.hasPrefix("filename*=") {
+                    var raw = String(trimmed.dropFirst("filename*=".count)).trimmingCharacters(in: .whitespaces)
+                    if raw.hasPrefix("\"") && raw.hasSuffix("\"") && raw.count >= 2 {
+                        raw = String(raw.dropFirst().dropLast())
+                    }
                     if let range = raw.range(of: "''") {
                         let encoded = String(raw[range.upperBound...])
-                        return encoded.removingPercentEncoding ?? encoded
+                        let decoded = encoded.removingPercentEncoding ?? encoded
+                        if !decoded.isEmpty { extendedFilename = decoded }
                     }
-                } else if trimmed.lowercased().hasPrefix("filename=") {
-                    var val = String(trimmed.dropFirst("filename=".count))
+                } else if lower.hasPrefix("filename=") {
+                    var val = String(trimmed.dropFirst("filename=".count)).trimmingCharacters(in: .whitespaces)
                     if val.hasPrefix("\"") && val.hasSuffix("\"") && val.count >= 2 {
                         val = String(val.dropFirst().dropLast())
+                            .replacingOccurrences(of: "\\\"", with: "\"")
+                            .replacingOccurrences(of: "\\\\", with: "\\")
                     }
-                    return val.isEmpty ? nil : val
+                    if !val.isEmpty { basicFilename = val }
                 }
+            }
+            if let resolved = extendedFilename ?? basicFilename {
+                return resolved
             }
         }
         return nil
