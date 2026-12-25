@@ -398,6 +398,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private var activeSyncPeerID: String?
     private var isBackgroundExpirationActive = false
     private var isAppInForeground = true
+    private var isDiscoveryActive = false
+    private var discoverySuspendedInBackground = false
+    private var isOvernightDiscoveryActive = false
     private var autoSyncDebounceTask: Task<Void, Never>?
     var lastAutoSyncCompletedAtByPeer: [String: Date] = [:]
     /// When automatic sync last tried each Mac, whatever came of it.
@@ -477,6 +480,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         configureBrowserCallbacks()
 
         if observeAppLifecycle {
+            self.isAppInForeground = !MobileBackgroundWork.isInBackground()
             registerLifecycleObservers()
             registerBackgroundTaskHandlers()
         }
@@ -498,6 +502,12 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     // MARK: - Discovery & Auto-Sync
 
     public func startDiscovery() {
+        guard isAppInForeground || isOvernightDiscoveryActive else {
+            discoverySuspendedInBackground = true
+            return
+        }
+        discoverySuspendedInBackground = false
+        isDiscoveryActive = true
         peerBrowser.start()
         if case .idle = phase, discoveredMacs.isEmpty {
             phase = .searching
@@ -524,6 +534,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     public func stopDiscovery() {
         autoSyncDebounceTask?.cancel()
         autoSyncDebounceTask = nil
+        isDiscoveryActive = false
+        discoverySuspendedInBackground = false
         peerBrowser.stop()
         discoveredMacs = []
         if case .searching = phase {
@@ -1319,6 +1331,23 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         stoppedByUser = false
         backgroundTasks.restoreIdleTimer()
 
+        autoSyncDebounceTask?.cancel()
+        autoSyncDebounceTask = nil
+        if !isOvernightDiscoveryActive {
+            let wantsDiscovery = isDiscoveryActive
+                || !discoveryViewers.isEmpty
+                || (!pairedPeers.isEmpty && autoSyncEnabled)
+            if wantsDiscovery {
+                discoverySuspendedInBackground = true
+            }
+            if isDiscoveryActive {
+                isDiscoveryActive = false
+            }
+            // Stop Bonjour browsing in background to save battery; keep `cachedEndpointsByPeerID`
+            // intact so iOS 26 `BGContinuedProcessingTask` transfers can still resolve their peer.
+            peerBrowser.stop()
+        }
+
         if case .syncing = phase {
             // Also on iOS 26: until the task below runs, or when iOS refuses it, this keeps the sync alive for a moment
             // and lets it stop cleanly.
@@ -1356,10 +1385,24 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         endLegacyBackgroundTaskIfNeeded()
         updateForegroundKeepAwake()
 
-        if isLocalNetworkOff {
-            startDiscovery()
+        let wantsDiscovery = discoverySuspendedInBackground
+            || !discoveryViewers.isEmpty
+            || (!pairedPeers.isEmpty && autoSyncEnabled)
+            || isLocalNetworkOff
+        discoverySuspendedInBackground = false
+
+        if wantsDiscovery {
+            if case .idle = phase, !discoveredMacs.isEmpty {
+                isDiscoveryActive = true
+                peerBrowser.start()
+            } else if isLocalNetworkOff || !isDiscoveryActive {
+                startDiscovery()
+            } else {
+                peerBrowser.start()
+            }
         } else if case .searching = phase {
             // A search does not survive the app being suspended, or Local Network being turned on in Settings.
+            isDiscoveryActive = true
             peerBrowser.start()
         }
 
@@ -3082,6 +3125,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         var startedDiscovery = false
         if !alreadyReachable {
             startedDiscovery = true
+            isOvernightDiscoveryActive = true
             peerBrowser.start()
             let deadline = Date().addingTimeInterval(6.0)
             while Date() < deadline && !Task.isCancelled && !isBackgroundExpirationActive {
@@ -3092,8 +3136,11 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
         }
         defer {
-            if startedDiscovery && !isAppInForeground {
-                peerBrowser.stop()
+            if startedDiscovery {
+                isOvernightDiscoveryActive = false
+                if !isAppInForeground {
+                    peerBrowser.stop()
+                }
             }
         }
 
