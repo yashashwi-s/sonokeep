@@ -1802,6 +1802,12 @@ private struct QueuePopoverContent: View {
         }
     }
 
+    /// The selection stays on its song when one above it goes. Otherwise Delete would take the wrong one next.
+    private func remove(at idx: Int) {
+        appState.removeQueueItem(at: idx)
+        if let selected = selectedIndex { selectedIndex = selected == idx ? nil : selected > idx ? selected - 1 : selected }
+    }
+
     @ViewBuilder
     private func queuePopoverRow(idx: Int, totalCount: Int) -> some View {
         let tid = appState.queueTrackIDs[idx]
@@ -1855,8 +1861,7 @@ private struct QueuePopoverContent: View {
             }
 
             Button {
-                appState.removeQueueItem(at: idx)
-                if selectedIndex == idx { selectedIndex = nil }
+                remove(at: idx)
             } label: {
                 Image(systemName: "xmark")
                     .font(.caption2)
@@ -1909,8 +1914,7 @@ private struct QueuePopoverContent: View {
                 Divider()
             }
             Button("Remove from Queue", role: .destructive) {
-                appState.removeQueueItem(at: idx)
-                if selectedIndex == idx { selectedIndex = nil }
+                remove(at: idx)
             }
         }
         .accessibilityElement(children: .combine)
@@ -1933,8 +1937,7 @@ private struct QueuePopoverContent: View {
             }
         }
         .accessibilityAction(named: "Remove from Queue") {
-            appState.removeQueueItem(at: idx)
-            if selectedIndex == idx { selectedIndex = nil }
+            remove(at: idx)
         }
     }
 }
