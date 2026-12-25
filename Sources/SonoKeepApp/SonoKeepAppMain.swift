@@ -1041,7 +1041,7 @@ struct SonoKeepCommands: Commands {
         }
 
         CommandGroup(after: .sidebar) {
-            Button(targetState.theaterPresented ? "Exit Theater Mode" : "Theater Mode") {
+            Button(targetState.theaterPresented || targetState.destination == .theater ? "Exit Theater Mode" : "Theater Mode") {
                 targetState.toggleTheater()
             }
             .commandShortcut(.toggleTheaterMode, appState: appState)
@@ -1456,33 +1456,33 @@ struct SonoKeepCommands: Commands {
                 Task { await appState.nextTrack() }
             }
             .keyboardShortcut(.rightArrow, modifiers: .command)
-            .disabled(appState.currentTrack == nil)
+            .disabled(appState.currentTrack == nil || isRadioPlaying)
 
             Button("Previous Track") {
                 Task { await appState.previousTrack() }
             }
             .keyboardShortcut(.leftArrow, modifiers: .command)
-            .disabled(appState.currentTrack == nil)
+            .disabled(appState.currentTrack == nil || isRadioPlaying)
 
             Button("Restart Track") {
                 Task { await appState.restartCurrentTrack() }
             }
-            .disabled(appState.currentTrack == nil)
+            .disabled(appState.currentTrack == nil || isRadioPlaying)
 
             Menu("Seek") {
                 Button("Seek Forward (10s)") {
                     appState.seekRelative(by: 10)
                 }
                 .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
-                .disabled(appState.currentTrack == nil)
+                .disabled(appState.currentTrack == nil || isRadioPlaying)
 
                 Button("Seek Backward (10s)") {
                     appState.seekRelative(by: -10)
                 }
                 .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
-                .disabled(appState.currentTrack == nil)
+                .disabled(appState.currentTrack == nil || isRadioPlaying)
             }
-            .disabled(appState.currentTrack == nil)
+            .disabled(appState.currentTrack == nil || isRadioPlaying)
 
             Menu("Stop Options") {
                 Toggle("Stop After Current Track", isOn: Binding(
