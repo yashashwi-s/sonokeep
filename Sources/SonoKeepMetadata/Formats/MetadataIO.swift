@@ -253,7 +253,11 @@ public enum MetadataIO {
         case .ogg, .opus:
             (track, artworks) = try OggOpusCodec.readOggOrOpus(data: data, url: url, sourceID: sourceID)
         case .aac, .alac:
-            (track, artworks) = try MP4TagCodec.readMP4(data: data, url: url, sourceID: sourceID)
+            if let raw = try RawAACReader.read(data: data, url: url, sourceID: sourceID) {
+                (track, artworks) = raw
+            } else {
+                (track, artworks) = try MP4TagCodec.readMP4(data: data, url: url, sourceID: sourceID)
+            }
         case .wavpack:
             (track, artworks) = try APEv2Codec.readWavPack(data: data, url: url, sourceID: sourceID)
         case .ape:
