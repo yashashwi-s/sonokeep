@@ -208,6 +208,18 @@ final class MobileMemoryTests: XCTestCase {
         XCTAssertFalse(store.tracks(for: current).contains { $0.id == id })
     }
 
+    func testAMemoryWarningLetsGoOfTheSortedCopyOfTheLibrary() async throws {
+        let store = try await makeStore(Self.songs(50))
+        store.cachedSongListResult = MobileLibraryStore.CachedSongListResult(
+            query: SongListQuery(filter: .all, sort: .title, ascending: true, version: 1),
+            tracks: store.tracks, indexByID: [:], anchors: []
+        )
+        NotificationCenter.default.post(name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
+        let isGone = await eventually { store.cachedSongListResult == nil }
+        XCTAssertTrue(isGone)
+        XCTAssertEqual(store.tracks.count, 50)
+    }
+
     /// The start of the app read the whole library twice to find songs with the path of an older container.
     func testSongsOfAnOlderContainerAreFoundWhileTheLibraryIsReadOnce() async throws {
         let music = FileManager.default.temporaryDirectory

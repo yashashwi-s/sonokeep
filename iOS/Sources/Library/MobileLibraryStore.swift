@@ -4,6 +4,7 @@ import ImageIO
 import SonoKeepCore
 import SonoKeepMetadata
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 import WidgetKit
 
@@ -641,6 +642,7 @@ public final class MobileLibraryStore: ObservableObject {
     private var notificationCancellable: AnyCancellable?
     private var trackDeltaCancellable: AnyCancellable?
     private var folderMoveCancellable: AnyCancellable?
+    private var memoryWarningCancellable: AnyCancellable?
     private var activeReloadGeneration: UInt64 = 0
     private var libraryChangeReloadTask: Task<Void, Never>?
     private var hasUnseenLibraryChange = false
@@ -716,6 +718,17 @@ public final class MobileLibraryStore: ObservableObject {
                 var customization = self.homeCustomization
                 customization.follow(from: from, to: to)
                 if customization != self.homeCustomization { self.homeCustomization = customization }
+            }
+
+        // The sorted lists are whole copies of the library, kept so that Songs opens at once. A page on screen has its own.
+        memoryWarningCancellable = NotificationCenter.default
+            .publisher(for: UIApplication.didReceiveMemoryWarningNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                self.cachedSongListResult = nil
+                self.cachedAlbumGridResult = nil
+                self.shownSmartPlaylist = nil
             }
     }
 
