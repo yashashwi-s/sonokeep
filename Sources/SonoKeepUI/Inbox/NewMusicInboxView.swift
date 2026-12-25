@@ -755,17 +755,13 @@ public final class InboxSessionStore: ObservableObject {
         self.inboxService = inboxService
     }
 
-    private static func key(of appState: AppState) -> String {
-        appState.musicRoot.activeLibraryDirectory.standardizedFileURL.path
-    }
+    func customDestination(for appState: AppState) -> URL? { customDestinations[appState.openLibraryKey] }
 
-    func customDestination(for appState: AppState) -> URL? { customDestinations[Self.key(of: appState)] }
-
-    func setCustomDestination(_ folder: URL, for appState: AppState) { customDestinations[Self.key(of: appState)] = folder }
+    func setCustomDestination(_ folder: URL, for appState: AppState) { customDestinations[appState.openLibraryKey] = folder }
 
     /// Whether something was filed into the library that is open now. Filings of other libraries wait for theirs.
     func canUndoFiling(in appState: AppState) -> Bool {
-        inboxService.lastFiling(inLibrary: Self.key(of: appState)) != nil
+        inboxService.lastFiling(inLibrary: appState.openLibraryKey) != nil
     }
 
     /// Moves the albums into the open library and gives Edit > Undo the way back.
@@ -773,7 +769,7 @@ public final class InboxSessionStore: ObservableObject {
         _ groups: [InboxAlbumGroup], to destination: URL, pattern: String, appState: AppState, undoManager: UndoManager?,
         onProgress: (@Sendable (_ filed: Int, _ total: Int) throws -> Void)? = nil
     ) async throws {
-        let service = inboxService, library = Self.key(of: appState), policy = appState.preferences.tagWritePolicy
+        let service = inboxService, library = appState.openLibraryKey, policy = appState.preferences.tagWritePolicy
         try await appState.musicRoot.fileSongs {
             try service.fileIntoLibrary(
                 groups: groups,
@@ -787,7 +783,7 @@ public final class InboxSessionStore: ObservableObject {
                 onProgress: onProgress
             ).flatMap(\.filedTracks)
         }
-        guard Self.key(of: appState) == library, let filing = service.lastFiling(inLibrary: library) else { return }
+        guard appState.openLibraryKey == library, let filing = service.lastFiling(inLibrary: library) else { return }
         lastFiledGroupsBackup = groups
         lastFiledGroupsFiling = filing
         guard let undoManager else { return }
@@ -875,7 +871,7 @@ public final class InboxSessionStore: ObservableObject {
 
         let service = inboxService
         let policy = appState.preferences.tagWritePolicy
-        let library = Self.key(of: appState)
+        let library = appState.openLibraryKey
         do {
             let undone = try await Task.detached(priority: .userInitiated) {
                 try service.undoLastFiling(policy: policy, library: library, filing: filing)
