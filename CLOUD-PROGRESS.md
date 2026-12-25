@@ -135,7 +135,9 @@
 
 **Mac and iPhone checks of 40cb1a9b: both green, so 305e8dba, 26afbb59, 96ae8b63 and the loop test of the iPhone are proven there.**
 
-**iPhone check of d0e40b26: all 181 earlier tests green; the 8 new MobileStateMachineTests: 7 could not start (`enableManualRenderingMode`, -80801, the engine was prepared already).** Corrected with `output.stop()` before it. Until these are green the repairs of the iPhone's player (a8ae65fa to 1d4ace95) are proven in the lab only: look at the checks of the newest commit, Mac too (`SeededRandom` has new rounds since d0e40b26).
+**Checks of 43490771 (25 December, 18:00), the newest code: NOT green.**
+- **iPhone: 188 of 189 tests green, 1 red:** `testAnAlbumIsHeardSampleBySample`: songs 2, 4 and 5 start at frame 576 of 0 and have 576 frames fewer (songs 1 to 5: 60,000, 48,000, 100,001, 30,011, 70,000 frames; song 3 is right). `checkEverySample` finds no fault in the same run, and the lab is exact, so look first at how `runs()` recognises a song, then at the join on Apple. The other new tests are green, also the random ones, so a8ae65fa to 1d4ace95 are proven on the simulated iPhone.
+- **Mac: 1 test red:** `PlayerStateMachineTests.testEffectsAndCrossfadesNeverClick`, only since the rounds are really different (`SeededRandom`, d0e40b26); no app code of the Mac's player was changed. Round 0: click of 0.083 at about 68,100, in both checks (seek at 58,880, volume 65,024, mute 74,240). Round 3: 0.070 at 37,944 (speed 19,968 and 35,328, equalizer 25,088), in one of two checks. Cause unknown; claude/audiophile has repairs for ticks of the equalizer, try the same rounds there first. Do not go back to the old random numbers to get it green.
 
 **Checks of f5e0fdc9: iPhone green; Mac: only the backup test of review R-104, which is sometimes red by chance (corrected).** So the three rows of Ogg and Opus are proven there.
 

@@ -1,7 +1,7 @@
 {
   "area": "sound",
-  "updated": "2026-12-25T12:10:29Z",
-  "now": "The last check of the day runs: does the new test of the iPhone's player work on a simulated iPhone? Nothing new is started.",
+  "updated": "2026-12-25T12:31:25Z",
+  "now": "This round is over because the time window is used up. Two faults the new tests found are still open: SND-54 and SND-55.",
   "cards": [
     {
       "id": "SND-1",
@@ -752,9 +752,9 @@
       "id": "SND-53",
       "title": "Faults in the player of iPhone and iPad",
       "type": "bug",
-      "status": "testing",
-      "note": "Buttons were pressed in random order more than a thousand times and every sample was compared with the songs. Found and repaired: changing the speed jumped to another place in the song; two quick presses clicked; a jump or skip left a tenth of a second of silence; changing the queue during a crossfade broke the fade; Repeat One pressed near the end repeated the wrong song. On a simulated iPhone all earlier tests still pass, but the new test itself could not start there because of a mistake in its preparation. That is corrected and is being checked again, so the repairs are proved only here so far. Nobody has listened to them on a real iPhone. Open: when a song takes very long to open, the one before can still end with a click.",
-      "updated": "2026-12-25T12:10:29Z",
+      "status": "done",
+      "note": "Buttons were pressed in random order more than a thousand times and every sample was compared with the songs. Found and repaired: changing the speed jumped to another place in the song; two quick presses clicked; a jump or skip left a tenth of a second of silence; changing the queue during a crossfade broke the fade; Repeat One pressed near the end repeated the wrong song. Proved on a simulated iPhone, also with buttons in random order. Nobody has listened to it on a real iPhone. Open: when a song takes very long to open, the one before can still end with a click.",
+      "updated": "2026-12-25T12:31:25Z",
       "commits": [
         "a8ae65fa",
         "5c970fbb",
@@ -767,12 +767,36 @@
       ],
       "media": [],
       "comments": []
+    },
+    {
+      "id": "SND-54",
+      "title": "Soft clicks on the Mac when speed, volume and effects are changed quickly",
+      "type": "bug",
+      "status": "todo",
+      "note": "The random test of the Mac's player repeated nearly the same rounds until today. With really new rounds it hears a soft click in two situations: after a jump followed by volume and mute, and while speed and equalizer change. One of them came only once in two checks. The cause is not known yet. The test stays red until this is repaired.",
+      "updated": "2026-12-25T12:31:25Z",
+      "commits": [
+        "d0e40b26"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-55",
+      "title": "iPhone: 12 thousandths of a second may be missing at the start of the next song",
+      "type": "bug",
+      "status": "todo",
+      "note": "A new test plays an album on a simulated iPhone and compares it with the files. At three of four joins the first 12 thousandths of a second of the next song were not recognised. It is not clear yet whether the player leaves them out or the test misjudges them. The older test for playing without gaps passes.",
+      "updated": "2026-12-25T12:31:25Z",
+      "commits": [],
+      "media": [],
+      "comments": []
     }
   ],
   "replies": [],
   "limits": {
-    "at": "2026-12-25T12:10:17Z",
-    "window": 86,
+    "at": "2026-12-25T12:30:48Z",
+    "window": 89,
     "reset": "2026-12-25T14:50:00Z",
     "week": 76
   }
