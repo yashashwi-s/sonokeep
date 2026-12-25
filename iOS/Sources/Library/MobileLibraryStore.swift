@@ -1267,6 +1267,11 @@ public final class MobileLibraryStore: ObservableObject {
         artistsByID[key] ?? artistsByFuzzyName[key]
     }
 
+    /// The artist under whom the library lists this song. That is the album artist, unless Artists is grouped by song.
+    func listedArtist(of trackID: UUID) -> MobileArtistGroup? {
+        artistKeysByTrackID[trackID]?.lazy.compactMap { self.artistsByID[$0] }.first
+    }
+
     /// Resolves a raw display artist name (including multi-value credits like `"A; B"` or `"A feat. B"`)
     /// to an existing `MobileArtistGroup.id` in `store.artists`, preventing dead-end "Artist Not Found" links.
     public func resolvedArtistKey(for rawName: String) -> String? {

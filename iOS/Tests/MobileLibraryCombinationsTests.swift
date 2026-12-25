@@ -289,6 +289,27 @@ final class MobileLibraryCombinationsTests: XCTestCase {
         XCTAssertEqual(MobileImportManager.shortName(".Song é/1.mp3"), ".Song é/1.mp3")
     }
 
+    // MARK: - Open pages
+
+    /// The page of an artist whose name was corrected follows one of the songs. The name of the singer led elsewhere.
+    @MainActor
+    func testARenamedAlbumArtistIsFoundThroughASongWithAnotherSinger() async throws {
+        let song = Track(
+            filePath: "/a.flac", title: "Aria", artists: ["Soloist"], album: "Arias", albumArtists: ["Orchestra"]
+        )
+        try await database.upsertTrack(song)
+        let suite = "SonoKeepCombinations-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = MobileLibraryStore(database: database, inMemory: true, userDefaults: defaults)
+        await store.reload()
+        XCTAssertNil(store.resolvedArtistKey(for: "Soloist"))
+        var draft = MobileTagEditDraft()
+        draft.albumArtists = .set(["City Orchestra"])
+        try await store.applyTagEdits(draft, to: [song.id])
+        XCTAssertEqual(store.listedArtist(of: song.id)?.name, "City Orchestra")
+    }
+
     // MARK: - The queue
 
     @MainActor
