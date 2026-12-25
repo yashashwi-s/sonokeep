@@ -206,6 +206,7 @@ public final class MobilePlaybackClock: ObservableObject {
 public final class MobileWaveformState: ObservableObject {
     @Published public private(set) var envelope: WaveformEnvelope?
     @Published public private(set) var trackID: UUID?
+    internal private(set) var loadedTrackID: UUID?
     private let cache = SpectralWaveformCache(maxBytes: 32 * 1024 * 1024)
     private var revision: UInt64 = 0
     private var analysis: Task<Void, Never>?
@@ -220,7 +221,9 @@ public final class MobileWaveformState: ObservableObject {
         previous?.cancel()
         envelope = nil
         trackID = track?.id
+        loadedTrackID = nil
         guard let track, !track.filePath.isEmpty else { return }
+        loadedTrackID = track.id
         analysis = Task(priority: .utility) { [weak self, cache] in
             // Drain the previous decoder even during rapid gapless skips.
             await previous?.value
@@ -234,6 +237,24 @@ public final class MobileWaveformState: ObservableObject {
             self.envelope = result
             self.analysis = nil
         }
+    }
+
+    fileprivate func cancel() {
+        revision &+= 1
+        analysis?.cancel()
+        analysis = nil
+        if envelope == nil {
+            loadedTrackID = nil
+        }
+    }
+
+    fileprivate func clear(for nextTrackID: UUID?) {
+        revision &+= 1
+        analysis?.cancel()
+        analysis = nil
+        envelope = nil
+        trackID = nextTrackID
+        loadedTrackID = nil
     }
 
     deinit { analysis?.cancel() }
@@ -307,7 +328,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 || oldValue?.cueStartSeconds != currentTrack?.cueStartSeconds
                 || oldValue?.cueEndSeconds != currentTrack?.cueEndSeconds
                 || oldValue?.dateModified != currentTrack?.dateModified || oldValue?.fileSize != currentTrack?.fileSize {
-                waveform.load(currentTrack, accessResolver: engine.securityScopedAccessResolver)
+                if isAppInBackground {
+                    waveform.clear(for: currentTrack?.id)
+                } else {
+                    waveform.load(currentTrack, accessResolver: engine.securityScopedAccessResolver)
+                }
             }
         }
     }
@@ -895,7 +920,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private var sleepTimerPausedRemainingSeconds: Double?
     private var sleepTimerTickTask: Task<Void, Never>?
     private var sleepFadeTriggered: Bool = false
-    private var isAppInBackground: Bool = false
+    internal private(set) var isAppInBackground: Bool = false
 
     // Async asset loading & lifecycle observers
     private var assetLoadTask: Task<Void, Never>?
@@ -1104,6 +1129,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         syncSleepTimerLiveSnapshot()
 
         if enableSystemIntegration {
+            if MobileBackgroundWork.isInBackground() {
+                isAppInBackground = true
+                self.engine.setBackgroundPlaybackMode(true)
+            }
             wireRemoteCommands()
             installLifecycleObservers()
             let capturedDB = self.database
@@ -4259,6 +4288,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         isAppInBackground = true
         checkpointSession()
         flushPendingHearingDoseIfNeeded(force: true)
+        waveform.cancel()
         currentArtworkImage = nil
         loadedArtworkHash = nil
         engine.setBackgroundPlaybackMode(true)
@@ -4292,8 +4322,16 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 startTimedSleepTimerTickLoop()
             }
         }
-        if let track = currentTrack, currentArtworkImage == nil {
-            loadArtworkAndLyricsAsync(for: track)
+        if let track = currentTrack {
+            let needsArtworkOrLyrics = currentArtworkImage == nil
+                || lastLoadedLyricsTrackID != track.id
+                || (track.artworkHash != nil && colouredArtworkHash != track.artworkHash)
+            if needsArtworkOrLyrics {
+                loadArtworkAndLyricsAsync(for: track)
+            }
+            if waveform.loadedTrackID != track.id {
+                waveform.load(track, accessResolver: engine.securityScopedAccessResolver)
+            }
         }
         if enableSystemIntegration && isPlaying {
             syncLiveActivity()
@@ -5673,18 +5711,31 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     // MARK: - Artwork Downscaling, Subtle Color Tint & Local Lyrics
 
     private func loadArtworkAndLyricsAsync(for track: Track) {
+        let inBackground = isAppInBackground
         let sameTrack = (lastLoadedLyricsTrackID == track.id)
-        if !sameTrack {
+        if inBackground {
+            if !sameTrack {
+                currentLyrics = LyricsData()
+                parsedSyncedLyrics = []
+                lastLoadedLyricsTrackID = nil
+            }
+            lyricsLoadTask?.cancel()
+            lyricsLoadTask = nil
+        } else if !sameTrack {
             currentLyrics = LyricsData()
             parsedSyncedLyrics = []
             lastLoadedLyricsTrackID = track.id
         }
-        let sameArtworkHash = (track.artworkHash != nil && track.artworkHash == loadedArtworkHash && currentArtworkImage != nil)
+        let sameArtworkHash = (!inBackground && track.artworkHash != nil && track.artworkHash == loadedArtworkHash && currentArtworkImage != nil)
         if !sameArtworkHash {
-            // A cover that a list or the mini player already drew stands in until the full-size one is ready.
-            currentArtworkImage = [600, 300, 160, 96].lazy.compactMap {
-                MobileArtworkCache.shared.cachedImage(forHash: track.artworkHash, trackFilePath: track.filePath, maxPixelSize: $0)
-            }.first
+            if inBackground {
+                currentArtworkImage = nil
+            } else {
+                // A cover that a list or the mini player already drew stands in until the full-size one is ready.
+                currentArtworkImage = [600, 300, 160, 96].lazy.compactMap {
+                    MobileArtworkCache.shared.cachedImage(forHash: track.artworkHash, trackFilePath: track.filePath, maxPixelSize: $0)
+                }.first
+            }
             // Coming back to the app only brings back the picture. Its colours are still right and must not flicker.
             if track.artworkHash == nil || track.artworkHash != colouredArtworkHash {
                 artworkSeed = nil
@@ -5701,21 +5752,24 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         let artworkHash = track.artworkHash
         let db = self.database
         let accessResolver = self.engine.securityScopedAccessResolver
+        let hideLockScreenArtwork = self.hideTrackTitleOnLockScreen
 
-        // Embedded and sidecar .lrc/.txt lyrics, read off the main thread without any network. They appear as soon
-        // as they are read and never wait for the cover, its colours or the lock screen picture.
-        lyricsLoadTask?.cancel()
-        lyricsLoadTask = Task { [weak self] in
-            let (lyricsData, syncedLines) = await Task.detached(priority: .userInitiated) { () -> (LyricsData, [SyncedLyricLine]) in
-                let lease = accessResolver?(fileURL.path)
-                defer { lease?() }
-                let loaded = LyricsManager.loadLyrics(for: fileURL, track: track)
-                guard let lrc = loaded.syncedLRC, !lrc.isEmpty else { return (loaded, []) }
-                return (loaded, LyricsManager.parseLRC(lrc).lines)
-            }.value
-            guard !Task.isCancelled, let self, self.currentTrack?.id == trackID else { return }
-            self.currentLyrics = lyricsData
-            self.parsedSyncedLyrics = syncedLines
+        if !inBackground {
+            // Embedded and sidecar .lrc/.txt lyrics, read off the main thread without any network. They appear as soon
+            // as they are read and never wait for the cover, its colours or the lock screen picture.
+            lyricsLoadTask?.cancel()
+            lyricsLoadTask = Task { [weak self] in
+                let (lyricsData, syncedLines) = await Task.detached(priority: .userInitiated) { () -> (LyricsData, [SyncedLyricLine]) in
+                    let lease = accessResolver?(fileURL.path)
+                    defer { lease?() }
+                    let loaded = LyricsManager.loadLyrics(for: fileURL, track: track)
+                    guard let lrc = loaded.syncedLRC, !lrc.isEmpty else { return (loaded, []) }
+                    return (loaded, LyricsManager.parseLRC(lrc).lines)
+                }.value
+                guard !Task.isCancelled, let self, self.currentTrack?.id == trackID else { return }
+                self.currentLyrics = lyricsData
+                self.parsedSyncedLyrics = syncedLines
+            }
         }
 
         assetLoadTask = Task { [weak self] in
@@ -5723,6 +5777,44 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             // instead of bypassing disk cache with mismatched `.jpg` filenames.
             let artworkCache = MobileArtworkCache.shared
             if let db { artworkCache.configure(database: db) }
+
+            if inBackground {
+                // Screen is off: produce only Lock Screen JPEG + Widget/Live Activity thumbnail;
+                // skip UI image retention, full-res original artwork reads, and palette/tint extraction.
+                async let widgetPathTask: String? = hideLockScreenArtwork
+                    ? nil
+                    : artworkCache.ensureWidgetThumbnailPath(
+                        artworkHash: artworkHash,
+                        trackFilePath: fileURL.path,
+                        maxPixelSize: 300
+                    )
+                let lockScreenData: Data?
+                if hideLockScreenArtwork {
+                    lockScreenData = nil
+                } else {
+                    let tempImage = await artworkCache.loadImage(
+                        artworkHash: artworkHash,
+                        trackFilePath: fileURL.path,
+                        maxPixelSize: 600
+                    )
+                    guard !Task.isCancelled else { return }
+                    lockScreenData = await Task.detached(priority: .utility) {
+                        tempImage?.jpegData(compressionQuality: 0.82)
+                    }.value
+                }
+                let widgetFilePath = await widgetPathTask
+                guard !Task.isCancelled else { return }
+                await MainActor.run { [weak self] in
+                    guard let self, self.currentTrack?.id == trackID else { return }
+                    self.currentWidgetArtworkPath = widgetFilePath
+                    self.updateSystemNowPlaying(
+                        includeArtwork: !hideLockScreenArtwork,
+                        artworkData: lockScreenData,
+                        reloadWidget: true
+                    )
+                }
+                return
+            }
 
             // Show the cover first. Colours and the lock screen picture can take longer.
             let uiImage = await artworkCache.loadImage(
@@ -5732,7 +5824,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             )
             guard !Task.isCancelled else { return }
             await MainActor.run { [weak self] in
-                guard let self, self.currentTrack?.id == trackID else { return }
+                guard let self, self.currentTrack?.id == trackID, !self.isAppInBackground else { return }
                 self.currentArtworkImage = uiImage
             }
 
@@ -5781,10 +5873,12 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             await MainActor.run { [weak self] in
                 guard let self, self.currentTrack?.id == trackID else { return }
                 self.artworkSeed = seed
-                self.currentArtworkImage = processedArt.image
+                if !self.isAppInBackground {
+                    self.currentArtworkImage = processedArt.image
+                    self.loadedArtworkHash = artworkHash
+                }
                 self.currentArtworkTintColor = processedArt.tint
                 self.currentWidgetArtworkPath = processedArt.widgetPath
-                self.loadedArtworkHash = artworkHash
                 self.colouredArtworkHash = artworkHash
                 self.updateSystemNowPlaying(
                     includeArtwork: true,

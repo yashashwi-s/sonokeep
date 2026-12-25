@@ -238,7 +238,7 @@ final class MobileAppContainer: ObservableObject {
             guard let self else { return }
             // C4: Do NOT fetch StoreKit products on startup; keep launch strictly zero-network.
             self.syncWidgetAccentDefaults(reloadTimelines: true)
-            if !sync.pairedPeers.isEmpty && sync.autoSyncEnabled {
+            if !sync.pairedPeers.isEmpty && sync.autoSyncEnabled && !MobileBackgroundWork.isInBackground() {
                 sync.startDiscovery()
             }
             self.hasCompletedInitialStartup = true
