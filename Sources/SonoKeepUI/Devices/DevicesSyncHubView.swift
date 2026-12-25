@@ -1053,7 +1053,7 @@ public struct DevicesSyncHubView: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(width: 280)
+                    .frame(width: 280, alignment: .trailing)
                 }
 
                 HStack {
@@ -1067,7 +1067,7 @@ public struct DevicesSyncHubView: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(width: 280)
+                    .frame(width: 280, alignment: .trailing)
                 }
 
                 hairlineDivider

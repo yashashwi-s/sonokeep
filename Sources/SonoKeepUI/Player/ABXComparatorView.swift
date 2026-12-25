@@ -222,7 +222,7 @@ public struct ABXComparatorView: View {
                         Text("20").tag(20)
                     }
                     .labelsHidden()
-                    .frame(width: 120)
+                    .frame(width: 120, alignment: .leading)
                     .controlSize(.small)
                 }
 

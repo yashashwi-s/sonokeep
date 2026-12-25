@@ -215,7 +215,7 @@ public struct Wave4DSPLabView: View {
                 }
             }
             .labelsHidden()
-            .frame(width: 104)
+            .frame(width: 104, alignment: .leading)
             .controlSize(.small)
             .disabled(isProtectedOrBlind)
             .accessibilityLabel("Band \(index + 1) filter type")
