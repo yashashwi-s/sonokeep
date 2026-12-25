@@ -376,7 +376,7 @@ public final class DuplicateUndoSessionStore: ObservableObject {
         if !batch.previousPlaylists.isEmpty {
             appState.manualPlaylists = (try? await appState.database.fetchManualPlaylists()) ?? appState.manualPlaylists
         }
-        appState.latestDuplicateGroups = batch.previousGroups
+        appState.musicRoot.latestDuplicateGroups = batch.previousGroups
         let status = String(localized: "Restored \(countText(restoredFiles, "file")) and \(countText(batch.removedTracks.count, "library entry", plural: "library entries")).")
         appState.showToast(String(localized: "Undo Move to Trash"), detail: status, isError: lastError != nil)
         return (status, lastError)
@@ -1225,7 +1225,7 @@ public struct DuplicateQualityMatrixView: View {
         }
 
         sessionStore.hasScanned = true
-        appState.latestDuplicateGroups = foundGroups
+        appState.musicRoot.latestDuplicateGroups = foundGroups
         let summary = foundGroups.isEmpty
             ? String(localized: "No duplicate clusters found across \(tracks.count) tracks.")
             : String(localized: "Found \(countText(foundGroups.count, "duplicate cluster")).")
@@ -1379,7 +1379,7 @@ public struct DuplicateQualityMatrixView: View {
 
         if wasStopped, failedCount == 0 {
             // The groups that were not reached stay in the list.
-            appState.latestDuplicateGroups = previousGroups.filter { group in
+            appState.musicRoot.latestDuplicateGroups = previousGroups.filter { group in
                 !processedGroupIDs.contains(group.id) || !targetClusters.contains { cluster in
                     cluster.groupID == group.id && cluster.copies.contains { actuallyRemovedIDs.contains($0.track.id) }
                 }
@@ -1388,7 +1388,7 @@ public struct DuplicateQualityMatrixView: View {
             statusBanner = msg
             appState.showToast(String(localized: "Stopped"), detail: msg)
         } else if failedCount == 0 {
-            appState.latestDuplicateGroups = previousGroups.filter { !processedGroupIDs.contains($0.id) }
+            appState.musicRoot.latestDuplicateGroups = previousGroups.filter { !processedGroupIDs.contains($0.id) }
             let undoHint = (AppDistribution.isMacAppStore && holdingCopyByOriginal.count < succeededPairs.count)
                 ? String(localized: "Restore from Finder › Trash › Put Back.")
                 : String(localized: "Press ⌘Z to undo.")
