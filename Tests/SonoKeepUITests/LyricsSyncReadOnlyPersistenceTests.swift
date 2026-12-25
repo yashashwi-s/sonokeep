@@ -103,4 +103,120 @@ final class LyricsSyncReadOnlyPersistenceTests: XCTestCase {
         XCTAssertEqual(dbLyrics2.syncedLRC, renderedLRC.trimmingCharacters(in: .whitespacesAndNewlines))
         XCTAssertTrue(dbLyrics2.plain?.contains("First timed line") == true)
     }
+
+    func testLinesWithoutATimeStayInThePlainLyrics() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("StudioWholeText-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let state = AppState(
+            appDataDirectory: folder.appendingPathComponent("AppData", isDirectory: true),
+            inMemory: true,
+            launchOverrides: LaunchOverrides(suppressOnboarding: true)
+        )
+        await state.ensureBootstrapped()
+        state.preferences.tagWritePolicy = .neverModifyFiles
+
+        // 1. Existing .txt sidecar beside song: even without explicit plainText argument, untimed lines stay intact
+        let url = folder.appendingPathComponent("half-timed.wav")
+        try Data("no lyrics in here".utf8).write(to: url)
+        let song = Track(filePath: url.path, format: .wav, durationSeconds: 60, title: "half-timed")
+        try await state.database.upsertTrack(song)
+        await state.reloadTracksFromDatabase()
+
+        let textURL = url.deletingPathExtension().appendingPathExtension("txt")
+        try "First line\nSecond line\nThird line".write(to: textURL, atomically: true, encoding: .utf8)
+        let before = await state.loadLyrics(for: song)
+        XCTAssertEqual(before.plainText?.contains("Third line"), true)
+
+        var lines = LRCBuilderEngine.parseLines(from: try XCTUnwrap(before.plainText))
+        XCTAssertEqual(lines.count, 3)
+        LRCBuilderEngine.stamp(lines: &lines, index: 0, atSeconds: 1.5)
+        let saved = await state.saveSyncedLyricsToLibrary(LRCBuilderEngine.renderLRC(lines: lines), for: song)
+        XCTAssertTrue(saved)
+
+        let after = await state.loadLyrics(for: song)
+        XCTAssertEqual(after.plainText?.contains("First line"), true)
+        XCTAssertEqual(after.plainText?.contains("Third line"), true, "Lines without a time are gone: \(after.plainText ?? "nothing")")
+
+        // 2. Pasted lyrics with no .txt sidecar: passing plainText from the studio preserves untimed lines too
+        let url2 = folder.appendingPathComponent("pasted-half-timed.wav")
+        try Data("no lyrics in here".utf8).write(to: url2)
+        let song2 = Track(filePath: url2.path, format: .wav, durationSeconds: 60, title: "pasted-half-timed")
+        try await state.database.upsertTrack(song2)
+        await state.reloadTracksFromDatabase()
+
+        var pastedLines = LRCBuilderEngine.parseLines(from: "Alpha line\nBeta line\nGamma line")
+        LRCBuilderEngine.stamp(lines: &pastedLines, index: 0, atSeconds: 2.0)
+        let allPlainText = pastedLines.map(\.text).joined(separator: "\n")
+        let saved2 = await state.saveSyncedLyricsToLibrary(
+            LRCBuilderEngine.renderLRC(lines: pastedLines),
+            plainText: allPlainText,
+            for: song2
+        )
+        XCTAssertTrue(saved2)
+
+        let after2 = await state.loadLyrics(for: song2)
+        XCTAssertEqual(after2.plainText?.contains("Alpha line"), true)
+        XCTAssertEqual(after2.plainText?.contains("Gamma line"), true)
+        await state.database.close()
+    }
+
+    func testNewTimesSavedBesideTheSongAreTheOnesShown() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("StudioSidecarSync-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let state = AppState(
+            appDataDirectory: folder.appendingPathComponent("AppData", isDirectory: true),
+            inMemory: true,
+            launchOverrides: LaunchOverrides(suppressOnboarding: true)
+        )
+        await state.ensureBootstrapped()
+
+        state.preferences.tagWritePolicy = .neverModifyFiles
+        let url = folder.appendingPathComponent("timed-twice.wav")
+        try Data("no lyrics in here".utf8).write(to: url)
+        let song = Track(filePath: url.path, format: .wav, durationSeconds: 60, title: "timed-twice")
+        try await state.database.upsertTrack(song)
+        await state.reloadTracksFromDatabase()
+
+        let first = LRCBuilderEngine.renderLRC(lines: [LRCSyncLine(text: "Hello", timestampSeconds: 10)])
+        let saved = await state.saveSyncedLyricsToLibrary(first, for: song)
+        XCTAssertTrue(saved)
+
+        // Refused in read-only mode without touching disk
+        let second = LRCBuilderEngine.renderLRC(lines: [LRCSyncLine(text: "Hello", timestampSeconds: 12)])
+        do {
+            _ = try await state.saveSidecarAndLibraryLyrics(LyricsData(syncedLRC: second), for: song)
+            XCTFail("Expected readOnlyPolicyViolation in read-only mode")
+        } catch {
+            XCTAssertFalse(FileManager.default.fileExists(atPath: LRCBuilderEngine.sidecarLRCURL(forAudioURL: url).path))
+        }
+
+        // Switching to writable mode and saving sidecar updates BOTH disk .lrc and library DB
+        state.preferences.tagWritePolicy = .canWriteTags
+        let writtenURL = try await state.saveSidecarAndLibraryLyrics(
+            LyricsData(plainText: "Hello", syncedLRC: second),
+            for: song
+        )
+        XCTAssertTrue(FileManager.default.fileExists(atPath: writtenURL.path))
+
+        let loaded = await state.loadLyrics(for: song)
+        let shown = LyricsManager.parseLRC(loaded.syncedLRC ?? "").lines
+        XCTAssertEqual(shown.first?.timestampSeconds ?? -1, 12, accuracy: 0.011, "The corrected times were saved but are not shown")
+
+        // Switching back to read-only mode and updating in DB still takes precedence over stale disk sidecar
+        state.preferences.tagWritePolicy = .neverModifyFiles
+        let third = LRCBuilderEngine.renderLRC(lines: [LRCSyncLine(text: "Hello", timestampSeconds: 15)])
+        let savedReadOnly = await state.saveSyncedLyricsToLibrary(third, for: song)
+        XCTAssertTrue(savedReadOnly)
+
+        let loadedReadOnly = await state.loadLyrics(for: song)
+        let shownReadOnly = LyricsManager.parseLRC(loadedReadOnly.syncedLRC ?? "").lines
+        XCTAssertEqual(shownReadOnly.first?.timestampSeconds ?? -1, 15, accuracy: 0.011)
+        await state.database.close()
+    }
 }

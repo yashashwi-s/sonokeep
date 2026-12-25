@@ -248,7 +248,7 @@ public struct LyricsSyncStudioSheet: View {
                     requestSaveSidecar()
                 }
                 .prominentButton()
-                .disabled(lines.allSatisfy { $0.timestampSeconds == nil })
+                .disabled(isSaving || lines.allSatisfy { $0.timestampSeconds == nil })
             }
         }
         .padding(16)
@@ -345,45 +345,60 @@ public struct LyricsSyncStudioSheet: View {
     }
 
     private func performSaveSidecar() {
+        guard !isSaving else { return }
+        let savedLines = lines
         let rendered = LRCBuilderEngine.renderLRC(
-            lines: lines,
+            lines: savedLines,
             title: track.displayTitle,
             artist: track.artistDisplay,
             album: track.album
         )
-        guard appState.preferences.tagWritePolicy == .canWriteTags else {
-            guard !isSaving else { return }
-            isSaving = true
+        let allPlainText = savedLines
+            .map { SyncedLyricLine.parseEnhancedWords(from: $0.text, lineTimestamp: 0).plainText }
+            .joined(separator: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let plainToSave: String? = allPlainText.isEmpty ? nil : allPlainText
+        let targetTrack = track
+
+        isSaving = true
+        if appState.preferences.tagWritePolicy != .canWriteTags {
             Task { @MainActor in
                 defer { isSaving = false }
-                let saved = await appState.saveSyncedLyricsToLibrary(rendered, for: track)
+                let saved = await appState.saveSyncedLyricsToLibrary(
+                    rendered,
+                    plainText: plainToSave,
+                    for: targetTrack
+                )
                 guard saved else {
                     statusMessage = String(localized: "Save Failed")
                     return
                 }
-                hasUnsavedChanges = false
+                if lines == savedLines {
+                    hasUnsavedChanges = false
+                }
                 onSavedLRC?(rendered)
                 statusMessage = String(localized: "Saved Synced Lyrics")
-                appState.showToast(String(localized: "Saved Synced Lyrics"), detail: track.displayTitle)
+                appState.showToast(String(localized: "Saved Synced Lyrics"), detail: targetTrack.displayTitle)
             }
             return
         }
-        let audioURL = URL(fileURLWithPath: track.filePath)
-        do {
-            let dest = try LRCBuilderEngine.saveSidecarLRC(
-                lines: lines,
-                forAudioURL: audioURL,
-                title: track.displayTitle,
-                artist: track.artistDisplay,
-                album: track.album,
-                policy: appState.preferences.tagWritePolicy
-            )
-            hasUnsavedChanges = false
-            onSavedLRC?(rendered)
-            statusMessage = String(localized: "Saved \(dest.lastPathComponent)")
-            appState.showToast(String(localized: "Saved Synced Lyrics"), detail: dest.lastPathComponent)
-        } catch {
-            statusMessage = String(localized: "Save failed: \(error.plainText)")
+
+        Task { @MainActor in
+            defer { isSaving = false }
+            do {
+                let dest = try await appState.saveSidecarAndLibraryLyrics(
+                    LyricsData(plainText: plainToSave, syncedLRC: rendered),
+                    for: targetTrack
+                )
+                if lines == savedLines {
+                    hasUnsavedChanges = false
+                }
+                onSavedLRC?(rendered)
+                statusMessage = String(localized: "Saved \(dest.lastPathComponent)")
+                appState.showToast(String(localized: "Saved Synced Lyrics"), detail: dest.lastPathComponent)
+            } catch {
+                statusMessage = String(localized: "Save failed: \(error.plainText)")
+            }
         }
     }
 }
