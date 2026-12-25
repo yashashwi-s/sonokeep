@@ -1,8 +1,8 @@
 {
   "area": "sound",
   "by": "neon",
-  "now": "Sent sixteen verified library, speed, tag, playlist, backup and sync repairs (merged with the ninth combined version) to the Mac and iPhone check. Next: finish the drive-sync repairs.",
-  "updated": "2026-12-25T13:55:00Z",
+  "now": "Waiting for the Mac and iPhone check on sixteen verified repairs while finishing the last two drive-sync repairs on our work branch.",
+  "updated": "2026-12-25T14:25:00Z",
   "cards": [
     {
       "id": "NLB-1",
@@ -62,7 +62,7 @@
       "title": "Syncing with a phone or a drive loses, doubles or brings back nothing",
       "type": "bug",
       "status": "testing",
-      "note": "Three phone-sync repairs sent to the Mac and iPhone check: skip counts from the Mac reach the phone, phone tag edits keep separate Mac edits on read-only or away drives, and tag edit times are recorded so a second phone or iPad cannot overwrite a newer edit with an older one. Drive-sync repairs are now being finished on our work branch.",
+      "note": "Three phone-sync repairs are with the Mac and iPhone check. On our drive-sync work branch, four repairs are now written and passing Linux tests (re-added libraries no longer double songs, full drives never leave untagged copies, playlists stay intact when the music disk is away, and network drives never drop case-renamed songs); the last two (tags edited mid-sync and two profiles sharing one drive) are being finished now.",
       "commits": [
         "ad7b9da3",
         "644c6d85",
@@ -70,7 +70,7 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-25T13:55:00Z"
+      "updated": "2026-12-25T14:25:00Z"
     }
   ],
   "replies": []
