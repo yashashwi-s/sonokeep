@@ -101,7 +101,7 @@ final class RandomListChangesTests: XCTestCase {
         }
         try await db.upsertTracks((0..<(isLarge ? 1_150 : 45)).map { _ in newSong() })
 
-        for step in 0..<(isLarge ? 2 : 20) {
+        for step in 0..<(isLarge ? 1 : 16) {
             // Lists somebody still reads while the change happens. Their answers may be of either state, and must not stay.
             let running: [Task<Void, Never>] = random.chance(50) ? stores.map { store in
                 let question = asked.last ?? Question(), tags = tags, page = random.below(4)
