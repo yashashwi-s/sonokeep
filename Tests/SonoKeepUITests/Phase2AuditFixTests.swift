@@ -366,11 +366,11 @@ final class Phase2AuditFixTests: XCTestCase {
         coordinator.applyHandler = { onComplete in
             var edited = track
             edited.title = "Inspector Draft"
-            return await state.requestTagEditCommit(
-                updatedTracks: [edited],
-                operationName: "Inspector Edit",
-                onComplete: onComplete
-            )
+            return await state.requestTagEditCommit(updatedTracks: [edited], operationName: "Inspector Edit") { ok in
+                // Like the inspector, which says itself what is left unsaved.
+                if ok { coordinator.hasUnsavedChanges = false }
+                onComplete?(ok)
+            }
         }
 
         // First apply triggers first-edit policy prompt -> continuation must wait, draft must remain dirty!
