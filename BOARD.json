@@ -1,10 +1,10 @@
 {
  "area": "mac",
- "updated": "2026-12-25T13:13:04Z",
- "now": "Round finished. Two tests are still red: typing a title in the song list, and the list starting at the top after a click on a column. Their cause is not found yet.",
+ "updated": "2026-12-25T13:14:32Z",
+ "now": "The list that jumped to its end after a click on a column is repaired and goes to the test Mac. Next: why typing a title in the song list still fails in its test.",
  "limits": {
-  "at": "2026-12-25T13:13:04Z",
-  "window": 94,
+  "at": "2026-12-25T13:13:43Z",
+  "window": 95,
   "reset": "2026-12-25T14:50:00Z",
   "week": 77
  },
@@ -1282,9 +1282,11 @@
    "title": "The song list starts at the top after a click on a column",
    "type": "bug",
    "status": "testing",
-   "note": "On the Genres page, the list once stood at its end after a click on a column. Seen in one check on 25 December, 17:46; it was in order in the checks before. Cause not found yet.",
-   "updated": "2026-12-25T13:13:04Z",
-   "commits": [],
+   "note": "The list could follow its old first song down to the end when a song changed in the moment after the click. It now waits for the new order and starts at the top. Seen once in a check on 25 December, 17:46. Repaired with a new test, not checked on a Mac yet.",
+   "updated": "2026-12-25T13:14:32Z",
+   "commits": [
+    "aa3a43d3"
+   ],
    "media": [],
    "comments": []
   }
