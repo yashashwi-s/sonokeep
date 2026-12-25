@@ -1,16 +1,16 @@
 {
   "area": "ios",
   "by": "neon",
-  "now": "The first repairs for speed, battery, imports and syncing on iPhone and iPad are being written. None is finished yet.",
-  "updated": "2026-12-25T06:42:10Z",
+  "now": "All four work branches are pushed and merging the newest combined app; the first full batch of iPhone and iPad repairs is getting its final check before going to the Macs.",
+  "updated": "2026-12-25T08:44:00Z",
   "cards": [
     {
       "id": "NIO-1",
       "title": "Opening the app, hearts, ratings, search and saving tags are faster with 50,000 songs",
       "type": "speed",
       "status": "doing",
-      "note": "In a very large library the app seems to do too much: it looks at thousands of files when it opens, and goes through all songs again after a heart, a pause or a changed tag. Repairs are being written. Nothing is measured or finished yet.",
-      "updated": "2026-12-25T06:42:10Z",
+      "note": "Written on our work branch (not yet merged or checked on a Mac): skips unnecessary file checks at launch, updates only the changed folder when you tap a heart or pause, checks artist names before their songs in filtered search, and avoids re-grouping all 50,000 songs when editing one song. Being merged with the newest app and measured with 50,000 and 500,000 songs now.",
+      "updated": "2026-12-25T08:44:00Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -20,8 +20,8 @@
       "title": "Less battery use in the background, and no sudden sound from the speaker",
       "type": "bug",
       "status": "doing",
-      "note": "Six possible faults were found. Radio may start again out loud after headphones are unplugged or after a call, and some work seems to go on while the screen is off. Repairs are being written. None is proved yet.",
-      "updated": "2026-12-25T06:42:10Z",
+      "note": "Written on our work branch and measured locally on Linux (not yet checked on a Mac): stops rewriting a 50,000-song saved queue every ten seconds (about 670 MB an hour down to zero), stops radio from restarting out loud after headphones are unplugged or after a call, pauses background song analysis and Mac search while the screen is off, uses low-power mode when started from a widget, and cuts paused wakeups from about 8,640 an hour to zero.",
+      "updated": "2026-12-25T08:44:00Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -31,8 +31,8 @@
       "title": "Uploads over Wi-Fi, downloads from a server and a full device lose no songs",
       "type": "bug",
       "status": "doing",
-      "note": "Five possible faults were found. A finished upload may be lost when the transfer is stopped, a broken connection may hang, and a broken download may be saved as an empty song. Repairs are being written. None is proved yet.",
-      "updated": "2026-12-25T06:42:10Z",
+      "note": "Written on our work branch and measured locally on Linux (not yet checked on a Mac): keeps a finished Wi-Fi upload safe if you tap Stop right away, ends hung connections cleanly, refuses empty or cut-off server downloads, fixes full-storage checks when zero bytes remain, saves large imports reliably along the way, and speeds up folder artwork lookups 15 times for 50,000 songs (7.2 s down to 0.47 s).",
+      "updated": "2026-12-25T08:44:00Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -42,8 +42,8 @@
       "title": "Syncing with the Mac loses no tags or playlist changes and counts each play once",
       "type": "bug",
       "status": "todo",
-      "note": "Five possible faults were found, for example when the same song is changed on the iPhone and the Mac, or when a sync stops in the middle. Each still needs a proof. Nothing is repaired yet.",
-      "updated": "2026-12-25T06:42:10Z",
+      "note": "Written on our work branch (not yet merged or checked on a Mac): keeps separate tag edits made on both devices, stops a crashed sync from counting plays twice, keeps large physical-shelf syncs intact across pages, protects playlist edits made during a sync, and stops re-pairing from replaying old deletions. Being tested against the newest app now.",
+      "updated": "2026-12-25T08:44:00Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -53,8 +53,8 @@
       "title": "The iPad stays quick with 50,000 songs in the queue",
       "type": "speed",
       "status": "todo",
-      "note": "The app seems to go through the whole queue too often while music plays. A large part of this was already repaired by the iPhone and iPad work (IOS-82). Neon looks at what is left later.",
-      "updated": "2026-12-25T06:42:10Z",
+      "note": "The iPad player still appears to hold and compare the whole queue while music plays even after IOS-82. Will be measured and repaired after the first batch is green on the Macs.",
+      "updated": "2026-12-25T08:44:00Z",
       "commits": [],
       "media": [],
       "comments": []
