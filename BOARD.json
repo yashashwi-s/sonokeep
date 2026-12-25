@@ -1,6 +1,6 @@
 {
  "area": "film",
- "updated": "2026-12-25T13:35:17Z",
+ "updated": "2026-12-25T13:40:23Z",
  "now": "STORE: finished for today. Seven videos for the iPhone in seven languages, for the iPad in English and German, and the Mac app's film in English, German and Japanese. Everything can be made again with one command.",
  "cards": [
   {
@@ -371,9 +371,11 @@
    "title": "STORE-8: App Store video, the Mac app",
    "type": "film",
    "status": "testing",
-   "note": "Second version, 25 seconds, landscape. Albums land in a folder and appear, a scroll over the whole window, search, a song plays, three layouts, light and dark. Recorded with the real app and a library of its own, never yours. Checked: Apple's format and loudness. German and Japanese still show the first version, with a list above the covers.",
-   "updated": "2026-12-25T13:35:17Z",
-   "commits": [],
+   "note": "Third version, 25 seconds, landscape, in English, German and Japanese. Where the song plays, the picture now moves in on the player: a large cover, the title and the controls, and no empty cover for a moment as before. Checked: Apple's format and loudness, and pictures from the whole film. German and Japanese still show a list above the covers in the first half, until they are recorded again.",
+   "updated": "2026-12-25T13:40:23Z",
+   "commits": [
+    "f20304ff"
+   ],
    "media": [
     {
      "file": "store-main-mac-en-preview.mp4",
@@ -408,9 +410,9 @@
   }
  ],
  "limits": {
-  "at": "2026-12-25T11:59:06Z",
-  "window": 82,
+  "at": "2026-12-25T13:35:52Z",
+  "window": 98,
   "reset": "2026-12-25T14:50:00Z",
-  "week": 75
+  "week": 77
  }
 }
