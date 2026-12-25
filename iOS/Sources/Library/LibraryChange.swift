@@ -175,6 +175,33 @@ struct MobileLibraryErrorBanner: View {
     @Environment(\.mobileThemePalette) private var palette
 
     var body: some View {
+        // Beside "Erneut versuchen" a sentence kept two words a line on an iPhone, and none with the largest text.
+        ViewThatFits(in: .horizontal) {
+            banner(retryIsBelow: false)
+            banner(retryIsBelow: true)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(palette.separator.opacity(0.6), lineWidth: palette.hairlineWidth)
+        )
+    }
+
+    @ViewBuilder private func banner(retryIsBelow: Bool) -> some View {
+        if retryIsBelow {
+            VStack(alignment: .leading, spacing: 4) {
+                messageRow(showsRetry: false)
+                retryButton
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            messageRow(showsRetry: true)
+        }
+    }
+
+    private func messageRow(showsRetry: Bool) -> some View {
         HStack(alignment: .center, spacing: 10) {
             Image(systemName: "exclamationmark.triangle")
                 .foregroundStyle(palette.cautionColor)
@@ -185,14 +212,7 @@ struct MobileLibraryErrorBanner: View {
                 .foregroundStyle(palette.primaryInk)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-            if let onRetry {
-                Button("Try Again", action: onRetry)
-                    .font(.footnote.weight(.semibold))
-                    .buttonStyle(.bordered)
-                    .controlSize(.regular)
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-            }
+            if showsRetry { retryButton }
 
             Button(action: onDismiss) {
                 Image(systemName: "xmark")
@@ -204,13 +224,17 @@ struct MobileLibraryErrorBanner: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Dismiss error")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(palette.separator.opacity(0.6), lineWidth: palette.hairlineWidth)
-        )
+    }
+
+    @ViewBuilder private var retryButton: some View {
+        if let onRetry {
+            Button("Try Again", action: onRetry)
+                .font(.footnote.weight(.semibold))
+                .buttonStyle(.bordered)
+                .controlSize(.regular)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
     }
 }
 
