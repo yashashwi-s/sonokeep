@@ -551,7 +551,7 @@ private struct GeneralSettingsPane: View {
 
                 SettingsRow(
                     label: String(localized: "Quick Peek Cursor HUD"),
-                    subtitle: String(localized: "Show a lightweight floating Now Playing card near your pointer (⌥⌘P) without stealing focus.")
+                    subtitle: String(localized: "Show a lightweight floating Now Playing card near your pointer (⌃⌥P) without stealing focus.")
                 ) {
                     HStack(spacing: 10) {
                         Button("Preview") {

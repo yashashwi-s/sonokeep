@@ -358,6 +358,10 @@ public enum ShortcutConflictValidator {
             (ShortcutKeyCombo(keyCode: 123, modifierBits: cmd | opt), String(localized: "Seek Backward (10s)")),
             (ShortcutKeyCombo(keyCode: 37, modifierBits: cmd | shift), String(localized: "Love Track")),
             (ShortcutKeyCombo(keyCode: 15, modifierBits: cmd | opt), String(localized: "Start Radio")),
+            (ShortcutKeyCombo(keyCode: 15, modifierBits: cmd | opt | shift), String(localized: "Start Radio from Selection")),
+            // Edit menu and Quick Peek
+            (ShortcutKeyCombo(keyCode: 8, modifierBits: cmd | shift), String(localized: "Copy Track Info")),
+            (ShortcutKeyCombo(keyCode: 35, modifierBits: ctrl | opt), String(localized: "Quick Peek Now Playing")),
             // Window & Help menus
             (ShortcutKeyCombo(keyCode: 30, modifierBits: cmd | shift), String(localized: "Next Tab")),
             (ShortcutKeyCombo(keyCode: 33, modifierBits: cmd | shift), String(localized: "Previous Tab")),

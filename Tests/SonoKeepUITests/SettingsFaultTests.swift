@@ -84,6 +84,19 @@ final class SettingsFaultTests: XCTestCase {
         XCTAssertEqual(preview.totalAlbumCount, 1_700)
         XCTAssertLessThanOrEqual(StartingViewPreviewSnapshot.build(from: sample).totalAlbumCount, 60)
     }
+
+    /// These menu commands were missing from the list, so a recorded shortcut took their keys without a word.
+    func testKeysOfMenuCommandsAreNotGivenAway() {
+        let command = ShortcutKeyCombo.commandBit, option = ShortcutKeyCombo.optionBit
+        let control = ShortcutKeyCombo.controlBit, shift = ShortcutKeyCombo.shiftBit
+        for (key, held) in [(UInt32(8), command | shift), (35, control | option), (15, command | option | shift)] {
+            let outcome = state.assignShortcut(ShortcutKeyCombo(keyCode: key, modifierBits: held), scope: .app, for: .toggleAutoDJ)
+            guard case .reservedSystem = outcome else {
+                XCTFail("Key \(key) was given away")
+                continue
+            }
+        }
+    }
 }
 
 private final class CountingSpotlight: SpotlightIndexBacking, @unchecked Sendable {
