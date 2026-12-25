@@ -237,6 +237,64 @@ final class MobileMemoryTests: XCTestCase {
         XCTAssertEqual(store.tracks.filter { $0.title != "Moved" }.map(\.filePath).sorted(), songs.dropLast().map(\.filePath).sorted())
     }
 
+    // MARK: - Import
+
+    /// A long import kept the lyrics of every song in memory until its last one. They leave once a song is saved,
+    /// and the library has to have all of them.
+    func testALongImportHasTheLyricsOfEverySongInTheLibrary() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("memory-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let drive = folder.appendingPathComponent("Drive", isDirectory: true)
+        for index in 0..<30 {
+            let place = drive.appendingPathComponent("Album \(index / 6)", isDirectory: true)
+            try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+            try Self.tone(index).write(to: place.appendingPathComponent("Song \(index).wav"))
+            try Data("[00:01.00]Words of song \(index)".utf8).write(to: place.appendingPathComponent("Song \(index).lrc"))
+        }
+        try Data("no music".utf8).write(to: drive.appendingPathComponent("notes.txt"))
+        let database = try LibraryDatabase(inMemory: true)
+        let importer = MobileImportManager(
+            database: database,
+            musicDirectoryURL: folder.appendingPathComponent("Music", isDirectory: true),
+            artworkCacheDirectoryURL: folder.appendingPathComponent("Artwork", isDirectory: true),
+            shareInboxDirectoryURL: folder.appendingPathComponent("ShareInbox", isDirectory: true),
+            linkedFoldersStore: LinkedFoldersStore(storageURL: folder.appendingPathComponent("linked-folders.json"))
+        )
+        await importer.importFileURLs([drive], linkFolderIfPossible: true)
+        XCTAssertEqual(importer.lastImportReport?.importedCount, 30)
+        let songs = try await database.fetchAllTracks()
+        XCTAssertEqual(songs.count, 30)
+        for song in songs {
+            let number = song.filePath.components(separatedBy: "Song ").last?.replacingOccurrences(of: ".wav", with: "") ?? ""
+            let lyrics = try await database.fetchLyrics(trackID: song.id)
+            XCTAssertEqual(lyrics.syncedLRC?.contains("Words of song \(number)"), true, song.filePath)
+        }
+
+        // The next look at the folder finds the same songs and nothing new.
+        await importer.rescanLinkedFolders()
+        let again = try await database.fetchAllTracks()
+        XCTAssertEqual(Set(again.map(\.id)), Set(songs.map(\.id)))
+    }
+
+    private nonisolated static func tone(_ pitch: Int) -> Data {
+        var samples = Data()
+        for frame in 0..<8_000 {
+            let value = Int16((frame * (pitch + 3)) % 2_000)
+            withUnsafeBytes(of: value.littleEndian) { samples.append(contentsOf: $0) }
+        }
+        var file = Data()
+        func text(_ value: String) { file.append(contentsOf: Array(value.utf8)) }
+        func number<T: FixedWidthInteger>(_ value: T) {
+            withUnsafeBytes(of: value.littleEndian) { file.append(contentsOf: $0) }
+        }
+        text("RIFF"); number(UInt32(36 + samples.count)); text("WAVE")
+        text("fmt "); number(UInt32(16)); number(UInt16(1)); number(UInt16(1))
+        number(UInt32(8_000)); number(UInt32(16_000)); number(UInt16(2)); number(UInt16(16))
+        text("data"); number(UInt32(samples.count))
+        file.append(samples)
+        return file
+    }
+
     func testShuffleKeepsEverySongOnce() {
         let list = Self.songs(5_000)
         let mixed = list.shuffled()

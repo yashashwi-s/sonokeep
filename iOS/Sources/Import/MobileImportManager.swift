@@ -321,11 +321,17 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     }
 
     /// Saves a long import on the way. Everything would be lost if iOS ended the app before the last song.
-    private func saveOnTheWay(_ tracks: [Track], in database: LibraryDatabase) async {
+    private func saveOnTheWay(_ tracks: inout [Track], in database: LibraryDatabase) async {
         let unsaved = tracks.suffix(Self.songsPerSave).filter { !savedTrackIDs.contains($0.id) }
         guard unsaved.count == Self.songsPerSave else { return }
         guard (try? await database.upsertTracks(unsaved)) != nil else { return } // The end of the import tries again.
         savedTrackIDs.formUnion(unsaved.map(\.id))
+        // Their row in the library counts from now on. The lyrics of 50,000 songs would take hundreds of megabytes here.
+        for index in tracks.indices.suffix(Self.songsPerSave) where savedTrackIDs.contains(tracks[index].id) {
+            tracks[index].lyricsPlain = nil
+            tracks[index].lyricsSyncedLRC = nil
+            tracks[index].waveformPeaks = []
+        }
         await forgetNotes(of: unsaved)
     }
 
@@ -605,7 +611,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 )
                 if !alreadyInMusicDir, case .imported(let track) = outcome { managedCopies.insert(track.id) }
                 applySingleOutcome(outcome, filename: rawURL.lastPathComponent, to: &report, newlyImported: &newlyImportedTracks)
-                await saveOnTheWay(newlyImportedTracks, in: database)
+                await saveOnTheWay(&newlyImportedTracks, in: database)
             }
         }
 
@@ -1680,7 +1686,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 break
             }
             applySingleOutcome(outcome, filename: fileURL.lastPathComponent, to: &report, newlyImported: &tracks)
-            await saveOnTheWay(tracks, in: database)
+            await saveOnTheWay(&tracks, in: database)
         }
 
         if let sourceID, copies != knownCopies {
@@ -1739,17 +1745,20 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         var scan = FolderScan()
         scan.isIncomplete = found.isIncomplete
         for url in found.candidates {
-            let path = canonicalPath(url)
-            scan.localPaths.insert(path)
-            if let known = manifest[path]?.first {
-                if skipsUnchanged, isUnchanged(url, since: known) {
-                    scan.unchangedCount += 1
-                    continue
+            // Each path leaves objects of the system behind, and nothing would free them before the last of 50,000.
+            autoreleasepool {
+                let path = canonicalPath(url)
+                scan.localPaths.insert(path)
+                if let known = manifest[path]?.first {
+                    if skipsUnchanged, isUnchanged(url, since: known) {
+                        scan.unchangedCount += 1
+                        return
+                    }
+                } else if removedPaths.contains(path) {
+                    return
                 }
-            } else if removedPaths.contains(path) {
-                continue
+                scan.toRead.append(FolderScan.File(url: url, path: path))
             }
-            scan.toRead.append(FolderScan.File(url: url, path: path))
         }
         var hasDownloads = false
         for url in found.evicted {
@@ -2127,9 +2136,12 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         }.value
 
         // Songs saved on the way may have been played, rated or removed since. Their row in the library counts.
+        // In parts: reading a whole new library at once takes several hundred megabytes.
         let savedIDs = savedTrackIDs.intersection(imported.map(\.id))
-        if !savedIDs.isEmpty {
-            try await database.changeMobileTracks(Array(savedIDs)) { track in
+        let saved = Array(savedIDs)
+        for start in stride(from: 0, to: saved.count, by: 500) {
+            let part = Array(saved[start..<min(start + 500, saved.count)])
+            try await database.changeMobileTracks(part) { track in
                 guard let releaseType = releaseTypes[track.id], releaseType != track.albumReleaseType else { return false }
                 track.albumReleaseType = releaseType
                 return true
@@ -2367,50 +2379,53 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
         var results: [URL] = []
         var evicted: [URL] = []
-        for case let itemURL as URL in enumerator {
-            let name = itemURL.lastPathComponent
-            let vals = try? itemURL.resourceValues(forKeys: [
-                .isRegularFileKey,
-                .isDirectoryKey,
-                .isUbiquitousItemKey,
-                .ubiquitousItemDownloadingStatusKey
-            ])
+        while let next = autoreleasepool(invoking: { enumerator.nextObject() }) {
+            guard let itemURL = next as? URL else { continue }
+            autoreleasepool {
+                let name = itemURL.lastPathComponent
+                let vals = try? itemURL.resourceValues(forKeys: [
+                    .isRegularFileKey,
+                    .isDirectoryKey,
+                    .isUbiquitousItemKey,
+                    .ubiquitousItemDownloadingStatusKey
+                ])
 
-            if vals?.isDirectory == true {
-                if name.hasPrefix(".") {
-                    enumerator.skipDescendants()
+                if vals?.isDirectory == true {
+                    if name.hasPrefix(".") {
+                        enumerator.skipDescendants()
+                    }
+                    return
                 }
-                continue
-            }
 
-            // Detect evicted iCloud Drive placeholder files (`.Track.flac.icloud`) so rescans
-            // mark the track offline instead of permanently deleting it from SQLite.
-            if name.hasPrefix(".") && name.hasSuffix(".icloud") && name.count > ".icloud".count + 1 {
-                let realName = String(name.dropFirst().dropLast(".icloud".count))
-                let ext = URL(fileURLWithPath: realName).pathExtension.lowercased()
-                if knownAudioExtensions.contains(ext) {
-                    evicted.append(itemURL.deletingLastPathComponent().appendingPathComponent(realName))
+                // Detect evicted iCloud Drive placeholder files (`.Track.flac.icloud`) so rescans
+                // mark the track offline instead of permanently deleting it from SQLite.
+                if name.hasPrefix(".") && name.hasSuffix(".icloud") && name.count > ".icloud".count + 1 {
+                    let realName = String(name.dropFirst().dropLast(".icloud".count))
+                    let ext = URL(fileURLWithPath: realName).pathExtension.lowercased()
+                    if knownAudioExtensions.contains(ext) {
+                        evicted.append(itemURL.deletingLastPathComponent().appendingPathComponent(realName))
+                    }
+                    return
                 }
-                continue
-            }
 
-            if name.hasPrefix(".") || name.hasPrefix("._") {
-                continue
+                if name.hasPrefix(".") || name.hasPrefix("._") {
+                    return
+                }
+                // A file whose facts can't be read is there, but it can't be compared: the drive may be on its way out.
+                if vals == nil { isIncomplete = true }
+                guard vals?.isRegularFile == true else {
+                    return
+                }
+                let ext = itemURL.pathExtension.lowercased()
+                guard knownAudioExtensions.contains(ext) else {
+                    return
+                }
+                if vals?.isUbiquitousItem == true && vals?.ubiquitousItemDownloadingStatus == .notDownloaded {
+                    evicted.append(itemURL)
+                    return
+                }
+                results.append(itemURL)
             }
-            // A file whose facts can't be read is there, but it can't be compared: the drive may be on its way out.
-            if vals == nil { isIncomplete = true }
-            guard vals?.isRegularFile == true else {
-                continue
-            }
-            let ext = itemURL.pathExtension.lowercased()
-            guard knownAudioExtensions.contains(ext) else {
-                continue
-            }
-            if vals?.isUbiquitousItem == true && vals?.ubiquitousItemDownloadingStatus == .notDownloaded {
-                evicted.append(itemURL)
-                continue
-            }
-            results.append(itemURL)
         }
         func inOrder(_ urls: [URL]) -> [URL] {
             urls.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
