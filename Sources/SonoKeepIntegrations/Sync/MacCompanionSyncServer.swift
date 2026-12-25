@@ -1664,6 +1664,8 @@ public actor MacCompanionSyncServer: SyncServerHandler {
 
         for idx in result.indices {
             var track = result[idx]
+            // The phone has no music folders of the Mac, and its database refuses a song in a folder it does not know.
+            track.sourceID = nil
             let fileURL = URL(fileURLWithPath: track.filePath)
 
             // 1. Lazy contentSHA256 backfill (cached in SQLite so subsequent syncs are O(1) without hashing)

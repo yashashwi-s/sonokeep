@@ -914,6 +914,8 @@ public final class MobileSyncScheduler: Sendable {
         isTranscodedAAC256: Bool
     ) -> Track {
         var local = remoteTrack
+        // The database refuses a song in a music folder it does not know, and the Mac's are not known here.
+        local.sourceID = existingLocalTrack?.sourceID
         local.filePath = localFileURL.path
         local.isOffline = false
         local.contentSHA256 = contentSHA256

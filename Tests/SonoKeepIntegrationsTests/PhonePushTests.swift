@@ -196,6 +196,31 @@ final class PhonePushTests: XCTestCase {
         XCTAssertEqual(stored?.trackIDs, songs.map(\.id))
     }
 
+    /// Every song of a real library belongs to a music folder, which the phone does not have.
+    func testASongFromAMusicFolderCanBeSavedOnThePhone() async throws {
+        let folder = LibrarySource(name: "Music", rootPath: "/music")
+        try await database.upsertSource(folder)
+        var song = Track(filePath: "/music/a.flac", format: .flac, title: "Song")
+        song.sourceID = folder.id
+        song.contentSHA256 = String(repeating: "a", count: 64)
+        try await database.upsertTracks([song])
+        let server = makeServer()
+        let all = try await server.handleChangeLog(SyncChangeLogRequestMessage(afterSeq: 0, snapshotCursor: ""), fromPeerID: phone)
+        let old = try await server.handleChangeLog(SyncChangeLogRequestMessage(afterSeq: 0), fromPeerID: phone)
+        song.title = "New title"
+        try await database.upsertTracks([song])
+        let changed = try await server.handleChangeLog(SyncChangeLogRequestMessage(afterSeq: all.latestSeq), fromPeerID: phone)
+        for answer in [all, old, changed] {
+            XCTAssertEqual(answer.tracks.count, 1)
+            let onPhone = try LibraryDatabase.inMemory()
+            try await onPhone.upsertTracks(answer.tracks, originDeviceID: "mac")
+            let saved = try await onPhone.fetchTracks(ids: [song.id])
+            XCTAssertEqual(saved.count, 1)
+        }
+        let kept = try await database.fetchTrack(id: song.id)
+        XCTAssertEqual(kept?.sourceID, folder.id)
+    }
+
     func testAChoiceOfMusicMadeDuringASyncIsKept() async throws {
         _ = try await addSongs(3)
         let server = makeServer(), phone = phone
