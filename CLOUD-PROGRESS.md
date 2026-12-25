@@ -77,6 +77,9 @@ Then, 13:10: IOS-98 (b5cccd8d to 6aa50073), library pages, Search and tag editor
 To see on a device: Search after its keyboard closed, the "…" in the rows of movements on a small iPhone, the accent colour on changed fields of the tag editor.
 Left: filter chips are drawn in three ways; bookmark groups sort É and Ä last; lyrics typed back to the old text still count as changed; bookmarks in Listening Modes have Delete only as a swipe.
 
+Check of 71c85eee, 13:30: the Mac is green; on the iPhone 1 of 500 tests was red, testAPlayerOpenedForItsQueueStartsThere. The repair before it cleared the flag in `.task`, which runs before the inner GeometryReader has been laid out. Repaired in 3c848627: a small object keeps the reason, so the order of the two `onChange(initial: true)` no longer matters. The check of it runs.
+Rule: `.task` and `onAppear` of a page run before the content of a GeometryReader inside it is asked for the first time.
+
 ## State (25 December, 09:00, end of the sixth cloud run)
 
 GREEN on both, everything: a760485f (448 iPhone tests, 2 skipped; all Mac tests), with IOS-72 to IOS-75. Tests: MobilePlayerCombinationsTests, and the disk-full test in MobileSyncClientTests. IOS-74 has none.
