@@ -3,6 +3,7 @@ import XCTest
 @testable import SonoKeepCore
 @testable import SonoKeepMetadata
 
+/// Target: SonoKeepMetadataTests. For number 71.
 /// ID3v2.4 frame sizes written as plain numbers, of which every byte is below 128. The long frame is the last one here and
 /// zeros follow it, as most programs write a tag. It must neither be cut off when it is read nor when another field is edited.
 final class ID3PlainSizeLastFrameWithPaddingTests: XCTestCase {
@@ -68,7 +69,7 @@ final class ID3PlainSizeLastFrameWithPaddingTests: XCTestCase {
         try check(song(frames, padding: 512), lyrics: String(repeating: "A", count: 251))
     }
 
-    /// The same tag as the standard asks for has to stay as it is.
+    /// A guard, green already: the same tag as the standard asks for has to stay as it is.
     func testACorrectSizeBeforePaddingStaysAsItIs() throws {
         let title = Array("\u{3}Kept Title".utf8)
         let frames = frame("TIT2", title, size: syncsafe(title.count)) + frame("USLT", utf16Lyrics, size: syncsafe(256))

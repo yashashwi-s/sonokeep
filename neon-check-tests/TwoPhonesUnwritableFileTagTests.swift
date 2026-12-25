@@ -4,6 +4,7 @@ import XCTest
 @testable import SonoKeepIntegrations
 @testable import SonoKeepSync
 
+/// Target: SonoKeepIntegrationsTests. For number 72.
 /// Two devices change the same title while the Mac cannot write the file. The later change has to stay, whichever device
 /// syncs last.
 final class TwoPhonesUnwritableFileTagTests: XCTestCase {

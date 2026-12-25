@@ -1,7 +1,7 @@
 import XCTest
 @testable import SonoKeepCore
 
-/// For `neon-speed-wip-memory`, f29e7d52. The app remembers the albums of 10,000 songs at most. Opening a page such as Albums
+/// Target: SonoKeepCoreTests. For number 65. For `neon-speed-wip-memory`, f29e7d52. The app remembers the albums of 10,000 songs at most. Opening a page such as Albums
 /// fills that up with songs of the library. The next song played then threw away the albums of the queue it replaced.
 final class NeonQueueUndoFullStoreTests: XCTestCase {
     func testUndoOfAShortQueueStillShufflesByAlbumWhenTheStoreIsFull() throws {

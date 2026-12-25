@@ -2,6 +2,7 @@ import Foundation
 import XCTest
 @testable import SonoKeepCore
 
+/// Target: SonoKeepCoreTests. For number 68.
 /// A setup backup holds everything the user made. One unusual item in it, which the app itself let the user make,
 /// must not cost them all the rest, neither when the file is written nor when it is read.
 final class SetupBackupStillRestoresTests: XCTestCase {
@@ -110,7 +111,7 @@ final class SetupBackupStillRestoresTests: XCTestCase {
         }
     }
 
-    /// The editor sets no limit on the length of a key.
+    /// The editor sets no limit on the length of a key, and a long one works. So the tag has to come back, not be left out.
     func testAVirtualTagWithALongKeyComesBack() throws {
         let tag = VirtualTagDefinition(
             key: String(repeating: "long_key_", count: 10), displayName: "Long", expression: "genre"

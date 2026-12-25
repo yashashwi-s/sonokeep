@@ -3,6 +3,7 @@ import XCTest
 @testable import SonoKeepCore
 @testable import SonoKeepMetadata
 
+/// Target: SonoKeepMetadataTests. For numbers 41 and 71.
 /// ID3v2.4 frame sizes written as plain numbers, of which every byte is below 128. Both readings are possible then, and a zero
 /// inside the frame must not pass for the end of the tag.
 final class ID3PlainSizeWithZeroTests: XCTestCase {

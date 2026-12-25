@@ -23,7 +23,8 @@ final class PortableDriveLinkedFolderTests: XCTestCase {
         try? FileManager.default.removeItem(at: folder)
     }
 
-    /// Number 24, written so that it can be built: replaces `testSymlinkedArtistFolderIsSkippedWithoutWritingOutsideOrDuplicating`.
+    /// Numbers 24 and 30, written so that it can be built: replaces `testSymlinkedArtistFolderIsSkippedWithoutWritingOutsideOrDuplicating`.
+    /// A guard: green at 41f3ca89 as soon as the test target can be built again.
     func testALinkedArtistFolderIsLeftOutAtEverySyncAndNothingIsDoubled() async throws {
         let kindOfBlue = outside.appendingPathComponent("Kind of Blue", isDirectory: true)
         try FileManager.default.createDirectory(at: kindOfBlue, withIntermediateDirectories: true)
@@ -58,9 +59,12 @@ final class PortableDriveLinkedFolderTests: XCTestCase {
             atPath: drive.appendingPathComponent("Miles Davis").path, withDestinationPath: outside.path
         )
         let miles = try song("So What", artist: "Miles Davis", album: "Kind of Blue")
-        let profile = PortableSyncProfile.defaultProfile(for: .portablePlayer, destinationURL: drive)
+        var profile = PortableSyncProfile.defaultProfile(for: .portablePlayer, destinationURL: drive)
+        // The standard template begins with "Music/", which would not lead through the link.
+        profile.folderTemplate = "{albumartist}/{album}/{track:02} - {title}"
         let plan = PortableFolderSyncEngine().planSync(profile: profile, tracks: [miles], playlists: [], destinationURL: drive)
         XCTAssertEqual(plan.estimatedBytesToWrite, 0)
+        XCTAssertEqual(plan.items.count, 1, "The song has to stay in the plan, or nobody is told that it was left out")
     }
 
     // MARK: - Helpers

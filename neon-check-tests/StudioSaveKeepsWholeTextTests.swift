@@ -5,7 +5,7 @@ import SonoKeepTestSupport
 @testable import SonoKeepMetadata
 @testable import SonoKeepUI
 
-/// Target: SonoKeepUITests.
+/// Target: SonoKeepUITests. For numbers 76 and 77.
 /// What the Sync Studio saves must be what SonoKeep shows afterwards, and must not hide text that was not timed yet.
 @MainActor
 final class StudioSaveKeepsWholeTextTests: XCTestCase {
@@ -31,6 +31,8 @@ final class StudioSaveKeepsWholeTextTests: XCTestCase {
     }
 
     /// Fails at 4a0365c5: the two lines without a time disappear from the plain lyrics.
+    /// The saving function only gets the timed lines today. If the repair hands it the whole text in an argument of its own, pass
+    /// `lines.map(\.text).joined(separator: "\n")` here too, or this test stays red although the repair is right.
     func testLinesWithoutATimeStayInThePlainLyrics() async throws {
         state.preferences.tagWritePolicy = .neverModifyFiles
         let song = try await addSong("half-timed")
@@ -53,7 +55,8 @@ final class StudioSaveKeepsWholeTextTests: XCTestCase {
 
     /// Older than the Neon work, and reached by every song that 4a0365c5 saved in the library.
     /// The studio, with writing allowed, saves only the `.lrc`. The loader then prefers the old times in the library.
-    /// If the repair is made in the studio itself, let this test call the same function as the studio.
+    /// This test calls only the writer of the file. If the repair is made in the studio itself, put both steps into one function of
+    /// `AppState` and call that here, or this test stays red although the repair is right.
     func testNewTimesSavedBesideTheSongAreTheOnesShown() async throws {
         state.preferences.tagWritePolicy = .neverModifyFiles
         let song = try await addSong("timed-twice")

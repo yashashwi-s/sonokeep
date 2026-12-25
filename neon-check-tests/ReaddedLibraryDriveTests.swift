@@ -3,6 +3,7 @@ import XCTest
 @testable import SonoKeepCore
 @testable import SonoKeepIntegrations
 
+/// Target: SonoKeepIntegrationsTests. For number 67, on `claude/neon-library-wip-sync`.
 /// A library that is built again gives every song a new ID. The songs on the drive are still the same ones, so they are
 /// replaced where they are and never written a second time as "Song (2)". Removing songs is off, as it is for new drives.
 final class ReaddedLibraryDriveTests: XCTestCase {
@@ -40,7 +41,10 @@ final class ReaddedLibraryDriveTests: XCTestCase {
     }
 
     private func songs(on drive: URL) throws -> [String] {
-        try FileManager.default.subpathsOfDirectory(atPath: drive.path).filter { $0.hasSuffix(".wav") }.sorted()
+        // Only the folder of the songs: macOS keeps folders of its own at the top of a disk, which may not be readable.
+        let music = drive.appendingPathComponent("Music", isDirectory: true)
+        let names = try FileManager.default.subpathsOfDirectory(atPath: music.path).filter { $0.hasSuffix(".wav") }
+        return names.sorted().map { "Music/\($0)" }
     }
 
     /// Syncs three songs, lets `change` alter their files, and syncs them twice more, each time with new IDs.
@@ -75,9 +79,9 @@ final class ReaddedLibraryDriveTests: XCTestCase {
             let entries = try XCTUnwrap(engine.readManifest(at: drive)).entries
             XCTAssertEqual(Set(entries.keys), Set(tracks.map(\.id.uuidString)), "\(label), \(round): the list knows each song once")
             let mix = try String(contentsOf: drive.appendingPathComponent("Playlists/Mix.m3u8"), encoding: .utf8)
-            XCTAssertEqual(
-                mix.split(separator: "\n").filter { !$0.hasPrefix("#") }.map(String.init), expected.map { "../\($0)" }, "\(label), \(round)"
-            )
+            let listed: [String] = mix.split(separator: "\n").filter { !$0.hasPrefix("#") }.map(String.init)
+            let wanted: [String] = expected.map { "../\($0)" }
+            XCTAssertEqual(listed, wanted, "\(label), \(round)")
             if round != "added again" { XCTAssertEqual(report.copiedCount, 0, "\(label), \(round)") }
         }
     }
@@ -95,6 +99,7 @@ final class ReaddedLibraryDriveTests: XCTestCase {
         }
     }
 
+    /// A guard: green already, and it has to stay green with the repair.
     func testUntouchedSongsAreNotCopiedAgain() async throws {
         try await checkLibraryAddedAgain("untouched") { _ in }
     }

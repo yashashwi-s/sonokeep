@@ -1,6 +1,8 @@
 import XCTest
 @testable import SonoKeepCore
 
+/// Target: SonoKeepCoreTests. For number 63: replaces the file of the same name on `claude/neon-speed-wip-clicks`, which cannot be built.
+/// A guard: green there once it is replaced.
 final class NeonCoreSpeedTests: XCTestCase {
     private var folder: URL!
     private var db: LibraryDatabase!

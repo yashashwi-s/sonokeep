@@ -5,6 +5,8 @@ import XCTest
 @testable import SonoKeepIntegrations
 @testable import SonoKeepMetadata
 
+/// Target: SonoKeepIntegrationsTests. For numbers 42 and 67. A guard: red at a735c212, green since 1d5bbbf3, and it has to stay green
+/// with the repair of 67.
 /// A drive that tells "song" and "Song" apart. The Macs of the check have a disk that does not, so it needs one of its own.
 final class CaseSensitiveDriveTests: XCTestCase {
     private var folder: URL!
@@ -42,8 +44,10 @@ final class CaseSensitiveDriveTests: XCTestCase {
             XCTAssertEqual(report.failedCount, 0, report.warnings.joined(separator: "\n"))
         }
 
-        let names = try FileManager.default.subpathsOfDirectory(atPath: drive.path).filter { $0.hasSuffix(".wav") }
-        XCTAssertTrue(names.contains("Music/Artist/Album/01 song.wav"), "Taken off the drive although removing is off: \(names)")
+        // Only the folder of the songs: macOS keeps folders of its own at the top of a disk, which may not be readable.
+        let songs = drive.appendingPathComponent("Music", isDirectory: true)
+        let names = try FileManager.default.subpathsOfDirectory(atPath: songs.path).filter { $0.hasSuffix(".wav") }
+        XCTAssertTrue(names.contains("Artist/Album/01 song.wav"), "Taken off the drive although removing is off: \(names)")
         XCTAssertEqual(names.count, 2, "\(names)")
     }
 

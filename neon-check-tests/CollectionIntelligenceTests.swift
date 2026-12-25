@@ -1,6 +1,8 @@
 import XCTest
 @testable import SonoKeepCore
 
+/// Target: SonoKeepCoreTests. For number 64: replaces the file of the same name on `claude/neon-library-wip-speed`, which cannot be built.
+/// A guard: green there once it is replaced. It does not cover number 54.
 final class CollectionIntelligenceTests: XCTestCase {
 
     func testClassicalRepertoireIndexGroupsComposerWorkRecordingAndMovementsDeterministically() {
@@ -267,15 +269,19 @@ final class CollectionIntelligenceTests: XCTestCase {
             let orch = orchestras[Int(rng.next() % UInt64(orchestras.count))]
             let year: Int? = (i % 11 == 0) ? nil : (i % 13 == 0 ? 1400 : 1955 + Int(rng.next() % 72))
 
+            let size = Int64(1_000_000 + (i % 19) * 250_000)
+            let isHiRes = fmt.isLossless && (sr > 48_000 || bd > 16)
+            let movementNumber: Int? = i % 3 == 0 ? (i % 4) + 1 : nil
+            let movement: String? = movementNumber.map { "  Mov \($0)  " }
             var t = Track(
                 filePath: "/music/test_\(i).\(fmt.rawValue)",
-                fileSize: Int64(1_000_000 + (i % 19) * 250_000),
+                fileSize: size,
                 format: fmt,
                 sampleRate: sr,
                 bitDepth: bd,
                 durationSeconds: Double(60 + (i % 300)),
                 isLossless: fmt.isLossless,
-                isHiRes: fmt.isLossless && (sr > 48_000 || bd > 16),
+                isHiRes: isHiRes,
                 artworkHash: (i % 4 == 0) ? nil : "art_\(i % 17)",
                 lyricsPlain: (i % 6 == 0) ? "la la la" : nil,
                 title: "Track \(i)",
@@ -289,8 +295,8 @@ final class CollectionIntelligenceTests: XCTestCase {
                 isCompilation: (i % 7 == 0),
                 composers: comp,
                 work: work,
-                movement: (i % 3 == 0) ? "  Mov \((i % 4) + 1)  " : nil,
-                movementNumber: (i % 3 == 0) ? ((i % 4) + 1) : nil,
+                movement: movement,
+                movementNumber: movementNumber,
                 conductors: cond,
                 orchestra: orch,
                 isLoved: (i % 5 == 0)
