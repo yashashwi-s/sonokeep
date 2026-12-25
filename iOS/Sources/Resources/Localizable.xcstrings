@@ -225748,6 +225748,52 @@
           }
         }
       }
+    },
+    "SonoKeep has to be on your Mac too. It is free at sonokeep.com.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep muss auch auf deinem Mac sein. Du bekommst es kostenlos auf sonokeep.com."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep has to be on your Mac too. It is free at sonokeep.com."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep también tiene que estar en tu Mac. Es gratis en sonokeep.com."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep doit aussi être installé sur votre Mac. Il est gratuit sur sonokeep.com."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MacにもSonoKeepが必要です。sonokeep.comから無料で入手できます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac에도 SonoKeep이 있어야 합니다. sonokeep.com에서 무료로 받을 수 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的 Mac 上也需要安装 SonoKeep，可在 sonokeep.com 免费获取。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

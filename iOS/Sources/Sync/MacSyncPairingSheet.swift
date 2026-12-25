@@ -144,6 +144,9 @@ public struct MacSyncPairingSheet: View {
                 }
 
                 Section("How Pairing Works") {
+                    Label("SonoKeep has to be on your Mac too. It is free at sonokeep.com.", systemImage: "laptopcomputer")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                     Label("Both devices stay on your local network with no cloud account.", systemImage: "wifi")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
