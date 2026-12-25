@@ -1,12 +1,12 @@
 {
  "area": "all",
- "updated": "2026-12-25T01:13:21Z",
- "now": "Playlists after a broken sync, smart playlists and blind tests were repaired by the sound run; all of it is read and in the fifth version. One place there would not have built and was put right. It waits for the Mac half of the newest check of the Mac branch, which is running.",
+ "updated": "2026-12-25T01:32:18Z",
+ "now": "The fifth version is being built and tested on Macs. Meanwhile everything newer is read, without a new fault: songs and playlists in folders of the Mac now reach the phone, and Wi-Fi Sync starts again by itself when macOS stops it.",
  "limits": {
-  "at": "2026-12-25T01:10:48Z",
-  "window": 50,
+  "at": "2026-12-25T01:32:18Z",
+  "window": 61,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 46
+  "week": 48
  },
  "cards": [
   {
@@ -14,8 +14,8 @@
    "title": "One version of the app with everything together",
    "type": "test",
    "status": "testing",
-   "note": "The third version passes every test on iPhone and iPad. On the Mac, small windows with the right panel open and Undo of a panel were red; both are repaired and being checked. The fifth version is put together and goes to the Macs as soon as the Mac branch alone is green.",
-   "updated": "2026-12-25T00:09:02Z",
+   "note": "The fifth version joins the work of the whole night on Mac, iPhone, iPad and sound, with all texts in seven languages. It is being built and tested on Macs now. Known before: two tests about small layout details on the Mac are red, a page 20 points too wide in a small window and two columns one point too narrow after Undo.",
+   "updated": "2026-12-25T01:31:15Z",
    "commits": [],
    "media": [],
    "comments": []
