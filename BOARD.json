@@ -1,8 +1,8 @@
 {
   "area": "mac",
   "by": "neon",
-  "now": "Ten speed, memory and battery repairs for the Mac are written on side branches. A second reader found faults in some of them; these come first, then the first check on a Mac.",
-  "updated": "2026-12-25T10:41:38Z",
+  "now": "About ten speed, memory and battery repairs for the Mac are written on side branches. A second reader found faults in some of them; these come first, then the first check on a Mac.",
+  "updated": "2026-12-25T11:33:25Z",
   "cards": [
     {
       "id": "NSP-1",
@@ -31,8 +31,8 @@
       "title": "The Mac app does not use more and more memory",
       "type": "speed",
       "status": "doing",
-      "note": "Written on a side branch: closed windows let go of their memory, and albums are no longer copied when nothing needs it. Not ready yet: after Undo in a very large library, Shuffle Albums could mix single songs instead of albums. Nothing is checked on a Mac.",
-      "updated": "2026-12-25T10:41:38Z",
+      "note": "Written on a side branch: closed windows let go of their memory, albums are no longer copied when nothing needs it, and Shuffle Albums works again after Undo. One rare case is left, where it could still mix single songs. Nothing is checked on a Mac.",
+      "updated": "2026-12-25T11:33:25Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -53,8 +53,8 @@
       "title": "Song lists and album covers scroll more smoothly",
       "type": "speed",
       "status": "doing",
-      "note": "Written on a side branch: the covers in the album grid are drawn less often, and the column browser no longer looks for covers when it shows text only. Not ready yet: in both places a colour or a cover would appear a moment later than today, and that is not allowed. Nothing is checked on a Mac.",
-      "updated": "2026-12-25T10:41:38Z",
+      "note": "Written on a side branch: the covers in the album grid are drawn less often and keep their colours at once. The column browser no longer looks for covers when it shows text only, but when you switch to covers they would appear a moment later than today; that has to be repaired first. Nothing is checked on a Mac.",
+      "updated": "2026-12-25T11:33:25Z",
       "commits": [],
       "media": [],
       "comments": []
