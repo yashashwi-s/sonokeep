@@ -31,4 +31,15 @@ final class MobileToolPagesTests: XCTestCase {
         XCTAssertEqual(gains(loud, quiet), [-8, 0], "B is quieter, so A is turned down")
         XCTAssertEqual(gains(quiet, loud), [0, -8])
     }
+
+    // MARK: - Edition compare
+
+    func testTheComparePlayheadWaitsForACallAndStopsWithTheHeadphones() {
+        typealias Page = MobileEditionCompareView
+        XCTAssertEqual(Page.auditionStep(status: .playing, isInterrupted: false), .run)
+        XCTAssertEqual(Page.auditionStep(status: .paused, isInterrupted: true), .hold)
+        XCTAssertEqual(Page.auditionStep(status: .loading, isInterrupted: false), .hold)
+        XCTAssertEqual(Page.auditionStep(status: .paused, isInterrupted: false), .stop)
+        XCTAssertEqual(Page.auditionStep(status: .stopped, isInterrupted: false), .stop)
+    }
 }
