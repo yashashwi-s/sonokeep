@@ -317,7 +317,7 @@ final class MobileNeonSyncTests: XCTestCase {
 
     func testStaleDiscoveredMacsClearedAfterForegroundGraceUnlessRediscovered() async throws {
         let db = try LibraryDatabase.inMemory()
-        let manager = makeIsolatedManager(database: db, staleDiscoveryGraceSeconds: 0.05)
+        let manager = makeIsolatedManager(database: db, staleDiscoveryGraceSeconds: 0.2)
         defer { manager.stopDiscovery() }
 
         let homeMac = SyncDiscoveredMac(
@@ -334,13 +334,15 @@ final class MobileNeonSyncTests: XCTestCase {
 
         manager.handleAppDidEnterBackground()
         manager.handleAppDidBecomeActive()
+        // An immediate empty browser callback during the grace period must not flicker the list empty.
+        manager.handleDiscoveredMacsUpdate([])
         XCTAssertEqual(
             manager.discoveredMacs.map(\.peerID),
             [homeMac.peerID],
             "Discovered Macs must not immediately flicker empty on foreground resume"
         )
 
-        try await Task.sleep(nanoseconds: 120_000_000)
+        try await Task.sleep(nanoseconds: 400_000_000)
         XCTAssertTrue(
             manager.discoveredMacs.isEmpty,
             "Stale discoveredMacs must clear once the foreground grace period elapses with no fresh update"
@@ -350,9 +352,9 @@ final class MobileNeonSyncTests: XCTestCase {
         manager.handleDiscoveredMacsUpdate([homeMac])
         manager.handleAppDidEnterBackground()
         manager.handleAppDidBecomeActive()
-        try await Task.sleep(nanoseconds: 15_000_000)
+        try await Task.sleep(nanoseconds: 30_000_000)
         manager.handleDiscoveredMacsUpdate([homeMac])
-        try await Task.sleep(nanoseconds: 120_000_000)
+        try await Task.sleep(nanoseconds: 350_000_000)
         XCTAssertEqual(
             manager.discoveredMacs.map(\.peerID),
             [homeMac.peerID],

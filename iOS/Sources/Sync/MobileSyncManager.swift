@@ -562,6 +562,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
     /// Injects discovered Macs directly (used by `SyncPeerBrowser` callbacks and unit tests).
     public func handleDiscoveredMacsUpdate(_ macs: [SyncDiscoveredMac]) {
+        if macs.isEmpty, staleDiscoveryGraceTask != nil {
+            return
+        }
         staleDiscoveryGraceTask?.cancel()
         staleDiscoveryGraceTask = nil
         discoveredMacs = macs
