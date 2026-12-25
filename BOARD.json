@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-25T04:51:46Z",
- "now": "Helpers look for taps that fail without a word, and for pages that work too hard in a library of 50,000 songs.",
+ "updated": "2026-12-25T04:57:47Z",
+ "now": "Three taps that failed without a word are repaired and being checked. Helpers look for cut-off texts and slow pages.",
  "limits": {
-  "at": "2026-12-25T04:51:46Z",
-  "window": 0,
+  "at": "2026-12-25T04:56:51Z",
+  "window": 7,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 52
+  "week": 53
  },
  "cards": [
   {
@@ -1251,6 +1251,45 @@
    "status": "done",
    "note": "The page went through the whole library again at every play, pause and song change. Now it does that only after a song changed. A test compares the page with the library after hearts and ratings. Built and tested on the Macs: all iPhone and Mac tests pass. The gain was not measured.",
    "updated": "2026-12-25T04:51:46Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "52185693"
+   ],
+   "id": "IOS-78",
+   "title": "The small player says why a song is not heard",
+   "type": "bug",
+   "status": "testing",
+   "note": "A tap on a song whose file is missing or still in iCloud only changed the title in the small player. The reason stood in the full player alone. Now it stands in the small player too. The check on the Macs is running; how it looks was not seen in a picture.",
+   "updated": "2026-12-25T04:57:47Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "8b6724a2"
+   ],
+   "id": "IOS-79",
+   "title": "A saved queue on Home really plays",
+   "type": "bug",
+   "status": "testing",
+   "note": "While the music was paused, also right after opening the app, a tap on a saved queue only loaded it and nothing was heard. A queue whose songs were all deleted did nothing at all. Now it plays, or a message says why it can't. The check on the Macs is running.",
+   "updated": "2026-12-25T04:57:47Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "de256658"
+   ],
+   "id": "IOS-80",
+   "title": "Setting the end of a loop before its start says so",
+   "type": "bug",
+   "status": "testing",
+   "note": "The button felt as if it had worked, but nothing changed. Now a line says that B has to come after A. On an iPad keyboard the shortcut still says nothing. The check on the Macs is running.",
+   "updated": "2026-12-25T04:57:47Z"
   }
  ],
  "replies": []
