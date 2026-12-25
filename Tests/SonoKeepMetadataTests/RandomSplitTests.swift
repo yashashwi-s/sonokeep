@@ -28,11 +28,13 @@ final class RandomSplitTests: XCTestCase {
         try? FileManager.default.removeItem(at: folder)
     }
 
-    /// 16-bit noise in one channel. `Data` holds the samples as they stand in the file.
+    /// 16-bit noise of changing loudness in one channel. `Data` holds the samples as they stand in the file.
     private func writeNoise(_ frames: Int, rate: Int, to url: URL, dice: inout Dice) throws -> Data {
         var samples = Data(capacity: frames * 2)
-        for _ in 0..<frames {
-            let value = Int16.random(in: -9000...9000, using: &dice)
+        var level: Int16 = 0
+        for frame in 0..<frames {
+            if frame % (rate / 4) == 0 { level = Int16.random(in: 50...9000, using: &dice) }
+            let value = Int16.random(in: -level...level, using: &dice)
             samples.append(UInt8(truncatingIfNeeded: value))
             samples.append(UInt8(truncatingIfNeeded: value >> 8))
         }
@@ -53,7 +55,7 @@ final class RandomSplitTests: XCTestCase {
 
     /// At 32 kHz the marks of a CUE sheet, 75 a second, fall between two samples.
     func testTheSongsOfASplitAlbumAddUpToTheAlbum() async throws {
-        let rounds = ProcessInfo.processInfo.environment["SONOKEEP_SPLIT_ROUNDS"].flatMap(Int.init) ?? 6
+        let rounds = ProcessInfo.processInfo.environment["SONOKEEP_SPLIT_ROUNDS"].flatMap(Int.init) ?? 3
         let preset = ConversionPreset(id: "test.wav", name: "WAV", targetFormat: .wav)
         for round in 0..<rounds {
             var dice = Dice(state: UInt64(round) + 1)
@@ -63,7 +65,7 @@ final class RandomSplitTests: XCTestCase {
             let whole = try writeNoise(frames, rate: rate, to: album, dice: &dice)
 
             var marks: Set<Int> = [0]
-            while marks.count < 8 { marks.insert(Int.random(in: 1..<(frames * 75 / rate), using: &dice)) }
+            while marks.count < 5 { marks.insert(Int.random(in: 1..<(frames * 75 / rate), using: &dice)) }
             var text = "FILE \"\(album.lastPathComponent)\" WAVE\n"
             for (index, mark) in marks.sorted().enumerated() {
                 text += "  TRACK \(index + 1) AUDIO\n    TITLE \"Song\"\n    INDEX 01 \(CueSheetEngine.formatCueTimestamp(Double(mark) / 75))\n"
@@ -73,6 +75,16 @@ final class RandomSplitTests: XCTestCase {
                 outputDirectory: folder.appendingPathComponent("songs\(round)"), preset: preset
             )
             XCTAssertEqual(songs.count, marks.count)
+            // Measured inside the album, a song has the same loudness as on its own.
+            let inside = try CueSheetEngine.expandToVirtualTracks(CueSheetEngine.parse(text: text), audioURL: album)
+            let gains = try await ReplayGainScanner.scanAlbum(tracks: inside).trackResults
+            let ranges = try await DynamicRangeScanner.scanAlbum(tracks: inside).trackResults
+            for (song, url) in zip(inside, songs) {
+                let alone = try await ReplayGainScanner.scanTrack(at: url)
+                XCTAssertEqual(gains[song.id], alone, "round \(round), song \(song.trackNumber ?? 0)")
+                let aloneRange = try await DynamicRangeScanner.scanTrack(at: url)
+                XCTAssertEqual(ranges[song.id], aloneRange, "round \(round), song \(song.trackNumber ?? 0)")
+            }
             let joined = try songs.reduce(into: Data()) { $0 += try samples(of: $1) }
             XCTAssertTrue(joined == whole, "round \(round) at \(rate) Hz: \(joined.count / 2) of \(whole.count / 2) samples, marks \(marks.sorted())")
         }

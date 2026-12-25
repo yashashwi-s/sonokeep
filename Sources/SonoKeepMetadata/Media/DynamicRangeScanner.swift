@@ -442,12 +442,17 @@ public enum DynamicRangeScanner {
 
     /// Decodes an audio file on disk (native CoreAudio `ExtAudioFile` with `ffmpeg` fallback)
     /// and computes its TT DR14 dynamic range score, peak/RMS levels, integrated LUFS, and PLR.
-    public static func scanTrack(at url: URL) async throws -> DynamicRangeResult {
+    /// A song of a CUE album is only the part of the file between its two times.
+    public static func scanTrack(
+        at url: URL, startSeconds: Double? = nil, endSeconds: Double? = nil
+    ) async throws -> DynamicRangeResult {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw SonoKeepError.fileNotFound(url.path)
         }
         var levels: LevelAccumulator?
-        try ReplayGainScanner.streamInterleavedPCM(from: url) { samples, frameCount, channels, sampleRate in
+        try ReplayGainScanner.streamInterleavedPCM(
+            from: url, startSeconds: startSeconds, endSeconds: endSeconds
+        ) { samples, frameCount, channels, sampleRate in
             if levels == nil { levels = LevelAccumulator(sampleRate: sampleRate, channels: channels) }
             levels!.consume(samples, frameCount: frameCount)
         }
@@ -463,7 +468,7 @@ public enum DynamicRangeScanner {
 
         for track in tracks {
             let url = URL(fileURLWithPath: track.filePath)
-            let result = try await scanTrack(at: url)
+            let result = try await scanTrack(at: url, startSeconds: track.cueStartSeconds, endSeconds: track.cueEndSeconds)
             trackResults[track.id] = result
 
             let trackMeanDR: Double
