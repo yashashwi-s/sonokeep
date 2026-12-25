@@ -123,4 +123,96 @@ final class NeonLaunchListsSpeedTests: XCTestCase {
             "prefetchThumbnails(computeEdgeSample: true) must populate edgeSampleCache during prefetch"
         )
     }
+
+    /// Proves toggling `browserPresentation` between `.text` and `.thumbnails` invalidates
+    /// `ColumnBrowserView.CacheKey` so representative artwork computes immediately on switch.
+    func testColumnBrowserCacheKeyIncludesBrowserPresentation() {
+        let token = TrackCollectionToken(tracks: [], revisionHint: 1)
+        let keys = [BrowserPaneField.genre.rawValue, BrowserPaneField.artist.rawValue, BrowserPaneField.album.rawValue]
+        let textKey = ColumnBrowserView.CacheKey(
+            tracksToken: token,
+            keys: keys,
+            selections: [:],
+            extraSelections: [:],
+            destination: .allTracks,
+            sourceCount: 1,
+            virtualTagCount: 0,
+            browserPresentation: .text
+        )
+        let thumbnailsKey = ColumnBrowserView.CacheKey(
+            tracksToken: token,
+            keys: keys,
+            selections: [:],
+            extraSelections: [:],
+            destination: .allTracks,
+            sourceCount: 1,
+            virtualTagCount: 0,
+            browserPresentation: .thumbnails
+        )
+        XCTAssertNotEqual(
+            textKey,
+            thumbnailsKey,
+            "ColumnBrowserView.CacheKey must include browserPresentation so toggling text <-> thumbnails recomputes immediately"
+        )
+    }
+
+    /// Proves `computeCascadingPanes(..., includeArtwork: false)` skips all artwork map construction
+    /// while returning identical sorted facet items as `includeArtwork: true`.
+    func testColumnBrowserComputeCascadingPanesSkipsArtworkInTextMode() {
+        var t1 = Track(
+            filePath: "/Music/Miles/KindOfBlue/01.flac",
+            format: .flac,
+            isLossless: true,
+            title: "So What",
+            artists: ["Miles Davis"],
+            album: "Kind of Blue",
+            albumArtists: ["Miles Davis"],
+            genres: ["Jazz"]
+        )
+        t1.artworkHash = "hash-kind-of-blue"
+
+        var t2 = Track(
+            filePath: "/Music/Coltrane/BlueTrain/01.flac",
+            format: .flac,
+            isLossless: true,
+            title: "Blue Train",
+            artists: ["John Coltrane"],
+            album: "Blue Train",
+            albumArtists: ["John Coltrane"],
+            genres: ["Jazz"]
+        )
+        t2.artworkHash = "hash-blue-train"
+
+        let panes: [BrowserPaneField] = [.genre, .artist, .album]
+        let keys = panes.map(\.rawValue)
+
+        let textMode = ColumnBrowserView.computeCascadingPanes(
+            tracks: [t1, t2],
+            keys: keys,
+            panes: panes,
+            selections: [:],
+            extraSelections: [:],
+            destination: .allTracks,
+            sourceNames: [:],
+            virtualTags: [],
+            includeArtwork: false
+        )
+        let thumbMode = ColumnBrowserView.computeCascadingPanes(
+            tracks: [t1, t2],
+            keys: keys,
+            panes: panes,
+            selections: [:],
+            extraSelections: [:],
+            destination: .allTracks,
+            sourceNames: [:],
+            virtualTags: [],
+            includeArtwork: true
+        )
+
+        XCTAssertEqual(textMode.items, thumbMode.items, "Facet items must be identical between text and thumbnail modes")
+        XCTAssertTrue(textMode.artwork.allSatisfy(\.isEmpty), "Text mode must skip building representative artwork maps")
+        XCTAssertEqual(thumbMode.artwork[2]["Kind of Blue"]?.hash, "hash-kind-of-blue")
+        XCTAssertEqual(thumbMode.artwork[2]["Blue Train"]?.hash, "hash-blue-train")
+    }
 }
+

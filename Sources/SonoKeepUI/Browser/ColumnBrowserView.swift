@@ -70,7 +70,7 @@ public struct ColumnBrowserView: View {
     @Environment(\.skPalette) private var palette
     @FocusState private var focusedPaneIndex: Int?
 
-    fileprivate struct PaneArtworkRepresentative: Equatable, Sendable {
+    struct PaneArtworkRepresentative: Equatable, Sendable {
         let hash: String?
         let path: String?
     }
@@ -100,7 +100,7 @@ public struct ColumnBrowserView: View {
     private var activeFieldSet: Set<BrowserPaneField> { Set(panes) }
     private var left: Bool { appState.studioWorkspace.browserPlacement == .left }
 
-    private struct CacheKey: Equatable {
+    struct CacheKey: Equatable {
         let tracksToken: TrackCollectionToken
         let keys: [String]
         let selections: [BrowserPaneField: Set<String>]
@@ -108,6 +108,7 @@ public struct ColumnBrowserView: View {
         let destination: SidebarDestination
         let sourceCount: Int
         let virtualTagCount: Int
+        let browserPresentation: StudioBrowserPresentation
     }
 
     private var cacheKey: CacheKey {
@@ -118,7 +119,8 @@ public struct ColumnBrowserView: View {
             extraSelections: appState.extraFacetSelections,
             destination: appState.destination,
             sourceCount: appState.sources.count,
-            virtualTagCount: appState.virtualTags.count
+            virtualTagCount: appState.virtualTags.count,
+            browserPresentation: appState.studioWorkspace.browserPresentation
         )
     }
 
@@ -282,59 +284,65 @@ public struct ColumnBrowserView: View {
         let sourceNames = Dictionary(appState.sources.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         let vTags = appState.virtualTags
         let tracksSnapshot = appState.allTracks
+        let includeArtwork = appState.studioWorkspace.browserPresentation == .thumbnails
         let hasUpstreamSelections = selections.values.contains { !$0.isEmpty }
             || extraSelections.values.contains { !$0.isEmpty }
 
-        // P0-1 & M7: In virtualized large-library mode before full hydration, query distinct facets AND representative artwork directly from SQLite.
-        // When upstream selections are active before hydration finishes, cascade from DB batches so downstream panes match upstream selections.
+        // P0-1 & M7: In virtualized large-library mode before full hydration, query distinct facets (and representative artwork
+        // only in `.thumbnails` presentation) directly from SQLite. When upstream selections are active before hydration finishes,
+        // reuse the shared single-pass `appState.allTracks` hydration instead of O(N²) `LIMIT ... OFFSET` loops.
         if tracksSnapshot.isEmpty && appState.isVirtualizedLibraryMode && appState.libraryStats.totalTracks > 0 {
             let db = appState.database
             let sourceID = appState.virtualizedActiveSourceID
-            computeTask = Task.detached(priority: .userInitiated) {
-                if !hasUpstreamSelections {
+            if !hasUpstreamSelections {
+                computeTask = Task.detached(priority: .userInitiated) {
                     let computed = (try? await db.fetchDistinctBrowserFacets(
                         fields: currentPanes,
                         sourceID: sourceID,
                         sourceNames: sourceNames
                     )) ?? Array(repeating: [], count: currentPanes.count)
-                    let rawArtwork = (try? await db.fetchFacetRepresentativeArtwork(
-                        fields: currentPanes,
-                        sourceID: sourceID
-                    )) ?? Array(repeating: [:], count: currentPanes.count)
-                    let mappedArtwork: [[String: PaneArtworkRepresentative]] = rawArtwork.map { paneDict in
-                        paneDict.mapValues { PaneArtworkRepresentative(hash: $0.hash, path: $0.path) }
+                    let mappedArtwork: [[String: PaneArtworkRepresentative]]
+                    if includeArtwork {
+                        let rawArtwork = (try? await db.fetchFacetRepresentativeArtwork(
+                            fields: currentPanes,
+                            sourceID: sourceID
+                        )) ?? Array(repeating: [:], count: currentPanes.count)
+                        mappedArtwork = rawArtwork.map { paneDict in
+                            paneDict.mapValues { PaneArtworkRepresentative(hash: $0.hash, path: $0.path) }
+                        }
+                    } else {
+                        mappedArtwork = Array(repeating: [:], count: currentPanes.count)
                     }
                     guard !Task.isCancelled else { return }
                     await MainActor.run {
                         cachedPaneItems = computed
                         cachedPaneArtwork = mappedArtwork
+                        cachedPaneFields = currentPanes
                     }
-                } else {
-                    var loaded: [Track] = []
-                    var offset = 0
-                    while !Task.isCancelled {
-                        let batch = (try? await db.fetchAllTracks(limit: 1024, offset: offset)) ?? []
-                        if batch.isEmpty { break }
-                        loaded.append(contentsOf: batch)
-                        offset += batch.count
-                        if batch.count < 1024 { break }
-                    }
+                }
+            } else {
+                computeTask = Task { @MainActor in
+                    await appState.ensureAllTracksHydratedIfNeeded()
                     guard !Task.isCancelled else { return }
-                    let computed = Self.computeCascadingPanes(
-                        tracks: loaded,
-                        keys: currentKeys,
-                        panes: currentPanes,
-                        selections: selections,
-                        extraSelections: extraSelections,
-                        destination: dest,
-                        sourceNames: sourceNames,
-                        virtualTags: vTags
-                    )
+                    let hydratedTracks = appState.allTracks
+                    guard !hydratedTracks.isEmpty else { return }
+                    let computed = await Task.detached(priority: .userInitiated) {
+                        Self.computeCascadingPanes(
+                            tracks: hydratedTracks,
+                            keys: currentKeys,
+                            panes: currentPanes,
+                            selections: selections,
+                            extraSelections: extraSelections,
+                            destination: dest,
+                            sourceNames: sourceNames,
+                            virtualTags: vTags,
+                            includeArtwork: includeArtwork
+                        )
+                    }.value
                     guard !Task.isCancelled else { return }
-                    await MainActor.run {
-                        cachedPaneItems = computed.items
-                        cachedPaneArtwork = computed.artwork
-                    }
+                    cachedPaneItems = computed.items
+                    cachedPaneArtwork = computed.artwork
+                    cachedPaneFields = currentPanes
                 }
             }
             return
@@ -350,7 +358,8 @@ public struct ColumnBrowserView: View {
                 extraSelections: extraSelections,
                 destination: dest,
                 sourceNames: sourceNames,
-                virtualTags: vTags
+                virtualTags: vTags,
+                includeArtwork: includeArtwork
             )
             cachedPaneItems = computed.items
             cachedPaneArtwork = computed.artwork
@@ -367,7 +376,8 @@ public struct ColumnBrowserView: View {
                 extraSelections: extraSelections,
                 destination: dest,
                 sourceNames: sourceNames,
-                virtualTags: vTags
+                virtualTags: vTags,
+                includeArtwork: includeArtwork
             )
             await MainActor.run {
                 guard !Task.isCancelled else { return }
@@ -378,7 +388,7 @@ public struct ColumnBrowserView: View {
         }
     }
 
-    private nonisolated static func computeCascadingPanes(
+    nonisolated static func computeCascadingPanes(
         tracks: [Track],
         keys: [String],
         panes: [BrowserPaneField],
@@ -386,7 +396,8 @@ public struct ColumnBrowserView: View {
         extraSelections: [String: Set<String>],
         destination: SidebarDestination,
         sourceNames: [UUID: String],
-        virtualTags: [VirtualTagDefinition]
+        virtualTags: [VirtualTagDefinition],
+        includeArtwork: Bool = true
     ) -> (items: [[String]], artwork: [[String: PaneArtworkRepresentative]]) {
         let vEngine = VirtualTagEngine.shared
         let decadeDef = virtualTags.first(where: { $0.key == "decade" })
@@ -416,7 +427,7 @@ public struct ColumnBrowserView: View {
             }
             let selected = selections[field]
             let hasSelection = (selected?.isEmpty == false)
-            let captureArt = ColumnBrowserPane.supportsThumbnails(field)
+            let captureArt = includeArtwork && ColumnBrowserPane.supportsThumbnails(field)
             var uniqueByLower: [String: String] = [:]
             var artworkByKey: [String: PaneArtworkRepresentative] = [:]
             var nextSubset: [Track] = []
@@ -1486,30 +1497,26 @@ private struct ExtraFacetPane: View {
         }
         .frame(minWidth: 62, maxWidth: .infinity, maxHeight: .infinity)
         .background(palette.surface)
-        .task(id: "\(key)|\(state.libraryDataRevision)|\(state.virtualizedActiveSourceID?.uuidString ?? "")|\(state.virtualTags.count)") {
-            let db = state.database
-            let source = state.virtualizedActiveSourceID
+        .task(id: "\(key)|\(state.libraryDataRevision)|\(state.allTracks.count)|\(state.virtualizedActiveSourceID?.uuidString ?? "")|\(state.virtualTags.count)") {
+            if state.allTracks.isEmpty && state.isVirtualizedLibraryMode && state.libraryStats.totalTracks > 0 {
+                await state.ensureAllTracksHydratedIfNeeded()
+                guard !Task.isCancelled else { return }
+            }
             let tracks = state.allTracks
+            let source = state.virtualizedActiveSourceID
             let tags = state.virtualTags
-            let virtualized = state.isVirtualizedLibraryMode
-            var distinct = Set<String>()
-            var offset = 0
-            repeat {
-                let batch: [Track]
-                if tracks.isEmpty && virtualized {
-                    batch = (try? await db.fetchAllTracks(limit: 512, offset: offset)) ?? []
-                } else {
-                    batch = Array(tracks.dropFirst(offset).prefix(512))
+            let facetKey = key
+            let sorted = await Task.detached(priority: .userInitiated) {
+                var distinct = Set<String>()
+                for t in tracks {
+                    if Task.isCancelled { return [String]() }
+                    if let source, t.sourceID != source { continue }
+                    distinct.formUnion(AppState.extraValues(facetKey, t, tags))
                 }
-                if Task.isCancelled { return }
-                for t in batch where source == nil || t.sourceID == source {
-                    distinct.formUnion(AppState.extraValues(key, t, tags))
-                }
-                offset += batch.count
-                if batch.count < 512 { break }
-                await Task.yield()
-            } while !Task.isCancelled
-            items = distinct.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+                return distinct.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            }.value
+            guard !Task.isCancelled else { return }
+            items = sorted
         }
     }
 
