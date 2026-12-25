@@ -1,26 +1,26 @@
 {
   "area": "sound",
   "by": "neon",
-  "now": "Waiting for the Mac and iPhone check on our first seven repairs while measuring speed on 50,000 and 500,000 songs, testing damaged playlists and backups, and testing drive renames.",
-  "updated": "2026-12-25T10:32:00Z",
+  "now": "First seven repairs passed the iPhone check (500 tests green). Finishing open review repairs across tags, playlists, setup backups, folder renames, Inbox Undo and collection numbers before sending everything to the Mac and iPhone check.",
+  "updated": "2026-12-25T13:15:00Z",
   "cards": [
     {
       "id": "NLB-1",
       "title": "Faster library scans, search, smart playlists, statistics, duplicates and imports",
       "type": "speed",
       "status": "doing",
-      "note": "Starting measurements with 50,000 and 500,000 songs on the newest combined version now that the first seven repairs have gone to the Mac check. Nothing changed or claimed yet.",
+      "note": "First collection-summary speed-up is written on our work branch; repairing a test build fix and a blank-artist edge case and measuring with 50,000 and 500,000 songs before handing it in.",
       "commits": [],
       "media": [],
       "comments": [],
-      "updated": "2026-12-25T10:02:00Z"
+      "updated": "2026-12-25T13:15:00Z"
     },
     {
       "id": "NLB-2",
       "title": "Protect library data during scans, edits, disconnects and unusual file names",
       "type": "bug",
       "status": "testing",
-      "note": "Three repairs sent to the Mac and iPhone check: folders with accents, Korean or Japanese letters or changed paths are found on rename, move and removal (tested on 500,000 songs in under 2 ms); scans now keep listening position, automation skips, sync counters and sound analysis written meanwhile; Undo in the Inbox keeps its record when a drive or library folder is away, without blocking when a single song was deleted on an online drive. Passed our Linux tests; waiting for the real Mac and iPhone check.",
+      "note": "Three repairs passed the iPhone check and all library tests on the Mac (two unrelated Mac screen tests failed from the older combined base). Now finishing follow-up repairs for drives with Korean or Japanese names, special older letters, two-phone tag history, and Inbox Undo edge cases.",
       "commits": [
         "b4ad6911",
         "da6f5774",
@@ -28,35 +28,35 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-25T10:02:00Z"
+      "updated": "2026-12-25T13:15:00Z"
     },
     {
       "id": "NLB-3",
       "title": "Check tag reading and writing of every format with damaged files",
       "type": "test",
       "status": "testing",
-      "note": "Two repairs sent to the Mac and iPhone check: deeply nested damaged MP4 files are refused cleanly instead of crashing, and MP3 tags written with non-standard sizes no longer drop the song details stored behind them. Passed our Linux tests; waiting for the real Mac and iPhone check. Next: check XSPF playlists and portable setup backups with damaged files.",
+      "note": "First two tag repairs passed the iPhone check and all tag tests on the Mac. Follow-up repairs for long MP3 lyrics, XSPF playlists and portable setup backups are being finished on our work branch.",
       "commits": [
         "887e8959",
         "f6661133"
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-25T10:02:00Z"
+      "updated": "2026-12-25T13:15:00Z"
     },
     {
       "id": "NLB-4",
       "title": "Syncing with a phone or a drive loses, doubles or brings back nothing",
       "type": "bug",
       "status": "testing",
-      "note": "Two phone-sync repairs sent to the Mac and iPhone check: skip counts from the Mac now reach songs already on the phone, and phone tag edits keep separate Mac edits (and newer written Mac edits) even when the drive is read-only or away. Passed our Linux tests; waiting for the real Mac and iPhone check. One drive-sync repair for letter-case renames is saved on our work branch and still needs a test.",
+      "note": "Two phone-sync repairs passed the iPhone check and all sync tests on the Mac. Drive-sync repairs will be merged and finished right after this round.",
       "commits": [
         "ad7b9da3",
         "644c6d85"
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-25T10:02:00Z"
+      "updated": "2026-12-25T13:15:00Z"
     }
   ],
   "replies": []
