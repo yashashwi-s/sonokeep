@@ -39,6 +39,14 @@ final class SonoKeepMobileAppDelegate: NSObject, UIApplicationDelegate {
 final class MobileScenePresentationState: ObservableObject {
     /// The sample albums are an extra. A first start always opens on "Add your music".
     @Published var showingListeningRoom = false
+
+    /// The sample songs are heard on the page of the empty library. When a sync or a shared file brings the first
+    /// songs meanwhile, that page stays until Done. It went away in the middle of a song, and was still open much
+    /// later, when all songs had been deleted.
+    func showsEmptyLibraryPage(isLoaded: Bool, isEmpty: Bool) -> Bool {
+        isLoaded && (isEmpty || showingListeningRoom)
+    }
+
     @Published var activeSheet: MobileAppContainer.ActiveUtilitySheet?
     @Published var compactNestedSheet: MobileAppContainer.ActiveUtilitySheet?
     @Published var isCompactSheetPresented = false
@@ -748,7 +756,9 @@ private struct SonoKeepMainSceneRoot: View {
     private var mainShellContent: some View {
         MobileAdaptiveShellView(
             isLoadingInitialLibrary: !libraryStore.hasCompletedInitialLoad,
-            isLibraryEmpty: libraryStore.hasCompletedInitialLoad && libraryStore.isEmpty,
+            isLibraryEmpty: presentation.showsEmptyLibraryPage(
+                isLoaded: libraryStore.hasCompletedInitialLoad, isEmpty: libraryStore.isEmpty
+            ),
             cosmetics: libraryStore.cosmetics,
             entitlement: supporter.entitlement,
             sidebarPlaylists: libraryStore.manualPlaylists,

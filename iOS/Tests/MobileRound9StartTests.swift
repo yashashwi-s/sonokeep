@@ -68,4 +68,15 @@ final class MobileRound9StartTests: XCTestCase {
         XCTAssertEqual(count, 0)
         XCTAssertEqual(importer.lastImportSummary, String(localized: "Stopped before the end."))
     }
+
+    @MainActor
+    func testSampleSongsStayOpenWhenTheFirstSongsArrive() {
+        let presentation = MobileScenePresentationState()
+        XCTAssertTrue(presentation.showsEmptyLibraryPage(isLoaded: true, isEmpty: true))
+        XCTAssertFalse(presentation.showsEmptyLibraryPage(isLoaded: false, isEmpty: true))
+        presentation.showingListeningRoom = true
+        XCTAssertTrue(presentation.showsEmptyLibraryPage(isLoaded: true, isEmpty: false))
+        presentation.showingListeningRoom = false // Done
+        XCTAssertFalse(presentation.showsEmptyLibraryPage(isLoaded: true, isEmpty: false))
+    }
 }
