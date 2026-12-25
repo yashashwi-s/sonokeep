@@ -95,7 +95,8 @@ public struct SmartPlaylistEditorView: View {
                 orderAndLimits
             }
             .mobileGroupedListSurface()
-            .navigationTitle(isNew ? "New Smart Playlist" : "Edit Smart Playlist")
+            // Between Cancel and Save, "Neue intelligente Playlist" does not fit on an iPhone.
+            .navigationTitle(isNew ? "Smart Playlist" : "Edit Smart Playlist")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

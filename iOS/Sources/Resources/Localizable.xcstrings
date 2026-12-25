@@ -64818,7 +64818,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Modifier la liste de lecture"
+            "value": "Modifier la liste"
           }
         },
         "ja": {
@@ -64939,7 +64939,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Intelligente Playlist bearbeiten"
+            "value": "Playlist bearbeiten"
           }
         },
         "en": {
@@ -64957,13 +64957,13 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Modifier la liste intelligente"
+            "value": "Modifier la liste"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "スマートプレイリストを編集"
+            "value": "プレイリストを編集"
           }
         },
         "ko": {
@@ -170288,7 +170288,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Liste de lecture intelligente"
+            "value": "Liste intelligente"
           }
         },
         "ja": {
