@@ -359,4 +359,53 @@ final class PhonePushTests: XCTestCase {
         XCTAssertEqual(stored?.comment, "Phone Comment", "Disjoint phone comment edit must still apply")
         XCTAssertEqual(stored?.genres, ["Ambient"], "Library-only Mac genre edit must remain intact")
     }
+
+    /// Two devices change the same title while the Mac cannot write the file. The later change must stay,
+    /// whichever device syncs last.
+    func testAnOlderTitleFromAnotherDeviceDoesNotReplaceTheNewerOneKeptInTheLibrary() async throws {
+        let ipad = "ipad-test"
+        try await database.upsertSyncPeer(SyncPeerRecord(
+            peerID: ipad, displayName: ipad, scope: SyncScopeConfiguration(syncEntireLibrary: true)
+        ))
+        let nine = Date(timeIntervalSince1970: 1_780_000_000)
+        let ten = nine.addingTimeInterval(3600)
+        let eleven = nine.addingTimeInterval(7200)
+
+        let original = try await addSongs(1)[0]
+        var corrected = original
+        corrected.title = "Mac Title"
+        corrected.tagsUpdatedAt = nine
+        try await database.upsertTracks([corrected])
+        try await database.saveTagTransaction(
+            TagEditTransaction(
+                operationName: "Title",
+                createdAt: nine,
+                snapshots: [TagSnapshot(
+                    transactionID: UUID(), trackID: original.id, filePath: original.filePath,
+                    createdAt: nine, operationName: "Title", previousTrack: original
+                )],
+                writePolicyAtCommit: .canWriteTags,
+                modifiedFilesOnDisk: true
+            ),
+            updatedTracksByID: [original.id: corrected]
+        )
+
+        let server = makeServer(policy: { .canWriteTags }, onTagEditsMerged: { _ in
+            throw SyncErrorMessage(code: .internalError, message: "File is read-only", retryable: false)
+        })
+        func push(_ title: String, at date: Date, from device: String) -> SyncMutationPushMessage {
+            SyncMutationPushMessage(originDeviceID: device, tagEdits: [SyncTrackTagEdit(
+                trackID: original.id, userEditedFields: [TrackMetadataField.title.rawValue],
+                updatedAt: date, originDeviceID: device, title: title
+            )])
+        }
+
+        _ = try await server.handleMutationPush(push("Newest Title", at: eleven, from: phone), fromPeerID: phone)
+        var stored = try await database.fetchTrack(id: original.id)
+        XCTAssertEqual(stored?.title, "Newest Title")
+
+        _ = try await server.handleMutationPush(push("Older Title", at: ten, from: ipad), fromPeerID: ipad)
+        stored = try await database.fetchTrack(id: original.id)
+        XCTAssertEqual(stored?.title, "Newest Title", "The older title replaced the newer one")
+    }
 }

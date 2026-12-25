@@ -442,6 +442,81 @@ final class LibrarySafetyRegressionTests: XCTestCase {
         }
     }
 
+    func testTwoPhonesUnwritableFileTagEditPreservesNewerTitle() async throws {
+        let database = try LibraryDatabase.inMemory()
+        let nine = Date(timeIntervalSince1970: 1_780_000_000)
+        let ten = nine.addingTimeInterval(3600)
+        let eleven = nine.addingTimeInterval(7200)
+
+        // At 9:00 the title was corrected on the Mac and written into the file.
+        let original = Track(filePath: "/music/song.flac", format: .flac, title: "Wrong Title")
+        try await database.upsertTracks([original])
+        var corrected = original
+        corrected.title = "Mac Title"
+        corrected.tagsUpdatedAt = nine
+        try await database.upsertTracks([corrected])
+        try await database.saveTagTransaction(
+            TagEditTransaction(
+                operationName: "Title",
+                createdAt: nine,
+                snapshots: [TagSnapshot(
+                    transactionID: UUID(), trackID: original.id, filePath: original.filePath,
+                    createdAt: nine, operationName: "Title", previousTrack: original
+                )],
+                writePolicyAtCommit: .canWriteTags,
+                modifiedFilesOnDisk: true
+            ),
+            updatedTracksByID: [original.id: corrected]
+        )
+
+        // Since then the file cannot be written, so the server keeps edits in the library via applyPushedTagEdits.
+        let iphoneEdit = SyncTrackTagEdit(
+            trackID: original.id, userEditedFields: [TrackMetadataField.title.rawValue],
+            updatedAt: eleven, originDeviceID: "iphone", title: "Newest Title"
+        )
+        try await database.applyPushedTagEdits(
+            [iphoneEdit], peerID: "iphone", localOriginDeviceID: "mac", writePolicy: .canWriteTags
+        )
+        var stored = try await database.fetchTrack(id: original.id)
+        XCTAssertEqual(stored?.title, "Newest Title")
+
+        // The iPad's change is an hour older (10:00), but syncs later.
+        let ipadEdit = SyncTrackTagEdit(
+            trackID: original.id, userEditedFields: [TrackMetadataField.title.rawValue],
+            updatedAt: ten, originDeviceID: "ipad", title: "Older Title"
+        )
+        try await database.applyPushedTagEdits(
+            [ipadEdit], peerID: "ipad", localOriginDeviceID: "mac", writePolicy: .canWriteTags
+        )
+        stored = try await database.fetchTrack(id: original.id)
+        XCTAssertEqual(stored?.title, "Newest Title", "The older title replaced the newer one")
+
+        // Also verify a disjoint older field (comment at 10:00) still applies without stomping title at 11:00,
+        // and records comment's timestamp as 10:00 (not 11:00) so a 10:30 comment edit wins.
+        let ipadComment = SyncTrackTagEdit(
+            trackID: original.id, userEditedFields: [TrackMetadataField.comment.rawValue],
+            updatedAt: ten, originDeviceID: "ipad", comment: "iPad Comment"
+        )
+        try await database.applyPushedTagEdits(
+            [ipadComment], peerID: "ipad", localOriginDeviceID: "mac", writePolicy: .canWriteTags
+        )
+        stored = try await database.fetchTrack(id: original.id)
+        XCTAssertEqual(stored?.title, "Newest Title")
+        XCTAssertEqual(stored?.comment, "iPad Comment")
+
+        let tenThirty = ten.addingTimeInterval(1800)
+        let thirdDeviceComment = SyncTrackTagEdit(
+            trackID: original.id, userEditedFields: [TrackMetadataField.comment.rawValue],
+            updatedAt: tenThirty, originDeviceID: "iphone2", comment: "Newer Comment"
+        )
+        try await database.applyPushedTagEdits(
+            [thirdDeviceComment], peerID: "iphone2", localOriginDeviceID: "mac", writePolicy: .canWriteTags
+        )
+        stored = try await database.fetchTrack(id: original.id)
+        XCTAssertEqual(stored?.title, "Newest Title")
+        XCTAssertEqual(stored?.comment, "Newer Comment")
+    }
+
     func testAScanKeepsResumePositionAutomationSkipSyncBaselineAndAnalysisWrittenMeanwhile() async throws {
         let db = try LibraryDatabase.inMemory()
         let stamp = Date(timeIntervalSince1970: 1_700_000_000)
