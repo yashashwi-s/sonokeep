@@ -23,7 +23,6 @@ public struct MobileHomeView: View {
     @State private var discovery: DiscoveryDestination?
     @State private var bookmarks: [TrackBookmark] = []
     @State private var bookmarkRefreshTick: Int = 0
-    @State private var hasHiResTracks: Bool = false
     @State private var mixBuildTask: Task<Void, Never>?
     @State private var showingSectionEditor = false
     @State private var queuePendingDeletion: SavedQueue?
@@ -135,15 +134,6 @@ public struct MobileHomeView: View {
         .task(id: "\(showsBookmarks)-\(store.searchIndexVersion)-\(bookmarkRefreshTick)") {
             if showsBookmarks {
                 bookmarks = await store.fetchAllBookmarks()
-            }
-        }
-        .task(id: store.searchIndexVersion) {
-            let tracksSnapshot = store.tracks
-            let foundHiRes = await Task.detached(priority: .utility) {
-                tracksSnapshot.contains { $0.computedIsHiRes || $0.format.isDSD }
-            }.value
-            if !Task.isCancelled && hasHiResTracks != foundHiRes {
-                hasHiResTracks = foundHiRes
             }
         }
         .onAppear {
@@ -1375,10 +1365,10 @@ public struct MobileHomeView: View {
                     }
                 }
 
-                if hasHiResTracks {
+                if store.hasHiResTracks {
                     instantMixChip(title: String(localized: "Hi-Res"), icon: "hifispeaker") {
                         runOffMainMix(title: String(localized: "Hi-Res")) { tracks in
-                            Array(tracks.filter { $0.computedIsHiRes || $0.format.isDSD }.shuffled().prefix(35))
+                            Array(tracks.filter { MobileLibraryStore.isEffectiveHiRes($0) }.shuffled().prefix(35))
                         }
                     }
                 }
