@@ -983,6 +983,9 @@ public struct IPadNowPlayingSplitView<
         case .none:
             break
         case .nextPreviousTrack:
+            // The Next button is off after the last song. Swiping the cover would stop the music there.
+            if !previous, let controller = playback ?? studio.playback,
+               !controller.artworkSwipeNavigatesAlbums, !controller.hasSongToSkipTo { return }
             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
             if let controller = playback ?? studio.playback, controller.artworkSwipeNavigatesAlbums {
                 Task {
