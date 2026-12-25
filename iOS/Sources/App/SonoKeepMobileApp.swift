@@ -1376,9 +1376,8 @@ private struct MobileDeepLinkDestinationView: View {
                 .listRowBackground(Color.clear)
             } else {
                 ForEach(recent) { album in
-                    NavigationLink {
-                        AlbumDetailView(albumID: album.id, store: store)
-                    } label: {
+                    // By value: the album stays open when an import moves its row off this list.
+                    NavigationLink(value: IPadPageRoute.album(album.id)) {
                         HStack(spacing: 12) {
                             MobileArtworkImage(
                                 artworkHash: album.artworkHash,
