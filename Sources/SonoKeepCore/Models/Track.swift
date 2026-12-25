@@ -54,6 +54,17 @@ public enum AudioFormat: String, Codable, CaseIterable, Sendable, Hashable {
         self == .dsf || self == .dff
     }
 
+    /// Formats eligible for optional "Save space" AAC 256 kbps Wi-Fi sync transcoding.
+    /// DSD (`.dsf`, `.dff`) and already-lossy formats are transferred as originals.
+    public var isEligibleForAAC256SyncTranscode: Bool {
+        switch self {
+        case .flac, .alac, .wav, .aiff, .wavpack, .ape:
+            return true
+        case .dsf, .dff, .mp3, .aac, .ogg, .opus, .wma, .unknown:
+            return false
+        }
+    }
+
     public var defaultFileExtension: String {
         switch self {
         case .flac: return "flac"
