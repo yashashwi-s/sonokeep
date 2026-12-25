@@ -112,4 +112,17 @@ final class MobileDamagedFileTests: XCTestCase {
         let text = PhysicalShelfExporter.exportCSV(editions: archive.editions, links: archive.links)
         XCTAssertEqual(try PhysicalShelfExporter.importCSV(text).editions.first?.title, "Al")
     }
+
+    // MARK: - Looks from the Mac
+
+    func testSavedLooksWithImpossibleDatesAreMerged() {
+        let id = UUID()
+        let kept = StudioProfileDocument(id: id, name: "Here", updatedAt: Date())
+        let far = StudioProfileDocument(id: id, name: "Mac", updatedAt: Date(timeIntervalSince1970: 1e30))
+        XCTAssertEqual(StudioProfileDocument.mergeProfiles(local: [kept], incoming: [far]).map(\.name), ["Mac"])
+        let deleted = StudioProfileDocument.mergeProfiles(
+            local: [kept], incoming: [], localTombstones: [:], incomingTombstones: [id: Date(timeIntervalSince1970: 1e30)]
+        )
+        XCTAssertTrue(deleted.profiles.isEmpty)
+    }
 }
