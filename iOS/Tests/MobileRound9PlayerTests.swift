@@ -135,4 +135,25 @@ final class MobileRound9PlayerTests: XCTestCase {
         await player.playQueueIndex(0)
         XCTAssertNil(player.silenceReason)
     }
+
+    /// Shuffle is locked during an Album Session. Ending it, now also from the song menu of the iPhone, frees it while
+    /// the music goes on.
+    func testEndingAnAlbumSessionFreesShuffleAndKeepsTheSong() async throws {
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        let songs = [try writeSong("One"), try writeSong("Two"), try writeSong("Three")]
+        await player.albumSessionController.startSession(
+            albumKey: "album", albumTitle: "Album", albumArtist: "Artist", tracks: songs, playback: player
+        )
+        XCTAssertTrue(player.albumSessionController.isSessionActive)
+        player.cycleShuffleMode()
+        XCTAssertEqual(player.shuffleMode, .off)
+        let song = player.currentTrack?.id
+        let record = await player.albumSessionController.endSession(playback: player)
+        XCTAssertNotNil(record)
+        XCTAssertEqual(player.currentTrack?.id, song)
+        XCTAssertEqual(player.queue.count, 3)
+        player.cycleShuffleMode()
+        XCTAssertEqual(player.shuffleMode, .tracks)
+    }
 }
