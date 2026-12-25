@@ -6,12 +6,30 @@ import UIKit
 import SonoKeepCore
 
 /// Keep a verified token bound to one endpoint. Selecting another Mac never forwards it.
-private struct RemotePairing: Codable, Equatable {
-    let host: String
-    let port: UInt16
-    let token: String
+public struct RemotePairingRecord: Codable, Equatable, Sendable {
+    public let host: String
+    public let port: UInt16
+    public let token: String
     /// The name the Mac announces on the network. Its address can change from day to day.
-    var serviceName: String?
+    public var serviceName: String?
+
+    public init(host: String, port: UInt16, token: String, serviceName: String? = nil) {
+        self.host = host
+        self.port = port
+        self.token = token
+        self.serviceName = serviceName
+    }
+}
+
+/// Persistence abstraction for the paired Mac token so tests can isolate from the live Keychain.
+public protocol RemotePairingStoring: Sendable {
+    func read() throws -> RemotePairingRecord?
+    func save(_ pairing: RemotePairingRecord) throws
+    func forget() -> Bool
+}
+
+public struct KeychainRemotePairingStore: RemotePairingStoring {
+    public init() {}
 
     private static var query: [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
@@ -19,8 +37,8 @@ private struct RemotePairing: Codable, Equatable {
          kSecAttrAccount as String: "pairedMac"]
     }
 
-    static func read() throws -> Self? {
-        var request = query
+    public func read() throws -> RemotePairingRecord? {
+        var request = Self.query
         request[kSecReturnData as String] = true
         request[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
@@ -29,12 +47,12 @@ private struct RemotePairing: Codable, Equatable {
         guard status == errSecSuccess, let data = result as? Data else {
             throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
         }
-        return try JSONDecoder().decode(Self.self, from: data)
+        return try JSONDecoder().decode(RemotePairingRecord.self, from: data)
     }
 
-    func save() throws {
+    public func save(_ pairing: RemotePairingRecord) throws {
         let attributes: [String: Any] = [
-            kSecValueData as String: try JSONEncoder().encode(self),
+            kSecValueData as String: try JSONEncoder().encode(pairing),
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         ]
         var status = SecItemUpdate(Self.query as CFDictionary, attributes as CFDictionary)
@@ -45,8 +63,8 @@ private struct RemotePairing: Codable, Equatable {
         guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
     }
 
-    static func forget() -> Bool {
-        let status = SecItemDelete(query as CFDictionary)
+    public func forget() -> Bool {
+        let status = SecItemDelete(Self.query as CFDictionary)
         return status == errSecSuccess || status == errSecItemNotFound
     }
 }
@@ -112,15 +130,19 @@ public final class MobileRemoteControlClient: ObservableObject {
     }
 
     private let session: URLSession
+    private let pairingStore: any RemotePairingStoring
+    private let userDefaults: UserDefaults
+    private let pollingInterval: Duration
     private let redirectPolicy = RemoteRedirectPolicy()
-    private var savedPairing: RemotePairing?
-    private var activePairing: RemotePairing?
+    private var savedPairing: RemotePairingRecord?
+    private var activePairing: RemotePairingRecord?
     /// The Mac last picked in the list, with the address it was found at.
     private var picked: (name: String, host: String)?
     private var browser: NWBrowser?
     private var resolver: NWConnection?
     private var resolveTimeout: Task<Void, Never>?
     private var pollTask: Task<Void, Never>?
+    private var settlingPollTask: Task<Void, Never>?
     private(set) var isPollingSuspended = false
     /// The windows that show the Remote page now. An iPad can show it in two at a time.
     private var viewers: Set<UUID> = []
@@ -130,28 +152,34 @@ public final class MobileRemoteControlClient: ObservableObject {
     private var commandRevision: UInt64 = 0
     private var searchRevision: UInt64 = 0
 
-    public init() {
+    public init(
+        pollingInterval: Duration = .milliseconds(1_500),
+        pairingStore: any RemotePairingStoring = KeychainRemotePairingStore(),
+        userDefaults: UserDefaults = .standard
+    ) {
+        self.pollingInterval = pollingInterval
+        self.pairingStore = pairingStore
+        self.userDefaults = userDefaults
         let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = 4
         cfg.timeoutIntervalForResource = 6
         cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
         cfg.urlCache = nil
         session = URLSession(configuration: cfg)
-        let defaults = UserDefaults.standard
-        let host = defaults.string(forKey: Keys.host) ?? ""
-        let port = UInt16(defaults.string(forKey: Keys.port) ?? "") ?? RemoteControlConstants.defaultPort
-        var stored: RemotePairing?
+        let host = userDefaults.string(forKey: Keys.host) ?? ""
+        let port = UInt16(userDefaults.string(forKey: Keys.port) ?? "") ?? RemoteControlConstants.defaultPort
+        var stored: RemotePairingRecord?
         var storageError: String?
         do {
-            stored = try RemotePairing.read()
-            if let legacy = defaults.string(forKey: Keys.token) {
+            stored = try pairingStore.read()
+            if let legacy = userDefaults.string(forKey: Keys.token) {
                 if stored == nil, !legacy.isEmpty {
-                    let migrated = RemotePairing(host: host, port: port, token: legacy)
-                    try migrated.save()
+                    let migrated = RemotePairingRecord(host: host, port: port, token: legacy)
+                    try pairingStore.save(migrated)
                     stored = migrated
                 }
                 // Retry migration next time if Keychain is unavailable before first unlock.
-                defaults.removeObject(forKey: Keys.token)
+                userDefaults.removeObject(forKey: Keys.token)
             }
         } catch {
             storageError = String(localized: "Couldn’t access the saved token. Unlock your device and reopen Mac Remote.")
@@ -200,8 +228,8 @@ public final class MobileRemoteControlClient: ObservableObject {
         pairingToken = ""
         hostAddress = ""
         portText = String(RemoteControlConstants.defaultPort)
-        for key in [Keys.token, Keys.host, Keys.port] { UserDefaults.standard.removeObject(forKey: key) }
-        storageMessage = RemotePairing.forget() ? nil : String(localized: "Couldn’t remove the saved token. Unlock your device and try Forget Mac again.")
+        for key in [Keys.token, Keys.host, Keys.port] { userDefaults.removeObject(forKey: key) }
+        storageMessage = pairingStore.forget() ? nil : String(localized: "Couldn’t remove the saved token. Unlock your device and try Forget Mac again.")
     }
 
     // MARK: - Discovery only while the Remote screen is visible
@@ -302,7 +330,7 @@ public final class MobileRemoteControlClient: ObservableObject {
 
     // MARK: - Connection lifecycle
 
-    private func baseURL(for pairing: RemotePairing) -> URL? {
+    private func baseURL(for pairing: RemotePairingRecord) -> URL? {
         let host = pairing.host
         guard !host.isEmpty, pairing.port > 0 else { return nil }
         if IPv6Address(host) != nil {
@@ -321,7 +349,7 @@ public final class MobileRemoteControlClient: ObservableObject {
         let host = hostAddress.trimmingCharacters(in: .whitespacesAndNewlines)
         let token = pairingToken.trimmingCharacters(in: .whitespacesAndNewlines)
         let port = UInt16(portText.withPlainDigits.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
-        var pairing = RemotePairing(host: host, port: port, token: token)
+        var pairing = RemotePairingRecord(host: host, port: port, token: token)
         if let picked, picked.host == host {
             pairing.serviceName = picked.name
         } else if savedPairing?.host == host {
@@ -350,8 +378,17 @@ public final class MobileRemoteControlClient: ObservableObject {
     public func suspendPollingForBackground() {
         guard !isPollingSuspended else { return }
         isPollingSuspended = true
-        pollTask?.cancel()
+        if let active = pollTask {
+            active.cancel()
+            settlingPollTask = active
+        }
         pollTask = nil
+    }
+
+    /// Awaits completion of any cancelled poll task from `suspendPollingForBackground()`.
+    func waitForSuspendedPollToSettle() async {
+        await settlingPollTask?.value
+        settlingPollTask = nil
     }
 
     public func resumePollingFromBackground() {
@@ -362,19 +399,21 @@ public final class MobileRemoteControlClient: ObservableObject {
     }
 
     /// Away from home the Mac stays out of reach for hours. After ten tries in a row it is asked less often.
-    nonisolated static func pollPause(afterMisses misses: Int) -> Duration {
-        misses < 10 ? .seconds(1.5) : .seconds(15)
+    nonisolated static func pollPause(afterMisses misses: Int, baseInterval: Duration = .milliseconds(1_500)) -> Duration {
+        misses < 10 ? baseInterval : baseInterval * 10
     }
 
     private func startPollLoop(ticket: UInt64) {
         pollTask?.cancel()
+        settlingPollTask = nil
+        let interval = pollingInterval
         pollTask = Task { [weak self] in
             var misses = 0
             while !Task.isCancelled, self?.generation == ticket {
                 await self?.refreshStatus()
                 guard !Task.isCancelled, self?.generation == ticket else { return }
                 misses = self?.connectionState == .reconnecting ? misses + 1 : 0
-                try? await Task.sleep(for: Self.pollPause(afterMisses: misses))
+                try? await Task.sleep(for: Self.pollPause(afterMisses: misses, baseInterval: interval))
             }
         }
     }
@@ -386,6 +425,7 @@ public final class MobileRemoteControlClient: ObservableObject {
         activePairing = nil
         pollTask?.cancel()
         pollTask = nil
+        settlingPollTask = nil
         resolveTimeout?.cancel()
         resolveTimeout = nil
         resolver?.cancel()
@@ -405,7 +445,7 @@ public final class MobileRemoteControlClient: ObservableObject {
         lastError = message
     }
 
-    private func request(_ endpoint: String, pairing: RemotePairing, query: String? = nil,
+    private func request(_ endpoint: String, pairing: RemotePairingRecord, query: String? = nil,
                          command: RemoteControlCommandPayload? = nil) async throws -> Data {
         guard let base = baseURL(for: pairing),
               var parts = URLComponents(url: base.appendingPathComponent("api/v1/\(endpoint)"), resolvingAgainstBaseURL: false)
@@ -462,9 +502,9 @@ public final class MobileRemoteControlClient: ObservableObject {
             snapshot = try decodeSnapshot(data)
             if connectionState == .connecting, pairing != savedPairing {
                 do {
-                    try pairing.save()
+                    try pairingStore.save(pairing)
                     savedPairing = pairing
-                    UserDefaults.standard.removeObject(forKey: Keys.token)
+                    userDefaults.removeObject(forKey: Keys.token)
                     storageMessage = nil
                 } catch {
                     storageMessage = String(localized: "Connected, but the pairing token couldn’t be saved to Keychain.")

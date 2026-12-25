@@ -84,6 +84,14 @@ private final class LoopbackRemoteStatusServer: @unchecked Sendable {
         active?.cancel()
     }
 
+    func drainQueue() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            queue.async {
+                continuation.resume()
+            }
+        }
+    }
+
     private func handle(connection: NWConnection) {
         connection.start(queue: queue)
         connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) { [weak self] _, _, _, _ in
@@ -1132,13 +1140,40 @@ final class MobileAuditRegressionTests: XCTestCase {
 
     // MARK: - 10. MobileRemoteControlClient Background Polling Suspend & Resume
 
+    private final class InMemoryRemotePairingStore: RemotePairingStoring, @unchecked Sendable {
+        private let lock = NSLock()
+        private var record: RemotePairingRecord?
+
+        var stored: RemotePairingRecord? {
+            lock.withLock { record }
+        }
+
+        func read() throws -> RemotePairingRecord? {
+            lock.withLock { record }
+        }
+
+        func save(_ pairing: RemotePairingRecord) throws {
+            lock.withLock { record = pairing }
+        }
+
+        func forget() -> Bool {
+            lock.withLock { record = nil }
+            return true
+        }
+    }
+
     @MainActor
     func testRemoteControlClientSuspendsPollingInBackgroundAndResumesInForeground() async throws {
         let server = LoopbackRemoteStatusServer()
         let port = try await server.start()
         defer { server.stop() }
 
-        let client = MobileRemoteControlClient()
+        let pairingStore = InMemoryRemotePairingStore()
+        let client = MobileRemoteControlClient(
+            pollingInterval: .milliseconds(50),
+            pairingStore: pairingStore,
+            userDefaults: makeIsolatedDefaults()
+        )
         defer { client.forgetMac() }
 
         client.hostAddress = "127.0.0.1"
@@ -1150,14 +1185,17 @@ final class MobileAuditRegressionTests: XCTestCase {
             client.isConnected && server.requestCount >= 1
         }
         XCTAssertTrue(connected, "Remote client should connect and complete initial status poll against loopback server")
+        XCTAssertEqual(pairingStore.stored?.token, "audit-loopback-token")
 
         // Suspend polling for background: active connection state stays intact and polling pauses.
         client.suspendPollingForBackground()
+        await client.waitForSuspendedPollToSettle()
+        await server.drainQueue()
         XCTAssertTrue(client.isConnected, "Suspending polling for background must preserve connected state")
         let countAfterSuspend = server.requestCount
 
-        // Wait slightly longer than the 1.5 s polling cadence to verify zero background polls fire.
-        try await Task.sleep(for: .milliseconds(1_750))
+        // Wait 4x the 50 ms polling interval to verify zero background polls fire.
+        try await Task.sleep(for: .milliseconds(200))
         XCTAssertEqual(
             server.requestCount,
             countAfterSuspend,
@@ -1177,6 +1215,9 @@ final class MobileAuditRegressionTests: XCTestCase {
         XCTAssertEqual(client.connectionState, .disconnected)
         client.resumePollingFromBackground()
         XCTAssertEqual(client.connectionState, .disconnected)
+
+        client.forgetMac()
+        XCTAssertNil(pairingStore.stored)
     }
 
     // MARK: - 11. CarPlayTemplateBuilder Pagination Beyond effectiveItemLimit
