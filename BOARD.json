@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-25T08:17:47Z",
- "now": "The player, the library pages, the tool pages and the repaired Command-U are in one check on the Macs.",
+ "updated": "2026-12-25T08:53:28Z",
+ "now": "The eighth round is finished: all 503 iPhone tests and all Mac tests pass. The next round starts by itself.",
  "limits": {
-  "at": "2026-12-25T08:17:16Z",
-  "window": 72,
+  "at": "2026-12-25T08:53:14Z",
+  "window": 82,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 62
+  "week": 63
  },
  "cards": [
   {
@@ -123,8 +123,8 @@
    "title": "Only a real iPhone can prove these",
    "type": "test",
    "status": "you",
-   "note": "Simulators can't show these. When you have an iPhone at hand: take a call while music plays, pull out the headphones, play through AirPlay, use the Lock Screen, sync with the Mac while the phone is locked, share a song from Mail and play it with the phone locked, ask Siri for an album, and import from the Music app twice. The code follows Apple's rules. Without an answer it stays as it is.",
-   "updated": "2026-12-24T21:04:31Z",
+   "note": "Simulators can't show these. When you have an iPhone at hand: take a call while music plays, pull out the headphones, play through AirPlay, use the Lock Screen, sync with the Mac while the phone is locked, share a song from Mail and play it with the phone locked, ask Siri for an album, and import from the Music app twice. The code follows Apple's rules. Without an answer it stays as it is. New since 25 December: the card on the Lock Screen with a running sleep timer, the queue on an iPhone SE, and on an iPad with a keyboard Escape in the Living-Room Display.",
+   "updated": "2026-12-25T08:53:28Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -1552,9 +1552,9 @@
    "id": "IOS-96",
    "title": "The iPad works better in narrow windows and with keyboard and pointer",
    "type": "polish",
-   "status": "testing",
-   "note": "Command-U shows the queue in a narrow window instead of closing the player. A wide side panel no longer squeezes the page on an upright iPad. Escape closes the Living-Room Display. More buttons answer to the pointer, and lists keep a readable width on large iPads. Built and all tests pass on the Macs, except for one last repair of Command-U that is being checked; Escape there needs a real iPad with a keyboard.",
-   "updated": "2026-12-25T07:59:14Z"
+   "status": "done",
+   "note": "Command-U shows the queue in a narrow window instead of closing the player. A wide side panel no longer squeezes the page on an upright iPad. Escape closes the Living-Room Display. More buttons answer to the pointer, and lists keep a readable width on large iPads. Built and all tests pass on the Macs; Escape there needs a real iPad with a keyboard.",
+   "updated": "2026-12-25T08:53:28Z"
   },
   {
    "media": [],
@@ -1572,9 +1572,9 @@
    "id": "IOS-97",
    "title": "The player shows what counts first",
    "type": "polish",
-   "status": "testing",
-   "note": "The sleep timer opens with the minutes. After the last song Next is pale, and Drive Mode no longer stops the music there. The Sound button lights up for everything that changes the music. On small iPhones the queue opens at full height, before it showed about one song. The card on the Lock Screen has room for the format and the sleep timer. Waits for a check; the Lock Screen card has to be seen on a real iPhone.",
-   "updated": "2026-12-25T07:14:46Z"
+   "status": "done",
+   "note": "The sleep timer opens with the minutes. After the last song Next is pale, and Drive Mode no longer stops the music there. The Sound button lights up for everything that changes the music. On small iPhones the queue opens at full height, before it showed about one song. The card on the Lock Screen has room for the format and the sleep timer. Built and all tests pass on the Macs; the Lock Screen card has to be seen on a real iPhone.",
+   "updated": "2026-12-25T08:53:28Z"
   },
   {
    "media": [],
@@ -1592,9 +1592,9 @@
    "id": "IOS-98",
    "title": "The library pages look and work alike",
    "type": "polish",
-   "status": "testing",
-   "note": "Albums look the same in every list, and Composers looks like the other lists. Songs in Years & Formats, movements and bookmarks have the usual menu. Sorting shows its direction. In Search the keyboard makes room once a song plays. The tag editor marks what was changed, and typing the old value again is no change. Waits for a check; there are no tests of their own for these.",
-   "updated": "2026-12-25T07:34:53Z"
+   "status": "done",
+   "note": "Albums look the same in every list, and Composers looks like the other lists. Songs in Years & Formats, movements and bookmarks have the usual menu. Sorting shows its direction. In Search the keyboard makes room once a song plays. The tag editor marks what was changed, and typing the old value again is no change. Built and all tests pass on the Macs; there are no tests of their own for these.",
+   "updated": "2026-12-25T08:53:28Z"
   },
   {
    "media": [],
@@ -1612,9 +1612,9 @@
    "id": "IOS-99",
    "title": "The special tools say what they are for",
    "type": "polish",
-   "status": "testing",
-   "note": "Sound Map, Session Lines, Hold Bench, Mastering Atlas, Night Contour, Ear-Match, Pressing Forensics and the Annotated Folio now start with a plain sentence. Without music they lead to Add Music. Sound Map says what was added or saved, and the Atlas says how many songs it measured. Waits for a check; the longer sentences were not seen on a small iPhone.",
-   "updated": "2026-12-25T08:17:47Z"
+   "status": "done",
+   "note": "Sound Map, Session Lines, Hold Bench, Mastering Atlas, Night Contour, Ear-Match, Pressing Forensics and the Annotated Folio now start with a plain sentence. Without music they lead to Add Music. Sound Map says what was added or saved, and the Atlas says how many songs it measured. Built and all tests pass on the Macs; the longer sentences were not seen on a small iPhone.",
+   "updated": "2026-12-25T08:53:28Z"
   }
  ],
  "replies": []
