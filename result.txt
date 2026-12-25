@@ -1,0 +1,59 @@
+iphone: build success, tests success
+	 Executed 10 tests, with 0 failures (0 unexpected) in 1.132 (1.137) seconds
+	 Executed 10 tests, with 0 failures (0 unexpected) in 26.663 (26.676) seconds
+	 Executed 12 tests, with 0 failures (0 unexpected) in 1.163 (1.250) seconds
+	 Executed 12 tests, with 0 failures (0 unexpected) in 2.350 (2.359) seconds
+	 Executed 12 tests, with 0 failures (0 unexpected) in 5.235 (5.243) seconds
+	 Executed 12 tests, with 1 test skipped and 0 failures (0 unexpected) in 0.904 (0.910) seconds
+	 Executed 13 tests, with 0 failures (0 unexpected) in 0.660 (0.733) seconds
+	 Executed 13 tests, with 0 failures (0 unexpected) in 16.867 (16.877) seconds
+	 Executed 14 tests, with 0 failures (0 unexpected) in 2.824 (2.831) seconds
+	 Executed 14 tests, with 0 failures (0 unexpected) in 23.570 (23.579) seconds
+	 Executed 15 tests, with 0 failures (0 unexpected) in 4.680 (4.692) seconds
+	 Executed 15 tests, with 0 failures (0 unexpected) in 8.131 (8.141) seconds
+	 Executed 15 tests, with 1 test skipped and 0 failures (0 unexpected) in 1.970 (1.977) seconds
+	 Executed 18 tests, with 0 failures (0 unexpected) in 10.542 (10.954) seconds
+	 Executed 18 tests, with 0 failures (0 unexpected) in 4.135 (4.164) seconds
+	 Executed 19 tests, with 0 failures (0 unexpected) in 5.840 (5.851) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.020 (0.022) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.059 (0.060) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 2.783 (2.785) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 26.749 (26.752) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 50.243 (50.246) seconds
+	 Executed 20 tests, with 0 failures (0 unexpected) in 24.271 (24.718) seconds
+	 Executed 20 tests, with 0 failures (0 unexpected) in 5.922 (5.936) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.097 (0.099) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.323 (0.325) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.529 (0.531) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.684 (0.821) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.836 (0.838) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.013 (0.016) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.025 (0.027) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.073 (0.075) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 1.447 (1.450) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 6.357 (6.441) seconds
+	 Executed 47 tests, with 0 failures (0 unexpected) in 11.781 (11.813) seconds
+	 Executed 498 tests, with 2 tests skipped and 0 failures (0 unexpected) in 425.108 (427.671) seconds
+	 Executed 498 tests, with 2 tests skipped and 0 failures (0 unexpected) in 425.108 (427.703) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.030 (0.034) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.200 (0.207) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.495 (0.577) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.891 (0.894) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 4.163 (4.167) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 86.733 (86.739) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.037 (0.039) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.664 (0.668) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.702 (0.748) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 19.187 (19.191) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 5.087 (5.094) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.147 (0.152) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.215 (0.221) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.346 (0.350) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.404 (0.407) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.538 (0.761) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.655 (0.661) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.680 (0.726) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 1.215 (1.441) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 14.737 (14.803) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 1.999 (2.006) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 37.063 (37.073) seconds
