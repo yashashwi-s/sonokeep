@@ -302,19 +302,22 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
         }
         self.availableBytesProvider = availableBytesProvider ?? {
             let dir = stagingDirectory
-            if let values = try? dir.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey]) {
-                if let important = values.volumeAvailableCapacityForImportantUsage, important > 0 {
-                    return important
-                }
-                if let regular = values.volumeAvailableCapacity, regular > 0 {
-                    return Int64(regular)
-                }
-            }
-            return nil
+            let values = try? dir.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
+            return Self.resolveAvailableVolumeBytes(
+                important: values?.volumeAvailableCapacityForImportantUsage,
+                regular: values?.volumeAvailableCapacity.map(Int64.init)
+            )
         }
         self.onFileReceived = onFileReceived
         self.onTransferRecorded = onTransferRecorded
         self.onReceiving = onReceiving
+    }
+
+    internal static func resolveAvailableVolumeBytes(important: Int64?, regular: Int64?) -> Int64? {
+        if let important, important > 0 { return important }
+        if let regular, regular >= 0 { return regular }
+        if let important, important == 0 { return 0 }
+        return nil
     }
 
     deinit {
