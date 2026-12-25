@@ -147,6 +147,20 @@ struct SongFileBytes {
         }
     }
 
+    /// Reads a few bytes and not the whole blocks around them. They do not count as loaded.
+    private func peek(_ range: Range<Int>) throws {
+        guard isLoaded[(range.lowerBound / Self.blockSize)...((range.upperBound - 1) / Self.blockSize)].contains(false) else { return }
+        var position = range.lowerBound
+        while position < range.upperBound {
+            let count = pread(descriptor, bytes + position, range.upperBound - position, off_t(position))
+            if count < 0 && errno == EINTR { continue }
+            if count < 0 { throw SonoKeepError.corruptFile(String(cString: strerror(errno))) }
+            if count == 0 { throw Changed() }
+            onRead?(count)
+            position += count
+        }
+    }
+
     private func fillGaps(with value: UInt8) {
         for block in isLoaded.indices where !isLoaded[block] {
             let start = block * Self.blockSize
@@ -277,7 +291,19 @@ struct SongFileBytes {
         let isFLAC = isText("fLaC", at: sound)
         guard try isFLAC ? loadFLAC(from: sound) : loadTagsAtEnd() else { return false }
         // Without music here the name of the file decides what it is, and so who reads it.
-        return detectedFormat() == (isFLAC ? .flac : .mp3)
+        guard detectedFormat() == (isFLAC ? .flac : .mp3) else { return false }
+        return try isFLAC || !hasUnknownLength(from: sound)
+    }
+
+    /// Whether an MP3 does not say how long it is and changes its bitrate: only all of its frames tell the length.
+    private mutating func hasUnknownLength(from sound: Int) throws -> Bool {
+        let all = Data(bytesNoCopy: bytes, count: size, deallocator: .none)
+        let end = ID3TagCodec.locateMP3TagRegions(in: all).trailingStart
+        guard sound < end else { return false }
+        let stream = ID3TagCodec.inspectMPEGStream(data: all, audioStart: sound, audioEnd: end, countsFrames: false)
+        guard stream.lengthIsEstimated else { return false }
+        for place in ID3TagCodec.bitratePlaces(from: stream.firstFrameOffset, to: end) { try peek(place) }
+        return ID3TagCodec.bitrateVaries(in: all, from: stream.firstFrameOffset, to: end)
     }
 
     private func detectedFormat() -> AudioFormat? {

@@ -246,6 +246,59 @@ let version = [0x0410, 0x0407, 0x0402, 0x0003][random.below(4)]
         }
     }
 
+    /// Old encoders wrote MP3s whose bitrate varies without a word about their length. The bitrate of the first frame made
+    /// 3 seconds of a song of 20, and all songs of a CUE sheet behind that were missing.
+    func testAnMP3WithoutALengthIsCountedWhenItsBitrateVaries() throws {
+        // The second byte of a frame, its sample rate and what one frame holds: MPEG 1, 2 and 2.5 layer III, MPEG 1 layer II.
+        let kinds: [(start: UInt8, third: UInt8, rate: Int, samples: Int, bitrates: [Int])] = [
+            (0xFB, 0x00, 44_100, 1_152, [32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320]),
+            (0xF3, 0x04, 24_000, 576, [8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160]),
+            (0xE3, 0x08, 8_000, 576, [8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160]),
+            (0xFD, 0x08, 32_000, 1_152, [32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384])
+        ]
+        func frame(_ kind: Int, _ index: Int) -> Data {
+            let (start, third, rate, samples, bitrates) = kinds[kind]
+            return Data([0xFF, start, UInt8(index + 1) << 4 | third, 0x44]) + Data(repeating: 0x55, count: samples * 125 * bitrates[index] / rate - 4)
+        }
+        var random = Random(41)
+        let url = folder.appendingPathComponent("song.mp3")
+        var tags = Track(filePath: url.path, title: "Title", artists: ["Artist"], album: "Album")
+        tags.comment = String(repeating: "word ", count: 30_000)
+        for round in 0..<24 {
+            let kind = round % 4, count = [40, 700, 4_000][round % 3]
+            // Silence at the start, or a constant bitrate for most of the song, hides the change from its first frames.
+            let quiet = round % 2 == 0 ? count / 3 : 0
+            var data = Data()
+            for index in 0..<count { data.append(frame(kind, index < quiet ? 0 : 1 + random.below(13))) }
+            var seconds = Double(count * kinds[kind].samples) / Double(kinds[kind].rate)
+            if round % 5 == 1 {
+                // Two songs joined with everything that stood between them.
+                data += random.bytes(3_000) + ID3TagCodec.buildID3v2(from: tags, artworks: [])
+                for _ in 0..<50 { data.append(frame((kind + 1) % 4, random.below(14))) }
+                seconds += Double(50 * kinds[(kind + 1) % 4].samples) / Double(kinds[(kind + 1) % 4].rate)
+            }
+            let soundBytes = data.count
+            if round % 3 == 0 { data = ID3TagCodec.buildID3v2(from: tags, artworks: []) + data }
+            if round % 4 == 1 { data = APEv2Codec.writeAPEv2(originalData: data, track: tags, artworks: []) }
+            if round % 2 == 1 { data += ID3TagCodec.buildID3v1(from: tags) }
+            try data.write(to: url)
+            let song = try MetadataIO.readTrack(at: url).track
+            XCTAssertEqual(song.durationSeconds, seconds, accuracy: 0.000_001, "round \(round)")
+            XCTAssertEqual(Double(song.bitrateKbps), Double(soundBytes) * 8 / seconds / 1_000, accuracy: 0.51, "round \(round)")
+            XCTAssertFalse(song.isCorrupt, "round \(round)")
+            try check(url, "round \(round)")
+        }
+        // The same bitrate all along needs no counting, and only a few bytes of the sound.
+        for (kind, index) in [(0, 8), (0, 13), (1, 7), (3, 13)] {
+            let data = Data((0..<3_000).map { _ in frame(kind, index) }.joined())
+            try data.write(to: url)
+            XCTAssertEqual(try MetadataIO.readTrack(at: url).track.durationSeconds, Double(data.count) / Double(kinds[kind].bitrates[index] * 125), "\(kind)")
+            var bytes = 0
+            _ = try SongFileBytes.load(url) { bytes += $0 }
+            XCTAssertLessThan(bytes, 230_000, "\(kind)")
+        }
+    }
+
     /// A song on a network drive: only its two ends cross the network, not 40 MB of sound.
     func testTheSoundIsNotRead() throws {
         var random = Random(1)
@@ -256,13 +309,14 @@ let version = [0x0410, 0x0407, 0x0402, 0x0003][random.below(4)]
             case "wav": data = data.prefix(data.range(of: Data("data".utf8))!.upperBound) + little(sound.count) + sound
             case "aiff": data = data.prefix(data.range(of: Data("SSND".utf8))!.upperBound) + big(sound.count) + sound
             case "m4a": data = atom("ftyp", Data("M4A ".utf8) + big(0)) + atom("mdat", sound) + atom("moov", atom("mvhd", Data(count: 100)))
+            case "mp3": data = mp3Sound() + sound
             default: data += sound
             }
             let url = folder.appendingPathComponent("song.\(kind)")
             try data.write(to: url)
             var reads = 0, bytes = 0
             _ = try SongFileBytes.load(url) { reads += 1; bytes += $0 }
-            XCTAssertLessThanOrEqual(reads, 5, kind)
+            XCTAssertLessThanOrEqual(reads, 6, kind)
             XCTAssertLessThan(bytes, 500_000, kind)
         }
     }
