@@ -140,4 +140,39 @@ final class MobileRedrawWorkTests: XCTestCase {
         await second.play(tracks: Array(list.reversed()), startingAt: 0)
         XCTAssertEqual(page.rows(for: IPadNowPlayingState(from: second)).map(\.id.track), list.reversed().map(\.id))
     }
+
+    // MARK: - The queue on iPhone
+
+    func testTheQueuePageNoticesEveryOtherOrderAndNoHeart() async throws {
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        let list = Self.songs(120)
+        let order = QueueOrder()
+        var ids = player.queue.map(\.id)
+        var revision = player.queueRevision
+        _ = order.isNew(player.queue)
+        func check(_ place: String, isNew: Bool) {
+            let now = player.queue.map(\.id)
+            XCTAssertEqual(now != ids, isNew, place)
+            // The page is only asked when this number changes.
+            XCTAssertNotEqual(player.queueRevision, revision, place)
+            XCTAssertEqual(order.isNew(player.queue), isNew, place)
+            ids = now
+            revision = player.queueRevision
+        }
+        await player.play(tracks: list, startingAt: 3)
+        check("Other songs", isNew: true)
+        player.moveQueueItem(from: [10], to: 60)
+        check("Another order", isNew: true)
+        var changed = list[5]
+        changed.isLoved.toggle()
+        player.syncUpdatedTracks([changed])
+        check("A heart", isNew: false)
+        player.enqueueLast([list[0]])
+        check("One more", isNew: true)
+        player.removeQueueItem(at: [30])
+        check("One less", isNew: true)
+        player.clearQueue()
+        check("Cleared", isNew: true)
+    }
 }

@@ -31,6 +31,7 @@ public struct QueueAndSavedQueuesSheet: View {
     @State private var confirmingClear = false
     @State private var queueSearch = ""
     @State private var newQueueName = ""
+    @State private var queueOrder = QueueOrder()
     @State private var renamingQueue: SavedQueue?
     @State private var renameQueueName = ""
     @State private var deletingQueue: SavedQueue?
@@ -57,6 +58,7 @@ public struct QueueAndSavedQueuesSheet: View {
         NavigationStack {
             queueScreenWithQuestions
                 .task {
+                    _ = queueOrder.isNew(controller.queue)
                     recomputeQueueDisplayCache()
                     await controller.refreshSavedQueues()
                     await refreshHarmonicAnalyses()
@@ -66,7 +68,8 @@ public struct QueueAndSavedQueuesSheet: View {
                     do { try await Task.sleep(for: .seconds(3)) } catch { return }
                     savedPlaylistConfirmation = nil
                 }
-                .onChange(of: controller.queue.map(\.id)) { _, _ in
+                .onChange(of: controller.queueRevision) { _, _ in
+                    guard queueOrder.isNew(controller.queue) else { return }
                     recomputeQueueDisplayCache()
                     harmonicRefreshTask?.cancel()
                     harmonicRefreshTask = Task { await refreshHarmonicAnalyses() }
@@ -973,6 +976,20 @@ public struct QueueAndSavedQueuesSheet: View {
             activeFlowShape = shape
             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
         }
+    }
+}
+
+/// Tells whether the queue has other songs, or the same ones in another order. A heart or a counted play is neither.
+/// The page asks only after a change of the queue: it is also drawn again at every letter of the search and at every
+/// play and pause, and collected the names of all songs each time.
+final class QueueOrder {
+    private var ids: [UUID]?
+
+    func isNew(_ queue: [Track]) -> Bool {
+        let now = queue.map(\.id)
+        guard now != ids else { return false }
+        ids = now
+        return true
     }
 }
 
