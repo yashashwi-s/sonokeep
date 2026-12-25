@@ -86,7 +86,7 @@ struct TheaterModeView: View {
                         return false
                     }
                 } else {
-                    ListeningWindowVisibility(visible: $visible)
+                    ListeningWindowVisibility(visible: $visible).allowsHitTesting(false)
                 }
             }
             .onExitCommand {

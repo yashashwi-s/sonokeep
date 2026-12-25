@@ -168,7 +168,7 @@ struct HoldBenchView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
             if w > 0 { viewWidth = w }
         }
-        .background(ListeningWindowVisibility(visible: $inWindow))
+        .background(ListeningWindowVisibility(visible: $inWindow).allowsHitTesting(false))
         .onAppear { if reduceMotion { model.isFlat = true }; subscribe(); syncObserverLiveState() }
         .onChange(of: inWindow) { _, visible in syncObserverLiveState(inWindow: visible) }
         .onChange(of: model.held != nil) { _, held in syncObserverLiveState(isHeld: held) }

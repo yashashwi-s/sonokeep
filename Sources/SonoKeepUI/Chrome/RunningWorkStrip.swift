@@ -23,7 +23,7 @@ struct RunningWorkStrip: View {
                 }
             }
             .background(palette.background)
-            .background(ListeningWindowVisibility(visible: $windowVisible))
+            .background(ListeningWindowVisibility(visible: $windowVisible).allowsHitTesting(false))
         }
     }
 }

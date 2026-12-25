@@ -2008,7 +2008,7 @@ private struct SleepTimerButtonLabel: View {
                 labelContent(countdownText: staticModeLabel)
             }
         }
-        .background(ListeningWindowVisibility(visible: $windowVisible))
+        .background(ListeningWindowVisibility(visible: $windowVisible).allowsHitTesting(false))
     }
 
     private func labelContent(countdownText: String?) -> some View {

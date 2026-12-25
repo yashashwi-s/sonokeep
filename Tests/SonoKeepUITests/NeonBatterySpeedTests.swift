@@ -71,6 +71,7 @@ final class NeonBatterySpeedTests: XCTestCase {
     // MARK: - Detached Closed Popover / Mini Player / Quick Peek Views (Commit 3)
 
     private func makeTestAppState() async throws -> (AppState, URL) {
+        _ = NSApplication.shared
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("SonoKeepNeonBattery-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -84,6 +85,7 @@ final class NeonBatterySpeedTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: dir) }
 
         let controller = MenuBarMiniPlayerController(appState: state)
+        defer { controller.closePopover() }
         XCTAssertTrue(controller.popoverForTesting.delegate === controller, "NSPopover delegate must be set to detach on close")
         XCTAssertFalse(controller.hasAttachedPopoverContentForTesting, "Closed popover must start with no hosting controller")
 
@@ -118,6 +120,7 @@ final class NeonBatterySpeedTests: XCTestCase {
         UserDefaults.standard.removeObject(forKey: savedKey)
 
         let controller = FloatingMiniPlayerController(appState: state)
+        defer { controller.close() }
         controller.show()
         guard let panel = controller.panelForTesting else {
             XCTFail("Expected FloatingMiniPlayerController to create panel on show()")
@@ -183,6 +186,7 @@ final class NeonBatterySpeedTests: XCTestCase {
 
         state.preferences.quickPeekHUDEnabled = true
         let hud = QuickPeekHUDController()
+        defer { hud.dismiss() }
         XCTAssertFalse(hud.hasAttachedContentForTesting)
 
         hud.showPeek(state: state, autoHideAfter: 10.0)
