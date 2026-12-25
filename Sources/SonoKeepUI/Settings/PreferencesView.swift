@@ -2827,7 +2827,8 @@ private struct LibraryAndBackupsSettingsPane: View {
 
                 SettingsCardDivider()
 
-                HStack(spacing: 8) {
+                // French and Spanish need more than the width of the page for the three.
+                RowOrStack(spacing: 8) {
                     Button(isBackingUp ? "Creating Backup…" : "Create Backup Now") {
                         Task { await runManualBackup() }
                     }
@@ -2853,8 +2854,6 @@ private struct LibraryAndBackupsSettingsPane: View {
                         NSWorkspace.shared.open(folder)
                     }
                     .controlSize(.small)
-
-                    Spacer()
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
