@@ -25,7 +25,14 @@ final class SmartPlaylistSheetTests: XCTestCase {
         robot.state.activeSheet = .smartPlaylistEditor(nil)
         await robot.settle(0.9)
         let sheet = try XCTUnwrap(robot.window.attachedSheet)
-        try pressReturnTwice(in: sheet)
+        // Return means the button here, not a field, so it has to come as its key equivalent.
+        let hit = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: sheet.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
+            isARepeat: false, keyCode: 36
+        ))
+        XCTAssertTrue(sheet.performKeyEquivalent(with: hit), "The button did not take Return")
+        _ = sheet.performKeyEquivalent(with: hit)
         let closed = await eventually(within: 5) { robot.window.attachedSheet == nil }
         XCTAssertTrue(closed)
         await robot.settle(0.5)
