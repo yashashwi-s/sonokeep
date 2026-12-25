@@ -1,0 +1,50 @@
+# A finger along the backs of the records: each one stands up and shows its cover.
+music *
+mac look studio light
+launch
+sleep 4
+tap Library
+sleep 1
+tap~ Albums,
+sleep 3
+tap Album view
+sleep 1.5
+tap Record Rack
+sleep 8
+shot shelf
+tree shelf
+sweep 0.4 0.4 Raven,|Vine|The Red Kerchief|Rain Below|Préludes|Sunny Autumn|Violette|Woven|Symphony No. 7|Pastures|Night Ferry|Pink Cloud
+sleep 1
+shot after one
+tree after one
+# the letter W: the last shelf comes and stands just above the card with the cover
+touch 0.955 0.677
+sleep 2
+shot low shelf
+tree low shelf
+# something plays already, so the small player is there from the first to the last picture and the card stands higher
+sweep 0.4 0.3 Seascape|Plum Branches
+sleep 1
+touch 0.39 0.869
+sleep 3
+touch 0.955 0.649
+sleep 2
+sweep 0.4 0.3 Church Bells|Low Tide
+sleep 1.5
+shot ready
+tree ready
+clip shelf slow
+sleep 0.3
+# like a person: past some, a moment of doubt, two back, and that one it is. The finger lies low, the titles stay free.
+path 0.082 0.645 0.082 0.645 0.75 0.196 0.645 0.28 0.196 0.645 0.22 0.310 0.645 0.28 0.310 0.645 0.3 0.425 0.645 0.28 0.425 0.645 0.25 0.539 0.645 0.32 0.539 0.645 0.8 0.425 0.645 0.32 0.425 0.645 0.12 0.310 0.645 0.32 0.310 0.645 0.7
+mark lifted
+beatat 6 0.39 0.811
+mark play
+sleep 1.7
+# on it plays, and the finger goes back to where it began
+path 0.310 0.645 0.310 0.645 0.75 0.196 0.645 0.35 0.196 0.645 0.35 0.082 0.645 0.35 0.082 0.645 1.8
+mark back
+sleep 0.3
+end
+shot shelf end
+tree shelf end
