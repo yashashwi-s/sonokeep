@@ -67,7 +67,9 @@ mark album
 field Album
 sleep 0.3
 type Low Water
-sleep 0.9
+sleep 0.6
+key tab
+sleep 0.6
 shot two changes
 mark save
 click~ Changes to Library

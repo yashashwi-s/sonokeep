@@ -1,7 +1,5 @@
-# one name of a clip in each line, tenth try
-two-files
+# one name of a clip in each line, eleventh try
 works
-moving-in
 undo
 no-mouse
 same-library

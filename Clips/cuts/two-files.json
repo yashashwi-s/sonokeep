@@ -64,15 +64,19 @@
   "left": "first clear",
   "right": "second clear",
   "crop": [
-   136,
-   112,
-   396,
-   292
+   163,
+   119,
+   369,
+   240
   ],
-  "seconds": 4.5,
+  "seconds": 5.5,
   "names": [
    "First file\nsound up to 22 kHz",
-   "Second file\nwas an MP3, stops at 16.5 kHz"
+   "Second file\nwas a 128 kbit/s MP3"
+  ],
+  "under": [
+   "No sign of lossy encoding found",
+   "Suspected fake lossless:\nstops sharply at 16.5 kHz"
   ]
  }
 }

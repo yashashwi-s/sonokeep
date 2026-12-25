@@ -39,7 +39,7 @@ sleep 2.6
 click Classical
 mark classical
 sleep 1
-click Ludwig van Beethoven
+click Beethoven, Ludwig van
 sleep 2.6
 shot first recording
 mark second

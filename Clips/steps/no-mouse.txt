@@ -16,31 +16,40 @@ key cmd+=
 sleep 1
 click All Tracks
 sleep 2
+# A look at both pages before the take, so that the covers are there.
+key alt+cmd+3
+sleep 3
+key ctrl+cmd+4
+sleep 2.5
+key ctrl+cmd+2
+sleep 1.5
 key shift+cmd+b
 sleep 1
-key ctrl+cmd+s
+click All Tracks
 sleep 1
+key ctrl+cmd+s
+sleep 1.5
 press 560 420
 sleep 1
-point 1096 636
+point 1220 760
 sleep 1
 record no-mouse 0 40 1138 640
 mark start
-sleep 1.5
+sleep 1.2
 key cmd+f
-sleep 1
+sleep 0.9
 type jazz
 sleep 1.6
 shot found
 key return
-sleep 0.6
+sleep 2
 key down
-sleep 0.8
+sleep 2
 key return
-sleep 3
+sleep 2.6
 shot it plays
 key cmd+5
-sleep 2.4
+sleep 2.6
 shot five stars
 key alt+cmd+3
 sleep 2.8

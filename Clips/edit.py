@@ -5,7 +5,7 @@
   parts   [[from, to], ...] places in the recording: seconds, or "name of a mark+1.5"
   keys    [x, y]: the pressed shortcuts are written there for 1.8 seconds, when they were really pressed. Leave it out if they are not needed
   pan     {at, seconds, to: [x, y]}: the one calm movement of the picture, in the last part. The size stays
-  beside  {left, right, crop, seconds, names}: at the end two still pictures of this recording side by side, to compare them
+  beside  {left, right, crop, seconds, names, under}: at the end two still pictures of this recording side by side, to compare them
   caption [{"text", "from", "to", "at": [x, y]}] small plain lines, seconds of the finished clip, 1.8 seconds or longer
 While nothing moves the recording holds no new pictures, so it is filled up to 60 a second before anything is cut; otherwise the time would be wrong.
 Parts are joined by a short dissolve only where nothing moves. The speed is never changed and no picture is invented."""
@@ -55,11 +55,14 @@ def make(name, crop, w, h, captions, rate):
     if "beside" in cut:
         b = cut["beside"]; bx, by, bw, bh = [round(n * scale / 2) * 2 for n in b["crop"]]; half = (w - 60) // 4 * 2; tall = round(half * bh / bw / 2) * 2
         room = [f"[0:v]fps=60:start_time=0,trim=start={when(b[side])},setpts=PTS-STARTPTS,select='eq(n,0)',crop={bw}:{bh}:{bx}:{by},scale={half}:{tall}:flags=lanczos,tpad=stop_mode=clone:stop_duration={b['seconds']},fps=60,trim=duration={b['seconds']},setpts=PTS-STARTPTS[{side}]" for side in ("left", "right")]
-        top, size, words = (h - tall) // 2 + 50, cut.get("size", 40) if w > 1200 else 33, []
+        top, size, words = (h - tall) // 2 + (10 if "under" in b else 50), cut.get("size", 40) if w > 1200 else 33, []
         for i, name_ in enumerate(b["names"]):
             for line, said in enumerate(name_.split("\n")):
                 f = f"{folder}/{name}-beside-{i}{line}.txt"; open(f, "w").write(said)
                 words.append(f"drawtext=fontfile={font}:textfile={f}:fontsize={size}:fontcolor=0x1c1b19:x={20 + i * (half + 20)}:y={top - (size + 14) * (name_.count(chr(10)) + 1 - line) - 6}")
+            for line, said in enumerate(b.get("under", ["", ""])[i].split("\n")):       # below the pictures: what the app says, in its own words
+                f = f"{folder}/{name}-under-{i}{line}.txt"; open(f, "w").write(said)
+                words.append(f"drawtext=fontfile={font}:textfile={f}:fontsize={size - 4}:fontcolor={'0xa3221c' if i else '0x1c1b19'}:x={20 + i * (half + 20)}:y={top + tall + 22 + line * (size + 10)}")
         words = ",".join(words)
         g.extend(room); g.append(f"color=0xf4f1ea:s={w}x{h}:r=60:d={b['seconds']}[paper];[paper][left]overlay=20:{top}[one];[one][right]overlay={40 + half}:{top},{words},format=yuv420p,settb=1/60[beside]")
         g.append(f"[{v}][beside]xfade=transition=fade:duration={FADE}:offset={length - FADE:.4f}[last]"); v = "last"; length += b["seconds"] - FADE

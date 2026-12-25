@@ -15,11 +15,31 @@
  ],
  "sound": false,
  "pan": {
-  "at": "classical+0.1",
+  "at": "classical+0.7",
   "seconds": 1.6,
   "to": [
    215,
    50
   ]
- }
+ },
+ "caption": [
+  {
+   "text": "Beethoven’s Fifth, four times. Sixteen loose tracks.",
+   "from": 0,
+   "to": 3.0,
+   "at": [
+    60,
+    960
+   ]
+  },
+  {
+   "text": "The same files, as one work.",
+   "from": 7.2,
+   "to": 10.2,
+   "at": [
+    60,
+    960
+   ]
+  }
+ ]
 }

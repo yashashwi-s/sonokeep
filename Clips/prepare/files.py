@@ -36,19 +36,25 @@ def undo():
         os.utime(path, (when, when))
 
 
+SURNAME = {"Ludwig van Beethoven": "Beethoven, Ludwig van", "Antonín Dvořák": "Dvořák, Antonín", "Claude Debussy": "Debussy, Claude", "Erik Satie": "Satie, Erik",
+           "Frédéric Chopin": "Chopin, Frédéric", "Johann Sebastian Bach": "Bach, Johann Sebastian"}
+
+
 def works():
     b5, b4 = "Symphony No. 5 in C minor, Op. 67", "Symphony No. 4 in E minor, Op. 98"
     fifth = ["Allegro con brio", "Andante con moto", "Allegro", "Allegro"]
-    beethoven, brahms = "Ludwig van Beethoven", "Johannes Brahms"
+    beethoven, brahms = "Beethoven, Ludwig van", "Brahms, Johannes"      # as collectors write them, so that they stand under their surnames
     # album, year, composer, work, conductor, orchestra, players, movements, seconds, picture
     box = [
         ("Beethoven: Symphony No. 5 (1958)", 1958, beethoven, b5, "Edvard Lind", "Halden Symphony", "", fifth, [512, 641, 331, 527], "Yellow Room"),
         ("Beethoven: Symphony No. 5 (2014)", 2014, beethoven, b5, "Ines Solvay", "Marlowe Players", "", fifth, [421, 538, 298, 634], "Woven"),
+        ("Beethoven: Symphony No. 5 (1987)", 1987, beethoven, b5, "Pavel Orne", "Norrby Festival", "", fifth, [447, 571, 312, 662], "Pastures"),
+        ("Beethoven: Symphony No. 5 (2003)", 2003, beethoven, b5, "Clara Winther", "Seafort Sinfonia", "", fifth, [436, 603, 305, 519], "Violette"),
         ("Brahms: Symphony No. 4 (1961)", 1961, brahms, b4, "Edvard Lind", "Halden Symphony", "",
          ["Allegro non troppo", "Andante moderato", "Allegro giocoso", "Allegro energico e passionato"], [782, 734, 371, 648], "Rock at Sea"),
         ("Brahms: Piano Quintet (1998)", 1998, brahms, "Piano Quintet in F minor, Op. 34", "", "", "Lena Hart, Marlowe Quartet",
          ["Allegro non troppo", "Andante, un poco adagio", "Scherzo. Allegro", "Finale. Poco sostenuto"], [901, 552, 457, 664], "Pastures"),
-        ("Schubert: String Quintet (1987)", 1987, "Franz Schubert", "String Quintet in C major, D. 956", "", "", "Marlowe Quartet, Pavel Orne",
+        ("Schubert: String Quintet (1987)", 1987, "Schubert, Franz", "String Quintet in C major, D. 956", "", "", "Marlowe Quartet, Pavel Orne",
          ["Allegro ma non troppo", "Adagio", "Scherzo. Presto", "Allegretto"], [1183, 866, 611, 573], "Violette"),
     ]
     jobs = []
@@ -63,6 +69,10 @@ def works():
             jobs.append((f"{music}/{artist}/{year} - {short}/{n:02d} {name}.flac", length, tags, cover(picture)))
     with ThreadPoolExecutor() as pool:
         list(pool.map(lambda j: song(*j), jobs))
+    for where, _, names in os.walk(music):       # the composers of the collection the same way: surname first
+        for f in (n for n in names if n.endswith(".flac")):
+            who = subprocess.check_output(["metaflac", "--show-tag=COMPOSER", f"{where}/{f}"], text=True).strip().partition("=")[2]
+            if who in SURNAME: subprocess.run(["metaflac", "--remove-tag=COMPOSER", f"--set-tag=COMPOSER={SURNAME[who]}", f"{where}/{f}"], check=True)
     # Two symphonies of the collection name their conductor only as an artist.
     for folder, conductor, orchestra in (("Elena Varga, Studio Philharmonic", "Elena Varga", "Studio Philharmonic"), ("Tomas Novak, Civic Orchestra", "Tomas Novak", "Civic Orchestra")):
         for where, _, names in os.walk(f"{music}/{folder}"):

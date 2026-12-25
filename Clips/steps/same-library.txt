@@ -35,29 +35,31 @@ play Slow Lantern
 sleep 1.5
 key ctrl+cmd+2
 sleep 1.5
-point 800 540
+key ctrl+cmd+3
+sleep 3
+key ctrl+cmd+4
+sleep 2.5
+key ctrl+cmd+2
+sleep 2
+key cmd+l
+sleep 1.5
+point 1220 760
 record same-library 0 40 1138 640
 mark start
-sleep 2.2
-menu View > Row Density > Compact
-sleep 2.8
-shot compact
-key ctrl+cmd+1
-sleep 2.8
-shot layout 1
-menu View > Right Panel > Queue
-sleep 2.8
-shot queue
-key ctrl+cmd+s
 sleep 2.6
-shot no sidebar
+key shift+cmd+b
+sleep 3
+shot no browser
+key ctrl+cmd+s
+sleep 3
+shot bare list
 key ctrl+cmd+3
-sleep 2.8
-shot layout 3
-key ctrl+cmd+4
 sleep 3.4
+shot albums
+key ctrl+cmd+4
+sleep 4
 mark end
-shot layout 4
+shot now playing
 cut
 tree layout 4
 quit
