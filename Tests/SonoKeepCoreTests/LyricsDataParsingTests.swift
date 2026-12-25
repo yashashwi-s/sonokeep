@@ -43,4 +43,17 @@ final class LyricsDataParsingTests: XCTestCase {
         // Negative offset delays lyrics: -(-250)/1000 = +0.25s
         XCTAssertEqual(lines[0].timestampSeconds, 10.25, accuracy: 0.001)
     }
+
+    func testParsedSyncedLinesIgnoresNonFiniteOffsets() {
+        for badOffset in ["nan", "NaN", "inf", "-inf", "+infinity"] {
+            let lrc = """
+            [offset:\(badOffset)]
+            [00:12.50]Steady line
+            """
+            let lines = LyricsData(syncedLRC: lrc).parsedSyncedLines
+            XCTAssertEqual(lines.count, 1, "offset=\(badOffset)")
+            XCTAssertTrue(lines[0].timestampSeconds.isFinite, "offset=\(badOffset)")
+            XCTAssertEqual(lines[0].timestampSeconds, 12.50, accuracy: 0.001, "offset=\(badOffset)")
+        }
+    }
 }

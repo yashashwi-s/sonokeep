@@ -351,7 +351,7 @@ public struct LyricsData: Codable, Sendable, Hashable {
                 let key = nsLine.substring(with: metaMatch.range(at: 1)).lowercased()
                 if key == "offset" {
                     let val = nsLine.substring(with: metaMatch.range(at: 2)).trimmingCharacters(in: .whitespaces)
-                    if let ms = Double(val) {
+                    if let ms = Double(val), ms.isFinite {
                         offsetSec = -ms / 1000.0
                     }
                 }
