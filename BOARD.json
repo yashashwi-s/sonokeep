@@ -1,6 +1,6 @@
 {
  "area": "film",
- "updated": "2026-12-25T03:57:01Z",
+ "updated": "2026-12-25T04:03:51Z",
  "now": "STORE: German and Japanese can be watched for the iPhone. The rest of the iPad is being recorded, then Spanish, French and a first try with the Mac app.",
  "cards": [
   {
@@ -200,9 +200,9 @@
   }
  ],
  "limits": {
-  "at": "2026-12-25T03:43:42Z",
-  "window": 88,
+  "at": "2026-12-25T04:03:51Z",
+  "window": 89,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 51
+  "week": 52
  }
 }
