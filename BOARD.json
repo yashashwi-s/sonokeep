@@ -1,10 +1,10 @@
 {
  "area": "ios",
- "updated": "2026-12-25T05:05:08Z",
- "now": "Eighteen repairs wait for one check on the Macs. A helper looks for quick double taps and answers that come too late.",
+ "updated": "2026-12-25T05:05:35Z",
+ "now": "Twenty-one repairs of this morning wait for one check on the Macs.",
  "limits": {
-  "at": "2026-12-25T05:04:55Z",
-  "window": 14,
+  "at": "2026-12-25T05:05:22Z",
+  "window": 15,
   "reset": "2026-12-25T09:50:00Z",
   "week": 54
  },
@@ -1366,6 +1366,33 @@
    "status": "testing",
    "note": "Mostly in German, French and Spanish: tabs, Undo and Redo in the queue, titles of the playlist editors, error messages, and the buttons above the songs on a small iPad. Where words don't fit, a menu, a second line or a shorter word is used. Widths were worked out, not seen in pictures. The check is waiting.",
    "updated": "2026-12-25T05:05:08Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "8c0e3b70",
+    "6ecbb5a2"
+   ],
+   "id": "IOS-86",
+   "title": "Music that took long to arrive no longer interrupts what you started since",
+   "type": "bug",
+   "status": "testing",
+   "note": "A song from a slow music server, or a file opened from Files, could replace an album or a radio station started meanwhile. Songs of a server album could also join the downloads. Now only the newest wish plays; a late file stays in the library. The check is waiting.",
+   "updated": "2026-12-25T05:05:35Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "ba37132e"
+   ],
+   "id": "IOS-87",
+   "title": "A period chosen in Insights stays chosen",
+   "type": "bug",
+   "status": "testing",
+   "note": "While a long listening history was read again, the period or year just chosen jumped back. The check is waiting; there is no test of its own for it.",
+   "updated": "2026-12-25T05:05:35Z"
   }
  ],
  "replies": []
