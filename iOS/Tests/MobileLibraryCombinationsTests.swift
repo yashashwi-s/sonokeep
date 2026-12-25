@@ -383,4 +383,36 @@ final class MobileLibraryCombinationsTests: XCTestCase {
         isSaved = try await database.saveMergedPlaylist(merged, over: merged, from: "mac")
         XCTAssertFalse(isSaved)
     }
+
+    /// The Mac's changes are merged into songs that were read before every file was looked at.
+    func testWhatHappensToASongWhileTheMacsChangesArriveStays() async throws {
+        let read = (0..<2).map { Track(filePath: "/\($0).flac", title: "Song \($0)", playCount: 4) }
+        try await database.upsertTracks(read)
+        var pulled: [UUID: Track] = [:]
+        for var song in read {
+            song.album = "From the Mac"
+            pulled[song.id] = song
+        }
+        try await database.setLoved(trackID: read[0].id, isLoved: true)
+        var played = read[0]
+        played.isLoved = true
+        played.lovedUpdatedAt = Date()
+        played.playCount = 5
+        try await database.upsertTrack(played)
+        try await database.deleteTracks(ids: [read[1].id])
+
+        try await database.savePulledSongs(
+            pulled, playsWhenRead: [read[0].id: 4, read[1].id: 4], from: "mac"
+        )
+        let songs = try await database.fetchAllTracks()
+        XCTAssertEqual(songs.map(\.id), [read[0].id], "The deleted song came back without its file")
+        XCTAssertEqual(songs.first?.album, "From the Mac")
+        XCTAssertEqual(songs.first?.isLoved, true)
+        XCTAssertEqual(songs.first?.playCount, 5)
+
+        let removed = try await database.saveSyncedSong(read[1].id, wasHere: true, from: "mac") { $0 ?? read[1] }
+        XCTAssertNil(removed)
+        let new = try await database.saveSyncedSong(read[1].id, wasHere: false, from: "mac") { $0 ?? read[1] }
+        XCTAssertEqual(new?.id, read[1].id)
+    }
 }
