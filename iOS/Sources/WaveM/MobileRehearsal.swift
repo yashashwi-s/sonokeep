@@ -80,8 +80,11 @@ struct MobileRehearsal: View {
     @State private var coast: Task<Void, Never>?
     @State private var coastGeneration: UInt64 = 0
     @State private var active = false
+    @State private var visit = Visit()
     @State private var initialized = false
     @State private var busy = false
+    /// Tells a loop that is still being prepared that its page was closed.
+    private final class Visit { var isOver = false }
     private enum Target: String, CaseIterable { case head, a, b }
     private enum TimeField: Hashable { case a, b }
     private var duration: Double { max(0,track.effectiveDurationSeconds) }
@@ -147,6 +150,7 @@ struct MobileRehearsal: View {
             }.frame(minHeight: 48).background(ink.instrumentPaper.color)
         }
         .onAppear {
+            visit.isOver = false
             guard !initialized else { return }
             initialized = true
             let start = initial?.lowerBound ?? (current ? player.abLoopStartSeconds : nil) ?? 0
@@ -194,6 +198,7 @@ struct MobileRehearsal: View {
             }
         }
         .onDisappear {
+            visit.isOver = true
             coastGeneration &+= 1
             coast?.cancel()
             coast = nil
@@ -540,6 +545,7 @@ struct MobileRehearsal: View {
 
     private func arm() {
         busy = true
+        let visit = visit
         workspace.perform {
             defer { busy = false }
             try await ensureTrack()
@@ -547,6 +553,10 @@ struct MobileRehearsal: View {
                                          cueTrackNumber: track.cueTrackNumber, name: player.nextDefaultPracticeLoopName(),
                                          startSeconds: a, endSeconds: b)
             try await player.armPractice(loop, drive: drive, plan: ramp ? TrainingPlan() : nil)
+            guard !visit.isOver else {
+                await player.restorePractice()
+                return
+            }
             active = true
             pass = 0
             effective = player.engine.effectivePracticeRatios.effectiveMediaRate

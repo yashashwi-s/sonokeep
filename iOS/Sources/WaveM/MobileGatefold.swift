@@ -121,7 +121,7 @@ struct MobileGatefold: View {
                 if let hash = album.artworkHash {
                     MobileArtworkImage(artworkHash: hash, trackFilePath: nil, size: edge, cornerRadius: 0,
                                        cache: store.artworkCache, accessibilityLabelText: album.title, showsBorder: false)
-                } else { Text(album.title).font(.largeTitle.bold()) }
+                } else { Text(album.title.shownName).font(.largeTitle.bold()) }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }.background(ink.instrumentPaper.color)
     }

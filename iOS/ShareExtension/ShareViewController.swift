@@ -407,8 +407,12 @@ final class ShareViewController: UIViewController {
     ) -> SingleStageResult {
         let rawName: String
         if let suggestedName, !suggestedName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            let suggestedExt = URL(fileURLWithPath: suggestedName).pathExtension
-            if suggestedExt.isEmpty && !sourceURL.pathExtension.isEmpty {
+            // Some apps leave the ending out of the name. In "Symphony No.5" the 5 only looks like one.
+            let suggestedExt = URL(fileURLWithPath: suggestedName).pathExtension.lowercased()
+            let isKnown = SupportedMobileFormats.isSupported(fileExtension: suggestedExt)
+                || SupportedMobileFormats.refusedExtensions.contains(suggestedExt)
+                || suggestedExt == sourceURL.pathExtension.lowercased()
+            if !isKnown && !sourceURL.pathExtension.isEmpty {
                 rawName = "\(suggestedName).\(sourceURL.pathExtension)"
             } else {
                 rawName = suggestedName

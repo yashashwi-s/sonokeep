@@ -126,6 +126,16 @@ final class MobileMusicWorkspace: ObservableObject, MusicRouting {
         }
     }
 
+    /// The songs of a list that `commit` accepts, in the same order.
+    func playable(_ ids: [UUID]) async -> [UUID] {
+        let rows = ids.compactMap { store.track(by: $0) }
+        return await Task.detached(priority: .userInitiated) { Self.playable(rows) }.value
+    }
+
+    nonisolated static func playable(_ rows: [Track]) -> [UUID] {
+        rows.filter { !$0.isSkippedInAutomation && $0.canListenLocally }.map(\.id)
+    }
+
     func commit(_ draft: RouteDraft, action: RouteCommit) async throws {
         stopListening()
         await player.privateListen.waitForRestoration()
@@ -138,8 +148,12 @@ final class MobileMusicWorkspace: ObservableObject, MusicRouting {
         }
         switch action {
         case .play: await player.play(tracks: ordered, startingAt: 0)
-        case .append: player.enqueueLast(ordered)
-        case .savePlaylist(let name): _ = try await store.createManualPlaylist(name: name, trackIDs: draft.orderedIDs)
+        case .append:
+            player.enqueueLast(ordered)
+            MobileHaptics.queueAdded()
+        case .savePlaylist(let name):
+            _ = try await store.createManualPlaylist(name: name, trackIDs: draft.orderedIDs)
+            MobileHaptics.selectionConfirmed()
         }
     }
 

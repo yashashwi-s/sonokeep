@@ -23,10 +23,8 @@ public struct MobileSearchView: View {
     @State private var measuredWidth: CGFloat = 0
     @State private var localSearchPresentation = false
 
-    @State private var trackIDsForPlaylistPicker: [UUID] = []
-    @State private var showingAddToPlaylist = false
-    @State private var tracksForTagEditor: [Track] = []
-    @State private var showingTagEditor = false
+    @State private var trackIDsToAddToPlaylist: [UUID]?
+    @State private var tracksToEditTags: [Track]?
     @State private var pendingRemoval: SongRemoval?
 
     private var searchPresentation: Binding<Bool>?
@@ -207,14 +205,7 @@ public struct MobileSearchView: View {
         }
         .modifier(KeepsTypedSearch(text: $query))
         .opensSongPages(store: store) { store.recordRecentSearch(trimmedQuery) }
-        .sheet(isPresented: $showingAddToPlaylist) {
-            AddToPlaylistSheet(trackIDs: trackIDsForPlaylistPicker, store: store)
-                .mobileSheetTheme()
-        }
-        .sheet(isPresented: $showingTagEditor) {
-            MobileTagEditorSheet(tracks: tracksForTagEditor, store: store)
-                .mobileSheetTheme()
-        }
+        .modifier(ChosenSongSheets(trackIDs: $trackIDsToAddToPlaylist, tracks: $tracksToEditTags, store: store))
         .confirmSongRemoval($pendingRemoval, store: store)
         .task(id: current) {
             guard !Task.isCancelled, current == request else { return }
@@ -823,12 +814,10 @@ public struct MobileSearchView: View {
                     track: track,
                     store: store,
                     addToPlaylist: { ids in
-                        trackIDsForPlaylistPicker = ids
-                        showingAddToPlaylist = true
+                        trackIDsToAddToPlaylist = ids
                     },
                     editTags: { tracks in
-                        tracksForTagEditor = tracks
-                        showingTagEditor = true
+                        tracksToEditTags = tracks
                     }
                 ))
         } else {
@@ -1035,14 +1024,12 @@ public struct MobileSearchView: View {
             }
             Divider()
             Button {
-                trackIDsForPlaylistPicker = album.trackIDs
-                showingAddToPlaylist = true
+                trackIDsToAddToPlaylist = album.trackIDs
             } label: {
                 Label("Add to Playlist", systemImage: "text.badge.plus")
             }
             Button {
-                tracksForTagEditor = album.tracks
-                showingTagEditor = true
+                tracksToEditTags = album.tracks
             } label: {
                 Label("Edit Album Tags", systemImage: "tag")
             }
@@ -1062,12 +1049,10 @@ public struct MobileSearchView: View {
             store: store,
             onPlay: onPlay,
             onAddToPlaylist: { ids in
-                trackIDsForPlaylistPicker = ids
-                showingAddToPlaylist = true
+                trackIDsToAddToPlaylist = ids
             },
             onEditTags: { tracks in
-                tracksForTagEditor = tracks
-                showingTagEditor = true
+                tracksToEditTags = tracks
             },
             onRequestRemoval: { removal in
                 pendingRemoval = removal

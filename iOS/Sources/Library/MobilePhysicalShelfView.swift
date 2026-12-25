@@ -403,7 +403,12 @@ public struct MobilePhysicalShelfView: View {
 
     private func linkedAlbum(for edition: PhysicalEdition) -> GroupedAlbum? {
         guard let key = edition.albumKey, !key.isEmpty else { return nil }
-        return albumsByKey[key] ?? store.album(by: key)
+        if let named = albumsByKey[key] ?? store.album(by: key) { return named }
+        // The album has another name now. One of the linked songs still leads to it.
+        for link in linksByEditionID[edition.id] ?? [] {
+            if let album = store.album(containing: link.trackID) { return album }
+        }
+        return nil
     }
 
     private func reloadShelf() async {
@@ -498,17 +503,26 @@ public struct MobilePhysicalShelfView: View {
                     statusMessage = String(localized: "Imported \(countText(archive.editions.count, "copy", plural: "copies")) from SonoKeep CSV.")
                     MobileHaptics.selectionConfirmed()
                 case .discogsCSV(let imported):
-                    let grouped = Dictionary(grouping: imported.links, by: \.editionID)
-                    var linksByEditionID: [UUID: [PhysicalEditionLink]] = Dictionary(minimumCapacity: imported.editions.count)
-                    for edition in imported.editions {
-                        linksByEditionID[edition.id] = grouped[edition.id] ?? []
-                    }
+                    let merged = ShelfImportMerge(
+                        imported: imported,
+                        shelf: try await store.database.fetchAllPhysicalEditions(),
+                        links: try await store.database.fetchAllPhysicalEditionLinks()
+                    )
                     try await store.database.replacePhysicalEditionsAndLinks(
-                        editions: imported.editions,
-                        linksByEditionID: linksByEditionID
+                        editions: merged.editions,
+                        linksByEditionID: merged.linksByEditionID
                     )
                     await reloadShelf()
-                    statusMessage = String(localized: "Imported \(countText(imported.editions.count, "copy", plural: "copies")) from Discogs CSV (\(imported.matches.count) linked to your library).")
+                    var sentences: [String] = []
+                    if merged.newCount > 0 {
+                        let copies = countText(merged.newCount, "copy", plural: "copies")
+                        sentences.append(String(localized: "Imported \(copies) from Discogs CSV (\(merged.newLinkedCount) linked to your library)."))
+                    }
+                    if merged.knownCount > 0 {
+                        let copies = countText(merged.knownCount, "copy", plural: "copies")
+                        sentences.append(String(localized: "Already on your shelf: \(copies). What you entered stays as it is."))
+                    }
+                    if !sentences.isEmpty { statusMessage = sentences.joined(separator: " ") }
                     MobileHaptics.selectionConfirmed()
                 }
             } catch {

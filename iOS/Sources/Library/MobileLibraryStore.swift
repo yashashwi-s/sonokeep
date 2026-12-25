@@ -547,6 +547,8 @@ public final class MobileLibraryStore: ObservableObject {
     /// For several songs at once, so the player looks through its queue once instead of once per song.
     var onTracksUpdated: (([Track]) -> Void)?
     public var onTracksDeleted: ((Set<UUID>) -> Void)?
+    /// For songs that left the library without being removed in it: a sync, an unlinked folder, a deleted file.
+    var onTracksGone: ((Set<UUID>) -> Void)?
     /// Runs while the songs are still in the library.
     var beforeTracksDeleted: ((Set<UUID>) async -> Void)?
 
@@ -825,6 +827,9 @@ public final class MobileLibraryStore: ObservableObject {
             }
             onTracksDeleted = { [weak concrete] deletedIDs in
                 concrete?.removeTracks(withIDs: deletedIDs)
+            }
+            onTracksGone = { [weak concrete] goneIDs in
+                concrete?.removeTracks(withIDs: goneIDs)
             }
         }
     }
@@ -1190,6 +1195,7 @@ public final class MobileLibraryStore: ObservableObject {
             self.foldersByPath = snapshot.foldersByPath
             self.sources = snapshot.sources
             self.sourceNamesByID = snapshot.sourceNamesByID
+            self.letHomeFollowNewNames(manual: manualPlaylists, smart: smartPlaylists)
             self.manualPlaylists = manualPlaylists
             self.smartPlaylists = smartPlaylists
             self.smartPlaylistTracksByID = snapshot.smartPlaylistTracksByID
@@ -1259,6 +1265,11 @@ public final class MobileLibraryStore: ObservableObject {
 
     public func artist(byNormalizedKey key: String) -> MobileArtistGroup? {
         artistsByID[key] ?? artistsByFuzzyName[key]
+    }
+
+    /// The artist under whom the library lists this song. That is the album artist, unless Artists is grouped by song.
+    func listedArtist(of trackID: UUID) -> MobileArtistGroup? {
+        artistKeysByTrackID[trackID]?.lazy.compactMap { self.artistsByID[$0] }.first
     }
 
     /// Resolves a raw display artist name (including multi-value credits like `"A; B"` or `"A feat. B"`)
@@ -2399,16 +2410,23 @@ public final class MobileLibraryStore: ObservableObject {
     }
 
     /// The queue keeps the path each song had. After its folder or drive got another place, the player would not find it.
+    /// Songs that are no longer in the library leave the queue too: their files are deleted or can't be opened any more.
     private func tellPlayerAboutMovedSongs(before: SongTable, now songs: [Track]) {
         guard before.count > 0 else { return }
         Task { [weak self] in
-            let moved = await Task.detached(priority: .userInitiated) {
-                songs.compactMap { song -> UUID? in
+            let (moved, gone) = await Task.detached(priority: .userInitiated) { () -> ([UUID], Set<UUID>) in
+                var left = Set(before.ids)
+                let moved = songs.compactMap { song -> UUID? in
+                    left.remove(song.id)
                     guard let old = before.shared(song.id), old.song.filePath != song.filePath else { return nil }
                     return song.id
                 }
+                return (moved, left)
             }.value
-            guard let self, !moved.isEmpty else { return }
+            guard let self else { return }
+            let stillGone = gone.filter { !self.tracksByID.contains($0) }
+            if !stillGone.isEmpty { self.onTracksGone?(stillGone) }
+            guard !moved.isEmpty else { return }
             self.tellPlayer(moved.compactMap { self.tracksByID[$0] })
         }
     }
@@ -2832,6 +2850,7 @@ public final class MobileLibraryStore: ObservableObject {
 
         let artworkCache = self.artworkCache
         let librarySnapshotByID = self.tracksByID
+        let albumsBefore = self.albumIDByTrackID
         let prepared = await Task.detached(priority: .userInitiated) { () -> PreparedTagEdit in
             var cover: ArtworkDimensions?
             if let data = draft.replacementArtworkData, !data.isEmpty {
@@ -2857,12 +2876,17 @@ public final class MobileLibraryStore: ObservableObject {
             let editedIDs = Set(existingTracks.map(\.id))
             var releaseTypes: [UUID: AlbumReleaseType] = [:]
             releaseTypes.reserveCapacity(editedIDs.count)
-            for album in AlbumGrouper.group(tracks: library.all) {
+            let albums = AlbumGrouper.group(tracks: library.all)
+            let albumIDs = Set(albums.map(\.id))
+            var renamed = Set<RenamedAlbum>()
+            for album in albums {
                 for track in album.tracks where editedIDs.contains(track.id) {
                     releaseTypes[track.id] = album.releaseType
+                    guard let old = albumsBefore[track.id], old != album.id, !albumIDs.contains(old) else { continue }
+                    renamed.insert(RenamedAlbum(old: old, new: album.id, title: album.title, artist: album.albumArtist))
                 }
             }
-            return PreparedTagEdit(cover: cover, releaseTypes: releaseTypes)
+            return PreparedTagEdit(cover: cover, releaseTypes: releaseTypes, renamedAlbums: renamed)
         }.value
         try Task.checkCancellation()
 
@@ -2879,6 +2903,7 @@ public final class MobileLibraryStore: ObservableObject {
         )
         progress.reach(ids.count) // Songs that had these tags already were not written. Stop has nothing to stop now.
         guard let edit = commit.edit else { return }
+        await takeNotesAlong(prepared.renamedAlbums)
         await showTagChanges(commit.tracks, changedCover: prepared.cover != nil || draft.removeArtwork)
         tagUndo.add(edit)
     }
@@ -2925,6 +2950,31 @@ public final class MobileLibraryStore: ObservableObject {
     private struct PreparedTagEdit: Sendable {
         let cover: ArtworkDimensions?
         let releaseTypes: [UUID: AlbumReleaseType]
+        let renamedAlbums: Set<RenamedAlbum>
+    }
+
+    private struct RenamedAlbum: Hashable, Sendable {
+        let old: String
+        let new: String
+        let title: String
+        let artist: String
+    }
+
+    /// A note belongs to the name of its album and artist, so it would be gone from the page after either is corrected.
+    /// The old one stays too: Undo gives the album its old name back.
+    private func takeNotesAlong(_ renamed: Set<RenamedAlbum>) async {
+        for album in renamed {
+            guard let note = await albumNotesStore.note(forKey: album.old), !note.isEmpty,
+                  await albumNotesStore.note(forKey: album.new) == nil else { continue }
+            let copy = try? await albumNotesStore.save(
+                albumKey: album.new, albumTitle: album.title, albumArtist: album.artist,
+                note: note.note, acquiredNote: note.acquiredNote
+            )
+            guard copy != nil else { continue }
+            try? await database.deleteSidecarTombstone(
+                entityKind: SidecarMergeEngine.EntityKind.albumNote, entityID: album.new
+            )
+        }
     }
 
     private func showTagChanges(_ changed: [Track], changedCover: Bool) async {
@@ -2946,6 +2996,32 @@ public final class MobileLibraryStore: ObservableObject {
 
     // MARK: - Manual & Smart Playlists CRUD
 
+    /// Pinning a playlist to Home writes its name down as the title of the section. When the playlist gets a new name,
+    /// here or on the Mac, the title goes along. A title somebody typed stays.
+    private func letHomeFollowNewNames(manual: [ManualPlaylist], smart: [SmartPlaylist]) {
+        var customization = homeCustomization
+        for index in customization.pinnedSections.indices {
+            guard case .manualPlaylist(let id) = customization.pinnedSections[index].source,
+                  let old = manualPlaylists.first(where: { $0.id == id })?.name,
+                  let new = manual.first(where: { $0.id == id })?.name,
+                  old != new, customization.pinnedSections[index].title == old else { continue }
+            customization.pinnedSections[index].title = new
+        }
+        if customization != homeCustomization { homeCustomization = customization }
+
+        var config = homeConfig
+        var isChanged = false
+        for index in config.sections.indices {
+            guard case .smartPlaylist(let id) = config.sections[index].kind,
+                  let old = smartPlaylists.first(where: { $0.id == id })?.name,
+                  let new = smart.first(where: { $0.id == id })?.name,
+                  old != new, config.sections[index].customTitle == old else { continue }
+            config.sections[index].customTitle = new
+            isChanged = true
+        }
+        if isChanged { homeConfig = config }
+    }
+
     private func upsertManualPlaylistInMemory(_ playlist: ManualPlaylist) {
         var next = manualPlaylists
         if let idx = next.firstIndex(where: { $0.id == playlist.id }) {
@@ -2954,6 +3030,7 @@ public final class MobileLibraryStore: ObservableObject {
             next.append(playlist)
         }
         next.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        letHomeFollowNewNames(manual: next, smart: smartPlaylists)
         manualPlaylists = next
         refreshSmartPlaylistsAfterPlaylistMutation()
         publishControlPlaylistsToSharedGroup()
@@ -2973,6 +3050,7 @@ public final class MobileLibraryStore: ObservableObject {
             next.append(playlist)
         }
         next.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        letHomeFollowNewNames(manual: manualPlaylists, smart: next)
         smartPlaylists = next
         refreshSmartPlaylistsAfterPlaylistMutation(changedSmartID: playlist.id)
         publishControlPlaylistsToSharedGroup()
@@ -3393,9 +3471,10 @@ public final class MobileLibraryStore: ObservableObject {
 
     public func allFlattenedFolders() -> [MobileFolderNode] {
         var result: [MobileFolderNode] = []
+        var seen = Set<String>()
         func collect(_ nodes: [MobileFolderNode]) {
             for node in nodes {
-                result.append(node)
+                if seen.insert(node.path).inserted { result.append(node) }
                 collect(node.subfolders)
             }
         }
@@ -3757,6 +3836,11 @@ public final class MobileLibraryStore: ObservableObject {
                 )
             }
         }
+        // One linked folder can lie inside another. A song belongs to only one of them, but both pages show it.
+        let sourceRoots = sources.map { normalizeDirPath($0.rootPath) }
+        let overlappingRoots = sourceRoots.filter { root in
+            sourceRoots.contains { $0.hasPrefix(root + "/") || root.hasPrefix($0 + "/") }
+        }
 
         for track in tracks {
             let fileURL = URL(fileURLWithPath: track.filePath)
@@ -3776,6 +3860,11 @@ public final class MobileLibraryStore: ObservableObject {
                 }()
                 let relativeComponents = relativeFolderComponents(from: dirPath, strippingPrefix: sourceRoot)
                 insert(song: shared.shared(track), under: topNode, relativeComponents: relativeComponents)
+                for other in overlappingRoots where other != sourceRoot && (dirPath == other || dirPath.hasPrefix(other + "/")) {
+                    guard let node = root.children[other] else { continue }
+                    let components = relativeFolderComponents(from: dirPath, strippingPrefix: other)
+                    insert(song: shared.shared(track), under: node, relativeComponents: components)
+                }
                 continue
             }
 

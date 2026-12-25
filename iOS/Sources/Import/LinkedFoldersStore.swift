@@ -409,9 +409,11 @@ public final class LinkedFoldersStore: @unchecked Sendable {
                 providerKind: providerKind
             )
             // Its drive may have another path since the last scan. Without looking, the folder would be linked twice.
-            let known = allRecords()
-            if !known.contains(where: { $0.rootPath == canonicalPath }) {
-                for old in known where old.displayName == safeName { _ = resolve(record: old) }
+            // And a folder that had this path may have another name now: it must not be taken for this one, because
+            // the next scan would miss all of its songs here and remove them.
+            for old in allRecords() where old.rootPath == canonicalPath || old.displayName == safeName {
+                // One that was deleted and copied here again is still the same folder.
+                if old.rootPath != canonicalPath || !Self.isInTrash(old) { _ = resolve(record: old) }
             }
             change { records in
                 if let index = records.firstIndex(where: { $0.rootPath == canonicalPath }) {
@@ -506,6 +508,14 @@ public final class LinkedFoldersStore: @unchecked Sendable {
         return ResolvedLinkedFolder(record: updatedRecord, url: url, wasStale: isStale)
     }
 
+    private static func isInTrash(_ record: LinkedFolderRecord) -> Bool {
+        var isStale = false
+        let url = try? URL(
+            resolvingBookmarkData: record.bookmarkData, options: [], relativeTo: nil, bookmarkDataIsStale: &isStale
+        )
+        return url?.pathComponents.contains(".Trash") == true
+    }
+
     private func markUnavailable(id: UUID) {
         guard record(id: id)?.isCurrentlyAvailable == true else { return }
         change { records in
@@ -560,13 +570,35 @@ enum RemovedLinkedSongs {
         defaults.set(all, forKey: key)
     }
 
-    static func paths(inFolder id: UUID) -> Set<String> {
-        Set(stored(in: .standard)[id.uuidString] ?? [])
+    /// The removed files of every folder. One linked folder can lie inside another, and a song removed from one of them
+    /// must not come back through the other.
+    static func allPaths(defaults: UserDefaults = .standard) -> Set<String> {
+        Set(stored(in: defaults).values.joined())
     }
 
-    static func forget(folder id: UUID, defaults: UserDefaults = .standard) {
+    /// - Parameter root: when given, removed files inside it are forgotten for the other folders too.
+    static func forget(folder id: UUID, under root: String? = nil, defaults: UserDefaults = .standard) {
+        let before = stored(in: defaults)
+        var all = before
+        all[id.uuidString] = nil
+        if let root {
+            for (folder, paths) in all {
+                let left = paths.filter { !$0.hasPrefix(root + "/") }
+                all[folder] = left.isEmpty ? nil : left
+            }
+        }
+        guard all != before else { return }
+        defaults.set(all, forKey: key)
+    }
+
+    /// The folder is unlinked. Its removed files stay removed for a linked folder around it or inside it.
+    static func handOver(from id: UUID, to folders: [LinkedFolderRecord], defaults: UserDefaults = .standard) {
         var all = stored(in: defaults)
-        guard all.removeValue(forKey: id.uuidString) != nil else { return }
+        guard let paths = all.removeValue(forKey: id.uuidString) else { return }
+        for path in paths {
+            guard let folder = folders.first(where: { path.hasPrefix($0.rootPath + "/") }) else { continue }
+            all[folder.id.uuidString, default: []].append(path)
+        }
         defaults.set(all, forKey: key)
     }
 

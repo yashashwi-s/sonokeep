@@ -339,8 +339,8 @@ public struct MobileABXView: View {
                     .monospacedDigit()
                     .tracking(0.8)
                 Spacer()
-                Text(engine.config?.loudnessMatchEnabled == true && engine.config?.hasMeasuredLoudnessMatch == true
-                     ? engine.levelMatch.label
+                Text(engine.config?.loudnessMatchEnabled == true
+                     ? String(localized: "Loudness Matching") + " · " + levelMatchLabel
                      : String(localized: "Loudness match OFF"))
                     .font(.system(.caption2, design: .monospaced))
                     .monospacedDigit()
@@ -561,6 +561,17 @@ public struct MobileABXView: View {
         .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.terracottaLow.color.opacity(0.65), lineWidth: hairline))
     }
 
+    private var levelMatchLabel: String {
+        engine.config?.hasMeasuredLoudnessMatch == true ? engine.levelMatch.label : "—"
+    }
+
+    /// The louder song is turned down, as the report says. Turning the quieter one up could clip, and then the test
+    /// compares distortion.
+    nonisolated static func gainTrimDb(for track: Track, in config: ABXSessionConfig, match: LevelMatch) -> Double {
+        let isTrackB = track.id == config.trackB.id && config.trackA.id != config.trackB.id
+        return isTrackB ? match.trimBDb : match.trimADb
+    }
+
     private func slotCaption(_ slot: ABXAuditionSlot) -> String {
         switch slot {
         case .a: return String(localized: "Reference A")
@@ -617,8 +628,7 @@ public struct MobileABXView: View {
         let rawStart = engine.alignedStartPosition(for: slot, fromPositionA: startInA)
         let targetDuration = targetTrack.effectiveDurationSeconds
         let startSeconds = targetDuration > 0.5 ? min(max(0, rawStart), max(0, targetDuration - 0.5)) : max(0, rawStart)
-        let isTrackB = (targetTrack.id == config.trackB.id) && (config.trackA.id != config.trackB.id)
-        let gainTrimDb = isTrackB ? engine.levelMatch.trimBDb : engine.levelMatch.trimADb
+        let gainTrimDb = Self.gainTrimDb(for: targetTrack, in: config, match: engine.levelMatch)
 
         // A and B play for the same length of time, whatever their own lengths and offset. Otherwise
         // the moment a clip ends would give away which one X is.

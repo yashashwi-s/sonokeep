@@ -303,6 +303,7 @@ public struct ArtistDetailView: View {
     /// The artist's key is the name itself. After the name is edited, one of the songs still leads to the artist.
     private var renamedArtist: MobileArtistGroup? {
         guard let anchorTrackID, let track = store.track(by: anchorTrackID) else { return nil }
+        if let listed = store.listedArtist(of: anchorTrackID) { return listed }
         return store.resolvedArtistKey(for: track.artistDisplay).flatMap { store.artist(byNormalizedKey: $0) }
     }
 
@@ -322,8 +323,9 @@ public struct ArtistDetailView: View {
                 )
             }
         }
-        .onAppear {
-            if anchorTrackID == nil { anchorTrackID = artist?.songs.first?.id }
+        // Asked again when the first song changes: once that one was removed, it could not lead to the artist any more.
+        .onChange(of: artist?.songs.first?.id, initial: true) { _, first in
+            if let first { anchorTrackID = first }
         }
         .opensSongPages(store: store, from: .artist(artistKey))
         .iPadNowPlayingToolbarItem()

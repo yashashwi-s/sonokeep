@@ -120,6 +120,8 @@ struct MobileArchiveEditionSheet: View {
                     }
                 }
             }
+            // A change now would throw away the picture that is being prepared, without a word.
+            .disabled(exporting != nil)
             .mobileGroupedListSurface()
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Archive Edition")

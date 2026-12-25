@@ -144,6 +144,25 @@ struct MobileStudioSettings: Codable, Equatable {
         self.updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt)
     }
 
+    /// What goes to storage after a change. Only a new look gets a new time, and sync lets the look with the later
+    /// time win. The window keeps the settings with their old time, so another change afterwards, such as a badge or
+    /// the letter index, has to bring the time of the last look with it instead of the old one.
+    func stamped(after old: Self, lastLook: Date?, now: Date = Date()) -> Self {
+        var stored = self
+        let looksDifferent = look != old.look
+            || savedProfiles != old.savedProfiles
+            || deletedProfileTombstones != old.deletedProfileTombstones
+            || activeProfileID != old.activeProfileID
+            || artworkFrame != old.artworkFrame
+            || widgetSkin != old.widgetSkin
+        if looksDifferent && updatedAt == old.updatedAt {
+            stored.updatedAt = now
+        } else if let lastLook, lastLook > (updatedAt ?? .distantPast) {
+            stored.updatedAt = lastLook
+        }
+        return stored
+    }
+
     static func migrated(_ prefs: CosmeticPreferences) -> Self {
         let theme = StudioSkinID.migrated(freeTheme: prefs.freeTheme, supporterTheme: prefs.supporterTheme)
         let accent = StudioAccentSource.migrated(themePreset: prefs.freeTheme, freeAccent: prefs.freeAccent, supporterAccent: prefs.supporterAccent)
@@ -872,6 +891,8 @@ struct StudioSceneModifier: ViewModifier {
     var handlesStudioDocumentImports: Bool = false
     @State private var studio = MobileAppearanceCoordinator()
     @State private var lastWrittenCommittedData: Data?
+    /// When the look in storage was last changed.
+    @State private var lastLookChange: Date?
     @State private var studioDocumentImportError: String?
     @SceneStorage("mobile.studio.window.v1") private var window: Data?
     @AppStorage("mobile.studio.preferences.v1") private var committed: Data?
@@ -896,17 +917,9 @@ struct StudioSceneModifier: ViewModifier {
             }
             .onChange(of: studio.saved) { oldSettings, settings in
                 window = try? JSONEncoder().encode(settings.listening)
-                var shared = settings
+                var shared = settings.stamped(after: oldSettings, lastLook: lastLookChange)
                 shared.listening = .init(mobileStage: settings.listening.mobileStage)
-                if (settings.look != oldSettings.look
-                    || settings.savedProfiles != oldSettings.savedProfiles
-                    || settings.deletedProfileTombstones != oldSettings.deletedProfileTombstones
-                    || settings.activeProfileID != oldSettings.activeProfileID
-                    || settings.artworkFrame != oldSettings.artworkFrame
-                    || settings.widgetSkin != oldSettings.widgetSkin)
-                    && settings.updatedAt == oldSettings.updatedAt {
-                    shared.updatedAt = Date()
-                }
+                lastLookChange = shared.updatedAt
                 let widgetVisualsChanged = settings.widgetSkin != oldSettings.widgetSkin
                     || settings.lastFreeWidgetSkin != oldSettings.lastFreeWidgetSkin
                     || settings.look.accentSource != oldSettings.look.accentSource

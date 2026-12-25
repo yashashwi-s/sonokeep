@@ -64,6 +64,7 @@ struct SonoKeepPlaybackLiveActivity: Widget {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(accent)
             }
+            .widgetURL(URL(string: "sonokeep://now-playing"))
         }
     }
 

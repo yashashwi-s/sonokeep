@@ -27,10 +27,8 @@ public struct MobileHomeView: View {
     @State private var mixBuildTask: Task<Void, Never>?
     @State private var showingSectionEditor = false
     @State private var queuePendingDeletion: SavedQueue?
-    @State private var trackIDsForPlaylistPicker: [UUID] = []
-    @State private var showingAddToPlaylist = false
-    @State private var tracksForTagEditor: [Track] = []
-    @State private var showingTagEditor = false
+    @State private var trackIDsToAddToPlaylist: [UUID]?
+    @State private var tracksToEditTags: [Track]?
     @State private var pendingRemoval: SongRemoval?
     /// The mix that takes long enough to say so.
     @State private var buildingMix: String?
@@ -109,14 +107,7 @@ public struct MobileHomeView: View {
             HomeSectionEditorSheet(store: store)
                 .mobileSheetTheme()
         }
-        .sheet(isPresented: $showingAddToPlaylist) {
-            AddToPlaylistSheet(trackIDs: trackIDsForPlaylistPicker, store: store)
-                .mobileSheetTheme()
-        }
-        .sheet(isPresented: $showingTagEditor) {
-            MobileTagEditorSheet(tracks: tracksForTagEditor, store: store)
-                .mobileSheetTheme()
-        }
+        .modifier(ChosenSongSheets(trackIDs: $trackIDsToAddToPlaylist, tracks: $tracksToEditTags, store: store))
         .opensSongPages(store: store)
         .confirmSongRemoval($pendingRemoval, store: store)
         .confirmationDialog(
@@ -161,10 +152,7 @@ public struct MobileHomeView: View {
             }
         }
         .onDisappear {
-            mixBuildTask?.cancel()
-            mixBuildTask = nil
-            mixNumber &+= 1
-            buildingMix = nil
+            forgetMix()
         }
         .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileLibraryDidChange)) { _ in
             if showsBookmarks {
@@ -427,7 +415,10 @@ public struct MobileHomeView: View {
                 sectionHeader(title: item.displayTitle, subtitle: nil) {
                     if item.kind == .recentlyAdded {
                         if let only = albums.first, albums.count == 1 {
-                            sectionTrailingButton("Play") { store.playAlbum(only, shuffled: false) }
+                            sectionTrailingButton("Play") {
+                                forgetMix()
+                                store.playAlbum(only, shuffled: false)
+                            }
                         }
                         NavigationLink {
                             AlbumsGridView(store: store, initialSort: .recentlyAdded)
@@ -479,9 +470,10 @@ public struct MobileHomeView: View {
         case .manualPlaylist(let playlistID):
             if let playlist = store.manualPlaylist(by: playlistID) {
                 let preview = store.homePreview(of: playlist)
+                let title = pinned.shownTitle(named: playlist.name)
                 if !preview.songs.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        sectionHeader(title: pinned.title, subtitle: MobileLibraryFormatting.songCountLabel(preview.count)) {
+                        sectionHeader(title: title, subtitle: MobileLibraryFormatting.songCountLabel(preview.count)) {
                             NavigationLink {
                                 ManualPlaylistDetailView(playlistID: playlist.id, store: store)
                             } label: {
@@ -489,7 +481,8 @@ public struct MobileHomeView: View {
                             }
                         }
                         renderTracks(preview.songs, displayStyle: pinned.displayStyle, isContinueListening: false, isMostPlayed: false) { index in
-                            playQueue(store.tracks(for: playlist), startingAt: index, title: pinned.title)
+                            forgetMix()
+                            playQueue(store.tracks(for: playlist), startingAt: index, title: title)
                         }
                     }
                 }
@@ -497,9 +490,10 @@ public struct MobileHomeView: View {
         case .folder(let path, _):
             if let node = store.folderNode(atPath: path) {
                 let previewTracks = Self.firstTracks(in: node, limit: 16)
+                let title = pinned.shownTitle(named: node.name)
                 if !previewTracks.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        sectionHeader(title: pinned.title, subtitle: MobileLibraryFormatting.songCountLabel(node.totalTrackCount)) {
+                        sectionHeader(title: title, subtitle: MobileLibraryFormatting.songCountLabel(node.totalTrackCount)) {
                             NavigationLink {
                                 FolderNodeDetailView(node: node, store: store)
                             } label: {
@@ -507,9 +501,8 @@ public struct MobileHomeView: View {
                             }
                         }
                         renderTracks(previewTracks, displayStyle: pinned.displayStyle, isContinueListening: false, isMostPlayed: false) { index in
-                            mixBuildTask?.cancel()
+                            forgetMix()
                             let targetNode = node
-                            let title = pinned.title
                             mixBuildTask = Task {
                                 let allFolderTracks = await Task.detached(priority: .userInitiated) {
                                     targetNode.allTracksRecursive
@@ -620,12 +613,10 @@ public struct MobileHomeView: View {
             store: store,
             onPlay: onPlay,
             onAddToPlaylist: { ids in
-                trackIDsForPlaylistPicker = ids
-                showingAddToPlaylist = true
+                trackIDsToAddToPlaylist = ids
             },
             onEditTags: { tracks in
-                tracksForTagEditor = tracks
-                showingTagEditor = true
+                tracksToEditTags = tracks
             },
             onRequestRemoval: { removal in
                 pendingRemoval = removal
@@ -638,12 +629,10 @@ public struct MobileHomeView: View {
             album: album,
             store: store,
             onAddToPlaylist: { chosen in
-                trackIDsForPlaylistPicker = chosen.trackIDs
-                showingAddToPlaylist = true
+                trackIDsToAddToPlaylist = chosen.trackIDs
             },
             onEditTags: { chosen in
-                tracksForTagEditor = chosen.tracks
-                showingTagEditor = true
+                tracksToEditTags = chosen.tracks
             },
             onRequestRemoval: { removal in
                 pendingRemoval = removal
@@ -681,10 +670,16 @@ public struct MobileHomeView: View {
         playQueue(tracks, startingAt: 0, title: title)
     }
 
-    private func runOffMainMix(title: String, build: @escaping @Sendable ([Track]) -> [Track]) {
+    /// Whatever is tapped after a mix counts. A mix that is still being put together must not start over it.
+    private func forgetMix() {
         mixBuildTask?.cancel()
+        mixBuildTask = nil
         mixNumber &+= 1
         buildingMix = nil
+    }
+
+    private func runOffMainMix(title: String, build: @escaping @Sendable ([Track]) -> [Track]) {
+        forgetMix()
         let number = mixNumber
         let snapshot = store.tracks
         mixBuildTask = Task {
@@ -706,6 +701,7 @@ public struct MobileHomeView: View {
     }
 
     private func play(_ tracks: [Track], index: Int, section: HomeSectionItem) {
+        forgetMix()
         guard tracks.indices.contains(index) else { return }
         guard let playback else {
             store.play(tracks: tracks, startingAt: index)
@@ -769,6 +765,7 @@ public struct MobileHomeView: View {
                     if let track = store.track(by: bookmark.trackID) {
                         Button {
                             guard let playback else { return }
+                            forgetMix()
                             Task {
                                 await playback.play(
                                     tracks: [track],
@@ -876,6 +873,7 @@ public struct MobileHomeView: View {
 
                 adaptiveCardList(items: queues, dividerLeading: 62) { _, queue in
                     Button {
+                        forgetMix()
                         store.activateSavedQueue(queue)
                     } label: {
                         HStack(spacing: 12) {
@@ -911,6 +909,7 @@ public struct MobileHomeView: View {
                     .mobilePointerHover(.highlight)
                     .contextMenu {
                         Button {
+                            forgetMix()
                             store.activateSavedQueue(queue)
                         } label: {
                             Label("Resume Queue", systemImage: "play")
@@ -1411,6 +1410,39 @@ public struct MobileHomeView: View {
         }
         .buttonStyle(.plain)
         .mobilePointerHover(.highlight)
+    }
+}
+
+/// "Add to Playlist" and "Edit Tags" for the songs chosen on Home and in Search. The songs themselves open the sheet:
+/// with a switch beside them that only the sheet reads, the first sheet of a page was built before it knew its songs.
+struct ChosenSongSheets: ViewModifier {
+    @Binding var trackIDs: [UUID]?
+    @Binding var tracks: [Track]?
+    let store: MobileLibraryStore
+
+    func body(content: Content) -> some View {
+        let chosenIDs = trackIDs
+        let chosenTracks = tracks
+        content
+            .sheet(isPresented: Binding(get: { trackIDs != nil }, set: { if !$0 { trackIDs = nil } })) {
+                if let chosenIDs {
+                    AddToPlaylistSheet(trackIDs: chosenIDs, store: store)
+                        .mobileSheetTheme()
+                }
+            }
+            .sheet(isPresented: Binding(get: { tracks != nil }, set: { if !$0 { tracks = nil } })) {
+                if let chosenTracks {
+                    MobileTagEditorSheet(tracks: chosenTracks, store: store)
+                        .mobileSheetTheme()
+                }
+            }
+    }
+}
+
+extension MobilePinnedHomeSection {
+    /// A title that was cleared gives way to the name of what is pinned, as in the other sections of Home.
+    func shownTitle(named name: String) -> String {
+        title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? name : title
     }
 }
 

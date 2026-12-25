@@ -455,8 +455,9 @@ public struct MobileSettingsView: View {
                 actions.onRescanLinkedFolders()
             } label: {
                 Label("Rescan Linked Folders", systemImage: "arrow.clockwise")
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
+                    .padding(.vertical, -10) // the target stays 44 points high, the row does not grow
             }
             .buttonStyle(.borderless) // two buttons in one row each need their own touch area
             .disabled(state.isImporting || !state.hasLinkedFolders)

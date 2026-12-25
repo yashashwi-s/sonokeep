@@ -574,14 +574,17 @@ public final class MobileSyncScheduler: Sendable {
             // Case A: Audio bytes already exist locally (tag-only update or duplicate contentSHA256).
             if !item.requiresAudioDownload, let existingPath = item.reusedLocalFilePath,
                FileManager.default.fileExists(atPath: existingPath) {
-                let committedTrack = makeCommittedLocalTrack(
-                    from: item.track,
-                    existingLocalTrack: existingLocalTrack,
-                    contentSHA256: item.contentSHA256,
-                    localFileURL: URL(fileURLWithPath: existingPath),
-                    isTranscodedAAC256: existingPath.hasSuffix("-aac256.m4a")
-                )
-                try await database.upsertTrack(committedTrack, originDeviceID: peerID)
+                let wasHere = existingLocalTrack != nil
+                let saved = try await database.saveSyncedSong(item.track.id, wasHere: wasHere, from: peerID) { current in
+                    makeCommittedLocalTrack(
+                        from: item.track,
+                        existingLocalTrack: current,
+                        contentSHA256: item.contentSHA256,
+                        localFileURL: URL(fileURLWithPath: existingPath),
+                        isTranscodedAAC256: existingPath.hasSuffix("-aac256.m4a")
+                    )
+                }
+                guard let committedTrack = saved else { continue }
                 committedIDs.append(committedTrack.id)
                 deduplicatedAudioCount += 1
 
@@ -687,23 +690,28 @@ public final class MobileSyncScheduler: Sendable {
 
                 // The download can take minutes, so use the row as it is now.
                 let rowNow = try? await database.fetchTrack(id: item.track.id)
-                if rowNow == nil, await wasDeletedHere?(item.track.id) == true {
+                var saved: Track?
+                var wasDeleted = false
+                if rowNow == nil { wasDeleted = await wasDeletedHere?(item.track.id) ?? false }
+                if !wasDeleted {
+                    // Commit immediately to SQLite and post library change notification so playback works right away.
+                    let wasHere = rowNow != nil
+                    saved = try await database.saveSyncedSong(item.track.id, wasHere: wasHere, from: peerID) { current in
+                        makeCommittedLocalTrack(
+                            from: item.track,
+                            existingLocalTrack: current ?? existingLocalTrack,
+                            contentSHA256: item.contentSHA256,
+                            localFileURL: committedURL,
+                            isTranscodedAAC256: preferAAC
+                        )
+                    }
+                }
+                guard let committedTrack = saved else {
                     if (try? await database.fetchTrack(filePath: committedURL.path)) == nil {
                         try? FileManager.default.removeItem(at: committedURL)
                     }
                     continue
                 }
-                let currentLocalTrack = rowNow ?? existingLocalTrack
-                let committedTrack = makeCommittedLocalTrack(
-                    from: item.track,
-                    existingLocalTrack: currentLocalTrack,
-                    contentSHA256: item.contentSHA256,
-                    localFileURL: committedURL,
-                    isTranscodedAAC256: preferAAC
-                )
-
-                // Commit immediately to SQLite and post library change notification so playback works right away.
-                try await database.upsertTrack(committedTrack, originDeviceID: peerID)
 
                 // Clean up superseded AAC-256 copy if this track just upgraded back to lossless and no other row uses it.
                 if let priorPath = existingLocalTrack?.filePath,
@@ -1025,6 +1033,34 @@ public final class MobileSyncScheduler: Sendable {
     private static func sanitizeHashToken(_ raw: String) -> String {
         let filtered = raw.filter { $0.isHexDigit || $0 == "-" || $0 == "_" }
         return filtered.isEmpty ? UUID().uuidString : filtered
+    }
+}
+
+/// Reading a song, merging it and saving it in one step on the database. In between, a heart, a rating or a play could
+/// arrive and be overwritten, and a song deleted at that moment would come back without its file.
+extension LibraryDatabase {
+    /// - Parameters:
+    ///   - songs: The songs with the changes of the Mac. One that was deleted on this device since then is left out.
+    ///   - playsWhenRead: The plays each song had when the changes were merged into it.
+    func savePulledSongs(_ songs: [UUID: Track], playsWhenRead: [UUID: Int], from peerID: String) throws {
+        let merged = try fetchTracks(ids: Array(songs.keys)).compactMap { current -> Track? in
+            guard var incoming = songs[current.id] else { return nil }
+            MobileSyncScheduler.keepNewerPhoneEdits(from: current, in: &incoming)
+            if let before = playsWhenRead[current.id] { incoming.playCount += max(0, current.playCount - before) }
+            return incoming
+        }
+        try upsertTracks(merged, originDeviceID: peerID)
+    }
+
+    /// Returns nil, and saves nothing, when the song was in the library a moment ago (`wasHere`) and is gone now.
+    func saveSyncedSong(
+        _ id: UUID, wasHere: Bool, from peerID: String, _ merge: @Sendable (Track?) -> Track
+    ) throws -> Track? {
+        let current = try fetchTrack(id: id)
+        if current == nil, wasHere { return nil }
+        let song = merge(current)
+        try upsertTrack(song, originDeviceID: peerID)
+        return song
     }
 }
 

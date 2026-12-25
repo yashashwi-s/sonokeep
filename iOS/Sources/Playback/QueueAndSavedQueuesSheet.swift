@@ -91,6 +91,7 @@ public struct QueueAndSavedQueuesSheet: View {
                 .onChange(of: controller.queueUndoRevision) { _, _ in
                     guard controller.canUndoQueueMutation, controller.queueUndoOffersToast,
                           let label = controller.queueUndoDescription else {
+                        hideUndoToast()
                         return
                     }
                     showFloatingUndoToast(label: label)
@@ -271,6 +272,7 @@ public struct QueueAndSavedQueuesSheet: View {
             HStack(spacing: 8) {
                 if controller.canUndoQueueMutation {
                     Button {
+                        hideUndoToast()
                         controller.undoLastQueueMutation()
                         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                     } label: {
@@ -288,6 +290,7 @@ public struct QueueAndSavedQueuesSheet: View {
                 }
                 if controller.canRedoQueueMutation {
                     Button {
+                        hideUndoToast()
                         controller.redoLastQueueMutation()
                         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                     } label: {
@@ -369,8 +372,7 @@ public struct QueueAndSavedQueuesSheet: View {
                     .lineLimit(1)
                 Spacer(minLength: 8)
                 Button("Undo") {
-                    undoToastTask?.cancel()
-                    undoToastLabel = nil
+                    hideUndoToast()
                     controller.undoLastQueueMutation()
                     MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                 }
@@ -391,6 +393,13 @@ public struct QueueAndSavedQueuesSheet: View {
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .accessibilityElement(children: .contain)
         }
+    }
+
+    /// Its Undo belongs to the change it names. After any other step it would take back something else.
+    private func hideUndoToast() {
+        undoToastTask?.cancel()
+        undoToastTask = nil
+        undoToastLabel = nil
     }
 
     private func showFloatingUndoToast(label: String) {
