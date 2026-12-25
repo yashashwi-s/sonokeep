@@ -58,11 +58,11 @@ final class InboxFaultTests: XCTestCase {
 
     /// A double click on Undo also took back the filing before the last one.
     func testUndoClickedTwiceTakesBackOneFiling() async throws {
+        let state = try XCTUnwrap(self.state)
         let store = InboxSessionStore(inboxService: NewMusicInboxService())
         let old = try album("Old"), new = try album("New"), music = folder.appendingPathComponent("Music")
         try await store.file([old], to: music, pattern: pattern, appState: state, undoManager: nil)
         try await store.file([new], to: music, pattern: pattern, appState: state, undoManager: nil)
-        let state = try XCTUnwrap(self.state)
         let first = Task { await store.undoLastFiling(appState: state).undoneCount }
         let second = Task { await store.undoLastFiling(appState: state).undoneCount }
         let undone = await first.value + second.value

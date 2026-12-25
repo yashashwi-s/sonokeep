@@ -65,10 +65,10 @@ final class SettingsFaultTests: XCTestCase {
 
     /// Switched off while the songs were still being written, after Settings had been closed: they stayed in Spotlight.
     func testSwitchingSpotlightOffStopsTheRun() async throws {
+        let state = try XCTUnwrap(self.state)
         try await state.database.upsertTracks(MacRobot.songs(5))
         await state.reloadTracksFromDatabase()
         let index = CountingSpotlight()
-        let state = try XCTUnwrap(self.state)
         let done = try await SpotlightReindex.run(state, into: SpotlightIndexer(backing: index), chunkSize: 2) { _, _ in
             state.preferences.spotlightIndexingEnabled = false
         }

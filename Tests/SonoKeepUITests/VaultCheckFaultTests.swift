@@ -26,6 +26,7 @@ final class VaultCheckFaultTests: XCTestCase {
 
     /// After Stop the songs checked until then were stored, but the list stayed as it was before.
     func testWhatWasCheckedBeforeStopIsListed() async throws {
+        let state = try XCTUnwrap(self.state)
         var songs: [Track] = []
         for index in 0..<4 {
             let file = folder.appendingPathComponent("\(index).wav")
@@ -33,7 +34,6 @@ final class VaultCheckFaultTests: XCTestCase {
             songs.append(Track(filePath: file.path, format: .wav, durationSeconds: 0.1, title: "Song \(index)", artists: ["A"], album: "B"))
         }
         try await state.database.upsertTracks(songs)
-        let state = try XCTUnwrap(self.state)
         let watch = state.$vaultIntegrityScanProgress.sink { progress in
             MainActor.assumeIsolated { if progress?.completed == 1 { state.runningWork.stopAll() } }
         }
