@@ -110,4 +110,19 @@ final class MobileSilentFailureTests: XCTestCase {
         XCTAssertNil(player.queueError, "The window shows it, the queue page must not show it again")
         XCTAssertEqual(player.activeSavedQueueID, queue.id)
     }
+
+    /// B before A was ignored, but the button answered as if it had worked.
+    func testTheEndOfALoopBeforeItsStartIsRefused() async throws {
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        await player.play(tracks: [try writeSong("Loop")], startingAt: 0)
+        player.pausePlayback()
+        player.setABLoopStart(at: 30)
+        XCTAssertFalse(player.setABLoopEnd(at: 10))
+        XCTAssertNil(player.abLoopEndSeconds)
+        XCTAssertTrue(player.setABLoopEnd(at: 40))
+        XCTAssertFalse(player.setABLoopEnd(at: 10))
+        XCTAssertEqual(player.abLoopStartSeconds, 30)
+        XCTAssertEqual(player.abLoopEndSeconds, 40)
+    }
 }
