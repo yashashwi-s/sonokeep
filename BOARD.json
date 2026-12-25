@@ -1,10 +1,10 @@
 {
  "area": "mac",
- "updated": "2026-12-25T03:02:56Z",
- "now": "Waiting for the test Mac to check this morning's small repairs.",
+ "updated": "2026-12-25T03:19:29Z",
+ "now": "This morning's check is green. One last look at the names in Insights, then small polish.",
  "limits": {
-  "at": "2026-12-25T03:02:56Z",
-  "window": 84,
+  "at": "2026-12-25T03:19:02Z",
+  "window": 86,
   "reset": "2026-12-25T04:50:00Z",
   "week": 51
  },
@@ -750,54 +750,64 @@
    "id": "MAC-51",
    "title": "Four tools did nothing in libraries above 10,000 songs",
    "type": "bug",
-   "status": "testing",
-   "note": "Finding other editions of a song, checking files for damage, Needle Drop with an empty queue, and finding keys for the whole library looked in the wrong place for the songs. Written with tests, the check is still to come.",
+   "status": "done",
+   "note": "Finding other editions of a song, checking files for damage, Needle Drop with an empty queue, and finding keys for the whole library looked in the wrong place for the songs. Proved by the check of 25 December, 08:49.",
    "commits": [
     "c9e229bb"
    ],
    "media": [],
    "comments": [],
-   "updated": "2026-12-25T02:36:19Z"
+   "updated": "2026-12-25T03:19:29Z"
   },
   {
    "id": "MAC-52",
    "title": "The queue finds keys and tempos with one click",
    "type": "polish",
-   "status": "testing",
-   "note": "The queue called every change of song \"workable\" although neither key nor tempo was known, and there was no way to find them for the whole queue. Now it says so and offers \"Find Keys and Tempos\". Written, the check is still to come.",
+   "status": "done",
+   "note": "The queue called every change of song \"workable\" although neither key nor tempo was known, and there was no way to find them for the whole queue. Now it says so and offers \"Find Keys and Tempos\". Proved by the check of 25 December, 08:49. The picture shows the page; a click on the new words was not tried in a real window, the search behind it is tested.",
    "commits": [
     "c673c69f"
    ],
-   "media": [],
+   "media": [
+    {
+     "file": "MAC-52-before.jpg",
+     "caption": "Before"
+    },
+    {
+     "file": "MAC-52-after.jpg",
+     "caption": "After"
+    }
+   ],
    "comments": [],
-   "updated": "2026-12-25T02:36:19Z"
+   "updated": "2026-12-25T03:19:29Z"
   },
   {
    "id": "MAC-53",
    "title": "Insights names the formats beside their bars",
    "type": "bug",
    "status": "testing",
-   "note": "The bars had numbers but no names. Repaired as I think it works; the next picture has to show it.",
+   "note": "The bars had numbers but no names. The names are there now, but the first picture showed them half behind the bars, so they move to the left. The next picture has to show it.",
    "commits": [
-    "04acb288"
+    "04acb288",
+    "8545b6f9"
    ],
    "media": [],
    "comments": [],
-   "updated": "2026-12-25T02:36:19Z"
+   "updated": "2026-12-25T03:19:29Z"
   },
   {
    "id": "MAC-54",
    "title": "Small gaps: renamed bookmarks and loops can be undone, time left in large libraries",
    "type": "bug",
-   "status": "testing",
-   "note": "A renamed bookmark or practice loop comes back with Undo. In large libraries the note how much of a long recording is left is right as soon as you have listened. Written with tests, the check is still to come.",
+   "status": "done",
+   "note": "A renamed bookmark or practice loop comes back with Undo. In large libraries the note how much of a long recording is left is right as soon as you have listened. Proved by the check of 25 December, 08:49.",
    "commits": [
     "b7c99132",
     "e8f9e47b"
    ],
    "media": [],
    "comments": [],
-   "updated": "2026-12-25T02:36:19Z"
+   "updated": "2026-12-25T03:19:29Z"
   },
   {
    "id": "MAC-55",
