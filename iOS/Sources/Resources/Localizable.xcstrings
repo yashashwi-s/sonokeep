@@ -87362,48 +87362,48 @@
         }
       }
     },
-    "Import or play a song to anchor time-coded listening marginalia.": {
+    "Import songs first. Then you can write notes at exact moments of a song here.": {
       "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Importiere oder spiele einen Titel ab, um zeitcodierte Hörmarginalien zu verankern."
-          }
-        },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import or play a song to anchor time-coded listening marginalia."
+            "value": "Import songs first. Then you can write notes at exact moments of a song here."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importiere zuerst Titel. Dann kannst du hier Notizen an genauen Stellen eines Titels schreiben."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Importa o reproduce una canción para fijar anotaciones de escucha con código de tiempo."
+            "value": "Importa canciones primero. Después podrás escribir aquí notas en momentos exactos de una canción."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Importez ou écoutez un morceau pour ancrer des annotations marginales horodatées."
+            "value": "Importez d’abord des morceaux. Vous pourrez ensuite écrire ici des notes à des instants précis d’un morceau."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "タイムコード付きの注釈メモを記録するには、曲を読み込むか再生してください。"
+            "value": "まず曲を読み込んでください。その後、曲の正確な位置にここでメモを書けます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "타임코드 감상 메모를 고정하려면 노래를 가져오거나 재생하세요."
+            "value": "먼저 노래를 가져오세요. 그러면 여기에서 노래의 정확한 지점에 메모를 쓸 수 있습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "导入或播放一首歌曲以锚定时间码聆听旁注。"
+            "value": "请先导入歌曲。之后你可以在这里为歌曲的精确时刻写笔记。"
           }
         }
       }
@@ -116632,52 +116632,6 @@
         }
       }
     },
-    "No Track Selected": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kein Titel ausgewählt"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No Track Selected"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ninguna pista seleccionada"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aucune piste sélectionnée"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "トラックが選択されていません"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "선택된 트랙 없음"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未选择曲目"
-          }
-        }
-      }
-    },
     "No account, no ads, no analytics. Zero network traffic by default — data leaves this device only when you explicitly pair a Mac or opt into OpenSubsonic servers, Internet Radio, or scrobbling.": {
       "localizations": {
         "de": {
@@ -117887,48 +117841,48 @@
         }
       }
     },
-    "No marginalia anchored to this track yet. Record mastering observations, score cues, or liner booklet page references.": {
+    "No notes for this song yet. Write down what you hear, a place in the score or a page of the booklet.": {
       "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Noch keine Marginalien für diesen Titel. Halte Mastering-Notizen, Partiturstellen oder Seitenverweise im Booklet fest."
-          }
-        },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No marginalia anchored to this track yet. Record mastering observations, score cues, or liner booklet page references."
+            "value": "No notes for this song yet. Write down what you hear, a place in the score or a page of the booklet."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Notizen zu diesem Titel. Halte fest, was du hörst, eine Stelle in der Partitur oder eine Seite im Booklet."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aún no hay anotaciones fijadas a esta pista. Registra observaciones de masterización, indicaciones de partitura o referencias de páginas del libreto."
+            "value": "Aún no hay notas de esta canción. Anota lo que oyes, un punto de la partitura o una página del libreto."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aucune annotation marginale ancrée à cette piste. Notez des observations de mastering, des repères de partition ou des références de pages du livret."
+            "value": "Aucune note pour ce morceau. Notez ce que vous entendez, un passage de la partition ou une page du livret."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このトラックにはまだ注釈メモがありません。マスタリングの気づきやスコアのキュー、ブックレットのページ参照を記録できます。"
+            "value": "この曲のメモはまだありません。聞こえたこと、楽譜の箇所、ブックレットのページなどを書き留められます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 트랙에 고정된 메모가 아직 없습니다. 마스터링 소감, 악보 큐 또는 북클릿 페이지 참조를 기록해 보세요."
+            "value": "이 노래의 메모가 아직 없습니다. 들리는 것, 악보의 위치, 책자의 쪽을 적어 두세요."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此曲目尚无旁注标记。可记录母带听感、总谱提示或画册页码索引。"
+            "value": "这首歌曲还没有笔记。你可以记下听到的内容、乐谱位置或内页页码。"
           }
         }
       }

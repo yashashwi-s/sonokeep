@@ -11,6 +11,7 @@ public struct MobileMasteringAtlasView: View {
     @Environment(\.mobileThemePalette) private var theme
     @Environment(\.displayScale) private var displayScale
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.openMobileImportHub) private var openImportHub
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
 
     @State private var summary: MasteringAtlasSummary = .empty
@@ -457,6 +458,11 @@ public struct MobileMasteringAtlasView: View {
         VStack(spacing: 10) {
             if summary.points.isEmpty && summary.missingTrackCount == 0 {
                 emptyPlotText("Your library is empty", "Import songs or sync from your Mac to explore your library.")
+                if let openImportHub {
+                    Button("Add Music") { openImportHub() }
+                        .buttonStyle(.borderedProminent)
+                        .mobileProminentButtonTint()
+                }
             } else if summary.points.isEmpty {
                 emptyPlotText(
                     "No Measured Albums Yet",
