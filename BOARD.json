@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-25T06:20:52Z",
- "now": "The last two repairs, playlists of random songs and the loudness range, are being checked on a real Mac and a simulated iPhone.",
+ "updated": "2026-12-25T06:52:04Z",
+ "now": "Looking for faults when the phone runs out of space during a sync; the last check on a real Mac is still running.",
  "cards": [
   {
    "id": "SND-1",
@@ -523,9 +523,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T06:20:26Z",
-  "window": 42,
+  "at": "2026-12-25T06:51:36Z",
+  "window": 49,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 58
+  "week": 59
  }
 }
