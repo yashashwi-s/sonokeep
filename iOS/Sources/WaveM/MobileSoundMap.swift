@@ -45,6 +45,7 @@ struct MobileSoundMap: View {
     @State private var scan: Task<Void, Never>?
     @State private var scanDone = 0
     @State private var scanTotal = 0
+    @State private var scanWait: SoundMapScanWait?
     @State private var revision: UInt64 = 0
     @State private var solve: Task<Void, Never>?
     @State private var solving = false
@@ -309,6 +310,7 @@ struct MobileSoundMap: View {
                 }
                 if scan != nil {
                     ProgressView(value: Double(min(scanDone, scanTotal)), total: Double(max(1, scanTotal)))
+                    if let scanWait { Text(scanWait.text).font(.caption) }
                     Button(wm("cancel") + " · \(scanDone) / \(scanTotal)") {
                         scan?.cancel()
                         // The songs measured so far are kept, so they belong on the map.
@@ -518,7 +520,7 @@ struct MobileSoundMap: View {
         scanTotal = missing
         let networkSourceIDs = Set(store.sources.filter(\.isNetwork).map(\.id))
         scan = Task {
-            defer { store.musicScanInProgress = false; scan = nil }
+            defer { store.musicScanInProgress = false; scan = nil; scanWait = nil }
             let analyzer = SonicAnalysisEngine()
             let db = store.database
             let active = workspace.selection?.trackID
@@ -531,8 +533,14 @@ struct MobileSoundMap: View {
                     await MobileBackgroundWork.waitUntilForeground()
                     try Task.checkCancellation()
                     defer { scanDone += 1 }
-                    while ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue ||
-                          workspace.player.engine.isEngineLoopArmed { try await Task.sleep(for: .seconds(1)) }
+                    while let wait = SoundMapScanWait(
+                        thermalState: ProcessInfo.processInfo.thermalState,
+                        isLoopOn: workspace.player.engine.isEngineLoopArmed
+                    ) {
+                        if scanWait != wait { scanWait = wait }
+                        try await Task.sleep(for: .seconds(1))
+                    }
+                    if scanWait != nil { scanWait = nil }
                     guard row.sourceID.map({ !networkSourceIDs.contains($0) }) ?? true else { continue }
                     let readableLocally = await Task.detached(priority: .utility) { row.canListenLocally }.value
                     guard readableLocally else { continue }
@@ -551,6 +559,29 @@ struct MobileSoundMap: View {
             } catch is CancellationError { return }
             catch { workspace.error = error.plainText }
             triggerLoad()
+        }
+    }
+}
+
+/// Why the measuring of songs stands still. Without a word it looks as if it hung.
+enum SoundMapScanWait: Equatable {
+    case deviceIsHot
+    case loopIsOn
+
+    init?(thermalState: ProcessInfo.ThermalState, isLoopOn: Bool) {
+        if thermalState == .serious || thermalState == .critical {
+            self = .deviceIsHot
+        } else if isLoopOn {
+            self = .loopIsOn
+        } else {
+            return nil
+        }
+    }
+
+    var text: String {
+        switch self {
+        case .deviceIsHot: String(localized: "Waiting until the device has cooled down.")
+        case .loopIsOn: String(localized: "Waiting until the repeated passage is switched off.")
         }
     }
 }
