@@ -34,3 +34,5 @@
 - Queued: iPad (51689683803), then two-files, works, moving-in, undo, no-mouse, same-library.
 - 06:00: second iPad recording: the finger is in the right place now; the robot ended at a cover on the edge of the screen (isHittable raises an error there). Repaired, third try queued.
 - 06:50: recordings of 51691276851 are good: clips 1, 2, 3, 6, 7, 8 are cut and go to the critic. A fault in `edit.py` repaired: time without movement was lost at the start of a part, so captions and sound came late. Clip 1 is 13 seconds now, clip 3 28.
+- 07:00: critics: clip 7: 8 of 10, finished and sent. Clip 1: 7, both changes made, sent, one more look follows. Clip 6: 7. Clips 2, 3 and 8: 6. Changed and queued again (record-now.txt, eleventh try): 2 with four large changes, 3 without "unsaved edits" around the undo, 6 with one label for each key, 8 with four recordings and surnames first.
+- For the Mac app: after saving an edit of several songs, a click on a row makes the Inspector say "Unsaved edits held" and "Save 1 Change to Library", although nothing was changed.

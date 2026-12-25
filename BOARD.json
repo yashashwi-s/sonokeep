@@ -1,7 +1,7 @@
 {
  "area": "film",
- "now": "The iPad and six clips with larger letters wait for a free Mac. Then the critic sees them again.",
- "updated": "2026-12-25T00:14:00Z",
+ "now": "Clip 7 is finished and clip 1 nearly. Clips 2, 3, 6 and 8 are recorded once more after the critic.",
+ "updated": "2026-12-25T01:20:00Z",
  "cards": [
   {
    "id": "CLIP-0",
@@ -18,43 +18,39 @@
    "id": "CLIP-1",
    "title": "The same song twice: which file is really lossless?",
    "type": "film",
-   "status": "doing",
-   "note": "The second critic gave 6 of 10 as well: too slow and no clear end. Now 17 seconds instead of 27, straight from one picture to the other, and the end says what is seen. Recorded once more for a clean last picture.",
+   "status": "testing",
+   "note": "13 seconds became the whole story: list, first picture, second picture, both side by side with the app's own verdict. The critic gave 7 of 10 and named two changes, both are made. One more look follows. In January a real lossless recording would make it stronger.",
    "commits": [],
    "media": [
     {
      "file": "clip-1-two-files-preview.mp4",
-     "caption": "Rough version: two files that both say lossless, and one of them is not"
-    },
-    {
-     "file": "clip-1-first-still.png",
-     "caption": "A still from the first sharp recording, not the finished clip"
+     "caption": "Two lossless files of one song. One of them was an MP3 first"
     }
    ],
    "comments": [],
-   "updated": "2026-12-25T00:06:00Z"
+   "updated": "2026-12-25T01:20:00Z"
   },
   {
    "id": "CLIP-2",
    "title": "One window, four people: list, columns, lyrics, themes, layouts",
    "type": "film",
    "status": "doing",
-   "note": "The story is right now: one song plays on while the list grows dense, the queue comes beside it, the sidebar goes and the four layouts follow. Recorded once more with larger letters.",
+   "note": "The critic gave 6 of 10: too many small changes. Now four large ones while the song plays on. Recorded again.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-25T00:14:00Z"
+   "updated": "2026-12-25T01:20:00Z"
   },
   {
    "id": "CLIP-3",
    "title": "An ugly album put right, and one step back",
    "type": "film",
    "status": "doing",
-   "note": "Works from the bad tags to the undo. The letters were too small for a phone; recorded again with larger ones.",
+   "note": "The critic gave 6 of 10 and called it the strongest idea. Around the undo the app spoke of unsaved changes, which frightens; recorded again without it.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-25T00:06:00Z"
+   "updated": "2026-12-25T01:20:00Z"
   },
   {
    "id": "CLIP-4",
@@ -82,34 +78,39 @@
    "id": "CLIP-6",
    "title": "No mouse: everything by typing",
    "type": "film",
-   "status": "todo",
-   "note": "Works from the search to the full player without the mouse. Recorded again with larger letters.",
+   "status": "doing",
+   "note": "The critic gave 7 of 10. Each key gets its own label now, and no pointer is seen any more. Recorded again.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-25T00:06:00Z"
+   "updated": "2026-12-25T01:20:00Z"
   },
   {
    "id": "CLIP-7",
    "title": "Moving in: old ratings, play counts and dates are there again",
    "type": "film",
-   "status": "todo",
-   "note": "A closer picture. Recorded again so that it ends at the oldest songs of 2009.",
+   "status": "done",
+   "note": "Finished. The critic gave 8 of 10: the only clip with a moving moment, when the list is back in 2009 with 178 plays. A real recording; two short dissolves skip the choosing of the file.",
    "commits": [],
-   "media": [],
+   "media": [
+    {
+     "file": "clip-7-moving-in-preview.mp4",
+     "caption": "Stars, plays and dates from an older player are there again, back to 2009"
+    }
+   ],
    "comments": [],
-   "updated": "2026-12-25T00:06:00Z"
+   "updated": "2026-12-25T01:20:00Z"
   },
   {
    "id": "CLIP-8",
    "title": "Classical music: works and movements",
    "type": "film",
-   "status": "todo",
-   "note": "The critic, somebody who knows classical music, gave 6 of 10: a Beethoven Seventh of 22 minutes is laughed at. All lengths are real now, the names are short enough to read, and the two conductors come much sooner. Recorded again.",
+   "status": "doing",
+   "note": "The critic gave 6 of 10. Now four recordings of Beethoven's Fifth, composers under their surnames, and a line that says what one sees. Recorded again.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-25T00:06:00Z"
+   "updated": "2026-12-25T01:20:00Z"
   },
   {
    "id": "CLIP-9",
@@ -147,9 +148,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T00:06:22Z",
-  "window": 32,
+  "at": "2026-12-25T01:14:15Z",
+  "window": 52,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 44
+  "week": 47
  }
 }
