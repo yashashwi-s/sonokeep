@@ -1,0 +1,96 @@
+{
+ "number": 13,
+ "points": 900,
+ "crop": [
+  10,
+  150,
+  880,
+  300
+ ],
+ "strip": true,
+ "even": true,
+ "parts": [
+  [
+   "a",
+   "a+4.4"
+  ],
+  [
+   "b+0.5",
+   "b+4.3"
+  ],
+  [
+   "x+0.4",
+   "guess+1.4"
+  ],
+  [
+   "result-1.9",
+   "result+8"
+  ]
+ ],
+ "size": 72,
+ "caption": [
+  {
+   "text": "Can you hear an MP3? A blind test.",
+   "from": 0,
+   "to": 14.2,
+   "at": [
+    60,
+    710
+   ]
+  },
+  {
+   "text": "A is the lossless file.",
+   "from": 0,
+   "to": 4.1,
+   "at": [
+    60,
+    850
+   ]
+  },
+  {
+   "text": "B is the same song as a 320 kbit/s MP3.",
+   "from": 4.3,
+   "to": 7.7,
+   "at": [
+    60,
+    850
+   ]
+  },
+  {
+   "text": "X is one of the two. Which one?",
+   "from": 7.9,
+   "to": 14.2,
+   "at": [
+    60,
+    850
+   ]
+  },
+  {
+   "text": "Round 1: X was A.",
+   "from": 16.6,
+   "to": 99,
+   "at": [
+    60,
+    710
+   ]
+  },
+  {
+   "text": "Eight rounds, only guessed: 5 right.",
+   "from": 18.6,
+   "to": 99,
+   "at": [
+    60,
+    830
+   ]
+  },
+  {
+   "text": "Below 7 of 8 that proves nothing.",
+   "from": 20.6,
+   "to": 99,
+   "at": [
+    60,
+    950
+   ]
+  }
+ ]
+}
