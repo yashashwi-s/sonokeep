@@ -32,22 +32,22 @@ IOS-105 and IOS-106 (b3d7aa47 to 8ed2e1d6), iPad and tool pages; tests in Mobile
 Rule: a layout that swaps its pages asks `workspace.layout(shown:measured:)`, so that an open sheet is not torn down.
 Left: a deleted Ear-Match pin keeps its band after Apply (sound).
 To try on an iPad: turn it with lyrics timing open, and with the inspector in its own column.
-IOS-107 (664a0ddb to 8181423b), library pages, and IOS-108 (cf16554c to c9b8144f), player; tests in MobileRound9LibraryTests and MobileRound9PlayerTests; not in a check yet.
+IOS-107 (664a0ddb to 8181423b), library pages, and IOS-108 (cf16554c to c9b8144f), player; tests in MobileRound9LibraryTests and MobileRound9PlayerTests.
 Rule: rows in lists of the library open their page with `SongPageLink` or `OpeningRow` (Library/OpeningRows.swift); the page needs `opensSongPages`, or the row is dead.
 For whoever merges claude/neon-mobile: PerRouteEQSheet keeps its `importEqualizerAPO`, but calls `saveImportedEQPreset` and shows `saved.name`; `unlinkFolder` is the one of this branch.
-IOS-109 (8670a192 to c54b6165), widgets, Siri, share sheet, Mac Sync pages; tests in MobileRound9OutsideTests; not in a check yet. MobileSyncManager only got `lastTriedPeerID`.
+IOS-109 (8670a192 to c54b6165), widgets, Siri, share sheet, Mac Sync pages; tests in MobileRound9OutsideTests. MobileSyncManager only got `lastTriedPeerID`.
 Left: "… is not in range" stays after the Mac is back while automatic sync is off (handleDiscoveredMacsUpdate); after iOS ended the app with a paused station the widget shows the station, but Play starts the last song.
 IOS-103 to IOS-108 were read by another helper: a wrong test, a page shown twice by Back, and rows that reacted only on their words; repaired in a4e2065f and abfae2c9. IOS-109 too: a widget could call repeating music stopped, repaired in 3d39b3c9. All of it is in one check.
-IOS-110 (85e2b530 to 2a8d3fa7), small open points; tests in MobileRound9LeftTests; not in a check yet.
+IOS-110 (85e2b530 to 2a8d3fa7), small open points; tests in MobileRound9LeftTests.
 Left on purpose: after a whole album was renamed and an iPad window changed its width, Back can lead to one page "not found". Left: when iOS ends the app after Stop After Current or a sleep timer, Play repeats the finished song (tests want that place).
-IOS-111 (48a5c210 to b2d8ac20), actions tapped twice or left midway, in every page; tests in MobileRound9ActionsTests; not in a check yet.
+IOS-111 (48a5c210 to b2d8ac20), actions tapped twice or left midway, in every page; tests in MobileRound9ActionsTests.
 Rule: what ends after its page was left says so with `MobileIntentRouter.shared.say(_:title:)`; `PagePresence` knows whether the page is still there.
 Left: errors from deleting a physical copy or a bookmark, Save in Discover and in Years & Formats, and single server downloads are still lost when the page is gone.
 IOS-110 and IOS-111 were read by another helper: two small faults and a doubt, repaired in ae76742a.
-IOS-112 (a0da55d9 to 48617050), the app starts again; tests in MobileRound9AgainTests; not in a check yet, read only by the main run.
+IOS-112 (a0da55d9 to 48617050), the app starts again; tests in MobileRound9AgainTests, read only by the main run.
 For claude/neon-mobile (MobilePlaybackController): writes to the shared settings during init, also in the stand-in player of a locked start; the heart on a server's song looks saved and is gone after a restart; a queue of server songs is not restored.
 A type check on Linux with empty stand-ins for Apple's frameworks (as REVIEW.md describes it; the app in 16 parts, errors compared with those of 59ec950c) found no contradiction in anything up to IOS-112. SwiftUI itself is not checked that way.
-Decision: the queued check of 34a2fc84 is not replaced any more, the Macs are busy and a new push goes to the end of the line.
+GREEN on both, everything: 34a2fc84 (534 iPhone tests, 2 skipped; all Mac tests), with IOS-103 to IOS-109. The commit "docs: the second half of the ninth round goes to the Macs" checks the rest (a widget during a loop, IOS-110 to IOS-112).
 Decision: the filter chips stay as they are. Library pages use one kind (rounded, with a check mark), tool pages the instrument kind; making them alike changes looks nobody can see here.
 
 ## State (25 December, 14:25, end of the eighth cloud run)
@@ -88,18 +88,18 @@ Then, 11:45: IOS-88 (ce096f4c, 6ef68b34), in the check after this. Two helpers w
 Then, 11:50: IOS-89 (fee0dd9d to 4aaef2d8), accidental loss; tests in MobileAccidentalLossTests. To try on a device: Save Preset with a taken name (a question that follows an alert).
 Decision: Undo of a tag edit lasts until the app is closed; the app promises nothing else. Drafts in open editors are not kept when iOS ends the app (a new feature).
 
-Then, 11:55: IOS-90 and IOS-91 (d2a66c52 to 62e5badb), other languages and regions; tests in MobileOtherRegionTests; not in a check yet (d67081fa runs without them). **Shared code changed:** FuzzyLibrarySearch.swift (one line), LibraryDatabase+Entities.swift (searchLyricsMatches), ListeningJournalService.swift, YearInReviewService.swift.
+Then, 11:55: IOS-90 and IOS-91 (d2a66c52 to 62e5badb), other languages and regions; tests in MobileOtherRegionTests (d67081fa runs without them). **Shared code changed:** FuzzyLibrarySearch.swift (one line), LibraryDatabase+Entities.swift (searchLyricsMatches), ListeningJournalService.swift, YearInReviewService.swift.
 Rule: a field for numbers reads `text.withPlainDigits` (Library/TypedNumbers.swift); a search field on a page uses `localizedStandardContains`.
 Left: titles made only of signs or emoji are not found in Search.
 
-Then, 12:10: IOS-92 (85cea1fe to e601e1f8), menus and empty pages; test in MobileDailyHandlingTests; not in a check yet. GREEN on both, everything: d67081fa (475 iPhone tests, 2 skipped; all Mac tests), with IOS-88 and IOS-89.
+Then, 12:10: IOS-92 (85cea1fe to e601e1f8), menus and empty pages; test in MobileDailyHandlingTests. GREEN on both, everything: d67081fa (475 iPhone tests, 2 skipped; all Mac tests), with IOS-88 and IOS-89.
 Order of menus: Play, Shuffle, Play Next, Add to Queue, Add to Playlist, then the rest, Delete last behind a line.
 Left as an idea, after the time for new things: a "…" menu on the pages of artists, genres, composers and folders (a6da7da4 on the local branch wip-handling was not taken; a third icon in the iPad's bar).
 
-Then, 12:20: IOS-93 (2c3340d5 to 84484d6b), words; not in a check yet. Words to use: Titel (de), lista and carátula (es), "saved queue" (not session), "swipe right/left", "on this device" (not local).
+Then, 12:20: IOS-93 (2c3340d5 to 84484d6b), words. Words to use: Titel (de), lista and carátula (es), "saved queue" (not session), "swipe right/left", "on this device" (not local).
 Left: Spanish mixes pista and canción, French piste and morceau, in more than 100 texts each. Choosing by sound in Discover needs 10,000 songs (SonicRadioService); the text says so now. Lowering it is the owner's decision.
 
-Then, 12:30: IOS-94 (fcc5bc67 to deec1142), damaged input; tests in MobileDamagedFileTests; not in a check yet. **Shared code changed:** EqualizerDSP.swift, EQPlotGeometry.swift, StudioDesignSystem.swift, DiscogsCollectionCSVImporter.swift, SearchQueryParser.swift, EqualizerAPOCodec.swift, OpenSubsonicModels.swift, LyricsManager.swift, SyncTransferTransport.swift (a few lines each).
+Then, 12:30: IOS-94 (fcc5bc67 to deec1142), damaged input; tests in MobileDamagedFileTests. **Shared code changed:** EqualizerDSP.swift, EQPlotGeometry.swift, StudioDesignSystem.swift, DiscogsCollectionCSVImporter.swift, SearchQueryParser.swift, EqualizerAPOCodec.swift, OpenSubsonicModels.swift, LyricsManager.swift, SyncTransferTransport.swift (a few lines each).
 For claude/neon-library (NLB-3): the tag readers (15 sample files, 150,000 damaged inputs) and the decoders for Vorbis, WavPack and APE were run on Linux without a fault. Hardly tested: XSPF, the portable setup backup.
 
 GREEN on both, everything: 76415551 (492 iPhone tests, 2 skipped; all Mac tests), with IOS-90 to IOS-94. GREEN on both, everything: 04d44042 (498 iPhone tests, 2 skipped; all Mac tests), with IOS-95 (9fcc358a to e79e0009), first minutes and Settings, tests in MobileFirstMinutesTests; IOS-96 (16123638 to aad913bd), iPad, tests in MobilePadPolishTests.
