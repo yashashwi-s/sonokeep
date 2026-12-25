@@ -146,6 +146,8 @@ private actor LoopbackMacServerHandler: SyncServerHandler {
         await withCheckedContinuation { gateWaiters[gate, default: []].append($0) }
     }
 
+    func isSomeoneWaiting(at gate: String) -> Bool { gateWaiters[gate] != nil }
+
     func releaseGate(sha256: String) {
         armedGates.remove(sha256)
         if let waiters = gateWaiters.removeValue(forKey: sha256) {
@@ -178,7 +180,8 @@ private actor LoopbackMacServerHandler: SyncServerHandler {
     }
 
     func handleScopeGet(_ req: SyncScopeGetMessage, fromPeerID: String) async throws -> SyncScopeResponseMessage {
-        SyncScopeResponseMessage(
+        await waitAtGate("scope")
+        return SyncScopeResponseMessage(
             scope: currentScope,
             matchedTrackCount: tracksBySeq.count,
             estimatedTransferBytes: tracksBySeq.reduce(0) { $0 + $1.fileSize }
@@ -928,6 +931,21 @@ final class MobileSyncClientTests: XCTestCase {
         XCTAssertEqual(after.spaceLimitBytes, 6_000_000)
         let deleted = try await db.fetchTrack(id: song.id)
         XCTAssertNil(deleted, "The user removed this song from the phone")
+
+        // And while the Mac works out what the old choice means, which takes seconds in a big library.
+        await handler.armGate(sha256: "scope")
+        let third = Task { try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: endpoint) }
+        let waits = await eventually { await handler.isSomeoneWaiting(at: "scope") }
+        XCTAssertTrue(waits)
+        await manager.updateScope(
+            SyncScopeConfiguration(syncEntireLibrary: true, spaceLimitBytes: 7_000_000), forPeerID: handler.serverPeerID
+        )
+        await handler.releaseAllGates()
+        _ = try await third.value
+        XCTAssertEqual(manager.scope(forPeerID: handler.serverPeerID).spaceLimitBytes, 7_000_000)
+        _ = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: endpoint)
+        let last = await handler.currentScope
+        XCTAssertEqual(last.spaceLimitBytes, 7_000_000)
     }
 
     func testANewCoverFromTheMacsLibraryArrives() async throws {

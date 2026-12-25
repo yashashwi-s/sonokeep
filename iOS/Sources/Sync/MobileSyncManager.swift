@@ -623,7 +623,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             try await session.connect(timeoutSeconds: 8.0)
             defer { Task { await session.disconnect() } }
             let resp = try await session.updateScope(newScope)
-            applyScopeResponse(resp, forPeerID: targetPeer.peerID, markSynced: true)
+            applyScopeResponse(resp, forPeerID: targetPeer.peerID, markSynced: true, askedAfterEdit: meta.scopeUpdatedAt)
         } catch {
             // Leave `hasUnpushedScopeChange = true` so the next sync pushes this scope via LWW.
         }
@@ -1299,14 +1299,14 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             let localIsNewer = (meta.scopeUpdatedAt ?? .distantPast) >= (peer.lastSyncAt ?? .distantPast)
             if macUnchangedSinceLastSync || localIsNewer {
                 let updatedResp = try await session.updateScope(peer.scope)
-                applyScopeResponse(updatedResp, forPeerID: peer.peerID, markSynced: true)
+                applyScopeResponse(updatedResp, forPeerID: peer.peerID, markSynced: true, askedAfterEdit: meta.scopeUpdatedAt)
                 peer.scope = updatedResp.scope
                 return updatedResp.scope
             }
         }
 
         // Pull Mac scope directly via LWW when there is no newer local scope edit.
-        applyScopeResponse(remoteResp, forPeerID: peer.peerID, markSynced: true)
+        applyScopeResponse(remoteResp, forPeerID: peer.peerID, markSynced: true, askedAfterEdit: meta.scopeUpdatedAt)
         peer.scope = remoteResp.scope
         return remoteResp.scope
     }
@@ -1314,10 +1314,13 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private func applyScopeResponse(
         _ resp: SyncScopeResponseMessage,
         forPeerID peerID: String,
-        markSynced: Bool
+        markSynced: Bool,
+        askedAfterEdit lastEdit: Date?
     ) {
+        // The Mac can take seconds to answer. What the user chose meanwhile is newer than the answer and still has to be sent.
+        let wasEditedSince = persistedState.peerMetadata[peerID]?.scopeUpdatedAt != lastEdit
         let selectedID = selectedScopePeerID ?? pairedPeers.first?.peerID
-        if selectedID == nil || selectedID == peerID || pairedPeers.count <= 1 {
+        if !wasEditedSince, selectedID == nil || selectedID == peerID || pairedPeers.count <= 1 {
             scope = resp.scope
         }
         matchedTrackCount = resp.matchedTrackCount
@@ -1343,7 +1346,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             // Songs that got into "most played" or a smart playlist without a change of their own are in no change log.
             if let selection = resp.selection, selection != meta.lastSelection { meta.needsFullScopePull = true }
             meta.lastSelection = resp.selection
-            meta.hasUnpushedScopeChange = false
+            if !wasEditedSince { meta.hasUnpushedScopeChange = false }
             meta.lastSyncedScope = resp.scope
             persistedState.peerMetadata[peerID] = meta
             savePersistedState()
