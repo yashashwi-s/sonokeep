@@ -762,7 +762,7 @@ private struct PlaybackHardwareAndLockScreenSection: View {
 
     var body: some View {
         Section {
-            Toggle("±N sec Skip on Lock Screen", isOn: $controller.useSkipIntervalOnLockScreen)
+            Toggle("Skip by Seconds on Lock Screen", isOn: $controller.useSkipIntervalOnLockScreen)
             if controller.useSkipIntervalOnLockScreen {
                 Picker("Skip Interval", selection: $controller.lockScreenSkipIntervalSeconds) {
                     Text("10 s").tag(10.0)
@@ -772,7 +772,7 @@ private struct PlaybackHardwareAndLockScreenSection: View {
                 .pickerStyle(.segmented)
             }
 
-            Picker("Previous-Track Restart", selection: $controller.previousTrackRestartThresholdSeconds) {
+            Picker("Previous Restarts Song After", selection: $controller.previousTrackRestartThresholdSeconds) {
                 Text("2 s").tag(2.0)
                 Text("3 s").tag(3.0)
                 Text("5 s").tag(5.0)
