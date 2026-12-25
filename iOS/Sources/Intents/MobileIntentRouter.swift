@@ -855,7 +855,7 @@ public final class MobileIntentRouter: ObservableObject {
     }
 
     /// The page a `sonokeep://` link opens, or nil for a link that does something else.
-    static func page(of url: URL) -> MobileDeepLinkDestination? {
+    nonisolated static func page(of url: URL) -> MobileDeepLinkDestination? {
         guard url.scheme?.lowercased() == "sonokeep" else { return nil }
         switch (url.host ?? "").lowercased() {
         case "now-playing", "nowplaying": return .nowPlaying
