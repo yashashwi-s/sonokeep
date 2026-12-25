@@ -143,6 +143,16 @@ final class PlayGoesOnTests: XCTestCase {
         XCTAssertEqual(state.queueManager.queue.count, 5)
     }
 
+    /// The volume shortcut works everywhere, also while the sound is off. The menu switches it on again, the shortcut did not.
+    func testTheVolumeShortcutEndsMute() {
+        state.volume = 0.5
+        state.isMuted = true
+        state.performCommand(.volumeUp, triggeredGlobally: true)
+        XCTAssertFalse(state.isMuted)
+        XCTAssertEqual(state.volume, 0.55, accuracy: 0.001)
+        state.volume = 0
+    }
+
     // MARK: With real sound
 
     func testARestoredSessionWaitsAtItsPlace() async throws {

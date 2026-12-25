@@ -918,13 +918,15 @@ extension AppState {
         case .cycleRepeat:
             let all = RepeatMode.allCases
             repeatMode = all[((all.firstIndex(of: repeatMode) ?? 0) + 1) % all.count]
-        case .volumeUp: setVolume(min(1.0, volume + 0.05))
-        case .volumeDown: setVolume(max(0.0, volume - 0.05))
+        case .volumeUp, .volumeDown:
+            // As in the menu: turning the volume while muted means to hear it.
+            isMuted = false
+            setVolume(volume + (command == .volumeUp ? 0.05 : -0.05))
         case .toggleMute: toggleMute()
-        case .seekForward5: seek(to: min(currentTrack?.effectiveDurationSeconds ?? 0, playbackProgress.currentTimeSeconds + 5))
-        case .seekBackward5: seek(to: max(0, playbackProgress.currentTimeSeconds - 5))
-        case .seekForward30: seek(to: min(currentTrack?.effectiveDurationSeconds ?? 0, playbackProgress.currentTimeSeconds + 30))
-        case .seekBackward30: seek(to: max(0, playbackProgress.currentTimeSeconds - 30))
+        case .seekForward5: seekRelative(by: 5)
+        case .seekBackward5: seekRelative(by: -5)
+        case .seekForward30: seekRelative(by: 30)
+        case .seekBackward30: seekRelative(by: -30)
         case .speedIncrease: stepPlaybackSpeed(by: 0.05)
         case .speedDecrease: stepPlaybackSpeed(by: -0.05)
         case .speedReset: resetPlaybackSpeed()
