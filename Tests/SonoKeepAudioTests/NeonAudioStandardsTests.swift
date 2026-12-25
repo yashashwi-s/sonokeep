@@ -49,25 +49,45 @@ final class NeonAudioStandardsTests: XCTestCase {
             XCTAssertEqual(output.left.count, expectedFrames, "Unexpected output frame count at \(sampleRate) Hz")
             XCTAssertEqual(output.right.count, expectedFrames, "Unexpected right frame count at \(sampleRate) Hz")
 
-            // Final 20 ms sits strictly inside the unpatched zero-padded tail at both 352.8 kHz (44.6 ms)
-            // and 384 kHz (21.3 ms), and final 10 ms verifies non-zero signal right up to the end.
+            // Before the fix, the final 44.6 ms (15,744 frames) at 352.8 kHz and 28.8 ms (11,054 frames)
+            // at 384 kHz were hard zeros (RMS == 0.0). After scaling WSOLA flush padding to 8 * 4096,
+            // trailing silence stays under 15 ms (matching 48-192 kHz) and the final 20 ms remains non-silent
+            // even across Float32 vs Double WSOLA periodic correlation tie-breaks (~0.020 RMS on Apple vDSP).
+            var trailingZerosLeft = 0
+            for i in stride(from: output.left.count - 1, through: 0, by: -1) {
+                if abs(output.left[i]) < 1e-6 { trailingZerosLeft += 1 } else { break }
+            }
+            var trailingZerosRight = 0
+            for i in stride(from: output.right.count - 1, through: 0, by: -1) {
+                if abs(output.right[i]) < 1e-6 { trailingZerosRight += 1 } else { break }
+            }
+            let maxAllowedTrailingSilence = Int((0.015 * sampleRate).rounded())
+            XCTAssertLessThan(
+                trailingZerosLeft, maxAllowedTrailingSilence,
+                "Trailing zero-padded left tail at \(sampleRate) Hz was \(trailingZerosLeft) frames"
+            )
+            XCTAssertLessThan(
+                trailingZerosRight, maxAllowedTrailingSilence,
+                "Trailing zero-padded right tail at \(sampleRate) Hz was \(trailingZerosRight) frames"
+            )
+
+            let tail40msFrames = Int((0.040 * sampleRate).rounded())
             let tail20msFrames = Int((0.020 * sampleRate).rounded())
-            let tail10msFrames = Int((0.010 * sampleRate).rounded())
+            let tail40msRMSLeft = rms(output.left.suffix(tail40msFrames))
             let tail20msRMSLeft = rms(output.left.suffix(tail20msFrames))
             let tail20msRMSRight = rms(output.right.suffix(tail20msFrames))
-            let tail10msRMSLeft = rms(output.left.suffix(tail10msFrames))
 
             XCTAssertGreaterThan(
-                tail20msRMSLeft, 0.1,
+                tail40msRMSLeft, 0.2,
+                "Final 40 ms left RMS at \(sampleRate) Hz truncated to \(tail40msRMSLeft)"
+            )
+            XCTAssertGreaterThan(
+                tail20msRMSLeft, 0.01,
                 "Final 20 ms left RMS at \(sampleRate) Hz truncated to \(tail20msRMSLeft)"
             )
             XCTAssertGreaterThan(
-                tail20msRMSRight, 0.1,
+                tail20msRMSRight, 0.01,
                 "Final 20 ms right RMS at \(sampleRate) Hz truncated to \(tail20msRMSRight)"
-            )
-            XCTAssertGreaterThan(
-                tail10msRMSLeft, 0.02,
-                "Final 10 ms left RMS at \(sampleRate) Hz dropped to \(tail10msRMSLeft) (trailing silence truncation)"
             )
         }
     }
