@@ -10,7 +10,7 @@ struct SongFileBytes {
     /// Files up to this size are read at once.
     static let smallFile = 256 * 1024
     private static let blockSize = 64 * 1024
-    /// Kept as a mapped file above this size when the layout is not known, because it would not fit into memory.
+    /// Not held in memory above this size when the layout is not known.
     private static let largestFullRead = 64 * 1024 * 1024
 
     private struct Changed: Error {}
@@ -36,7 +36,7 @@ struct SongFileBytes {
         let isSmall = size <= smallFile
         // Pages of mapped memory that nobody writes to cost nothing.
         let memory = isSmall ? malloc(size) : mmap(nil, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0)
-        guard let bytes = memory, bytes != MAP_FAILED else { return try Data(contentsOf: url, options: .mappedIfSafe) }
+        guard let bytes = memory, bytes != MAP_FAILED else { return try whole(url) }
         func release() { if isSmall { free(bytes) } else { munmap(bytes, size) } }
 
         var file = SongFileBytes(
@@ -48,7 +48,7 @@ struct SongFileBytes {
             if try isSmall || !file.loadKnownLayout() {
                 guard size <= largestFullRead else {
                     release()
-                    return try Data(contentsOf: url, options: .mappedIfSafe)
+                    return try whole(url)
                 }
                 try file.need(0, size)
             }
@@ -65,6 +65,62 @@ struct SongFileBytes {
         return Data(bytesNoCopy: bytes, count: size, deallocator: .custom { pointer, count in
             if isSmall { free(pointer) } else { munmap(pointer, count) }
         })
+    }
+
+    /// Files up to this size are held in memory by `whole`.
+    static let largestInMemory = 16 * 1024 * 1024
+
+    /// All bytes of `url`, for the places that need the sound too. A mapped file ends the app when another program cuts it,
+    /// so a large one is mapped from a private copy that nobody else knows. On an APFS drive the copy takes no time and no
+    /// space. It is gone from the folder at once and from the drive as soon as the data is no longer used.
+    static func whole(_ url: URL) throws -> Data {
+        // A link would only be copied as a link.
+        let file = url.resolvingSymlinksInPath()
+        var info = stat()
+        guard stat(file.path, &info) == 0, info.st_size > largestInMemory else { return try Data(contentsOf: url) }
+        let fm = FileManager.default
+        var folder = fm.temporaryDirectory
+        var ownFolder: URL?
+        #if canImport(Darwin)
+        // Copies without cost only work on the same drive. Other drives are copied to the one of the app.
+        if (try? file.resourceValues(forKeys: [.volumeSupportsFileCloningKey]).volumeSupportsFileCloning) == true,
+           let own = try? fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: file, create: true) {
+            folder = own
+            ownFolder = own
+        }
+        #endif
+        let copy = folder.appendingPathComponent("SonoKeep-\(UUID().uuidString).copy")
+        defer {
+            // The copy of a locked song is locked too.
+            #if canImport(Darwin)
+            _ = chflags(copy.path, 0)
+            #endif
+            unlink(copy.path)
+            if let ownFolder { try? fm.removeItem(at: ownFolder) }
+        }
+        guard (try? fm.copyItem(at: file, to: copy)) != nil, let data = try? Data(contentsOf: copy, options: .alwaysMapped) else {
+            return try Data(contentsOf: url)
+        }
+        return data
+    }
+
+    /// Writes `head` and then everything of `source` from `offset` on to the new file `target`, in pieces.
+    static func write(_ head: Data, andRestOf source: URL, from offset: Int, to target: URL) throws {
+        let input = try FileHandle(forReadingFrom: source)
+        defer { try? input.close() }
+        try head.write(to: target)
+        let output = try FileHandle(forWritingTo: target)
+        defer { try? output.close() }
+        try output.seekToEnd()
+        try input.seek(toOffset: UInt64(offset))
+        while true {
+            let isAtEnd = try autoreleasepool {
+                guard let piece = try input.read(upToCount: 1024 * 1024), !piece.isEmpty else { return true }
+                try output.write(contentsOf: piece)
+                return false
+            }
+            if isAtEnd { return }
+        }
     }
 
     /// Loads the bytes from `start` up to `end`, as far as the file has them.
@@ -138,6 +194,10 @@ struct SongFileBytes {
             return try loadTagsAtEnd()
         }
         if isText("ftyp", at: 4) { return try loadMP4() }
+        if isText("moov", at: 4) || isText("mdat", at: 4) || isText("free", at: 4) || isText("wide", at: 4) {
+            guard try loadMP4() else { return false }
+            return detectedFormat() == .aac
+        }
         if isText("ID3", at: 0) || (byte(0) == 0xFF && byte(1) & 0xE0 == 0xE0) { return try loadMP3() }
         return false
     }
@@ -213,8 +273,11 @@ struct SongFileBytes {
         let isFLAC = isText("fLaC", at: sound)
         guard try isFLAC ? loadFLAC(from: sound) : loadTagsAtEnd() else { return false }
         // Without music here the name of the file decides what it is, and so who reads it.
-        let whole = Data(bytesNoCopy: bytes, count: size, deallocator: .none)
-        return MetadataIO.detectMagicFormat(data: whole) == (isFLAC ? .flac : .mp3)
+        return detectedFormat() == (isFLAC ? .flac : .mp3)
+    }
+
+    private func detectedFormat() -> AudioFormat? {
+        MetadataIO.detectMagicFormat(data: Data(bytesNoCopy: bytes, count: size, deallocator: .none))
     }
 
     /// An APE tag, with an ID3v1 tag behind it or not.

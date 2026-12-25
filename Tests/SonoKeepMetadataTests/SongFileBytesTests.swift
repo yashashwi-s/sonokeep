@@ -171,6 +171,31 @@ final class SongFileBytesTests: XCTestCase {
         }
     }
 
+    /// Another app cuts, overwrites or deletes the song while SonoKeep works with it. A mapped file would end the app here.
+    func testAWholeSongDoesNotChangeWhileItIsUsed() throws {
+        let url = folder.appendingPathComponent("song.wav"), link = folder.appendingPathComponent("link.wav")
+        try? FileManager.default.createSymbolicLink(at: link, withDestinationURL: url)
+        let copies = { try FileManager.default.contentsOfDirectory(atPath: FileManager.default.temporaryDirectory.path).filter { $0.hasSuffix(".copy") }.count }
+        let copiesBefore = try copies()
+        for size in [1_000, SongFileBytes.largestInMemory, SongFileBytes.largestInMemory + 1_000_001] {
+            let content = Data((0..<1_000).map { UInt8($0 & 0xFF) })
+            var expected = Data(capacity: size)
+            while expected.count < size { expected.append(content.prefix(size - expected.count)) }
+            for change in 0..<3 {
+                try expected.write(to: url)
+                let whole = try SongFileBytes.whole(change == 1 ? link : url)
+                switch change {
+                case 0: truncate(url.path, 10)
+                case 1: try Data(repeating: 9, count: 100).write(to: url)
+                default: try FileManager.default.removeItem(at: url)
+                }
+                XCTAssertTrue(whole == expected, "\(size), \(change)")
+            }
+        }
+        XCTAssertEqual(try copies(), copiesBefore)
+        XCTAssertThrowsError(try SongFileBytes.whole(url))
+    }
+
     func testFilesThatCannotBeLoaded() throws {
         XCTAssertThrowsError(try SongFileBytes.load(folder.appendingPathComponent("missing.flac")))
         XCTAssertThrowsError(try SongFileBytes.load(folder))
