@@ -110,6 +110,8 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
         didSet { preferences.panel = panel }
     }
     var paletteVisible = false
+    /// Set when the player is opened for its queue. A narrow window otherwise starts on the cover.
+    @ObservationIgnored var opensPlayerOnQueue = false
     /// Goes up when the page that is already chosen is asked for again, which brings its first page back.
     var stackResets = 0
 

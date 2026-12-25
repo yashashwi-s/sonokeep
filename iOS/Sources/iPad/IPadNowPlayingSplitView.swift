@@ -370,6 +370,7 @@ public struct IPadNowPlayingSplitView<
     @State private var showingPractice = false
     @State private var showingLivingRoomDisplay = false
     @Environment(\.playerWindowID) private var windowID
+    @Environment(IPadWorkspacePresentation.self) private var workspace: IPadWorkspacePresentation?
 
     private var practiceMarkers: IPadPracticeMarkers {
         IPadPracticeMarkers(controller: playback ?? studio.playback, trackID: state.currentTrack?.id)
@@ -479,8 +480,12 @@ public struct IPadNowPlayingSplitView<
                 .onChange(of: useSplit, initial: true) { oldSplit, split in
                     isCurrentlySplit = split
                     if oldSplit == split {
+                        let startsOnQueue = workspace?.opensPlayerOnQueue == true
+                        workspace?.opensPlayerOnQueue = false
                         if !split {
-                            if selectedPanel == .lyrics || listening.iPadArrangement == .reading || listening.mobileStage == .lyrics {
+                            if startsOnQueue {
+                                stackedSection = .upNext
+                            } else if selectedPanel == .lyrics || listening.iPadArrangement == .reading || listening.mobileStage == .lyrics {
                                 stackedSection = .lyrics
                             } else if selectedPanel == .savedQueues {
                                 stackedSection = .savedQueues
@@ -574,6 +579,20 @@ public struct IPadNowPlayingSplitView<
             if !isCurrentlySplit {
                 stackedSection = .upNext
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileToggleQueue)) { note in
+            guard note.isMeant(forWindow: windowID) else { return }
+            toggleQueue()
+        }
+    }
+
+    private func toggleQueue() {
+        if !isCurrentlySplit {
+            stackedSection = stackedSection == .upNext ? .player : .upNext
+        } else if selectedPanel != .upNext {
+            selectedPanel = .upNext
+        } else {
+            actions.onDismiss?()
         }
     }
 
@@ -2745,7 +2764,7 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
                     selectedPanel = selectedPanel == .lyrics ? .upNext : .lyrics
                 },
                 onToggleQueue: {
-                    selectedPanel = .upNext
+                    NotificationCenter.default.post(name: .sonoKeepMobileToggleQueue, object: windowID)
                 },
                 onOpenSettings: { routeMainWindow(to: .settings) },
                 onImportFromFiles: {

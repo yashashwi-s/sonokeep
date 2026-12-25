@@ -1345,9 +1345,11 @@ public struct MobileAdaptiveShellView<
                 if tier == .compact {
                     compactPanel = isPresentingNowPlaying && compactPanel == .upNext ? nil : .upNext
                     isPresentingNowPlaying = true
-                } else if isPresentingNowPlaying && nowPlayingPanel == .upNext {
-                    isPresentingNowPlaying = false
+                } else if isPresentingNowPlaying {
+                    // Only the player knows whether the queue stands beside the cover or behind it.
+                    NotificationCenter.default.post(name: .sonoKeepMobileToggleQueue, object: windowRouteID)
                 } else {
+                    workspace.opensPlayerOnQueue = true
                     nowPlayingPanel = .upNext
                     isPresentingNowPlaying = true
                 }
