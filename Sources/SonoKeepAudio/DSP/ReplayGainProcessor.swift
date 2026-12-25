@@ -85,6 +85,13 @@ public final class ReplayGainProcessor: @unchecked Sendable {
     @inline(__always)
     var isDelayingAudio: Bool { lookahead.isRunning }
 
+    /// Audio-thread only: the level is not the original one yet, or will not be from the next block on. Skipping this stage
+    /// then would be a jump.
+    @inline(__always)
+    var isAudioThreadEngaged: Bool {
+        isDelayingAudio || abs(currentGain - 1.0) > 1e-6 || (!isBypassed && abs(targetGain - 1.0) > 1e-6)
+    }
+
     /// Audio-thread only: how many frames the limiter puts the sound behind.
     @inline(__always)
     var limiterDelayFrames: Int { lookahead.blend > 0 ? TruePeakLookahead.delay : 0 }

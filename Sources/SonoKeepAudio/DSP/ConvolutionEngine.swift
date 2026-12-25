@@ -254,8 +254,9 @@ public final class ConvolutionEngine: @unchecked Sendable {
                     wetGain = levelStart.wet + (levelTarget.wet - levelStart.wet) * share
                     if levelFramesLeft == 0 { (dry, wetGain) = levelTarget }
                 }
-                let inL = left[i]
-                let inR = right[i]
+                // One broken sample would spoil the sound for the whole length of the filter.
+                let inL = left[i].isFinite ? left[i] : 0
+                let inR = right[i].isFinite ? right[i] : 0
                 // The slot about to be overwritten holds the sample from one block ago: the dry signal, already lined up
                 // with the convolved signal. Mixing in the undelayed input instead would comb-filter the music.
                 var dryL = inputLeft[blockIndex]
@@ -374,6 +375,8 @@ public final class ConvolutionEngine: @unchecked Sendable {
     private var settings: ConvolutionSettings = ConvolutionSettings()
     private var loadedInfo: LoadedImpulseInfo? = nil
     private var isProtectedBypassed: Bool = false
+    /// Counts the filters asked for. Converting takes a while, and only the latest one asked for may be put to use.
+    private var newestBuild: UInt64 = 0
 
     // Fast lock-free atomic flag for SignalPath / limiter checks
     private let activeFlag = CompatAtomicBool(false)
@@ -434,6 +437,8 @@ public final class ConvolutionEngine: @unchecked Sendable {
         os_unfair_lock_lock(&lock)
         let autoNormChanged = newSettings.autoNormalizeGain != settings.autoNormalizeGain
         settings = newSettings
+        if autoNormChanged { newestBuild &+= 1 }
+        let build = newestBuild
         let srcL = sourceLeftIR
         let srcR = sourceRightIR
         let srcSR = sourceSampleRate
@@ -446,7 +451,8 @@ public final class ConvolutionEngine: @unchecked Sendable {
                 sourceRight: srcR,
                 sourceSampleRate: srcSR,
                 targetSampleRate: curSR,
-                autoNormalize: newSettings.autoNormalizeGain
+                autoNormalize: newSettings.autoNormalizeGain,
+                build: build
             )
         } else {
             os_unfair_lock_lock(&lock)
@@ -461,6 +467,7 @@ public final class ConvolutionEngine: @unchecked Sendable {
         let previous = (kernel, nextKernel)
         if !activeFlag.load(ordering: .acquiring) { kernel = nil }
         nextKernel = nil
+        newestBuild &+= 1
         sourceLeftIR = []
         sourceRightIR = []
         loadedInfo = nil
@@ -483,6 +490,8 @@ public final class ConvolutionEngine: @unchecked Sendable {
             return
         }
         currentSampleRate = clamped
+        newestBuild &+= 1
+        let build = newestBuild
         let srcL = sourceLeftIR
         let srcR = sourceRightIR
         let srcSR = sourceSampleRate
@@ -495,14 +504,16 @@ public final class ConvolutionEngine: @unchecked Sendable {
                 sourceRight: srcR,
                 sourceSampleRate: srcSR,
                 targetSampleRate: clamped,
-                autoNormalize: autoNorm
+                autoNormalize: autoNorm,
+                build: build
             )
         }
     }
 
     public func reset() {
         os_unfair_lock_lock(&lock)
-        kernel?.resetState(engaged: true)
+        // Switched off, it stays ready to fade in: at full strength it would begin with the silence of an empty filter.
+        kernel?.resetState(engaged: activeFlag.load(ordering: .acquiring))
         os_unfair_lock_unlock(&lock)
     }
 
@@ -570,9 +581,22 @@ public final class ConvolutionEngine: @unchecked Sendable {
         let rightChannel = right ?? left
         guard rightChannel.count == left.count else { throw ConvolutionError.invalidImpulseLength }
 
+        var info = LoadedImpulseInfo(
+            filePath: filePath,
+            displayName: displayName,
+            originalSampleRate: sampleRate,
+            targetSampleRate: sampleRate,
+            channelCount: right == nil ? 1 : 2,
+            frameCount: left.count,
+            normalizationGainLinear: 1,
+            waveformPreview: Self.impulseWaveformPreview(samples: left, buckets: 64)
+        )
+
         os_unfair_lock_lock(&lock)
         let targetSR = currentSampleRate
         let autoNorm = settings.autoNormalizeGain
+        info.targetSampleRate = targetSR
+        loadedInfo = info // `rebuildKernel` fills in the gain, also when another change overtakes this one
         sourceLeftIR = left
         sourceRightIR = rightChannel
         sourceSampleRate = max(8_000, sampleRate)
@@ -581,6 +605,8 @@ public final class ConvolutionEngine: @unchecked Sendable {
         settings.sourceSampleRateHz = Int(clamped: sampleRate.rounded())
         settings.sourceChannelCount = right == nil ? 1 : 2
         settings.sourceFrameCount = left.count
+        newestBuild &+= 1
+        let build = newestBuild
         os_unfair_lock_unlock(&lock)
 
         let normGain = rebuildKernel(
@@ -588,23 +614,11 @@ public final class ConvolutionEngine: @unchecked Sendable {
             sourceRight: rightChannel,
             sourceSampleRate: max(8_000, sampleRate),
             targetSampleRate: targetSR,
-            autoNormalize: autoNorm
+            autoNormalize: autoNorm,
+            build: build
         )
 
-        let preview = Self.impulseWaveformPreview(samples: left, buckets: 64)
-        let info = LoadedImpulseInfo(
-            filePath: filePath,
-            displayName: displayName,
-            originalSampleRate: sampleRate,
-            targetSampleRate: targetSR,
-            channelCount: right == nil ? 1 : 2,
-            frameCount: left.count,
-            normalizationGainLinear: normGain,
-            waveformPreview: preview
-        )
-        os_unfair_lock_lock(&lock)
-        loadedInfo = info
-        os_unfair_lock_unlock(&lock)
+        info.normalizationGainLinear = normGain
         return info
     }
 
@@ -614,7 +628,8 @@ public final class ConvolutionEngine: @unchecked Sendable {
         sourceRight: [Float],
         sourceSampleRate: Double,
         targetSampleRate: Double,
-        autoNormalize: Bool
+        autoNormalize: Bool,
+        build: UInt64
     ) -> Float {
         var resampledL = Self.resample(sourceLeft, from: sourceSampleRate, to: targetSampleRate)
         var resampledR = Self.resample(sourceRight, from: sourceSampleRate, to: targetSampleRate)
@@ -658,6 +673,10 @@ public final class ConvolutionEngine: @unchecked Sendable {
             startsEngaged: false
         )
         os_unfair_lock_lock(&lock)
+        guard build == newestBuild else {
+            os_unfair_lock_unlock(&lock)
+            return normGain
+        }
         // Keep the old kernel alive past the unlock, so its buffers are never freed while the audio thread waits.
         let previous = (kernel, nextKernel, finishedKernel)
         finishedKernel = nil

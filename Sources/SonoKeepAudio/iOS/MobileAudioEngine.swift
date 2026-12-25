@@ -1243,7 +1243,7 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
         let dspActive = auditionGainActive
             || equalizerDSP.isAudioThreadActive
             || nightContourDSP.isAudioThreadEngaged
-            || convolutionEngine.isAudioThreadActive
+            || convolutionEngine.isAudioThreadEngaged
             || stereoMatrixDSP.isAudioThreadEngaged
             || crossfeedDSP.isAudioThreadActive
         replayGainProcessor.processLimiterStereo(
@@ -3078,7 +3078,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         let dspActive = auditionGainActive
             || equalizerDSP.isEffectivelyActive
             || nightContourDSP.isAudioThreadEngaged
-            || convolutionEngine.isAudioThreadActive
+            || convolutionEngine.isAudioThreadEngaged
             || stereoMatrixDSP.isAudioThreadEngaged
             || crossfeedDSP.isActive
         replayGainProcessor.processLimiterStereo(

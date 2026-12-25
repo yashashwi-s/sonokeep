@@ -11,6 +11,7 @@ public final class CrossfeedDSP: @unchecked Sendable {
 
     private struct Coefficients {
         var isEnabled: Bool = false
+        var isProtected: Bool = false
         var sampleRate: Double = 44100.0
         var filter = BS2BFilter(cutoffHz: 700, feedLevelDb: 4.5, sampleRate: 44_100)
     }
@@ -28,9 +29,10 @@ public final class CrossfeedDSP: @unchecked Sendable {
             previousInput = x
         }
 
-        mutating func flushDenormals() {
-            if abs(cross) < 1e-24 { cross = 0 }
-            if abs(direct) < 1e-24 { direct = 0 }
+        mutating func settle() {
+            cross = settledFilterState(cross)
+            direct = settledFilterState(direct)
+            previousInput = settledFilterState(previousInput)
         }
     }
 
@@ -158,6 +160,7 @@ public final class CrossfeedDSP: @unchecked Sendable {
     private func recomputeLocked() {
         var c = Coefficients()
         c.sampleRate = _sampleRate
+        c.isProtected = _isProtectedBypassed
         if _isProtectedBypassed || _preset == .off {
             c.isEnabled = false
         } else {
@@ -176,6 +179,16 @@ public final class CrossfeedDSP: @unchecked Sendable {
         if pendingReset {
             clearFilterState()
             pendingReset = false
+        }
+
+        if stagedVersion != audioVersion, staged.isProtected {
+            // Protected output must be untouched from the very next buffer, so nothing fades out into it.
+            active = staged
+            audioVersion = stagedVersion
+            bypassMix = 0.0
+            targetBypassMix = 0.0
+            clearFilterState()
+            return
         }
 
         // A change that arrives while the last one still fades in waits for its end, at most 15 ms.
@@ -247,8 +260,8 @@ public final class CrossfeedDSP: @unchecked Sendable {
             right[index] = Float(f.gain * (r.direct + l.cross))
             index += stride
         }
-        l.flushDenormals()
-        r.flushDenormals()
+        l.settle()
+        r.settle()
         stateL = l
         stateR = r
     }
