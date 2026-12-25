@@ -114,6 +114,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
     private var loopStartFrame: Int64?
     private var loopEndFrame: Int64?
     private var loopStartSeconds: Double = 0.0
+    private var loopSeam = LoopSeam()
 
     // Bounded scratch buffers for crossfade overlap blending (~32 KB total)
     private var scratchPrimaryL: [Float] = []
@@ -284,6 +285,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
         if let track, primaryTrack.id != track.id || primaryTrack.filePath != track.filePath { return false }
         let clamped = max(0.0, seconds)
         try primaryDecoder.seek(toSeconds: clamped)
+        loopSeam.reset()
         primaryResampler.reset()
         primaryOutputFramesProduced = Int64((clamped * outputSampleRate).rounded())
         if crossfadeActive, let nDec = nextDecoder {
@@ -333,6 +335,9 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
         var transitions: [MobileGaplessTransition] = []
         var hitFinalEOF = false
         var consecutiveZeroLoopReads = 0
+        defer {
+            if totalProduced > 0 { loopSeam.played(left: left[totalProduced - 1], right: right[totalProduced - 1]) }
+        }
 
         while totalProduced < maxFrames {
             let remainingInRequest = maxFrames - totalProduced
@@ -344,6 +349,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                 if primaryDecoder.currentFrame >= lEnd {
                     try primaryDecoder.seek(toFrame: lStart)
                     primaryResampler.reset()
+                    loopSeam.wrapped(sampleRate: outputSampleRate)
                     transitions.append(
                         MobileGaplessTransition(
                             frameOffsetInBlock: totalProduced,
@@ -373,6 +379,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                     right: dstR,
                     maxOutputFrames: maxFramesBeforeB
                 )
+                loopSeam.process(left: dstL, right: dstR, count: framesRead)
                 totalProduced += framesRead
                 primaryOutputFramesProduced += Int64(framesRead)
 
@@ -389,6 +396,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                 if primaryDecoder.currentFrame >= lEnd || framesRead < maxFramesBeforeB {
                     try primaryDecoder.seek(toFrame: lStart)
                     primaryResampler.reset()
+                    loopSeam.wrapped(sampleRate: outputSampleRate)
                     transitions.append(
                         MobileGaplessTransition(
                             frameOffsetInBlock: totalProduced,
