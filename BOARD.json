@@ -1,7 +1,7 @@
 {
  "area": "mac",
- "updated": "2026-12-25T07:27:04Z",
- "now": "Repairing what the 25 new pictures of Settings and sheets showed.",
+ "updated": "2026-12-25T07:35:23Z",
+ "now": "The test Mac checks the last repairs and takes 24 pictures of pages nobody has seen lately.",
  "limits": {
   "at": "2026-12-25T07:26:48Z",
   "window": 60,
@@ -1185,6 +1185,25 @@
     "6bd8b174",
     "ce3a1440",
     "bf87c6d9"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-73",
+   "title": "Tools and equalizer pages: menus end at one line, rows break where there is no room",
+   "type": "polish",
+   "status": "testing",
+   "note": "In the converter, CUE sheets, workbench, routing, blind test and drive pages, menus stood in the middle of their space. In German, two rows had no room for their words, and one hint named a button that has another name. Written, not proved yet; 24 new pictures of these pages come with the next check.",
+   "updated": "2026-12-25T07:35:23Z",
+   "commits": [
+    "6b380428",
+    "c33b1439",
+    "05c2005e",
+    "0bdf9ab3",
+    "c4433ce3",
+    "fff28fb3",
+    "9f323e77"
    ],
    "media": [],
    "comments": []
