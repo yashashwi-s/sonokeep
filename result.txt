@@ -1,0 +1,60 @@
+iphone: build success, tests failure
+	 Executed 10 tests, with 0 failures (0 unexpected) in 2.619 (2.623) seconds
+	 Executed 12 tests, with 0 failures (0 unexpected) in 0.630 (0.634) seconds
+	 Executed 12 tests, with 0 failures (0 unexpected) in 2.293 (2.297) seconds
+	 Executed 12 tests, with 0 failures (0 unexpected) in 2.869 (2.874) seconds
+	 Executed 12 tests, with 1 test skipped and 0 failures (0 unexpected) in 0.831 (0.837) seconds
+	 Executed 13 tests, with 0 failures (0 unexpected) in 0.207 (0.217) seconds
+	 Executed 13 tests, with 0 failures (0 unexpected) in 11.464 (11.471) seconds
+	 Executed 14 tests, with 0 failures (0 unexpected) in 13.843 (13.848) seconds
+	 Executed 15 tests, with 0 failures (0 unexpected) in 1.569 (1.575) seconds
+	 Executed 15 tests, with 0 failures (0 unexpected) in 3.300 (3.305) seconds
+	 Executed 15 tests, with 0 failures (0 unexpected) in 5.163 (5.201) seconds
+	 Executed 15 tests, with 1 test skipped and 0 failures (0 unexpected) in 0.820 (0.825) seconds
+	 Executed 18 tests, with 0 failures (0 unexpected) in 4.180 (4.217) seconds
+	 Executed 18 tests, with 0 failures (0 unexpected) in 6.730 (6.737) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.008 (0.009) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.012 (0.012) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 1.244 (1.263) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 1.930 (1.931) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 35.489 (35.491) seconds
+	 Executed 20 tests, with 0 failures (0 unexpected) in 5.053 (5.061) seconds
+	 Executed 20 tests, with 0 failures (0 unexpected) in 5.569 (5.607) seconds
+	 Executed 21 tests, with 0 failures (0 unexpected) in 18.484 (18.507) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.015 (0.017) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.108 (0.110) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.460 (0.461) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.918 (0.919) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.006 (0.028) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.013 (0.014) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.092 (0.093) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 1.017 (1.019) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 6.140 (6.161) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.038 (0.040) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.136 (0.138) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.220 (0.222) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 1.749 (1.751) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 69.628 (69.632) seconds
+	 Executed 5 tests, with 2 failures (0 unexpected) in 1.540 (1.542) seconds
+	 Executed 500 tests, with 2 tests skipped and 2 failures (0 unexpected) in 270.689 (271.129) seconds
+	 Executed 500 tests, with 2 tests skipped and 2 failures (0 unexpected) in 270.689 (271.131) seconds
+	 Executed 53 tests, with 0 failures (0 unexpected) in 7.894 (7.913) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.041 (0.043) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.517 (0.519) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.777 (0.780) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.942 (0.945) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 1.066 (1.068) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 13.702 (13.704) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.087 (0.090) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.134 (0.136) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.223 (0.225) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.327 (0.329) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.339 (0.341) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.385 (0.387) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.391 (0.394) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.729 (0.748) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 10.370 (10.373) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.813 (0.816) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 25.515 (25.520) seconds
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileCutOffTextTests.swift:93: error: -[SonoKeepMobileTests.MobileCutOffTextTests testTitlesOfTheLyricsTimerAndANewCopyFitBetweenTheirButtons] : XCTAssertLessThan failed: ("221.84910142421722") is not less than ("182.73450922966003") - de: Neues physisches Exemplar
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileCutOffTextTests.swift:93: error: -[SonoKeepMobileTests.MobileCutOffTextTests testTitlesOfTheLyricsTimerAndANewCopyFitBetweenTheirButtons] : XCTAssertLessThan failed: ("222.28086161613464") is not less than ("180.0948303937912") - fr: Nouvel exemplaire physique
