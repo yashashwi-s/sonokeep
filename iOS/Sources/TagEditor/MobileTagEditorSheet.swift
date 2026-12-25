@@ -86,6 +86,8 @@ public struct MobileTagEditorSheet: View {
     @State private var isMixedField: Set<EditableFieldKey>
     @State private var explicitlyClearedMixedFields: Set<EditableFieldKey> = []
     private let originallyMixedFields: Set<EditableFieldKey>
+    /// What the fields said when the page opened. A field that says it again is not a change.
+    private let originalTexts: [EditableFieldKey: String]
 
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var replacementArtworkData: Data?
@@ -186,6 +188,12 @@ public struct MobileTagEditorSheet: View {
         _classicalText = State(initialValue: classical)
         _isMixedField = State(initialValue: mixed)
         self.originallyMixedFields = mixed
+        self.originalTexts = [
+            .title: initialTitle, .artists: initialArtist, .album: initialAlbum, .albumArtists: initialAlbumArtist,
+            .composers: initialComposer, .genres: initialGenre, .year: initialYear,
+            .trackNumber: initialTrackNum, .trackTotal: initialTrackTotal,
+            .discNumber: initialDiscNum, .discTotal: initialDiscTotal
+        ]
     }
 
     private var hasUnsavedChanges: Bool {
@@ -427,6 +435,13 @@ public struct MobileTagEditorSheet: View {
         MobileHaptics.error(reduceMotion: reduceMotion)
     }
 
+    /// The picture is the one of the first song, so the page says when others have a different one.
+    private var artworkTitle: LocalizedStringKey {
+        if removeArtwork { return "No Cover Artwork" }
+        let isMixed = replacementArtworkData == nil && Set(tracks.compactMap(\.artworkHash)).count > 1
+        return isMixed ? "Different Covers" : "Cover Artwork"
+    }
+
     private var artworkSection: some View {
         Section("Artwork") {
             HStack(spacing: 16) {
@@ -460,7 +475,7 @@ public struct MobileTagEditorSheet: View {
                 .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(removeArtwork ? "No Cover Artwork" : "Cover Artwork")
+                    Text(artworkTitle)
                         .font(.subheadline.weight(.medium))
                     Text(isBatchEdit ? "Applies to all \(tracks.count) selected songs" : "Embedded or cached cover image")
                         .font(.caption)
@@ -580,8 +595,12 @@ public struct MobileTagEditorSheet: View {
                 get: { isCompilation },
                 set: { newValue in
                     isCompilation = newValue
-                    dirtyFields.insert(.isCompilation)
                     isMixedField.remove(.isCompilation)
+                    if !originallyMixedFields.contains(.isCompilation) && newValue == tracks.first?.isCompilation {
+                        dirtyFields.remove(.isCompilation)
+                    } else {
+                        dirtyFields.insert(.isCompilation)
+                    }
                 }
             )) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -612,14 +631,15 @@ public struct MobileTagEditorSheet: View {
                 ForEach(ClassicalTag.allCases, id: \.self) { tag in
                     classicalField(tag)
                 }
-                if invalidClassicalReplacement {
-                    Text("Enter a value for each replacement. Movement numbers must be between 1 and 999.")
-                        .font(.footnote).foregroundStyle(palette.cautionColor)
-                }
                 Text("Separate conductors with a semicolon. Classical fields are saved on this device.")
                     .font(.footnote).foregroundStyle(.secondary)
             } label: {
                 Label("Classical", systemImage: "music.quarternote.3").frame(minHeight: 44)
+            }
+            // Below the fields and not among them: Save waits for this also while they are folded away.
+            if invalidClassicalReplacement {
+                Text("Enter a value for each replacement. Movement numbers must be between 1 and 999.")
+                    .font(.footnote).foregroundStyle(palette.cautionColor)
             }
         }
     }
@@ -636,7 +656,8 @@ public struct MobileTagEditorSheet: View {
                 }
                 .frame(minHeight: 44)
             } else {
-                Text(tag.title).font(.subheadline).foregroundStyle(.secondary)
+                Text(tag.title).font(.subheadline)
+                    .foregroundStyle(mode == .keep ? Color.secondary : palette.accentColor)
             }
             if !isBatchEdit || mode == .replace {
                 TextField(tag.title, text: Binding(
@@ -760,6 +781,11 @@ public struct MobileTagEditorSheet: View {
 
     // MARK: - Field Helpers
 
+    /// The name of a changed field has the accent colour, so that it is clear what Save will write.
+    private func labelColor(_ keys: EditableFieldKey...) -> Color {
+        keys.contains { dirtyFields.contains($0) } ? palette.accentColor : .secondary
+    }
+
     private func allowsExplicitBatchClear(for key: EditableFieldKey) -> Bool {
         switch key {
         case .albumArtists, .composers, .genres, .year, .trackNumber, .trackTotal, .discNumber, .discTotal:
@@ -776,6 +802,8 @@ public struct MobileTagEditorSheet: View {
             // Backspacing a mixed batch field back to empty reverts to "keep mixed" instead of wiping all tracks.
             dirtyFields.remove(key)
             isMixedField.insert(key)
+        } else if !originallyMixedFields.contains(key) && next == originalTexts[key] {
+            dirtyFields.remove(key)
         } else {
             dirtyFields.insert(key)
             isMixedField.remove(key)
@@ -843,7 +871,7 @@ public struct MobileTagEditorSheet: View {
                 HStack {
                     Text(label)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(labelColor(key))
                     Spacer()
                     mixedBatchClearControl(label: label, text: text, key: key)
                 }
@@ -855,7 +883,7 @@ public struct MobileTagEditorSheet: View {
         } else {
             HStack(alignment: .center, spacing: 12) {
                 Text(label)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(labelColor(key))
                     .frame(minWidth: 96, alignment: .leading)
                 TextField(placeholder, text: fieldBinding)
                     .keyboardType(keyboard)
@@ -882,7 +910,7 @@ public struct MobileTagEditorSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(rowLabel)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(labelColor(numberKey, totalKey))
                 labeledCompactNumber(
                     numberPlaceholder,
                     accessibilityLabel: numberAccessibility,
@@ -902,7 +930,7 @@ public struct MobileTagEditorSheet: View {
         } else {
             HStack(alignment: .center, spacing: 10) {
                 Text(rowLabel)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(labelColor(numberKey, totalKey))
                     .frame(minWidth: 96, alignment: .leading)
                 labeledCompactNumber(
                     numberPlaceholder,
@@ -930,7 +958,7 @@ public struct MobileTagEditorSheet: View {
     ) -> some View {
         let placeholder: String = {
             if explicitlyClearedMixedFields.contains(key) { return String(localized: "Clear") }
-            return isMixedField.contains(key) ? String(localized: "Multiple Values") : placeholderLabel
+            return isMixedField.contains(key) ? String(localized: "Mixed") : placeholderLabel
         }()
         return TextField(placeholder, text: Binding(
             get: { text.wrappedValue },
