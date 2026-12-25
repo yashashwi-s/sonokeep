@@ -197,6 +197,8 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
     /// The scope grew or changed since the last complete sync. The change log only lists edits, so music that was
     /// already on the Mac arrives only with a full pull.
     var needsFullScopePull: Bool = false
+    /// `SyncScopeResponseMessage.selection` of the last sync.
+    var lastSelection: String?
     var pendingOutboundBatchID: UUID?
     var pendingOutboundBatch: MobilePendingOutboundBatch?
     var pendingOutboundQueue: [MobilePendingOutboundBatch] = []
@@ -212,7 +214,7 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case scopeUpdatedAt, hasUnpushedScopeChange, lastSyncedScope, needsLosslessUpgrade, needsFullScopePull
         case pendingOutboundBatchID, pendingOutboundBatch, pendingOutboundQueue
-        case syncedTrackIDs, lastSyncedStudioAppearanceAt, tracksToRetry, removedOnDeviceTrackIDs
+        case syncedTrackIDs, lastSyncedStudioAppearanceAt, tracksToRetry, removedOnDeviceTrackIDs, lastSelection
     }
 
     init(from decoder: Decoder) throws {
@@ -223,6 +225,7 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
         needsLosslessUpgrade = try c.decodeIfPresent(Bool.self, forKey: .needsLosslessUpgrade) ?? false
         // Missing in state saved before this flag existed: pull everything in scope once to be sure.
         needsFullScopePull = try c.decodeIfPresent(Bool.self, forKey: .needsFullScopePull) ?? true
+        lastSelection = try c.decodeIfPresent(String.self, forKey: .lastSelection)
         pendingOutboundBatchID = try c.decodeIfPresent(UUID.self, forKey: .pendingOutboundBatchID)
         pendingOutboundBatch = try c.decodeIfPresent(MobilePendingOutboundBatch.self, forKey: .pendingOutboundBatch)
         pendingOutboundQueue = try c.decodeIfPresent([MobilePendingOutboundBatch].self, forKey: .pendingOutboundQueue) ?? []
@@ -1328,6 +1331,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                     meta.removedOnDeviceTrackIDs = []
                 }
             }
+            // Songs that got into "most played" or a smart playlist without a change of their own are in no change log.
+            if let selection = resp.selection, selection != meta.lastSelection { meta.needsFullScopePull = true }
+            meta.lastSelection = resp.selection
             meta.hasUnpushedScopeChange = false
             meta.lastSyncedScope = resp.scope
             persistedState.peerMetadata[peerID] = meta
@@ -1750,6 +1756,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         var referencedTrackIDs = Set<UUID>()
         for ev in statChanges {
             statChangeIDs.append(ev.id)
+            referencedTrackIDs.insert(ev.trackID)
             if ev.skipCountDelta > 0 {
                 skipDeltaByTrackID[ev.trackID, default: 0] += ev.skipCountDelta
                 referencedTrackIDs.insert(ev.trackID)
@@ -1794,6 +1801,11 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 pushedBaselineByTrackID[track.id] = track.playCount
             }
         }
+
+        let ofDeletedSongs = SyncMergeEngine.unsentChanges(
+            ofDeletedSongsIn: statChanges, besides: Set(tracksByID.keys), originDeviceID: localPeerID
+        )
+        playDeltas += ofDeletedSongs.plays
 
         // 2. Ratings, loved, tag/lyrics/artwork edits, and playlist creates/edits/deletes since lastOutSeq
         var ratingTrackIDs = Set<UUID>()
@@ -1865,7 +1877,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 updatedAt: updatedAt,
                 originDeviceID: localPeerID
             )
-        }
+        } + ofDeletedSongs.ratings
 
         let lovedUpdates: [SyncLovedUpdate] = lovedTrackIDs.compactMap { id in
             guard let t = tracksByID[id], let updatedAt = t.lovedUpdatedAt else { return nil }
@@ -3016,6 +3028,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                     tracks: allTracks,
                     virtualTagDefinitions: virtualTags,
                     sourceNames: sourceNames,
+                    randomSeed: sp.syncRandomSeed,
                     manualPlaylists: allManualPlaylists,
                     smartPlaylists: allSmartPlaylists
                 )
