@@ -1,0 +1,102 @@
+# The same song twice, once small. Which one is X? The app draws lots, nobody knows it before the end.
+mac look studio light
+launch
+sleep 4
+mac pair Pink Cloud=48
+sleep 12
+tap Library
+sleep 1
+tap~ Albums,
+sleep 2
+tap~ Pink Cloud
+sleep 2
+shot pair
+tree pair
+tap~ 1, Lift
+sleep 2
+tap~ Now Playing,
+sleep 2
+tap More song actions
+sleep 1
+tap Blind ABX Test
+sleep 2
+shot setup
+tree setup
+tap~ Choose Song B
+sleep 2
+tap~ small copy
+sleep 1.5
+shot both
+tree both
+tap Start Blind Session
+sleep 1.5
+clip blind0 slow
+sleep 0.2
+mark blind0
+tap~ Play A
+beat 48 Play B
+beat 48 Play X
+beat 48 X is B
+mark guess0
+beat 12 Finish Early
+mark reveal0
+sleep 5
+end
+shot result0
+tree result0
+tap New Blind Test
+sleep 1
+tap Start Blind Session
+sleep 1.5
+clip blind1 slow
+sleep 0.2
+mark blind1
+tap~ Play A
+beat 48 Play B
+beat 48 Play X
+beat 48 X is B
+mark guess1
+beat 12 Finish Early
+mark reveal1
+sleep 5
+end
+shot result1
+tree result1
+tap New Blind Test
+sleep 1
+tap Start Blind Session
+sleep 1.5
+clip blind2 slow
+sleep 0.2
+mark blind2
+tap~ Play A
+beat 48 Play B
+beat 48 Play X
+beat 48 X is B
+mark guess2
+beat 12 Finish Early
+mark reveal2
+sleep 5
+end
+shot result2
+tree result2
+tap New Blind Test
+sleep 1
+tap Start Blind Session
+sleep 1.5
+clip blind3 slow
+sleep 0.2
+mark blind3
+tap~ Play A
+beat 48 Play B
+beat 48 Play X
+beat 48 X is B
+mark guess3
+beat 12 Finish Early
+mark reveal3
+sleep 5
+end
+shot result3
+tree result3
+tap New Blind Test
+sleep 1

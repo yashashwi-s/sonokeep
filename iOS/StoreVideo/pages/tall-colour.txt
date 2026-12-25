@@ -1,0 +1,47 @@
+# The whole collection from A to Z, then in the order of its colours.
+music *
+mac look mono dark
+launch -audio.sonokeep.albumsGrid.columnCount.v1 3
+sleep 4
+tap Library
+sleep 1
+tap~ Albums,
+sleep 3
+# once without a recording: the app looks at every cover for its colour
+tap Album view
+sleep 1.5
+shot menu
+tree menu
+tap Chromatic Archive
+sleep 12
+shot colours
+tree colours
+tap~ Water Lilies
+sleep 1
+shot chosen
+tree chosen
+launch -audio.sonokeep.albumsGrid.columnCount.v1 3
+sleep 4
+tap Library
+sleep 1
+tap~ Albums,
+sleep 4
+clip sort slow
+sleep 0.3
+mark grid
+sleep 1.5
+tap Album view
+sleep 0.8
+tap Chromatic Archive
+mark chosen
+sleep 3
+mark tap
+tap~ Water Lilies
+sleep 1.2
+tap~ Yellow Room
+sleep 1.2
+tap~ Rain Below
+sleep 1.5
+mark sort end
+end
+shot sort end

@@ -1,0 +1,105 @@
+# The back of a record: the cover turns round and has its songs, its people and its year.
+music Goldberg|Raven|Weather Systems|Symphony No. 7
+mac look paper light
+launch
+sleep 4
+tap Library
+sleep 1
+tap~ Albums,
+sleep 3
+tap~ Goldberg
+sleep 2
+tap Reverse Sleeve
+sleep 3
+shot goldberg back
+tree goldberg back
+tap Front Cover
+sleep 1.5
+shot goldberg front
+clip goldberg slow
+sleep 0.2
+mark goldberg
+sleep 1
+tap Reverse Sleeve
+mark goldberg back
+sleep 3.2
+tap Front Cover
+mark goldberg front
+sleep 1.4
+end
+tap Done
+sleep 1.5
+back
+sleep 1.5
+tap~ Raven,
+sleep 2
+tap Reverse Sleeve
+sleep 3
+shot raven back
+tree raven back
+tap Front Cover
+sleep 1.5
+shot raven front
+clip raven slow
+sleep 0.2
+mark raven
+sleep 1
+tap Reverse Sleeve
+mark raven back
+sleep 3.2
+tap Front Cover
+mark raven front
+sleep 1.4
+end
+tap Done
+sleep 1.5
+back
+sleep 1.5
+tap~ Weather Systems
+sleep 2
+tap Reverse Sleeve
+sleep 3
+shot weather back
+tree weather back
+tap Front Cover
+sleep 1.5
+shot weather front
+clip weather slow
+sleep 0.2
+mark weather
+sleep 1
+tap Reverse Sleeve
+mark weather back
+sleep 3.2
+tap Front Cover
+mark weather front
+sleep 1.4
+end
+tap Done
+sleep 1.5
+back
+sleep 1.5
+tap~ Symphony No. 7
+sleep 2
+tap Reverse Sleeve
+sleep 3
+shot symphony back
+tree symphony back
+tap Front Cover
+sleep 1.5
+shot symphony front
+clip symphony slow
+sleep 0.2
+mark symphony
+sleep 1
+tap Reverse Sleeve
+mark symphony back
+sleep 3.2
+tap Front Cover
+mark symphony front
+sleep 1.4
+end
+tap Done
+sleep 1.5
+back
+sleep 1.5

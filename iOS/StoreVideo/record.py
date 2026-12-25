@@ -122,6 +122,21 @@ def nameless(text):
     return "ok"
 
 
+def pair(text):
+    """pair ALBUM=48: its first song twice, as it is and as a small MP3 with so many kbit/s. Both carry the same loudness tag."""
+    album, _, rate = text.partition("=")
+    f = album_files(album)[0]
+    title = sh("metaflac", "--show-tag=TITLE", f).stdout.strip().partition("=")[2]
+    with tempfile.TemporaryDirectory() as d:
+        whole, small = os.path.join(d, "1.flac"), os.path.join(d, "2.mp3")
+        shutil.copy(f, whole)
+        subprocess.run(["metaflac", "--set-tag=REPLAYGAIN_TRACK_GAIN=-7.00 dB", whole], check=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", whole, "-map", "0:a", "-map_metadata", "0", "-metadata", "title=%s, small copy" % title,
+                        "-id3v2_version", "3", "-c:a", "libmp3lame", "-b:a", rate + "k", small], check=True)
+        staged([(whole, title + ".flac"), (small, title + " small.mp3")])
+    return "ok"
+
+
 def photo(name):
     """photo ALBUM: its cover lies in Photos, taken on 14 June 2024, so that the robot finds it by its date."""
     f = album_files(name)[0]
@@ -245,8 +260,8 @@ def answer(request):
         return folder(rest)
     if verb == "fresh":
         return fresh()
-    if verb in ("rated", "nameless", "photo", "badge"):
-        return {"rated": lambda x: rated(x.split("|")), "nameless": nameless, "photo": photo, "badge": badge}[verb](rest)
+    if verb in ("rated", "nameless", "photo", "badge", "pair"):
+        return {"rated": lambda x: rated(x.split("|")), "nameless": nameless, "photo": photo, "badge": badge, "pair": pair}[verb](rest)
     if verb == "sharing":  # sharing 0.5 Album|Album: one after the other, while the robot goes on
         pause, _, names = rest.partition(" ")
         threading.Thread(target=later, args=(names.split("|"), float(pause)), daemon=True).start()

@@ -11,6 +11,7 @@ import XCTest
 ///   slide <x1> <y1> <x2> <y2> <seconds> [<rest in seconds>]      a finger that starts and stops softly
 ///   drag~ <seconds> <dx> <dy> <part of it>       takes hold of something and moves it by part of the screen
 ///   path <x> <y> [<x> <y> <seconds>] ...       one finger from place to place without leaving the glass
+///   sweep <rest> <seconds> <part|part|...>     one finger from thing to thing in one row, with a rest on each; others are left out
 ///   pinch <x> <y> <distance at first> <in the end> <seconds>     two fingers, distances in parts of the width
 ///   flick <x1> <y1> <x2> <y2> <seconds>          a finger that leaves while it moves, the page runs on
 ///   upload <pause> <Album|Album>    sends albums through "Transfer from Web Browser" while the robot goes on
@@ -211,6 +212,17 @@ final class Robot: XCTestCase {
                 clock += length
             }
             return finger(places, times, clock + 0.05 * slow)
+        case "sweep": // the things are looked for first, then the finger goes over those that stand beside the first one
+            let split = rest.split(separator: " ", maxSplits: 2).map(String.init)
+            guard split.count == 3, let pause = Double(split[0]), let step = Double(split[1]) else { return "bad step" }
+            let found = split[2].components(separatedBy: "|").compactMap { element($0, partly: true)?.frame }
+            guard let first = found.first else { return "not on screen" }
+            let row = found.filter { abs($0.midY - first.midY) < 30 }.map { CGPoint(x: $0.midX, y: first.midY) }
+            guard row.count > 1 else { return "only one in this row" }
+            let part = { (p: CGPoint) in String(format: "%.4f %.4f", (p.x - self.app.frame.minX) / self.app.frame.width, (p.y - self.app.frame.minY) / self.app.frame.height) }
+            var way = part(row[0]) + " " + part(row[0]) + " \(max(pause, 0.6))"
+            for place in row.dropFirst() { way += " " + part(place) + " \(step) " + part(place) + " \(pause)" }
+            return run("path", way)
         case "pinch": // pinch <x> <y> <distance at the start> <at the end> <seconds>, distances in parts of the width
             let n = numbers(rest)
             guard n.count == 5 else { return "bad step" }

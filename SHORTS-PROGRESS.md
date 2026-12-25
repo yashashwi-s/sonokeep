@@ -34,3 +34,5 @@
 - Dropped: line (5, 6, 5), stars (4, 5, 5), looks (5, 6, 4), minute (4, 5, 5), undo (4), moving in (5), home screen, from the desk. Their plans stay for line, stars, looks, minute.
 - For the iPhone app: the tapped star fills about a second after the others (tall-stars-live, 19 to 20.5 s; simulator).
 - Ideas for a next round: a song with a voice and a licence would save "line"; nothing else is open. No unsaved work, no wip branches.
+- 25 Dec 07:20 IST, new round. Four new ideas, all with things everybody has: 15 the collection by colour (tall-colour), 16 blind test with a 48 kbit/s copy (tall-blind), 17 the back of a record (tall-sleeve), 18 a finger along the shelf (tall-shelf). Recorded together. New for the robot: "sweep"; new for record.py: "pair".
+- Blind test: song 853, two bars (4.8 s) each for A, B, X. X in the edit must be the file the app really chose (its trial log, result pictures); use a take whose guess was right.

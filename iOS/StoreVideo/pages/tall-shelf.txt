@@ -1,0 +1,35 @@
+# A finger along the backs of the records: each one stands up and shows its cover.
+music *
+mac look studio light
+launch
+sleep 4
+tap Library
+sleep 1
+tap~ Albums,
+sleep 3
+tap Album view
+sleep 1.5
+tap Record Rack
+sleep 8
+shot shelf
+tree shelf
+sweep 0.4 0.4 Raven,|Vine|The Red Kerchief|Rain Below|Préludes|Sunny Autumn|Violette|Woven|Symphony No. 7|Pastures|Night Ferry|Pink Cloud
+sleep 1
+shot after one
+tree after one
+clip shelf slow
+sleep 0.3
+mark shelf
+sweep 0.45 0.35 Raven,|Vine|The Red Kerchief|Rain Below|Préludes|Sunny Autumn|Violette|Woven|Symphony No. 7|Pastures|Night Ferry|Pink Cloud
+mark lifted
+sleep 1.5
+end
+shot shelf end
+clip second slow
+sleep 0.3
+mark second
+sweep 0.45 0.35 Night Ferry|Pink Cloud|Moon Over|Point of Light|Goldberg|Red Fuji|Wilderness|Gymnop|Composition,|Nocturnes|Fireworks|Red Collar
+mark lifted2
+sleep 1.5
+end
+shot second end

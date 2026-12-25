@@ -1,12 +1,12 @@
 {
  "area": "film",
- "updated": "2026-12-25T00:58:54Z",
- "now": "SHORT: five clips are finished in full quality, with texts, covers and an order for four weeks. This round is over.",
+ "updated": "2026-12-25T01:31:56Z",
+ "now": "SHORT: four new ideas are being recorded: records by colour, a finger along the shelf, the back of a record, and a blind listening test.",
  "limits": {
-  "at": "2026-12-25T00:58:54Z",
-  "window": 47,
+  "at": "2026-12-25T01:29:56Z",
+  "window": 59,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 46
+  "week": 47
  },
  "cards": [
   {
@@ -261,6 +261,50 @@
    "status": "testing",
    "note": "Texts and covers for the five finished clips and an order for four weeks, in the private store as clips-kit-tall.zip. Please look at one thing: the licence file of the songs is Mixkit's own free licence, not Creative Commons as your older plan says. It allows social media, but no remixing.",
    "updated": "2026-12-25T00:58:54Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "SHORT-15",
+   "title": "SHORT-15: records in the order of their colours",
+   "type": "film",
+   "status": "doing",
+   "note": "All albums from A to Z, one tap, and they stand in the order of their colours. Being recorded.",
+   "updated": "2026-12-25T01:31:56Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "SHORT-16",
+   "title": "SHORT-16: can you hear the small file",
+   "type": "film",
+   "status": "doing",
+   "note": "The same song twice, once squeezed very small. The app hides which one is X, one listens and guesses. Being recorded.",
+   "updated": "2026-12-25T01:31:56Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "SHORT-17",
+   "title": "SHORT-17: the back of a record",
+   "type": "film",
+   "status": "doing",
+   "note": "A cover turns round and shows its songs and its people. Being recorded.",
+   "updated": "2026-12-25T01:31:56Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "SHORT-18",
+   "title": "SHORT-18: a finger along the shelf",
+   "type": "film",
+   "status": "todo",
+   "note": "The records stand with their backs to you, and each one steps forward under the finger. Being recorded.",
+   "updated": "2026-12-25T01:31:56Z",
    "commits": [],
    "media": [],
    "comments": []
