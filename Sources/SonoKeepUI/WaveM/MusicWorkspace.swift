@@ -141,7 +141,8 @@ final class MusicWorkspace: MusicRouting {
     func returnToOrigin() {
         stopPreview()
         _ = stack.popLast()
-        state.showsMusicWorkspace = !stack.isEmpty
+        // Back and Esc on the last page leave the workspace like Done, so the music does not stay slowed down.
+        if stack.isEmpty { close() }
     }
 
     func close() {

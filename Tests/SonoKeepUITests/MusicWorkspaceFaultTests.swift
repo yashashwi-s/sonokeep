@@ -1,5 +1,6 @@
 import AppKit
 import Observation
+import SwiftUI
 import XCTest
 import SonoKeepTestSupport
 @testable import SonoKeepAudio
@@ -85,6 +86,45 @@ final class MusicWorkspaceFaultTests: XCTestCase {
         page.selection = MusicSelection(libraryID: library, trackID: songs[2].id)
         await page.hydrate(database)
         XCTAssertFalse(try isRed(page.art), "Another song of the same album")
+    }
+
+    /// Esc and Back left the rehearsal with its speed still on: all songs after it played slowly, with nothing on the screen to end it.
+    func testLeavingRehearsalWithBackRestoresTheSpeed() async throws {
+        let song = MacRobot.songs(1)[0]
+        state.openMusic(.rehearsal, track: song)
+        state.openMusic(.lines, track: song)
+        _ = try await state.playbackEngine.applyDrive(PracticeDrive(mode: .lock, rate: 0.75))
+        state.musicWorkspace.returnToOrigin()
+        XCTAssertTrue(state.showsMusicWorkspace)
+        XCTAssertEqual(state.playbackEngine.practiceDrive.rate, 0.75)
+        state.musicWorkspace.returnToOrigin()
+        XCTAssertFalse(state.showsMusicWorkspace)
+        let isRestored = await eventually { self.state.playbackEngine.practiceDrive == .unity }
+        XCTAssertTrue(isRestored)
+    }
+
+    /// Going to the Sound Map while the waveform was read, and back: it never came.
+    func testTheWaveformComesAfterLeavingRehearsalEarly() async throws {
+        let file = folder.appendingPathComponent("song.wav")
+        try TestFixtures.writeTaggedWAV(to: file, title: "Song", durationSeconds: 0.5)
+        let song = Track(filePath: file.path, format: .wav, durationSeconds: 0.5, title: "Song", artists: ["A"], album: "B")
+        try await state.database.upsertTracks([song])
+        state.openMusic(.rehearsal, track: song)
+        let page = try XCTUnwrap(state.musicWorkspace.page)
+        // As it is when the page went away in between: the song is known, its waveform is not.
+        page.deck.load(song, selection: page.selection)
+        page.deck.adjust(0.1, end: false, duration: 0.5)
+        page.track = song
+        let host = NSHostingView(rootView: MusicWorkspaceView(workspace: state.musicWorkspace))
+        host.frame = NSRect(x: 0, y: 0, width: 1_000, height: 700)
+        let window = RobotWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.contentView = nil; window.close() }
+        host.layoutSubtreeIfNeeded()
+        let isThere = await eventually { page.deck.waveform != nil }
+        XCTAssertTrue(isThere)
+        XCTAssertEqual(page.deck.a, 0.1, accuracy: 0.001, "The chosen passage stays")
     }
 }
 
