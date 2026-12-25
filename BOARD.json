@@ -1,12 +1,12 @@
 {
  "area": "film",
- "updated": "2026-12-25T10:57:33Z",
- "now": "SHORT: six clips and their texts are ready for you to judge. All six files were measured once more and are fine. Nothing else is open.",
+ "updated": "2026-12-25T11:39:50Z",
+ "now": "SHORT: a new clip is ready: one piece of music in seven formats, and what each one leaves out.",
  "limits": {
-  "at": "2026-12-25T10:57:32Z",
-  "window": 46,
+  "at": "2026-12-25T11:42:51Z",
+  "window": 70,
   "reset": "2026-12-25T14:50:00Z",
-  "week": 70
+  "week": 74
  },
  "cards": [
   {
@@ -259,8 +259,8 @@
    "title": "SHORT-14: texts and covers for the tall clips",
    "type": "film",
    "status": "testing",
-   "note": "New texts for the blind test, the messy files and the two files, and a new order for four weeks. It lies in the private store as clips-kit-tall.zip. Please look at one thing: the licence file of the songs is Mixkit's own free licence, not Creative Commons as your older plan says. It allows social media, but no remixing.",
-   "updated": "2026-12-25T10:49:32Z",
+   "note": "Now also with the text for the seven formats, and that clip has its place in week 3. It lies in the private store as clips-kit-tall.zip. Please look at one thing: the licence file of the songs is Mixkit's own free licence, not Creative Commons as your older plan says. It allows social media, but no remixing.",
+   "updated": "2026-12-25T11:39:50Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -319,6 +319,26 @@
     {
      "file": "short-18-the-shelf-preview.mp4",
      "caption": "Newest version"
+    }
+   ],
+   "comments": []
+  },
+  {
+   "id": "SHORT-19",
+   "title": "SHORT-19: one piece in seven formats",
+   "type": "film",
+   "status": "testing",
+   "note": "New, 26 seconds. The Mac app plays one piece through MP3, FLAC, AAC, Ogg, ALAC, Opus and WavPack without a gap, and the picture below shows which high tones each one keeps. Marks of three strict viewers: 7, 6 and 6 and a half; what they found was changed each time, the very last wording was not judged again. The picture of the sound is drawn from the recording, it is not a page of the app. No new recording was needed.",
+   "updated": "2026-12-25T11:39:50Z",
+   "commits": [],
+   "media": [
+    {
+     "file": "short-19-seven-formats-preview.mp4",
+     "caption": "Newest version"
+    },
+    {
+     "file": "short-19-seven-formats-cover.jpg",
+     "caption": "Cover"
     }
    ],
    "comments": []

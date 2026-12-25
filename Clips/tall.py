@@ -350,12 +350,12 @@ class Heard(Stack):
                     img.paste(source.resize((r - l, self.tall), Image.LANCZOS, box=box), (l, y))
         d = ImageDraw.Draw(img)
         small, name = font("Inter.ttf", 30, 560), font("Inter.ttf", 32, 640)
-        for khz in (16, 20):
+        for khz in (16, 18, 20, 22):
             yy = y + round(self.tall * (24 - khz) / 24)
             for x in range(0, W, 16):
                 d.line([x, yy, x + 6, yy], fill="#1A1712", width=2)
-            d.rectangle([20, yy - 40, 132, yy - 4], fill=tuple(self.paper))
-            d.text((26, yy - 11), f"{khz} kHz", font=small, fill="#1A1712", anchor="ls")
+            d.rectangle([768, yy - 40, 880, yy - 4], fill=tuple(self.paper))
+            d.text((774, yy - 11), f"{khz} kHz", font=small, fill="#1A1712", anchor="ls")
         d.rectangle([0, self.high[0], W, y - 1], fill="#EFE8D8")
         for i, text in enumerate(o["names"]):
             x = place(i * o["each"])

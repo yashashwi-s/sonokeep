@@ -3,7 +3,7 @@
  "shots": [
   {
    "len": 26.4,
-   "high": 376,
+   "high": 338,
    "points": 900,
    "left": 18,
    "stack": [
@@ -13,10 +13,10 @@
      "from": "playing+0.519",
      "crop": [
       0,
-      91,
+      118,
       703.1
      ],
-     "high": 376
+     "high": 338
     }
    ],
    "sound": {
@@ -24,12 +24,12 @@
     "each": 3.6,
     "wide": 960,
     "in": [
-     1.6,
-     4.2
+     0.7,
+     2.7
     ],
     "out": [
-     23.2,
-     25.4
+     22.6,
+     24.8
     ],
     "names": [
      "MP3",
@@ -46,33 +46,33 @@
  "say": [
   {
    "from": 0,
-   "to": 2.0,
+   "to": 1.8,
    "lines": [
-    "One piece, seven files.",
-    "Listen for the joins."
+    "One piece, 7 formats.",
+    "Four trim the top."
    ]
   },
   {
-   "from": 2.0,
-   "to": 4.1,
+   "from": 1.8,
+   "to": 4.5,
    "lines": [
-    "MP3: holes",
+    "MP3, 275k: holes",
     "above 16 kHz."
    ]
   },
   {
-   "from": 4.1,
+   "from": 4.5,
    "to": 7.6,
    "lines": [
-    "FLAC: everything,",
-    "right to the top."
+    "FLAC: lossless,",
+    "nothing is cut off."
    ]
   },
   {
    "from": 7.6,
    "to": 11.2,
    "lines": [
-    "AAC stops",
+    "AAC, 256k: stops",
     "just below 22 kHz."
    ]
   },
@@ -80,7 +80,7 @@
    "from": 11.2,
    "to": 14.8,
    "lines": [
-    "Ogg Vorbis: ragged",
+    "Ogg, 256k: ragged",
     "above 18 kHz."
    ]
   },
@@ -88,32 +88,32 @@
    "from": 14.8,
    "to": 18.4,
    "lines": [
-    "ALAC: lossless,",
-    "everything again."
+    "ALAC: lossless too,",
+    "the top is back."
    ]
   },
   {
    "from": 18.4,
-   "to": 22,
+   "to": 21.7,
    "lines": [
-    "Opus stops",
+    "Opus, 200k: stops",
     "at 20 kHz."
    ]
   },
   {
-   "from": 22,
-   "to": 24.2,
+   "from": 21.7,
+   "to": 23.6,
    "lines": [
-    "WavPack:",
-    "everything again."
+    "WavPack: lossless,",
+    "all there."
    ]
   },
   {
-   "from": 24.2,
+   "from": 23.6,
    "to": 99,
    "lines": [
-    "Six joins.",
-    "Not one sample missing."
+    "Three kept it all.",
+    "Could you hear it?"
    ]
   }
  ],
