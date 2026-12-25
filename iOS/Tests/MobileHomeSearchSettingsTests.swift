@@ -58,6 +58,13 @@ final class MobileHomeSearchSettingsTests: XCTestCase {
         XCTAssertTrue(opened, "\(titles(in: root.presentedViewController))")
     }
 
+    func testAPinnedPlaylistWithoutATitleShowsItsName() {
+        var pinned = MobilePinnedHomeSection(source: .manualPlaylist(UUID()), title: "Running")
+        XCTAssertEqual(pinned.shownTitle(named: "Gym"), "Running")
+        pinned.title = " "
+        XCTAssertEqual(pinned.shownTitle(named: "Gym"), "Gym")
+    }
+
     // MARK: - Looks
 
     func testAnotherSettingAfterANewLookKeepsTheTimeOfTheLook() {

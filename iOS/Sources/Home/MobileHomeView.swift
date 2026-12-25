@@ -470,9 +470,10 @@ public struct MobileHomeView: View {
         case .manualPlaylist(let playlistID):
             if let playlist = store.manualPlaylist(by: playlistID) {
                 let preview = store.homePreview(of: playlist)
+                let title = pinned.shownTitle(named: playlist.name)
                 if !preview.songs.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        sectionHeader(title: pinned.title, subtitle: MobileLibraryFormatting.songCountLabel(preview.count)) {
+                        sectionHeader(title: title, subtitle: MobileLibraryFormatting.songCountLabel(preview.count)) {
                             NavigationLink {
                                 ManualPlaylistDetailView(playlistID: playlist.id, store: store)
                             } label: {
@@ -481,7 +482,7 @@ public struct MobileHomeView: View {
                         }
                         renderTracks(preview.songs, displayStyle: pinned.displayStyle, isContinueListening: false, isMostPlayed: false) { index in
                             forgetMix()
-                            playQueue(store.tracks(for: playlist), startingAt: index, title: pinned.title)
+                            playQueue(store.tracks(for: playlist), startingAt: index, title: title)
                         }
                     }
                 }
@@ -489,9 +490,10 @@ public struct MobileHomeView: View {
         case .folder(let path, _):
             if let node = store.folderNode(atPath: path) {
                 let previewTracks = Self.firstTracks(in: node, limit: 16)
+                let title = pinned.shownTitle(named: node.name)
                 if !previewTracks.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        sectionHeader(title: pinned.title, subtitle: MobileLibraryFormatting.songCountLabel(node.totalTrackCount)) {
+                        sectionHeader(title: title, subtitle: MobileLibraryFormatting.songCountLabel(node.totalTrackCount)) {
                             NavigationLink {
                                 FolderNodeDetailView(node: node, store: store)
                             } label: {
@@ -501,7 +503,6 @@ public struct MobileHomeView: View {
                         renderTracks(previewTracks, displayStyle: pinned.displayStyle, isContinueListening: false, isMostPlayed: false) { index in
                             forgetMix()
                             let targetNode = node
-                            let title = pinned.title
                             mixBuildTask = Task {
                                 let allFolderTracks = await Task.detached(priority: .userInitiated) {
                                     targetNode.allTracksRecursive
@@ -1435,6 +1436,13 @@ struct ChosenSongSheets: ViewModifier {
                         .mobileSheetTheme()
                 }
             }
+    }
+}
+
+extension MobilePinnedHomeSection {
+    /// A title that was cleared gives way to the name of what is pinned, as in the other sections of Home.
+    func shownTitle(named name: String) -> String {
+        title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? name : title
     }
 }
 
