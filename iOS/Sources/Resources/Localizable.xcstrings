@@ -729,49 +729,49 @@
         }
       }
     },
-    "%@ Couldn’t save the import receipt.": {
+    "%@ The list of added songs couldn’t be saved.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Der Importbeleg konnte nicht gesichert werden."
+            "value": "%@ Die Liste der hinzugefügten Titel konnte nicht gesichert werden."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Couldn’t save the import receipt."
+            "value": "%@ The list of added songs couldn’t be saved."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ No se ha podido guardar el recibo de importación."
+            "value": "%@ No se ha podido guardar la lista de canciones añadidas."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Impossible d’enregistrer le récapitulatif d’importation."
+            "value": "%@ La liste des morceaux ajoutés n’a pas pu être enregistrée."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 読み込みの記録を保存できませんでした。"
+            "value": "%@ 追加した曲のリストを保存できませんでした。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 가져오기 기록을 저장할 수 없습니다."
+            "value": "%@ 추가한 노래 목록을 저장할 수 없습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 无法存储导入记录。"
+            "value": "%@ 无法存储已添加歌曲的列表。"
           }
         }
       }
@@ -47722,49 +47722,49 @@
         }
       }
     },
-    "Could not read multipart upload stream.": {
+    "The file could not be received. Send it again.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Upload-Datenstrom konnte nicht gelesen werden."
+            "value": "Die Datei konnte nicht empfangen werden. Sende sie noch einmal."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Could not read multipart upload stream."
+            "value": "The file could not be received. Send it again."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se pudo leer el flujo de la subida multipart."
+            "value": "No se ha podido recibir el archivo. Envíalo de nuevo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Impossible de lire le flux d’envoi multipart."
+            "value": "Le fichier n’a pas pu être reçu. Envoyez-le à nouveau."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "マルチパートアップロードのストリームを読み込めませんでした。"
+            "value": "ファイルを受信できませんでした。もう一度送信してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "멀티파트 업로드 스트림을 읽을 수 없습니다."
+            "value": "파일을 받을 수 없었습니다. 다시 보내십시오."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法读取 multipart 上传数据流。"
+            "value": "无法接收文件。请重新发送。"
           }
         }
       }
@@ -48192,49 +48192,49 @@
         }
       }
     },
-    "Could not start the local Wi-Fi transfer server.": {
+    "Wi-Fi transfer could not start. Check that Wi-Fi is on, then try again.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der lokale Server für die WLAN-Übertragung konnte nicht gestartet werden."
+            "value": "Die WLAN-Übertragung konnte nicht gestartet werden. Prüfe, ob WLAN eingeschaltet ist, und versuche es erneut."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Could not start the local Wi-Fi transfer server."
+            "value": "Wi-Fi transfer could not start. Check that Wi-Fi is on, then try again."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se ha podido iniciar el servidor local de transferencia por Wi-Fi."
+            "value": "No se ha podido iniciar la transferencia por Wi-Fi. Comprueba que el Wi-Fi esté activado y vuelve a intentarlo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Impossible de démarrer le serveur local de transfert Wi-Fi."
+            "value": "Impossible de démarrer le transfert Wi-Fi. Vérifiez que le Wi-Fi est activé, puis réessayez."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ローカルのWi-Fi転送サーバを起動できませんでした。"
+            "value": "Wi-Fi転送を開始できませんでした。Wi-Fiがオンになっていることを確認して、もう一度お試しください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "로컬 Wi-Fi 전송 서버를 시작할 수 없습니다."
+            "value": "Wi-Fi 전송을 시작할 수 없습니다. Wi-Fi가 켜져 있는지 확인한 다음 다시 시도하십시오."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法启动本地 Wi-Fi 传输服务器。"
+            "value": "无法开始 Wi-Fi 传输。请确认 Wi-Fi 已打开，然后重试。"
           }
         }
       }
@@ -57536,49 +57536,49 @@
         }
       }
     },
-    "Delete Music Kept from Playing": {
+    "Delete Automatically Kept Music": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vom Abspielen behaltene Musik löschen"
+            "value": "Automatisch behaltene Musik löschen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Delete Music Kept from Playing"
+            "value": "Delete Automatically Kept Music"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eliminar la música guardada al reproducir"
+            "value": "Eliminar la música guardada automáticamente"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Supprimer la musique gardée après lecture"
+            "value": "Supprimer la musique conservée automatiquement"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "再生時に保存した音楽を削除"
+            "value": "自動的に保存した音楽を削除"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "재생하며 저장된 음악 삭제"
+            "value": "자동으로 저장된 음악 삭제"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "删除播放时保留的音乐"
+            "value": "删除自动保留的音乐"
           }
         }
       }
@@ -68285,48 +68285,48 @@
         }
       }
     },
-    "Enter a server address without credentials, queries or fragments.": {
+    "Enter only the address of the server, for example https://music.example.com. The user name and password have their own fields.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gib eine Serveradresse ohne Zugangsdaten, Abfragen oder Fragmente ein."
+            "value": "Gib nur die Adresse des Servers ein, zum Beispiel https://music.example.com. Benutzername und Passwort haben eigene Felder."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enter a server address without credentials, queries or fragments."
+            "value": "Enter only the address of the server, for example https://music.example.com. The user name and password have their own fields."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Introduce una dirección de servidor sin credenciales, consultas ni fragmentos."
+            "value": "Introduce solo la dirección del servidor, por ejemplo https://music.example.com. El usuario y la contraseña tienen sus propios campos."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saisissez une adresse de serveur sans identifiants, paramètres de requête ni fragments."
+            "value": "Saisissez uniquement l’adresse du serveur, par exemple https://music.example.com. Le nom d’utilisateur et le mot de passe ont leurs propres champs."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "認証情報・クエリ・フラグメントを含まないサーバアドレスを入力してください。"
+            "value": "サーバのアドレスだけを入力してください（例：https://music.example.com）。ユーザ名とパスワードには専用の欄があります。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "인증 정보, 쿼리 또는 프래그먼트가 없는 서버 주소를 입력하세요."
+            "value": "서버 주소만 입력하세요(예: https://music.example.com). 사용자 이름과 암호는 별도의 입력란이 있습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请输入不含凭据、查询参数或锚点的服务器地址。"
+            "value": "请只输入服务器地址，例如 https://music.example.com。用户名和密码有单独的输入框。"
           }
         }
       }
@@ -86993,48 +86993,48 @@
         }
       }
     },
-    "Import local audio files or link folders from Files, transfer over local Wi-Fi, or pull DRM-free songs from the Music app.": {
+    "Import audio files, link folders from Files, send music from a computer over Wi-Fi, or add songs without copy protection from the Music app.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Importiere lokale Audiodateien, verknüpfe Ordner aus „Dateien“, übertrage per lokalem WLAN oder übernimm DRM-freie Titel aus der Musik-App."
+            "value": "Importiere Audiodateien, verknüpfe Ordner aus „Dateien“, sende Musik per WLAN von einem Computer oder füge Titel ohne Kopierschutz aus der App „Musik“ hinzu."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import local audio files or link folders from Files, transfer over local Wi-Fi, or pull DRM-free songs from the Music app."
+            "value": "Import audio files, link folders from Files, send music from a computer over Wi-Fi, or add songs without copy protection from the Music app."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Importa archivos de audio locales o vincula carpetas desde Archivos, transfiere por Wi-Fi local o importa canciones sin DRM desde la app Música."
+            "value": "Importa archivos de audio, vincula carpetas de Archivos, envía música por Wi-Fi desde un ordenador o añade canciones sin protección anticopia de la app Música."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Importez des fichiers audio locaux ou liez des dossiers depuis Fichiers, transférez en Wi-Fi local ou importez des morceaux sans DRM depuis l’app Musique."
+            "value": "Importez des fichiers audio, liez des dossiers de Fichiers, envoyez de la musique en Wi-Fi depuis un ordinateur ou ajoutez des morceaux sans protection contre la copie depuis l’app Musique."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「ファイル」からローカルのオーディオファイルを読み込むかフォルダをリンクするほか、ローカルWi-Fi転送やミュージックアプリからDRMフリーの曲を取り込めます。"
+            "value": "オーディオファイルの読み込み、「ファイル」のフォルダのリンク、パソコンからのWi-Fi転送、“ミュージック”アプリにあるコピー防止のない曲の追加ができます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "파일 앱에서 로컬 오디오 파일을 가져오거나 폴더를 연결하고, 로컬 Wi-Fi로 전송하거나 음악 앱에서 DRM이 없는 노래를 불러오세요."
+            "value": "오디오 파일을 가져오거나, 파일 앱의 폴더를 연결하거나, 컴퓨터에서 Wi-Fi로 음악을 보내거나, 음악 앱에서 복사 방지가 없는 노래를 추가하세요."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "从“文件”导入本地音频或关联文件夹、通过本地 Wi-Fi 传输，或从“音乐”App 导入无 DRM 歌曲。"
+            "value": "导入音频文件、关联“文件”中的文件夹、通过 Wi-Fi 从电脑发送音乐，或从“音乐”App 添加没有版权保护限制的歌曲。"
           }
         }
       }
@@ -93932,49 +93932,49 @@
         }
       }
     },
-    "Kept from playing: %@ of %@": {
+    "Kept automatically: %@ of %@": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vom Abspielen behalten: %1$@ von %2$@"
+            "value": "Automatisch behalten: %1$@ von %2$@"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kept from playing: %@ of %@"
+            "value": "Kept automatically: %@ of %@"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Guardado al reproducir: %1$@ de %2$@"
+            "value": "Guardado automáticamente: %1$@ de %2$@"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gardé après lecture : %1$@ sur %2$@"
+            "value": "Conservé automatiquement : %1$@ sur %2$@"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "再生時に保存：%1$@／%2$@"
+            "value": "自動的に保存：%1$@／%2$@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "재생하며 저장됨: %1$@/%2$@"
+            "value": "자동으로 저장됨: %1$@/%2$@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "播放时保留：%1$@/%2$@"
+            "value": "自动保留：%1$@/%2$@"
           }
         }
       }
@@ -96595,49 +96595,49 @@
         }
       }
     },
-    "Library database is unavailable.": {
+    "Your library could not be opened. Close SonoKeep and open it again.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Mediathek-Datenbank ist nicht verfügbar."
+            "value": "Deine Mediathek konnte nicht geöffnet werden. Schließe SonoKeep und öffne es erneut."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Library database is unavailable."
+            "value": "Your library could not be opened. Close SonoKeep and open it again."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La base de datos de la biblioteca no está disponible."
+            "value": "No se ha podido abrir tu biblioteca. Cierra SonoKeep y vuelve a abrirlo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La base de données de la bibliothèque n’est pas disponible."
+            "value": "Impossible d’ouvrir votre bibliothèque. Fermez SonoKeep, puis rouvrez-le."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ライブラリのデータベースを利用できません。"
+            "value": "ライブラリを開けませんでした。SonoKeepを終了して、もう一度開いてください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "라이브러리 데이터베이스를 사용할 수 없습니다."
+            "value": "라이브러리를 열 수 없습니다. SonoKeep을 종료한 다음 다시 여십시오."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "资料库数据库不可用。"
+            "value": "无法打开你的资料库。请关闭 SonoKeep 后重新打开。"
           }
         }
       }
@@ -105431,49 +105431,49 @@
         }
       }
     },
-    "Malformed multipart upload.": {
+    "The file arrived damaged. Send it again.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fehlerhafter Multipart-Upload."
+            "value": "Die Datei ist beschädigt angekommen. Sende sie noch einmal."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Malformed multipart upload."
+            "value": "The file arrived damaged. Send it again."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Subida multipart mal formada."
+            "value": "El archivo ha llegado dañado. Envíalo de nuevo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Envoi multipart mal formé."
+            "value": "Le fichier est arrivé endommagé. Envoyez-le à nouveau."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "マルチパートアップロードの形式が不正です。"
+            "value": "ファイルが壊れた状態で届きました。もう一度送信してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "잘못된 형식의 멀티파트 업로드입니다."
+            "value": "파일이 손상된 상태로 도착했습니다. 다시 보내십시오."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "multipart 上传格式错误。"
+            "value": "收到的文件已损坏。请重新发送。"
           }
         }
       }
@@ -107804,143 +107804,143 @@
         }
       }
     },
-    "Media library access is restricted on this device.": {
+    "This device does not let SonoKeep see your music. Check Screen Time in Settings.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Zugriff auf die Medienbibliothek ist auf diesem Gerät eingeschränkt."
+            "value": "Dieses Gerät erlaubt SonoKeep keinen Zugriff auf deine Musik. Prüfe „Bildschirmzeit“ in den Einstellungen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Media library access is restricted on this device."
+            "value": "This device does not let SonoKeep see your music. Check Screen Time in Settings."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El acceso a la biblioteca multimedia está restringido en este dispositivo."
+            "value": "Este dispositivo no permite que SonoKeep vea tu música. Revisa Tiempo de uso en Ajustes."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L’accès à la bibliothèque multimédia est restreint sur cet appareil."
+            "value": "Cet appareil n’autorise pas SonoKeep à voir votre musique. Vérifiez Temps d’écran dans Réglages."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このデバイスではメディアライブラリへのアクセスが制限されています。"
+            "value": "このデバイスでは、SonoKeepによる音楽へのアクセスが制限されています。設定の「スクリーンタイム」を確認してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 기기에서는 미디어 보관함 접근이 제한되어 있습니다."
+            "value": "이 기기에서는 SonoKeep이 음악에 접근할 수 없습니다. 설정에서 스크린 타임을 확인하십시오."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此设备上的媒体资料库访问受限。"
+            "value": "此设备不允许 SonoKeep 访问你的音乐。请在“设置”中检查“屏幕使用时间”。"
           }
         }
       }
     },
-    "Media library access is turned off. Enable Media and Apple Music access in Settings to import local songs.": {
+    "SonoKeep isn’t allowed to see the songs in the Music app. Turn on Media & Apple Music for SonoKeep in Settings.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Zugriff auf die Medienbibliothek ist deaktiviert. Aktiviere in den Einstellungen den Zugriff auf Medien und Apple Music, um lokale Titel zu importieren."
+            "value": "SonoKeep darf die Titel in der App „Musik“ nicht sehen. Schalte in den Einstellungen für SonoKeep „Medien & Apple Music“ ein."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Media library access is turned off. Enable Media and Apple Music access in Settings to import local songs."
+            "value": "SonoKeep isn’t allowed to see the songs in the Music app. Turn on Media & Apple Music for SonoKeep in Settings."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El acceso a la biblioteca multimedia está desactivado. Activa el acceso a Contenido y Apple Music en Ajustes para importar canciones locales."
+            "value": "SonoKeep no tiene permiso para ver las canciones de la app Música. Activa Contenido y Apple Music para SonoKeep en Ajustes."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L’accès à la bibliothèque multimédia est désactivé. Activez l’accès à Multimédia et Apple Music dans Réglages pour importer les morceaux locaux."
+            "value": "SonoKeep n’est pas autorisé à voir les morceaux de l’app Musique. Activez Multimédia et Apple Music pour SonoKeep dans Réglages."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "メディアライブラリへのアクセスがオフです。ローカルの曲を読み込むには、設定で“メディアとApple Music”へのアクセスを有効にしてください。"
+            "value": "SonoKeepは“ミュージック”アプリの曲にアクセスできません。設定でSonoKeepの“メディアとApple Music”をオンにしてください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "미디어 보관함 접근이 꺼져 있습니다. 로컬 노래를 가져오려면 설정에서 미디어 및 Apple Music 접근을 켜십시오."
+            "value": "SonoKeep이 음악 앱의 노래에 접근할 수 없습니다. 설정에서 SonoKeep의 미디어 및 Apple Music을 켜십시오."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "媒体资料库访问权限已关闭。请在“设置”中启用“媒体与 Apple Music”访问权限，以导入本地歌曲。"
+            "value": "SonoKeep 无权访问“音乐”App 中的歌曲。请在“设置”中为 SonoKeep 打开“媒体与 Apple Music”。"
           }
         }
       }
     },
-    "Media library permission is required to inspect local songs in the Music app.": {
+    "SonoKeep needs your permission to find the songs in the Music app. Try again and allow access.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zum Prüfen lokaler Titel in der Musik-App ist die Berechtigung für die Medienbibliothek erforderlich."
+            "value": "SonoKeep braucht deine Erlaubnis, um die Titel in der App „Musik“ zu finden. Versuche es erneut und erlaube den Zugriff."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Media library permission is required to inspect local songs in the Music app."
+            "value": "SonoKeep needs your permission to find the songs in the Music app. Try again and allow access."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se necesita permiso para la biblioteca multimedia para examinar las canciones locales de la app Música."
+            "value": "SonoKeep necesita tu permiso para encontrar las canciones de la app Música. Inténtalo de nuevo y permite el acceso."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L’autorisation d’accès à la bibliothèque multimédia est requise pour examiner les morceaux locaux dans l’app Musique."
+            "value": "SonoKeep a besoin de votre autorisation pour trouver les morceaux de l’app Musique. Réessayez et autorisez l’accès."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ミュージックAppのローカルの曲を確認するには、メディアライブラリへのアクセス許可が必要です。"
+            "value": "“ミュージック”アプリの曲を探すには許可が必要です。もう一度試して、アクセスを許可してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "음악 앱의 로컬 노래를 확인하려면 미디어 보관함 권한이 필요합니다."
+            "value": "음악 앱의 노래를 찾으려면 권한이 필요합니다. 다시 시도하여 접근을 허용하십시오."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "需要媒体资料库权限才能检查“音乐”App 中的本地歌曲。"
+            "value": "SonoKeep 需要你的许可才能查找“音乐”App 中的歌曲。请重试并允许访问。"
           }
         }
       }
@@ -111252,49 +111252,49 @@
         }
       }
     },
-    "Multipart upload was interrupted before completing.": {
+    "The transfer was interrupted. Send the files again.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Multipart-Upload wurde vor Abschluss unterbrochen."
+            "value": "Die Übertragung wurde unterbrochen. Sende die Dateien noch einmal."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Multipart upload was interrupted before completing."
+            "value": "The transfer was interrupted. Send the files again."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La subida multipart se interrumpió antes de terminar."
+            "value": "La transferencia se ha interrumpido. Envía los archivos de nuevo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L’envoi multipart a été interrompu avant la fin."
+            "value": "Le transfert a été interrompu. Envoyez à nouveau les fichiers."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "マルチパートアップロードが完了前に中断されました。"
+            "value": "転送が中断されました。ファイルをもう一度送信してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "멀티파트 업로드가 완료 전에 중단되었습니다."
+            "value": "전송이 중단되었습니다. 파일을 다시 보내십시오."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "multipart 上传在完成前中断。"
+            "value": "传输已中断。请重新发送文件。"
           }
         }
       }
@@ -119988,52 +119988,6 @@
         }
       }
     },
-    "Non-local HTTP sends requests unencrypted over the internet and may be blocked by iOS App Transport Security. Switch to HTTPS.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nicht-lokales HTTP sendet Anfragen unverschlüsselt über das Internet und kann von iOS App Transport Security blockiert werden. Wechsle zu HTTPS."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Non-local HTTP sends requests unencrypted over the internet and may be blocked by iOS App Transport Security. Switch to HTTPS."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "HTTP fuera de la red local envía solicitudes sin cifrar por Internet y iOS App Transport Security puede bloquearlo. Cambia a HTTPS."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Le protocole HTTP non local envoie des requêtes non chiffrées sur Internet et peut être bloqué par iOS App Transport Security. Passez en HTTPS."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ローカル以外のHTTP通信はインターネット上で暗号化されず、iOSのApp Transport Securityでブロックされる場合があります。HTTPSに切り替えてください。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "비로컬 HTTP는 인터넷을 통해 암호화되지 않은 요청을 전송하며 iOS 앱 전송 보안(ATS)에 의해 차단될 수 있습니다. HTTPS로 전환하세요."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "非局域网 HTTP 请求在互联网上以明文传输，可能会被 iOS 应用传输安全 (ATS) 拦截。请改用 HTTPS。"
-          }
-        }
-      }
-    },
     "None": {
       "localizations": {
         "de": {
@@ -124244,49 +124198,49 @@
         }
       }
     },
-    "Only local, non-DRM songs downloaded to this device can be imported from the Music app. Apple Music streaming tracks and DRM-protected purchases are skipped.": {
+    "Only songs that are stored on this device and have no copy protection can be added from the Music app. Songs from an Apple Music subscription and protected purchases are skipped.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aus der App „Musik“ können nur lokale, DRM-freie Titel importiert werden, die auf dieses Gerät geladen wurden. Apple Music-Streamingtitel und DRM-geschützte Käufe werden übersprungen."
+            "value": "Aus der App „Musik“ lassen sich nur Titel hinzufügen, die auf diesem Gerät liegen und keinen Kopierschutz haben. Titel aus einem Apple Music-Abo und geschützte Käufe werden übersprungen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only local, non-DRM songs downloaded to this device can be imported from the Music app. Apple Music streaming tracks and DRM-protected purchases are skipped."
+            "value": "Only songs that are stored on this device and have no copy protection can be added from the Music app. Songs from an Apple Music subscription and protected purchases are skipped."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solo se pueden importar desde la app Música las canciones locales sin DRM descargadas en este dispositivo. Las pistas en streaming de Apple Music y las compras protegidas con DRM se omiten."
+            "value": "Desde la app Música solo se pueden añadir canciones guardadas en este dispositivo y sin protección anticopia. Se omiten las canciones de una suscripción a Apple Music y las compras protegidas."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seuls les morceaux locaux sans DRM téléchargés sur cet appareil peuvent être importés depuis l’app Musique. Les morceaux Apple Music en streaming et les achats protégés par DRM sont ignorés."
+            "value": "Seuls les morceaux présents sur cet appareil et sans protection contre la copie peuvent être ajoutés depuis l’app Musique. Les morceaux d’un abonnement Apple Music et les achats protégés sont ignorés."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "“ミュージック”アプリから読み込めるのは、このデバイスにダウンロードされたDRMなしのローカルの曲だけです。Apple Musicのストリーミング曲とDRM保護された購入曲はスキップされます。"
+            "value": "“ミュージック”アプリから追加できるのは、このデバイスに保存されていて、コピー防止のない曲だけです。Apple Musicのサブスクリプションの曲と、保護された購入曲はスキップされます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "음악 앱에서는 이 기기에 다운로드된 DRM 없는 로컬 노래만 가져올 수 있습니다. Apple Music 스트리밍 트랙과 DRM으로 보호된 구입 항목은 건너뜁니다."
+            "value": "음악 앱에서는 이 기기에 저장되어 있고 복사 방지가 없는 노래만 추가할 수 있습니다. Apple Music 구독 노래와 보호된 구입 항목은 건너뜁니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "只能从“音乐” App 导入已下载到此设备且无 DRM 的本地歌曲。Apple Music 流媒体曲目和受 DRM 保护的购买项目会被跳过。"
+            "value": "只能从“音乐”App 添加已存储在此设备上且没有版权保护限制的歌曲。Apple Music 订阅中的歌曲和受保护的购买项目会被跳过。"
           }
         }
       }
@@ -162504,48 +162458,48 @@
         }
       }
     },
-    "Select a server locally. Connect when you’re ready to browse its catalog.": {
+    "Choose a server, then connect to see its music.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wähle lokal einen Server. Verbinde dich, sobald du seinen Katalog durchsuchen möchtest."
+            "value": "Wähle einen Server und verbinde dich, um seine Musik zu sehen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Select a server locally. Connect when you’re ready to browse its catalog."
+            "value": "Choose a server, then connect to see its music."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Selecciona un servidor localmente. Conéctate cuando quieras explorar su catálogo."
+            "value": "Elige un servidor y conéctate para ver su música."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sélectionnez un serveur localement. Connectez-vous lorsque vous êtes prêt à parcourir son catalogue."
+            "value": "Choisissez un serveur, puis connectez-vous pour voir sa musique."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ローカルに保存したサーバを選択します。カタログを参照する準備ができたら接続してください。"
+            "value": "サーバを選択し、接続すると音楽が表示されます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "로컬에서 서버를 선택하세요. 카탈로그를 탐색할 준비가 되면 연결하세요."
+            "value": "서버를 선택한 다음 연결하면 음악을 볼 수 있습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "先在本地选择服务器，准备好浏览目录时再建立连接。"
+            "value": "选择服务器并连接，即可查看其中的音乐。"
           }
         }
       }
@@ -174691,49 +174645,49 @@
         }
       }
     },
-    "Space for Music Kept from Playing": {
+    "Space for Automatically Kept Music": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Platz für vom Abspielen behaltene Musik"
+            "value": "Platz für automatisch behaltene Musik"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Space for Music Kept from Playing"
+            "value": "Space for Automatically Kept Music"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Espacio para la música guardada al reproducir"
+            "value": "Espacio para la música guardada automáticamente"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Espace pour la musique gardée après lecture"
+            "value": "Espace pour la musique conservée automatiquement"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "再生時に保存する音楽の容量"
+            "value": "自動的に保存する音楽の容量"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "재생하며 저장하는 음악의 공간"
+            "value": "자동으로 저장되는 음악의 공간"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "播放时保留音乐的空间"
+            "value": "自动保留音乐的空间"
           }
         }
       }
@@ -189064,49 +189018,49 @@
         }
       }
     },
-    "The song didn’t fit in the offline cache.": {
+    "The song couldn’t be kept on this device. Check the free storage, then try again.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Titel passte nicht in den Offline-Cache."
+            "value": "Der Titel konnte nicht auf diesem Gerät behalten werden. Prüfe den freien Speicher und versuche es erneut."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The song didn’t fit in the offline cache."
+            "value": "The song couldn’t be kept on this device. Check the free storage, then try again."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La canción no ha cabido en la caché sin conexión."
+            "value": "No se ha podido conservar la canción en este dispositivo. Comprueba el espacio libre y vuelve a intentarlo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le morceau ne tenait pas dans le cache hors ligne."
+            "value": "Le morceau n’a pas pu être conservé sur cet appareil. Vérifiez l’espace libre, puis réessayez."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "曲がオフラインキャッシュに収まりませんでした。"
+            "value": "この曲をデバイスに保存できませんでした。空き容量を確認して、もう一度お試しください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "노래가 오프라인 캐시에 들어가지 않습니다."
+            "value": "노래를 이 기기에 보관할 수 없었습니다. 남은 저장 공간을 확인한 다음 다시 시도하십시오."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "离线缓存空间不足，无法存放此歌曲。"
+            "value": "无法将此歌曲保留在设备上。请检查可用储存空间，然后重试。"
           }
         }
       }
@@ -189618,49 +189572,49 @@
         }
       }
     },
-    "There isn't enough storage space available.": {
+    "There isn't enough storage space available. Free up some space, then try again.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Es ist nicht genügend Speicherplatz verfügbar."
+            "value": "Es ist nicht genügend Speicherplatz verfügbar. Gib etwas Speicher frei und versuche es dann erneut."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "There isn't enough storage space available."
+            "value": "There isn't enough storage space available. Free up some space, then try again."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No hay suficiente espacio de almacenamiento disponible."
+            "value": "No hay suficiente espacio de almacenamiento disponible. Libera algo de espacio y vuelve a intentarlo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Espace de stockage disponible insuffisant."
+            "value": "Espace de stockage disponible insuffisant. Libérez de l’espace, puis réessayez."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "空き容量が足りません。"
+            "value": "空き容量が足りません。空き容量を増やしてから、もう一度お試しください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "사용 가능한 저장 공간이 부족합니다."
+            "value": "사용 가능한 저장 공간이 부족합니다. 공간을 확보한 다음 다시 시도하십시오."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "可用储存空间不足。"
+            "value": "可用储存空间不足。请释放一些空间，然后重试。"
           }
         }
       }
@@ -190827,49 +190781,49 @@
         }
       }
     },
-    "This folder could not be read directly in place. Files were copied into SonoKeep instead.": {
+    "This folder couldn’t be linked, so the files were copied into SonoKeep.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieser Ordner konnte nicht direkt an Ort und Stelle gelesen werden. Die Dateien wurden stattdessen in SonoKeep kopiert."
+            "value": "Dieser Ordner ließ sich nicht verknüpfen. Die Dateien wurden deshalb in SonoKeep kopiert."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This folder could not be read directly in place. Files were copied into SonoKeep instead."
+            "value": "This folder couldn’t be linked, so the files were copied into SonoKeep."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se ha podido leer esta carpeta en su ubicación. En su lugar, los archivos se han copiado en SonoKeep."
+            "value": "No se ha podido vincular esta carpeta, así que los archivos se han copiado en SonoKeep."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Impossible de lire ce dossier sur place. Les fichiers ont été copiés dans SonoKeep."
+            "value": "Ce dossier n’a pas pu être lié. Les fichiers ont donc été copiés dans SonoKeep."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このフォルダは元の場所のまま読み込めませんでした。代わりにファイルをSonoKeepにコピーしました。"
+            "value": "このフォルダはリンクできなかったため、ファイルをSonoKeepにコピーしました。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 폴더를 원래 위치에서 직접 읽을 수 없어 파일을 SonoKeep으로 복사했습니다."
+            "value": "이 폴더를 연결할 수 없어 파일을 SonoKeep으로 복사했습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法直接在原位置读取此文件夹，已改为将文件拷贝到 SonoKeep。"
+            "value": "无法关联此文件夹，因此已将文件拷贝到 SonoKeep。"
           }
         }
       }
@@ -191757,96 +191711,96 @@
         }
       }
     },
-    "This storage provider does not allow persistent folder links. Files were copied into SonoKeep instead.": {
+    "Folders in this place can’t stay linked, so the files were copied into SonoKeep.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieser Speicheranbieter erlaubt keine dauerhaften Ordnerverknüpfungen. Die Dateien wurden stattdessen in SonoKeep kopiert."
+            "value": "Ordner an diesem Ort lassen sich nicht dauerhaft verknüpfen. Die Dateien wurden deshalb in SonoKeep kopiert."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This storage provider does not allow persistent folder links. Files were copied into SonoKeep instead."
+            "value": "Folders in this place can’t stay linked, so the files were copied into SonoKeep."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Este proveedor de almacenamiento no permite vincular carpetas de forma permanente. Los archivos se han copiado en SonoKeep."
+            "value": "Las carpetas de esta ubicación no pueden quedar vinculadas, así que los archivos se han copiado en SonoKeep."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce service de stockage n’autorise pas les liens de dossier persistants. Les fichiers ont été copiés dans SonoKeep."
+            "value": "Les dossiers de cet emplacement ne peuvent pas rester liés. Les fichiers ont donc été copiés dans SonoKeep."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このストレージプロバイダはフォルダの継続的なリンクに対応していません。代わりにファイルをSonoKeepにコピーしました。"
+            "value": "この場所のフォルダはリンクしたままにできないため、ファイルをSonoKeepにコピーしました。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 저장 공간 제공자는 폴더의 영구 연결을 허용하지 않아 파일을 SonoKeep으로 복사했습니다."
+            "value": "이 위치의 폴더는 계속 연결해 둘 수 없어 파일을 SonoKeep으로 복사했습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此存储服务不支持持久关联文件夹，已改为将文件拷贝到 SonoKeep。"
+            "value": "此位置的文件夹无法保持关联，因此已将文件拷贝到 SonoKeep。"
           }
         }
       }
     },
-    "This storage provider does not support direct in-place reads. Files were copied into SonoKeep instead.": {
+    "SonoKeep can’t play files directly from this place, so they were copied into SonoKeep.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieser Speicheranbieter unterstützt kein direktes Lesen am Speicherort. Die Dateien wurden stattdessen in SonoKeep kopiert."
+            "value": "SonoKeep kann Dateien nicht direkt von diesem Ort abspielen. Sie wurden deshalb in SonoKeep kopiert."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This storage provider does not support direct in-place reads. Files were copied into SonoKeep instead."
+            "value": "SonoKeep can’t play files directly from this place, so they were copied into SonoKeep."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Este proveedor de almacenamiento no permite leer directamente en la ubicación. Los archivos se han copiado en SonoKeep."
+            "value": "SonoKeep no puede reproducir archivos directamente desde esta ubicación, así que se han copiado en SonoKeep."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce service de stockage ne permet pas la lecture directe sur place. Les fichiers ont été copiés dans SonoKeep."
+            "value": "SonoKeep ne peut pas lire les fichiers directement depuis cet emplacement. Ils ont donc été copiés dans SonoKeep."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このストレージプロバイダは元の場所からの直接読み込みに対応していません。代わりにファイルをSonoKeepにコピーしました。"
+            "value": "この場所のファイルは直接再生できないため、SonoKeepにコピーしました。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 저장 공간 제공자는 원래 위치에서 직접 읽기를 지원하지 않아 파일을 SonoKeep으로 복사했습니다."
+            "value": "이 위치의 파일은 직접 재생할 수 없어 SonoKeep으로 복사했습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此存储服务不支持直接原位读取，已改为将文件拷贝到 SonoKeep。"
+            "value": "SonoKeep 无法直接播放此位置的文件，因此已将其拷贝到 SonoKeep。"
           }
         }
       }
@@ -197580,48 +197534,48 @@
         }
       }
     },
-    "Transfer server is stopped.": {
+    "Wi-Fi transfer is off.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Übertragungsserver ist gestoppt."
+            "value": "Die WLAN-Übertragung ist aus."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transfer server is stopped."
+            "value": "Wi-Fi transfer is off."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El servidor de transferencia está detenido."
+            "value": "La transferencia por Wi-Fi está desactivada."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le serveur de transfert est arrêté."
+            "value": "Le transfert Wi-Fi est désactivé."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "転送サーバは停止しています。"
+            "value": "Wi-Fi転送はオフです。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "전송 서버가 중지되었습니다."
+            "value": "Wi-Fi 전송이 꺼져 있습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "传输服务已停止。"
+            "value": "Wi-Fi 传输已关闭。"
           }
         }
       }
@@ -210828,48 +210782,48 @@
         }
       }
     },
-    "Works with iCloud Drive, On My iPhone or iPad, USB-C drives, SMB network shares, and cloud storage apps. Linked folders stay in place when the storage provider allows persistent folder access.": {
+    "Works with iCloud Drive, On My iPhone or iPad, USB-C drives, network drives (SMB) and cloud storage apps. A linked folder stays where it is. If a storage app does not allow that, SonoKeep copies the files instead.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Funktioniert mit iCloud Drive, „Auf meinem iPhone oder iPad“, USB-C-Laufwerken, SMB-Netzwerkfreigaben und Cloud-Speicher-Apps. Verknüpfte Ordner bleiben an Ort und Stelle, wenn der Anbieter dauerhaften Zugriff erlaubt."
+            "value": "Funktioniert mit iCloud Drive, „Auf meinem iPhone oder iPad“, USB-C-Laufwerken, Netzlaufwerken (SMB) und Cloud-Speicher-Apps. Ein verknüpfter Ordner bleibt, wo er ist. Erlaubt eine Speicher-App das nicht, kopiert SonoKeep die Dateien stattdessen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Works with iCloud Drive, On My iPhone or iPad, USB-C drives, SMB network shares, and cloud storage apps. Linked folders stay in place when the storage provider allows persistent folder access."
+            "value": "Works with iCloud Drive, On My iPhone or iPad, USB-C drives, network drives (SMB) and cloud storage apps. A linked folder stays where it is. If a storage app does not allow that, SonoKeep copies the files instead."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Funciona con iCloud Drive, En mi iPhone o iPad, unidades USB-C, recursos compartidos SMB y apps de almacenamiento en la nube. Las carpetas vinculadas permanecen en su sitio cuando el proveedor permite acceso persistente."
+            "value": "Funciona con iCloud Drive, En mi iPhone o iPad, unidades USB-C, unidades de red (SMB) y apps de almacenamiento en la nube. Una carpeta vinculada se queda donde está. Si una app de almacenamiento no lo permite, SonoKeep copia los archivos."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fonctionne avec iCloud Drive, Sur mon iPhone ou iPad, les disques USB-C, les partages réseau SMB et les apps de stockage cloud. Les dossiers liés restent en place lorsque le fournisseur autorise un accès persistant."
+            "value": "Fonctionne avec iCloud Drive, Sur mon iPhone ou iPad, les disques USB-C, les disques réseau (SMB) et les apps de stockage cloud. Un dossier lié reste à sa place. Si une app de stockage ne le permet pas, SonoKeep copie les fichiers."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "iCloud Drive、このiPhone/iPad内、USB-Cドライブ、SMBネットワーク共有、クラウドストレージアプリに対応します。ストレージ側が永続的なフォルダアクセスを許可していれば、リンク済みフォルダはそのまま参照できます。"
+            "value": "iCloud Drive、このiPhone/iPad内、USB-Cドライブ、ネットワークドライブ（SMB）、クラウドストレージアプリに対応します。リンクしたフォルダは元の場所のままです。ストレージアプリが対応していない場合は、代わりにファイルをコピーします。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "iCloud Drive, 나의 iPhone 또는 iPad, USB-C 드라이브, SMB 네트워크 공유 및 클라우드 저장소 앱과 함께 작동합니다. 저장소 제공자가 영구 폴더 접근을 허용하는 경우 연결된 폴더는 원래 위치에 유지됩니다."
+            "value": "iCloud Drive, 나의 iPhone 또는 iPad, USB-C 드라이브, 네트워크 드라이브(SMB), 클라우드 저장소 앱과 함께 작동합니다. 연결된 폴더는 원래 위치에 그대로 있습니다. 저장소 앱이 이를 허용하지 않으면 SonoKeep이 대신 파일을 복사합니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "支持 iCloud 云盘、“我的 iPhone”或“我的 iPad”、USB-C 外接驱动器、SMB 网络共享及第三方云盘 App。若存储服务支持持久文件夹访问，关联文件夹将保持原位不占用额外空间。"
+            "value": "支持 iCloud 云盘、“我的 iPhone”或“我的 iPad”、USB-C 驱动器、网络驱动器（SMB）及云盘 App。关联的文件夹会留在原位。如果云盘 App 不允许这样做，SonoKeep 会改为拷贝文件。"
           }
         }
       }

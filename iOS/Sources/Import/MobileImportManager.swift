@@ -464,7 +464,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         guard let database else {
             var report = MobileImportReport()
             report.failedItems = urls.map {
-                MobileImportFailedItem(filename: $0.lastPathComponent, reason: String(localized: "Library database is unavailable."), stagedFilePath: nil)
+                MobileImportFailedItem(filename: $0.lastPathComponent, reason: String(localized: "Your library could not be opened. Close SonoKeep and open it again."), stagedFilePath: nil)
             }
             applyFinishedReport(report, imported: [])
             return
@@ -1152,7 +1152,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
     private func performImportFromAppleMusicLibrary() async -> (imported: Int, skippedDRMOrCloud: Int, message: String) {
         guard let database else {
-            let msg = String(localized: "Library database is unavailable.")
+            let msg = String(localized: "Your library could not be opened. Close SonoKeep and open it again.")
             lastImportSummary = msg
             return (0, 0, msg)
         }
@@ -1374,7 +1374,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             self.isWiFiTransferRunning = false
             let message = UserFacingErrorFormatter.format(
                 error,
-                fallback: String(localized: "Could not start the local Wi-Fi transfer server.")
+                fallback: String(localized: "Wi-Fi transfer could not start. Check that Wi-Fi is on, then try again.")
             )
             self.wifiTransferErrorMessage = message
             self.lastImportSummary = message
@@ -1425,7 +1425,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
     private func performHandleIncomingWiFiFile(stagedURL: URL, originalFilename: String) async -> WiFiUploadImportOutcome {
         guard let database else {
-            let reason = String(localized: "Library database is unavailable.")
+            let reason = String(localized: "Your library could not be opened. Close SonoKeep and open it again.")
             var report = MobileImportReport()
             report.failedItems.append(retainForRetry(stagedURL, reason: reason, filename: originalFilename))
             applyFinishedReport(report, imported: [], fromBrowser: true)
@@ -1555,7 +1555,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             }
             showProgress(String(localized: "Importing shared file \(index + 1) of \(files.count)"), index, of: files.count)
             guard let database else {
-                report.failedItems.append(retainForRetry(url, reason: String(localized: "Library database is unavailable.")))
+                report.failedItems.append(retainForRetry(url, reason: String(localized: "Your library could not be opened. Close SonoKeep and open it again.")))
                 continue
             }
             let name = Self.stripInboxTimestampPrefix(from: url.lastPathComponent)
@@ -2351,7 +2351,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         do {
             try JSONEncoder().encode(receipt).write(to: receiptURL, options: .atomic)
         } catch {
-            lastImportSummary = String(localized: "\(report.summaryText) Couldn’t save the import receipt.")
+            lastImportSummary = String(localized: "\(report.summaryText) The list of added songs couldn’t be saved.")
         }
         if !imported.isEmpty || removedTracks {
             NotificationCenter.default.post(name: .sonoKeepMobileLibraryDidChange, object: nil)

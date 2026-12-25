@@ -491,7 +491,7 @@ public struct MobileSettingsView: View {
         } else if horizontalSizeClass == .regular {
             Text("Rescan linked folders from Files or external drives. Use Add Music in the sidebar to import new folders or start Wi-Fi transfer.")
         } else {
-            Text("Import local audio files or link folders from Files, transfer over local Wi-Fi, or pull DRM-free songs from the Music app.")
+            Text("Import audio files, link folders from Files, send music from a computer over Wi-Fi, or add songs without copy protection from the Music app.")
         }
     }
 
