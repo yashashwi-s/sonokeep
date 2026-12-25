@@ -15,6 +15,7 @@ import SonoKeepCore'; awk '/^\/\/ MARK: - Mac Server Handler Protocol/{p=1} p&&/
 { echo 'import Foundation
 import CryptoKit
 import SonoKeepCore'; sed -n '5,/^\/\/ MARK: - Resumable/p' $S/SyncTransferTransport.swift | sed '$d'; } | put $O/Transfer.swift
-{ echo 'import Foundation'; awk '/^public struct SyncPairingResult/{p=1} p{print} p&&/^}/{exit}' $S/SyncPairingManager.swift; awk '/^public struct SyncPSKCredential|^public protocol SyncPSKStore|^public final class InMemorySyncPSKStore/{p=1} p{print} p&&/^}/{p=0}' $S/SyncTLSConfiguration.swift; } | put $O/Pair.swift
+{ echo 'import Foundation
+public typealias OSStatus = Int32'; awk '/^public struct SyncPairingResult/{p=1} p{print} p&&/^}/{exit}' $S/SyncPairingManager.swift; awk '/^public enum SyncKeychainError|^public struct SyncPSKCredential|^public protocol SyncPSKStore|^public final class InMemorySyncPSKStore/{p=1} p{print} p&&/^}/{p=0}' $S/SyncTLSConfiguration.swift; } | put $O/Pair.swift
 sed '/^#if os(macOS)/d;/^#endif/d;/^import Network/d;/^import Darwin/d' $W/Sources/SonoKeepIntegrations/Sync/MacCompanionSyncServer.swift | sed 's/Host.current().localizedName ?? "SonoKeep Mac"/"SonoKeep Mac"/;s/sysctlbyname(\("hw.model"\), nil/labsys(\1, nil/;s/sysctlbyname("hw.model", &buf/labsys("hw.model", \&buf/' | put $I/Server.swift
 for t in SonoKeepIntegrationsTests/RandomPhoneSyncTests SonoKeepIntegrationsTests/PhonePushTests SonoKeepSyncTests/PhoneSyncRuleTests; do [ -f $W/Tests/$t.swift ] && put $T/$(basename $t).swift < $W/Tests/$t.swift; done; true
