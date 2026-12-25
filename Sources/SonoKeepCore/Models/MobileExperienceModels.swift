@@ -916,6 +916,31 @@ public struct SyncScopeConfiguration: Codable, Sendable, Hashable {
         self.allowOvernightChargingTopUp = allowOvernightChargingTopUp
     }
 
+    /// Stands for the songs that "most played", "recently added" or smart playlists select right now. A song can get in
+    /// because another one got out, or because time has passed. It has not changed then, so no list of changes names it.
+    /// `nil` when no such choice is made.
+    public func selectionMark(for trackIDs: some Sequence<UUID>) -> String? {
+        guard !syncEntireLibrary, !smartPlaylistIDs.isEmpty
+            || (includeMostPlayedCount ?? 0) > 0 || (includeRecentlyAddedCount ?? 0) > 0 else { return nil }
+        // Added up, so the order of the songs does not matter.
+        var count = 0, sums: (UInt64, UInt64) = (0, 0)
+        for id in trackIDs {
+            count += 1
+            withUnsafeBytes(of: id.uuid) { bytes in
+                sums.0 &+= Self.mixed(UInt64(littleEndian: bytes.loadUnaligned(as: UInt64.self)))
+                sums.1 &+= Self.mixed(UInt64(littleEndian: bytes.loadUnaligned(fromByteOffset: 8, as: UInt64.self)))
+            }
+        }
+        return "\(count)-\(String(sums.0, radix: 16))-\(String(sums.1, radix: 16))"
+    }
+
+    private static func mixed(_ value: UInt64) -> UInt64 {
+        var z = value &+ 0x9E37_79B9_7F4A_7C15
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+
     /// Evaluates whether `track` is selected by this scope configuration.
     public func includes(
         track: Track,
