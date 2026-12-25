@@ -904,20 +904,6 @@ public enum MP4TagCodec {
         return buildBox(type: "meta", payload: metaPayload)
     }
 
-    /// Extracts raw `moov -> udta` bytes for compact tag-region rollback snapshots.
-    internal static func extractUdtaAtom(from rawData: Data) throws -> (hadUdta: Bool, udtaBytes: Data) {
-        let data = rawData.startIndex == 0 ? rawData : Data(rawData)
-        let topAtoms = parseChildAtoms(in: data, range: 0..<data.count)
-        guard let moov = topAtoms.first(where: { $0.type == "moov" }) else {
-            throw SonoKeepError.corruptFile("Cannot extract MP4 udta: missing moov atom")
-        }
-        let moovChildren = parseChildAtoms(in: data, range: moov.payloadStart..<moov.end)
-        if let udta = moovChildren.first(where: { $0.type == "udta" }) {
-            return (true, Data(data[udta.offset..<udta.end]))
-        }
-        return (false, Data())
-    }
-
     /// Restores raw `moov -> udta` bytes (or removes `udta` when `hadUdta == false`), reusing `free` padding if possible.
     internal static func spliceUdtaAtom(into originalData: Data, hadUdta: Bool, udtaBytes: Data) throws -> Data {
         try replaceUdtaInMP4(

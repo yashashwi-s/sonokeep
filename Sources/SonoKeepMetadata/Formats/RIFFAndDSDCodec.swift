@@ -471,33 +471,6 @@ public enum RIFFAndDSDCodec {
         return list
     }
 
-    /// Extracts raw WAV tag chunks (`LIST/INFO`, `id3 `, `ID3 `) for compact tag-region rollback.
-    internal static func extractWAVTagChunks(from data: Data) -> Data {
-        guard data.count >= 12,
-              String(decoding: data[0..<4], as: UTF8.self) == "RIFF",
-              String(decoding: data[8..<12], as: UTF8.self) == "WAVE" else { return Data() }
-        var tagChunks = Data()
-        var offset = 12
-        while offset + 8 <= data.count {
-            let chunkID = String(decoding: data[offset..<(offset + 4)], as: UTF8.self)
-            guard let chunkSize = Int(exactly: readUInt32LE(data, at: offset + 4)),
-                  let payloadStart = checkedAdd(offset, 8),
-                  let payloadEnd = checkedAdd(payloadStart, chunkSize),
-                  payloadEnd <= data.count else { break }
-            let isInfoList = chunkID == "LIST"
-                && chunkSize >= 4
-                && String(decoding: data[payloadStart..<(payloadStart + 4)], as: UTF8.self) == "INFO"
-            let isID3Chunk = (chunkID == "id3 " || chunkID == "ID3 ")
-            if isInfoList || isID3Chunk {
-                tagChunks.append(data[offset..<payloadEnd])
-                if (chunkSize & 1) == 1 { tagChunks.append(0x00) }
-            }
-            guard let nextOffset = checkedAdd(payloadEnd, chunkSize & 1) else { break }
-            offset = nextOffset
-        }
-        return tagChunks
-    }
-
     /// Splices previously saved WAV tag chunks back into a WAV file without touching the `data` chunk.
     internal static func spliceWAVTagChunks(into currentData: Data, tagChunks: Data) throws -> Data {
         guard currentData.count >= 12,
@@ -822,28 +795,6 @@ public enum RIFFAndDSDCodec {
         out.append(body)
         out.append(rest)
         return out
-    }
-
-    /// Extracts raw AIFF tag chunks (`ID3 `, `id3 `, `NAME`, `AUTH`, `(c) `, `ANNO`) for compact tag-region rollback.
-    internal static func extractAIFFTagChunks(from data: Data) -> Data {
-        guard data.count >= 12,
-              String(decoding: data[0..<4], as: UTF8.self) == "FORM" else { return Data() }
-        var tagChunks = Data()
-        var offset = 12
-        while offset + 8 <= data.count {
-            let chunkID = String(decoding: data[offset..<(offset + 4)], as: UTF8.self)
-            guard let chunkSize = Int(exactly: readUInt32BE(data, at: offset + 4)),
-                  let payloadStart = checkedAdd(offset, 8),
-                  let payloadEnd = checkedAdd(payloadStart, chunkSize),
-                  payloadEnd <= data.count else { break }
-            if aiffMetadataChunkIDs.contains(chunkID) {
-                tagChunks.append(data[offset..<payloadEnd])
-                if (chunkSize & 1) == 1 { tagChunks.append(0x00) }
-            }
-            guard let nextOffset = checkedAdd(payloadEnd, chunkSize & 1) else { break }
-            offset = nextOffset
-        }
-        return tagChunks
     }
 
     /// Splices previously saved AIFF tag chunks back into an AIFF file without touching `SSND`.

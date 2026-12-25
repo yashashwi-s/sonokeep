@@ -12,7 +12,8 @@ public enum AudioFingerprinter {
     private static let prefix = "mbaf1:"
 
     /// Computes a deterministic perceptual acoustic fingerprint for an audio file.
-    /// Uses native macOS `ExtAudioFile` first and transparently falls back to `ffmpeg` for Ogg/Opus/WavPack/APE/DSD/WMA.
+    /// Uses built-in native codec decoders (`NativeSandboxAudioReader`) when supported, otherwise tries macOS `ExtAudioFile`
+    /// (with built-in fallback, and `ffmpeg` fallback on non-App Store builds).
     public static func fingerprint(for url: URL) async throws -> String {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw SonoKeepError.fileNotFound(url.path)
@@ -30,24 +31,6 @@ public enum AudioFingerprinter {
             return computeHash(samples: padded, sampleRate: sampleRate)
         }
         return computeHash(samples: samples, sampleRate: sampleRate)
-    }
-
-    /// Optional external `fpcalc` (Chromaprint) runner when `fpcalc` is installed in PATH.
-    public static func computeChromaprintWithFpcalc(for url: URL) throws -> String? {
-        #if MAC_APP_STORE
-        return nil
-        #else
-        guard let fpcalc = ExternalToolLocator.fpcalcURL else { return nil }
-        let res = try ExternalToolLocator.runProcess(executable: fpcalc, arguments: ["-raw", url.path])
-        guard res.exitCode == 0 else { return nil }
-        let out = String(decoding: res.stdout, as: UTF8.self)
-        for line in out.components(separatedBy: .newlines) {
-            if line.hasPrefix("FINGERPRINT=") {
-                return "fpcalc:" + String(line.dropFirst("FINGERPRINT=".count))
-            }
-        }
-        return nil
-        #endif
     }
 
     /// Computes normalized similarity in `0.0...1.0` between two fingerprints using a sliding-window

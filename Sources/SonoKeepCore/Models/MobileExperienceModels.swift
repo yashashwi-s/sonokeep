@@ -1021,9 +1021,6 @@ public enum SupportedMobileFormats {
         "wma", "m4p"
     ]
 
-    public static let dsdRefusalReason =
-        "DSD files (.dsf, .dff) are decoded to high-resolution PCM on device."
-
     public static let wmaRefusalReason =
         String(localized: "WMA files (.wma) are not supported on iPhone and iPad.")
 
