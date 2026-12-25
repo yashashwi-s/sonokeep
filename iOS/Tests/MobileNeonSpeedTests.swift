@@ -568,4 +568,245 @@ final class MobileNeonSpeedTests: XCTestCase {
         XCTAssertTrue(unlovedRecomputed, "backgroundPatchRecomputeTask should drop unloved track from cachedLovedTracks")
         XCTAssertTrue(largeStore.tracks(forSection: recentlyPlayedLovedOnly).isEmpty)
     }
+
+    // MARK: - NIO-4 addendum: Concurrent resumePositionSeconds & ReplayGain during in-flight reload()
+
+    func testPauseResumePositionWithoutLastPlayedChangeSurvivesInFlightReload() async throws {
+        let baseDate = Date(timeIntervalSince1970: 1_700_000_000)
+        let target = Track(
+            filePath: "/Music/LiveSet/01.flac",
+            format: .flac,
+            durationSeconds: 3_600,
+            isLossless: true,
+            title: "Live Symphony",
+            artists: ["Orchestra"],
+            album: "Concert Hall",
+            playCount: 1,
+            lastPlayed: baseDate,
+            resumePositionSeconds: nil
+        )
+        let store = try await makeStore([target])
+        XCTAssertNil(store.track(by: target.id)?.resumePositionSeconds)
+
+        // SQLite snapshot still holds resumePositionSeconds == nil; inject pause delta
+        // (resumePosition: 1800, without advancing lastPlayed) deterministically before commit.
+        var hookRan = false
+        store.onReloadBeforeCommitForTesting = {
+            hookRan = true
+            XCTAssertTrue(store.isLoading, "onReloadBeforeCommitForTesting must run while reload() is in flight")
+            store.applyTrackMetadataDeltaNotification(Notification(
+                name: .sonoKeepMobileTrackMetadataDidChange,
+                object: nil,
+                userInfo: [
+                    MobileTrackDeltaUserInfoKey.trackID: target.id,
+                    MobileTrackDeltaUserInfoKey.resumePosition: 1_800.0
+                ]
+            ))
+            XCTAssertEqual(store.track(by: target.id)?.resumePositionSeconds, 1_800)
+        }
+        defer { store.onReloadBeforeCommitForTesting = nil }
+
+        await store.reload()
+
+        XCTAssertTrue(hookRan)
+        XCTAssertEqual(store.track(by: target.id)?.resumePositionSeconds, 1_800)
+        XCTAssertEqual(store.track(by: target.id)?.lastPlayed, baseDate)
+        let continueSection = HomeSectionItem(kind: .continueListening, isVisible: true)
+        XCTAssertTrue(store.tracks(forSection: continueSection).contains { $0.id == target.id })
+    }
+
+    func testNaturalFinishClearingResumePositionSurvivesInFlightReload() async throws {
+        let baseDate = Date(timeIntervalSince1970: 1_700_000_000)
+        let target = Track(
+            filePath: "/Music/LiveSet/02.flac",
+            format: .flac,
+            durationSeconds: 3_600,
+            isLossless: true,
+            title: "Long Track",
+            artists: ["Artist"],
+            album: "Extended Mix",
+            playCount: 1,
+            lastPlayed: baseDate,
+            resumePositionSeconds: 1_800
+        )
+        let store = try await makeStore([target])
+        XCTAssertEqual(store.track(by: target.id)?.resumePositionSeconds, 1_800)
+
+        // SQLite snapshot still holds stale resumePositionSeconds == 1800; inject natural-finish delta
+        // (resumePosition: 0 -> clears to nil, without advancing lastPlayed) deterministically before commit.
+        var hookRan = false
+        store.onReloadBeforeCommitForTesting = {
+            hookRan = true
+            XCTAssertTrue(store.isLoading, "onReloadBeforeCommitForTesting must run while reload() is in flight")
+            store.applyTrackMetadataDeltaNotification(Notification(
+                name: .sonoKeepMobileTrackMetadataDidChange,
+                object: nil,
+                userInfo: [
+                    MobileTrackDeltaUserInfoKey.trackID: target.id,
+                    MobileTrackDeltaUserInfoKey.resumePosition: 0.0
+                ]
+            ))
+            XCTAssertNil(store.track(by: target.id)?.resumePositionSeconds)
+        }
+        defer { store.onReloadBeforeCommitForTesting = nil }
+
+        await store.reload()
+
+        XCTAssertTrue(hookRan)
+        XCTAssertNil(store.track(by: target.id)?.resumePositionSeconds)
+        XCTAssertEqual(store.track(by: target.id)?.lastPlayed, baseDate)
+        let continueSection = HomeSectionItem(kind: .continueListening, isVisible: true)
+        XCTAssertFalse(store.tracks(forSection: continueSection).contains { $0.id == target.id })
+    }
+
+    func testRatingOnlyPatchDuringInFlightReloadPreservesNewerSQLiteResumePosition() async throws {
+        let baseDate = Date(timeIntervalSince1970: 1_700_000_000)
+        let target = Track(
+            filePath: "/Music/LiveSet/03.flac",
+            format: .flac,
+            durationSeconds: 3_600,
+            isLossless: true,
+            title: "Rated Track",
+            artists: ["Artist"],
+            album: "Album",
+            rating: 0,
+            playCount: 1,
+            lastPlayed: baseDate,
+            resumePositionSeconds: nil
+        )
+        let store = try await makeStore([target])
+        XCTAssertNil(store.track(by: target.id)?.resumePositionSeconds)
+
+        // Persist a newer resume position directly in SQLite before reload() reads it,
+        // while in-memory store still has resumePositionSeconds == nil.
+        try await store.database.updateResumePosition(trackID: target.id, seconds: 720)
+
+        var hookRan = false
+        store.onReloadBeforeCommitForTesting = {
+            hookRan = true
+            XCTAssertTrue(store.isLoading, "onReloadBeforeCommitForTesting must run while reload() is in flight")
+            store.applyTrackMetadataDeltaNotification(Notification(
+                name: .sonoKeepMobileTrackMetadataDidChange,
+                object: nil,
+                userInfo: [
+                    MobileTrackDeltaUserInfoKey.trackID: target.id,
+                    MobileTrackDeltaUserInfoKey.rating: 100
+                ]
+            ))
+            XCTAssertEqual(store.track(by: target.id)?.rating, 100)
+            XCTAssertNil(store.track(by: target.id)?.resumePositionSeconds)
+        }
+        defer { store.onReloadBeforeCommitForTesting = nil }
+
+        await store.reload()
+
+        XCTAssertTrue(hookRan)
+        XCTAssertEqual(store.track(by: target.id)?.rating, 100)
+        XCTAssertEqual(store.track(by: target.id)?.resumePositionSeconds, 720)
+        let continueSection = HomeSectionItem(kind: .continueListening, isVisible: true)
+        XCTAssertTrue(store.tracks(forSection: continueSection).contains { $0.id == target.id })
+    }
+
+    func testReplayGainDeltaWithoutLastPlayedChangeSurvivesInFlightReload() async throws {
+        let baseDate = Date(timeIntervalSince1970: 1_700_000_000)
+        let fullTarget = Track(
+            filePath: "/Music/LiveSet/04.flac",
+            format: .flac,
+            durationSeconds: 240,
+            isLossless: true,
+            title: "Measured Track",
+            artists: ["Artist"],
+            album: "Album",
+            playCount: 1,
+            lastPlayed: baseDate
+        )
+        let partialTarget = Track(
+            filePath: "/Music/LiveSet/05.flac",
+            format: .flac,
+            durationSeconds: 240,
+            isLossless: true,
+            title: "Partial RG Track",
+            artists: ["Artist"],
+            album: "Album",
+            playCount: 1,
+            lastPlayed: baseDate
+        )
+        let store = try await makeStore([fullTarget, partialTarget])
+        XCTAssertNil(store.track(by: fullTarget.id)?.replayGainTrackDb)
+        XCTAssertNil(store.track(by: fullTarget.id)?.replayGainTrackPeak)
+
+        // Write a newer SQLite peak on partialTarget so a db-only delta must preserve it.
+        var dbPartial = partialTarget
+        dbPartial.replayGainTrackPeak = 0.88
+        try await store.database.upsertTrack(dbPartial)
+
+        var hookRan = false
+        store.onReloadBeforeCommitForTesting = {
+            hookRan = true
+            XCTAssertTrue(store.isLoading, "onReloadBeforeCommitForTesting must run while reload() is in flight")
+            store.applyTrackMetadataDeltaNotification(Notification(
+                name: .sonoKeepMobileTrackMetadataDidChange,
+                object: nil,
+                userInfo: [
+                    MobileTrackDeltaUserInfoKey.trackID: fullTarget.id,
+                    MobileTrackDeltaUserInfoKey.replayGainTrackDb: -7.5,
+                    MobileTrackDeltaUserInfoKey.replayGainTrackPeak: 0.94
+                ]
+            ))
+            store.applyTrackMetadataDeltaNotification(Notification(
+                name: .sonoKeepMobileTrackMetadataDidChange,
+                object: nil,
+                userInfo: [
+                    MobileTrackDeltaUserInfoKey.trackID: partialTarget.id,
+                    MobileTrackDeltaUserInfoKey.replayGainTrackDb: -6.0
+                ]
+            ))
+        }
+        defer { store.onReloadBeforeCommitForTesting = nil }
+
+        await store.reload()
+
+        XCTAssertTrue(hookRan)
+        XCTAssertEqual(store.track(by: fullTarget.id)?.replayGainTrackDb, -7.5)
+        XCTAssertEqual(store.track(by: fullTarget.id)?.replayGainTrackPeak, 0.94)
+        XCTAssertEqual(store.track(by: partialTarget.id)?.replayGainTrackDb, -6.0)
+        XCTAssertEqual(store.track(by: partialTarget.id)?.replayGainTrackPeak, 0.88)
+    }
+
+    func testDirectSurgicalPatchResumePositionSurvivesInFlightReload() async throws {
+        let baseDate = Date(timeIntervalSince1970: 1_700_000_000)
+        let target = Track(
+            filePath: "/Music/LiveSet/06.flac",
+            format: .flac,
+            durationSeconds: 3_600,
+            isLossless: true,
+            title: "Direct Patch Track",
+            artists: ["Artist"],
+            album: "Album",
+            playCount: 1,
+            lastPlayed: baseDate,
+            resumePositionSeconds: nil
+        )
+        let store = try await makeStore([target])
+        XCTAssertNil(store.track(by: target.id)?.resumePositionSeconds)
+
+        var hookRan = false
+        store.onReloadBeforeCommitForTesting = {
+            hookRan = true
+            XCTAssertTrue(store.isLoading, "onReloadBeforeCommitForTesting must run while reload() is in flight")
+            store.applySurgicalTrackPatches(trackIDs: [target.id], refreshSmartPlaylists: false) {
+                $0.resumePositionSeconds = 1_234
+            }
+            XCTAssertEqual(store.track(by: target.id)?.resumePositionSeconds, 1_234)
+        }
+        defer { store.onReloadBeforeCommitForTesting = nil }
+
+        await store.reload()
+
+        XCTAssertTrue(hookRan)
+        XCTAssertEqual(store.track(by: target.id)?.resumePositionSeconds, 1_234)
+        XCTAssertEqual(store.track(by: target.id)?.lastPlayed, baseDate)
+        let continueSection = HomeSectionItem(kind: .continueListening, isVisible: true)
+        XCTAssertTrue(store.tracks(forSection: continueSection).contains { $0.id == target.id })
+    }
 }
