@@ -1,12 +1,12 @@
 {
  "area": "film",
- "updated": "2026-12-25T06:31:59Z",
- "now": "SHORT: the record shelf is recorded with Play at the end; its file waits until the board answers again.",
+ "updated": "2026-12-25T07:45:18Z",
+ "now": "SHORT: a new blind listening test and two better clips are finished. The record shelf is recorded and waits until this board takes files again; the next round cuts it.",
  "limits": {
-  "at": "2026-12-25T04:40:00Z",
-  "window": 26,
+  "at": "2026-12-25T07:45:18Z",
+  "window": 63,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 56
+  "week": 61
  },
  "cards": [
   {
@@ -259,8 +259,8 @@
    "title": "SHORT-14: texts and covers for the tall clips",
    "type": "film",
    "status": "testing",
-   "note": "Texts and covers for the five finished clips and an order for four weeks, in the private store as clips-kit-tall.zip. Please look at one thing: the licence file of the songs is Mixkit's own free licence, not Creative Commons as your older plan says. It allows social media, but no remixing.",
-   "updated": "2026-12-25T00:58:54Z",
+   "note": "New texts for the blind test, the messy files and the two files, and a new order for four weeks. It is on its way as clips-kit-tall.zip. Please look at one thing: the licence file of the songs is Mixkit's own free licence, not Creative Commons as your older plan says. It allows social media, but no remixing.",
+   "updated": "2026-12-25T07:45:18Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -282,7 +282,7 @@
    "type": "film",
    "status": "testing",
    "note": "New, 14 seconds. The song, the same song as a very small MP3, then X: which one is it? The app draws lots and shows the answer. Marks of strict viewers: 6, then 7 (\"I played along, and one guess proves nothing is honest\"). Afterwards the guess was moved to where no buttons cover it. Listen with the sound on.",
-   "updated": "2026-12-25T04:40:00Z",
+   "updated": "2026-12-25T07:45:18Z",
    "commits": [],
    "media": [
     {
@@ -311,9 +311,9 @@
    "id": "SHORT-18",
    "title": "SHORT-18: a finger along the shelf",
    "type": "film",
-   "status": "doing",
-   "note": "A finger goes along the backs of the records, each steps forward and shows its cover. The pictures are lovely, but the strict viewer gave 5: nobody plays the record. It is recorded once more with Play at the end. For the iPhone app: twice a slow drag upwards did not move this page in the simulator, please check that the shelves can always be scrolled.",
-   "updated": "2026-12-25T04:40:00Z",
+   "status": "todo",
+   "note": "A finger goes along the backs of the records, each steps forward and shows its cover. A strict viewer gave the first version 5, because nobody plays the record. The new recording ends with Play and the large cover, but its file could not be fetched since 11:30 IST. For the iPhone app: twice a slow drag upwards did not move this page in the simulator, please check that the shelves can always be scrolled.",
+   "updated": "2026-12-25T07:45:18Z",
    "commits": [],
    "media": [],
    "comments": []
