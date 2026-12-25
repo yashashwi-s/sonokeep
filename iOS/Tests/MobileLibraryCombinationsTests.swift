@@ -1,7 +1,24 @@
+import BackgroundTasks
+import Network
 import SonoKeepCore
 import SonoKeepSync
 import XCTest
 @testable import SonoKeep
+
+/// iOS refuses to plan a task in a test, because the app registers them only when it is really launched.
+private final class SilentTaskSubmitter: MobileBGTaskSubmitting {
+    func submit(_ request: BGTaskRequest) async throws {}
+    func cancel(identifier: String) {}
+}
+
+/// The file in which the sync remembers its state, as far as these tests fill it.
+private struct SavedSyncState: Encodable {
+    var localPeerID = "iphone-combinations"
+    var autoSyncEnabled = false
+    var peerMetadata: [String: String] = [:]
+    var pendingDeletions: [MobilePendingDeletion]
+    var playlistSnapshots: [UUID: String] = [:]
+}
 
 /// Two things at once: folders inside folders, changes during a sync, songs that leave while they are in the queue.
 final class MobileLibraryCombinationsTests: XCTestCase {
@@ -226,5 +243,44 @@ final class MobileLibraryCombinationsTests: XCTestCase {
         await store.reload()
         for _ in 0..<100 where gone.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(gone, [leaves.id])
+    }
+
+    // MARK: - Sync
+
+    @MainActor
+    private func makeSyncManager() -> MobileSyncManager {
+        MobileSyncManager(
+            database: database, pskStore: InMemorySyncPSKStore(),
+            backgroundTasks: MobileSyncBackgroundTasks(
+                checkpointStore: MobileSyncCheckpointStore(checkpointURL: folder.appendingPathComponent("checkpoint.json")),
+                taskSubmitter: SilentTaskSubmitter()
+            ),
+            stateDirectoryURL: folder, localPeerID: "iphone-combinations", notificationCenter: NotificationCenter(),
+            observeAppLifecycle: false
+        )
+    }
+
+    /// The Mac asked to remove two songs. The user removed one in the library, and the other left with its linked folder.
+    @MainActor
+    func testSongsThatAreGoneAlreadyAreNotOfferedForRemoval() async throws {
+        let songs = (0..<3).map { Track(filePath: "/\($0).flac", title: "Song \($0)") }
+        try await database.upsertTracks([songs[2]])
+        let asked = songs.map {
+            MobilePendingDeletion(trackID: $0.id, title: $0.title, artist: "", album: "", fileSizeBytes: 1)
+        }
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .millisecondsSince1970
+        try encoder.encode(SavedSyncState(pendingDeletions: asked))
+            .write(to: folder.appendingPathComponent("mobile-sync-state.json"))
+        let manager = makeSyncManager()
+        XCTAssertEqual(manager.pendingDeletions.count, 3)
+
+        manager.noteTracksRemovedOnDevice([songs[0].id])
+        XCTAssertEqual(manager.pendingDeletions.map(\.trackID), [songs[1].id, songs[2].id])
+
+        _ = try await manager.confirmPendingDeletions([songs[1].id])
+        XCTAssertEqual(manager.pendingDeletions.map(\.trackID), [songs[2].id])
+        let left = try await database.fetchTrack(id: songs[2].id)
+        XCTAssertNotNil(left)
     }
 }

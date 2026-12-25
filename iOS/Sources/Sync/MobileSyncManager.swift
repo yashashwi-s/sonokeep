@@ -1209,6 +1209,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             explicitlyConsentedDeletions: consentedTrackIDs
         )
 
+        // Songs that left another way since, for example with their linked folder, must not stay listed for ever.
+        forgetPendingDeletions(consentedTrackIDs.subtracting(localTrackIDs))
         guard !decision.allowedToDelete.isEmpty else {
             return decision
         }
@@ -1250,6 +1252,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
     /// Called when the user deletes songs in the library, so the next sync doesn't bring them back.
     func noteTracksRemovedOnDevice(_ ids: Set<UUID>) {
+        forgetPendingDeletions(ids)
         guard !ids.isEmpty, !persistedState.peerMetadata.isEmpty else { return }
         for key in persistedState.peerMetadata.keys {
             // Not only `syncedTrackIDs`: that set is empty for music synced by older versions.
@@ -1257,6 +1260,14 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             persistedState.peerMetadata[key]?.syncedTrackIDs.subtract(ids)
             persistedState.peerMetadata[key]?.tracksToRetry.removeAll { ids.contains($0.id) }
         }
+        savePersistedStateInBackground()
+    }
+
+    /// These songs are gone from this device, so there is nothing left to ask.
+    private func forgetPendingDeletions(_ ids: Set<UUID>) {
+        guard pendingDeletions.contains(where: { ids.contains($0.trackID) }) else { return }
+        pendingDeletions.removeAll { ids.contains($0.trackID) }
+        persistedState.pendingDeletions = pendingDeletions
         savePersistedStateInBackground()
     }
 
