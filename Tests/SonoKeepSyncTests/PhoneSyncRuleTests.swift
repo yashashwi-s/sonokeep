@@ -333,4 +333,20 @@ final class PhoneSyncRuleTests: XCTestCase {
         XCTAssertEqual(unsent.ratings.map(\.trackID), [gone.id])
         XCTAssertEqual(unsent.ratings.map(\.rating), [80])
     }
+
+    func testSkipsOnTheMacReachAnAlreadySyncedSongOnThePhone() {
+        var phone = Track(filePath: "/phone/a.flac", title: "Song")
+        phone.skipCount = 1
+        var mac = phone
+        mac.filePath = "/mac/a.flac"
+        mac.skipCount = 4
+
+        let pulled = SyncMergeEngine.mergePulledTrack(local: phone, localPeerID: "phone", remote: mac, remoteOrigin: "mac")
+        XCTAssertEqual(pulled.skipCount, 4, "Skips recorded on the Mac must sync to an already-synced phone track")
+
+        var localAhead = phone
+        localAhead.skipCount = 6
+        let kept = SyncMergeEngine.mergePulledTrack(local: localAhead, localPeerID: "phone", remote: mac, remoteOrigin: "mac")
+        XCTAssertEqual(kept.skipCount, 6, "Pulling an older Mac skip count must never decrease local skips")
+    }
 }
