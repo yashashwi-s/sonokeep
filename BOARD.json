@@ -1,11 +1,11 @@
 {
  "area": "mac",
- "updated": "2026-12-25T09:06:38Z",
- "now": "Waiting for the new usage window at 15:20. Everything is saved, and the test Mac's check is waiting for its turn.",
+ "updated": "2026-12-25T09:51:56Z",
+ "now": "Two helpers read everything changed today once more, to find mistakes before the launch. The test Mac's next check is waiting for its turn.",
  "limits": {
-  "at": "2026-12-25T09:06:27Z",
-  "window": 87,
-  "reset": "2026-12-25T09:50:00Z",
+  "at": "2026-12-25T09:51:02Z",
+  "window": 0,
+  "reset": "2026-12-25T14:50:00Z",
   "week": 64
  },
  "cards": [
