@@ -1,7 +1,7 @@
 {
  "area": "film",
- "updated": "2026-12-25T00:08:15Z",
- "now": "SHORT: five clips are reworked and being judged again; three more are recorded once more.",
+ "updated": "2026-12-25T00:12:14Z",
+ "now": "SHORT: the lyrics, the letters and the stars are being recorded once more; the messy files, the two files and the equalizer got their last changes.",
  "limits": {
   "at": "2026-12-25T00:01:56Z",
   "window": 22,
@@ -24,9 +24,9 @@
    "id": "SHORT-1",
    "title": "SHORT-1: one player, many looks",
    "type": "film",
-   "status": "testing",
-   "note": "6 of 10: hard to fault, but nobody touches anything. The technical row is gone from the picture now. Being judged again.",
-   "updated": "2026-12-25T00:08:15Z",
+   "status": "done",
+   "note": "Dropped after three versions: 5, 6 and 4 of 10. Nothing is wrong with it, but nobody learns anything, and words without singing look odd. The videos stay here in case you like it.",
+   "updated": "2026-12-25T00:12:14Z",
    "commits": [],
    "media": [
     {
@@ -45,8 +45,8 @@
    "title": "SHORT-2: a finger on the equalizer",
    "type": "film",
    "status": "testing",
-   "note": "7 of 10, \"the best, I stay to hear it\". Its last words are clearer now. Being judged again.",
-   "updated": "2026-12-25T00:08:15Z",
+   "note": "7 of 10 twice, \"the only one where the sound is the point\". The curve is larger now.",
+   "updated": "2026-12-25T00:12:14Z",
    "commits": [],
    "media": [
     {
@@ -65,8 +65,8 @@
    "title": "SHORT-3: messy files become an album",
    "type": "film",
    "status": "testing",
-   "note": "7 of 10, \"that is my folder\". Shorter now (14 seconds), and the clean names turn into the messy ones where it goes round. Being judged again.",
-   "updated": "2026-12-25T00:08:15Z",
+   "note": "7 of 10 twice, \"best joke of all\". Now 12 seconds.",
+   "updated": "2026-12-25T00:12:14Z",
    "commits": [],
    "media": [
     {
@@ -125,8 +125,8 @@
    "title": "SHORT-6: two files, one of them lies",
    "type": "film",
    "status": "testing",
-   "note": "6 of 10: strongest idea, but the answer came before the question. Now the words and the pictures say it together, in 8 seconds. Being judged again.",
-   "updated": "2026-12-25T00:08:15Z",
+   "note": "6 of 10, \"strongest idea\". Now the missing part of the sound fills half the picture.",
+   "updated": "2026-12-25T00:12:14Z",
    "commits": [],
    "media": [
     {
@@ -186,9 +186,9 @@
    "id": "SHORT-10",
    "title": "SHORT-10: the first minute",
    "type": "film",
-   "status": "testing",
-   "note": "5 of 10: too much waiting. Now 12 seconds, and it ends with the song playing. Being judged again.",
-   "updated": "2026-12-25T00:08:15Z",
+   "status": "done",
+   "note": "Dropped after three versions: 4, 5 and 5 of 10. Useful for somebody who asks how to begin, not something people stop for. The video stays here in case you want it for the website.",
+   "updated": "2026-12-25T00:12:14Z",
    "commits": [],
    "media": [
     {

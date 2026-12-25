@@ -11,8 +11,8 @@
   {
    "page": "tall-files",
    "clip": "name",
-   "from": "named+-1.9",
-   "len": 2.0,
+   "from": "named+-1.4",
+   "len": 1.5,
    "view": 0.3,
    "fade": 0.3
   },
@@ -41,23 +41,15 @@
    "page": "tall-files",
    "clip": "all",
    "from": "cover+-0.5",
-   "len": 2.3,
+   "len": 2.2,
    "view": 0.1,
-   "fade": 0.3
-  },
-  {
-   "page": "tall-files",
-   "clip": "words",
-   "from": "written+-1.6",
-   "len": 1.7,
-   "view": 0.3,
    "fade": 0.3
   },
   {
    "page": "tall-files",
    "clip": "album",
    "from": "keep+0",
-   "len": 4.5,
+   "len": 4.8,
    "view": [
     [
      0,
@@ -68,15 +60,15 @@
      0.3
     ],
     [
-     1.3,
+     1.2,
      0.1
     ],
     [
-     2.9,
+     2.4,
      0.1
     ],
     [
-     3.7,
+     3.1,
      0.36
     ]
    ],
@@ -94,22 +86,22 @@
   },
   {
    "from": 2.1,
-   "to": 5.4,
+   "to": 4.7,
    "lines": [
     "It is a song",
     "called Warp."
    ]
   },
   {
-   "from": 5.7,
-   "to": 9.4,
+   "from": 5.0,
+   "to": 7.5,
    "lines": [
     "Seven names later:",
     "one cover for all."
    ]
   },
   {
-   "from": 9.7,
+   "from": 7.8,
    "to": 99,
    "lines": [
     "And now it is",

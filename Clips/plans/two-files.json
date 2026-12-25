@@ -2,7 +2,7 @@
  "colour": "cream",
  "shots": [
   {
-   "len": 8.1833,
+   "len": 10.9,
    "stack": [
     {
      "page": "mac-two-files",
@@ -10,11 +10,11 @@
      "from": "first verdict+0.6",
      "rest": 6,
      "crop": [
-      453,
+      655,
       64,
-      475
+      337
      ],
-     "high": 440
+     "high": 370
     },
     {
      "page": "mac-two-files",
@@ -22,11 +22,11 @@
      "from": "second verdict+0.1",
      "rest": 6,
      "crop": [
-      453,
+      655,
       64,
-      475
+      337
      ],
-     "high": 440
+     "high": 1040
     }
    ]
   }
@@ -34,14 +34,22 @@
  "say": [
   {
    "from": 0,
-   "to": 4.6,
+   "to": 3.4,
    "lines": [
-    "Both say FLAC.",
+    "Two FLAC files.",
     "One was an MP3."
    ]
   },
   {
-   "from": 4.9,
+   "from": 3.7,
+   "to": 7.0,
+   "lines": [
+    "Above 17 kilohertz:",
+    "nothing left."
+   ]
+  },
+  {
+   "from": 7.3,
    "to": 99,
    "lines": [
     "What an MP3 lost",
