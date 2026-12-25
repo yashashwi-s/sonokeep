@@ -1,6 +1,6 @@
 {
  "area": "film",
- "updated": "2026-12-25T08:36:47Z",
+ "updated": "2026-12-25T09:06:57Z",
  "now": "STORE: the board's storage was full (1 GB for all films together) and it was offline from 11:28 on, so newer films could not arrive. All seven videos in English are finished for iPhone and iPad. Korean, Chinese and the Mac app are being recorded and wait on GitHub.",
  "cards": [
   {
@@ -220,9 +220,9 @@
   }
  ],
  "limits": {
-  "at": "2026-12-25T08:36:47Z",
-  "window": 77,
+  "at": "2026-12-25T09:06:57Z",
+  "window": 87,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 62
+  "week": 64
  }
 }
