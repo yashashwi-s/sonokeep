@@ -824,7 +824,7 @@ public struct PhysicalEditionEditorSheet: View {
     }
 
     private var releaseYearValidationError: String? {
-        let trimmed = releaseYearText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = releaseYearText.withPlainDigits.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         guard let parsed = Int(trimmed), (1800...2100).contains(parsed) else {
             return String(localized: "Enter a 4-digit year between 1800 and 2100.")
@@ -1012,7 +1012,7 @@ public struct PhysicalEditionEditorSheet: View {
             catalogNumber: trimmedCat.isEmpty ? nil : trimmedCat,
             barcode: trimmedBarcode.isEmpty ? nil : trimmedBarcode,
             country: trimmedCountry.isEmpty ? nil : trimmedCountry,
-            releaseYear: Int(releaseYearText.trimmingCharacters(in: .whitespacesAndNewlines)),
+            releaseYear: Int(releaseYearText.withPlainDigits.trimmingCharacters(in: .whitespacesAndNewlines)),
             matrixRunout: matrix,
             mediaGrade: mediaGrade,
             sleeveGrade: sleeveGrade,
