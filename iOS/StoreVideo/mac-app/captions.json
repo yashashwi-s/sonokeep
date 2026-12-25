@@ -1,0 +1,8 @@
+{
+ "in": {"en": {"ref": "M1", "split": 3}, "de": {"ref": "M1", "split": 2}, "es": {"ref": "M1", "split": 3}, "fr": {"ref": "M1", "split": 3}, "ja": {"ref": "M1", "split": 8}, "ko": {"ref": "M1", "split": 3}, "zh-Hans": {"ref": "M1", "split": 7}},
+ "wall": {"en": ["Every cover,", "at a glance"], "de": ["Jedes Cover", "auf einen Blick"], "es": ["Cada portada,", "de un vistazo"], "fr": ["Chaque pochette,", "d’un coup d’œil"], "ja": ["ジャケットを", "ひと目で"], "ko": ["모든 커버를", "한눈에"], "zh-Hans": ["每张封面，", "一目了然"]},
+ "find": {"en": ["Find any song", "as you type"], "de": ["Finde jeden Titel", "schon beim Tippen"], "es": ["Encuentra canciones", "mientras escribes"], "fr": ["Trouvez un morceau", "en quelques lettres"], "ja": ["入力するだけで", "曲が見つかる"], "ko": ["입력하는 대로", "바로 찾는 노래"], "zh-Hans": ["边输入，", "边出结果"]},
+ "play": {"en": {"ref": "M3", "split": 3}, "de": {"ref": "M3", "split": 3}, "es": {"ref": "M3", "split": 2}, "fr": {"ref": "M3", "split": 2}, "ja": {"ref": "M3", "split": 7}, "ko": {"ref": "M3", "split": 2}, "zh-Hans": {"ref": "M3", "split": 5}},
+ "looks": {"en": ["Change the layout", "with one shortcut"], "de": ["Wechsle das Layout", "mit einem Kurzbefehl"], "es": ["Cambia el diseño", "con un atajo"], "fr": ["Changez de disposition", "d’un raccourci"], "ja": ["レイアウトを", "ショートカットで切り替え"], "ko": ["단축키 하나로", "레이아웃 전환"], "zh-Hans": ["一个快捷键，", "切换布局"]},
+ "dark": {"en": {"ref": "P8", "split": 3}, "de": {"ref": "P8", "split": 2}, "es": {"ref": "P8", "split": 3}, "fr": {"ref": "P8", "split": 3}, "ja": {"ref": "P8", "split": 6}, "ko": {"ref": "P8", "split": 2}, "zh-Hans": {"ref": "P8", "split": 5}}
+}

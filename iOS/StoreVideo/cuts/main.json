@@ -44,8 +44,10 @@
   {
    "clip": "open",
    "from": "open",
-   "len": 1.2,
-   "say": "play"
+   "len": 1.6,
+   "say": "play",
+   "fade": 0,
+   "wait": 0.4
   },
   {
    "clip": "play",
@@ -57,21 +59,21 @@
   {
    "clip": "playing",
    "from": "playing",
-   "len": 2,
+   "len": 1.6,
    "say": "play",
    "fade": 0.15
   },
   {
    "clip": "customize",
    "from": "customize+0.45",
-   "len": 1.0,
+   "len": 1.6,
    "say": "home",
    "colour": "cream"
   },
   {
    "clip": "collector",
    "from": "collector",
-   "len": 1.0,
+   "len": 1.6,
    "say": "home",
    "colour": "cream",
    "wait": 0.2,
@@ -80,7 +82,7 @@
   {
    "clip": "done",
    "from": "done",
-   "len": 2,
+   "len": 2.8,
    "say": "home",
    "colour": "cream",
    "wait": 0.2,

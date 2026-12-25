@@ -33,9 +33,9 @@
   {
    "clip": "composers",
    "from": "composers",
-   "len": 4,
+   "len": 2,
    "say": "composer",
-   "wait": 0.3,
+   "wait": 0.1,
    "fade": 0,
    "then": "work work"
   },
@@ -55,20 +55,14 @@
    "wait": 0.6
   },
   {
-   "clip": "playing",
-   "from": "open",
-   "len": 1,
-   "say": "whole"
-  },
-  {
    "clip": "gapless",
    "from": "gapless",
-   "len": 4,
+   "len": 5,
    "say": "whole",
    "arrival": 1,
-   "before": 1.6,
+   "before": 2.4,
    "much": 0.12,
-   "fade": 0.15
+   "fade": 0.35
   }
  ]
 }

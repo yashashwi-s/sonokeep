@@ -24,11 +24,14 @@
  ],
  "shots": [
   {
-   "clip": "wall",
-   "from": "wall",
+   "clip": "arrive",
+   "from": "arrive",
    "len": 6.192,
    "say": "sync",
-   "to": "wall-end"
+   "colour": "yellow",
+   "arrival": 1,
+   "before": 0.5,
+   "fit": 4.9
   },
   {
    "clip": "find",
@@ -36,7 +39,7 @@
    "len": 2.064,
    "say": "find",
    "wait": 0.5,
-   "fade": 0.1
+   "fade": 0.35
   },
   {
    "clip": "code",
@@ -47,14 +50,16 @@
    "fade": 0.1
   },
   {
-   "clip": "arrive",
-   "from": "arrive",
+   "clip": "wall",
+   "from": "wall",
    "len": 6.192,
    "say": "arrive",
-   "colour": "green",
-   "arrival": 1,
-   "before": 0.5,
-   "fit": 4.9
+   "to": "wall-end",
+   "colour": "green"
   }
+ ],
+ "page": [
+  0,
+  1
  ]
 }

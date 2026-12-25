@@ -31,7 +31,7 @@ jobs:
   record:
     if: github.event_name != 'push'
     runs-on: macos-26
-    timeout-minutes: 180
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v7
         with: { ref: "${{ inputs.commit }}" }
@@ -40,6 +40,8 @@ jobs:
       - id: cache
         uses: actions/cache/restore@v4
         with: { path: walk-app, key: "${{ steps.key.outputs.key }}" }
+      - uses: actions/cache@v4
+        with: { path: mac-video-app/SonoKeep.app, key: "mac-video-${{ steps.key.outputs.key }}" }
       - name: Tools and the sample collection
         run: |
           HOMEBREW_NO_AUTO_UPDATE=1 brew install ffmpeg flac xcodegen > /dev/null 2>&1; which ffmpeg metaflac xcodegen
@@ -62,7 +64,10 @@ jobs:
           mkdir -p recordings; status=0
           while read -r device lang pages; do
             for page in $pages; do
-              case $device in "#"|resend) continue;; esac
+              case $device in
+                "#"|resend) continue;;
+                mac) iOS/StoreVideo/mac-app/make.sh "$lang" "$page" --record < /dev/null || status=1; continue;;
+              esac
               python3 iOS/StoreVideo/record.py "$page" "$device" "$lang" walk-app/SonoKeep.app songs "recordings/$page-$device-$lang" || status=1
             done
           done < record-now.txt

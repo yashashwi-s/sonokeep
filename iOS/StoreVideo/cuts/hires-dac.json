@@ -26,36 +26,20 @@
   {
    "clip": "playing",
    "from": "playing",
-   "len": 1.8,
+   "len": 2.2,
    "say": "play"
   },
   {
    "clip": "path",
    "from": "path",
-   "len": 5.4,
+   "len": 4.2,
    "say": "path",
-   "fade": 0.1,
-   "view": [
-    [
-     0,
-     0,
-     1
-    ],
-    [
-     0.03,
-     0.19,
-     0.9
-    ]
-   ],
-   "move": [
-    1.4,
-    2.8
-   ]
+   "fade": 0.1
   },
   {
    "clip": "down",
    "from": "down",
-   "len": 4.8,
+   "len": 5.2,
    "say": "file",
    "to": "down-end",
    "wait": 0.6,
@@ -64,7 +48,7 @@
   {
    "clip": "playing",
    "from": "playing+2",
-   "len": 3.6,
+   "len": 4.0,
    "say": "format",
    "view": [
     [

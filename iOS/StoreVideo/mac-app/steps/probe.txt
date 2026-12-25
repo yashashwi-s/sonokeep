@@ -1,0 +1,77 @@
+# Proves the machine: the app opens with a library of its own, the window has its size, the screen is recorded, a scroll is even.
+# Only keys and names of the music are used here, so the steps are the same in every language.
+scheme light
+launch library
+sleep 4
+shot empty
+tree empty
+quit
+prefs library {"hasCompletedOnboarding":true,"hasChosenStartingView":true,"spotlightIndexingEnabled":false,"globalHotkeysEnabled":false,"menuBarMiniPlayerEnabled":false,"lastDestinationKey":"albums","lastShowInspector":false,"studioAppearance":{"schemaVersion":1,"skin":"paper","scheme":"automatic","accentSource":{"preset":{"_0":"vermilion"}},"lastFreeSkin":"paper","lastFreeAccent":{"preset":{"_0":"vermilion"}}}}
+launch library music
+sleep 45
+shot scanned
+quit
+launch library
+sleep 4
+window 20 60 1240 700
+shot opens on
+key alt+cmd+3
+sleep 2
+tree albums
+shot albums
+point 800 440
+sleep 1
+record scroll 20 60 1240 700
+sleep 0.5
+mark scroll
+scroll 1500 4
+sleep 1
+mark end
+cut
+shot scrolled
+scroll -3000 1
+sleep 1
+double~ Rain Below the Mountain
+sleep 2
+shot double click on an album
+tree album
+key ctrl+cmd+1
+sleep 2
+shot layout 1
+key ctrl+cmd+2
+sleep 2
+shot layout 2
+key ctrl+cmd+3
+sleep 2
+shot layout 3
+key ctrl+cmd+4
+sleep 2
+shot layout 4
+key ctrl+cmd+1
+sleep 1
+key alt+cmd+1
+sleep 2
+play Below the Mountain
+sleep 3
+shot plays
+key ctrl+cmd+4
+sleep 2
+shot now playing
+scheme dark
+sleep 2
+shot dark
+scheme light
+sleep 1
+quit
+launch arriving
+sleep 4
+quit
+prefs arriving {"hasCompletedOnboarding":true,"hasChosenStartingView":true,"spotlightIndexingEnabled":false,"globalHotkeysEnabled":false,"menuBarMiniPlayerEnabled":false,"lastDestinationKey":"albums","lastShowInspector":false,"studioAppearance":{"schemaVersion":1,"skin":"paper","scheme":"automatic","accentSource":{"preset":{"_0":"vermilion"}},"lastFreeSkin":"paper","lastFreeAccent":{"preset":{"_0":"vermilion"}}}}
+launch arriving arriving
+sleep 6
+key alt+cmd+3
+sleep 2
+shot two albums
+arrive 1
+sleep 14
+shot arrived

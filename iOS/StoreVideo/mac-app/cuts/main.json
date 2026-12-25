@@ -1,0 +1,15 @@
+{
+ "window": [1240, 700],
+ "corner": 27,
+ "fade": 0.35,
+ "music": {"song": 1077, "from": 1.921, "out": 1.5},
+ "stills": [0.3, 2, 3.8, 5, 7, 9, 11, 13, 15, 17, 19, 21],
+ "shots": [
+  {"clip": "in", "from": "arrive+0.4", "len": 4, "speed": 3.6, "say": "in", "colour": "red"},
+  {"clip": "wall", "from": "wall-0.4", "len": 5, "say": "wall", "colour": "teal"},
+  {"clip": "find", "from": "find", "len": 3, "say": "find", "colour": "yellow"},
+  {"clip": "play", "from": "large-1.2", "len": 4, "say": "play", "colour": "red"},
+  {"clip": "looks", "from": "one", "len": 5, "say": "looks", "colour": "cream"},
+  {"clip": "play", "from": "dark-0.9", "len": 3.5, "say": "dark", "colour": "black"}
+ ]
+}
