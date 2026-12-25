@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-25T04:57:04Z",
- "now": "Making the queue and the equalizer open faster, and going through browsing and editing for faults.",
+ "updated": "2026-12-25T05:06:19Z",
+ "now": "Going through the tools, the player and the windows for faults; the test Mac checks what is written.",
  "limits": {
-  "at": "2026-12-25T04:57:04Z",
-  "window": 8,
+  "at": "2026-12-25T05:06:19Z",
+  "window": 15,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 53
+  "week": 54
  },
  "cards": [
   {
@@ -891,6 +891,42 @@
     "5b333a0a",
     "46951feb",
     "fc28e856"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-59",
+   "title": "Nothing typed in the inspector gets lost or lands on another song",
+   "type": "bug",
+   "status": "testing",
+   "note": "Pressing Save and then clicking the next song showed the first song's tags under the second one's name; what was typed while files were written was lost; a tempo like 120.5 was dropped; saving a song that had been removed brought it back; in large libraries, an edit in the list took back a rating given meanwhile. Written, not proved yet: the test Mac has to check it.",
+   "updated": "2026-12-25T05:06:19Z",
+   "commits": [
+    "03e22070",
+    "af1c9b91",
+    "efd25af2",
+    "ae888c83",
+    "b6ea877d",
+    "fb77631e",
+    "f9cb6657"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-60",
+   "title": "Albums, artists and folders find what you look for",
+   "type": "bug",
+   "status": "testing",
+   "note": "Large libraries: the album search now finds accents, song titles, several words and years, and shows albums on a drive that is away. Go to Album and Go to Artist reach the right place even when a filter hid it. A search without a result says so, not \"No Artists\". Home no longer prepares for ever when all music is on a drive that is away. Written, not proved yet: the test Mac has to check it.",
+   "updated": "2026-12-25T05:06:19Z",
+   "commits": [
+    "31cfd4d7",
+    "7e764b23",
+    "c6af5b81",
+    "a81e04a0",
+    "10ae87ff"
    ],
    "media": [],
    "comments": []
