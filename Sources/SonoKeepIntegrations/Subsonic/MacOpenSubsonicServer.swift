@@ -10,7 +10,8 @@ import SonoKeepCore
 public final class MacOpenSubsonicServer: @unchecked Sendable {
     public static let defaultPort: UInt16 = 4533
 
-    private let database: LibraryDatabase
+    private var openDatabase: LibraryDatabase
+    private var database: LibraryDatabase { lock.withLock { openDatabase } }
     private let queue = DispatchQueue(label: "audio.sonokeep.opensubsonic.server", qos: .userInitiated)
     private let lock = NSLock()
 
@@ -45,7 +46,16 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
     }
 
     public init(database: LibraryDatabase) {
-        self.database = database
+        self.openDatabase = database
+    }
+
+    /// Another library was opened on the Mac: the apps on the network see that one from now on.
+    public func use(_ database: LibraryDatabase, insteadOf closed: LibraryDatabase) {
+        lock.withLock {
+            guard openDatabase === closed else { return }
+            openDatabase = database
+            cachedTracks = nil
+        }
     }
 
     deinit {
@@ -277,8 +287,9 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
     private func libraryTracks() async -> [Track] {
         let cached = lock.withLock { cachedTracks }
         if let cached, Date().timeIntervalSince(cached.readAt) < Self.trackCacheSeconds { return cached.tracks }
+        let database = database
         let tracks = (try? await database.fetchAllTracks()) ?? []
-        lock.withLock { cachedTracks = (tracks, Date()) }
+        lock.withLock { if openDatabase === database { cachedTracks = (tracks, Date()) } }
         return tracks
     }
 

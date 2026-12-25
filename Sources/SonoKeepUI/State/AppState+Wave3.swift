@@ -1248,6 +1248,7 @@ extension AppState {
             self.activeLibraryDirectory = targetDir
             self.database = newDB
             self.activeDatabaseBox.database = newDB
+            OpenSubsonicBridgeCoordinator.shared.use(newDB, insteadOf: previousDB)
             self.virtualizedTrackStore = VirtualizedTrackStore(database: newDB)
             self.albumNotesStore = newNotesStore
             self.safeTagWriter = SafeTagWriter(snapshotDirectory: newSnapshotsDir, backupRawFiles: false)

@@ -2844,7 +2844,7 @@ private struct LibraryAndBackupsSettingsPane: View {
                     inlineStatusRow(status)
                 }
             }
-            .task { backups = await appState.libraryBackups() }
+            .task(id: appState.activeLibraryDirectory) { backups = await appState.libraryBackups() }
             .alert(
                 "Open the backup from \((backupToRestore?.date ?? Date()).formatted(date: .long, time: .shortened))?",
                 isPresented: Binding(get: { backupToRestore != nil }, set: { if !$0 { backupToRestore = nil } }),
