@@ -4,6 +4,13 @@
 
 **The owner's board (24 December, 15:20): read `scripts/board/README.md` now, then go on.** The owner follows the work on the phone, sees tickets and pictures there and writes comments that come before all other work. Keep `BOARD.json` up to date from now on: the tickets in it are a first draft, correct what is wrong. Send pictures of what you change.
 
+## Cloud run 4 (25 December, from 09:44)
+Written, waiting for the check, nothing proved yet:
+- 281b5363 key dial above 10,000 songs (`countSongsByKey` asks the database, `testTheKeyDialCountsTheWholeLibrary`).
+- 058a8628 AppleScript's `track count` of smart playlists (`AppState+ScriptCounts.swift`): counted only when asked, before for every script that only read names. In a large library the main thread waits while all songs are read; that is how scripting works, only a script can cause it, and the count is kept until something is saved, at most 60 s.
+- aa09d119 tests for the coloured waveform, the letters and hidden empty sidebar sections. If one is red: is the choice dead, or the test wrong?
+Decided: no undo for Remove Source with its songs. It asks first, and bringing back songs, playlists, ratings and folder permission exactly is too risky before the launch.
+
 ## Cloud run 3 (25 December, from 00:42)
 **Check of b715930 (09:43): Mac and iPhone green, every test passed; everything below is in it.** Names in Insights, stars of the mini player and empty queue seen in its pictures. Next, if somebody goes on: the full queue page and the equalizer (0.7 to 0.8 s on the test Mac), the AppleScript count of smart playlists and the key dial above 10,000 songs, undo for Remove Source.
 **Check of fa35b60 (08:49): Mac green, every test passed.** The names in Insights showed, but behind the bars: now `preset: .extended, position: .leading`, look at the picture. The right panel on Folders was in time in this run, so it was only slow in ab2e5e6. After fa35b60, not checked: the mini players' stars, the empty queue, `panelIsIn`.

@@ -1,10 +1,10 @@
 {
  "area": "mac",
- "updated": "2026-12-25T04:13:43Z",
- "now": "This round is finished: every test on the Mac and the iPhone passed. The next round looks for more small faults.",
+ "updated": "2026-12-25T04:18:09Z",
+ "now": "Repairing two wrong numbers in large libraries; the test Mac checks them next.",
  "limits": {
-  "at": "2026-12-25T04:13:43Z",
-  "window": 90,
+  "at": "2026-12-25T04:18:09Z",
+  "window": 91,
   "reset": "2026-12-25T04:50:00Z",
   "week": 52
  },
@@ -68,9 +68,11 @@
    "title": "Every choice in Customize and Settings has a visible effect",
    "type": "polish",
    "status": "testing",
-   "note": "All options were gone through and repaired; a test changes about 70 choices one by one, and undoing them leaves nothing behind. Three choices show no change in the test's pictures and still need a look on a real Mac: the coloured waveform, the letters beside the albums, and hiding empty sidebar sections.",
-   "updated": "2026-12-25T04:13:43Z",
-   "commits": [],
+   "note": "All options were gone through and repaired; a test changes about 70 choices one by one, and undoing them leaves nothing behind. Three choices showed no change in the test's pictures and now have tests of their own, which still have to run: the coloured waveform, the letters beside the albums, and hiding empty sidebar sections.",
+   "updated": "2026-12-25T04:18:09Z",
+   "commits": [
+    "aa09d119"
+   ],
    "media": [],
    "comments": []
   },
@@ -861,6 +863,20 @@
    ],
    "comments": [],
    "updated": "2026-12-25T04:13:43Z"
+  },
+  {
+   "id": "MAC-57",
+   "title": "The key dial and scripts count right in libraries above 10,000 songs",
+   "type": "bug",
+   "status": "testing",
+   "note": "The dial showed no keys of the library, and AppleScript got 0 songs for every smart playlist. Both now ask the whole library. A script that asks for the number of songs in a large library makes the app wait while it counts, once for all smart playlists. Not proved yet: the test Mac has to check it.",
+   "updated": "2026-12-25T04:18:09Z",
+   "commits": [
+    "281b5363",
+    "058a8628"
+   ],
+   "media": [],
+   "comments": []
   }
  ],
  "replies": []
