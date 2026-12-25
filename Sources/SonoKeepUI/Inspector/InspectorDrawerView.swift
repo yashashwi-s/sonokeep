@@ -100,7 +100,12 @@ internal struct InspectorTagsDraftSnapshot: Equatable {
         if dirtyFields.contains("discTotal"), let n = Int(discTotal.trimmingCharacters(in: .whitespaces)) { changes.discTotal = n }
         if dirtyFields.contains("year"), let n = Int(year.trimmingCharacters(in: .whitespaces).prefix(4)) { changes.year = n }
         if dirtyFields.contains("originalYear"), let n = Int(originalYear.trimmingCharacters(in: .whitespaces).prefix(4)) { changes.originalYear = n }
-        if dirtyFields.contains("bpm"), let n = Int(bpm.trimmingCharacters(in: .whitespaces)) { changes.bpm = n }
+        // Tempo programs write "120.5". Only whole numbers are kept, but the edit must not get lost without a word.
+        if dirtyFields.contains("bpm"),
+           let typed = Double(bpm.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")),
+           let n = Int(exactly: typed.rounded()) {
+            changes.bpm = n
+        }
         if dirtyFields.contains("releaseDate") { changes.releaseDate = releaseDate }
         if dirtyFields.contains("grouping") { changes.grouping = grouping }
         if dirtyFields.contains("comment") { changes.comment = comment }

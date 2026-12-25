@@ -268,4 +268,14 @@ final class InspectorEditTests: XCTestCase {
         XCTAssertNil(PhysicalEditionEditorSheet.acquiredOn(undated))
         XCTAssertNotNil(PhysicalEditionEditorSheet.acquiredOn(nil))
     }
+
+    func testATempoWithADecimalPlaceIsSaved() {
+        let song = Track(filePath: "/Music/1.flac", format: .flac, title: "Song")
+        for (typed, expected) in [("128", 128), ("120.5", 121), ("99,4", 99), ("inf", nil), ("fast", nil)] as [(String, Int?)] {
+            var draft = InspectorTagsDraftSnapshot.empty(for: [song])
+            draft.bpm = typed
+            draft.dirtyFields = ["bpm"]
+            XCTAssertEqual(draft.buildCommitPayload(tracksByID: [:])?.tracks.first?.bpm, expected, typed)
+        }
+    }
 }
