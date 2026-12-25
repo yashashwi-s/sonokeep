@@ -21,6 +21,8 @@ final class RandomExportTests: XCTestCase {
         mutating func text() -> String {
             (0..<(1 + below(7))).map { _ in RandomExportTests.pieces[below(RandomExportTests.pieces.count)] }.joined()
         }
+        /// Apple's JSONSerialization, which reads custom fields from the library, drops an invisible U+FEFF at the start of a text.
+        mutating func fieldText() -> String { String(text().unicodeScalars.drop { $0 == "\u{FEFF}" }.map(Character.init)) }
         mutating func maybe() -> String? { chance(60) ? text() : nil }
     }
 
@@ -54,7 +56,7 @@ final class RandomExportTests: XCTestCase {
                 t.comment = random.maybe()
                 t.lyricsPlain = random.maybe().map { "La " + $0 }
                 t.grouping = random.maybe()
-                t.customFields = random.chance(50) ? [random.text(): [random.text(), random.text()]] : [:]
+                t.customFields = random.chance(50) ? [random.fieldText(): [random.fieldText(), random.fieldText()]] : [:]
                 t.rating = random.below(101)
                 t.playCount = random.below(99)
                 t.dateAdded = Date(timeIntervalSince1970: Double(random.below(2_000_000_000)))
