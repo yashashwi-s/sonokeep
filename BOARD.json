@@ -1,10 +1,10 @@
 {
  "area": "film",
- "updated": "2026-12-25T03:10:28Z",
- "now": "SHORT: four new ideas are being recorded: records by colour, a finger along the shelf, the back of a record, and a blind listening test.",
+ "updated": "2026-12-25T03:17:30Z",
+ "now": "SHORT: a new clip, a blind listening test, is here to look at; two older clips are better; the record shelf and the colours are being recorded.",
  "limits": {
-  "at": "2026-12-25T02:58:56Z",
-  "window": 84,
+  "at": "2026-12-25T03:17:30Z",
+  "window": 87,
   "reset": "2026-12-25T04:50:00Z",
   "week": 51
  },
@@ -65,8 +65,8 @@
    "title": "SHORT-3: messy files become an album",
    "type": "film",
    "status": "testing",
-   "note": "Finished, 12 seconds. Marks of strict viewers: 7, 7, 6 (\"last one i promise is the best joke\"). It did not reach the 8 I was aiming for; I do not know a further change that would help, so it is yours to judge.",
-   "updated": "2026-12-25T00:21:48Z",
+   "note": "Changed today, 12 seconds. All seven names are seen before and after, less typing, clean cuts. Marks of strict viewers: 6 and 6 for the new version.",
+   "updated": "2026-12-25T03:17:30Z",
    "commits": [],
    "media": [
     {
@@ -125,8 +125,8 @@
    "title": "SHORT-6: two files, one of them lies",
    "type": "film",
    "status": "testing",
-   "note": "Finished, 8 seconds. Marks of strict viewers: 6, 6, 6 (\"best hook for collectors\", but almost a still picture). After the last mark the words were made exactly true and it became shorter. Your choice whether it is good enough.",
-   "updated": "2026-12-25T00:21:48Z",
+   "note": "Changed today, 8 seconds. Both edges of the sound can now be seen at the same time, and the words say 16 kilohertz like the app does in this recording. Marks before the last changes: 7, 5, 5. A strict viewer called it the best idea, but almost a still picture.",
+   "updated": "2026-12-25T03:17:30Z",
    "commits": [],
    "media": [
     {
@@ -270,8 +270,8 @@
    "title": "SHORT-15: records in the order of their colours",
    "type": "film",
    "status": "doing",
-   "note": "All albums from A to Z, one tap, and they stand in the order of their colours. Recorded, being cut.",
-   "updated": "2026-12-25T01:31:56Z",
+   "note": "All albums from A to Z, one tap, and they stand in the order of their colours. A first recording looked good; a better one is being made.",
+   "updated": "2026-12-25T03:17:30Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -280,11 +280,20 @@
    "id": "SHORT-16",
    "title": "SHORT-16: can you hear the small file",
    "type": "film",
-   "status": "doing",
-   "note": "The same song twice, once squeezed very small. The app hides which one is X, one listens and guesses. Recorded, being cut.",
-   "updated": "2026-12-25T01:31:56Z",
+   "status": "testing",
+   "note": "New, 14 seconds. The song, the same song as a very small MP3, then X: which one is it? The app draws lots and shows the answer at the end. A strict viewer gave the first version 6 of 10 (\"best reason to stay\"); it is shorter now and says its rules at once, not judged again. Listen with the sound on.",
+   "updated": "2026-12-25T03:17:30Z",
    "commits": [],
-   "media": [],
+   "media": [
+    {
+     "file": "short-16-blind-test-preview.mp4",
+     "caption": "Newest version"
+    },
+    {
+     "file": "short-16-blind-test-cover.jpg",
+     "caption": "Cover"
+    }
+   ],
    "comments": []
   },
   {
@@ -302,9 +311,9 @@
    "id": "SHORT-18",
    "title": "SHORT-18: a finger along the shelf",
    "type": "film",
-   "status": "todo",
-   "note": "The records stand with their backs to you, and each one steps forward under the finger. Recorded, being cut.",
-   "updated": "2026-12-25T01:31:56Z",
+   "status": "doing",
+   "note": "The records stand with their backs to you, and each one steps forward under the finger. A first recording looked good; a better one is being made.",
+   "updated": "2026-12-25T03:17:30Z",
    "commits": [],
    "media": [],
    "comments": []
