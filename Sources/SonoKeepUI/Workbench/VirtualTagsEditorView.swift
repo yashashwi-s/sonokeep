@@ -394,7 +394,7 @@ public struct VirtualTagsEditorView: View {
     private func beginNewVirtualTag() {
         selectedTagID = nil
         editID = UUID()
-        editKey = "custom_tag"
+        editKey = freeVirtualTagKey("custom_tag", for: editID, among: appState.virtualTags)
         editDisplayName = String(localized: "Custom Tag")
         editDescription = ""
         editExpression = #"if(is_hires, concat("Hi-Res ", format), format)"#
@@ -404,7 +404,7 @@ public struct VirtualTagsEditorView: View {
     private func cloneCurrentAsCustom() {
         selectedTagID = nil
         editID = UUID()
-        editKey = "\(sanitizedKey)_custom"
+        editKey = freeVirtualTagKey("\(sanitizedKey)_custom", for: editID, among: appState.virtualTags)
         editDisplayName = String(localized: "\(editDisplayName) (Custom)")
         editIsBuiltIn = false
     }
@@ -413,13 +413,18 @@ public struct VirtualTagsEditorView: View {
         guard isValid, !sanitizedKey.isEmpty else { return }
         let def = VirtualTagDefinition(
             id: editID,
-            key: sanitizedKey,
+            key: freeVirtualTagKey(sanitizedKey, for: editID, among: appState.virtualTags),
             displayName: editDisplayName.trimmingCharacters(in: .whitespacesAndNewlines),
             expression: editExpression.trimmingCharacters(in: .whitespacesAndNewlines),
             isBuiltIn: false,
             description: editDescription.trimmingCharacters(in: .whitespacesAndNewlines)
         )
         await appState.upsertVirtualTag(def)
+        guard appState.virtualTags.contains(where: { $0.id == def.id && $0.key == def.key }) else {
+            appState.showToast(String(localized: "Save Failed"), isError: true)
+            return
+        }
+        editKey = def.key
         selectedTagID = def.id
         appState.showToast(String(localized: "Virtual Tag Saved"), detail: "\(def.displayName) (v:\(def.key))")
     }
@@ -434,4 +439,13 @@ public struct VirtualTagsEditorView: View {
         }
         appState.showToast(String(localized: "Virtual Tag Deleted"))
     }
+}
+
+/// Each key exists once, because searches and columns find a virtual tag by it. A second one could not be saved.
+func freeVirtualTagKey(_ wanted: String, for id: UUID, among tags: [VirtualTagDefinition]) -> String {
+    let taken = Set(tags.lazy.filter { $0.id != id }.map(\.key))
+    guard taken.contains(wanted) else { return wanted }
+    var number = 2
+    while taken.contains("\(wanted)_\(number)") { number += 1 }
+    return "\(wanted)_\(number)"
 }

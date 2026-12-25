@@ -20,6 +20,19 @@ final class PageKeyboardTests: XCTestCase {
         await robot.settle(0.2)
     }
 
+    /// With two pages of the music workspace open, ⌘F went back by one and the library stayed covered.
+    func testSearchLeavesTheWholeMusicWorkspace() async throws {
+        let robot = try await open()
+        defer { robot.close() }
+        robot.state.openMusic(.bench)
+        robot.state.openMusic(.lines)
+        XCTAssertEqual(robot.state.musicWorkspace.stack.count, 2)
+        await robot.settle(0.3)
+        await findSearch(robot)
+        XCTAssertFalse(robot.state.showsMusicWorkspace)
+        XCTAssertTrue(robot.isTyping, robot.focus)
+    }
+
     func testEscInTheSearchGivesTheKeyboardBackToTheSongs() async throws {
         let robot = try await open()
         defer { robot.close() }

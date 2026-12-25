@@ -1,0 +1,111 @@
+import AppKit
+import CoreSpotlight
+import XCTest
+import SonoKeepTestSupport
+@testable import SonoKeepCore
+@testable import SonoKeepIntegrations
+@testable import SonoKeepUI
+
+/// What Settings switches on, and what happens to it later.
+@MainActor
+final class SettingsFaultTests: XCTestCase {
+    private var folder: URL!
+    private var state: AppState!
+
+    override func setUp() async throws {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepSettings-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        state = AppState(
+            appDataDirectory: folder.appendingPathComponent("Data"), inMemory: false, launchOverrides: LaunchOverrides(suppressOnboarding: true)
+        )
+        await state.ensureBootstrapped()
+    }
+
+    override func tearDown() async throws {
+        OpenSubsonicBridgeCoordinator.shared.stopServer()
+        state = nil
+        if let folder { try? FileManager.default.removeItem(at: folder) }
+    }
+
+    /// The server kept the closed library: apps on the network saw no songs any more, while Settings said "Running".
+    func testTheNetworkServerFollowsToAnotherLibrary() async throws {
+        try await state.database.upsertTracks([
+            Track(filePath: "/Records/a.flac", format: .flac, title: "One", artists: ["Before"], album: "A")
+        ])
+        await state.startOpenSubsonicLANServer(port: 0, username: "me", password: "secret")
+        let bridge = OpenSubsonicBridgeCoordinator.shared
+        XCTAssertTrue(bridge.isServerRunning)
+        let address = try XCTUnwrap(URL(string: "http://127.0.0.1:\(bridge.activeServerPort)"))
+        let client = OpenSubsonicClient(baseURL: address, username: "me", password: "secret")
+        let before = try await client.getArtists()
+        XCTAssertEqual(before.map(\.name), ["Before"])
+
+        let other = try state.createNewLibrary(name: "Other")
+        let opened = await state.switchLibrary(to: other)
+        XCTAssertTrue(opened.succeeded)
+        try await state.database.upsertTracks([
+            Track(filePath: "/Records/b.flac", format: .flac, title: "Two", artists: ["After"], album: "B")
+        ])
+        XCTAssertTrue(bridge.isServerRunning)
+        let after = try await client.getArtists()
+        XCTAssertEqual(after.map(\.name), ["After"])
+    }
+
+    /// Switching Spotlight off emptied it, switching it on again left it empty.
+    func testAllSongsReturnToSpotlight() async throws {
+        try await state.database.upsertTracks(MacRobot.songs(5))
+        await state.reloadTracksFromDatabase()
+        let index = CountingSpotlight()
+        let done = try await SpotlightReindex.run(state, into: SpotlightIndexer(backing: index), chunkSize: 2)
+        XCTAssertEqual(done.indexed, 5)
+        XCTAssertEqual(done.total, 5)
+        XCTAssertEqual(index.songs, 5)
+        XCTAssertEqual(index.clearings, 0)
+    }
+
+    /// Switched off while the songs were still being written, after Settings had been closed: they stayed in Spotlight.
+    func testSwitchingSpotlightOffStopsTheRun() async throws {
+        let state = try XCTUnwrap(self.state)
+        try await state.database.upsertTracks(MacRobot.songs(5))
+        await state.reloadTracksFromDatabase()
+        let index = CountingSpotlight()
+        let done = try await SpotlightReindex.run(state, into: SpotlightIndexer(backing: index), chunkSize: 2) { _, _ in
+            state.preferences.spotlightIndexingEnabled = false
+        }
+        XCTAssertEqual(done.indexed, 2)
+        XCTAssertEqual(index.clearings, 1)
+    }
+
+    /// "Albums" in the first choice of a view counted the 60 songs of the preview: "5 albums" for 20,000 songs.
+    func testTheStartingViewCountsAllAlbums() {
+        let sample = MacRobot.songs(60)
+        let preview = StartingViewPreviewSnapshot.build(from: sample, totalTrackCountOverride: 20_000, totalAlbumCountOverride: 1_700)
+        XCTAssertEqual(preview.totalTrackCount, 20_000)
+        XCTAssertEqual(preview.totalAlbumCount, 1_700)
+        XCTAssertLessThanOrEqual(StartingViewPreviewSnapshot.build(from: sample).totalAlbumCount, 60)
+    }
+
+    /// These menu commands were missing from the list, so a recorded shortcut took their keys without a word.
+    func testKeysOfMenuCommandsAreNotGivenAway() {
+        let command = ShortcutKeyCombo.commandBit, option = ShortcutKeyCombo.optionBit
+        let control = ShortcutKeyCombo.controlBit, shift = ShortcutKeyCombo.shiftBit
+        for (key, held) in [(UInt32(8), command | shift), (35, control | option), (15, command | option | shift)] {
+            let outcome = state.assignShortcut(ShortcutKeyCombo(keyCode: key, modifierBits: held), scope: .app, for: .toggleAutoDJ)
+            guard case .reservedSystem = outcome else {
+                XCTFail("Key \(key) was given away")
+                continue
+            }
+        }
+    }
+}
+
+private final class CountingSpotlight: SpotlightIndexBacking, @unchecked Sendable {
+    private let lock = NSLock()
+    private var counts = (songs: 0, clearings: 0)
+    var songs: Int { lock.withLock { counts.songs } }
+    var clearings: Int { lock.withLock { counts.clearings } }
+
+    func indexSearchableItems(_ items: [CSSearchableItem]) async throws { lock.withLock { counts.songs += items.count } }
+    func deleteSearchableItems(withIdentifiers identifiers: [String]) async throws {}
+    func deleteSearchableItems(withDomainIdentifiers domainIdentifiers: [String]) async throws { lock.withLock { counts.clearings += 1 } }
+}

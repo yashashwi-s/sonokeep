@@ -16,6 +16,7 @@ public struct AnnotatedFolioView: View {
     public let onDismiss: (() -> Void)?
 
     @State private var noteText: String = ""
+    @State private var draft = FolioDraft()
     @State private var selectedCategory: MarginaliaCategory = .listening
     @State private var bookletPageText: String = ""
     @State private var useCurrentTime: Bool = true
@@ -30,7 +31,7 @@ public struct AnnotatedFolioView: View {
     }
 
     private var activeTrack: Track? {
-        track ?? appState.currentTrack ?? appState.selectedTracks.first
+        track ?? draft.track ?? appState.currentTrack ?? appState.selectedTracks.first
     }
 
     private var hairlineHeight: CGFloat {
@@ -45,6 +46,7 @@ public struct AnnotatedFolioView: View {
 
     private var currentTrackItems: [TrackMarginalia] {
         guard let tid = activeTrack?.id else { return [] }
+        if tid == draft.track?.id, tid != appState.currentTrack?.id, !draft.pins.isEmpty { return draft.pins }
         return appState.trackMarginalia
             .filter { $0.trackID == tid }
             .sorted { $0.timestampSeconds < $1.timestampSeconds }
@@ -193,6 +195,15 @@ public struct AnnotatedFolioView: View {
         .padding(14)
         .frame(width: 420)
         .background(palette.background)
+        .onChange(of: noteText) { _, text in
+            let playing = appState.currentTrack
+            if let seconds = draft.typed(
+                text, on: activeTrack, pins: currentTrackItems,
+                seconds: playing != nil && playing?.id == activeTrack?.id ? appState.playbackProgress.currentTimeSeconds : nil
+            ), useCurrentTime {
+                manualTimeSeconds = seconds
+            }
+        }
         .task(id: activeTrack?.id) {
             if let tid = activeTrack?.id {
                 await appState.refreshTrackMarginalia(for: tid)
@@ -357,6 +368,25 @@ public struct AnnotatedFolioView: View {
                 appState.showToast(String(localized: "Export Failed"), detail: error.plainText, isError: true)
             }
         }
+    }
+}
+
+/// The song a note is being written about. The music goes on meanwhile, and the note must not land on the next song.
+struct FolioDraft {
+    private(set) var track: Track?
+    /// The pins of that song: the library's list changes with the music.
+    private(set) var pins: [TrackMarginalia] = []
+
+    /// Returns the place in the song when a note is begun, which counts once the song is over.
+    mutating func typed(_ text: String, on current: Track?, pins: [TrackMarginalia], seconds: Double?) -> Double? {
+        guard !text.isEmpty else {
+            self = FolioDraft()
+            return nil
+        }
+        guard track == nil, let current else { return nil }
+        track = current
+        self.pins = pins
+        return seconds
     }
 }
 

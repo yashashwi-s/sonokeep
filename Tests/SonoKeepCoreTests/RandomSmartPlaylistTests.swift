@@ -183,7 +183,8 @@ final class RandomSmartPlaylistTests: XCTestCase {
             // An album that is too long on its own does not keep the others out.
             if playlist.wholeAlbumsMode { parts = Array(parts.drop { !fits($0) }) }
             var expected: [Track] = []
-            for part in parts {
+            // A limit of 0 lists nothing, not even a song without a length.
+            for part in parts where limit.amount > 0 || playlist.wholeAlbumsMode {
                 guard fits(expected + part) else { break }
                 expected += part
             }

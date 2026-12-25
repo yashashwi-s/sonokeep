@@ -347,7 +347,7 @@ public struct MacSyncPairingSheet: View {
                 .frame(maxWidth: .infinity, minHeight: 56)
                 .contentShape(Rectangle())
                 .onChange(of: codeInput) { _, newValue in
-                    let filtered = String(newValue.filter { $0.isASCII && $0.isNumber }.prefix(SyncPairingManager.codeLength))
+                    let filtered = String(newValue.withPlainDigits.filter { $0.isASCII && $0.isNumber }.prefix(SyncPairingManager.codeLength))
                     if filtered != newValue {
                         codeInput = filtered
                     }

@@ -109,7 +109,7 @@ public struct FirstTagEditPolicyPromptSheet: View {
             }
         }
         .padding(SKTokens.space24)
-        .frame(minWidth: 520, idealWidth: 540)
+        .frame(width: 640)
         .background(palette.background)
     }
 
