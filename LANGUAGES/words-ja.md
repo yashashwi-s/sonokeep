@@ -110,6 +110,8 @@ How sure: **Apple** = seen in Japanese text or titles of Apple's support pages (
 | Needle Drop (audition) | 試し聴き; ニードルドロップ only for a physical transfer | own | – |
 | hearing dose | 聴取量 | own | 聴覚曝露量 |
 | fine trim | 音量の微調整 | own | – |
+| seed (of radio, sound map) | 起点 | own | シード |
+| musical key | キー | own | 調 |
 | Clip Guard | クリップ防止 | own | – |
 | Ear-Match | Ear-Match; its probe: テスト音 | own; a name | – |
 | marginalia | 注釈 | own | 余白メモ |

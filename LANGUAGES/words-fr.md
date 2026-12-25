@@ -106,6 +106,8 @@ How sure is each entry:
 | Year in Review | Rétrospective annuelle; short "rétrospective" | Mine: title of the page | rétrospective de l’année |
 | physical shelf | étagère physique | Mine: most used | rayonnage |
 | true peak meter values | crête vraie | see above | True Peak |
+| Audio Unit | Audio Unit, masculine (un Audio Unit) | own | – |
+| meters (level displays) | indicateurs | own | – |
 | click / tap | cliquer (Mac) / toucher (iPhone, iPad) | Known | taper, appuyer sur for a button |
 | not now | Plus tard | Known | |
 | Needle Drop (15-second audition) | écoute rapide | Mine: "aperçu rapide" is Quick Peek | aperçu rapide, needle drop |

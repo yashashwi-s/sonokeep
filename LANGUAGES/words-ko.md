@@ -107,7 +107,7 @@ How sure: **Apple** = seen in Korean text or titles of Apple's support pages (24
 | staged (raw tags, share sheet) | 대기 중 | own | – |
 | relink | 다시 연결 | own | 재연결 |
 | settings / System Settings | 설정 / 시스템 설정 | known | 환경설정 |
-| read-only mode | 읽기 전용 모드 | own | – |
+| read-only mode | 라이브러리 전용 모드 | own | – |
 | pin / unpin | 고정 / 고정 해제 | known | – |
 | pin on the time line | 핀 | own | – |
 | bookmark | 북마크 | own; 50 to 3 (Safari writes 책갈피) | 책갈피 |

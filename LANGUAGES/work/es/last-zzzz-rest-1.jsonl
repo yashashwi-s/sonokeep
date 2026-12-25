@@ -1,0 +1,14 @@
+{"id": "0f2bc9bf", "form": "", "new": "Rueda armónica. Aún no se ha detectado ninguna tonalidad.", "why": "menu and title call it Rueda armónica"}
+{"id": "eccb6f2f", "form": "", "new": "RUEDA ARMÓNICA · AFINACIÓN CAMELOT", "why": "menu and title call it Rueda armónica"}
+{"id": "4e02732c", "form": "", "new": "Rueda armónica, aún no se ha detectado la tonalidad", "why": "menu and title call it Rueda armónica"}
+{"id": "25bcae54", "form": "", "new": "Abre la rueda armónica", "why": "menu and title call it Rueda armónica"}
+{"id": "9709b8cb", "form": "", "new": "Rueda armónica no disponible", "why": "menu and title call it Rueda armónica"}
+{"id": "6b10c9fe", "form": "", "new": "Consola de tono de 6 bandas, importar y exportar texto de EqualizerAPO, barrido de resonancias del oído", "why": "Tone Console is Consola de tono everywhere"}
+{"id": "e3f77496", "form": "", "new": "confianza media", "why": "media in the other confidence texts"}
+{"id": "2e66ea4d", "form": "", "new": "La pista fijada %@ no está en el Mapa sonoro.", "why": "view name written as elsewhere"}
+{"id": "f390061a", "form": "", "new": "El Mapa sonoro admite hasta 50 pistas (%lld en la línea)", "why": "view name written as elsewhere"}
+{"id": "2375ef20", "form": "", "new": "Se ha omitido porque no se puede usar aquí: «%@»", "why": "perfect tense as in all messages"}
+{"id": "3bde4eb8", "form": "", "new": "Desactivar «El cursor sigue la reproducción»", "why": "quotes the menu command wrongly"}
+{"id": "1c292b71", "form": "", "new": "faltan el token, la clave de la API o el secreto de la API", "why": "clave de la API everywhere else"}
+{"id": "e8f3c135", "form": "", "new": "se requieren el nombre de usuario y la clave de la API para importar las reproducciones", "why": "clave de la API everywhere else"}
+{"id": "4c83f2f3", "form": "", "new": "ENÉRGICO", "why": "gender: the other labels are masculine"}

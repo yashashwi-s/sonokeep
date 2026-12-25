@@ -1,0 +1,2 @@
+{"id": "22ec4eb0", "file": "Sources/SonoKeepUI/Insights/CollectionInsightsView.swift", "line": 1279, "new": "상위 아티스트", "why": "card also sorts by number of tracks, not only by plays"}
+{"id": "b2037bc3", "file": "Sources/SonoKeepUI/Playlists/ListeningJournalView.swift", "line": 91, "new": "피크 시간", "why": "hour of the day with most listening, not an audio peak"}

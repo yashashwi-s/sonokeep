@@ -1,0 +1,18 @@
+{"id": "a9208af1", "form": "", "new": "%@ 已分配给菜单命令“%@”。", "why": "command name needs quotation marks"}
+{"id": "1c292b71", "form": "", "new": "需要令牌、API 密钥和 API 共享密钥", "why": "API secret is 共享密钥 everywhere else"}
+{"id": "c3284ae3", "form": "", "new": "左侧", "why": "placement choice next to 顶部; 左侧边栏 means the sidebar"}
+{"id": "3092de93", "form": "", "new": "中性控制台仪表", "why": "word list: meters are 仪表"}
+{"id": "8b7bb56e", "form": "", "new": "字段名称", "why": "placeholder for a custom field name, not a musical key"}
+{"id": "eb41c1d3", "form": "", "new": "碟片", "why": "same grade is called 碟片品相 in the editor"}
+{"id": "d2ed3038", "form": "", "new": "资料库中的所有曲目", "why": "曲目库 is a second name for 资料库"}
+{"id": "6b10c9fe", "form": "", "new": "6 段音色调校台、EqualizerAPO 文本导入与导出、耳道共振扫频", "why": "Tone Console was left in English"}
+{"id": "65696267", "form": "", "new": "播放无损 FLAC 电台和精选独立电台", "why": "translation smell; it plays stations"}
+{"id": "2e8b012a", "form": "", "new": "在本地生成竖屏、方形或宽屏 PNG 摘要", "why": "Wide is 宽屏 in the format picker"}
+{"id": "e27f80bc", "form": "", "new": "已拷贝 %lld · 已转换 %lld · 未更改 %lld · %@", "why": "plan and log on this screen say 转换"}
+{"id": "9b2c741e", "form": "", "new": "要清除内嵌歌词吗？", "why": "button says 清除歌词"}
+{"id": "13bf112e", "form": "", "new": "存储实体副本", "why": "sheet is called 编辑实体副本"}
+{"id": "0e83de00", "form": "", "new": "封套品相 %@", "why": "parallel to 碟片品相 %@, value is a grade"}
+{"id": "d2647b98", "form": "", "new": "你的效果链和插件预设仍会保留，并在标准 PCM 输出时自动恢复。", "why": "保存 not used; same sentence elsewhere says 保留"}
+{"id": "0d0fcff7", "form": "", "new": "隐藏实时仪表", "why": "word list: meters are 仪表"}
+{"id": "f73d91bf", "form": "", "new": "显示实时仪表", "why": "word list: meters are 仪表"}
+{"id": "120c6c80", "form": "", "new": "匹配", "why": "sentence reads: 匹配 [全部] 以下规则", "app": "Mac"}

@@ -1,0 +1,6 @@
+{"id": "bd622f5e", "file": "Sources/SonoKeepMetadata/Media/DigitalBookletDiscovery.swift", "line": 39, "new": "Scan", "why": "a scanned page, not the button Analyser"}
+{"id": "c1ecd8cf", "file": "Sources/SonoKeepUI/Inspector/InspectorDrawerView.swift", "line": 2823, "new": "Dos", "why": "back cover tab, not go back"}
+{"id": "49ae9c24", "file": "Sources/SonoKeepUI/Playlists/ListeningJournalView.swift", "line": 148, "new": "Passé", "why": "song was skipped, stat says Morceaux passés"}
+{"id": "49ae9c24", "file": "iOS/Sources/Ecosystem/MobileRadioAndJournalViews.swift", "line": 392, "new": "Passés", "why": "number of skipped songs"}
+{"id": "49ae9c24", "file": "iOS/Sources/Ecosystem/MobileRadioAndJournalViews.swift", "line": 419, "new": "Passé", "why": "song was skipped, not ignored"}
+{"id": "7b5704d1", "file": "Sources/SonoKeepUI/Settings/Wave3LibraryManagerView.swift", "line": 294, "new": "Actuelle", "why": "marks a library, feminine"}

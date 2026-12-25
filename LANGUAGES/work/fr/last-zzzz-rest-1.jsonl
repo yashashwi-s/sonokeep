@@ -1,0 +1,28 @@
+{"id": "44fdcb8b", "form": "", "new": "%@ et demie sur cinq.", "why": "stars are feminine: Trois et demie"}
+{"id": "81214777", "form": "", "new": "Seuls les Audio Units d’effet stéréo peuvent être insérés dans la chaîne de lecture.", "why": "Audio Unit is masculine on its own page"}
+{"id": "2708a58d", "form": "", "new": "L’Audio Unit a produit un signal non valide et a été contourné par sécurité.", "why": "Audio Unit is masculine on its own page"}
+{"id": "980aeff0", "form": "", "new": "Les Audio Units sont contournés pendant la lecture DSD.", "why": "Audio Unit is masculine on its own page"}
+{"id": "9b92442f", "form": "", "new": "Les Audio Units sont contournés tant que le mode exclusif est actif.", "why": "Audio Unit is masculine on its own page"}
+{"id": "7cb6bceb", "form": "", "new": "Audio Units contournés", "why": "Audio Unit is masculine on its own page"}
+{"id": "46db4a23", "form": "", "new": "AUv3, exécuté séparément de SonoKeep", "why": "Audio Unit is masculine on its own page"}
+{"id": "35110960", "form": "", "new": "Ancien AUv2, exécuté dans SonoKeep ; contourné automatiquement en cas de défaillance", "why": "Audio Unit is masculine on its own page"}
+{"id": "b9c61ccc", "form": "", "new": "La latence annoncée (%lld échantillons) est trop élevée pour garder du signal direct ; bloqué à 100 %% effet.", "why": "names the 100 % effet switch, no wet/dry"}
+{"id": "35eca5de", "form": "", "new": "Le module a annoncé une latence non valide ; bloqué à 100 % effet.", "why": "names the 100 % effet switch, no wet"}
+{"id": "707a7967", "form": "", "new": "Voyages et crédits", "why": "Sonic Journey is voyage sonore; parcours is route"}
+{"id": "ca8b451d", "form": "", "new": "Labo de découverte (voyages et crédits)", "why": "same name as in command palette"}
+{"id": "1f0dc67f", "form": "", "new": "Début du voyage", "why": "Sonic Journey is voyage sonore"}
+{"id": "bae50cd7", "form": "", "new": "Transitions musicales A → B, cadran ambiance et énergie, album du jour et explorateur local des crédits", "why": "names used on the page itself"}
+{"id": "6b10c9fe", "form": "", "new": "Console de tonalité à 6 bandes, importation et exportation de texte EqualizerAPO, balayage des résonances de l’oreille", "why": "Tone Console has a French name"}
+{"id": "73de399c", "form": "", "new": "Indicateurs d’analyse (spectre et dBFS stéréo)", "why": "page is called Indicateurs d’analyse"}
+{"id": "b416c503", "form": "", "new": "Ouvrir dans le panneau droit le spectre 48 bandes en direct et les indicateurs RMS et crête stéréo", "why": "meters are indicateurs everywhere else"}
+{"id": "cc101efa", "form": "", "new": "Jumelez votre iPhone ou iPad en Wi-Fi, ou connectez un baladeur, une carte SD, une clé USB, une clé pour la voiture ou un iPod sous Rockbox.", "why": "car drive had four names, preset says clé USB"}
+{"id": "6974bdfe", "form": "", "new": "Branchez un baladeur, une carte SD, une clé USB, une clé pour la voiture ou un iPod sous Rockbox, ou choisissez un dossier.", "why": "car drive had four names, preset says clé USB"}
+{"id": "980dae02", "form": "", "new": "Choisissez un baladeur, une carte SD, une clé USB, une clé pour la voiture, un iPod sous Rockbox ou un dossier de synchro.", "why": "car drive had four names, preset says clé USB"}
+{"id": "e27f80bc", "form": "sub.transcoded.plural.one", "new": "%arg converti", "why": "plan above says à convertir"}
+{"id": "e27f80bc", "form": "sub.transcoded.plural.other", "new": "%arg convertis", "why": "plan above says à convertir"}
+{"id": "ae427ff2", "form": "", "new": "Modifiée", "why": "only marks a disposition, feminine"}
+{"id": "06ce7fd0", "form": "", "new": "Mid", "why": "mid/side channel, not the midrange"}
+{"id": "4bdb2f05", "form": "", "new": "Alignement %@ s · %@ ppm", "why": "a status value, not a command"}
+{"id": "421d0b4a", "form": "", "new": "Mixeur", "why": "same thing as Mixeur pondéré"}
+{"id": "445d40ac", "form": "", "new": "1. Profil du périphérique de sortie (sauf s’il est réglé sur « Céder au genre »)", "why": "names the menu item exactly"}
+{"id": "cfa9e983", "form": "", "new": "Les profils de périphérique de sortie priment sur les règles de genre, sauf s’ils sont réglés sur « Céder au genre ».", "why": "names the menu item exactly"}

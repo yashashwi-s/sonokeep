@@ -1,0 +1,3 @@
+{"id": "120c6c80", "file": "Sources/SonoKeepUI/Playlists/SmartPlaylistEditorSheet.swift", "line": 521, "new": "Entspricht", "why": "starts the sentence 'Entspricht [allen/einer/keiner] der folgenden Regeln:'"}
+{"id": "b2037bc3", "file": "Sources/SonoKeepUI/Playlists/ListeningJournalView.swift", "line": 91, "new": "Aktivste Stunde", "why": "peak hour of day, not a signal peak"}
+{"id": "bd622f5e", "file": "Sources/SonoKeepMetadata/Media/DigitalBookletDiscovery.swift", "line": 39, "new": "Scan", "why": "noun: a scanned booklet page, not the button"}

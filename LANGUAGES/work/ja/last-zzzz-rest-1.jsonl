@@ -1,0 +1,22 @@
+{"id": "72bdde52", "form": "", "new": "マスタリングEQ。出力スペクトラム · 大きい方のチャンネル", "why": "spectrum is スペクトラム beside it; separator is \" · \""}
+{"id": "f280c3f5", "form": "", "new": "出力スペクトラム · 大きい方のチャンネル", "why": "spectrum is スペクトラム beside it; separator is \" · \""}
+{"id": "62ff90f7", "form": "", "new": "ボタンを押したときだけ、「安全なタグ書き込み」の設定に従ってタグに書き込みます。自動で書き込むことはありません。", "why": "old text left out that nothing is automatic"}
+{"id": "1cccc6e8", "form": "", "new": "サウンドラジオ · デバイス上 · %@曲を解析済み", "why": "Sonic Radio is サウンドラジオ; matches メタデータラジオ badge"}
+{"id": "dd976386", "form": "", "new": "現在の起点", "why": "seed is 起点 everywhere else, not シード"}
+{"id": "8de0eec7", "form": "", "new": "起点", "why": "seed is 起点 everywhere else, not シード"}
+{"id": "d2a2bab6", "form": "", "new": "Auto-DJの起点", "why": "seed is 起点 everywhere else, not シード"}
+{"id": "43149865", "form": "", "new": "左で起点を選択し、「プレビュー」または「ミックスを再生」をクリックしてください。", "why": "seed is 起点 everywhere else, not シード"}
+{"id": "13bf112e", "form": "", "new": "フィジカル盤を保存", "why": "sheet is titled フィジカル盤を追加/編集"}
+{"id": "8337d8bb", "form": "", "new": "12か月以上再生していない、評価が星4つ以上または10回以上再生した曲。", "why": "評価4つ星 is unnatural; app says 星4つ"}
+{"id": "71190fb7", "form": "", "new": "これは違う", "why": "same command is これは違う in Radio"}
+{"id": "089f441b", "form": "", "new": "デコード正常。ファイルは%@の時点から変わっていません。", "why": "%@ is a date; file cannot equal a date"}
+{"id": "43a684bf", "form": "", "new": "ファイルに含まれる%@が多すぎます（最大%lld個）。", "why": "read as entries inside a playlist; counter missing"}
+{"id": "b0ba94c8", "form": "", "new": "仮想タグ名「%@」は無効です。", "why": "word order; parallel to カスタムフィールド名 error"}
+{"id": "aad40862", "form": "", "new": "列は最大64個までです。", "why": "counter missing"}
+{"id": "4bdb2f05", "form": "", "new": "時間合わせ %@ s · %@ ppm", "why": "same value is called 時間合わせ in ABX setup"}
+{"id": "cda18c43", "form": "", "new": "チェーン全体のレイテンシ：%@ ms（%lldサンプル）", "why": "latency is レイテンシ in signal path and DSP"}
+{"id": "97cc712d", "form": "", "new": "クリップ箇所：エディションAは%lldか所、エディションBは%lldか所。", "why": "visible label says クリップ箇所; counter missing"}
+{"id": "0a46bc5c", "form": "", "new": "2曲以上をキューに入れると、キーのつながりを表示し、フロー順に並べ替えられます。", "why": "key is キー on this strip, not 調"}
+{"id": "ce5bb3a6", "form": "", "new": "ハーモニックフロー", "why": "no ・ as in ハーモニックダイヤル"}
+{"id": "c4ffc4d7", "form": "", "new": "ハーモニックフローのエネルギー曲線", "why": "no ・ as in ハーモニックダイヤル"}
+{"id": "09aba1e2", "form": "", "new": "アートワークを解析中", "why": "literal 索引に追加; it reads artwork colours"}

@@ -1,0 +1,27 @@
+{"id": "e492b3d4", "form": "", "new": "Preußischblau", "why": "colour name; literal 'Prussian Ink' means nothing in German"}
+{"id": "134a2bba", "form": "", "new": "%@ dB (Lautst. %@ dB + Feinabgleich %@ dB)", "why": "title of same row says Feinabgleich"}
+{"id": "43a684bf", "form": "", "new": "Datei enthält zu viele Einträge: %@ (maximal %lld).", "why": "plural name inside compound was ungrammatical"}
+{"id": "9afcd33c", "form": "", "new": "%lld von %lld gewünschten Titeln hinzugefügt. Mehr lassen die aktuellen Auto-DJ-Ausschlüsse nicht zu.", "why": "word-for-word, hard to understand"}
+{"id": "8ad84c42", "form": "", "new": "Keine passenden Titel erfüllen die Regeln für Bewertung, zuletzt Gehörtes und Künstlerabstand.", "why": "recency is not Aktualität; same words as sibling"}
+{"id": "ffbe2ae5", "form": "", "new": "Die Auto-DJ-Regeln oder die Größe der Quelle haben %@ begrenzt; die übrigen Plätze wurden ohne Duplikate aus anderen geeigneten Quellen gefüllt.", "why": "Zulassungsregeln is jargon; rules are called Auto-DJ-Regeln"}
+{"id": "8dce91ea", "form": "", "new": "Hauptkünstler ins leere Feld „Album-Künstler“ kopieren und Sortier-Tags ausfüllen", "why": "artist cannot be copied into an artist"}
+{"id": "243ba8b8", "form": "", "new": "Perlen neu entdecken", "why": "gems are Perlen everywhere else"}
+{"id": "a472a7fe", "form": "", "new": "Autolaufwerk", "why": "one spelling, four texts write Autolaufwerk"}
+{"id": "16f5316b", "form": "", "new": "Tragbarer Player / DAP", "why": "tragbarer Player on the same page"}
+{"id": "98c2778b", "form": "", "new": "Tragbare Player, SD-Karten, USB, Autolaufwerke und Rockbox-Sync", "why": "tragbarer Player on the target page"}
+{"id": "44e71ba7", "form": "", "new": "Player", "why": "Mobilgerät means a phone; page says Player-Sync"}
+{"id": "6bcc9161", "form": "", "new": "Rockbox / Player", "why": "Mobilgerät means a phone; page says Player-Sync"}
+{"id": "354ba375", "form": "", "new": "Plattenregal nach „Physisch vorhanden“ filtern", "why": "names the button, was stilted"}
+{"id": "6b10c9fe", "form": "", "new": "Klangkonsole mit 6 Bändern, EqualizerAPO-Text im- und exportieren, Suchton für Ohrresonanzen", "why": "feature is called Klangkonsole"}
+{"id": "bae50cd7", "form": "", "new": "Musikalische Brücken von A → B, Stimmungs- und Energiefeld, Album des Tages und lokaler Credits-Graph", "why": "page title says Stimmungs- und Energiefeld"}
+{"id": "13bf112e", "form": "", "new": "Exemplar sichern", "why": "sheet and word list say Exemplar for physical copy"}
+{"id": "46f44149", "form": "", "new": "An rechte Seitenleiste anheften", "why": "word list: anheften, rechte Seitenleiste"}
+{"id": "fe02aac7", "form": "", "new": "EQ-Preset gesichert", "why": "toast says what happened, like EQ-Preset gelöscht"}
+{"id": "f9e1836a", "form": "", "new": "Radiotitel gemerkt", "why": "toast says what happened"}
+{"id": "aee824f0", "form": "", "new": "Radiosender importiert", "why": "toast says what happened"}
+{"id": "74459b66", "form": "", "new": "Glockenband hinzufügen", "why": "filter type is called Glocke"}
+{"id": "bf038e2f", "form": "", "new": "%lld ✓ fließend · %lld ~ brauchbar · %lld ✕ Reibung · für den Grund auf eine Markierung klicken", "why": "grades are called Brauchbar and Reibung; smoother end"}
+{"id": "b62734d6", "form": "", "new": "Spiele oder wähle einen Titel, um Pressungen, Mitwirkende, Labels und Titel derselben Ära in deiner lokalen Mediathek zu entdecken.", "why": "Epochenbezüge is stilted; section says Ära"}
+{"id": "05b9ebea", "form": "", "new": "Leistungskonstante Überlappung zweier Streams aktiv", "why": "equal-power was mistranslated"}
+{"id": "4617e0aa", "form": "", "new": "Öffne SonoKeep auf deinem iPhone oder iPad, wähle „Von deinem Mac“ (oder „Einstellungen → Mac-Sync → Mit Mac koppeln“) und gib diesen Code ein.", "why": "the button on iPhone says Von deinem Mac"}
+{"id": "f012472b", "form": "", "new": "%@ · %lld fließend, %lld brauchbar", "why": "same grades as in the flow strip (other half, belongs to bf038e2f)"}

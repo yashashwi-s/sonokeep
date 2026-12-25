@@ -1,0 +1,12 @@
+{"id": "7d1945e9", "form": "", "new": "클릭한 트랙을 재생하고 대기열을 현재 목록의 나머지로 교체합니다.", "why": "다음 대기열 reads as 'the next queue'"}
+{"id": "44a72899", "form": "", "new": "대기열 전체를 클릭한 트랙 하나로 교체하고 바로 재생합니다.", "why": "다음 대기열 reads as 'the next queue'"}
+{"id": "5decc707", "form": "", "new": "대기열을 클릭한 트랙의 앨범 전체로 교체합니다. 디스크와 트랙 순서를 따릅니다.", "why": "다음 대기열 reads as 'the next queue'"}
+{"id": "f7814c7a", "form": "", "new": "다른 앱을 사용 중일 때도 현재 재생 중인 트랙을 제어합니다", "why": "read as 'the track playing in all apps'"}
+{"id": "684354c5", "form": "", "new": "다른 앱을 사용 중일 때도 현재 재생 대기열을 제어합니다", "why": "read as 'the queue in all apps'"}
+{"id": "be4d9a78", "form": "", "new": "다른 앱을 사용 중일 때도 현재 재생 중인 트랙에 적용됩니다", "why": "read as 'the track playing in all apps'"}
+{"id": "3400f741", "form": "", "new": "다른 앱을 사용 중일 때도 SonoKeep 윈도우 또는 패널을 보거나 가립니다", "why": "same wording as the other global shortcuts"}
+{"id": "6b10c9fe", "form": "", "new": "6밴드 톤 콘솔, EqualizerAPO 텍스트 가져오기 및 내보내기, 귀 공명 스윕", "why": "Tone Console is 톤 콘솔 everywhere else"}
+{"id": "69baa01c", "form": "", "new": "Auto-DJ: 재생한 적 없는 트랙 믹스", "why": "재생한 적 없음 믹스 is not Korean grammar"}
+{"id": "da00ad39", "form": "", "new": "현재 라이브러리 전용 모드입니다. 편집 내용을 SonoKeep에만 보관할까요, 아니면 안전한 태그 쓰기를 켜고 파일도 업데이트할까요? SonoKeep은 변경하기 전에 항상 스냅샷을 저장합니다.", "why": "라이브러리가 … 라이브러리 전용 repeats itself"}
+{"id": "0d7f4cf4", "form": "", "new": "앨범 %2$lld개 중 %1$lld개 측정됨(%3$lld%%) · 선: 일반적인 앨범, 띠: 가운데 절반", "why": "legend of the same chart says 가운데 절반"}
+{"id": "22c94ebd", "form": "", "new": "블라인드 ABX 세션 시작", "why": "same window says 세션 everywhere else"}
