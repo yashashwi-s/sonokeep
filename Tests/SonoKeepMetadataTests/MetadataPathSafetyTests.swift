@@ -1,0 +1,185 @@
+import Foundation
+import XCTest
+@testable import SonoKeepCore
+@testable import SonoKeepMetadata
+
+final class MetadataPathSafetyTests: XCTestCase {
+
+    // MARK: - CUE Sheet Album Folder Containment
+
+    func testCueSheetKeepsRelativePathsInsideAlbumFolderAndRejectsExternalPaths() throws {
+        let root = try TestAudioFixtures.makeTempDirectory(prefix: "CueFolderContainment")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let albumDir = root.appendingPathComponent("Album", isDirectory: true)
+        let discDir = albumDir.appendingPathComponent("CD1", isDirectory: true)
+        let outsideDir = root.appendingPathComponent("Outside", isDirectory: true)
+        try FileManager.default.createDirectory(at: discDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: outsideDir, withIntermediateDirectories: true)
+
+        let validWav = discDir.appendingPathComponent("disc.wav")
+        let outsideWav = outsideDir.appendingPathComponent("other.wav")
+        try TestAudioFixtures.writeSineWAV(to: validWav, durationSeconds: 2.0)
+        try TestAudioFixtures.writeSineWAV(to: outsideWav, durationSeconds: 2.0)
+
+        let symlinkWav = albumDir.appendingPathComponent("linked.wav")
+        try FileManager.default.createSymbolicLink(at: symlinkWav, withDestinationURL: outsideWav)
+
+        let cueURL = albumDir.appendingPathComponent("album.cue")
+
+        // 1. Legitimate relative subfolder inside albumDir works for both existingAudioFiles and expandToVirtualTracks
+        let validCue = """
+        PERFORMER "Artist"
+        TITLE "Album"
+        FILE "CD1/disc.wav" WAVE
+          TRACK 01 AUDIO
+            TITLE "Opening"
+            INDEX 01 00:00:00
+        """
+        let validSheet = try CueSheetEngine.parse(text: validCue, sheetPath: cueURL.path)
+        let resolvedValid = CueSheetEngine.existingAudioFiles(in: validSheet, sheetURL: cueURL)
+        XCTAssertEqual(resolvedValid.count, 1)
+        XCTAssertEqual(resolvedValid.first?.standardizedFileURL.resolvingSymlinksInPath().path,
+                       validWav.standardizedFileURL.resolvingSymlinksInPath().path)
+        let expandedValid = try CueSheetEngine.expandToVirtualTracks(validSheet, audioURL: albumDir)
+        XCTAssertEqual(expandedValid.count, 1)
+
+        // 2. Leading slash absolute path is rejected
+        let absCue = """
+        TITLE "Album"
+        FILE "\(outsideWav.path)" WAVE
+          TRACK 01 AUDIO
+            TITLE "One"
+            INDEX 01 00:00:00
+        """
+        let absSheet = try CueSheetEngine.parse(text: absCue, sheetPath: cueURL.path)
+        XCTAssertTrue(CueSheetEngine.existingAudioFiles(in: absSheet, sheetURL: cueURL).isEmpty)
+        XCTAssertThrowsError(try CueSheetEngine.expandToVirtualTracks(absSheet, audioURL: albumDir))
+        XCTAssertThrowsError(try CueSheetEngine.expandToVirtualTracks(absSheet, audioURL: outsideWav))
+
+        // 3. Parent traversal escaping albumDir is rejected
+        let parentCue = """
+        TITLE "Album"
+        FILE "../Outside/other.wav" WAVE
+          TRACK 01 AUDIO
+            TITLE "One"
+            INDEX 01 00:00:00
+        """
+        let parentSheet = try CueSheetEngine.parse(text: parentCue, sheetPath: cueURL.path)
+        XCTAssertTrue(CueSheetEngine.existingAudioFiles(in: parentSheet, sheetURL: cueURL).isEmpty)
+        XCTAssertThrowsError(try CueSheetEngine.expandToVirtualTracks(parentSheet, audioURL: albumDir))
+        XCTAssertThrowsError(try CueSheetEngine.expandToVirtualTracks(parentSheet, audioURL: outsideWav))
+
+        // 4. Symlink resolving outside albumDir is rejected
+        let linkCue = """
+        TITLE "Album"
+        FILE "linked.wav" WAVE
+          TRACK 01 AUDIO
+            TITLE "One"
+            INDEX 01 00:00:00
+        """
+        let linkSheet = try CueSheetEngine.parse(text: linkCue, sheetPath: cueURL.path)
+        XCTAssertTrue(CueSheetEngine.existingAudioFiles(in: linkSheet, sheetURL: cueURL).isEmpty)
+        XCTAssertThrowsError(try CueSheetEngine.expandToVirtualTracks(linkSheet, audioURL: albumDir))
+        XCTAssertThrowsError(try CueSheetEngine.expandToVirtualTracks(linkSheet, audioURL: symlinkWav))
+    }
+
+    // MARK: - Archive Destination Containment & Expansion Bounds
+
+    func testZipExtractorRejectsDotEntryAndSymlinkAncestors() throws {
+        let root = try TestAudioFixtures.makeTempDirectory(prefix: "ZipContainment")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let destRoot = root.appendingPathComponent("staging", isDirectory: true)
+        let outsideDir = root.appendingPathComponent("outside", isDirectory: true)
+        try FileManager.default.createDirectory(at: destRoot, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: outsideDir, withIntermediateDirectories: true)
+
+        let symlinkDir = destRoot.appendingPathComponent("linked_sub", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: symlinkDir, withDestinationURL: outsideDir)
+
+        let destRootPath = destRoot.path.hasSuffix("/") ? destRoot.path : (destRoot.path + "/")
+
+        // Root dot entries must be rejected
+        XCTAssertThrowsError(try PureSwiftZipExtractor.validatedDestinationURL(
+            relativePath: ".",
+            destRoot: destRoot,
+            destRootPath: destRootPath
+        ))
+        XCTAssertThrowsError(try PureSwiftZipExtractor.validatedDestinationURL(
+            relativePath: "./",
+            destRoot: destRoot,
+            destRootPath: destRootPath
+        ))
+
+        // Paths traversing through an existing symlink ancestor outside destRoot must be rejected
+        XCTAssertThrowsError(try PureSwiftZipExtractor.validatedDestinationURL(
+            relativePath: "linked_sub/nested/track.flac",
+            destRoot: destRoot,
+            destRootPath: destRootPath
+        ))
+
+        let symlinkZip = try PureSwiftZipExtractor.createZip(entries: [
+            ("linked_sub/nested/track.txt", Data("outside".utf8))
+        ], compress: false)
+        XCTAssertThrowsError(try PureSwiftZipExtractor.extract(
+            archiveData: symlinkZip,
+            archiveURL: root.appendingPathComponent("linked.zip"),
+            to: destRoot
+        ))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: outsideDir.appendingPathComponent("nested/track.txt").path))
+
+        // Normal nested path inside destRoot succeeds
+        let safeURL = try PureSwiftZipExtractor.validatedDestinationURL(
+            relativePath: "Album/01 Track.flac",
+            destRoot: destRoot,
+            destRootPath: destRootPath
+        )
+        XCTAssertTrue(safeURL.path.hasSuffix("/Album/01 Track.flac"))
+    }
+
+    func testZipExpansionLimitRejectsSmallCompressedPayloadWithLargeExpansion() throws {
+        // Under 1024 compressed bytes: floor is 64 KB, so 1 MB expansion must exceed the limit
+        XCTAssertEqual(PureSwiftZipExtractor.maxSafeUncompressedBytes(forCompressedSize: 512), 64 * 1024)
+        XCTAssertEqual(PureSwiftZipExtractor.maxSafeUncompressedBytes(forCompressedSize: 2048), 204_800)
+        // Overflow-safe for huge sizes
+        XCTAssertEqual(PureSwiftZipExtractor.maxSafeUncompressedBytes(forCompressedSize: UInt64.max), UInt64.max)
+
+        let root = try TestAudioFixtures.makeTempDirectory(prefix: "ZipExpansion")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let destDir = root.appendingPathComponent("out", isDirectory: true)
+
+        // 256 KB of zeroes compresses well under 1024 bytes with DEFLATE and exceeds 64 KB limit
+        let zeroes = Data(count: 256 * 1024)
+        let archive = try PureSwiftZipExtractor.createZip(entries: [("zeros.bin", zeroes)], compress: true)
+        XCTAssertLessThan(archive.count, 1024)
+        XCTAssertThrowsError(try PureSwiftZipExtractor.extract(
+            archiveData: archive,
+            archiveURL: root.appendingPathComponent("zeros.zip"),
+            to: destDir
+        ))
+    }
+
+    // MARK: - FileOrganizer Path Component Sanitization
+
+    func testSanitizePathComponentHandlesReservedStemsAndTruncationEdgeCases() {
+        // Windows reserved names with extensions or suffixes after a dot
+        XCTAssertEqual(FileOrganizer.sanitizePathComponent("CON.1", fat32Safe: true), "_CON.1")
+        XCTAssertEqual(FileOrganizer.sanitizePathComponent("NUL.flac", fat32Safe: true), "_NUL.flac")
+        XCTAssertEqual(FileOrganizer.sanitizePathComponent("aux.tar.gz", fat32Safe: true), "_aux.tar.gz")
+        XCTAssertEqual(FileOrganizer.sanitizePathComponent("com1.wav", fat32Safe: true), "_com1.wav")
+        XCTAssertEqual(FileOrganizer.sanitizePathComponent("CONCERT.flac", fat32Safe: true), "CONCERT.flac")
+
+        // Trailing dot exposed by 230-byte UTF-8 truncation is trimmed when fat32Safe is enabled
+        let trailingDotAfterTruncation = String(repeating: "a", count: 229) + ".suffix"
+        let sanitized = FileOrganizer.sanitizePathComponent(trailingDotAfterTruncation, fat32Safe: true)
+        XCTAssertLessThanOrEqual(sanitized.utf8.count, 230)
+        XCTAssertFalse(sanitized.hasSuffix("."))
+        XCTAssertEqual(sanitized, String(repeating: "a", count: 229))
+
+        // Post-truncation result never becomes empty, ".", or ".."
+        let dotsWithLongTail = ".." + String(repeating: " ", count: 250)
+        let sanitizedDots = FileOrganizer.sanitizePathComponent(dotsWithLongTail, fat32Safe: false)
+        XCTAssertEqual(sanitizedDots, "Unknown")
+    }
+}

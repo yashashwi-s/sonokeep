@@ -257,7 +257,8 @@ public enum PureSwiftZipExtractor {
             guard uncompressedSize <= maxEntryBytes else {
                 throw SonoKeepError.corruptFile(String(localized: "ZIP entry '\(normalizedRel)' exceeds 4 GB safety limit"))
             }
-            if compressedSize >= 1024 && uncompressedSize > compressedSize &* 1000 {
+            let maxSafeExpanded = Self.maxSafeUncompressedBytes(forCompressedSize: compressedSize)
+            if uncompressedSize > maxSafeExpanded {
                 throw SonoKeepError.corruptFile(String(localized: "ZIP entry '\(normalizedRel)' exceeds safe compression ratio (possible zip bomb)"))
             }
 
@@ -268,7 +269,7 @@ public enum PureSwiftZipExtractor {
             case 8: // DEFLATE (RFC 1951 raw deflate via Apple Compression framework)
                 let inflateLimit = min(
                     maxEntryBytes,
-                    max(uncompressedSize > 0 ? uncompressedSize + 65_536 : 256 * 1024 * 1024, UInt64(compressedSlice.count) &* 1000)
+                    Self.maxSafeUncompressedBytes(forCompressedSize: UInt64(compressedSlice.count))
                 )
                 uncompressedData = try inflateRawDeflate(
                     compressedSlice,
@@ -423,7 +424,8 @@ public enum PureSwiftZipExtractor {
         defer { outBuffer.deallocate() }
 
         var output = Data(capacity: min(max(expectedSizeHint, 1024), maxOutputBytes))
-        let ratioCeiling = compressed.count >= 1024 ? min(maxOutputBytes, compressed.count &* 1000) : maxOutputBytes
+        let ratioCeilingU64 = Self.maxSafeUncompressedBytes(forCompressedSize: UInt64(compressed.count))
+        let ratioCeiling = min(maxOutputBytes, Int(min(ratioCeilingU64, UInt64(Int.max))))
 
         try compressed.withUnsafeBytes { rawSrc in
             guard let srcBase = rawSrc.bindMemory(to: UInt8.self).baseAddress else { return }
@@ -569,7 +571,40 @@ public enum PureSwiftZipExtractor {
         return false
     }
 
-    private static func validatedDestinationURL(
+    internal static func maxSafeUncompressedBytes(forCompressedSize compressedSize: UInt64) -> UInt64 {
+        let (product, overflow) = compressedSize.multipliedReportingOverflow(by: 100)
+        let scaled = overflow ? UInt64.max : product
+        return max(64 * 1024, scaled)
+    }
+
+    private static func resolvedPathViaDeepestExistingAncestor(for url: URL) -> String {
+        let fm = FileManager.default
+        var current = url.standardizedFileURL
+        var trailing: [String] = []
+        while !fm.fileExists(atPath: current.path) {
+            if let linkDest = try? fm.destinationOfSymbolicLink(atPath: current.path) {
+                let target = linkDest.hasPrefix("/")
+                    ? URL(fileURLWithPath: linkDest)
+                    : current.deletingLastPathComponent().appendingPathComponent(linkDest)
+                var resolved = target.standardizedFileURL.resolvingSymlinksInPath().standardizedFileURL
+                for comp in trailing.reversed() {
+                    resolved.appendPathComponent(comp)
+                }
+                return resolved.standardizedFileURL.path
+            }
+            let parent = current.deletingLastPathComponent()
+            if parent.path == current.path { break }
+            trailing.append(current.lastPathComponent)
+            current = parent
+        }
+        var resolved = current.resolvingSymlinksInPath().standardizedFileURL
+        for comp in trailing.reversed() {
+            resolved.appendPathComponent(comp)
+        }
+        return resolved.standardizedFileURL.path
+    }
+
+    internal static func validatedDestinationURL(
         relativePath: String,
         destRoot: URL,
         destRootPath: String
@@ -581,12 +616,16 @@ public enum PureSwiftZipExtractor {
         if components.contains("..") {
             throw SonoKeepError.corruptFile(String(localized: "ZIP entry attempts directory traversal (Zip-Slip): '\(relativePath)'"))
         }
-        let candidate = destRoot.appendingPathComponent(relativePath).standardizedFileURL
-        let candidatePath = candidate.path
-        guard candidatePath == destRoot.path || candidatePath.hasPrefix(destRootPath) else {
+        let resolvedRoot = destRoot.standardizedFileURL.resolvingSymlinksInPath().standardizedFileURL
+        let resolvedRootPath = resolvedRoot.path
+        let resolvedRootPrefix = resolvedRootPath.hasSuffix("/") ? resolvedRootPath : (resolvedRootPath + "/")
+
+        let candidate = resolvedRoot.appendingPathComponent(relativePath).standardizedFileURL
+        let candidatePath = resolvedPathViaDeepestExistingAncestor(for: candidate)
+        guard candidatePath != resolvedRootPath, candidatePath.hasPrefix(resolvedRootPrefix) else {
             throw SonoKeepError.corruptFile(String(localized: "ZIP entry escapes destination directory: '\(relativePath)'"))
         }
-        return candidate
+        return URL(fileURLWithPath: candidatePath)
     }
 }
 
