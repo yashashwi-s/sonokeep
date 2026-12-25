@@ -1,0 +1,2 @@
+iphone: build failure, tests skipped
+/Users/runner/work/sonokeep/sonokeep/iOS/Sources/App/MobileWindowLinks.swift:11:45: error: call to main actor-isolated static method 'page(of:)' in a synchronous nonisolated context
