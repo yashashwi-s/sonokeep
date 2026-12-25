@@ -135,6 +135,19 @@ public struct MobileLivingRoomDisplayView: View {
                 .onTapGesture {
                     handleCanvasTap()
                 }
+                .background {
+                    // The Close button hides after a while. Escape has to work all the time.
+                    if !isExternalDisplay {
+                        Button("Close") {
+                            restoreIdleTimer()
+                            dismiss()
+                        }
+                        .keyboardShortcut(.cancelAction)
+                        .opacity(0)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                    }
+                }
                 .overlay(alignment: .top) {
                     if showsControls {
                         topControlBar(size: size, palette: palette, hairline: pixel)
