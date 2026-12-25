@@ -1786,6 +1786,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 handleAlbumSessionCurrentTrackChanged(currentTrack)
                 handleCursorFollowsPlaybackIfNeeded(newTrack: currentTrack)
             }
+            if let waiting = placeToStart, waiting.trackID != currentTrack?.id {
+                // The waiting song left the library or another one is on the player. Its place must not stay beside no song.
+                placeToStart = nil
+                if currentTrack == nil { playbackProgress.currentTimeSeconds = 0 }
+            }
             if oldValue?.id != currentTrack?.id || oldValue?.genres != currentTrack?.genres {
                 recomputeAutoEQRouting()
             }

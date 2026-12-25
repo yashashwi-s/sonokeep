@@ -92,6 +92,20 @@ final class PlayGoesOnTests: XCTestCase {
         XCTAssertEqual(stored?.skipCount, 0)
     }
 
+    /// The player went on showing 0:50 without a song.
+    func testThePlaceOfAWaitingSongGoesWithTheSong() async throws {
+        try await addSilentRows(2)
+        songs[0].durationSeconds = 200
+        try await state.database.upsertTracks(songs)
+        let session = SavedQueue(name: "Evening", trackIDs: songs.map(\.id), currentIndex: 0, currentPositionSeconds: 50)
+        try await state.database.upsertSavedQueue(session)
+        await state.restoreListeningSession(id: session.id, autoPlay: false)
+        XCTAssertEqual(state.currentTimeSeconds, 50, accuracy: 0.1)
+        await state.removeTracksFromLibrary([songs[0].id])
+        XCTAssertNil(state.currentTrack)
+        XCTAssertEqual(state.currentTimeSeconds, 0)
+    }
+
     /// Repeat was switched on after the queue had been replaced. The button still shows it, so it has to work.
     func testUndoOfAReplacedQueueLeavesRepeatAsItIs() async throws {
         try await addSilentRows(6)
