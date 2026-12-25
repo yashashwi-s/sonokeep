@@ -1,7 +1,7 @@
 {
  "area": "ios",
- "updated": "2026-12-25T06:39:44Z",
- "now": "Everything written since noon waits for one check on the Macs. Nothing new is started before.",
+ "updated": "2026-12-25T06:41:58Z",
+ "now": "Search, menus, words and damaged files are being checked together on the Macs.",
  "limits": {
   "at": "2026-12-25T06:39:25Z",
   "window": 47,
@@ -1406,9 +1406,9 @@
    "id": "IOS-88",
    "title": "Small leftovers: late hand-off from the Mac, empty collection files, three long titles",
    "type": "bug",
-   "status": "testing",
-   "note": "A queue that the Mac hands over late no longer interrupts music started meanwhile. A collection file without copies now says so instead of feeling like a success. Titles in German, Spanish and French fit between their buttons. The check is still to come; the hand-off has no test of its own.",
-   "updated": "2026-12-25T06:10:21Z"
+   "status": "done",
+   "note": "A queue that the Mac hands over late no longer interrupts music started meanwhile. A collection file without copies now says so instead of feeling like a success. Titles in German, Spanish and French fit between their buttons. Built and all tests pass on the Macs; the hand-off has no test of its own.",
+   "updated": "2026-12-25T06:41:58Z"
   },
   {
    "media": [],
@@ -1424,9 +1424,9 @@
    "id": "IOS-89",
    "title": "Fewer ways to lose something by accident",
    "type": "bug",
-   "status": "testing",
-   "note": "Undo for one headphone no longer changes the sound of the others. A sound preset with a taken name, and turning off all scrobbling, now ask first. An album note written after a rename stays when the rename is undone. One long swipe no longer deletes a saved loop or bookmark. A half-typed radio station is not lost by pulling the form down. The check is waiting; the questions, the swipe and the form have no test of their own.",
-   "updated": "2026-12-25T06:13:13Z"
+   "status": "done",
+   "note": "Undo for one headphone no longer changes the sound of the others. A sound preset with a taken name, and turning off all scrobbling, now ask first. An album note written after a rename stays when the rename is undone. One long swipe no longer deletes a saved loop or bookmark. A half-typed radio station is not lost by pulling the form down. Built and all tests pass on the Macs; the questions, the swipe and the form have no test of their own.",
+   "updated": "2026-12-25T06:41:58Z"
   },
   {
    "media": [],

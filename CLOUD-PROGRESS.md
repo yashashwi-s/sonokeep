@@ -55,7 +55,7 @@ Then, 11:55: IOS-90 and IOS-91 (d2a66c52 to 62e5badb), other languages and regio
 Rule: a field for numbers reads `text.withPlainDigits` (Library/TypedNumbers.swift); a search field on a page uses `localizedStandardContains`.
 Left: titles made only of signs or emoji are not found in Search.
 
-Then, 12:10: IOS-92 (85cea1fe to e601e1f8), menus and empty pages; test in MobileDailyHandlingTests; not in a check yet. d67081fa: the iPhone half is green (475 tests, 2 skipped), the Mac half runs.
+Then, 12:10: IOS-92 (85cea1fe to e601e1f8), menus and empty pages; test in MobileDailyHandlingTests; not in a check yet. GREEN on both, everything: d67081fa (475 iPhone tests, 2 skipped; all Mac tests), with IOS-88 and IOS-89.
 Order of menus: Play, Shuffle, Play Next, Add to Queue, Add to Playlist, then the rest, Delete last behind a line.
 Left as an idea, after the time for new things: a "…" menu on the pages of artists, genres, composers and folders (a6da7da4 on the local branch wip-handling was not taken; a third icon in the iPad's bar). Sleep timer: the minutes stand below "Stop Playback". Song rows in Years & Formats have no menu.
 
