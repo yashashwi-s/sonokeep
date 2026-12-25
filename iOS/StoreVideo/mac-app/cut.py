@@ -13,7 +13,7 @@ FPS, W, H, WIDE, TOP = 30, 1920, 1080, 1560, 150
 plan, words = json.load(open(here + "/cuts/main.json")), json.load(open(here + "/captions.json"))
 TALL = round(WIDE * plan["window"][1] / plan["window"][0] / 2) * 2
 colours = {"red": ("#F04E2B", "#1A1712", "#FFF3DC"), "teal": ("#17474B", "#FBF7EC", "#F2795A"), "yellow": ("#F3B52F", "#1A1712", "#FBF7EC"),
-           "cream": ("#F4EBDB", "#1A1712", "#D93F1E"), "black": ("#171612", "#FBF7EC", "#F2795A")}  # the same as in ../cut.py
+           "sky": ("#BAD6DB", "#1A1712", "#D93F1E"), "navy": ("#15224A", "#FBF7EC", "#F2795A"), "cream": ("#F4EBDB", "#1A1712", "#D93F1E"), "black": ("#171612", "#FBF7EC", "#F2795A")}  # the same as in ../cut.py
 CJK = lang in ("ja", "ko", "zh-Hans")
 SANS = {"ja": "NotoSansJP.ttf", "ko": "NotoSansKR.ttf", "zh-Hans": "NotoSansSC.ttf"}.get(lang, "Inter.ttf")
 SERIF = {"ja": "NotoSerifJP.ttf", "ko": "NotoSerifKR.ttf", "zh-Hans": "NotoSerifSC.ttf"}.get(lang, "InstrumentSerif-Italic.ttf")
@@ -139,15 +139,18 @@ def render():
         ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p",
          "-c:v", "libx264", "-profile:v", "high", "-level", "4.0", "-preset", "slow", "-b:v", "11M", "-minrate", "11M", "-maxrate", "11M", "-bufsize", "11M", "-x264-params", "nal-hrd=cbr:force-cfr=1",
          "-g", "30", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", silent], stdin=subprocess.PIPE)
-    f, before, old = 0, None, None
+    longest, f, before, old, said = max([fade] + [round(s.get("fade", 0) * FPS) for s in shots]), 0, None, None, None
     for i, s in enumerate(shots):
         n = round(s["len"] * FPS)
-        got, cap = pictures(s, n + fade), caption(s["say"], s["colour"])
+        got, cap = pictures(s, n + longest), caption(s["say"], s["colour"])
+        own = round(s.get("fade", plan["fade"]) * FPS)
+        if said == (s["say"], s["colour"]):
+            old = None  # the same words stay where they are
         for k in range(n):
             if not stills or f in want:
                 img = whole(got[k], s["colour"])
-                if before and k < fade:
-                    img = Image.blend(whole(before[0][k], before[1]), img, ease((k + 1) / (fade + 1)))
+                if before and k < own:
+                    img = Image.blend(whole(before[0][k], before[1]), img, ease((k + 1) / (own + 1)))
                 age = k / FPS
                 if old is not None and age < 0.36:
                     put(img, old, 1 - min(1, age / 0.14))
@@ -160,7 +163,7 @@ def render():
                 else:
                     enc.stdin.write(img.tobytes())
             f += 1
-        before, old = (got[n:], s["colour"]), cap
+        before, old, said = (got[n:], s["colour"]), cap, (s["say"], s["colour"])
     if not stills:
         enc.stdin.close()
         enc.wait()

@@ -60,14 +60,14 @@
    "from": "one",
    "len": 1.4,
    "say": "looks",
-   "colour": "cream"
+   "colour": "navy"
   },
   {
    "clip": "looks",
    "from": "two+0.1",
    "len": 1.6,
    "say": "looks",
-   "colour": "cream",
+   "colour": "navy",
    "fade": 0.12
   },
   {
@@ -75,7 +75,7 @@
    "from": "three+1.2",
    "len": 2.0,
    "say": "looks",
-   "colour": "cream",
+   "colour": "navy",
    "fade": 0.12
   },
   {
