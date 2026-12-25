@@ -16746,6 +16746,15 @@
   "why": "natural preposition"
  },
  {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Can you hear the difference? Choose two versions of a song. SonoKeep plays them without saying which is which, and you say what you hear.",
+  "language": "de",
+  "form": "",
+  "old": "Hörst du den Unterschied? Wähle zwei Fassungen eines Titels. SonoKeep spielt sie ab, ohne zu verraten, welche es ist, und du sagst, was du hörst.",
+  "new": "Hörst du den Unterschied? Wähle zwei Versionen eines Titels. SonoKeep spielt sie ab, ohne zu verraten, welche gerade läuft, und du sagst, was du hörst.",
+  "why": "Version as on the rest of the page; plainer clause"
+ },
+ {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "All %@",
   "language": "de",
@@ -70803,6 +70812,15 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Can you hear the difference? Choose two versions of a song. SonoKeep plays them without saying which is which, and you say what you hear.",
+  "language": "fr",
+  "form": "",
+  "old": "Entendez-vous la différence ? Choisissez deux versions d’un morceau. SonoKeep les lit sans dire laquelle est laquelle, et vous dites ce que vous entendez.",
+  "new": "Entendez-vous la différence ? Choisissez deux versions d’un morceau. SonoKeep les lit sans dire laquelle est laquelle, et vous dites ce que vous entendez.",
+  "why": "typography only"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Time alignment active: offset %@ s · drift %@ ppm",
   "language": "fr",
   "form": "",
@@ -71082,6 +71100,15 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Background App Refresh is off, so SonoKeep can’t sync overnight. Turn it on for SonoKeep in the Settings app.",
+  "language": "fr",
+  "form": "",
+  "old": "L’actualisation en arrière-plan est désactivée : SonoKeep ne peut pas synchroniser la nuit. Activez-la pour SonoKeep dans l’app Réglages.",
+  "new": "L’actualisation en arrière-plan est désactivée : SonoKeep ne peut pas synchroniser la nuit. Activez-la pour SonoKeep dans l’app Réglages.",
+  "why": "typography only"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Last synced %@",
   "language": "fr",
   "form": "",
@@ -71141,15 +71168,6 @@
   "form": "",
   "old": "Reçu : %@",
   "new": "Reçu : %@",
-  "why": "typography only"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Background App Refresh is off, so SonoKeep can’t sync overnight. Turn it on for SonoKeep in the Settings app.",
-  "language": "fr",
-  "form": "",
-  "old": "L’actualisation en arrière-plan est désactivée : SonoKeep ne peut pas synchroniser la nuit. Activez-la pour SonoKeep dans l’app Réglages.",
-  "new": "L’actualisation en arrière-plan est désactivée : SonoKeep ne peut pas synchroniser la nuit. Activez-la pour SonoKeep dans l’app Réglages.",
   "why": "typography only"
  },
  {
@@ -92080,6 +92098,15 @@
   "old": "似た響きの曲は近くに並びます。「描く」を選んで地図に線を引くと、線に沿った曲が再生順になります。",
   "new": "似た響きの曲は近くに並びます。「描く」を選んでマップに線を引くと、線に沿った曲が再生順になります。",
   "why": "it is called map"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Can you hear the difference? Choose two versions of a song. SonoKeep plays them without saying which is which, and you say what you hear.",
+  "language": "ja",
+  "form": "",
+  "old": "違いを聴き分けられますか？1つの曲の2つのバージョンを選んでください。SonoKeepはどちらかを伏せて再生します。聴こえたほうを答えます。",
+  "new": "違いを聴き分けられますか？1つの曲の2つのバージョンを選んでください。SonoKeepがどちらかを伏せて再生するので、どちらに聴こえたかを答えてください。",
+  "why": "last sentence was cut short and stiff"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -133505,6 +133532,15 @@
   "old": "보관함에 있는 이 이름의 모든 녹음입니다. 도착지를 선택하면 두 이름이 녹음을 통해 어떻게 이어지는지 볼 수 있습니다.",
   "new": "라이브러리에 있는 이 이름의 모든 녹음입니다. 도착지를 선택하면 두 이름이 녹음을 통해 어떻게 이어지는지 볼 수 있습니다.",
   "why": "library is 라이브러리"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Can you hear the difference? Choose two versions of a song. SonoKeep plays them without saying which is which, and you say what you hear.",
+  "language": "ko",
+  "form": "",
+  "old": "차이를 들을 수 있나요? 한 곡의 두 가지 버전을 선택하세요. SonoKeep이 어느 쪽인지 알려 주지 않고 재생하면, 들은 쪽을 답합니다.",
+  "new": "차이가 들리나요? 한 곡의 두 가지 버전을 선택하세요. SonoKeep이 어떤 버전인지 숨긴 채 재생하면, 어느 쪽인지 맞혀 보세요.",
+  "why": "stiff; same word 맞히다 as the rest of the page"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
