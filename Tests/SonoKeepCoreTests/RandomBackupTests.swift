@@ -317,12 +317,14 @@ final class RandomBackupTests: XCTestCase {
         }
         let damaged = folder.appendingPathComponent("damaged.sqlite")
         try data.write(to: damaged)
-        db = try LibraryDatabase(url: damaged)
-        do {
-            try await db.createBackup(to: backup)
-            XCTFail("A damaged library was saved as a backup")
-        } catch {}
-        await db.close()
+        // Where the tables lie differs from run to run. Damage in the wrong place already keeps the library from opening.
+        if let broken = try? LibraryDatabase(url: damaged) {
+            do {
+                try await broken.createBackup(to: backup)
+                XCTFail("A damaged library was saved as a backup")
+            } catch {}
+            await broken.close()
+        }
         XCTAssertTrue(LibraryDatabase.isIntactLibrary(at: backup), "The backup of before is gone")
 
         db = try LibraryDatabase(url: url)

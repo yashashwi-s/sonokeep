@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-25T09:54:44Z",
-  "now": "Waiting for the new window at twenty past three. The eighth version is joined and goes to the Macs at five past four.",
+  "updated": "2026-12-25T10:42:00Z",
+  "now": "The eighth version, with everything up to three o'clock, is being checked on Mac and iPhone. One fault from joining was found and repaired before that.",
   "limits": {
-    "at": "2026-12-25T09:54:09Z",
-    "window": 5,
+    "at": "2026-12-25T10:35:39Z",
+    "window": 33,
     "reset": "2026-12-25T14:50:00Z",
-    "week": 65
+    "week": 69
   },
   "cards": [
     {
