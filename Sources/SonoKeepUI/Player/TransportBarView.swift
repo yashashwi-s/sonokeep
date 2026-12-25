@@ -50,6 +50,9 @@ public struct TransportBarView: View {
         return !appState.isABXBlindSessionActive && radio.activeStation != nil && (radio.isPlaying || radio.isBuffering)
     }
 
+    /// As in the mini players and Theater: a station has no next song, and the paused one would jump unheard.
+    private var skipDisabled: Bool { appState.currentTrack == nil || isRadioLive }
+
     private var isActivelyLoading: Bool {
         appState.playbackStatus == .loading || (isRadioLive && appState.internetRadioPlayer.isBuffering)
     }
@@ -544,11 +547,11 @@ public struct TransportBarView: View {
             } label: {
                 Image(systemName: "backward.fill")
                     .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(appState.currentTrack == nil ? palette.tertiaryInk : palette.ink)
+                    .foregroundStyle(skipDisabled ? palette.tertiaryInk : palette.ink)
                     .frame(width: 26, height: 24)
             }
             .buttonStyle(TransportIconButtonStyle())
-            .disabled(appState.currentTrack == nil)
+            .disabled(skipDisabled)
             .help("Previous Track")
             .accessibilityLabel("Previous track")
 
@@ -599,7 +602,7 @@ public struct TransportBarView: View {
                 Button("Fade Out (3s)") {
                     appState.fadeOutAndStop(seconds: 3.0)
                 }
-                .disabled(appState.playbackStatus != .playing)
+                .disabled(appState.playbackStatus != .playing && !isRadioLive)
                 Divider()
                 Menu("Sleep Timer") {
                     ForEach([15, 30, 45, 60], id: \.self) { minutes in
@@ -662,7 +665,7 @@ public struct TransportBarView: View {
                 Button("Fade Out (3s)") {
                     appState.fadeOutAndStop(seconds: 3.0)
                 }
-                .disabled(appState.playbackStatus != .playing)
+                .disabled(appState.playbackStatus != .playing && !isRadioLive)
             }
 
             Button {
@@ -670,11 +673,11 @@ public struct TransportBarView: View {
             } label: {
                 Image(systemName: "forward.fill")
                     .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(appState.currentTrack == nil ? palette.tertiaryInk : palette.ink)
+                    .foregroundStyle(skipDisabled ? palette.tertiaryInk : palette.ink)
                     .frame(width: 26, height: 24)
             }
             .buttonStyle(TransportIconButtonStyle())
-            .disabled(appState.currentTrack == nil)
+            .disabled(skipDisabled)
             .help("Next Track")
             .accessibilityLabel("Next track")
 
@@ -1085,7 +1088,7 @@ public struct TransportBarView: View {
                 Button("Fade Out (3s)") {
                     appState.fadeOutAndStop(seconds: 3.0)
                 }
-                .disabled(appState.playbackStatus != .playing)
+                .disabled(appState.playbackStatus != .playing && !isRadioLive)
                 Divider()
                 Button(appState.isNeedleDropActive ? "Stop Needle Drop" : "Needle Drop Audition (15s)") {
                     if appState.isNeedleDropActive {
@@ -1799,6 +1802,12 @@ private struct QueuePopoverContent: View {
         }
     }
 
+    /// The selection stays on its song when one above it goes. Otherwise Delete would take the wrong one next.
+    private func remove(at idx: Int) {
+        appState.removeQueueItem(at: idx)
+        if let selected = selectedIndex { selectedIndex = selected == idx ? nil : selected > idx ? selected - 1 : selected }
+    }
+
     @ViewBuilder
     private func queuePopoverRow(idx: Int, totalCount: Int) -> some View {
         let tid = appState.queueTrackIDs[idx]
@@ -1852,8 +1861,7 @@ private struct QueuePopoverContent: View {
             }
 
             Button {
-                appState.removeQueueItem(at: idx)
-                if selectedIndex == idx { selectedIndex = nil }
+                remove(at: idx)
             } label: {
                 Image(systemName: "xmark")
                     .font(.caption2)
@@ -1906,8 +1914,7 @@ private struct QueuePopoverContent: View {
                 Divider()
             }
             Button("Remove from Queue", role: .destructive) {
-                appState.removeQueueItem(at: idx)
-                if selectedIndex == idx { selectedIndex = nil }
+                remove(at: idx)
             }
         }
         .accessibilityElement(children: .combine)
@@ -1930,8 +1937,7 @@ private struct QueuePopoverContent: View {
             }
         }
         .accessibilityAction(named: "Remove from Queue") {
-            appState.removeQueueItem(at: idx)
-            if selectedIndex == idx { selectedIndex = nil }
+            remove(at: idx)
         }
     }
 }

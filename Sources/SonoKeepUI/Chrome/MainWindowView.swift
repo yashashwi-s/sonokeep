@@ -1975,6 +1975,7 @@ private struct NewPlaylistPromptSheet: View {
     let onCancel: () -> Void
     @State private var text: String = ""
     @State private var includeSelectedTracks: Bool = false
+    @State private var isConfirmed = false
     @FocusState private var isFieldFocused: Bool
 
     var body: some View {
@@ -2009,7 +2010,9 @@ private struct NewPlaylistPromptSheet: View {
 
     private func submit() {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        // A second Return can arrive while the sheet closes.
+        guard !trimmed.isEmpty, !isConfirmed else { return }
+        isConfirmed = true
         onConfirm(trimmed, includeSelectedTracks)
     }
 }
@@ -2020,6 +2023,7 @@ private struct NewItemPromptSheet: View {
     let confirmLabel: String
     let onConfirm: (String) -> Void
     let onCancel: () -> Void
+    @State private var isConfirmed = false
     @State private var text: String = ""
     @FocusState private var isFieldFocused: Bool
 
@@ -2048,7 +2052,8 @@ private struct NewItemPromptSheet: View {
 
     private func submit() {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty, !isConfirmed else { return }
+        isConfirmed = true
         onConfirm(trimmed)
     }
 }
