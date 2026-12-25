@@ -16,7 +16,18 @@ public struct LibraryManagerSheetView: View {
     @State private var newLibraryName: String = ""
     @State private var duplicateSourceEntry: LibraryCatalogEntry? = nil
     @State private var duplicateNewName: String = ""
+    @State private var renamedEntry: LibraryCatalogEntry? = nil
+    @State private var renamedName: String = ""
+    @FocusState private var isRenameFieldFocused: Bool
+    @FocusState private var isNewNameFieldFocused: Bool
+    @State private var removalQuestion: RemovalQuestion? = nil
     @State private var localError: String? = nil
+    @State private var isDuplicating = false
+
+    private struct RemovalQuestion {
+        let entry: LibraryCatalogEntry
+        let removal: LibraryFolderFate
+    }
 
     public init() {}
 
@@ -152,6 +163,8 @@ public struct LibraryManagerSheetView: View {
                         TextField("Library name (e.g. Studio Archive)", text: $newLibraryName)
                             .textFieldStyle(.roundedBorder)
                             .controlSize(.small)
+                            .focused($isNewNameFieldFocused)
+                            .onAppear { isNewNameFieldFocused = true }
                             .onSubmit { createNewLibraryAction() }
                             .onExitCommand {
                                 showNewLibraryForm = false
@@ -187,6 +200,8 @@ public struct LibraryManagerSheetView: View {
                             TextField("New library name", text: $duplicateNewName)
                                 .textFieldStyle(.roundedBorder)
                                 .controlSize(.small)
+                                .focused($isNewNameFieldFocused)
+                                .onAppear { isNewNameFieldFocused = true }
                                 .onSubmit { duplicateLibraryAction(for: source) }
                                 .onExitCommand {
                                     duplicateSourceEntry = nil
@@ -210,6 +225,10 @@ public struct LibraryManagerSheetView: View {
                     .background(RoundedRectangle(cornerRadius: 8).fill(palette.surface))
                 }
 
+                if let entry = renamedEntry {
+                    renameForm(entry)
+                }
+
                 // Recent & Active Libraries list
                 ScrollView {
                     VStack(spacing: 8) {
@@ -228,6 +247,7 @@ public struct LibraryManagerSheetView: View {
             HStack(spacing: 8) {
                 Button("New Library…") {
                     duplicateSourceEntry = nil
+                    closeRenameForm()
                     newLibraryName = ""
                     showNewLibraryForm = true
                 }
@@ -244,7 +264,7 @@ public struct LibraryManagerSheetView: View {
                     ProgressView().controlSize(.small)
                 }
 
-                if !showNewLibraryForm && duplicateSourceEntry == nil {
+                if !showNewLibraryForm && duplicateSourceEntry == nil && renamedEntry == nil {
                     Button("Done") {
                         dismiss()
                     }
@@ -268,11 +288,23 @@ public struct LibraryManagerSheetView: View {
             } else if duplicateSourceEntry != nil {
                 duplicateSourceEntry = nil
                 duplicateNewName = ""
+            } else if renamedEntry != nil {
+                closeRenameForm()
             } else if appState.pendingLibrarySwitchPrecheck != nil {
                 appState.pendingLibrarySwitchPrecheck = nil
             } else {
                 dismiss()
             }
+        }
+        .alert(
+            removalTitle,
+            isPresented: Binding(get: { removalQuestion != nil }, set: { if !$0 { removalQuestion = nil } }),
+            presenting: removalQuestion
+        ) { question in
+            Button("Remove", role: .destructive) { removeLibraryAction(question) }
+            Button("Cancel", role: .cancel) {}
+        } message: { question in
+            Text(removalText(question.removal, for: question.entry) + "\n\n" + String(localized: "Your music files stay where they are."))
         }
     }
 
@@ -338,18 +370,7 @@ public struct LibraryManagerSheetView: View {
             }
 
             Menu {
-                Button("Duplicate Catalog…") {
-                    showNewLibraryForm = false
-                    duplicateSourceEntry = entry
-                    duplicateNewName = String(localized: "\(entry.name) Copy")
-                }
-                Button("Back Up Catalog…") {
-                    backupLibraryPanel(for: entry)
-                }
-                Divider()
-                Button("Reveal in Finder") {
-                    NSWorkspace.shared.selectFile(entry.databaseFileURL.path, inFileViewerRootedAtPath: entry.directoryPath)
-                }
+                rowActions(entry)
             } label: {
                 Image(systemName: "ellipsis.circle")
                     .font(.body)
@@ -373,6 +394,113 @@ public struct LibraryManagerSheetView: View {
                     lineWidth: SKTokens.hairlineWidth(increaseContrast: contrast == .increased)
                 )
         )
+        .contentShape(Rectangle())
+        .contextMenu { rowActions(entry) }
+    }
+
+    @ViewBuilder
+    private func rowActions(_ entry: LibraryCatalogEntry) -> some View {
+        Button("Rename…") {
+            showNewLibraryForm = false
+            duplicateSourceEntry = nil
+            renamedEntry = entry
+            renamedName = entry.name
+        }
+        .disabled(appState.isSwitchingLibrary)
+        Button("Duplicate Catalog…") {
+            showNewLibraryForm = false
+            closeRenameForm()
+            duplicateSourceEntry = entry
+            duplicateNewName = String(localized: "\(entry.name) Copy")
+        }
+        Button("Back Up Catalog…") {
+            backupLibraryPanel(for: entry)
+        }
+        Divider()
+        Button("Reveal in Finder") {
+            NSWorkspace.shared.selectFile(entry.databaseFileURL.path, inFileViewerRootedAtPath: entry.directoryPath)
+        }
+        if appState.canRemoveLibrary(entry) {
+            Divider()
+            Button("Remove…", role: .destructive) {
+                if let removal = appState.folderFate(for: entry) {
+                    removalQuestion = RemovalQuestion(entry: entry, removal: removal)
+                } else {
+                    appState.showToast(String(localized: "Remove Failed"), detail: entry.name, isError: true)
+                }
+            }
+            .disabled(isDuplicating)
+        }
+    }
+
+    private func renameForm(_ entry: LibraryCatalogEntry) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Rename \(entry.name)")
+                .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                .foregroundStyle(palette.ink)
+            HStack(spacing: 8) {
+                TextField("New library name", text: $renamedName)
+                    .textFieldStyle(.roundedBorder)
+                    .controlSize(.small)
+                    .focused($isRenameFieldFocused)
+                    .onAppear { isRenameFieldFocused = true }
+                    .onSubmit { renameLibraryAction(for: entry) }
+                    .onExitCommand { closeRenameForm() }
+                Button("Rename") {
+                    renameLibraryAction(for: entry)
+                }
+                .prominentButton()
+                .controlSize(.small)
+                .disabled(renamedName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || appState.isSwitchingLibrary)
+                Button("Cancel") {
+                    closeRenameForm()
+                }
+                .keyboardShortcut(.cancelAction)
+                .controlSize(.small)
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 8).fill(palette.surface))
+    }
+
+    private var removalTitle: String {
+        guard let entry = removalQuestion?.entry else { return "" }
+        return String(localized: "Remove \(entry.name)?")
+    }
+
+    private func closeRenameForm() {
+        renamedEntry = nil
+        renamedName = ""
+    }
+
+    private func renameLibraryAction(for entry: LibraryCatalogEntry) {
+        if appState.renameLibrary(entry, to: renamedName) { closeRenameForm() }
+    }
+
+    private func removeLibraryAction(_ question: RemovalQuestion) {
+        do {
+            guard let done = try appState.removeLibrary(question.entry, agreed: question.removal) else { return }
+            if renamedEntry?.id == question.entry.id { closeRenameForm() }
+            if duplicateSourceEntry?.id == question.entry.id { duplicateSourceEntry = nil }
+            // The folder may have changed since the question, so this says what was really done.
+            appState.showToast(
+                String(localized: "Removed"),
+                detail: done.removal == .movesFolderToTrash ? question.entry.name : removalText(done.removal, for: question.entry)
+            )
+        } catch {
+            appState.showToast(String(localized: "Remove Failed"), detail: error.plainText, isError: true)
+        }
+    }
+
+    private func removalText(_ removal: LibraryFolderFate, for entry: LibraryCatalogEntry) -> String {
+        switch removal {
+        case .movesFolderToTrash:
+            String(localized: "The library’s playlists, ratings, history and album notes go to the Trash with its folder.")
+        case .keepsFolder:
+            String(localized: "The library is only taken off this list. Its folder \(entry.abbreviatedPath) stays, because it holds other files or SonoKeep did not create it.")
+        case .folderNotFound:
+            String(localized: "The library is only taken off this list. Its folder \(entry.abbreviatedPath) was not found.")
+        }
     }
 
     private func createNewLibraryAction() {
@@ -389,9 +517,12 @@ public struct LibraryManagerSheetView: View {
 
     private func duplicateLibraryAction(for source: LibraryCatalogEntry) {
         let trimmed = duplicateNewName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        // Return pressed twice would make two copies.
+        guard !trimmed.isEmpty, !isDuplicating else { return }
         localError = nil
+        isDuplicating = true
         Task {
+            defer { isDuplicating = false }
             do {
                 _ = try await appState.duplicateLibrary(entry: source, newName: trimmed)
                 duplicateSourceEntry = nil

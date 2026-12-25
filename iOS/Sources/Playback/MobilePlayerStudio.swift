@@ -31,7 +31,7 @@ struct MobilePlayerStudio: View {
                     if isPad {
                         Text("Workspace").tag(MobileStudioEditorPage.workspace)
                     }
-                }.pickerStyle(.segmented)
+                }.mobileSegments()
                 switch page {
                 case .stage:
                     Section("Stage Style") {

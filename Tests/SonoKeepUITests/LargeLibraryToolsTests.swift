@@ -58,6 +58,33 @@ final class LargeLibraryToolsTests: XCTestCase {
         XCTAssertEqual(all, Set(songs.map(\.id)))
     }
 
+    func testTheKeyDialCountsTheWholeLibrary() async throws {
+        let am = try XCTUnwrap(HarmonicKey.parse("8A")), cMajor = try XCTUnwrap(HarmonicKey.parse("8B"))
+        var tagged = songs
+        tagged[0].musicalKey = "8A"
+        tagged[1].musicalKey = "Am"
+        try await state.database.upsertTracks(tagged)
+        func measured(_ song: Track, _ confidence: Double) -> TrackHarmonicAnalysis {
+            TrackHarmonicAnalysis(
+                trackID: song.id, fileSize: 1, modificationTime: 1, key: cMajor, confidence: confidence,
+                secondKey: nil, tuningCents: 0, bpm: nil, bpmConfidence: 0
+            )
+        }
+        // A sure measurement wins over the tag, an unsure one does not, and counts where there is no tag.
+        try await state.database.upsertHarmonicAnalyses([measured(songs[0], 0.9), measured(songs[1], 0.1), measured(songs[2], 0.1)])
+        let counts = await state.libraryHarmonicKeyCounts()
+        XCTAssertEqual(counts, [am: 1, cMajor: 2])
+    }
+
+    func testAScriptGetsTheNumberOfSongsInASmartPlaylist() async throws {
+        let all = SmartPlaylist(name: "All")
+        state.smartPlaylists = [all]
+        XCTAssertEqual(state.scriptCount(of: all), 3)
+        XCTAssertEqual(state.scriptCount(of: all), 3)
+        try await state.database.deleteTracks(ids: [songs[0].id])
+        XCTAssertEqual(state.scriptCount(of: all), 2, "The count of before the change was kept")
+    }
+
     func testOtherEditionsAreFound() async throws {
         let found = await state.editionCandidates(for: songs[0])
         XCTAssertEqual(found.map(\.track.id), [songs[2].id])
@@ -67,6 +94,14 @@ final class LargeLibraryToolsTests: XCTestCase {
         let checked = await state.runVaultIntegrityScan(limit: 10)
         XCTAssertEqual(Set(checked.map(\.trackID)), Set(songs.map(\.id)))
         XCTAssertFalse(state.isRunningVaultIntegrityScan)
+    }
+
+    /// ⌘K starts the check before the page has loaded the songs.
+    func testTheHealthCheckLooksAtTheWholeLibrary() async throws {
+        state.latestHealthReport = nil
+        state.runHealthScan()
+        await eventually { !self.state.isHealthScanning }
+        XCTAssertEqual(state.latestHealthReport?.scannedTrackCount, songs.count)
     }
 
     func testNeedleDropFindsSongs() async throws {

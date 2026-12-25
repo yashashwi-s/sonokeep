@@ -219,8 +219,8 @@ public struct BroadcastLoudnessDetector: Sendable {
                 }
                 guard gatedCount >= 2 else { return 0.0 }
 
-                let rank10 = Int(floor(0.10 * Double(gatedCount - 1)))
-                let rank95 = Int(floor(0.95 * Double(gatedCount - 1)))
+                let rank10 = Self.rank(0.10, of: gatedCount)
+                let rank95 = Self.rank(0.95, of: gatedCount)
                 var running = 0
                 var p10LUFS = BroadcastLoudnessDetector.histogramMinLUFS
                 var p95LUFS = BroadcastLoudnessDetector.histogramMinLUFS
@@ -246,11 +246,16 @@ public struct BroadcastLoudnessDetector: Sendable {
             let gated = exactEnergies[firstIndex(atLeast: relativePowerThreshold)...]
             guard gated.count >= 2 else { return 0.0 }
 
-            let rank10 = Int(floor(0.10 * Double(gated.count - 1)))
-            let rank95 = Int(floor(0.95 * Double(gated.count - 1)))
+            let rank10 = Self.rank(0.10, of: gated.count)
+            let rank95 = Self.rank(0.95, of: gated.count)
             let p10LUFS = BroadcastLoudnessDetector.lufsOffset + 10.0 * log10(gated[gated.startIndex + rank10])
             let p95LUFS = BroadcastLoudnessDetector.lufsOffset + 10.0 * log10(gated[gated.startIndex + rank95])
             return max(0.0, Float(p95LUFS - p10LUFS))
+        }
+
+        /// EBU Tech 3342 takes the nearest rank, not the lower one.
+        private static func rank(_ share: Double, of count: Int) -> Int {
+            Int((share * Double(count - 1)).rounded())
         }
 
         private static func binIndex(forLUFS lufs: Double) -> Int {

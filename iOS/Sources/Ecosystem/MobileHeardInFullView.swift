@@ -134,6 +134,7 @@ public struct MobileHeardInFullView: View {
                     .padding(.horizontal, 10)
                     .frame(minHeight: 44)
                     .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.5), lineWidth: hairline))
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Select year, currently \(String(selectedYear))")

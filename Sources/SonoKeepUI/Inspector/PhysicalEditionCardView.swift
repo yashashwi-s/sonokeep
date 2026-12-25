@@ -395,6 +395,18 @@ public struct PhysicalEditionEditorSheet: View {
         }
         .padding(18)
         .frame(width: 520)
+        .onAppear { linkRole = Self.linkRole(of: existingEdition, in: appState.physicalEditionLinksByEditionID) }
+    }
+
+    /// What the songs are to this edition already. Saving another field must not turn a needle drop into a matched release.
+    static func linkRole(of edition: PhysicalEdition?, in links: [UUID: [PhysicalEditionLink]]) -> PhysicalEditionLinkRole {
+        edition.flatMap { links[$0.id]?.first?.role } ?? .matchedRelease
+    }
+
+    /// Today for a new edition. An old one without a date, such as an imported one, stays without.
+    static func acquiredOn(_ edition: PhysicalEdition?) -> Date? {
+        guard let edition else { return Date() }
+        return edition.acquiredOn
     }
 
     private func save() {
@@ -427,7 +439,7 @@ public struct PhysicalEditionEditorSheet: View {
             matrixRunout: matrix,
             mediaGrade: mediaGrade,
             sleeveGrade: sleeveGrade,
-            acquiredOn: existingEdition?.acquiredOn ?? Date(),
+            acquiredOn: Self.acquiredOn(existingEdition),
             acquiredFrom: trimmedFrom.isEmpty ? nil : trimmedFrom,
             storageLocation: trimmedShelf.isEmpty ? nil : trimmedShelf,
             notes: trimmedNotes.isEmpty ? nil : trimmedNotes,
