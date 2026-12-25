@@ -1,7 +1,7 @@
 {
  "area": "film",
- "now": "Two critics looked at clips 1 and 8. Their points are changed, and the last recordings for clips 1 to 8 are next.",
- "updated": "2026-12-25T00:06:00Z",
+ "now": "The iPad and six clips with larger letters wait for a free Mac. Then the critic sees them again.",
+ "updated": "2026-12-25T00:14:00Z",
  "cards": [
   {
    "id": "CLIP-0",
@@ -39,11 +39,11 @@
    "title": "One window, four people: list, columns, lyrics, themes, layouts",
    "type": "film",
    "status": "doing",
-   "note": "Shorter: menus by name, layouts by keyboard, no paid things in the picture. A new recording runs.",
+   "note": "The story is right now: one song plays on while the list grows dense, the queue comes beside it, the sidebar goes and the four layouts follow. Recorded once more with larger letters.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-25T00:06:00Z"
+   "updated": "2026-12-25T00:14:00Z"
   },
   {
    "id": "CLIP-3",
@@ -60,12 +60,12 @@
    "id": "CLIP-4",
    "title": "Draw the sound: a point on the equalizer, and you hear it",
    "type": "film",
-   "status": "todo",
-   "note": "The song plays, the curve is there, but the first grip missed the point. A new recording runs.",
+   "status": "you",
+   "note": "Everything is ready and proved: the point is dragged, and a measurement shows that the sound follows it. But the Macs at GitHub are too slow to draw this page while music plays, so the curve comes late. It needs your Mac on 2 or 3 January, one command.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-25T00:06:00Z"
+   "updated": "2026-12-25T00:14:00Z"
   },
   {
    "id": "CLIP-5",
@@ -147,9 +147,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T23:59:26Z",
-  "window": 19,
+  "at": "2026-12-25T00:06:22Z",
+  "window": 32,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 42
+  "week": 44
  }
 }

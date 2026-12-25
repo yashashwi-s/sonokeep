@@ -33,7 +33,7 @@ wait 15 Output spectrum
 sleep 1
 inside 0 0.55 0.46 0 0 Mastering EQ. Output spectrum
 sleep 1
-wait 5 Band 1 gain
+sleep 1
 click Toggle Equalizer
 sleep 1.5
 point 700 560
