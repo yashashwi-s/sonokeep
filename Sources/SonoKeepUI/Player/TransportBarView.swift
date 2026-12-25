@@ -599,7 +599,7 @@ public struct TransportBarView: View {
                 Button("Fade Out (3s)") {
                     appState.fadeOutAndStop(seconds: 3.0)
                 }
-                .disabled(appState.playbackStatus != .playing)
+                .disabled(appState.playbackStatus != .playing && !isRadioLive)
                 Divider()
                 Menu("Sleep Timer") {
                     ForEach([15, 30, 45, 60], id: \.self) { minutes in
@@ -662,7 +662,7 @@ public struct TransportBarView: View {
                 Button("Fade Out (3s)") {
                     appState.fadeOutAndStop(seconds: 3.0)
                 }
-                .disabled(appState.playbackStatus != .playing)
+                .disabled(appState.playbackStatus != .playing && !isRadioLive)
             }
 
             Button {
@@ -1085,7 +1085,7 @@ public struct TransportBarView: View {
                 Button("Fade Out (3s)") {
                     appState.fadeOutAndStop(seconds: 3.0)
                 }
-                .disabled(appState.playbackStatus != .playing)
+                .disabled(appState.playbackStatus != .playing && !isRadioLive)
                 Divider()
                 Button(appState.isNeedleDropActive ? "Stop Needle Drop" : "Needle Drop Audition (15s)") {
                     if appState.isNeedleDropActive {

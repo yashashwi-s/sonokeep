@@ -1502,9 +1502,9 @@ struct SonoKeepCommands: Commands {
                 Button("Fade Out & Stop (3s)") {
                     appState.fadeOutAndStop(seconds: 3.0)
                 }
-                .disabled(appState.playbackStatus != .playing)
+                .disabled(appState.playbackStatus != .playing && !isRadioPlaying)
             }
-            .disabled(appState.currentTrack == nil && appState.playbackStatus != .playing)
+            .disabled(appState.currentTrack == nil && appState.playbackStatus != .playing && !isRadioPlaying)
 
             Divider()
 
