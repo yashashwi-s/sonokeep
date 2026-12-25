@@ -1,12 +1,12 @@
 {
  "area": "film",
- "updated": "2026-12-25T07:50:00Z",
- "now": "SHORT: a new blind listening test and two better clips are finished. The record shelf is recorded and waits until this board takes files again; the next round cuts it.",
+ "updated": "2026-12-25T08:35:00Z",
+ "now": "SHORT: nothing new can arrive while this board's storage is full. The record shelf is recorded and safe on GitHub until 30 December; it is cut as soon as files arrive again.",
  "limits": {
-  "at": "2026-12-25T07:46:16Z",
-  "window": 64,
+  "at": "2026-12-25T08:30:09Z",
+  "window": 75,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 61
+  "week": 62
  },
  "cards": [
   {
@@ -312,8 +312,8 @@
    "title": "SHORT-18: a finger along the shelf",
    "type": "film",
    "status": "todo",
-   "note": "A finger goes along the backs of the records, each steps forward and shows its cover. A strict viewer gave the first version 5, because nobody plays the record. The new recording ends with Play and the large cover, but its file could not be fetched since 11:30 IST. For the iPhone app: twice a slow drag upwards did not move this page in the simulator, please check that the shelves can always be scrolled.",
-   "updated": "2026-12-25T07:45:18Z",
+   "note": "A finger goes along the backs of the records, each steps forward and shows its cover. A strict viewer gave the first version 5, because nobody plays the record. The new recording ends with Play and the large cover, but its file could not be fetched since 11:30 IST. For the iPhone app: twice a slow drag upwards did not move this page in the simulator, please check that the shelves can always be scrolled. Still waiting: this board's storage is full, see STORE-0. The recording is safe on GitHub until 30 December.",
+   "updated": "2026-12-25T08:35:00Z",
    "commits": [],
    "media": [],
    "comments": []
