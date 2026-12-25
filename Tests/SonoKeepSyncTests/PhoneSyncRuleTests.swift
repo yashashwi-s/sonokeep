@@ -222,6 +222,17 @@ final class PhoneSyncRuleTests: XCTestCase {
         }
     }
 
+    func testASongDeletedOnThePhoneWhileItsNewsArriveStaysDeleted() async throws {
+        let database = try LibraryDatabase.inMemory()
+        let song = Track(filePath: "/a.flac", format: .flac, title: "A"), new = Track(filePath: "/b.flac", format: .flac, title: "B")
+        try await database.upsertTracks([song])
+        let read = try await database.fetchTracks(ids: [song.id])
+        try await database.deleteTracks(ids: [song.id])
+        try await database.upsertPulledTracks([song, new], readAs: read, originDeviceID: "mac")
+        let left = try await database.fetchTracks(ids: [song.id, new.id])
+        XCTAssertEqual(left.map(\.title), ["B"])
+    }
+
     /// iOS ended the app while songs were still arriving: the playlist is stored, its entries are not.
     func testAPlaylistTakenOverBeforeThePhoneAppEndedHasNoSongTwice() {
         let (a, b, c) = (UUID(), UUID(), UUID())
