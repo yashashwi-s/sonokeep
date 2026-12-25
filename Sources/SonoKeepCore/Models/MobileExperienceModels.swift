@@ -916,12 +916,13 @@ public struct SyncScopeConfiguration: Codable, Sendable, Hashable {
         self.allowOvernightChargingTopUp = allowOvernightChargingTopUp
     }
 
-    /// Stands for the songs that "most played", "recently added" or smart playlists select right now. A song can get in
-    /// because another one got out, or because time has passed. It has not changed then, so no list of changes names it.
-    /// `nil` when no such choice is made.
-    public func selectionMark(for trackIDs: some Sequence<UUID>) -> String? {
-        guard !syncEntireLibrary, !smartPlaylistIDs.isEmpty
-            || (includeMostPlayedCount ?? 0) > 0 || (includeRecentlyAddedCount ?? 0) > 0 else { return nil }
+    /// Stands for the songs that "most played", "recently added", smart playlists or a space limit select right now. A
+    /// song can get in because another one got out, or because time has passed. It has not changed then, so no list of
+    /// changes names it. `nil` when no such choice is made.
+    public func selectionMark(for trackIDs: some Sequence<UUID>, limitLeftSongsOut: Bool = false) -> String? {
+        let choosesByRank = !syncEntireLibrary && (!smartPlaylistIDs.isEmpty
+            || (includeMostPlayedCount ?? 0) > 0 || (includeRecentlyAddedCount ?? 0) > 0)
+        guard choosesByRank || limitLeftSongsOut else { return (spaceLimitBytes ?? 0) > 0 ? "everything fits" : nil }
         // Added up, so the order of the songs does not matter.
         var count = 0, sums: (UInt64, UInt64) = (0, 0)
         for id in trackIDs {

@@ -425,7 +425,7 @@ public struct SyncScopeResponseMessage: Codable, Sendable, Hashable {
     public let estimatedTransferBytes: Int64
     public let skippedUnsupportedCount: Int
     public let skippedUnsupportedSummary: String?
-    /// Differs whenever a choice such as "most played" or a smart playlist selects other songs. `nil` for choices that
+    /// Differs whenever a choice such as "most played", a smart playlist or a space limit selects other songs. `nil` for choices that
     /// change only together with a song or a playlist, and from a Mac that does not send it.
     public let selection: String?
 
