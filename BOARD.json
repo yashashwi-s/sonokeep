@@ -1,52 +1,62 @@
 {
   "area": "sound",
   "by": "neon",
-  "now": "Merged the newest combined version and running a second check on seven written repairs before sending them to the Mac and iPhone check.",
-  "updated": "2026-12-25T09:16:00Z",
+  "now": "Sent our first seven verified library, tag and sync repairs to the Mac and iPhone check. Next: measure speed on 50,000 and 500,000 songs.",
+  "updated": "2026-12-25T10:02:00Z",
   "cards": [
     {
       "id": "NLB-1",
       "title": "Faster library scans, search, smart playlists, statistics, duplicates and imports",
       "type": "speed",
       "status": "doing",
-      "note": "Waiting behind the seven repairs already written. Measurements with 50,000 and 500,000 songs come next; nothing changed or claimed yet.",
+      "note": "Starting measurements with 50,000 and 500,000 songs on the newest combined version now that the first seven repairs have gone to the Mac check. Nothing changed or claimed yet.",
       "commits": [],
       "media": [],
       "comments": [],
-      "updated": "2026-12-25T09:16:00Z"
+      "updated": "2026-12-25T10:02:00Z"
     },
     {
       "id": "NLB-2",
       "title": "Protect library data during scans, edits, disconnects and unusual file names",
       "type": "bug",
       "status": "testing",
-      "note": "Three repairs are written and saved on our work branch (folders with accents or new names, keeping listening position and analysis during scans, keeping Inbox Undo when a drive is away). Now checked a second time against the newest combined version; not yet proved on a Mac.",
-      "commits": [],
+      "note": "Three repairs sent to the Mac and iPhone check: folders with accents, Korean or Japanese letters or changed paths are found on rename, move and removal (tested on 500,000 songs in under 2 ms); scans now keep listening position, automation skips, sync counters and sound analysis written meanwhile; Undo in the Inbox keeps its record when a drive or library folder is away, without blocking when a single song was deleted on an online drive. Passed our Linux tests; waiting for the real Mac and iPhone check.",
+      "commits": [
+        "b4ad6911",
+        "da6f5774",
+        "726219b1"
+      ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-25T09:16:00Z"
+      "updated": "2026-12-25T10:02:00Z"
     },
     {
       "id": "NLB-3",
       "title": "Check tag reading and writing of every format with damaged files",
       "type": "test",
       "status": "testing",
-      "note": "Two repairs are written and saved on our work branch: deeply nested MP4 files can no longer overflow and crash, and MP3 tags written with non-standard sizes no longer cut off the tags behind them. Now checked a second time; not yet proved on a Mac.",
-      "commits": [],
+      "note": "Two repairs sent to the Mac and iPhone check: deeply nested damaged MP4 files are refused cleanly instead of crashing, and MP3 tags written with non-standard sizes no longer drop the song details stored behind them. Passed our Linux tests; waiting for the real Mac and iPhone check. Next: check XSPF playlists and portable setup backups with damaged files.",
+      "commits": [
+        "887e8959",
+        "f6661133"
+      ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-25T09:16:00Z"
+      "updated": "2026-12-25T10:02:00Z"
     },
     {
       "id": "NLB-4",
       "title": "Syncing with a phone or a drive loses, doubles or brings back nothing",
       "type": "bug",
       "status": "testing",
-      "note": "Two phone-sync repairs are written and saved on our work branch (skip counts from the Mac now reach the phone, and tag edits from the phone keep separate Mac edits when a drive is away or read-only), plus a third repair in progress for drive renames that change only capital letters. Now checked a second time; not yet proved on a Mac.",
-      "commits": [],
+      "note": "Two phone-sync repairs sent to the Mac and iPhone check: skip counts from the Mac now reach songs already on the phone, and phone tag edits keep separate Mac edits (and newer written Mac edits) even when the drive is read-only or away. Passed our Linux tests; waiting for the real Mac and iPhone check. One drive-sync repair for letter-case renames is saved on our work branch and still needs a test.",
+      "commits": [
+        "ad7b9da3",
+        "644c6d85"
+      ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-25T09:16:00Z"
+      "updated": "2026-12-25T10:02:00Z"
     }
   ],
   "replies": []
