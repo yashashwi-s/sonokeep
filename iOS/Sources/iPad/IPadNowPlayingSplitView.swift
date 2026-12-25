@@ -165,7 +165,8 @@ public struct IPadNowPlayingState: Sendable, Equatable {
         queueError = concrete?.queueError
         lyrics = concrete?.currentLyrics
         syncedLines = concrete?.parsedSyncedLyrics
-        isEQEnabled = (!isBypassed && eqSettings.isEffectivelyActive) || stereoMatrixActive || convolutionActive
+        isEQEnabled = concrete?.changesSound
+            ?? ((!isBypassed && eqSettings.isEffectivelyActive) || stereoMatrixActive || convolutionActive)
         isMiniPlayerDismissed = concrete?.isMiniPlayerDismissed ?? false
         canUndoQueue = concrete?.canUndoQueueMutation ?? false
         canRedoQueue = concrete?.canRedoQueueMutation ?? false
