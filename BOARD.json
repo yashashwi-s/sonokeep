@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-25T01:27:13Z",
- "now": "Everything written so far passes on the iPhone and the Mac. This round is finished, the next one looks for more.",
+ "updated": "2026-12-25T01:30:53Z",
+ "now": "A fifth round reads the pages that were only looked over so far: Home, Search, Settings, two windows on the iPad, servers and tools.",
  "limits": {
-  "at": "2026-12-25T01:12:47Z",
-  "window": 51,
+  "at": "2026-12-25T01:30:44Z",
+  "window": 60,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 47
+  "week": 48
  },
  "cards": [
   {
@@ -929,6 +929,31 @@
    ],
    "media": [],
    "comments": []
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "7445f183",
+    "037173fd"
+   ],
+   "id": "IOS-56",
+   "title": "Two leftovers of adding music",
+   "type": "bug",
+   "status": "testing",
+   "note": "When iOS ended the app while the sample songs were added, their files stayed and took up space. They are now cleared away the next time. A song removed while a linked folder was being read again could come back as a new song; it stays removed now. Not proved yet: the check has not run.",
+   "updated": "2026-12-25T01:30:53Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [],
+   "id": "IOS-57",
+   "title": "Read the pages that were only looked over so far",
+   "type": "test",
+   "status": "doing",
+   "note": "Home, Search, Settings and looks; two windows on the iPad, widgets, Siri and sharing; servers, radio and the tools.",
+   "updated": "2026-12-25T01:30:53Z"
   }
  ],
  "replies": []
