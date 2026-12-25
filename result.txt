@@ -1,0 +1,82 @@
+mac: build success, tests failure
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.157 (0.158) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.171 (0.173) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.243 (0.244) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.413 (0.414) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.753 (0.754) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.929 (0.930) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.978 (0.979) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 1.401 (1.402) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 1.755 (1.757) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.004 (0.005) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.008 (0.008) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.021 (0.022) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.030 (0.031) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.106 (0.107) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.636 (0.638) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 1.034 (1.035) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 1.147 (1.150) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 9.483 (9.484) seconds
+	 Executed 5 tests, with 1 test skipped and 0 failures (0 unexpected) in 3.333 (3.334) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.001 (0.002) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.003 (0.003) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.003 (0.004) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.004 (0.005) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.015 (0.015) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.017 (0.018) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.021 (0.023) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.028 (0.029) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.039 (0.040) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.075 (0.076) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.254 (0.255) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.412 (0.414) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.489 (0.490) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.534 (0.535) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.616 (0.618) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 11.437 (11.438) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 13.329 (13.331) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 2.274 (2.276) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 2.294 (2.295) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 2.828 (2.829) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.062 (0.063) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.164 (0.166) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.169 (0.170) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.212 (0.213) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.231 (0.232) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.415 (0.416) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.902 (0.904) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.942 (0.943) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 1.023 (1.024) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 4.360 (4.362) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 42.933 (42.935) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 6.494 (6.496) seconds
+	 Executed 7 tests, with 7 tests skipped and 0 failures (0 unexpected) in 0.015 (0.016) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.010 (0.011) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.021 (0.022) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.107 (0.109) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.314 (0.315) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 1.264 (1.266) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 1.553 (1.555) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 13.206 (13.207) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 2.272 (2.274) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 2.302 (2.304) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 2.627 (2.629) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 3.015 (3.017) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 65.390 (65.393) seconds
+	 Executed 8 tests, with 1 test skipped and 0 failures (0 unexpected) in 5.364 (5.365) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.003 (0.004) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.046 (0.048) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.136 (0.139) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.328 (0.330) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.350 (0.353) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 1.544 (1.545) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 1.673 (1.675) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 15.325 (15.327) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 2.809 (2.811) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 24.648 (24.657) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 3.229 (3.231) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 32.671 (32.673) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 4.943 (4.945) seconds
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepCoreTests/RandomExportTests.swift:80: error: -[SonoKeepCoreTests.RandomExportTests testSongsComeOutOfTheFilesAsTheyAre] : XCTAssertEqual failed: ("Optional([239, 187, 191, 31, 37])") is not equal to ("Optional([31, 37])") - round 53 artist: Optional("﻿\u{1F}%") became Optional("\u{1F}%")
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepCoreTests/RandomExportTests.swift:80: error: -[SonoKeepCoreTests.RandomExportTests testSongsComeOutOfTheFilesAsTheyAre] : XCTAssertEqual failed: ("Optional([239, 187, 191, 37, 44, 1, 31, 90, 111, 195, 171])") is not equal to ("Optional([37, 44, 1, 31, 90, 111, 195, 171])") - round 57 artist: Optional("﻿%,\u{01}\u{1F}Zoë") became Optional("%,\u{01}\u{1F}Zoë")
+No crash report was written: the tests failed without a crash.
