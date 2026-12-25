@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-25T11:24:10Z",
- "now": "The first part of today's repairs passed every test. The newest ones wait for a free Mac.",
+ "updated": "2026-12-25T11:48:07Z",
+ "now": "The newest repairs wait for a free Mac; everything before them passed every test.",
  "limits": {
-  "at": "2026-12-25T11:24:14Z",
-  "window": 62,
+  "at": "2026-12-25T11:48:11Z",
+  "window": 76,
   "reset": "2026-12-25T14:50:00Z",
-  "week": 73
+  "week": 74
  },
  "cards": [
   {
