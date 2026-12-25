@@ -1,12 +1,12 @@
 {
  "area": "sound",
- "updated": "2026-12-25T12:03:35Z",
- "now": "Eight repairs are ready. The big check on the Macs starts at 18:30; the work goes on at 18:40.",
+ "updated": "2026-12-25T13:10:34Z",
+ "now": "The big check runs on a Mac and an iPhone simulator, the results come within the hour.",
  "limits": {
-  "at": "2026-12-25T12:03:35Z",
-  "window": 84,
+  "at": "2026-12-25T13:10:34Z",
+  "window": 92,
   "reset": "2026-12-25T14:50:00Z",
-  "week": 75
+  "week": 76
  },
  "cards": [
   {
