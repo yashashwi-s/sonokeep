@@ -423,32 +423,8 @@ public struct GenreCleanupView: View {
 
     private func previewSuggestions(_ list: [GenreSuggestion], name: String) {
         guard !list.isEmpty else { return }
-        // Safe against case-colliding genre strings
-        let lookup = Dictionary(
-            list.map { ($0.sourceGenre.lowercased(), $0.suggestedTargets) },
-            uniquingKeysWith: { first, _ in first }
-        )
         showPreview { original in
-            var updated = original
-            for i in updated.indices where !updated[i].genres.isEmpty {
-                var rebuilt: [String] = []
-                for genre in updated[i].genres {
-                    let key = genre.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                    if let targets = lookup[key] {
-                        for target in targets {
-                            let clean = target.trimmingCharacters(in: .whitespacesAndNewlines)
-                            if !clean.isEmpty && !rebuilt.contains(where: { $0.caseInsensitiveCompare(clean) == .orderedSame }) {
-                                rebuilt.append(clean)
-                            }
-                        }
-                    } else {
-                        if !rebuilt.contains(where: { $0.caseInsensitiveCompare(genre) == .orderedSame }) {
-                            rebuilt.append(genre)
-                        }
-                    }
-                }
-                updated[i].genres = rebuilt
-            }
+            let updated = applyingGenreSuggestions(list, to: original)
             return (updated, TagWorkbench.buildDiffPreview(before: original, after: updated, operationName: name))
         }
     }
@@ -495,4 +471,26 @@ public struct GenreCleanupView: View {
             }
         }
     }
+}
+
+/// Only the spellings in `list` change. "ROCK" and "rock" are two suggestions, and one of them can be left out.
+func applyingGenreSuggestions(_ list: [GenreSuggestion], to songs: [Track]) -> [Track] {
+    let lookup = Dictionary(list.map { ($0.sourceGenre, $0.suggestedTargets) }, uniquingKeysWith: { first, _ in first })
+    func suggested(for genre: String) -> [String]? {
+        lookup[genre.trimmingCharacters(in: .whitespacesAndNewlines)]
+    }
+    var updated = songs
+    for i in updated.indices where updated[i].genres.contains(where: { suggested(for: $0) != nil }) {
+        var rebuilt: [String] = []
+        for genre in updated[i].genres {
+            for target in suggested(for: genre) ?? [genre] {
+                let clean = target.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !clean.isEmpty && !rebuilt.contains(where: { $0.caseInsensitiveCompare(clean) == .orderedSame }) {
+                    rebuilt.append(clean)
+                }
+            }
+        }
+        updated[i].genres = rebuilt
+    }
+    return updated
 }
