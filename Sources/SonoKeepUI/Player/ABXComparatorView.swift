@@ -302,8 +302,8 @@ public struct ABXComparatorView: View {
                     .font(.headline)
                     .foregroundStyle(palette.ink)
                 Spacer()
-                if loudnessMatchEnabled {
-                    let sourceTag = engine.config?.loudnessMatchOverrideDb != nil ? "measured" : "ReplayGain"
+                if loudnessMatchEnabled, engine.config?.hasMeasuredLoudnessMatch == true {
+                    let sourceTag = engine.config?.loudnessMatchOverrideDb != nil ? String(localized: "measured") : "ReplayGain"
                     Text("Loudness match (\(sourceTag)): \(engine.levelMatch.label)")
                         .font(SKTokens.monoCaption(textSize))
                         .monospacedDigit()
@@ -519,7 +519,7 @@ public struct ABXComparatorView: View {
         activeAuditionSlot = slot
         lastAuditionedTrackID = target.id
         if slot == .x || slot == .y { hasHeardUnknown = true }
-        let basePosA = Self.sharedStartInA(requested: prevPosA, config: config)
+        let basePosA = config.sharedStartInA(requested: prevPosA)
         let alignedStart = engine.alignedStartPosition(for: slot, fromPositionA: basePosA)
         let clampedStart = target.effectiveDurationSeconds > 1.0
             ? min(max(0.0, alignedStart), max(0.0, target.effectiveDurationSeconds - 0.5))
@@ -531,22 +531,6 @@ public struct ABXComparatorView: View {
             guard !Task.isCancelled else { return }
             await appState.auditionABXTrack(target, startAt: clampedStart, gainTrimDb: gainTrimDb)
         }
-    }
-
-    /// Where A starts so that A and B both have audio there. A, B, X and Y all use this point,
-    /// so a late or misaligned start can't give X away.
-    nonisolated static func sharedStartInA(requested: Double, config: ABXSessionConfig) -> Double {
-        let offset = config.alignmentOffsetSeconds
-        let scale = max(0.5, 1.0 + config.alignmentDriftPPM * 1e-6)
-        let first = max(0.0, -offset / scale)
-        let endA = config.trackA.effectiveDurationSeconds
-        let endB = config.trackB.effectiveDurationSeconds
-        let last = min(
-            endA > 0 ? endA : .infinity,
-            endB > 0 ? (endB - offset) / scale : .infinity
-        ) - 2.0
-        guard requested > 0.25, requested < last else { return first }
-        return max(first, requested)
     }
 
     /// Nothing in software can hide a DAC changing sample rate, so say so before the test.

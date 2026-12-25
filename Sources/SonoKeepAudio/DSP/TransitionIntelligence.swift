@@ -20,6 +20,8 @@ public struct SilenceSpan: Sendable, Equatable {
 public enum TransitionIntelligence {
     private static let windowMilliseconds: Double = 50.0
     private static let maxEdgeInspectSeconds: Double = 14.0
+    /// -80 dBFS: silence, whatever the rest of the edge looks like.
+    private static let inaudibleLevel: Float = 1e-4
 
     /// Analyzes the leading and trailing envelopes of an audio file off the main/audio threads.
     public static func analyzeEnvelope(
@@ -44,11 +46,11 @@ public enum TransitionIntelligence {
         let duration = Double(totalFrames) / sampleRate
         let edgeFrames = min(totalFrames, Int((maxEdgeInspectSeconds * sampleRate).rounded()))
 
-        let headSamples = try readMonoMix(file: file, startFrame: 0, frameCount: edgeFrames)
+        let headSamples = try readLoudestChannel(file: file, startFrame: 0, frameCount: edgeFrames)
         let tailStart = max(0, totalFrames - edgeFrames)
         let tailSamples = (tailStart == 0 && edgeFrames == totalFrames)
             ? headSamples
-            : try readMonoMix(file: file, startFrame: Int64(tailStart), frameCount: totalFrames - tailStart)
+            : try readLoudestChannel(file: file, startFrame: Int64(tailStart), frameCount: totalFrames - tailStart)
 
         return analyzeEnvelope(
             headSamples: headSamples,
@@ -74,23 +76,8 @@ public enum TransitionIntelligence {
         let headWindows = rmsWindows(samples: headSamples, windowSize: winSize)
         let tailWindows = rmsWindows(samples: tailSamples, windowSize: winSize)
 
-        var leadingSilentCount = 0
-        for rms in headWindows {
-            if rms < thresholdLinear {
-                leadingSilentCount += 1
-            } else {
-                break
-            }
-        }
-
-        var trailingSilentCount = 0
-        for rms in tailWindows.reversed() {
-            if rms < thresholdLinear {
-                trailingSilentCount += 1
-            } else {
-                break
-            }
-        }
+        let leadingSilentCount = silentWindowCount(headWindows, threshold: thresholdLinear)
+        let trailingSilentCount = silentWindowCount(tailWindows.reversed(), threshold: thresholdLinear)
 
         // Compute representative body RMS & peak across non-silent windows
         var sumSq: Double = 0
@@ -126,6 +113,24 @@ public enum TransitionIntelligence {
             measuredRMSDb: bodyRMSDb,
             measuredPeakDb: peakDb
         )
+    }
+
+    /// How many windows at the edge of a song hold nothing but silence or steady background noise.
+    ///
+    /// Being below the threshold is not enough: a soft fade-out or a quiet intro is there too. Its level moves, while
+    /// tape and record noise stays at one level. So music begins where the level leaves the quietest window by more
+    /// than 6 dB. In such noise up to two louder windows (100 ms) are taken for a crackle.
+    static func silentWindowCount(_ windows: [Float], threshold: Float) -> Int {
+        let run = windows.prefix { $0 < threshold }
+        guard let floor = run.min() else { return 0 }
+        let limit = max(inaudibleLevel, floor * 2)
+        let longestCrackle = floor > inaudibleLevel ? 2 : 0
+        var count = 0
+        for (index, rms) in run.enumerated() where rms <= limit {
+            guard index - count <= longestCrackle else { break }
+            count = index + 1
+        }
+        return count
     }
 
     /// Computes a Plexamp-style Sweet Fade and/or Silence Trimmer plan between two consecutive tracks.
@@ -167,7 +172,9 @@ public enum TransitionIntelligence {
         let outTail = fromEnvelope?.trailingFadeTailSeconds ?? 2.5
 
         let trimIn: Double = (settings.skipSilenceEnabled && inSilence > 0.25) ? max(0, inSilence - 0.15) : 0
-        let trimOut: Double = (settings.skipSilenceEnabled && outSilence > 0.25) ? max(0, outSilence - 0.15) : 0
+        // A fade over silence is no fade: the next song would only start too quietly. So it ends where the music ends.
+        let trimOut: Double = ((settings.skipSilenceEnabled || settings.sweetFadesEnabled) && outSilence > 0.25)
+            ? max(0, outSilence - 0.15) : 0
 
         if !settings.sweetFadesEnabled {
             let reason = (trimIn > 0.05 || trimOut > 0.05)
@@ -269,11 +276,12 @@ public enum TransitionIntelligence {
         return out
     }
 
-    private static func readMonoMix(file: ExtAudioFileDecoder, startFrame: Int64, frameCount: Int) throws -> [Float] {
+    /// The larger magnitude of all channels. In a mix, sound that is inverted on one side would cancel out and pass
+    /// for silence.
+    private static func readLoudestChannel(file: ExtAudioFileDecoder, startFrame: Int64, frameCount: Int) throws -> [Float] {
         guard frameCount > 0 else { return [] }
         try file.seek(toFrame: startFrame)
         let channels = file.format.channels
-        let scale = 1 / Float(channels)
         let chunk = 16_384
         var interleaved = [Float](repeating: 0, count: chunk * channels)
         var mono: [Float] = []
@@ -283,9 +291,9 @@ public enum TransitionIntelligence {
             let got = try interleaved.withUnsafeMutableBufferPointer { try file.readFrames(into: $0.baseAddress!, maxFrames: wanted) }
             guard got > 0 else { break }
             for frame in 0..<got {
-                var sum: Float = 0
-                for channel in 0..<channels { sum += interleaved[frame * channels + channel] }
-                mono.append(sum * scale)
+                var loudest: Float = 0
+                for channel in 0..<channels { loudest = max(loudest, abs(interleaved[frame * channels + channel])) }
+                mono.append(loudest)
             }
         }
         return mono

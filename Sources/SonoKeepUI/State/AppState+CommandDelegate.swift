@@ -313,7 +313,7 @@ extension AppState {
                     let record = SonicFeaturesRecord(
                         trackID: track.id,
                         vector: res.vector.toBytes(),
-                        bpm: res.estimatedBPM,
+                        bpm: res.measuredBPM,
                         energy: Double(res.vector.values[22]),
                         brightness: Double(res.vector.values[12]),
                         analyzedAt: Date()

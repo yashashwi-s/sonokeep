@@ -996,13 +996,7 @@ enum QueueListWork {
         var previous: HarmonicTrackProfile?
         for (index, track) in tracks.enumerated() {
             if Task.isCancelled { return [:] }
-            let energy = energies[track.id] ?? 0.5
-            let current: HarmonicTrackProfile
-            if let analysis = analyses[track.id] {
-                current = HarmonicTrackProfile(analysis: analysis, energy: energy)
-            } else {
-                current = HarmonicTrackProfile(track: track, energy: energy)
-            }
+            let current = HarmonicTrackProfile(track: track, analysis: analyses[track.id], energy: energies[track.id] ?? 0.5)
             if let previous {
                 let knowsKeys = previous.key != nil && current.key != nil
                 let knowsTempos = previous.bpm != nil && current.bpm != nil

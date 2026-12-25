@@ -187,11 +187,11 @@ final class AudiophileTruthTests: XCTestCase {
         let b = makeTrack("/m/b.flac", duration: 200)
         // The first 3 s of A do not exist in B, so both must start at 3 s of A.
         let late = ABXSessionConfig(trackA: a, trackB: b, alignmentOffsetSeconds: -3)
-        XCTAssertEqual(ABXComparatorView.sharedStartInA(requested: 0, config: late), 3, accuracy: 1e-9)
-        XCTAssertEqual(ABXComparatorView.sharedStartInA(requested: 60, config: late), 60, accuracy: 1e-9)
+        XCTAssertEqual(late.sharedStartInA(requested: 0), 3, accuracy: 1e-9)
+        XCTAssertEqual(late.sharedStartInA(requested: 60), 60, accuracy: 1e-9)
         // B runs out at 195 s of A, so a later request goes back to the start.
         let early = ABXSessionConfig(trackA: a, trackB: b, alignmentOffsetSeconds: 5)
-        XCTAssertEqual(ABXComparatorView.sharedStartInA(requested: 195, config: early), 0, accuracy: 1e-9)
+        XCTAssertEqual(early.sharedStartInA(requested: 195), 0, accuracy: 1e-9)
 
         XCTAssertNil(ABXComparatorView.formatSwitchWarning(early))
         let hiRes = makeTrack("/m/c.flac", sampleRate: 96_000)

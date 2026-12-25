@@ -1914,11 +1914,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         guard !Task.isCancelled, generation == flowArrangeGeneration else { return false }
 
         let profiles: [HarmonicTrackProfile] = planningTracks.map { track in
-            let energy = energies[track.id] ?? 0.5
-            if let analysis = analyses[track.id] {
-                return HarmonicTrackProfile(analysis: analysis, energy: energy)
-            }
-            return HarmonicTrackProfile(track: track, energy: energy)
+            HarmonicTrackProfile(track: track, analysis: analyses[track.id], energy: energies[track.id] ?? 0.5)
         }
 
         let anchorID = anchor.id

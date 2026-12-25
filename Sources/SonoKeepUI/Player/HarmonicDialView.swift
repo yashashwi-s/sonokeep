@@ -124,9 +124,9 @@ public struct HarmonicDialView: View {
     }
 
     private var confidenceWord: String {
-        guard let conf = activeAnalysis?.confidence, !isKeyFromTag else { return activeKey != nil ? "tagged" : "unmeasured" }
+        guard let conf = activeAnalysis?.confidence, !isKeyFromTag else { return String(localized: "from tag") }
         if conf >= 0.65 { return String(localized: "high") }
-        if conf >= 0.35 { return String(localized: "moderate") }
+        if conf >= 0.35 { return String(localized: "medium") }
         return String(localized: "low")
     }
 
@@ -193,6 +193,7 @@ public struct HarmonicDialView: View {
                             .font(.system(size: 13, weight: .semibold, design: .monospaced))
                             .monospacedDigit()
                             .foregroundStyle(face.scaleInk)
+                            .help("Songs faster than 160 BPM are usually measured at half their tempo.")
                     }
 
                     if let analysis = activeAnalysis {

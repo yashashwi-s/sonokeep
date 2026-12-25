@@ -1053,7 +1053,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 let scalar = MapMeasurementWriter.record(from: fp, for: row)
                 measurements.append(MapMeasurementWriter.record(from: analysis, for: row, existing: scalar))
                 features.append(SonicFeaturesRecord(trackID: row.id, vector: analysis.vector.toBytes(),
-                                                     bpm: analysis.estimatedBPM))
+                                                     bpm: analysis.measuredBPM))
             }
             entries.append(FlightReceiptEntry(catalogueKey: key, trackID: row.id, filePath: file.path,
                                               contentDigest: hash, artworkHash: row.artworkHash))

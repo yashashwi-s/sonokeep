@@ -14122,6 +14122,100 @@
         }
       }
     },
+    "Cuts silence at the start and end of songs. Quiet music and soft fade-outs stay. Consecutive songs of an album stay gapless.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schneidet Stille am Anfang und Ende von Songs weg. Leise Musik und sanftes Ausblenden bleiben. Aufeinanderfolgende Songs eines Albums laufen weiter ohne Pause."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuts silence at the start and end of songs. Quiet music and soft fade-outs stay. Consecutive songs of an album stay gapless."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorta el silencio al principio y al final de las canciones. La música suave y los finales que se desvanecen se conservan. Las canciones consecutivas de un álbum siguen sin pausas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coupe le silence au début et à la fin des morceaux. La musique douce et les fondus de fin restent. Les morceaux consécutifs d’un album s’enchaînent toujours sans coupure."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "曲の最初と最後の無音を取り除きます。静かな音楽やゆるやかなフェードアウトは残ります。アルバムの続きの曲はギャップレスのままです。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "곡의 처음과 끝에 있는 무음을 잘라냅니다. 조용한 음악과 부드러운 페이드아웃은 그대로 남습니다. 앨범의 연속된 곡은 끊김 없이 이어집니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "裁掉歌曲开头和结尾的静音。轻柔的音乐和渐弱的结尾会保留。同一专辑的连续歌曲仍无缝衔接。"
+          }
+        }
+      }
+    },
+    "Measured loudness match: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemessener Lautheitsabgleich: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measured loudness match: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Igualación de sonoridad medida: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alignement sonore mesuré : %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "実測ラウドネス一致：%@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "측정된 라우드니스 매칭: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实测响度匹配：%@"
+          }
+        }
+      }
+    },
     "TREBLE AT 10 kHz": {
       "extractionState": "manual",
       "localizations": {
