@@ -127,11 +127,20 @@ struct NowPlayingSongMenu: View {
             } label: {
                 Label("Go to Album", systemImage: "square.stack")
             }
-            Button {
-                destination = .artist(AlbumGrouper.normalizeGroupingToken(album.albumArtist))
-            } label: {
-                Label(album.albumArtist == track.artistDisplay ? "Go to Artist" : "Go to Album Artist",
-                      systemImage: "music.mic")
+            // Artists listed by song have no "Various Artists": the page would only say "Artist Not Found".
+            if let key = store.resolvedArtistKey(for: album.albumArtist) {
+                Button {
+                    destination = .artist(key)
+                } label: {
+                    Label(album.albumArtist == track.artistDisplay ? "Go to Artist" : "Go to Album Artist",
+                          systemImage: "music.mic")
+                }
+            } else if case .artist(let key)? = SongPage.artistPage(of: track, in: store) {
+                Button {
+                    destination = .artist(key)
+                } label: {
+                    Label("Go to Artist", systemImage: "music.mic")
+                }
             }
             Divider()
         }

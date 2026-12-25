@@ -146,8 +146,7 @@ private struct NowPlayingStage: View {
             return
         }
         if let album = library.album(containing: track.id) {
-            let albumArtistKey = AlbumGrouper.normalizeGroupingToken(album.albumArtist)
-            if !albumArtistKey.isEmpty {
+            if let albumArtistKey = library.resolvedArtistKey(for: album.albumArtist) {
                 MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                 jumpDestination = .artist(albumArtistKey)
             }
