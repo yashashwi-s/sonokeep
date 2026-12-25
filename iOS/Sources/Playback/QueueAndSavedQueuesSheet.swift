@@ -201,7 +201,10 @@ public struct QueueAndSavedQueuesSheet: View {
                     let name = newQueueName
                     Task {
                         await controller.saveCurrentQueue(named: name)
-                        if controller.queueError == nil { selectedTab = .savedQueues }
+                        if controller.queueError == nil {
+                            MobileHaptics.queueAdded(reduceMotion: reduceMotion)
+                            selectedTab = .savedQueues
+                        }
                     }
                 }
                 .disabled(newQueueName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

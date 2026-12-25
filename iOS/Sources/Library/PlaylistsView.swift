@@ -1310,6 +1310,7 @@ private struct PlaylistTrackPickerSheet: View {
                         let ordered = store.tracks.map(\.id).filter { selectedIDs.contains($0) }
                         change.perform(String(localized: "Couldn't add these songs")) {
                             try await onAdd(ordered)
+                            MobileHaptics.selectionConfirmed()
                             dismiss()
                         }
                     }

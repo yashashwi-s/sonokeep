@@ -286,6 +286,7 @@ public struct MobileLibraryCategoryDestinationView: View {
 struct MobileStarRatingMenu: View {
     let currentRating: Int
     let onSelectStars: (Int) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var currentStars: Int {
         MobileLibraryFormatting.stars(fromRating: currentRating)
@@ -295,7 +296,7 @@ struct MobileStarRatingMenu: View {
         Menu {
             ForEach(1...5, id: \.self) { stars in
                 Button {
-                    onSelectStars(stars)
+                    choose(stars)
                 } label: {
                     let label = countText(stars, "Star")
                     if currentStars == stars {
@@ -308,7 +309,7 @@ struct MobileStarRatingMenu: View {
             if currentStars > 0 {
                 Divider()
                 Button("Clear Rating") {
-                    onSelectStars(0)
+                    choose(0)
                 }
             }
         } label: {
@@ -317,6 +318,11 @@ struct MobileStarRatingMenu: View {
                 systemImage: currentStars > 0 ? "star.fill" : "star"
             )
         }
+    }
+
+    private func choose(_ stars: Int) {
+        onSelectStars(stars)
+        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion) // most pages show no stars
     }
 }
 
