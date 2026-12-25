@@ -97,4 +97,16 @@ final class MobileRound9LibraryTests: XCTestCase {
         XCTAssertTrue(SmartRuleRows.canSave(SmartRuleGroup(children: [.predicate(date)])))
         XCTAssertFalse(SmartRuleRows.canSave(SmartRuleGroup(children: [.predicate(SmartRuleRows.rule(year, asking: .bpm))])))
     }
+
+    /// "Unlink Local Tracks" on a new copy said it was unlinked, and Save linked it to the same album again.
+    func testACopyThatWasUnlinkedIsNotLinkedAgain() {
+        func looks(isNew: Bool = true, key: String? = nil, songs: [UUID] = [], chose: Bool = false) -> Bool {
+            PhysicalEditionEditorSheet.looksForAlbum(isNew: isNew, albumKey: key, songs: songs, didChooseLinks: chose)
+        }
+        XCTAssertTrue(looks())
+        XCTAssertFalse(looks(chose: true))
+        XCTAssertFalse(looks(isNew: false))
+        XCTAssertFalse(looks(key: "album"))
+        XCTAssertFalse(looks(songs: [UUID()]))
+    }
 }

@@ -433,6 +433,11 @@ public struct MobilePhysicalShelfView: View {
         // Persistence (including safe existing-link preservation) already succeeded in
         // `PhysicalEditionEditorSheet.saveEditedEdition(...)`; reload shelf state only.
         await reloadShelf()
+        // A copy that a filter or the search hides looked as if it had not been saved.
+        if !filteredEditions.contains(where: { $0.id == edition.id }) {
+            selectedFormat = nil
+            searchText = ""
+        }
         MobileHaptics.selectionConfirmed()
     }
 
@@ -1088,7 +1093,9 @@ public struct PhysicalEditionEditorSheet: View {
         var draft = buildDraftEdition()
         let isEditingExisting = (existing != nil)
 
-        if !isEditingExisting, draft.albumKey == nil, matchedTrackIDs.isEmpty {
+        if Self.looksForAlbum(
+            isNew: !isEditingExisting, albumKey: draft.albumKey, songs: matchedTrackIDs, didChooseLinks: didExplicitlyModifyLinks
+        ) {
             let libraryTracks = store.tracks
             let snapshotDraft = draft
             let autoMatch = await Task.detached(priority: .userInitiated) {
@@ -1116,6 +1123,11 @@ public struct PhysicalEditionEditorSheet: View {
             // An alert, because the line about the matched songs is often far away from the Save button.
             saveError = String(localized: "Could not save physical copy: \(error.plainText)")
         }
+    }
+
+    /// A new copy finds its album by itself, but not after somebody has just unlinked it.
+    nonisolated static func looksForAlbum(isNew: Bool, albumKey: String?, songs: [UUID], didChooseLinks: Bool) -> Bool {
+        isNew && !didChooseLinks && albumKey == nil && songs.isEmpty
     }
 
     /// Computes the final `PhysicalEditionLink` rows for saving a new or edited `PhysicalEdition`.
