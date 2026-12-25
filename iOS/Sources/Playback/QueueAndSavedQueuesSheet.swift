@@ -130,6 +130,15 @@ public struct QueueAndSavedQueuesSheet: View {
             }
 
             undoRedoBar
+            // Above both lists: inside one it was out of sight as soon as the songs were scrolled.
+            if let savedPlaylistConfirmation {
+                Text(savedPlaylistConfirmation)
+                    .font(.footnote)
+                    .foregroundStyle(palette.accentColor)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 6)
+            }
             if selectedTab == .upNext {
                 if !controller.savedQueues.isEmpty { sessionStrip }
                 if !controller.queue.isEmpty {
@@ -148,15 +157,6 @@ public struct QueueAndSavedQueuesSheet: View {
                 }
                 upNextList
             } else {
-                // The other tab says this above its songs. The menu works here too, so the answer has to show here.
-                if let savedPlaylistConfirmation {
-                    Text(savedPlaylistConfirmation)
-                        .font(.footnote)
-                        .foregroundStyle(palette.accentColor)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 6)
-                }
                 savedQueuesList
             }
         }
@@ -582,12 +582,6 @@ public struct QueueAndSavedQueuesSheet: View {
                                     Text("Playing from: \(source)")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
-                                        .textCase(nil)
-                                }
-                                if let savedPlaylistConfirmation {
-                                    Text(savedPlaylistConfirmation)
-                                        .font(.caption)
-                                        .foregroundStyle(palette.accentColor)
                                         .textCase(nil)
                                 }
                             }
