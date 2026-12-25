@@ -349,11 +349,13 @@ internal struct SettingsSectionCard<Content: View>: View {
 internal struct SettingsCardDivider: View {
     @Environment(\.skPalette) private var palette
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         Rectangle()
             .fill(palette.hairline)
-            .frame(height: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
+            // Half a point is no whole pixel on a plain display, and some of the lines were not drawn there.
+            .frame(height: SKTokens.hairlineWidth(displayScale: displayScale, increaseContrast: contrast == .increased))
             .padding(.leading, 14)
     }
 }
