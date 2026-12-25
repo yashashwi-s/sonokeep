@@ -44,6 +44,7 @@ final class SmallEditsUndoTests: XCTestCase {
         // Rated since then: that stays.
         state.undoManager = nil
         await state.setTrackRating(trackID: song.id, rating: 80)
+        state.undoManager = undo
         undo.undo()
         let isBack = await eventually { self.state.allTracks.first?.title == "Only in the Library" }
         XCTAssertTrue(isBack)
@@ -81,6 +82,24 @@ final class SmallEditsUndoTests: XCTestCase {
         XCTAssertTrue(undo.canUndo)
         state.invalidateAllRegisteredUndoManagers()
         XCTAssertFalse(undo.canUndo)
+    }
+
+    func testSongsOfADisconnectedDriveSaySo() async throws {
+        var song = MacRobot.songs(1)[0]
+        song.isOffline = true
+        for action in ["play", "next", "last"] {
+            state.toast = nil
+            switch action {
+            case "play": await state.playTracks([song])
+            case "next": state.playNext([song])
+            default: state.appendToQueue([song])
+            }
+            XCTAssertTrue(state.queueManager.queue.isEmpty)
+            XCTAssertEqual(state.toast?.title, String(localized: "Track Offline"), action)
+        }
+        state.toast = nil
+        state.appendToQueue([])
+        XCTAssertNil(state.toast)
     }
 
     func testRemovingAMusicFolderSaysWhatHappened() async throws {

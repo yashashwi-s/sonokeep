@@ -71,6 +71,8 @@ final class PlaylistChangesUndoTests: XCTestCase {
         state.undoManager = nil
         await state.createManualPlaylist(name: "Slow", folderID: folder)
         XCTAssertTrue(making.canUndo)
+        // The window in front is the one where Command-Z is pressed.
+        state.undoManager = making
         making.undo()
         let isGone = await eventually { state.playlistFolders.isEmpty }
         XCTAssertTrue(isGone)
@@ -97,6 +99,7 @@ final class PlaylistChangesUndoTests: XCTestCase {
         state.undoManager = nil
         await state.renameSmartPlaylist(id: smart.id, to: "Green")
         XCTAssertEqual(state.smartPlaylists.first?.rootGroup, edited.rootGroup)
+        state.undoManager = undo
         undo.undo()
         let isBack = await eventually { state.smartPlaylists.first?.rootGroup == smart.rootGroup }
         XCTAssertTrue(isBack)
@@ -124,6 +127,7 @@ final class PlaylistChangesUndoTests: XCTestCase {
         naming.undo()
         let isOld = await eventually { second.smartPlaylists.first?.name == "Blue" }
         XCTAssertTrue(isOld)
+        state.undoManager = making
         making.undo()
         let isGone = await eventually { state.smartPlaylists.isEmpty && second.smartPlaylists.isEmpty }
         XCTAssertTrue(isGone)

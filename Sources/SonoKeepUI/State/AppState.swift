@@ -4810,6 +4810,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         await startPlaybackOfCurrentQueueTrack()
     }
 
+    /// A menu item that does nothing without a word looks broken.
+    private func saySongsAreOffline(_ tracks: [Track]) {
+        guard let track = tracks.first else { return }
+        showToast(String(localized: "Track Offline"), detail: String(localized: "Reconnect the drive containing \(track.displayTitle)."), isError: true)
+    }
+
     public func playTracks(_ tracks: [Track], startAt index: Int = 0) async {
         await playTracksInternal(tracks, startAt: index, preserveAutoDJSeed: false)
     }
@@ -4830,7 +4836,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         let online = tracks.filter { !$0.isOffline }
-        guard !online.isEmpty else { return }
+        guard !online.isEmpty else { return saySongsAreOffline(tracks) }
         if activeAlbumSessionTracker != nil {
             _ = await endAlbumSession()
         }
@@ -5251,7 +5257,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         let online = tracks.filter { !$0.isOffline }
-        guard !online.isEmpty else { return }
+        guard !online.isEmpty else { return saySongsAreOffline(tracks) }
         let previous = queueManager.snapshot()
         cacheResolvedTracks(online)
         queueManager.playNext(online.map(\.id))
@@ -5267,7 +5273,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         let online = tracks.filter { !$0.isOffline }
-        guard !online.isEmpty else { return }
+        guard !online.isEmpty else { return saySongsAreOffline(tracks) }
         let previous = queueManager.snapshot()
         cacheResolvedTracks(online)
         queueManager.append(online.map(\.id))
