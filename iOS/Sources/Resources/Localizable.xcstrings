@@ -42729,6 +42729,52 @@
         }
       }
     },
+    "Choose two songs to find out whether they hold exactly the same sound, even in different file formats.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose two songs to find out whether they hold exactly the same sound, even in different file formats."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle zwei Titel, um herauszufinden, ob sie genau denselben Klang enthalten, auch in verschiedenen Dateiformaten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige dos canciones para saber si contienen exactamente el mismo sonido, incluso en formatos de archivo distintos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez deux morceaux pour savoir s’ils contiennent exactement le même son, même dans des formats de fichier différents."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2曲を選ぶと、ファイル形式が違っていても、まったく同じ音が入っているかどうかを確認できます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "노래 두 곡을 선택하면 파일 형식이 달라도 완전히 같은 소리가 들어 있는지 확인할 수 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择两首歌曲，即可查明它们的声音是否完全相同，文件格式不同也没关系。"
+          }
+        }
+      }
+    },
     "Compare Edition A": {
       "localizations": {
         "de": {
@@ -62608,6 +62654,52 @@
         }
       }
     },
+    "Put on headphones, choose a frequency and play the tone. Try a little higher and lower, and drop a pin where it sounds clearly louder or sharper. The pins can become a correction in the equalizer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Put on headphones, choose a frequency and play the tone. Try a little higher and lower, and drop a pin where it sounds clearly louder or sharper. The pins can become a correction in the equalizer."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setz Kopfhörer auf, wähle eine Frequenz und spiele den Testton ab. Probiere es etwas höher und tiefer, und setze dort eine Markierung, wo er deutlich lauter oder schärfer klingt. Aus den Markierungen kann eine Korrektur im Equalizer werden."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ponte los auriculares, elige una frecuencia y reproduce el tono. Prueba un poco más arriba y más abajo, y coloca una marca donde suene claramente más fuerte o agresivo. Las marcas pueden convertirse en una corrección del ecualizador."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mettez un casque, choisissez une fréquence et lancez la tonalité. Essayez un peu plus haut et plus bas, et placez un repère là où elle semble nettement plus forte ou agressive. Les repères peuvent devenir une correction dans l’égaliseur."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヘッドフォンを着け、周波数を選んでテスト音を鳴らします。少し上や下でも試し、はっきり大きく、または鋭く聞こえる所にピンを追加します。ピンはイコライザの補正に使えます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "헤드폰을 쓰고 주파수를 골라 테스트 톤을 재생하세요. 조금 높거나 낮은 주파수도 들어 보고, 확실히 더 크거나 날카롭게 들리는 곳에 핀을 꽂으세요. 핀은 이퀄라이저 보정에 쓸 수 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "戴上耳机，选择一个频率并播放测试音。再试试稍高和稍低的频率，在声音明显更大或更刺耳的位置打点标记。这些标记可用作均衡器校正。"
+          }
+        }
+      }
+    },
     "Drop audio files or folders here": {
       "extractionState": "manual",
       "localizations": {
@@ -69166,6 +69258,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "等响度曲线"
+          }
+        }
+      }
+    },
+    "Adds bass and treble when you listen quietly, so that music doesn’t sound thin. At higher volume nothing changes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adds bass and treble when you listen quietly, so that music doesn’t sound thin. At higher volume nothing changes."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hebt Bässe und Höhen an, wenn du leise hörst, damit Musik nicht dünn klingt. Bei höherer Lautstärke ändert sich nichts."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refuerza graves y agudos cuando escuchas a bajo volumen, para que la música no suene pobre. A mayor volumen no cambia nada."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renforce les graves et les aigus quand vous écoutez à bas volume, pour que la musique garde du corps. À volume plus élevé, rien ne change."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "小さな音量で聴くときに低音と高音を補い、音楽が薄く聞こえないようにします。大きな音量では何も変わりません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작은 음량으로 들을 때 저음과 고음을 보강해 음악이 얇게 들리지 않게 합니다. 음량이 크면 아무것도 바뀌지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "小音量聆听时补偿低音和高音，让音乐不显单薄。音量较大时不作任何改变。"
           }
         }
       }
@@ -117052,6 +117190,52 @@
         }
       }
     },
+    "No checks yet. Check a song now and again later to see whether its file was damaged or replaced.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No checks yet. Check a song now and again later to see whether its file was damaged or replaced."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Prüfungen. Prüfe einen Titel jetzt und später noch einmal, um zu sehen, ob seine Datei beschädigt oder ausgetauscht wurde."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay comprobaciones. Comprueba una canción ahora y otra vez más adelante para ver si su archivo se ha dañado o sustituido."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune vérification pour l’instant. Vérifiez un morceau maintenant, puis plus tard, pour voir si son fichier a été endommagé ou remplacé."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "まだ確認の記録がありません。曲を今確認し、後でもう一度確認すると、ファイルが破損したり入れ替わったりしていないかがわかります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아직 확인한 기록이 없습니다. 지금 노래를 확인하고 나중에 다시 확인하면 파일이 손상되거나 바뀌었는지 알 수 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚无检查记录。现在检查一首歌曲，日后再检查一次，即可了解文件是否损坏或被替换。"
+          }
+        }
+      }
+    },
     "No clipping detected": {
       "localizations": {
         "de": {
@@ -120122,52 +120306,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "该播放列表中未找到有效的电台串流 URL。"
-          }
-        }
-      }
-    },
-    "No verification records yet.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Noch keine Prüfprotokolle."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No verification records yet."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aún no hay registros de verificación."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aucun rapport de vérification pour le moment."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "検証記録はまだありません。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "아직 검증 기록이 없습니다."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "暂无校验记录。"
           }
         }
       }

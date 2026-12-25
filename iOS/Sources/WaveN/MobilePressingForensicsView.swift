@@ -126,6 +126,10 @@ public struct MobilePressingForensicsView: View {
             infoMessage: String(localized: "Decodes two local tracks to canonical stereo PCM and compares them bit-for-bit across FLAC, ALAC, WAV, AIFF, WavPack, APE, and DSD, with optional FFT integer-lag alignment.")
         ) {
             VStack(alignment: .leading, spacing: 12) {
+                Text("Choose two songs to find out whether they hold exactly the same sound, even in different file formats.")
+                    .font(.caption)
+                    .foregroundStyle(palette.secondaryInk.color)
+                    .fixedSize(horizontal: false, vertical: true)
                 trackSlotButton(slot: .a, track: trackA)
                     .disabled(isComparing)
                 trackSlotButton(slot: .b, track: trackB)
@@ -296,7 +300,7 @@ public struct MobilePressingForensicsView: View {
                 }
 
                 if ledgerEntries.isEmpty {
-                    Text(ledgerFilter == nil ? "No verification records yet." : "No checks with this result.")
+                    Text(ledgerFilter == nil ? "No checks yet. Check a song now and again later to see whether its file was damaged or replaced." : "No checks with this result.")
                         .font(.caption)
                         .foregroundStyle(palette.secondaryInk.color)
                 } else {
