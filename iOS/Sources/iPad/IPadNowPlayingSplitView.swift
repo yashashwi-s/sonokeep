@@ -294,6 +294,12 @@ public struct IPadNowPlayingActions {
 
 // MARK: - Spacious iPad Now Playing Split View
 
+/// Why the player was opened. Two places look at it when it appears, in an order SwiftUI does not promise, and a plain
+/// object is up to date for both.
+private final class PlayerOpening {
+    var isForQueue = false
+}
+
 /// True iPadOS Now Playing layout: leading artwork, format telemetry, and transport column paired
 /// with a live tabbed Up Next / Saved Queues / Synced Lyrics column. Adapts smoothly to narrow
 /// Stage Manager windows without clipping or stretched-phone whitespace.
@@ -373,6 +379,7 @@ public struct IPadNowPlayingSplitView<
     @State private var showingLivingRoomDisplay = false
     @Environment(\.playerWindowID) private var windowID
     @Environment(IPadWorkspacePresentation.self) private var workspace: IPadWorkspacePresentation?
+    @State private var opening = PlayerOpening()
 
     private var practiceMarkers: IPadPracticeMarkers {
         IPadPracticeMarkers(controller: playback ?? studio.playback, trackID: state.currentTrack?.id)
@@ -483,6 +490,8 @@ public struct IPadNowPlayingSplitView<
                     isCurrentlySplit = split
                     if oldSplit == split {
                         let startsOnQueue = workspace?.opensPlayerOnQueue == true
+                        opening.isForQueue = startsOnQueue
+                        workspace?.opensPlayerOnQueue = false
                         if !split {
                             if startsOnQueue {
                                 stackedSection = .upNext
@@ -559,7 +568,7 @@ public struct IPadNowPlayingSplitView<
         .safeAreaInset(edge: .bottom, spacing: 0) { if actions.onDismiss != nil { MobilePreviewBar() } }
         .onChange(of: listening.mobileStage, initial: true) { old, stage in
             // Opened for its queue: the chosen stage must not put the lyrics or the cover in front of it.
-            if old == stage, workspace?.opensPlayerOnQueue == true { return }
+            if old == stage, opening.isForQueue || workspace?.opensPlayerOnQueue == true { return }
             if stage == .lyrics {
                 selectedPanel = .lyrics
                 stackedSection = .lyrics
@@ -568,7 +577,6 @@ public struct IPadNowPlayingSplitView<
                 selectedPanel = .upNext
             }
         }
-        .task { workspace?.opensPlayerOnQueue = false } // after both that look at it when the player opens
         .onChange(of: listening.iPadArrangement, initial: false) { _, arrangement in
             if arrangement == .reading {
                 selectedPanel = .lyrics
