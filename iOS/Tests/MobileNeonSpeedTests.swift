@@ -181,6 +181,7 @@ final class MobileNeonSpeedTests: XCTestCase {
         )
 
         let db = try LibraryDatabase.inMemory()
+        try await db.upsertSource(LibrarySource(id: linkedSourceID, name: "Unplugged NAS", rootPath: "/Volumes/NAS/Music"))
         try await db.upsertTracks([linkedTrack, relocatedOfflineManaged])
 
         let repaired = await MobileTrackPathResolver.repairRelocatedSongs(
@@ -200,11 +201,11 @@ final class MobileNeonSpeedTests: XCTestCase {
     // MARK: - Commit 2: Overlapping folders surgical patch
 
     func testSurgicalPatchUpdatesBothOverlappingLinkedFolderTreesAndLookupMap() async throws {
-        let outer = LibrarySource(name: "Music", rootPath: "/drive/Music")
-        let inner = LibrarySource(name: "Zappa", rootPath: "/drive/Music/Zappa")
+        let outer = LibrarySource(name: "Songs", rootPath: "/drive/Songs")
+        let inner = LibrarySource(name: "Zappa", rootPath: "/drive/Songs/Zappa")
         let song = Track(
             sourceID: outer.id,
-            filePath: "/drive/Music/Zappa/Live/One.flac",
+            filePath: "/drive/Songs/Zappa/Live/One.flac",
             title: "One",
             artists: ["Frank Zappa"],
             album: "Live",
@@ -212,7 +213,7 @@ final class MobileNeonSpeedTests: XCTestCase {
         )
         let untouched = Track(
             sourceID: inner.id,
-            filePath: "/drive/Music/Zappa/Two.flac",
+            filePath: "/drive/Songs/Zappa/Two.flac",
             title: "Two",
             artists: ["Frank Zappa"],
             album: "Live",
@@ -223,11 +224,11 @@ final class MobileNeonSpeedTests: XCTestCase {
         store.applySurgicalTrackPatches(trackIDs: [song.id]) { $0.isLoved = true; $0.rating = 100 }
 
         // Both the outer subtree and inner subtree must reflect the patched track.
-        let outerRoot = try XCTUnwrap(store.folders.first { $0.path == "/drive/Music" })
-        let outerLive = try XCTUnwrap(outerRoot.subfolders.first { $0.path == "/drive/Music/Zappa" }?
-            .subfolders.first { $0.path == "/drive/Music/Zappa/Live" })
-        let innerRoot = try XCTUnwrap(store.folders.first { $0.path == "/drive/Music/Zappa" })
-        let innerLive = try XCTUnwrap(innerRoot.subfolders.first { $0.path == "/drive/Music/Zappa/Live" })
+        let outerRoot = try XCTUnwrap(store.folders.first { $0.path == "/drive/Songs" })
+        let outerLive = try XCTUnwrap(outerRoot.subfolders.first { $0.path == "/drive/Songs/Zappa" }?
+            .subfolders.first { $0.path == "/drive/Songs/Zappa/Live" })
+        let innerRoot = try XCTUnwrap(store.folders.first { $0.path == "/drive/Songs/Zappa" })
+        let innerLive = try XCTUnwrap(innerRoot.subfolders.first { $0.path == "/drive/Songs/Zappa/Live" })
 
         XCTAssertEqual(outerLive.songs.first { $0.id == song.id }?.song.isLoved, true)
         XCTAssertEqual(outerLive.songs.first { $0.id == song.id }?.song.rating, 100)
@@ -235,9 +236,9 @@ final class MobileNeonSpeedTests: XCTestCase {
         XCTAssertEqual(innerLive.songs.first { $0.id == song.id }?.song.rating, 100)
 
         // Lookup map by path must also return updated leaf and ancestor nodes.
-        let byPathLive = try XCTUnwrap(store.folder(byPath: "/drive/Music/Zappa/Live"))
+        let byPathLive = try XCTUnwrap(store.folder(byPath: "/drive/Songs/Zappa/Live"))
         XCTAssertEqual(byPathLive.songs.first { $0.id == song.id }?.song.isLoved, true)
-        let byPathOuter = try XCTUnwrap(store.folder(byPath: "/drive/Music"))
+        let byPathOuter = try XCTUnwrap(store.folder(byPath: "/drive/Songs"))
         XCTAssertEqual(byPathOuter.allTracksRecursive.first { $0.id == song.id }?.isLoved, true)
     }
 
