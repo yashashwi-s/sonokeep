@@ -121,7 +121,7 @@ public enum ShortcutCatalog {
         ShortcutEntry(category: String(localized: "Playback"), action: String(localized: "Seek Forward / Backward 10s"), keys: "⌥⌘→ / ⌥⌘←"),
         ShortcutEntry(category: String(localized: "Playback"), action: String(localized: "Volume Up / Down"), keys: "⌘↑ / ⌘↓"),
         ShortcutEntry(category: String(localized: "Playback"), action: String(localized: "Output Devices & AirPlay"), keys: "⌥⌘O"),
-        ShortcutEntry(category: String(localized: "Playback"), action: String(localized: "Start Radio from Selection"), keys: "⌥⌘R"),
+        ShortcutEntry(category: String(localized: "Playback"), action: String(localized: "Start Radio from Selection"), keys: "⌥⇧⌘R"),
         ShortcutEntry(category: String(localized: "Playback"), action: String(localized: "Rate 0 to 5 Stars"), keys: "⌘0 .. ⌘5"),
         ShortcutEntry(category: String(localized: "Playback"), action: String(localized: "Love or Unlove Track"), keys: "⇧⌘L"),
         ShortcutEntry(category: String(localized: "Playback"), action: String(localized: "A-B Loop Set A / Set B / Clear"), keys: "[  ]  \\"),
