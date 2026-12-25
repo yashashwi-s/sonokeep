@@ -605,11 +605,16 @@ private struct GeneralSettingsPane: View {
                                 appState.preferences.spotlightIndexingEnabled = val
                                 appState.savePreferences()
                                 if !val {
+                                    // The songs being written right now would stay in Spotlight.
+                                    let lastRun = spotlightTask
                                     spotlightTask?.cancel()
                                     spotlightTask = nil
                                     isReindexingSpotlight = false
                                     spotlightProgressText = nil
-                                    Task { try? await appState.spotlightIndexer.deleteAllIndexedTracks() }
+                                    Task {
+                                        await lastRun?.value
+                                        try? await appState.spotlightIndexer.deleteAllIndexedTracks()
+                                    }
                                 }
                             }
                         ))
@@ -686,9 +691,12 @@ private struct GeneralSettingsPane: View {
         spotlightProgressText = String(localized: "Preparing Spotlight index…")
         spotlightTask = Task { @MainActor in
             defer {
-                isReindexingSpotlight = false
-                spotlightProgressText = nil
-                spotlightTask = nil
+                // After Cancel another run may have begun already.
+                if !Task.isCancelled {
+                    isReindexingSpotlight = false
+                    spotlightProgressText = nil
+                    spotlightTask = nil
+                }
             }
             do {
                 let tracksToIndex: [Track]
@@ -709,6 +717,7 @@ private struct GeneralSettingsPane: View {
                     let chunk = Array(tracksToIndex[indexed..<end])
                     try await appState.spotlightIndexer.indexTracks(chunk)
                     indexed = end
+                    if Task.isCancelled { continue }
                     spotlightProgressText = String(localized: "Indexing \(indexed) of \(total) tracks…")
                 }
                 appState.showToast(String(localized: "Spotlight Updated"), detail: String(localized: "Indexed \(countText(total, "track"))"))

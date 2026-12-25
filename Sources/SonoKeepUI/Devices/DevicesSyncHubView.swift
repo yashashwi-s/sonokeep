@@ -512,7 +512,15 @@ public struct DevicesSyncHubView: View {
                     if let device = selectedDevice {
                         ScrollView {
                             VStack(alignment: .leading, spacing: SKTokens.space16) {
+                                // Plugged in or pulled out while this page is open: otherwise it stays "Disconnected" with
+                                // Sync Now off, or "Ready".
                                 devicePageHeader(device)
+                                    .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)) { _ in
+                                        drivesChanged()
+                                    }
+                                    .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didUnmountNotification)) { _ in
+                                        drivesChanged()
+                                    }
                                 switch device.kind {
                                 case .portableFolder, .ipodClassic:
                                     portableFolderDevicePage(device)
@@ -556,9 +564,6 @@ public struct DevicesSyncHubView: View {
         .onDisappear {
             portablePlanTask?.cancel()
         }
-        // Plugged in or pulled out while this page is open: otherwise it stays "Disconnected" with Sync Now off, or "Ready".
-        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)) { _ in drivesChanged() }
-        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didUnmountNotification)) { _ in drivesChanged() }
         // A sync goes on while the user is on another page. Back here, it is still known.
         .task {
             let running = appState.musicRoot.runningWork

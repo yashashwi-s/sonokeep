@@ -221,10 +221,6 @@ public struct TagWorkbenchView: View {
         .onChange(of: previewHasChanges) { _, hasChanges in
             appState.hasUnsavedWorkbenchDrafts = hasChanges
         }
-        // The list of moves was made for the folder and pattern of before, but the question before moving names the new ones.
-        .onChange(of: [organizeRootPath, organizePattern, organizeFat32Safe ? "1" : "0"]) { _, _ in
-            organizePlan = []
-        }
         .onChange(of: appState.activeLibraryGeneration) { _, _ in
             // Secondary-window & cross-library isolation: drop any previous-library previews, plans, and ReplayGain rows immediately!
             clearPreview()
@@ -1517,6 +1513,11 @@ public struct TagWorkbenchView: View {
                                 .controlSize(.small)
                                 .font(.system(.caption, design: .monospaced))
                         }
+                    }
+                    // The list of moves was made for the folder and pattern of before, but the question names the new ones.
+                    .onChange(of: [organizeRootPath, organizePattern, organizeFat32Safe ? "1" : "0"]) { _, _ in
+                        organizePlan = []
+                        clearPreview() // One still being worked out is for the old ones, too.
                     }
 
                     ViewThatFits(in: .horizontal) {
