@@ -1786,6 +1786,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 handleAlbumSessionCurrentTrackChanged(currentTrack)
                 handleCursorFollowsPlaybackIfNeeded(newTrack: currentTrack)
             }
+            if let waiting = placeToStart, waiting.trackID != currentTrack?.id {
+                // The waiting song left the library or another one is on the player. Its place must not stay beside no song.
+                placeToStart = nil
+                if currentTrack == nil { playbackProgress.currentTimeSeconds = 0 }
+            }
             if oldValue?.id != currentTrack?.id || oldValue?.genres != currentTrack?.genres {
                 recomputeAutoEQRouting()
             }
@@ -5669,6 +5674,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let outgoing = currentTrack
         let elapsed = currentTimeSeconds
         let duration = durationSeconds
+        // A song that came back with its queue only waits at its place. Passing it over is no skip in the middle.
+        let wasHeard = placeToStart == nil
         var savingOutgoing: Task<Void, Never>?
         if let outgoing {
             recordAlbumSessionSkip(trackID: outgoing.id)
@@ -5687,7 +5694,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
         }
         await savingOutgoing?.value
-        if let outgoing, elapsed > 3.0, duration > 10.0, elapsed / duration < 0.45 {
+        if let outgoing, wasHeard, elapsed > 3.0, duration > 10.0, elapsed / duration < 0.45 {
             await recordSkip(of: outgoing, durationPlayed: elapsed)
         }
     }

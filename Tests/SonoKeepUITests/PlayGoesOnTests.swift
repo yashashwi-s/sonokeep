@@ -77,6 +77,35 @@ final class PlayGoesOnTests: XCTestCase {
         XCTAssertEqual(state.queueManager.currentTrackID, songs[2].id)
     }
 
+    /// The song waited at 0:50 and was never heard. Next counted it as skipped.
+    func testNextPastAWaitingSongIsNoSkip() async throws {
+        songs = MacRobot.songs(2)
+        for index in songs.indices { songs[index].durationSeconds = 200 }
+        try await state.database.upsertTracks(songs)
+        let session = SavedQueue(name: "Evening", trackIDs: songs.map(\.id), currentIndex: 0, currentPositionSeconds: 50)
+        try await state.database.upsertSavedQueue(session)
+        await state.restoreListeningSession(id: session.id, autoPlay: false)
+        XCTAssertEqual(state.currentTimeSeconds, 50, accuracy: 0.1)
+        await state.nextTrack()
+        XCTAssertEqual(state.queueManager.currentIndex, 1)
+        let stored = try await state.database.fetchTrack(id: songs[0].id)
+        XCTAssertEqual(stored?.skipCount, 0)
+    }
+
+    /// The player went on showing 0:50 without a song.
+    func testThePlaceOfAWaitingSongGoesWithTheSong() async throws {
+        try await addSilentRows(2)
+        songs[0].durationSeconds = 200
+        try await state.database.upsertTracks(songs)
+        let session = SavedQueue(name: "Evening", trackIDs: songs.map(\.id), currentIndex: 0, currentPositionSeconds: 50)
+        try await state.database.upsertSavedQueue(session)
+        await state.restoreListeningSession(id: session.id, autoPlay: false)
+        XCTAssertEqual(state.currentTimeSeconds, 50, accuracy: 0.1)
+        await state.removeTracksFromLibrary([songs[0].id])
+        XCTAssertNil(state.currentTrack)
+        XCTAssertEqual(state.currentTimeSeconds, 0)
+    }
+
     /// Repeat was switched on after the queue had been replaced. The button still shows it, so it has to work.
     func testUndoOfAReplacedQueueLeavesRepeatAsItIs() async throws {
         try await addSilentRows(6)
@@ -230,7 +259,9 @@ final class PlayGoesOnTests: XCTestCase {
     func testAStationClickedWhileASongOpensStaysOn() async throws {
         try await addRealSongs(seconds: [20])
         let playing = Task { await state.playTracks(songs) }
-        while state.playbackEngine.status == .stopped { await Task.yield() }
+        // Never without an end: a song that cannot be opened goes back to "stopped".
+        let deadline = Date().addingTimeInterval(timeLimit(10))
+        while state.playbackEngine.status == .stopped, Date() < deadline { await Task.yield() }
         state.playInternetRadioStation(InternetRadioStation(name: "Nowhere", streamURL: "https://radio.invalid/stream"))
         await playing.value
         await pause(0.3)
