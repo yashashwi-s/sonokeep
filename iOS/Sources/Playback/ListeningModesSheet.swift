@@ -566,7 +566,7 @@ struct MobilePracticePanel: View {
                     .accessibilityLabel("\(savedLoop.name), \(savedLoop.formattedRange)")
                     .accessibilityAddTraits(isActiveMatch ? .isSelected : [])
                     .accessibilityHint("Applies this loop and jumps to its start")
-                    .swipeActions(edge: .trailing) {
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) { // nothing brings a loop back
                         Button("Delete", role: .destructive) {
                             Task { await controller.deletePracticeLoop(id: savedLoop.id) }
                         }
@@ -617,10 +617,11 @@ struct MobilePracticePanel: View {
                     LabeledContent(bookmark.name, value: bookmark.formattedTimestamp)
                         .frame(minHeight: 44)
                 }
-            }
-            .onDelete { offsets in
-                let removed = offsets.map { controller.currentTrackBookmarks[$0] }
-                Task { for bookmark in removed { await controller.deleteBookmark(bookmark) } }
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) { // nor a bookmark
+                    Button("Delete", role: .destructive) {
+                        Task { await controller.deleteBookmark(bookmark) }
+                    }
+                }
             }
         }
     }
