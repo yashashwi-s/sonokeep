@@ -229,13 +229,54 @@ public final class OpenSubsonicClient: @unchecked Sendable {
         return (targetURL, partURL)
     }
 
+    private static func resolvedRealURL(
+        for url: URL,
+        fileManager fm: FileManager = .default,
+        maxSymlinkHops: Int = 16
+    ) -> URL? {
+        var current = url.standardizedFileURL
+        for _ in 0...maxSymlinkHops {
+            var existing = current
+            var trailing: [String] = []
+            while !fm.fileExists(atPath: existing.path)
+                && (try? fm.destinationOfSymbolicLink(atPath: existing.path)) == nil {
+                let parent = existing.deletingLastPathComponent()
+                if parent.path == existing.path { break }
+                trailing.append(existing.lastPathComponent)
+                existing = parent
+            }
+            if let linkTarget = try? fm.destinationOfSymbolicLink(atPath: existing.path) {
+                let expanded: URL
+                if linkTarget.hasPrefix("/") {
+                    expanded = URL(fileURLWithPath: linkTarget)
+                } else {
+                    expanded = existing.deletingLastPathComponent().appendingPathComponent(linkTarget)
+                }
+                var next = expanded.standardizedFileURL
+                for segment in trailing.reversed() {
+                    next = next.appendingPathComponent(segment)
+                }
+                current = next.standardizedFileURL
+                continue
+            }
+            var resolved = existing.resolvingSymlinksInPath().standardizedFileURL
+            for segment in trailing.reversed() {
+                resolved = resolved.appendingPathComponent(segment)
+            }
+            return resolved.standardizedFileURL
+        }
+        return nil
+    }
+
     static func isDestinationContained(_ candidateURL: URL, inside rootDirectory: URL) -> Bool {
         let fm = FileManager.default
-        let resolvedRoot = rootDirectory.standardizedFileURL.resolvingSymlinksInPath()
+        guard let resolvedRoot = resolvedRealURL(for: rootDirectory, fileManager: fm),
+              let resolvedParent = resolvedRealURL(for: candidateURL.deletingLastPathComponent(), fileManager: fm) else {
+            return false
+        }
         let rootPath = resolvedRoot.path
         let rootPrefix = rootPath.hasSuffix("/") ? rootPath : rootPath + "/"
 
-        let resolvedParent = candidateURL.deletingLastPathComponent().standardizedFileURL.resolvingSymlinksInPath()
         guard resolvedParent.path == rootPath || resolvedParent.path.hasPrefix(rootPrefix) else {
             return false
         }
@@ -245,7 +286,9 @@ public final class OpenSubsonicClient: @unchecked Sendable {
             return false
         }
 
-        let resolvedCandidate = candidateURL.standardizedFileURL.resolvingSymlinksInPath()
+        guard let resolvedCandidate = resolvedRealURL(for: candidateURL, fileManager: fm) else {
+            return false
+        }
         return resolvedCandidate.path.hasPrefix(rootPrefix)
     }
 
