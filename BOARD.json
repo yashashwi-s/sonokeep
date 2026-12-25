@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-25T06:41:58Z",
- "now": "Search, menus, words and damaged files are being checked together on the Macs.",
+ "updated": "2026-12-25T06:55:25Z",
+ "now": "Search, menus, words and damaged files are being checked. The first minutes, Settings and the iPad are polished and wait for the check after that.",
  "limits": {
-  "at": "2026-12-25T06:39:25Z",
-  "window": 47,
+  "at": "2026-12-25T06:55:04Z",
+  "window": 52,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 58
+  "week": 59
  },
  "cards": [
   {
@@ -1513,6 +1513,46 @@
    "status": "testing",
    "note": "More than half a million damaged inputs were fed to the parts that read lyrics, playlists, equalizer files, collection lists, looks and server answers. Nine faults were found and repaired, such as an equalizer file that froze the app and a sync that never ended when a song got shorter on the Mac. Part of it is shared with the Mac app. Waits for the next check.",
    "updated": "2026-12-25T06:39:44Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "9fcc358a",
+    "42b73e35",
+    "6356f414",
+    "53c32711",
+    "7fcdccb5",
+    "f61e1697",
+    "f54328ca",
+    "e79e0009"
+   ],
+   "id": "IOS-95",
+   "title": "The first minutes and Settings are clearer",
+   "type": "polish",
+   "status": "testing",
+   "note": "On an iPhone without music, music servers and radio can be reached at once; before, a song had to be imported first. Pairing says that SonoKeep has to be on the Mac too, free at sonokeep.com. The sample albums say how to remove them. Settings show which fade is really heard, use one name for one thing, and searching for “restore” finds Studio Pass. Waits for a check.",
+   "updated": "2026-12-25T06:55:25Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "16123638",
+    "314b70b2",
+    "f31b6842",
+    "ca52d505",
+    "6e158dcf",
+    "d09f5419",
+    "007e9009",
+    "aad913bd"
+   ],
+   "id": "IOS-96",
+   "title": "The iPad works better in narrow windows and with keyboard and pointer",
+   "type": "polish",
+   "status": "testing",
+   "note": "Command-U shows the queue in a narrow window instead of closing the player. A wide side panel no longer squeezes the page on an upright iPad. Escape closes the Living-Room Display. More buttons answer to the pointer, and lists keep a readable width on large iPads. Waits for a check; Escape there needs a real iPad with a keyboard.",
+   "updated": "2026-12-25T06:55:25Z"
   }
  ],
  "replies": []

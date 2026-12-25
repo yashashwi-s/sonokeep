@@ -65,6 +65,10 @@ Left: Spanish mixes pista and canción, French piste and morceau, in more than 1
 Then, 12:30: IOS-94 (fcc5bc67 to deec1142), damaged input; tests in MobileDamagedFileTests; not in a check yet. **Shared code changed:** EqualizerDSP.swift, EQPlotGeometry.swift, StudioDesignSystem.swift, DiscogsCollectionCSVImporter.swift, SearchQueryParser.swift, EqualizerAPOCodec.swift, OpenSubsonicModels.swift, LyricsManager.swift, SyncTransferTransport.swift (a few lines each).
 For claude/neon-library (NLB-3): the tag readers (15 sample files, 150,000 damaged inputs) and the decoders for Vorbis, WavPack and APE were run on Linux without a fault. Hardly tested: XSPF, the portable setup backup.
 
+Check of 76415551 runs (IOS-90 to IOS-94). Then, 12:30, not in a check yet: IOS-95 (9fcc358a to e79e0009), first minutes and Settings, tests in MobileFirstMinutesTests; IOS-96 (16123638 to aad913bd), iPad, tests in MobilePadPolishTests.
+Left: an import that finishes while Servers or Radio is open from the empty page probably closes that page; dragging a song from the queue over the queue shows "Add to Queue" although it is refused; on a German keyboard "[" is Option-5, which also rates five stars; the overnight switch in Settings does not say when Background App Refresh is off (the Mac Sync page does).
+Needs a real iPad: Escape in the Living-Room Display must leave the player below it open.
+
 ## State (25 December, 09:00, end of the sixth cloud run)
 
 GREEN on both, everything: a760485f (448 iPhone tests, 2 skipped; all Mac tests), with IOS-72 to IOS-75. Tests: MobilePlayerCombinationsTests, and the disk-full test in MobileSyncClientTests. IOS-74 has none.
