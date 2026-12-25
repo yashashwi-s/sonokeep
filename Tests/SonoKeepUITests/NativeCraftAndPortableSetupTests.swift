@@ -1,4 +1,5 @@
 import AppKit
+import SonoKeepTestSupport
 import XCTest
 @testable import SonoKeepCore
 @testable import SonoKeepUI
@@ -120,5 +121,45 @@ final class NativeCraftAndPortableSetupTests: XCTestCase {
         // Oversized untrusted payload must be rejected before JSON decoding
         let oversized = Data(repeating: 0x20, count: ShareableSkinBundle.maxBytes + 64)
         XCTAssertThrowsError(try ShareableSkinBundle.decodeJSON(oversized))
+    }
+
+    func testPortableSetupImportAndUndoWithDuplicateVirtualTagKey() async throws {
+        let state = AppState(inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.ensureBootstrapped()
+
+        let own = VirtualTagDefinition(key: "shelf", displayName: "Shelf", expression: "genre")
+        await state.upsertVirtualTag(own)
+        XCTAssertTrue(state.virtualTags.contains(own))
+
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        state.undoManager = undo
+        let originalShortcuts = state.preferences.shortcutAssignments
+        let mix = WeightedMixPreset(name: "From the other Mac", sources: WeightedMixPreset.defaultStarter().sources)
+
+        var setup = state.exportPortableSetupBundle()
+        setup.virtualTags = VirtualTagDefinition.builtIns + [
+            VirtualTagDefinition(key: "shelf", displayName: "Shelf", expression: "album"),
+            VirtualTagDefinition(key: "after_shelf", displayName: "After", expression: "title")
+        ]
+        setup.shortcutAssignments = [:]
+        setup.weightedMixPresets = [mix]
+        let backupData = try setup.encodeJSON()
+
+        _ = try await state.importPortableSetupData(backupData)
+        XCTAssertTrue(state.preferences.shortcutAssignments.isEmpty)
+        XCTAssertEqual(state.preferences.weightedMixPresets.map(\.id), [mix.id])
+        XCTAssertTrue(state.virtualTags.contains { $0.key == "shelf" && $0.expression == "album" })
+        XCTAssertTrue(state.virtualTags.contains { $0.key == "after_shelf" })
+        let stored = try await state.database.fetchVirtualTags()
+        XCTAssertEqual(Set(stored), Set(state.virtualTags))
+
+        undo.undo()
+        let restored = await eventually {
+            state.preferences.shortcutAssignments == originalShortcuts
+                && !state.virtualTags.contains { $0.key == "after_shelf" }
+        }
+        XCTAssertTrue(restored)
+        XCTAssertEqual(state.virtualTags.filter { $0.key == "shelf" }.map(\.expression), [own.expression])
     }
 }

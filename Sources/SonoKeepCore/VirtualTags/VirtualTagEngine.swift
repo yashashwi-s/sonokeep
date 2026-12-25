@@ -254,19 +254,21 @@ public final class VirtualTagEngine: @unchecked Sendable {
     ]
 
     private func validateAST(_ expr: Expr, staticRegexes: inout [String: NSRegularExpression]) throws {
-        switch expr {
+        var stack: [Expr] = [expr]
+        while let current = stack.popLast() {
+        switch current {
         case .literal:
-            return
+            continue
         case .identifier(let raw):
             let key = raw.lowercased()
             guard Self.knownIdentifiers.contains(key) else {
                 throw SonoKeepError.invalidExpression("Unknown identifier '\(raw)'")
             }
         case .unary(_, let inner):
-            try validateAST(inner, staticRegexes: &staticRegexes)
+            stack.append(inner)
         case .binary(_, let lhs, let rhs):
-            try validateAST(lhs, staticRegexes: &staticRegexes)
-            try validateAST(rhs, staticRegexes: &staticRegexes)
+            stack.append(rhs)
+            stack.append(lhs)
         case .call(let rawName, let args):
             let name = rawName.lowercased()
             switch name {
@@ -308,9 +310,10 @@ public final class VirtualTagEngine: @unchecked Sendable {
             default:
                 throw SonoKeepError.invalidExpression("Unknown function '\(rawName)'")
             }
-            for arg in args {
-                try validateAST(arg, staticRegexes: &staticRegexes)
+            for arg in args.reversed() {
+                stack.append(arg)
             }
+        }
         }
     }
 
@@ -322,7 +325,9 @@ public final class VirtualTagEngine: @unchecked Sendable {
         staticRegexes: [String: NSRegularExpression],
         fallbackEngine: VirtualTagEngine?
     ) throws -> Value {
-        switch expr {
+        var current = expr
+        while true {
+        switch current {
         case .literal(let v):
             return v
         case .identifier(let raw):
@@ -398,7 +403,14 @@ public final class VirtualTagEngine: @unchecked Sendable {
                 return .bool(false)
             }
         case .call(let rawName, let args):
-            return try evalCall(rawName.lowercased(), args: args, track: track, staticRegexes: staticRegexes, fallbackEngine: fallbackEngine)
+            let name = rawName.lowercased()
+            if name == "if" {
+                let cond = try eval(args[0], track: track, staticRegexes: staticRegexes, fallbackEngine: fallbackEngine)
+                current = cond.asBool ? args[1] : args[2]
+                continue
+            }
+            return try evalCall(name, args: args, track: track, staticRegexes: staticRegexes, fallbackEngine: fallbackEngine)
+        }
         }
     }
 
@@ -643,7 +655,7 @@ public final class VirtualTagEngine: @unchecked Sendable {
             let nsString = s as NSString
             let range = NSRange(location: 0, length: nsString.length)
             if args.count == 3 {
-                let groupIdx = Int(try evalArg(args[2]).asNumber)
+                let groupIdx = Int(clamped: try evalArg(args[2]).asNumber)
                 guard let match = regex.firstMatch(in: s, range: range),
                       groupIdx >= 0, groupIdx < match.numberOfRanges else {
                     return .string("")
@@ -664,7 +676,7 @@ public final class VirtualTagEngine: @unchecked Sendable {
         case "split":
             let s = try evalArg(args[0]).asString
             let delim = try evalArg(args[1]).asString
-            let idx = Int(try evalArg(args[2]).asNumber)
+            let idx = Int(clamped: try evalArg(args[2]).asNumber)
             let parts = delim.isEmpty ? s.map(String.init) : s.components(separatedBy: delim)
             let resolvedIdx = idx < 0 ? (parts.count + idx) : idx
             guard resolvedIdx >= 0 && resolvedIdx < parts.count else {
@@ -674,12 +686,12 @@ public final class VirtualTagEngine: @unchecked Sendable {
 
         case "substr":
             let s = try evalArg(args[0]).asString
-            let start = max(0, Int(try evalArg(args[1]).asNumber))
+            let start = max(0, Int(clamped: try evalArg(args[1]).asNumber))
             guard start < s.count else { return .string("") }
             let startIdx = s.index(s.startIndex, offsetBy: start)
             if args.count == 3 {
-                let length = max(0, Int(try evalArg(args[2]).asNumber))
-                let endOffset = min(s.count, start + length)
+                let length = max(0, Int(clamped: try evalArg(args[2]).asNumber))
+                let endOffset = start + min(s.count - start, length)
                 let endIdx = s.index(s.startIndex, offsetBy: endOffset)
                 return .string(String(s[startIdx..<endIdx]))
             }
@@ -922,10 +934,19 @@ public final class VirtualTagEngine: @unchecked Sendable {
 
     private struct Parser {
         private let tokens: [Token]
+        private static let maxNestingDepth = 128
         private var pos: Int = 0
+        private var depth: Int = 0
 
         init(tokens: [Token]) {
             self.tokens = tokens
+        }
+
+        private mutating func enterRecursion() throws {
+            depth += 1
+            guard depth <= Self.maxNestingDepth else {
+                throw SonoKeepError.invalidExpression("Expression nesting exceeds maximum depth (\(Self.maxNestingDepth))")
+            }
         }
 
         private var current: Token {
@@ -933,115 +954,65 @@ public final class VirtualTagEngine: @unchecked Sendable {
         }
 
         mutating func parse() throws -> Expr {
-            let expr = try parseOr()
+            let expr = try parseExpression()
             guard current.kind == .eof else {
                 throw SonoKeepError.invalidExpression("Unexpected token at position \(current.position)")
             }
             return expr
         }
 
-        private mutating func parseOr() throws -> Expr {
-            var expr = try parseAnd()
-            while current.kind == .orOr {
+        private static func binaryOperator(for kind: TokenKind) -> (BinaryOp, Int)? {
+            switch kind {
+            case .orOr: return (.or, 1)
+            case .andAnd: return (.and, 2)
+            case .equalEqual: return (.equal, 3)
+            case .bangEqual: return (.notEqual, 3)
+            case .less: return (.less, 4)
+            case .lessEqual: return (.lessOrEqual, 4)
+            case .greater: return (.greater, 4)
+            case .greaterEqual: return (.greaterOrEqual, 4)
+            case .plus: return (.add, 5)
+            case .minus: return (.subtract, 5)
+            case .star: return (.multiply, 6)
+            case .slash: return (.divide, 6)
+            case .percent: return (.modulo, 6)
+            default: return nil
+            }
+        }
+
+        /// Precedence-climbing expression parser: keeps stack depth minimal per nesting level
+        /// so deep `if(...)` lookup tables stay well within background thread stack limits.
+        private mutating func parseExpression(minPrecedence: Int = 1) throws -> Expr {
+            var lhs: Expr
+            switch current.kind {
+            case .bang, .minus, .plus:
+                lhs = try parseUnary()
+            default:
+                lhs = try parsePrimary()
+            }
+            while let (op, prec) = Self.binaryOperator(for: current.kind), prec >= minPrecedence {
                 pos += 1
-                let rhs = try parseAnd()
-                expr = .binary(.or, expr, rhs)
+                let rhs = try parseExpression(minPrecedence: prec + 1)
+                lhs = .binary(op, lhs, rhs)
             }
-            return expr
-        }
-
-        private mutating func parseAnd() throws -> Expr {
-            var expr = try parseEquality()
-            while current.kind == .andAnd {
-                pos += 1
-                let rhs = try parseEquality()
-                expr = .binary(.and, expr, rhs)
-            }
-            return expr
-        }
-
-        private mutating func parseEquality() throws -> Expr {
-            var expr = try parseComparison()
-            while true {
-                switch current.kind {
-                case .equalEqual:
-                    pos += 1
-                    expr = .binary(.equal, expr, try parseComparison())
-                case .bangEqual:
-                    pos += 1
-                    expr = .binary(.notEqual, expr, try parseComparison())
-                default:
-                    return expr
-                }
-            }
-        }
-
-        private mutating func parseComparison() throws -> Expr {
-            var expr = try parseAdditive()
-            while true {
-                switch current.kind {
-                case .less:
-                    pos += 1
-                    expr = .binary(.less, expr, try parseAdditive())
-                case .lessEqual:
-                    pos += 1
-                    expr = .binary(.lessOrEqual, expr, try parseAdditive())
-                case .greater:
-                    pos += 1
-                    expr = .binary(.greater, expr, try parseAdditive())
-                case .greaterEqual:
-                    pos += 1
-                    expr = .binary(.greaterOrEqual, expr, try parseAdditive())
-                default:
-                    return expr
-                }
-            }
-        }
-
-        private mutating func parseAdditive() throws -> Expr {
-            var expr = try parseMultiplicative()
-            while true {
-                switch current.kind {
-                case .plus:
-                    pos += 1
-                    expr = .binary(.add, expr, try parseMultiplicative())
-                case .minus:
-                    pos += 1
-                    expr = .binary(.subtract, expr, try parseMultiplicative())
-                default:
-                    return expr
-                }
-            }
-        }
-
-        private mutating func parseMultiplicative() throws -> Expr {
-            var expr = try parseUnary()
-            while true {
-                switch current.kind {
-                case .star:
-                    pos += 1
-                    expr = .binary(.multiply, expr, try parseUnary())
-                case .slash:
-                    pos += 1
-                    expr = .binary(.divide, expr, try parseUnary())
-                case .percent:
-                    pos += 1
-                    expr = .binary(.modulo, expr, try parseUnary())
-                default:
-                    return expr
-                }
-            }
+            return lhs
         }
 
         private mutating func parseUnary() throws -> Expr {
             switch current.kind {
             case .bang:
+                try enterRecursion()
+                defer { depth -= 1 }
                 pos += 1
                 return .unary(.not, try parseUnary())
             case .minus:
+                try enterRecursion()
+                defer { depth -= 1 }
                 pos += 1
                 return .unary(.negate, try parseUnary())
             case .plus:
+                try enterRecursion()
+                defer { depth -= 1 }
                 pos += 1
                 return .unary(.plus, try parseUnary())
             default:
@@ -1064,11 +1035,13 @@ public final class VirtualTagEngine: @unchecked Sendable {
             case .identifier(let name):
                 pos += 1
                 if current.kind == .leftParen {
+                    try enterRecursion()
+                    defer { depth -= 1 }
                     pos += 1
                     var args: [Expr] = []
                     if current.kind != .rightParen {
                         while true {
-                            args.append(try parseOr())
+                            args.append(try parseExpression())
                             if current.kind == .comma {
                                 pos += 1
                             } else {
@@ -1084,8 +1057,10 @@ public final class VirtualTagEngine: @unchecked Sendable {
                 }
                 return .identifier(name)
             case .leftParen:
+                try enterRecursion()
+                defer { depth -= 1 }
                 pos += 1
-                let inner = try parseOr()
+                let inner = try parseExpression()
                 guard current.kind == .rightParen else {
                     throw SonoKeepError.invalidExpression("Expected ')' at position \(current.position)")
                 }

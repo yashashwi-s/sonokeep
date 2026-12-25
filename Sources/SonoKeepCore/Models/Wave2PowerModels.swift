@@ -626,6 +626,20 @@ public struct WeightedMixSource: Codable, Sendable, Hashable, Identifiable {
         self.weightPercent = max(0, min(100, weightPercent))
         self.isLocked = isLocked
     }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, kind, weightPercent, isLocked
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try c.decode(UUID.self, forKey: .id),
+            kind: try c.decode(WeightedMixSourceKind.self, forKey: .kind),
+            weightPercent: try c.decode(Int.self, forKey: .weightPercent),
+            isLocked: try c.decodeIfPresent(Bool.self, forKey: .isLocked) ?? false
+        )
+    }
 }
 
 /// Saved weighted playlist mix with deterministic proportional weight redistribution (B4).
@@ -641,7 +655,11 @@ public struct WeightedMixPreset: Codable, Sendable, Hashable, Identifiable {
     }
 
     public var totalWeightPercent: Int {
-        sources.reduce(0) { $0 + $1.weightPercent }
+        sources.reduce(0) { sum, source in
+            let clamped = max(0, min(100, source.weightPercent))
+            let (next, overflow) = sum.addingReportingOverflow(clamped)
+            return overflow ? Int.max : next
+        }
     }
 
     /// Default starter mix demonstrating the 50 / 30 / 20 balanced blend.

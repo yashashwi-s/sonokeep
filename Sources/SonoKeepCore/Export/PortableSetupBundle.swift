@@ -56,6 +56,11 @@ public struct PortableSetupBundle: Codable, Sendable, Hashable {
     public static let maxLayouts = 500
     public static let maxSmartPlaylists = 500
     public static let maxVirtualTags = 200
+    public static let maxShortcuts = 500
+    public static let maxWeightedMixPresets = 100
+    public static let maxWeightedMixSources = 50
+    public static let maxColumnsPerLayout = 512
+    public static let maxSmartRuleNestingDepth = 32
 
     public var kind: String
     public var schemaVersion: Int
@@ -145,25 +150,222 @@ public struct PortableSetupBundle: Codable, Sendable, Hashable {
         guard virtualTags.count <= Self.maxVirtualTags else {
             throw PortableBundleError.tooManyItems(field: String(localized: "virtual tags"), max: Self.maxVirtualTags)
         }
+        guard shortcutAssignments.count <= Self.maxShortcuts else {
+            throw PortableBundleError.tooManyItems(field: String(localized: "Shortcuts"), max: Self.maxShortcuts)
+        }
+        guard weightedMixPresets.count <= Self.maxWeightedMixPresets else {
+            throw PortableBundleError.tooManyItems(field: String(localized: "Weighted Mixer"), max: Self.maxWeightedMixPresets)
+        }
+    }
+
+    /// Repairs or drops individual odd/corrupt sub-items without refusing a user's backup.
+    public func sanitized() -> PortableSetupBundle {
+        var copy = self
+        copy.studioAppearance = Self.sanitizeAppearance(studioAppearance)
+
+        var seenLayoutIDs = Set<UUID>()
+        copy.savedLayouts = savedLayouts.compactMap { layout in
+            guard seenLayoutIDs.insert(layout.id).inserted else { return nil }
+            return Self.sanitizeLayout(layout)
+        }
+
+        var seenSmartIDs = Set<UUID>()
+        copy.smartPlaylists = smartPlaylists.compactMap { playlist in
+            guard seenSmartIDs.insert(playlist.id).inserted else { return nil }
+            var cleaned = playlist
+            cleaned.rootGroup = Self.sanitizeSmartRuleGroup(playlist.rootGroup, depth: 0)
+            return cleaned
+        }
+
+        var seenVirtualTagIDs = Set<UUID>()
+        copy.virtualTags = virtualTags.filter { tag in
+            guard seenVirtualTagIDs.insert(tag.id).inserted else { return false }
+            return !tag.key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+
+        var seenMixIDs = Set<UUID>()
+        copy.weightedMixPresets = weightedMixPresets.compactMap { preset in
+            guard seenMixIDs.insert(preset.id).inserted else { return nil }
+            var cleaned = preset
+            if cleaned.sources.count > Self.maxWeightedMixSources {
+                cleaned.sources = Array(cleaned.sources.prefix(Self.maxWeightedMixSources))
+            }
+            return cleaned
+        }
+        return copy
+    }
+
+    private static func sanitizeAppearance(_ appearance: StudioAppearancePreferences) -> StudioAppearancePreferences {
+        var cleaned = appearance
+        if case .custom(let hex) = cleaned.accentSource, StudioSRGB(hex: hex) == nil {
+            cleaned.accentSource = .system
+        }
+        func sanitizeOverrideSet(_ set: inout StudioThemeColorOverrideSet) {
+            if let hex = set.canvasHex, StudioSRGB(hex: hex) == nil { set.canvasHex = nil }
+            if let hex = set.surfaceHex, StudioSRGB(hex: hex) == nil { set.surfaceHex = nil }
+            if let hex = set.sidebarHex, StudioSRGB(hex: hex) == nil { set.sidebarHex = nil }
+            if let hex = set.accentHex, StudioSRGB(hex: hex) == nil { set.accentHex = nil }
+        }
+        sanitizeOverrideSet(&cleaned.themeOverrides.light)
+        sanitizeOverrideSet(&cleaned.themeOverrides.dark)
+        return cleaned
+    }
+
+    private static func sanitizeLayout(_ layout: WorkspaceLayout) -> WorkspaceLayout {
+        var cleaned = layout
+        var seenCols = Set<String>()
+        var sanitizedColumns: [TableColumnConfig] = []
+        for var col in layout.columns {
+            guard !col.id.isEmpty, seenCols.insert(col.id).inserted else { continue }
+            col.width = col.width.isFinite ? min(max(col.width, 24), 1200) : 110
+            sanitizedColumns.append(col)
+        }
+        if sanitizedColumns.count > Self.maxColumnsPerLayout {
+            var remainingHidden = max(0, Self.maxColumnsPerLayout - sanitizedColumns.filter(\.isVisible).count)
+            var keptVisible = 0
+            sanitizedColumns = sanitizedColumns.filter { col in
+                if col.isVisible {
+                    guard keptVisible < Self.maxColumnsPerLayout else { return false }
+                    keptVisible += 1
+                    return true
+                } else {
+                    guard remainingHidden > 0 else { return false }
+                    remainingHidden -= 1
+                    return true
+                }
+            }
+        }
+        cleaned.columns = sanitizedColumns
+
+        if var ext = layout.studioExtensions {
+            ext.browserFacetKeys = StudioWorkspaceExtensions.normalizedFacets(ext.browserFacetKeys)
+            ext.rightPanelSlots = StudioWorkspaceExtensions.validatedRightPanelSlots(ext.rightPanelSlots)
+            ext.pinnedToolbarCommands = StudioWorkspaceExtensions.normalizedToolbarCommands(ext.pinnedToolbarCommands)
+            ext.rightPanelSplitFraction = ext.rightPanelSplitFraction.isFinite
+                ? min(max(ext.rightPanelSplitFraction, 0.25), 0.75)
+                : 0.44
+            ext.albumCoverZoomPoints = ext.albumCoverZoomPoints.isFinite
+                ? min(max(ext.albumCoverZoomPoints, 96.0), 320.0)
+                : 160.0
+            if ext.albumCaptionTemplate.detailTokens.count > 3 {
+                ext.albumCaptionTemplate.detailTokens = Array(ext.albumCaptionTemplate.detailTokens.prefix(3))
+            }
+            ext.transportMetadata = sanitizeTransportMetadata(ext.transportMetadata)
+            cleaned.studioExtensions = ext
+        }
+        return cleaned
+    }
+
+    private static func sanitizeTransportMetadata(_ template: StudioTransportMetadataTemplate) -> StudioTransportMetadataTemplate {
+        func sanitizeLine(_ tokens: [StudioTransportToken]) -> [StudioTransportToken] {
+            var result: [StudioTransportToken] = []
+            for token in tokens {
+                guard result.count < StudioTransportMetadataTemplate.maxTokensPerLine else { break }
+                switch token {
+                case .customField(let key):
+                    let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if StudioTransportMetadataTemplate.isValidCustomFieldKey(trimmed) {
+                        result.append(.customField(trimmed))
+                    }
+                case .virtualTag(let key):
+                    let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmed.isEmpty {
+                        result.append(.virtualTag(trimmed))
+                    }
+                case .separator(let raw):
+                    if StudioTransportMetadataTemplate.allowedSeparators.contains(raw) {
+                        result.append(.separator(raw))
+                    }
+                default:
+                    result.append(token)
+                }
+            }
+            return result
+        }
+        var cleaned = template
+        cleaned.line1Tokens = sanitizeLine(template.line1Tokens)
+        cleaned.line2Tokens = sanitizeLine(template.line2Tokens)
+        return cleaned
+    }
+
+    private static func sanitizeSmartRuleGroup(_ group: SmartRuleGroup, depth: Int) -> SmartRuleGroup {
+        var cleaned = group
+        if depth >= maxSmartRuleNestingDepth {
+            cleaned.children = group.children.filter {
+                if case .predicate = $0 { return true }
+                return false
+            }
+            return cleaned
+        }
+        cleaned.children = group.children.map { child in
+            switch child {
+            case .predicate:
+                return child
+            case .group(let nested):
+                return .group(sanitizeSmartRuleGroup(nested, depth: depth + 1))
+            }
+        }
+        return cleaned
     }
 
     public func encodeJSON() throws -> Data {
         try validate()
+        let cleaned = sanitized()
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
-        return try encoder.encode(self)
+        return try encoder.encode(cleaned)
+    }
+
+    internal static func validateJSONTextBytes(_ data: Data) throws {
+        guard String(data: data, encoding: .utf8) != nil else {
+            throw DecodingError.dataCorrupted(
+                DecodingError.Context(codingPath: [], debugDescription: "Portable setup file is not valid UTF-8 JSON.")
+            )
+        }
+        var inString = false
+        var escaped = false
+        for byte in data {
+            if inString {
+                if escaped {
+                    escaped = false
+                } else if byte == 0x5C {
+                    escaped = true
+                } else if byte == 0x22 {
+                    inString = false
+                } else if byte < 0x20 {
+                    throw DecodingError.dataCorrupted(
+                        DecodingError.Context(codingPath: [], debugDescription: "JSON string contains an unescaped control character.")
+                    )
+                }
+            } else if byte == 0x22 {
+                inString = true
+            } else if byte < 0x20 && byte != 0x09 && byte != 0x0A && byte != 0x0D {
+                throw DecodingError.dataCorrupted(
+                    DecodingError.Context(codingPath: [], debugDescription: "JSON contains an illegal control character.")
+                )
+            }
+        }
+        guard !inString else {
+            throw DecodingError.dataCorrupted(
+                DecodingError.Context(codingPath: [], debugDescription: "Unterminated JSON string.")
+            )
+        }
+        // Validate escapes, \uXXXX hex sequences, surrogates, and structure before JSONDecoder
+        // (works around a Swift 6 FoundationEssentials JSONDecoder crash on malformed object keys).
+        _ = try JSONSerialization.jsonObject(with: data, options: [])
     }
 
     public static func decodeJSON(_ data: Data) throws -> PortableSetupBundle {
         guard data.count <= Self.maxBytes else {
             throw PortableBundleError.payloadTooLarge(maxBytes: Self.maxBytes)
         }
+        try validateJSONTextBytes(data)
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let bundle = try decoder.decode(PortableSetupBundle.self, from: data)
         try bundle.validate()
-        return bundle
+        return bundle.sanitized()
     }
 }
 
@@ -195,6 +397,24 @@ public struct ShareableSkinBundle: Codable, Sendable, Hashable {
         self.theme = theme
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case kind, schemaVersion, exportedAt, author, description, theme
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.kind = try c.decode(String.self, forKey: .kind)
+        self.schemaVersion = try c.decode(Int.self, forKey: .schemaVersion)
+        self.exportedAt = try c.decode(Date.self, forKey: .exportedAt)
+        self.author = try c.decodeIfPresent(String.self, forKey: .author).map {
+            String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
+        }
+        self.description = try c.decodeIfPresent(String.self, forKey: .description).map {
+            String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(280))
+        }
+        self.theme = try c.decode(StudioThemeDocument.self, forKey: .theme)
+    }
+
     public func validate() throws {
         guard kind == Self.kindIdentifier else {
             throw PortableBundleError.invalidKind(expected: Self.kindIdentifier, actual: kind)
@@ -222,6 +442,7 @@ public struct ShareableSkinBundle: Codable, Sendable, Hashable {
         guard data.count <= Self.maxBytes else {
             throw PortableBundleError.payloadTooLarge(maxBytes: Self.maxBytes)
         }
+        try PortableSetupBundle.validateJSONTextBytes(data)
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         if let bundle = try? decoder.decode(ShareableSkinBundle.self, from: data) {

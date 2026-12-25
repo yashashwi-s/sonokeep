@@ -97,4 +97,114 @@ final class TagCodecSpecRegressionTests: XCTestCase {
         let rewrittenRaw = ID3TagCodec.inspectMP3RawFrames(data: rewritten)
         XCTAssertTrue(rewrittenRaw.contains { $0.frameID == "PRIV" })
     }
+
+    private func makeID3v24MP3(body: [UInt8], padding: Int = 0) -> Data {
+        let paddedBody = body + [UInt8](repeating: 0, count: padding)
+        var bytes = joined(ascii("ID3"), [4, 0, 0], syncsafe32(UInt32(paddedBody.count)), paddedBody)
+        let mpegFrame = joined([0xFF, 0xFB, 0x90, 0x00], [UInt8](repeating: 0xAA, count: 413))
+        for _ in 0..<5 { bytes += mpegFrame }
+        return Data(bytes)
+    }
+
+    private func makeUTF16BELyrics256() -> [UInt8] {
+        // 1 (UTF-16BE) + 3 ("eng") + 2 (empty desc) + 125 * 2 = 256 bytes (plain 0x00000100, syncsafe reads 128 where byte is 0x00)
+        var payload: [UInt8] = [0x02, 0x65, 0x6E, 0x67, 0x00, 0x00]
+        for _ in 0..<125 { payload += [0x00, 0x61] }
+        return payload
+    }
+
+    func testID3v24PlainSizeWithInternalZeroPreservesSubsequentFrames() throws {
+        let lyrics = makeUTF16BELyrics256()
+        XCTAssertEqual(lyrics.count, 256)
+        let usltFrame = joined(ascii("USLT"), u32BE(UInt32(lyrics.count)), [0, 0], lyrics)
+        let tit2Payload = joined([0x03], ascii("Kept Title"))
+        let tit2Frame = joined(ascii("TIT2"), u32BE(UInt32(tit2Payload.count)), [0, 0], tit2Payload)
+        let tpe1Payload = joined([0x03], ascii("Kept Artist"))
+        let tpe1Frame = joined(ascii("TPE1"), u32BE(UInt32(tpe1Payload.count)), [0, 0], tpe1Payload)
+        let privPayload = joined(ascii("com.example.keep"), [0x00], ascii("data"))
+        let privFrame = joined(ascii("PRIV"), u32BE(UInt32(privPayload.count)), [0, 0], privPayload)
+
+        let mp3 = makeID3v24MP3(body: joined(usltFrame, tit2Frame, tpe1Frame, privFrame))
+        let url = URL(fileURLWithPath: "/tmp/id3v24-plain-zero.mp3")
+
+        let (track, _) = try ID3TagCodec.readMP3(data: mp3, url: url)
+        XCTAssertEqual(track.title, "Kept Title")
+        XCTAssertEqual(track.artists, ["Kept Artist"])
+        XCTAssertEqual(track.lyricsPlain, String(repeating: "a", count: 125))
+
+        var edited = track
+        edited.album = "New Album"
+        let rewritten = try ID3TagCodec.writeMP3(originalData: mp3, track: edited, artworks: [])
+        XCTAssertTrue(ID3TagCodec.inspectMP3RawFrames(data: rewritten).contains { $0.frameID == "PRIV" })
+        let (again, _) = try ID3TagCodec.readMP3(data: rewritten, url: url)
+        XCTAssertEqual(again.title, "Kept Title")
+        XCTAssertEqual(again.artists, ["Kept Artist"])
+        XCTAssertEqual(again.album, "New Album")
+        XCTAssertEqual(again.lyricsPlain, String(repeating: "a", count: 125))
+    }
+
+    func testID3v24PlainSizeLastFrameBeforePaddingPreservesFullLyrics() throws {
+        let lyrics = makeUTF16BELyrics256()
+        let tit2Payload = joined([0x03], ascii("Kept Title"))
+        let tit2Frame = joined(ascii("TIT2"), u32BE(UInt32(tit2Payload.count)), [0, 0], tit2Payload)
+        let usltFrame = joined(ascii("USLT"), u32BE(UInt32(lyrics.count)), [0, 0], lyrics)
+
+        let mp3 = makeID3v24MP3(body: joined(tit2Frame, usltFrame), padding: 512)
+        let url = URL(fileURLWithPath: "/tmp/id3v24-plain-padding.mp3")
+
+        let (track, _) = try ID3TagCodec.readMP3(data: mp3, url: url)
+        XCTAssertEqual(track.title, "Kept Title")
+        XCTAssertEqual(track.lyricsPlain, String(repeating: "a", count: 125))
+
+        var edited = track
+        edited.album = "New Album"
+        let rewritten = try ID3TagCodec.writeMP3(originalData: mp3, track: edited, artworks: [])
+        let (again, _) = try ID3TagCodec.readMP3(data: rewritten, url: url)
+        XCTAssertEqual(again.album, "New Album")
+        XCTAssertEqual(again.lyricsPlain, String(repeating: "a", count: 125))
+    }
+
+    func testID3v24PlainSizeAllCapsLyricsNotMistakenForNextFrameID() throws {
+        // 1 + 3 + 1 + 251 = 256 bytes, all 'A' so offset 128 starts with "AAAA"
+        let lyrics = joined([0x00], ascii("eng"), [0x00], [UInt8](repeating: 0x41, count: 251))
+        XCTAssertEqual(lyrics.count, 256)
+        let usltFrame = joined(ascii("USLT"), u32BE(UInt32(lyrics.count)), [0, 0], lyrics)
+        let tit2Payload = joined([0x03], ascii("Kept Title"))
+        let tit2Frame = joined(ascii("TIT2"), u32BE(UInt32(tit2Payload.count)), [0, 0], tit2Payload)
+
+        let mp3 = makeID3v24MP3(body: joined(usltFrame, tit2Frame), padding: 512)
+        let url = URL(fileURLWithPath: "/tmp/id3v24-plain-caps.mp3")
+
+        let (track, _) = try ID3TagCodec.readMP3(data: mp3, url: url)
+        XCTAssertEqual(track.title, "Kept Title")
+        XCTAssertEqual(track.lyricsPlain, String(repeating: "A", count: 251))
+
+        var edited = track
+        edited.album = "New Album"
+        let rewritten = try ID3TagCodec.writeMP3(originalData: mp3, track: edited, artworks: [])
+        let (again, _) = try ID3TagCodec.readMP3(data: rewritten, url: url)
+        XCTAssertEqual(again.album, "New Album")
+        XCTAssertEqual(again.lyricsPlain, String(repeating: "A", count: 251))
+    }
+
+    func testID3v24ValidSyncsafeBeforeCleanAndDirtyPaddingStaysIntact() throws {
+        let lyrics = makeUTF16BELyrics256()
+        let tit2Payload = joined([0x03], ascii("Kept Title"))
+        let tit2Frame = joined(ascii("TIT2"), syncsafe32(UInt32(tit2Payload.count)), [0, 0], tit2Payload)
+        let usltFrame = joined(ascii("USLT"), syncsafe32(UInt32(lyrics.count)), [0, 0], lyrics)
+
+        // Clean zero padding
+        let cleanMP3 = makeID3v24MP3(body: joined(tit2Frame, usltFrame), padding: 512)
+        let url = URL(fileURLWithPath: "/tmp/id3v24-sync-padding.mp3")
+        let (cleanTrack, _) = try ID3TagCodec.readMP3(data: cleanMP3, url: url)
+        XCTAssertEqual(cleanTrack.title, "Kept Title")
+        XCTAssertEqual(cleanTrack.lyricsPlain, String(repeating: "a", count: 125))
+
+        // Dirty padding (zero byte followed by trailing non-zero corrupt bytes, longer than rawSz=512)
+        let dirtyTail = [UInt8(0x00), 0xFF, 0xFE] + [UInt8](repeating: 0xCC, count: 400)
+        let dirtyMP3 = makeID3v24MP3(body: joined(tit2Frame, usltFrame, dirtyTail), padding: 0)
+        let (dirtyTrack, _) = try ID3TagCodec.readMP3(data: dirtyMP3, url: url)
+        XCTAssertEqual(dirtyTrack.title, "Kept Title")
+        XCTAssertEqual(dirtyTrack.lyricsPlain, String(repeating: "a", count: 125))
+    }
 }
