@@ -3,7 +3,51 @@ import Network
 import XCTest
 import SonoKeepCore
 import SonoKeepIntegrations
+import SonoKeepSync
 @testable import SonoKeep
+
+/// A Mac whose song got shorter after it had said how long it is.
+private struct ShrunkenSongMac: SyncServerHandler {
+    let serverPeerID = "mac-shrunken-01"
+    let serverDisplayName = "Shrunken Mac"
+    let serverDeviceModel = "Mac15,10"
+    let song = Data(repeating: 7, count: 40_000)
+
+    func handleHello(_ hello: SyncHelloMessage, fromPeerID: String) async throws -> SyncHelloMessage {
+        SyncHelloMessage(peerID: serverPeerID, displayName: serverDisplayName, deviceModel: serverDeviceModel)
+    }
+
+    func handleScopeGet(_ req: SyncScopeGetMessage, fromPeerID: String) async throws -> SyncScopeResponseMessage {
+        SyncScopeResponseMessage(scope: SyncScopeConfiguration(), matchedTrackCount: 0, estimatedTransferBytes: 0)
+    }
+
+    func handleScopeUpdate(_ req: SyncScopeUpdateMessage, fromPeerID: String) async throws -> SyncScopeResponseMessage {
+        SyncScopeResponseMessage(scope: req.scope, matchedTrackCount: 0, estimatedTransferBytes: 0)
+    }
+
+    func handleChangeLog(_ req: SyncChangeLogRequestMessage, fromPeerID: String) async throws -> SyncChangeLogResponseMessage {
+        SyncChangeLogResponseMessage(
+            entries: [], latestSeq: 1, hasMore: false, tracks: [], manualPlaylists: [], smartPlaylists: []
+        )
+    }
+
+    func handleMutationPush(_ req: SyncMutationPushMessage, fromPeerID: String) async throws -> SyncMutationAckMessage {
+        SyncMutationAckMessage(batchID: req.batchID, alreadyApplied: false, appliedCount: 0, serverLatestSeq: 1)
+    }
+
+    func handleFileChunk(_ req: SyncFileChunkRequestMessage, fromPeerID: String) async throws -> SyncFileChunkResponseMessage {
+        let rest = Data(song.dropFirst(Int(req.byteOffset)).prefix(req.maxLength))
+        let meta = SyncFileChunkMeta(
+            contentSHA256: req.contentSHA256, byteOffset: req.byteOffset, totalBytes: 100_000, isEOF: false,
+            fileSHA256: req.contentSHA256, chunkSHA256: SyncSHA256.hashData(rest)
+        )
+        return SyncFileChunkResponseMessage(meta: meta, chunkData: rest)
+    }
+
+    func handleArtwork(_ req: SyncArtworkRequestMessage, fromPeerID: String) async throws -> SyncArtworkResponseMessage {
+        throw SyncErrorMessage(code: .artworkNotFound, message: "None")
+    }
+}
 
 /// Damaged or odd data from outside must never stop or freeze the app.
 final class MobileDamagedFileTests: XCTestCase {
@@ -124,5 +168,67 @@ final class MobileDamagedFileTests: XCTestCase {
             local: [kept], incoming: [], localTombstones: [:], incomingTombstones: [id: Date(timeIntervalSince1970: 1e30)]
         )
         XCTAssertTrue(deleted.profiles.isEmpty)
+    }
+
+    // MARK: - Songs from the Mac
+
+    /// The phone asked for the missing end again and again, so the sync never came to an end.
+    func testASongThatGotShorterOnTheMacEndsTheDownload() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ShrunkenSong-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let mac = ShrunkenSongMac()
+        let server = SyncServerListener(handler: mac, pskStore: InMemorySyncPSKStore())
+        defer { Task { await server.stopAll() } }
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (code, pairingPort) = try await server.startPairingWindow()
+        func loopback(_ port: UInt16) throws -> NWEndpoint {
+            .hostPort(host: .ipv4(.loopback), port: try XCTUnwrap(NWEndpoint.Port(rawValue: port)))
+        }
+        let keys = InMemorySyncPSKStore()
+        _ = try await SyncClientSession.pair(
+            with: try loopback(pairingPort), sixDigitCode: code.code, clientPeerID: "iphone-shrunken",
+            clientDisplayName: "iPhone", clientDeviceModel: "iPhone17,1", pskStore: keys
+        )
+        let port = await server.syncPort
+        let session = SyncClientSession(
+            endpoint: try loopback(try XCTUnwrap(port)), serverPeerID: mac.serverPeerID,
+            clientPeerID: "iphone-shrunken", pskStore: keys
+        )
+        defer { Task { await session.disconnect() } }
+        try await session.connect(timeoutSeconds: 10)
+
+        let download = Task {
+            try await session.downloadFile(
+                contentSHA256: "shrunken", stagingDirectory: folder,
+                destinationURL: folder.appendingPathComponent("Song.flac"), dataLaneCount: 1, chunkSize: 32 * 1_024,
+                safetyReserveBytes: 0, availableBytesProvider: { 1_000_000_000 }
+            )
+        }
+        let limit = Task {
+            try await Task.sleep(for: .seconds(20))
+            download.cancel()
+        }
+        defer { limit.cancel() }
+        do {
+            _ = try await download.value
+            XCTFail("Half a song is not a song")
+        } catch {
+            XCTAssertTrue(error is SyncTransferError, "\(error)")
+        }
+    }
+
+    func testASongOfImpossibleSizeCountsAsTooLarge() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ImpossibleSize-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let writer = try ResumableFileWriter(stagingDirectory: folder, contentSHA256: "impossible")
+        defer { writer.closeHandle() }
+        XCTAssertThrowsError(try writer.ensureStorageAvailable(
+            totalFileBytes: .max, availableBytesProvider: { 1_000_000_000 }
+        )) { error in
+            guard case SyncTransferError.storageFull = error else { return XCTFail("\(error)") }
+        }
     }
 }
