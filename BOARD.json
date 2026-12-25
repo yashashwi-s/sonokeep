@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-25T07:00:00Z",
-  "now": "The seventh version holds everything up to noon. A check without a Mac found one place where two branches had added the same line; without its repair the iPhone app would not have built. It goes to the Macs at five past one.",
+  "updated": "2026-12-25T07:35:00Z",
+  "now": "The seventh version, everything the other runs made until noon, is with the Macs. The answer takes an hour or two. Meanwhile the newest iPhone repairs are joined for the version after it.",
   "limits": {
-    "at": "2026-12-25T06:56:25Z",
-    "window": 53,
+    "at": "2026-12-25T07:25:15Z",
+    "window": 59,
     "reset": "2026-12-25T09:50:00Z",
-    "week": 59
+    "week": 60
   },
   "cards": [
     {
@@ -14,8 +14,8 @@
       "title": "One version of the app with everything together",
       "type": "test",
       "status": "testing",
-      "note": "The sixth version was checked: everything passes on the iPhone and the iPad, and on the Mac everything but one test about edited tags. That mistake happened while two branches were joined and is repaired. The next check, with the newest repairs of all runs, starts at five past one.",
-      "updated": "2026-12-25T05:36:00Z",
+      "note": "The sixth version passed everything on the iPhone and the iPad, and on the Mac everything but one test; that mistake is repaired. The seventh version, with about a hundred more repairs, is with the Macs since five past one.",
+      "updated": "2026-12-25T07:35:00Z",
       "commits": [],
       "media": [],
       "comments": []
