@@ -164,13 +164,13 @@ public struct SonoKeepHelpView: View {
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
     @Environment(\.colorSchemeContrast) private var contrast
-    private let onExportDiagnostics: (() -> Void)?
+    private let onExportDiagnostics: (() -> Bool)?
     @State private var searchQuery: String = ""
     @State private var isReportBugSheetPresented: Bool = false
 
     public init(
         navState: HelpWindowNavigationState,
-        onExportDiagnostics: (() -> Void)? = nil
+        onExportDiagnostics: (() -> Bool)? = nil
     ) {
         self.navState = navState
         self.onExportDiagnostics = onExportDiagnostics
