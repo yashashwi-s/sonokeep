@@ -1,0 +1,35 @@
+{
+ "colour": "green",
+ "say": [
+  {
+   "from": 0,
+   "to": 99,
+   "lines": [
+    "Run a finger",
+    "along the shelf."
+   ]
+  }
+ ],
+ "shots": [
+  {
+   "page": "tall-shelf",
+   "clip": "shelf",
+   "from": "shelf+0",
+   "len": 9.6,
+   "view": 0.1
+  }
+ ],
+ "loop": 0.4,
+ "music": {
+  "song": 1087,
+  "from": 48.0,
+  "round": true
+ },
+ "stills": [
+  0,
+  2,
+  4,
+  6,
+  8
+ ]
+}

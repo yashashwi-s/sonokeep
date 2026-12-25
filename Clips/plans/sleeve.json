@@ -1,0 +1,35 @@
+{
+ "colour": "red",
+ "say": [
+  {
+   "from": 0,
+   "to": 99,
+   "lines": [
+    "Every cover",
+    "has a back."
+   ]
+  }
+ ],
+ "shots": [
+  {
+   "page": "tall-sleeve",
+   "clip": "raven",
+   "from": "raven+0",
+   "len": 5.8,
+   "view": 0.05
+  }
+ ],
+ "loop": 0.3,
+ "music": {
+  "song": 1039,
+  "from": 28.8,
+  "round": true
+ },
+ "stills": [
+  0,
+  1.2,
+  1.5,
+  3,
+  5
+ ]
+}

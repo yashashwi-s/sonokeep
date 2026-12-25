@@ -1,0 +1,44 @@
+{
+ "colour": "black",
+ "say": [
+  {
+   "from": 0,
+   "to": 1.9,
+   "lines": [
+    "42 albums,",
+    "from A to Z."
+   ]
+  },
+  {
+   "from": 2.2,
+   "to": 99,
+   "lines": [
+    "The same albums,",
+    "by colour."
+   ]
+  }
+ ],
+ "shots": [
+  {
+   "page": "tall-colour",
+   "clip": "sort",
+   "from": "grid+0.2",
+   "len": 10,
+   "view": 0.1
+  }
+ ],
+ "loop": 0.5,
+ "music": {
+  "song": 1044,
+  "from": 25.043478,
+  "round": true
+ },
+ "stills": [
+  0,
+  1.5,
+  2.2,
+  3,
+  5,
+  8
+ ]
+}

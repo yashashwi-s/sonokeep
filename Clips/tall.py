@@ -374,6 +374,8 @@ def made(m, length):
         c = m["curve"]
         shot = Shot(dict(page=c["page"], clip=c["clip"], **{"from": c["from"]}))
         args = ["eqsound.py", m["song"], m["from"], length, next(f for f in (f"{rec}/{c['page']}/seen.tsv", f"{rec}/{c['page']}/touches.tsv") if os.path.exists(f)), wav, "--zero", shot.zero, "--graph", *c["graph"], "--speed", shot.speed]
+    elif "blind" in m:                               # {"rate": 48, "parts": [[second, "A", "B", "+A" or "-"], ...]}
+        args = ["blindsound.py", m["song"], m["from"], length, wav, "--rate", m["blind"]["rate"]] + [x for q in m["blind"]["parts"] for x in ("--part", *q)]
     else:
         args = ["jumpsound.py", m["song"], m["from"], length, wav] + [x for j in m.get("jumps", []) for x in ("--jump", *j)]
     subprocess.run([sys.executable, f"{here}/{args[0]}"] + [str(a) for a in args[1:]] + ["--music", music] + (["--loop"] if m.get("round") else []), check=True)
@@ -383,7 +385,7 @@ def made(m, length):
 def sound(video, length):
     """The song on its own borders, or a finished sound made for this clip. -14 LUFS, true peak under -2 dB."""
     m = plan["music"]
-    if m.get("round") or "jumps" in m or "curve" in m:
+    if m.get("round") or "jumps" in m or "curve" in m or "blind" in m:
         m = made(m, length)
     if "file" in m:
         song, cut = f"{out}/{m['file']}", f"atrim=0:{length}"

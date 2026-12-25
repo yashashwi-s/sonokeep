@@ -1,0 +1,85 @@
+{
+ "colour": "yellow",
+ "say": [
+  {
+   "from": 0,
+   "to": 4.5,
+   "lines": [
+    "A is the song.",
+    "Listen."
+   ]
+  },
+  {
+   "from": 4.8,
+   "to": 9.3,
+   "lines": [
+    "B is the same song",
+    "at 48 kbps."
+   ]
+  },
+  {
+   "from": 9.6,
+   "to": 14.1,
+   "lines": [
+    "X is one of them.",
+    "Listen again."
+   ]
+  },
+  {
+   "from": 14.4,
+   "to": 99,
+   "lines": [
+    "One right guess",
+    "proves nothing."
+   ]
+  }
+ ],
+ "shots": [
+  {
+   "page": "tall-blind",
+   "clip": "blind0",
+   "from": "blind0@+0",
+   "len": 19.2,
+   "view": 0.1
+  }
+ ],
+ "loop": 0.4,
+ "music": {
+  "song": 853,
+  "from": 38.582,
+  "round": true,
+  "blind": {
+   "rate": 48,
+   "parts": [
+    [
+     0,
+     "A"
+    ],
+    [
+     4.8,
+     "B"
+    ],
+    [
+     9.6,
+     "B"
+    ],
+    [
+     14.4,
+     "-"
+    ],
+    [
+     15.6,
+     "+A"
+    ]
+   ]
+  }
+ },
+ "stills": [
+  0,
+  5,
+  10,
+  14.6,
+  15.4,
+  17
+ ]
+}

@@ -21,6 +21,7 @@ A plan with `open` is a draft: those lines say what has to be looked at in the f
     Clips/jumpsound.py SONG FROM SECONDS OUT.wav --music FOLDER --loop            a piece that goes round without a seam
     Clips/jumpsound.py SONG FROM SECONDS OUT.wav --music FOLDER --jump AT TO      at second AT the song goes to its second TO
     Clips/eqsound.py SONG FROM SECONDS GAINS.json OUT.wav --music FOLDER --loop   the app's equalizer while bands are moved
+    Clips/blindsound.py SONG FROM SECONDS OUT.wav --part 0 A --part 4.8 B ...     the same bars as they are and as a small MP3
     Clips/eqsound.py --test                                                       compares it with the curve it should have
 
 The plan of the clip then says `"music": {"file": "OUT.wav", "edge": 0.0001}`: the usual short fade at both ends would make a hole where it goes round.
