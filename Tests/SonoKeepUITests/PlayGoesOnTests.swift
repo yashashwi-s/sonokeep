@@ -143,6 +143,17 @@ final class PlayGoesOnTests: XCTestCase {
         XCTAssertEqual(state.queueManager.queue.count, 5)
     }
 
+    /// Each jump after Stop put one more copy of the song into the queue.
+    func testABookmarkOfTheStoppedSongAddsNoCopy() async throws {
+        try await addSilentRows(3)
+        state.queueManager.replaceQueue(songs.map(\.id), startAt: 0)
+        state.syncQueueSnapshot()
+        state.currentTrack = songs[0]
+        await state.jumpToBookmark(TrackBookmark(trackID: songs[0].id, trackPath: songs[0].filePath, positionSeconds: 5, name: "Solo"))
+        XCTAssertEqual(state.queueManager.queue, songs.map(\.id))
+        XCTAssertEqual(state.queueManager.currentIndex, 0)
+    }
+
     /// The volume shortcut works everywhere, also while the sound is off. The menu switches it on again, the shortcut did not.
     func testTheVolumeShortcutEndsMute() {
         state.volume = 0.5

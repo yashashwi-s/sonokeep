@@ -1419,6 +1419,11 @@ extension AppState {
             showToast(String(localized: "Track Offline"), detail: String(localized: "Reconnect the drive containing \(target.displayTitle)."), isError: true)
             return
         }
+        // Stopped in this very song: it is in the queue already.
+        if queueManager.currentTrackID == target.id {
+            await startPlaybackOfCurrentQueueTrack(startAt: bookmark.positionSeconds)
+            return
+        }
         let started = await playTrackNowKeepingUpcoming(target)
         if started && playbackEngine.currentTrack?.id == target.id {
             seek(to: bookmark.positionSeconds)
