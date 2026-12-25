@@ -1,0 +1,72 @@
+iphone: build success, tests failure
+	 Executed 10 tests, with 0 failures (0 unexpected) in 3.029 (3.035) seconds
+	 Executed 10 tests, with 2 failures (1 unexpected) in 2.763 (2.772) seconds
+	 Executed 12 tests, with 0 failures (0 unexpected) in 0.966 (0.975) seconds
+	 Executed 12 tests, with 0 failures (0 unexpected) in 4.259 (4.273) seconds
+	 Executed 12 tests, with 1 test skipped and 0 failures (0 unexpected) in 4.793 (4.802) seconds
+	 Executed 12 tests, with 3 failures (0 unexpected) in 100.659 (100.667) seconds
+	 Executed 13 tests, with 0 failures (0 unexpected) in 0.200 (0.233) seconds
+	 Executed 13 tests, with 0 failures (0 unexpected) in 16.068 (16.078) seconds
+	 Executed 13 tests, with 5 failures (0 unexpected) in 13.644 (13.686) seconds
+	 Executed 14 tests, with 0 failures (0 unexpected) in 26.285 (26.295) seconds
+	 Executed 14 tests, with 0 failures (0 unexpected) in 3.688 (3.834) seconds
+	 Executed 15 tests, with 0 failures (0 unexpected) in 1.469 (1.477) seconds
+	 Executed 15 tests, with 0 failures (0 unexpected) in 4.403 (4.422) seconds
+	 Executed 15 tests, with 0 failures (0 unexpected) in 55.016 (55.990) seconds
+	 Executed 15 tests, with 1 test skipped and 0 failures (0 unexpected) in 6.050 (6.233) seconds
+	 Executed 18 tests, with 0 failures (0 unexpected) in 10.740 (10.751) seconds
+	 Executed 18 tests, with 0 failures (0 unexpected) in 2.491 (2.515) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.033 (0.034) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.088 (0.090) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 2.479 (2.480) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 2.613 (2.614) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 45.109 (45.119) seconds
+	 Executed 20 tests, with 0 failures (0 unexpected) in 5.863 (5.875) seconds
+	 Executed 20 tests, with 0 failures (0 unexpected) in 7.689 (7.701) seconds
+	 Executed 21 tests, with 0 failures (0 unexpected) in 19.503 (19.517) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.050 (0.052) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.189 (0.191) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.937 (0.941) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 1.643 (1.650) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.007 (0.057) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.017 (0.037) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.019 (0.022) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 1.745 (1.749) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 6.524 (6.529) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.028 (0.060) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.053 (0.055) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.138 (0.141) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.192 (0.217) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.794 (0.798) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 2.492 (2.496) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 88.847 (88.854) seconds
+	 Executed 53 tests, with 0 failures (0 unexpected) in 12.481 (12.513) seconds
+	 Executed 542 tests, with 2 tests skipped and 10 failures (1 unexpected) in 547.719 (550.875) seconds
+	 Executed 542 tests, with 2 tests skipped and 10 failures (1 unexpected) in 547.719 (550.877) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.094 (0.096) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.778 (0.782) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 1.327 (1.330) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 1.667 (1.673) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 18.845 (18.849) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 2.137 (2.140) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.193 (0.197) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.415 (0.419) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.456 (0.461) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.505 (0.509) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.540 (0.544) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.540 (0.880) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.898 (1.826) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 1.031 (1.037) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 13.832 (13.838) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 1.098 (1.104) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 47.255 (47.264) seconds
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileNeonPlaybackBatteryTests.swift:456: error: -[SonoKeepMobileTests.MobileNeonPlaybackBatteryTests testBackgroundTrackChangeSkipsWaveformDecodeAndHydratesOnForeground] : XCTAssertNotNil failed - Artwork palette must remain ready in background so unlock never flashes default colors
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileNeonPlaybackBatteryTests.swift:457: error: -[SonoKeepMobileTests.MobileNeonPlaybackBatteryTests testBackgroundTrackChangeSkipsWaveformDecodeAndHydratesOnForeground] : XCTAssertNotNil failed - Artwork tint must remain ready in background
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileNeonPlaybackBatteryTests.swift:468: error: -[SonoKeepMobileTests.MobileNeonPlaybackBatteryTests testBackgroundTrackChangeSkipsWaveformDecodeAndHydratesOnForeground] : XCTAssertNotNil failed
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileNeonPlaybackBatteryTests.swift:469: error: -[SonoKeepMobileTests.MobileNeonPlaybackBatteryTests testBackgroundTrackChangeSkipsWaveformDecodeAndHydratesOnForeground] : XCTAssertNotNil failed
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileNeonPlaybackBatteryTests.swift:574: error: -[SonoKeepMobileTests.MobileNeonPlaybackBatteryTests testLoudnessBGTaskBatchExpirationCompletesOnceAndGuardsRescheduling] : XCTAssertEqual failed: ("[false]") is not equal to ("[true]") - complete(false) must wait for scan unwind so SQLite is never mid-save
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileNeonSpeedTests.swift:184: error: -[SonoKeepMobileTests.MobileNeonSpeedTests testRepairRelocatedSongsSkipsLinkedFoldersButRepairsOfflineManagedTrack] : failed: caught error: "databaseError("Track upsert failed: FOREIGN KEY constraint failed")"
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileNeonSpeedTests.swift:226: error: -[SonoKeepMobileTests.MobileNeonSpeedTests testSurgicalPatchUpdatesBothOverlappingLinkedFolderTreesAndLookupMap] : XCTUnwrap failed: expected non-nil value of type "MobileFolderNode"
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobilePlaybackEdgeTests.swift:188: error: -[SonoKeepMobileTests.MobilePlaybackEdgeTests testPlayAfterTheSleepTimerGoesOnWithTheNextSong] : XCTAssertTrue failed
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobilePlaybackEdgeTests.swift:208: error: -[SonoKeepMobileTests.MobilePlaybackEdgeTests testPlayAfterTheSleepTimerStartsTheLastSongAgain] : XCTAssertTrue failed
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobilePlaybackEdgeTests.swift:217: error: -[SonoKeepMobileTests.MobilePlaybackEdgeTests testPlayAfterTheSleepTimerStartsTheLastSongAgain] : XCTAssertTrue failed
