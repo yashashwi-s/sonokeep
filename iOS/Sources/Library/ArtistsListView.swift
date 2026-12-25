@@ -86,9 +86,7 @@ public struct ArtistsListView: View {
                                 ForEach(NumberedRows(store.artists)) { row in
                                     let index = row.index
                                     let artist = row.item
-                                    NavigationLink {
-                                        ArtistDetailView(artistKey: artist.id, store: store)
-                                    } label: {
+                                    SongPageLink(.artist(artist.id)) {
                                         VStack(spacing: 10) {
                                             MobileArtworkImage(
                                                 artworkHash: artist.artworkHash,
@@ -160,9 +158,7 @@ public struct ArtistsListView: View {
                         List(NumberedRows(store.artists)) { row in
                             let index = row.index
                             let artist = row.item
-                            NavigationLink {
-                                ArtistDetailView(artistKey: artist.id, store: store)
-                            } label: {
+                            SongPageLink(.artist(artist.id), showsArrow: true) {
                                 HStack(spacing: 12) {
                                     MobileArtworkImage(
                                         artworkHash: artist.artworkHash,
@@ -413,9 +409,7 @@ public struct ArtistDetailView: View {
                                 spacing: 20
                             ) {
                                 ForEach(matching) { album in
-                                    NavigationLink {
-                                        AlbumDetailView(albumID: album.id, store: store)
-                                    } label: {
+                                    SongPageLink(.album(album.id)) {
                                         VStack(alignment: .leading, spacing: 6) {
                                             MobileArtworkImage(
                                                 artworkHash: album.artworkHash,
@@ -508,9 +502,7 @@ public struct ArtistDetailView: View {
                 if !matching.isEmpty {
                     Section(releaseType.pluralDisplayName) {
                         ForEach(matching) { album in
-                            NavigationLink {
-                                AlbumDetailView(albumID: album.id, store: store)
-                            } label: {
+                            SongPageLink(.album(album.id), showsArrow: true) {
                                 AlbumListRow(
                                     album: album,
                                     detail: album.year.map { "\($0) · \(MobileLibraryFormatting.songCountLabel(album.trackCount))" }

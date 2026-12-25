@@ -658,9 +658,7 @@ public struct AlbumsGridView: View {
         let matteRGB = palette.studio.surfaces.surface
         let secondaryLine = albumYearAndEditionLine(for: album)
 
-        return NavigationLink {
-            AlbumDetailView(albumID: album.id, store: store)
-        } label: {
+        return SongPageLink(.album(album.id)) {
             VStack(alignment: .leading, spacing: MobileDesignTokens.space8) {
                 Color.clear
                     .aspectRatio(1, contentMode: .fit)

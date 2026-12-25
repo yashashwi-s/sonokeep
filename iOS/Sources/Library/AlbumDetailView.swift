@@ -467,9 +467,7 @@ public struct AlbumDetailView: View {
             Text(title).font(.headline).accessibilityAddTraits(.isHeader)
             ForEach(items) { item in
                 if let related = store.album(containing: item.track.id), related.id != album?.id {
-                    NavigationLink {
-                        AlbumDetailView(albumID: related.id, store: store)
-                    } label: {
+                    SongPageLink(.album(related.id), showsArrow: true) {
                         creditLabel(related.title.shownName, item: item)
                     }
                 } else if let track = store.track(by: item.track.id) {
