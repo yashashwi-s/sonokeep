@@ -1,12 +1,12 @@
 {
  "area": "sound",
- "updated": "2026-12-25T07:23:22Z",
- "now": "All sound repairs are proven, and the redrawn meters are seen on pictures. A last look for faults before the end at 19:00.",
+ "updated": "2026-12-25T10:04:54Z",
+ "now": "All sound work is finished and proven. One last check of everything together starts at 16:28.",
  "limits": {
-  "at": "2026-12-25T07:23:00Z",
-  "window": 58,
-  "reset": "2026-12-25T09:50:00Z",
-  "week": 60
+  "at": "2026-12-25T10:04:14Z",
+  "window": 14,
+  "reset": "2026-12-25T14:50:00Z",
+  "week": 66
  },
  "cards": [
   {
@@ -166,8 +166,8 @@
    "title": "How much work each sound effect costs the computer",
    "type": "speed",
    "status": "done",
-   "note": "Every effect needs less than 1 % of one processor core with hi-res music, very long room correction files up to 8 %. Meters never made the song list redraw. The meters themselves did too much: scales were drawn again 30 times a second, and the waterfall was made of up to 3,072 little shapes; now it is one picture. Seen on pictures from a Mac, except the needle dials. Starting with a chosen headphone correction no longer reads all 8,850 headphones. Also corrected: +S and -S were swapped on the Mac's stereo picture. Proved by tests on a Mac and an iPhone simulator, and nobody has yet seen it on a real screen.",
-   "updated": "2026-12-25T07:23:22Z",
+   "note": "Every effect needs less than 1 % of one processor core with hi-res music, very long room correction files up to 8 %. Meters never made the song list redraw. The meters themselves did too much: scales were drawn again 30 times a second, and the waterfall was made of up to 3,072 little shapes; now it is one picture. Seen on pictures from a Mac, and the needles stand exactly where they should. Starting with a chosen headphone correction no longer reads all 8,850 headphones. Also corrected: +S and -S were swapped on the Mac's stereo picture. Proved by tests on a Mac and an iPhone simulator, and nobody has yet seen it on a real screen.",
+   "updated": "2026-12-25T10:04:54Z",
    "commits": [
     "9e1c03e",
     "387fae4",
@@ -187,6 +187,10 @@
     {
      "file": "HIFI-8-loudness.jpg",
      "caption": "Loudness over time"
+    },
+    {
+     "file": "HIFI-8-needle-dials.jpg",
+     "caption": "The needle dials in all six styles"
     }
    ],
    "comments": []

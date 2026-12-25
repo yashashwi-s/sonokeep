@@ -649,12 +649,14 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
             if isSubmission {
                 let ids = (repeated["id"] ?? []).map(UUID.init(uuidString:))
                 // Songs played while the phone was away arrive later with the time they were played.
-                let times = (repeated["time"] ?? []).map { Double($0).map { Date(timeIntervalSince1970: $0 / 1000) } }
+                let times = (repeated["time"] ?? []).map { Double($0).flatMap { $0.isFinite ? Date(timeIntervalSince1970: $0 / 1000) : nil } }
                 for (index, id) in ids.enumerated() {
                     guard let id else { continue }
                     let playedAt = times.indices.contains(index) ? times[index] : nil
+                    // An app that got no answer sends its plays again, with the same times.
                     try? await database.recordPlay(
-                        trackID: id, completed: true, durationPlayed: 0, playedAt: min(playedAt ?? Date(), Date())
+                        trackID: id, completed: true, durationPlayed: 0, playedAt: min(playedAt ?? Date(), Date()),
+                        onlyOnce: playedAt != nil
                     )
                 }
                 reportChange(of: ids.compactMap { $0 })

@@ -121,9 +121,13 @@
 | 62102c5a, 8fab32f6 | an impossible file length from the partner ended the app; "New Code" twice left an old pairing listener open until quit | RandomWireTests, RandomPairingTests (3,000 rounds, network is a stand-in); check to come |
 | f7315e46, bfd2558b | phone removed on the Mac and paired again: plays counted twice after a lost answer; a playlist that had come back was deleted on both | lab with the real phone code: failed before; check to come |
 | 44f87ebd, 3635c4a1 | phone sync, lab, before -> after: 200 unsaved covers 17 s -> under 1 s; 40,000 plays 7 -> 1.3 s, 160,000 plays 42 -> 5 s | pages the same as before; check to come |
+| 3ae8eff8 | other apps on the network (OpenSubsonic): plays sent again after a lost answer counted twice (`recordPlay(onlyOnce:)`, same song and same time) | the library part in the lab; the whole way in `testOpenSubsonicAppsCanLoveRateAndCopyTheWholeLibrary`, Mac check to come |
+| (no change) | scrobble queue, OpenSubsonic and remote control server (lost answers, limits, damaged requests) | read only, no other fault found |
 | (test) | the iPhone's A-B loop has its own test now | iPhone check to come |
 
 **Mac and iPhone checks of 40cb1a9b: both green, so 305e8dba, 26afbb59, 96ae8b63 and the loop test of the iPhone are proven there.**
+
+**Checks of 8e6898d7: iPhone green; Mac: again only that one test, repaired in b935877e.** So every row up to 3635c4a1 is proven there (speed only in the lab, "Save Backup As…" after a failed start only builds), the CSV repair with the check of b935877e.
 
 **Checks of c812be11: iPhone green; Mac: only the new RandomExportTests was red (Apple's JSONSerialization drops an invisible U+FEFF at the start of a custom field; harmless, the test avoids it now).** So the inbox message, 874e674b, 720a2687 and c4ee52d5 are proven there; the CSV repair 4d507d92 with the next check.
 
