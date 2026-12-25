@@ -1,7 +1,7 @@
 {
  "area": "film",
- "updated": "2026-12-25T00:38:11Z",
- "now": "STORE: five of the seven iPhone videos in English are ready to watch, improved after a second round of criticism. The iPad is being recorded; German, Japanese and a first try with the Mac app follow.",
+ "updated": "2026-12-25T01:50:08Z",
+ "now": "STORE: the first two iPad videos can be watched, in landscape like the iPad pictures. German and Japanese are being recorded for the iPhone, and a first try with the Mac app; then the rest of the iPad.",
  "cards": [
   {
    "id": "STORE-0",
@@ -38,14 +38,18 @@
    "id": "STORE-2",
    "title": "STORE-2: App Store video, Own your music",
    "type": "film",
-   "status": "doing",
-   "note": "Recorded once more: the search did not find the album that had just been sent, so the end was empty. The earlier version can still be watched.",
-   "updated": "2026-12-24T23:57:29Z",
+   "status": "testing",
+   "note": "Second version. Songs arrive from a browser, the album is in the library, the search finds it, it plays. iPad for the first time, in landscape. Its scroll clips the covers on the left a little, that is being recorded again.",
+   "updated": "2026-12-25T01:50:08Z",
    "commits": [],
    "media": [
     {
      "file": "store-own-your-music-iphone-en-preview.mp4",
      "caption": "iPhone, English, with sound"
+    },
+    {
+     "file": "store-own-your-music-ipad-en-preview.mp4",
+     "caption": "iPad, English, with sound"
     }
    ],
    "comments": [
@@ -75,13 +79,17 @@
    "title": "STORE-4: App Store video, Lyrics",
    "type": "film",
    "status": "doing",
-   "note": "Recorded once more: the tap on a line missed. The change from light to dark in the middle of the song works now. The earlier version can still be watched.",
-   "updated": "2026-12-24T23:57:29Z",
+   "note": "iPad: finished, 22 seconds; the words follow the song, a tap jumps to a line, light turns dark in the middle of the song. iPhone: recorded once more, because the robot missed the song in the last try.",
+   "updated": "2026-12-25T01:50:08Z",
    "commits": [],
    "media": [
     {
      "file": "store-lyrics-iphone-en-preview.mp4",
      "caption": "iPhone, English, with sound"
+    },
+    {
+     "file": "store-lyrics-ipad-en-preview.mp4",
+     "caption": "iPad, English, with sound"
     }
    ],
    "comments": [
@@ -152,9 +160,9 @@
   }
  ],
  "limits": {
-  "at": "2026-12-25T00:38:02Z",
-  "window": 43,
+  "at": "2026-12-25T01:50:08Z",
+  "window": 69,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 45
+  "week": 49
  }
 }
