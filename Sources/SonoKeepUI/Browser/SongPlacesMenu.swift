@@ -35,7 +35,7 @@ struct SongPlacesMenu: View {
             Button("Go to Album") { appState.goToAlbum(for: track) }
         }
         if !artist.isEmpty {
-            Button("Go to Artist") { appState.goToArtist(named: artist) }
+            Button("Go to Artist") { appState.goToArtist(named: artist, otherwise: track.primaryArtist) }
         }
         if !isOnAlbumPage {
             Divider()
@@ -82,7 +82,19 @@ struct AlbumPlacesMenu: View {
         AddToPlaylistMenu(newName: album, appState: appState, songs: songs)
         if !artist.isEmpty {
             Divider()
-            Button("Go to Artist") { appState.goToArtist(named: artist) }
+            Button("Go to Artist") { goToArtist() }
+        }
+    }
+
+    private func goToArtist() {
+        guard artist == "Various Artists" else { return appState.goToArtist(named: artist) }
+        // Only a name of ours when no song has it as a tag. Then nobody of that name is on the Artists page.
+        Task {
+            if await songs().contains(where: { $0.albumArtists.contains(artist) }) {
+                appState.goToArtist(named: artist)
+            } else {
+                appState.showToast(String(localized: "No Artist Page for “\(GroupedNames.shown(artist))”"))
+            }
         }
     }
 }

@@ -359,6 +359,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
     @Published public var pendingAlbumSelection: PendingAlbumSelection? = nil
     @Published public var pendingArtistName: String? = nil
+    /// The song's own artist, for when the artist its album is filed under has no page.
+    var pendingArtistOtherwise = ""
     @Published public var pendingFolderPath: String? = nil
     @Published public var activeAutoDJSeed: AutoDJSeed? = nil
     var previousNonPlaylistSortSpec: TrackSortSpec? = nil
@@ -1077,6 +1079,16 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
+    /// Songs that left the library leave the selection and the kept rows of this window. Otherwise its inspector would
+    /// still show them, and an edit there would bring them back.
+    private func forgetSongs(_ ids: Set<UUID>) {
+        for id in ids { resolvedTrackCache.removeValue(forKey: id) }
+        if !resolvedSelectedTracks.isEmpty {
+            resolvedSelectedTracks = resolvedSelectedTracks.filter { !ids.contains($0.id) }
+        }
+        if !selectedTrackIDs.isDisjoint(with: ids) { selectedTrackIDs.subtract(ids) }
+    }
+
     /// Rows kept across a reload may be older than the database, so they are read again, for every window.
     private func readKeptRowsAgain() async {
         let windows = [self] + secondaryWindowStates.allObjects
@@ -1103,6 +1115,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     /// The edit of `draft`, put onto the rows the library holds now. Copies in memory can be older.
+    /// Songs that were removed from the library since are left out; saving them would bring them back, without their playlists.
     func commitPayload(of draft: InspectorTagsDraftSnapshot) async -> (tracks: [Track], operationName: String)? {
         let ids = draft.heldTracks.map(\.id)
         if ids.count > Self.longEdit {
@@ -1112,19 +1125,20 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 guard let read = try? await database.fetchTracksAndWriteCount(ids: ids, includeBlobs: false) else { break }
                 let rows = read.tracks + rowsInMemory(of: ids, besides: read.tracks)
                 let payload = await Self.workedOut(awayFromMain: true) {
-                    draft.buildCommitPayload(tracksByID: Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }))
+                    let rowsByID = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                    return draft.onlySongs(in: rowsByID).buildCommitPayload(tracksByID: rowsByID)
                 }
                 await onLongEditWorkedOutForTesting?()
                 let writes = try? await database.writeCount()
                 if writes == read.writes, libraryDataRevision == revision { return payload }
             }
         }
-        let fresh = (try? await database.fetchTracks(ids: ids)) ?? []
-        var rows = Dictionary(fresh.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let fresh = try? await database.fetchTracks(ids: ids)
+        var rows = Dictionary((fresh ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         if rows.count < ids.count {
             for id in ids where rows[id] == nil { rows[id] = tracksByID[id] ?? resolvedTrackCache[id] }
         }
-        return draft.buildCommitPayload(tracksByID: rows)
+        return (fresh == nil ? draft : draft.onlySongs(in: rows)).buildCommitPayload(tracksByID: rows)
     }
 
     /// Replaces tracks in place, optionally appending the ones not already present, in one pass.
@@ -3767,18 +3781,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         for id in deletedIDs {
             remainingByID.removeValue(forKey: id)
             remainingQueueTracks.removeValue(forKey: id)
-            resolvedTrackCache.removeValue(forKey: id)
         }
         if remainingByID.count != tracksByID.count { tracksByID = remainingByID }
         if remainingQueueTracks.count != queueTracksByID.count { queueTracksByID = remainingQueueTracks }
-        if !resolvedSelectedTracks.isEmpty {
-            resolvedSelectedTracks = resolvedSelectedTracks.filter { !deletedIDs.contains($0.id) }
-        }
         // Empty in a large library whose tracks have not been loaded (P0-B).
         if !allTracks.isEmpty {
             allTracks = allTracks.filter { !deletedIDs.contains($0.id) }
         }
-        selectedTrackIDs.subtract(deletedIDs)
+        for window in [self] + secondaryWindowStates.allObjects { window.forgetSongs(deletedIDs) }
         if let currentID = currentTrack?.id, deletedIDs.contains(currentID) {
             currentTrack = nil
         }
@@ -3877,11 +3887,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
-    public func goToArtist(named artistName: String) {
+    public func goToArtist(named artistName: String, otherwise: String = "") {
         let trimmed = artistName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         let didClear = clearAllTrackFiltersIfActive()
         let prevDest = destination
+        pendingArtistOtherwise = otherwise
         pendingArtistName = trimmed
         navigate(to: .artists)
         if didClear && prevDest == .artists {

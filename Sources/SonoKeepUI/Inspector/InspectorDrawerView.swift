@@ -100,7 +100,12 @@ internal struct InspectorTagsDraftSnapshot: Equatable {
         if dirtyFields.contains("discTotal"), let n = Int(discTotal.trimmingCharacters(in: .whitespaces)) { changes.discTotal = n }
         if dirtyFields.contains("year"), let n = Int(year.trimmingCharacters(in: .whitespaces).prefix(4)) { changes.year = n }
         if dirtyFields.contains("originalYear"), let n = Int(originalYear.trimmingCharacters(in: .whitespaces).prefix(4)) { changes.originalYear = n }
-        if dirtyFields.contains("bpm"), let n = Int(bpm.trimmingCharacters(in: .whitespaces)) { changes.bpm = n }
+        // Tempo programs write "120.5". Only whole numbers are kept, but the edit must not get lost without a word.
+        if dirtyFields.contains("bpm"),
+           let typed = Double(bpm.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")),
+           let n = Int(exactly: typed.rounded()) {
+            changes.bpm = n
+        }
         if dirtyFields.contains("releaseDate") { changes.releaseDate = releaseDate }
         if dirtyFields.contains("grouping") { changes.grouping = grouping }
         if dirtyFields.contains("comment") { changes.comment = comment }
@@ -176,6 +181,87 @@ internal struct InspectorTagsDraftSnapshot: Equatable {
         return (updatedTracks, opName)
     }
 
+    func onlySongs(in rows: [UUID: Track]) -> InspectorTagsDraftSnapshot {
+        var draft = self
+        draft.heldTracks.removeAll { rows[$0.id] == nil }
+        return draft
+    }
+
+    /// What the user typed on field `key`, to see whether it changed.
+    private func entry(_ key: String) -> [String] {
+        switch key {
+        case "title": return [title]
+        case "album": return [album]
+        case "trackNumber": return [trackNumber]
+        case "trackTotal": return [trackTotal]
+        case "discNumber": return [discNumber]
+        case "discTotal": return [discTotal]
+        case "year": return [year]
+        case "originalYear": return [originalYear]
+        case "releaseDate": return [releaseDate]
+        case "grouping": return [grouping]
+        case "comment": return [comment]
+        case "recordLabel": return [recordLabel]
+        case "catalogNumber": return [catalogNumber]
+        case "bpm": return [bpm]
+        case "musicalKey": return [musicalKey]
+        case "isCompilation": return [String(isCompilation)]
+        case "isGapless": return [String(isGapless)]
+        case "artists": return artists
+        case "albumArtists": return albumArtists
+        case "genres": return genres
+        case "composers": return composers
+        case "conductors": return conductors
+        case "performers": return performers
+        case "moods": return moods
+        case "work": return [work]
+        case "movement": return [movement]
+        case "movementNumber": return [movementNumber]
+        case "movementTotal": return [movementTotal]
+        case "orchestra": return [orchestra]
+        case "sortTitle": return [sortTitle]
+        case "sortArtist": return [sortArtist]
+        case "sortAlbum": return [sortAlbum]
+        case "sortAlbumArtist": return [sortAlbumArtist]
+        case "sortComposer": return [sortComposer]
+        case "rating": return [String(rating)]
+        case "isLoved": return [String(isLoved)]
+        default: return customRows.filter { "custom:\($0.key)" == key }.map(\.value)
+        }
+    }
+
+    /// What was typed after `saved` was taken, or nil when there is nothing more to save.
+    func editsMade(since saved: InspectorTagsDraftSnapshot) -> InspectorTagsDraftSnapshot? {
+        guard !dirtyFields.isEmpty else { return nil }
+        // Discarded meanwhile, and other songs are edited now.
+        guard heldTracks.map(\.id) == saved.heldTracks.map(\.id) else { return self }
+        let changed = dirtyFields.filter { key in
+            !saved.dirtyFields.contains(key) || entry(key) != saved.entry(key)
+                || addedMultiValues[key] != saved.addedMultiValues[key]
+                || removedMultiValues[key] != saved.removedMultiValues[key]
+                || replacedMultiFields.contains(key) != saved.replacedMultiFields.contains(key)
+        }
+        guard !changed.isEmpty else { return nil }
+        var rest = self
+        rest.dirtyFields = changed
+        rest.addedMultiValues = addedMultiValues.filter { changed.contains($0.key) }
+        rest.removedMultiValues = removedMultiValues.filter { changed.contains($0.key) }
+        rest.replacedMultiFields = replacedMultiFields.intersection(changed)
+        rest.removedCustomKeys = removedCustomKeys.filter { changed.contains("custom:\($0)") }
+        // Songs that differed have what was saved in common now. A list that was only added to can still differ.
+        for key in saved.dirtyFields.subtracting(changed)
+        where saved.addedMultiValues[key] == nil && saved.removedMultiValues[key] == nil {
+            rest.mixedFields.remove(key)
+        }
+        return rest
+    }
+
+    /// The name under which a typed custom field is kept: an existing row keeps its spelling, because only a field
+    /// marked under exactly that name is saved.
+    static func customKey(for typed: String, among keys: [String]) -> String {
+        keys.first { $0.caseInsensitiveCompare(typed) == .orderedSame } ?? typed
+    }
+
     static func empty(for tracks: [Track]) -> InspectorTagsDraftSnapshot {
         let first = tracks.first
         return InspectorTagsDraftSnapshot(
@@ -244,13 +330,8 @@ internal final class InspectorTagsDraftCoordinator: ObservableObject {
             onComplete?(false)
             return .committed(false)
         }
-        return await applyHandler { [weak self] ok in
-            if ok {
-                self?.savedSnapshot = nil
-                self?.hasUnsavedChanges = false
-            }
-            onComplete?(ok)
-        }
+        // The handler says itself what is left unsaved: more can have been typed while the files were written.
+        return await applyHandler(onComplete)
     }
 
     func discard() {
@@ -282,7 +363,10 @@ public struct InspectorDrawerView: View {
 
     public init() {}
 
-    private var inspectedTracks: [Track] {
+    private var inspectedTracks: [Track] { Self.inspectedTracks(in: appState) }
+
+    /// The songs the inspector shows now. A running task keeps the view value it started with, so it asks here.
+    static func inspectedTracks(in appState: AppState) -> [Track] {
         // Audit #1: Never fall back to currentTrack while the user has rows selected (e.g. while resolving virtualized selection).
         if !appState.selectedTrackIDs.isEmpty {
             return appState.selectedTracks
@@ -576,7 +660,10 @@ public struct InspectorDrawerView: View {
             // if they cancel, keep edits intact and reopen the inspector so no input is lost.
             if let draft {
                 Task {
-                    guard let payload = await appState.commitPayload(of: draft) else { return }
+                    guard let payload = await appState.commitPayload(of: draft) else {
+                        appState.showSongIsGone(draft.heldTracks.first)
+                        return
+                    }
                     _ = await appState.requestTagEditCommit(
                         updatedTracks: payload.tracks,
                         operationName: payload.operationName
@@ -1228,23 +1315,34 @@ private struct InspectorTagsEditorTab: View {
     }
 
     private func syncRatingAndLove() {
-        // A very long selection is read again as a whole, away from the main thread.
-        guard !hasUnsavedChanges, !tracks.isEmpty, !SelectionValuesReader.isLong(tracks) else { return }
-        let ratings = Set(tracks.map(\.rating))
-        if ratings.count == 1, let only = ratings.first {
-            rating = only
-            mixedFields.remove("rating")
-        } else {
-            rating = 0
-            mixedFields.insert("rating")
+        var shown = tracks
+        if hasUnsavedChanges {
+            // The held songs can be rated in the list or the player meanwhile.
+            shown = SelectionValuesReader.isLong(heldTracks)
+                ? [] : heldTracks.compactMap { appState.tracksByID[$0.id] ?? appState.resolvedTrackCache[$0.id] }
+            guard shown.count == heldTracks.count else { return }
         }
-        let loveds = Set(tracks.map(\.isLoved))
-        if loveds.count == 1, let only = loveds.first {
-            isLoved = only
-            mixedFields.remove("isLoved")
-        } else {
-            isLoved = false
-            mixedFields.insert("isLoved")
+        // A very long selection is read again as a whole, away from the main thread.
+        guard !shown.isEmpty, !SelectionValuesReader.isLong(shown) else { return }
+        if !dirtyFields.contains("rating") {
+            let ratings = Set(shown.map(\.rating))
+            if ratings.count == 1, let only = ratings.first {
+                rating = only
+                mixedFields.remove("rating")
+            } else {
+                rating = 0
+                mixedFields.insert("rating")
+            }
+        }
+        if !dirtyFields.contains("isLoved") {
+            let loveds = Set(shown.map(\.isLoved))
+            if loveds.count == 1, let only = loveds.first {
+                isLoved = only
+                mixedFields.remove("isLoved")
+            } else {
+                isLoved = false
+                mixedFields.insert("isLoved")
+            }
         }
     }
 
@@ -1294,7 +1392,7 @@ private struct InspectorTagsEditorTab: View {
         draftCoordinator.savedSnapshot = nil
         hasPendingSelectionChange = false
         // What was typed must not stay in the fields while the saved values are read.
-        load(tracks, clearsFields: true)
+        load(InspectorDrawerView.inspectedTracks(in: appState), clearsFields: true)
         draftCoordinator.hasUnsavedChanges = false
     }
 
@@ -1568,13 +1666,14 @@ private struct InspectorTagsEditorTab: View {
     private func addCustomFieldRow() {
         let cleanKey = newCustomKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanKey.isEmpty else { return }
-        if let idx = customRows.firstIndex(where: { $0.key.caseInsensitiveCompare(cleanKey) == .orderedSame }) {
+        let key = InspectorTagsDraftSnapshot.customKey(for: cleanKey, among: customRows.map(\.key))
+        if let idx = customRows.firstIndex(where: { $0.key == key }) {
             customRows[idx].value = newCustomValue
         } else {
-            customRows.append(CustomRow(key: cleanKey, value: newCustomValue))
+            customRows.append(CustomRow(key: key, value: newCustomValue))
         }
-        removedCustomKeys.remove(cleanKey)
-        dirtyFields.insert("custom:\(cleanKey)")
+        removedCustomKeys.remove(key)
+        dirtyFields.insert("custom:\(key)")
         newCustomKey = ""
         newCustomValue = ""
     }
@@ -1730,7 +1829,9 @@ private struct InspectorTagsEditorTab: View {
         }
         isApplying = true
         defer { isApplying = false }
-        guard let payload = await appState.commitPayload(of: captureDraftSnapshot()) else {
+        let saving = captureDraftSnapshot()
+        guard let payload = await appState.commitPayload(of: saving) else {
+            appState.showSongIsGone(saving.heldTracks.first)
             onComplete?(false)
             return .committed(false)
         }
@@ -1746,16 +1847,24 @@ private struct InspectorTagsEditorTab: View {
                 {
                     showLibraryOnlyCoachMark = true
                 }
-                dirtyFields.removeAll()
-                addedMultiValues.removeAll()
-                removedMultiValues.removeAll()
-                replacedMultiFields.removeAll()
-                removedCustomKeys.removeAll()
-                let refreshedIncoming = tracks.map { appState.tracksByID[$0.id] ?? appState.resolvedTrackCache[$0.id] ?? $0 }
-                hasPendingSelectionChange = false
-                load(refreshedIncoming)
-                draftCoordinator.savedSnapshot = nil
-                draftCoordinator.hasUnsavedChanges = false
+                let latest: ([Track]) -> [Track] = { songs in
+                    songs.map { appState.tracksByID[$0.id] ?? appState.resolvedTrackCache[$0.id] ?? $0 }
+                }
+                // Writing takes a while. Other songs can be selected by now, and more can have been typed.
+                let selected = InspectorDrawerView.inspectedTracks(in: appState)
+                if var rest = captureDraftSnapshot().editsMade(since: saving) {
+                    rest.heldTracks = latest(rest.heldTracks)
+                    restore(from: rest)
+                    hasPendingSelectionChange = !SharedTrackValues.areSameSongs(selected, rest.heldTracks)
+                    draftCoordinator.savedSnapshot = rest
+                    draftCoordinator.hasUnsavedChanges = true
+                } else {
+                    dirtyFields.removeAll()
+                    hasPendingSelectionChange = false
+                    load(latest(selected))
+                    draftCoordinator.savedSnapshot = nil
+                    draftCoordinator.hasUnsavedChanges = false
+                }
             }
             onComplete?(ok)
         }
@@ -2890,7 +2999,7 @@ internal struct InspectorLyricsTab: View {
             VStack(spacing: 6) {
                 HStack(spacing: 6) {
                     StudioSegmentedControl(
-                        options: LyricsMode.allCases.map { ($0, $0.rawValue) },
+                        options: LyricsMode.allCases.map { ($0, NSLocalizedString($0.rawValue, comment: "")) },
                         selection: $mode
                     )
                     .accessibilityLabel("Lyrics Mode")
@@ -3349,8 +3458,12 @@ internal struct InspectorLyricsTab: View {
         defer { isSaving = false }
 
         // A held song can have been played or rated since editing began, so start from its latest copy.
-        let row = try? await appState.database.fetchTrack(id: target.id)
-        var updated = row ?? appState.tracksByID[target.id] ?? appState.resolvedTrackCache[target.id] ?? target
+        // It can also have been removed from the library. Saving it would bring it back, without its playlists.
+        guard let row = await appState.rowToEdit(target) else {
+            appState.showSongIsGone(target)
+            return
+        }
+        var updated = row
         let cleanSynced = lyrics.syncedLRC?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let cleanPlain = lyrics.plainText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         updated.lyricsSyncedLRC = cleanSynced.isEmpty ? nil : cleanSynced

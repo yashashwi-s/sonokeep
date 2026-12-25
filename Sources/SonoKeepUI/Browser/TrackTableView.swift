@@ -4939,6 +4939,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 return
             }
 
+            let before = updated
             let opLabel: String
             switch colID {
             case "title":
@@ -4999,8 +5000,15 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             }
 
             Task {
+                // In a large library `before` was read when the editing began. What was rated or edited since stays, and a
+                // song that was removed since does not come back.
+                guard let now = await appState.rowToEdit(before) else {
+                    appState.showSongIsGone(before)
+                    tableView?.reloadData()
+                    return
+                }
                 _ = await appState.requestTagEditCommit(
-                    updatedTracks: [updated],
+                    updatedTracks: [AppState.applyingTagChange(from: before, to: updated, onto: now)],
                     operationName: opLabel
                 ) { [weak self] ok in
                     if !ok {
@@ -5338,9 +5346,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     })
 
                 case .goToArtist:
-                    let artistTarget = context.artistTarget
+                    let artistTarget = context.artistTarget, songArtist = context.primaryArtist
                     menu.addItem(makeActionItem(entry.title, symbol: entry.symbolName) { [weak self] in
-                        self?.appState.goToArtist(named: artistTarget)
+                        self?.appState.goToArtist(named: artistTarget, otherwise: songArtist)
                     })
 
                 case .showInFolderView:

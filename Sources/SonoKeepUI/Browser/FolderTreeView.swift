@@ -128,7 +128,7 @@ public struct FolderTreeView: View {
                         Image(systemName: isFiltered ? "magnifyingglass" : "folder")
                             .font(.system(size: 24, weight: .light))
                             .foregroundStyle(palette.tertiaryInk)
-                        Text(isFiltered ? "No Matching Folders" : "No Folders Indexed")
+                        Text(isFiltered || appState.searchHidesAllSongs ? "No Matching Folders" : "No Folders Indexed")
                             .font(SKTokens.bodyFont(textSize, weight: .medium))
                             .foregroundStyle(palette.secondaryInk)
                         if isFiltered {
@@ -238,6 +238,8 @@ public struct FolderTreeView: View {
                 .shownAfterAMoment()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(palette.background)
+            } else if appState.searchHidesAllSongs {
+                NothingFoundView().background(palette.background)
             } else {
                 let isFiltered = !folderFilter.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 VStack(spacing: 8) {
@@ -280,6 +282,10 @@ public struct FolderTreeView: View {
             if let newPath {
                 selectedFolderPath = newPath
                 appState.pendingFolderPath = nil
+                if Self.findNode(path: newPath, in: filteredOutlineRoots) == nil,
+                   Self.findNode(path: newPath, in: baseOutlineRoots) != nil {
+                    folderFilter = ""
+                }
             }
         }
         .onChange(of: tracksToken) { _, _ in
@@ -443,10 +449,8 @@ public struct FolderTreeView: View {
         } else {
             filteredOutlineRoots = baseOutlineRoots.compactMap { Self.filterTree($0, matching: needle) }
         }
-        if let sel = selectedFolderPath,
-           Self.findNode(path: sel, in: filteredOutlineRoots) == nil {
-            selectedFolderPath = filteredOutlineRoots.first?.path
-        }
+        // A chosen folder that a filter or a search hides stays chosen, and comes back with the next change of the list.
+        // Until then `resolvedActivePath` shows the first folder there is.
     }
 
     private static func filterTree(_ node: FolderOutlineItem, matching needle: String) -> FolderOutlineItem? {

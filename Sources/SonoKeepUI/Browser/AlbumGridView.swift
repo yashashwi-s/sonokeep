@@ -307,7 +307,9 @@ public struct AlbumGridView: View {
             selectedTypes: selectedAlbumTypes,
             searchQuery: appState.searchQuery,
             sourceID: appState.virtualizedActiveSourceID,
-            includeOffline: false
+            // As in a small library: albums on a drive that is away stay in the grid. Asked for only when there are
+            // any, because leaving them out is faster.
+            includeOffline: appState.libraryStats.offlineTrackCount > 0
         )
     }
 
@@ -978,6 +980,10 @@ public struct AlbumGridView: View {
                 requestScroll(to: match.id, anchor: .center)
             }
             appState.pendingAlbumSelection = nil
+        } else if viewModel.loadedQuery == currentQueryState, qualityFilter != .all || !selectedAlbumTypes.isEmpty {
+            // "Go to Album" while the page shows only Hi-Res, for example: the album would never come up.
+            qualityFilterRaw = AlbumGridQualityFilter.all.rawValue
+            selectedAlbumTypes.removeAll()
         }
     }
 
@@ -1307,7 +1313,7 @@ public struct AlbumGridView: View {
         }
         .menuStyle(.button).buttonStyle(.plain)
         .menuIndicator(.hidden)
-        .help("Sort: \(sortOption.rawValue)")
+        .help("Sort: \(NSLocalizedString(sortOption.rawValue, comment: ""))")
         .accessibilityLabel("Sort albums")
         .accessibilityValue(sortOption.rawValue)
     }
