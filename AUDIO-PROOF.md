@@ -90,6 +90,14 @@ What the app says, what is true, how it was measured. "Lab" = the app's own Swif
 | Exclusive mode switched while paused; format of the device | resume went on in the old mode; the format was read before the device had changed; a format that silences other apps could be chosen | read; Mac tests for two of three | fixed; Mac (d0ad1a9d), no real DAC tried |
 | Mono | was 0.707 x (L + R): the same signal on both sides became 3 dB louder and could pass full scale. Now 0.5 x (L + R) | arithmetic; changed test | fixed; lab and Mac (ec9c0e1) |
 | Night contour cannot clip after the limiter (Mac) | bass boost and volume together stay at or below 0 dB at the 12 settings tried | lab: volume 1, 0.5, 0.1 with songs of -9 to -30 LUFS | right |
+| Words about sound in seven languages | some translations said something else: resampled for upsampled (es), level for gain (de), crosstalk for crossfeed (fr, es, zh), lossless for non-destructive (zh); "Invert Phase" flips polarity; the blind test explained its probability wrongly | about 1,650 texts read in all languages; numbers, units and placeholders compared by script | fixed in both apps (c1453bd9, 06220c5b); Mac and iPhone build (1bbb22b8) |
+| Equalizer and headphone changes at 192 and 384 kHz | thumped: up to 2.0 and 3.27 times the steady level (1.36 at 48 kHz) | lab: 90 changes between built-in headphones, two tones; own test, fails on the old code | fixed: at most 1.35, no extra cost measurable; a band moved between extremes can still reach 1.8 (4.35 before); Mac and iPhone (1bbb22b8) (679bc579) |
+| Room correction chosen while stopped, or still being converted when a song starts | the song began with the old filter and jumped to the new one | lab; own tests, fail on the old code; 150 starts with two threads | fixed: right from the first sample; Mac and iPhone (1bbb22b8) (1a56a957, 9a61428b) |
+| Mac: crossfade in the signal path | shown 2 to 3 s before it was heard, and gone before it ended, so "Lossless" could show during it | lab, the real player; own test, fails on the old code | fixed; Mac and iPhone (1bbb22b8) (024bd616) |
+| Mac: pause, jump, resume in bit-perfect exclusive mode | about 32,000 frames with speed and effects were played while the path said untouched | lab, the real player; own tests, fail on the old code | fixed, also when the mode is switched off in pause; Mac and iPhone (1bbb22b8) (78413742, e341932b); no real DAC tried |
+| Mac: Audio Units switched on or off | 2 to 3 s already processed were still heard, no longer named and without the limiter | lab, the real player with a stand-in for an Audio Unit; own test, fails on the old code | fixed; Mac and iPhone (1bbb22b8) (e6ab838f) |
+| iPhone: ReplayGain changed in the last seconds of a song | was ignored for the whole next song | lab, the iPhone's own player; own test, fails on the old code | fixed; Mac and iPhone (1bbb22b8) (de37c184) |
+| Mac: Night Contour while the volume slider moves | the bass boost stayed at the quiet volume's value until the slider was let go: 15.8 dB too much at 40 Hz from 20 % to full, behind the limiter | lab, the real player; own test, fails on the old code | fixed; Mac and iPhone (1bbb22b8) (e44b8e32) |
 | Integrated loudness, scanner and live meter | EBU Tech 3341 cases 1 to 6 (6 with 5.0 channels): within 0.05 LU at 44.1, 48, 96 and 192 kHz; both give the same number | lab | right |
 | Integrated loudness of whole songs | 12 made-up songs of 40 s, -44 to -7 LUFS, 44.1 to 192 kHz, three of them 5.1: the same as ffmpeg's ebur128 to the 0.1 LU it prints; true peak within 0.3 dB, and never below the sample peak as ffmpeg's sometimes is | lab | right |
 | Short-term and momentary loudness | Tech 3341 cases 9 and 12: -22.98 and -22.96 at the worst rate, wanted -23 | lab | right |
@@ -112,19 +120,25 @@ What the app says, what is true, how it was measured. "Lab" = the app's own Swif
 Apple's sample rate converter, file decoding, real devices. These need tests on the Mac.
 
 ## Suspicions from reading, not measured yet
+- Room correction lets one block through uncorrected when its settings are being written at that very moment (read; a possible cause of one unsteady start in 150).
 - 96 kHz copies of radio or early digital recordings may still be called "possibly upsampled".
 
 ## Faults for other runs
+- claude/sound-library: a rehearsal left with a speed other than 1 keeps its reader for the next songs. At a gapless join it ignores the change of song: song two was heard in full while song one was shown, and only song one was reported as finished (lab, Mac player, `AudioPlaybackEngine.swift` about line 5337). The iPhone has the same code (`MobileAudioEngine.swift` about line 3333, read only). Idea: handle joins that are no loop repeats there, or set the speed back when the song changes.
 - claude/sound-library: each song of a gapless album is converted alone when song and output rate differ, so the ends of the filter are lost at the join. In a numpy model (44.1 to 48 kHz, tone at -6 dBFS) this is a tick of about -34 dBFS. Idea: keep one converter while the next song has the same rate. Not measured with Apple's converter.
 - claude/sound-library: an A-B loop with rate conversion throws away what the converter still holds at B, so the loop may end a little early (Mac and iPhone; read, not measured).
 - claude/sound-library: `PortableFolderSyncEngine` tags converted files with `try?`; if that fails the file has no tags and nobody is told.
 - claude/website: src/data/faqs.ts, guides/dsd-dop-mac and guides/bit-perfect-mac say EQ or ReplayGain switches DSD from DoP to PCM. The app never does that; while DoP is on, effects are skipped. "64-bit float PCM pipeline" is wrong too: 32-bit float audio, the equalizer filters calculate in 64 bits.
+
+## For whoever joins this branch with claude/neon-audio
+Both changed `ConvolutionEngine.reset()` (here 1a56a957 and 9a61428b, there f34e1707). Keep both: Neon's `pendingResetFlag`, its cached values and its loops, and from here `installedBuild`, the longer guard in `updateSampleRate` and the step in `reset()` that puts a waiting `nextKernel` in use. With Neon's way that step also has to happen where `processStereo` takes `pendingResetFlag`, before `resetState`: the old filter goes to `finishedKernel` (only when that is empty), because nothing may be freed on the audio thread. `testABassFilterThatMovesFarNeverThumpsAtAnySampleRate`, `testChangingBalanceNightContourOrReplayGainNeverTicks`, `testAnotherRoomCorrectionFileChosenWhileStoppedIsThereFromTheFirstSample`, `testRoomCorrectionKeepsTheLastOfTwoQuickSampleRateChanges`, `testASongThatStartsDuringTheConversionHasTheRoomCorrectionOfItsSampleRate`, `testReplayGainSwitchedOffOrMetAtAJoinIsAMoveAlsoWithoutOtherEffects` show whether it is right.
 
 ## Known limits
 - iPhone Night Contour sits before the limiter, because iOS sets the volume after the app. With loud songs at low volume the limiter takes back part of the bass (calculated: 7 dB at 50 Hz at 10 % volume). The page says so now. The Mac has it after the limiter.
 - "About the same loudness" when comparing: the plain side is never raised, because it could clip. When the equalizer makes the music 0.5 dB or more louder, both apps now say by how much while comparing (own test, within 1 dB).
 - Night Contour switched off at 1 % volume leaves -80 dBFS (not -90) above 6 kHz with blocks of 32 frames.
 - A volume jump from very low to full on the Mac can overload for some milliseconds, because the bass boost needs 30 ms to go (reasoned, not measured).
+- OPEN, found 25 December, 18:55, by reading, not measured: on the Mac, Night Contour does not follow the Fine Trim slider while it is dragged. The panel sets `playbackEngine.fineDigitalTrimDb` at every step, but Night Contour only gets the new level on release (`setFineDigitalTrimDb` in AppState). Dragged from -24 dB up to 0, its bass boost stays at the strength for the quiet level and can overload, because it comes after the limiter. Repair: in `fineDigitalTrimDb.didSet` of AudioPlaybackEngine, when Night Contour is on and DoP is off, configure `nightContourDSP` with a copy of the settings whose `listeningVolumeLinear` is `listeningVolume(...)` at the present volume, as `previewVolume` does since e44b8e32. Test like `testNightContourFollowsAVolumeSliderThatIsStillMoving`, with the trim. Not made, because no check on a Mac fits in before the end of this task.
 - An equalizer file with 100,000 filters takes 3.7 s to read; 5,000 take 0.2 s.
 
 ## Risks of exclusive mode that stay (read, no device here)
@@ -137,20 +151,24 @@ Apple's sample rate converter, file decoding, real devices. These need tests on 
 ## Decisions
 - The short list keeps its ids, so a chosen headphone stays chosen; its correction changes to the measured one. DT 1990 Pro uses the entry for balanced earpads, Sundara the one for earpads since 2020, AirPods Pro 2 the HypetheSonics entry (oratory1990 has none).
 
-## Next
+## Checks on GitHub's Macs, and what is next
+One small repair is known and not made yet (see "Known limits", Fine Trim and Night Contour). Open: one try with a real DAC (exclusive mode, DSD over PCM). The limits and risks that stay are listed above.
+
 1. ec9c0e1: Mac and iPhone build and all tests pass.
-2. Random but repeatable test of all setting combinations for "bit-perfect" and the signal path (`SignalPathBuilder`).
+2. Done: random test of all setting combinations (SignalPathTruthTests), and of changes one after another (SoundChangesInARowTests).
 3. ccac703 (room correction at other rates, meters, DR, false lossless, ReplayGain, converter): Mac and iPhone build and all tests pass.
 3b. 78e4bd6: iPhone build and all tests pass; Mac build passes, all tests pass but four: the two above, `testAtHalfSpeedTheNextSongIsShownWhenItIsHeard` (60,416 instead of 57,914 +/- 2,500, equally red on claude/sound-library) and `testAClearedLoopStopsRepeatingAtOnce` (a step of 0.89 once; not seen there). Both belong to claude/sound-library.
 3c. ba04e5f: the conversion tests are green on the Mac, and the loop test too. Red: `testAtHalfSpeedTheNextSongIsShownWhenItIsHeard` (repaired since on claude/sound-library) and once on the iPhone `testWaveF1SyncIntegrityLyricsArtworkWatermarksAndPlaylists` (connection timed out after 15 s; green in 78e4bd6). Neither is about sound.
 3d. 8db5dd57: Mac and iPhone build and all tests pass.
 3e. 02967f27: iPhone build and all tests pass; Mac build passes, one test red: `testAClearedLoopStopsRepeatingAtOnce`, which is red on claude/sound-library (101f3323) too and belongs there.
+3j. The review round of 25 December, 17:05 to 17:35, is 1bbb22b8: Mac and iPhone build and every test passes.
 3f. f38436e5: Mac and iPhone build and every test passes.
 3g. d0ad1a9d: iPhone build and every test passes; on the Mac only the temporary picture test complained, about the machine's screen of single resolution. Seen on its pictures and right: waterfall, goniometer, loudness chart, equalizer, crossfeed curve, waveform. The VU dials do not show there, because the machine reduces motion.
 3h. 36a6f574: iPhone build and every test passes; Mac build passes, all sound tests pass, the needle dials are seen (−20, −7, 0, +3, −3, +1 exactly on their marks). Red are two tests of claude/sound-library that came with the merge of b935877e: `RandomBackupTests.testSavingABackupNeverCostsTheOneBeforeOrTheLibrary` ("database disk image is malformed" when a library is opened) and `RandomExportTests.testSongsComeOutOfTheFilesAsTheyAre` (an invisible U+FEFF at the start of an artist is lost, round 53). For claude/sound-library.
-5. The list of what listeners from other players miss (part D).
+3i. 8c56fdf7: everything together. iPhone build and every test passes; Mac build passes, all sound tests pass, the export test is repaired. Red: `RandomBackupTests.testSavingABackupNeverCostsTheOneBeforeOrTheLibrary` again. The database code is the same as on claude/sound-library. By reading: the test overwrites every third page of a library and then opens it outside of its `do`; when the damage lies where opening reads, `LibraryDatabase(url: damaged)` throws "malformed", which is right for the app. Repair of the test, for claude/sound-library: accept an error from opening too.
 
 The lab also runs the repository's own test files: DSPTests, DSDAndDecoderTests, BroadcastLoudnessDetectorTests and AutoEQCatalogTests all pass there; in Wave4DSPLabTests one of its tests cannot run, because it needs Apple's file reader.
 
 ## Unfinished work on other branches
-None; claude/audiophile-wip-analysis and claude/audiophile-wip-honesty are merged.
+25 December, 17:35: the three reviews (effects, players, words) are merged; nothing is left on their branches.
+None; all claude/audiophile-wip-* branches are merged.

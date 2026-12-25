@@ -69,7 +69,7 @@ public struct ABXComparatorView: View {
                     .foregroundStyle(palette.ink)
                 InfoPopoverButton(
                     title: String(localized: "ABX Comparator"),
-                    message: String(localized: "Find out whether you can really hear a difference between two versions. X is secretly A or B, and you guess which. At the end you see your score and how likely it was to be luck.")
+                    message: String(localized: "Find out whether you can really hear a difference between two versions. X is secretly A or B, and you guess which. At the end you see your score and how likely it is to do that well by guessing.")
                 )
             }
 

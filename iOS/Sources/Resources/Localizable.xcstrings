@@ -18500,7 +18500,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "添加频段以开始。"
+            "value": "请先添加滤波器。"
           }
         }
       }
@@ -25127,7 +25127,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "应用到输出均衡器"
+            "value": "应用至输出均衡器"
           }
         }
       }
@@ -28800,13 +28800,13 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "따로 재생되는 A, B, 숨겨진 X, 그 반대인 Y를 들어 보세요. 테스트 중에는 출력 샘플 레이트와 미터 표시가 바뀌지 않으며, 세션이 끝날 때까지 정답은 공개되지 않습니다."
+            "value": "독립된 비공개 재생으로 A, B, 숨겨진 X 및 X의 반대인 Y를 청음합니다. 출력 샘플레이트와 텔레메트리는 고정되며, 세션이 끝날 때까지 각 시행의 정체는 엄격하게 비공개로 유지됩니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "比较 A、B、隐藏的 X 和与之相对的 Y。测试期间输出采样率保持不变，答案在测试结束前不会揭晓。"
+            "value": "通过独立私密回放试听 A、B、隐藏样本 X 及与 X 相反的 Y。测试期间输出采样率与遥测信息保持锁定，样本身份严格保密直至测试结束。"
           }
         }
       }
@@ -38988,7 +38988,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choisissez une autre édition ou un autre mastering de « %@ » dans votre bibliothèque pour comparer niveau, dynamique, spectre et forme d’onde."
+            "value": "Choisissez une autre édition ou un autre mastering de « %@ » dans votre bibliothèque pour comparer sonie, dynamique, spectre et forme d’onde."
           }
         },
         "ja": {
@@ -65643,7 +65643,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "盲测或私密试听期间，听感匹配测试音和输出均衡器的更改会暂停。"
+            "value": "进行双盲 ABX 测试或私密试听时，听感匹配测试音与输出均衡器应用将暂时停用。"
           }
         }
       }
@@ -71176,7 +71176,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "예상 감상 음량"
+            "value": "추정 청취 음압"
           }
         },
         "zh-Hans": {
@@ -80720,7 +80720,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pegel"
+            "value": "Gain"
           }
         },
         "en": {
@@ -80767,7 +80767,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pegel %@ dB"
+            "value": "Gain %@ dB"
           }
         },
         "en": {
@@ -80814,7 +80814,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pegel der Markierung bei %@"
+            "value": "Gain der Markierung bei %@"
           }
         },
         "en": {
@@ -87620,7 +87620,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lautstärkeausgleich nach ISO 226:2023, Hördosis, Clipping-Schutz und DAC-Feinabgleich"
+            "value": "Gehörrichtige Kompensation nach ISO 226:2023, Hördosis, Übersteuerungsschutz und feine DAC-Lautstärke"
           }
         },
         "en": {
@@ -93942,53 +93942,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "反转左声道极性"
-          }
-        }
-      }
-    },
-    "Invert Phase": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Phase umkehren"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Invert Phase"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Invertir fase"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inverser la phase"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "位相を反転"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "극성 반전"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "反转相位"
           }
         }
       }
@@ -104049,7 +104002,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lautheitsabgleich nicht möglich: Für beide Titel gibt es weder einen gemessenen Master-Fingerabdruck noch ReplayGain-Tags. Pegelunterschiede können die Blindergebnisse verfälschen."
+            "value": "Lautheitsanpassung nicht möglich: Es fehlt ein gemessener Master-Fingerabdruck, und mindestens einer der beiden Titel hat keine ReplayGain-Tags. Pegelunterschiede können die Blindergebnisse verfälschen."
           }
         },
         "en": {
@@ -104061,31 +104014,31 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se puede igualar la sonoridad: alguna de las pistas no tiene huella de máster medida ni etiquetas ReplayGain. Las diferencias de nivel pueden influir en el resultado."
+            "value": "Igualación de sonoridad no disponible: falta una huella de máster medida y al menos una de las dos pistas no tiene etiquetas ReplayGain. Las diferencias de nivel pueden sesgar los resultados a ciegas."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alignement du niveau sonore indisponible : les deux morceaux n’ont ni empreinte de master mesurée ni tags ReplayGain. Des écarts de niveau peuvent fausser les résultats à l’aveugle."
+            "value": "Alignement du niveau sonore indisponible : il manque une empreinte de master mesurée et au moins un des deux morceaux n’a pas de tags ReplayGain. Des écarts de niveau peuvent fausser les résultats à l’aveugle."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ラウドネス一致を利用できません：両方の曲に、測定済みのマスターフィンガープリントもReplayGainタグもありません。音量差がブラインドテストの結果に影響する可能性があります。"
+            "value": "ラウドネス一致を利用できません：測定済みのマスターフィンガープリントが揃っておらず、少なくとも片方の曲にReplayGainタグがありません。音量差がブラインドテストの結果に影響する可能性があります。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "라우드니스를 맞출 수 없습니다. 두 트랙에 측정된 마스터 지문도, ReplayGain 태그도 없습니다. 음량 차이가 블라인드 결과에 영향을 줄 수 있습니다."
+            "value": "라우드니스 매칭을 사용할 수 없음: 측정된 마스터 지문이 갖춰지지 않았고, 두 트랙 중 하나 이상에 ReplayGain 태그가 없습니다. 음량 차이로 인해 블라인드 결과가 왜곡될 수 있습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法进行响度匹配：两首曲目既没有已测量的母带指纹，也没有 ReplayGain 标签。电平差异可能使盲听结果产生偏差。"
+            "value": "无法进行响度匹配：缺少已测量的母带指纹，且至少有一首曲目没有 ReplayGain 标签。电平差异可能使盲听结果产生偏差。"
           }
         }
       }
@@ -104254,7 +104207,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Écart spectral par tiers d’octave, à niveau égal, de 20 hertz à 20 kilohertz, %@"
+            "value": "Écart spectral par tiers d’octave, à sonie égale, de 20 hertz à 20 kilohertz, %@"
           }
         },
         "ja": {
@@ -117456,7 +117409,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未应用均衡器、Audio Unit、耳机校正或交叉馈送"
+            "value": "未应用均衡器、Audio Units、耳机校正或交叉馈送"
           }
         }
       }
@@ -142045,7 +141998,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Posible sobremuestreo"
+            "value": "Posiblemente sobremuestreado"
           }
         },
         "fr": {
@@ -144736,7 +144689,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Probable sobremuestreo desde 44,1 kHz (el sonido se corta en %@)"
+            "value": "Probablemente sobremuestreado desde 44,1 kHz (el sonido se corta en %@)"
           }
         },
         "fr": {
@@ -144783,7 +144736,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Probable sobremuestreo desde 44,1 kHz (el sonido se corta por debajo de 22,05 kHz)"
+            "value": "Probablemente sobremuestreado desde 44,1 kHz (el sonido se corta por debajo de 22,05 kHz)"
           }
         },
         "fr": {
@@ -144830,7 +144783,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Probable sobremuestreo: el sonido se corta en el límite de un CD"
+            "value": "Probablemente sobremuestreado: el sonido se corta en el límite de un CD"
           }
         },
         "fr": {
@@ -158051,7 +158004,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "盲测或私密试听期间，无法更改输出均衡器。"
+            "value": "ABX 盲测或私密试听进行时，无法更改输出均衡器。"
           }
         }
       }
@@ -168818,7 +168771,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Niveau court terme %@, corrélation de phase %@"
+            "value": "Sonie à court terme %@, corrélation de phase %@"
           }
         },
         "ja": {
@@ -171902,7 +171855,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在当前均衡器之上叠加六个简单的音色控制。你的均衡器设置保持不变，动态余量会自动得到保护。"
+            "value": "六项音乐母带微调宏功能，以非破坏方式叠加于当前均衡器之上，并内置自动动态余量保护。"
           }
         }
       }
@@ -185652,7 +185605,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Inverser gauche / droite"
+            "value": "Permuter gauche / droite"
           }
         },
         "ja": {
@@ -189541,7 +189494,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tippe beim Durchlauf auf „Markierung setzen“, sobald ein Ton stechend klingt (bei In-Ears oft 6–8 kHz). SonoKeep legt dort eine Absenkung an, deren Pegel und Q du fein einstellen kannst."
+            "value": "Tippe beim Durchlauf auf „Markieren“, sobald ein Ton stechend klingt (bei In-Ears oft 6–8 kHz). SonoKeep legt dort eine Absenkung an, deren Gain und Q du fein einstellen kannst."
           }
         },
         "en": {
@@ -230025,7 +229978,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "⚠ POSIBLE SOBREMUESTREO · %@ kHz"
+            "value": "⚠ POSIBLEMENTE SOBREMUESTREADO · %@ kHz"
           }
         },
         "fr": {
@@ -231372,7 +231325,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les morceaux DSD sont convertis en PCM sur iPhone et iPad pour l’écoute à l’aveugle à niveau égalisé."
+            "value": "Les titres DSD sont convertis en PCM sur iPhone et iPad pour l’écoute à l’aveugle à sonie égale."
           }
         },
         "ja": {
@@ -232656,6 +232609,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "这首歌曲从服务器播放，不在你的资料库中。"
+          }
+        }
+      }
+    },
+    "Invert Polarity": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Polarität umkehren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invert Polarity"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invertir polaridad"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inverser la polarité"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "極性を反転"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "극성 반전"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "反转极性"
           }
         }
       }

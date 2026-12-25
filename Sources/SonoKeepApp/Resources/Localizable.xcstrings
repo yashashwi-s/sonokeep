@@ -58102,7 +58102,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pegel von Band %lld"
+            "value": "Gain von Band %lld"
           }
         },
         "en": {
@@ -99113,7 +99113,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pegel verringern"
+            "value": "Gain verringern"
           }
         },
         "en": {
@@ -106750,7 +106750,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Doppelklicken, um ein Band hinzuzufügen oder den Pegel zurückzusetzen. ⇧ + Ziehen für Feineinstellung. ⌥ + Scrollen für Q. Rechtsklick für Band-Optionen."
+            "value": "Doppelklicken, um einen Filter hinzuzufügen oder den Gain zurückzusetzen. ⇧ + Ziehen für Feineinstellung. ⌥ + Scrollen für Q. Rechtsklick für Filteroptionen."
           }
         },
         "en": {
@@ -115201,7 +115201,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Activar Contorno nocturno"
+            "value": "Activar contorno nocturno"
           }
         },
         "fr": {
@@ -115236,7 +115236,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nachtkontur (gehörrichtiger Lautstärkeausgleich) aktivieren"
+            "value": "Gehörrichtige Kompensation der Nachtkontur aktivieren"
           }
         },
         "en": {
@@ -115248,7 +115248,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Activar la compensación isofónica Contorno nocturno"
+            "value": "Activar la compensación isofónica del contorno nocturno"
           }
         },
         "fr": {
@@ -115272,7 +115272,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "启用夜间等响度曲线补偿"
+            "value": "启用夜间等响度补偿"
           }
         }
       }
@@ -132687,53 +132687,6 @@
         }
       }
     },
-    "Find out whether you can really hear a difference between two versions. X is secretly A or B, and you guess which. At the end you see your score and how likely it was to be luck.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Finde heraus, ob du wirklich einen Unterschied zwischen zwei Versionen hörst. X ist insgeheim A oder B, und du rätst, welche. Am Ende siehst du dein Ergebnis und wie wahrscheinlich es Zufall war."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Find out whether you can really hear a difference between two versions. X is secretly A or B, and you guess which. At the end you see your score and how likely it was to be luck."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Comprueba si de verdad oyes la diferencia entre dos versiones. X es en secreto A o B, y tú tienes que adivinar cuál. Al final verás tu puntuación y la probabilidad de que haya sido suerte."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vérifiez si vous entendez vraiment une différence entre deux versions. X est secrètement A ou B, et vous devinez laquelle. À la fin, vous voyez votre score et la probabilité qu’il soit dû au hasard."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "2つのバージョンの違いを本当に聴き分けられるか確かめます。XはひそかにAかBのどちらかで、それを当てます。最後に、正解数と偶然である確率が表示されます。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "두 버전의 차이가 정말 들리는지 확인합니다. X는 A 또는 B 중 하나이며, 어느 쪽인지 맞히면 됩니다. 마지막에 점수와 우연히 맞혔을 확률이 표시됩니다."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "看看你是否真能听出两个版本的区别。X 就是 A 或 B，但不会告诉你是哪一个，由你来猜。最后会显示你的得分，以及纯属运气的可能性。"
-          }
-        }
-      }
-    },
     "Finding keys and tempos…": {
       "extractionState": "manual",
       "localizations": {
@@ -137785,7 +137738,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pegel %@ dB"
+            "value": "Gain %@ dB"
           }
         },
         "en": {
@@ -152254,7 +152207,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pegel erhöhen"
+            "value": "Gain erhöhen"
           }
         },
         "en": {
@@ -155244,7 +155197,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Integridad: posible sobremuestreo"
+            "value": "Integridad: posiblemente sobremuestreado"
           }
         },
         "fr": {
@@ -155291,7 +155244,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Integridad: posible sobremuestreo desde %@ kilohercios"
+            "value": "Integridad: posiblemente sobremuestreado desde %@ kilohercios"
           }
         },
         "fr": {
@@ -155338,7 +155291,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Integridad: posible sobremuestreo desde 44,1 kilohercios"
+            "value": "Integridad: posiblemente sobremuestreado desde 44,1 kilohercios"
           }
         },
         "fr": {
@@ -157337,53 +157290,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "左声道反相"
-          }
-        }
-      }
-    },
-    "Invert Phase": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Phase umkehren"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Invert Phase"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Invertir fase"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inverser la phase"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "位相を反転"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "극성 반전"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "反转相位"
           }
         }
       }
@@ -172318,7 +172224,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lautheitsabgleich nicht möglich: Für beide Titel gibt es weder einen gemessenen Master-Fingerabdruck noch ReplayGain-Tags. Pegelunterschiede können die Blindergebnisse verfälschen."
+            "value": "Lautheitsanpassung nicht möglich: Es fehlt ein gemessener Master-Fingerabdruck, und mindestens einer der beiden Titel hat keine ReplayGain-Tags. Pegelunterschiede können die Blindergebnisse verfälschen."
           }
         },
         "en": {
@@ -172330,31 +172236,31 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se puede igualar la sonoridad: alguna de las pistas no tiene huella de máster medida ni etiquetas ReplayGain. Las diferencias de nivel pueden influir en el resultado."
+            "value": "Igualación de sonoridad no disponible: falta una huella de máster medida y al menos una de las dos pistas no tiene etiquetas ReplayGain. Las diferencias de nivel pueden sesgar los resultados a ciegas."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alignement du niveau sonore indisponible : les deux morceaux n’ont ni empreinte de master mesurée ni tags ReplayGain. Des écarts de niveau peuvent fausser les résultats à l’aveugle."
+            "value": "Alignement du niveau sonore indisponible : il manque une empreinte de master mesurée et au moins un des deux morceaux n’a pas de tags ReplayGain. Des écarts de niveau peuvent fausser les résultats à l’aveugle."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ラウドネス一致を利用できません：両方の曲に、測定済みのマスターフィンガープリントもReplayGainタグもありません。音量差がブラインドテストの結果に影響する可能性があります。"
+            "value": "ラウドネス一致を利用できません：測定済みのマスターフィンガープリントが揃っておらず、少なくとも片方の曲にReplayGainタグがありません。音量差がブラインドテストの結果に影響する可能性があります。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "라우드니스를 맞출 수 없습니다. 두 트랙에 측정된 마스터 지문도, ReplayGain 태그도 없습니다. 음량 차이가 블라인드 결과에 영향을 줄 수 있습니다."
+            "value": "라우드니스 매칭을 사용할 수 없음: 측정된 마스터 지문이 갖춰지지 않았고, 두 트랙 중 하나 이상에 ReplayGain 태그가 없습니다. 음량 차이로 인해 블라인드 결과가 왜곡될 수 있습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法进行响度匹配：两首曲目既没有已测量的母带指纹，也没有 ReplayGain 标签。电平差异可能使盲听结果产生偏差。"
+            "value": "无法进行响度匹配：缺少已测量的母带指纹，且至少有一首曲目没有 ReplayGain 标签。电平差异可能使盲听结果产生偏差。"
           }
         }
       }
@@ -193516,7 +193422,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未应用均衡器、Audio Unit、耳机校正或交叉馈送"
+            "value": "未应用均衡器、Audio Units、耳机校正或交叉馈送"
           }
         }
       }
@@ -207996,7 +207902,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "打开版本对比，比较响度、动态、频谱，并进行响度匹配的 A/B 试听"
+            "value": "打开母带差异，对比响度、动态、频谱和匹配音量的 A/B"
           }
         }
       }
@@ -209521,7 +209427,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ouvrir dans le panneau droit le spectre 48 bandes en direct et les indicateurs RMS et crête stéréo"
+            "value": "Ouvrir dans le panneau droit le spectre 48 bandes en direct et les indicateurs stéréo RMS et de maintien de crête"
           }
         },
         "ja": {
@@ -227562,7 +227468,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Posible sobremuestreo desde %@ kHz: casi no hay sonido por encima de ese límite. Las grabaciones antiguas o de volumen bajo pueden verse igual."
+            "value": "Posiblemente sobremuestreado desde %@ kHz: casi no hay sonido por encima de ese rango. Las grabaciones flojas o antiguas pueden verse igual."
           }
         },
         "fr": {
@@ -232435,7 +232341,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Probable sobremuestreo desde 44,1 kHz (el sonido se corta en %@)"
+            "value": "Probablemente sobremuestreado desde 44,1 kHz (el sonido se corta en %@)"
           }
         },
         "fr": {
@@ -232482,7 +232388,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Probable sobremuestreo desde 44,1 kHz (el sonido se corta por debajo de 22,05 kHz)"
+            "value": "Probablemente sobremuestreado desde 44,1 kHz (el sonido se corta por debajo de 22,05 kHz)"
           }
         },
         "fr": {
@@ -232529,7 +232435,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Probable sobremuestreo: el sonido se corta en el límite de un CD"
+            "value": "Probablemente sobremuestreado: el sonido se corta en el límite de un CD"
           }
         },
         "fr": {
@@ -270563,7 +270469,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auswählen, um unten Frequenz, Pegel und Q zu bearbeiten, oder den Pegel mit den Pfeiltasten anpassen"
+            "value": "Auswählen, um unten Frequenz, Gain und Q zu bearbeiten, oder den Gain mit den Pfeiltasten anpassen"
           }
         },
         "en": {
@@ -304949,53 +304855,6 @@
         }
       }
     },
-    "The sound sits slightly off center, often from an analog transfer. Usually harmless.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Das Signal liegt leicht neben der Nulllinie, oft durch eine analoge Überspielung. Meist unbedenklich."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The sound sits slightly off center, often from an analog transfer. Usually harmless."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El sonido está ligeramente descentrado, a menudo por una transferencia analógica. Suele ser inofensivo."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Le son est légèrement décentré, souvent à cause d’un transfert analogique. Généralement sans gravité."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "音の中心がわずかにずれています。アナログ転送が原因のことが多く、通常は問題ありません。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "파형이 중심에서 약간 벗어나 있습니다. 주로 아날로그 음원을 옮길 때 생기며 대개 문제가 없습니다."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "声音略微偏离中心，常由模拟转录造成。通常无碍。"
-          }
-        }
-      }
-    },
     "The supplied Sound Map basis does not match the 29-column feature schema.": {
       "extractionState": "manual",
       "localizations": {
@@ -310169,7 +310028,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Klangkonsole & Ear-Match-Messplatz"
+            "value": "Klangkonsole & Gehörabgleich"
           }
         },
         "en": {
@@ -310187,13 +310046,13 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Console de tonalité et banc Ear-Match"
+            "value": "Console de tonalité et calage à l’oreille"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "トーンコンソールとEar-Matchベンチ"
+            "value": "トーンコンソールと耳合わせベンチ"
           }
         },
         "ko": {
@@ -317722,7 +317581,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "¿SOBREMUESTREO?"
+            "value": "¿SOBREMUESTREADO?"
           }
         },
         "fr": {
@@ -346528,7 +346387,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "⚠ POSIBLE SOBREMUESTREO · %@ kHz"
+            "value": "⚠ POSIBLEMENTE SOBREMUESTREADO · %@ kHz"
           }
         },
         "fr": {
@@ -348807,6 +348666,147 @@
           "stringUnit": {
             "state": "translated",
             "value": "只降低接近 0 dBFS 的峰值"
+          }
+        }
+      }
+    },
+    "Find out whether you can really hear a difference between two versions. X is secretly A or B, and you guess which. At the end you see your score and how likely it is to do that well by guessing.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finde heraus, ob du wirklich einen Unterschied zwischen zwei Versionen hörst. X ist insgeheim A oder B, und du rätst, welche. Am Ende siehst du dein Ergebnis und wie wahrscheinlich man es durch bloßes Raten erreicht."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find out whether you can really hear a difference between two versions. X is secretly A or B, and you guess which. At the end you see your score and how likely it is to do that well by guessing."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprueba si de verdad oyes la diferencia entre dos versiones. X es en secreto A o B, y tú adivinas cuál. Al final verás tu puntuación y la probabilidad de acertar tanto adivinando."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifiez si vous entendez vraiment une différence entre deux versions. X est secrètement A ou B, et vous devinez laquelle. À la fin, vous voyez votre score et la probabilité d’en obtenir un aussi bon au hasard."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2つのバージョンの違いを本当に聴き分けられるか確かめます。XはひそかにAかBのどちらかで、それを当てます。最後に、正解数と、当て推量でその成績になる確率が表示されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "두 버전의 차이를 정말 들을 수 있는지 확인합니다. X는 몰래 A 또는 B이며, 어느 쪽인지 맞히면 됩니다. 마지막에 점수와, 찍어서 그만큼 맞힐 확률이 표시됩니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "看看你是否真能听出两个版本的区别。X 暗中是 A 或 B，由你来猜是哪一个。最后会显示你的得分，以及靠猜测取得同样成绩的概率。"
+          }
+        }
+      }
+    },
+    "Invert Polarity": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Polarität umkehren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invert Polarity"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invertir polaridad"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inverser la polarité"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "極性を反転"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "극성 반전"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "反转极性"
+          }
+        }
+      }
+    },
+    "The waveform sits slightly above or below zero, often from an analog transfer. Usually harmless.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Wellenform liegt leicht über oder unter null, oft durch eine analoge Überspielung. Meist unbedenklich."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The waveform sits slightly above or below zero, often from an analog transfer. Usually harmless."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La forma de onda queda ligeramente por encima o por debajo de cero, a menudo por una transferencia analógica. Suele ser inofensivo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La forme d’onde est légèrement au-dessus ou au-dessous de zéro, souvent à cause d’un transfert analogique. Généralement sans gravité."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "波形全体がゼロからわずかに上または下へずれています。アナログ転送が原因のことが多く、通常は問題ありません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파형 전체가 0에서 위나 아래로 약간 치우쳐 있으며, 주로 아날로그 변환 때문입니다. 대개 문제가 없습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "波形整体略微高于或低于零点，常由模拟转录造成。通常无碍。"
           }
         }
       }
