@@ -445,8 +445,16 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 isSyncingReplayGain = false
             }
             syncReplayGainSettingsToEngine()
+            loudnessBackgroundPolicy.setLevellingEnabled(loudnessLevellingEnabled)
             if loudnessLevellingEnabled {
                 startBackgroundLoudnessScan()
+            } else {
+                if enableSystemIntegration {
+                    MobileLoudnessBackgroundScanner.cancelScheduledBackgroundProcessing()
+                }
+                Task { [weak self] in
+                    await self?.stopBackgroundLoudnessScan()
+                }
             }
         }
     }
@@ -470,8 +478,17 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 isSyncingReplayGain = false
             }
             syncReplayGainSettingsToEngine()
-            if replayGainSettings.mode != .off {
+            let levellingEnabled = replayGainSettings.mode != .off
+            loudnessBackgroundPolicy.setLevellingEnabled(levellingEnabled)
+            if levellingEnabled {
                 startBackgroundLoudnessScan()
+            } else {
+                if enableSystemIntegration {
+                    MobileLoudnessBackgroundScanner.cancelScheduledBackgroundProcessing()
+                }
+                Task { [weak self] in
+                    await self?.stopBackgroundLoudnessScan()
+                }
             }
         }
     }
@@ -884,7 +901,35 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private let nowPlayingController: NowPlayingController
     /// The radio, which shares the Lock Screen, headphone buttons and sleep timer with songs.
     weak var liveRadio: MobileRadioStore?
+    private final class LoudnessBackgroundPolicyBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var levellingEnabled: Bool
+        private var stoppedByUser: Bool = false
+
+        init(levellingEnabled: Bool) {
+            self.levellingEnabled = levellingEnabled
+        }
+
+        var allowsBackgroundScheduling: Bool {
+            lock.withLock { levellingEnabled && !stoppedByUser }
+        }
+
+        func setLevellingEnabled(_ enabled: Bool) {
+            lock.withLock {
+                levellingEnabled = enabled
+                if enabled {
+                    stoppedByUser = false
+                }
+            }
+        }
+
+        func setStoppedByUser(_ stopped: Bool) {
+            lock.withLock { stoppedByUser = stopped }
+        }
+    }
+
     private let loudnessScanner: MobileLoudnessBackgroundScanner?
+    private let loudnessBackgroundPolicy: LoudnessBackgroundPolicyBox
     private var loudnessScanStart: Task<Void, Never>?
     private let enableSystemIntegration: Bool
     private let logger = Logger(subsystem: "audio.sonokeep.mac", category: "MobilePlayback")
@@ -1038,6 +1083,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 preventClipping: true
             )
         }
+        self.loudnessBackgroundPolicy = LoudnessBackgroundPolicyBox(levellingEnabled: self.loudnessLevellingEnabled)
 
         self.useSkipIntervalOnLockScreen = userDefaults.bool(forKey: DefaultsKey.useSkipIntervalOnLockScreen)
         let storedSkipInterval = userDefaults.double(forKey: DefaultsKey.lockScreenSkipIntervalSeconds)
@@ -1139,6 +1185,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             wireRemoteCommands()
             installLifecycleObservers()
             let capturedDB = self.database
+            let capturedPolicy = self.loudnessBackgroundPolicy
+            MobileLoudnessBackgroundScanner.isLoudnessLevelingEnabled = {
+                capturedPolicy.allowsBackgroundScheduling
+            }
             MobileLoudnessBackgroundScanner.registerBackgroundTask { capturedDB }
         }
 
@@ -4299,7 +4349,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     public func startBackgroundLoudnessScan() {
         guard let loudnessScanner else { return }
-        if enableSystemIntegration {
+        loudnessBackgroundPolicy.setStoppedByUser(false)
+        if enableSystemIntegration && loudnessLevellingEnabled {
             MobileLoudnessBackgroundScanner.scheduleBackgroundProcessingIfNeeded()
         }
         let onProgress: @Sendable (MobileLoudnessScanProgress) -> Void = { [weak self] progress in
@@ -4337,13 +4388,23 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         guard let loudnessScanner else { return }
         Task {
             guard await loudnessScanner.isCurrentlyScanning() else { return }
-            await stopBackgroundLoudnessScan()
+            await stopBackgroundLoudnessScan(cancelScheduledBackgroundTask: false)
             startBackgroundLoudnessScan()
         }
     }
 
     public func stopBackgroundLoudnessScan() async {
+        await stopBackgroundLoudnessScan(cancelScheduledBackgroundTask: true)
+    }
+
+    private func stopBackgroundLoudnessScan(cancelScheduledBackgroundTask: Bool) async {
         loudnessScanStart?.cancel()
+        if cancelScheduledBackgroundTask {
+            loudnessBackgroundPolicy.setStoppedByUser(true)
+            if enableSystemIntegration {
+                MobileLoudnessBackgroundScanner.cancelScheduledBackgroundProcessing()
+            }
+        }
         await loudnessScanner?.cancel()
         isScanningLoudness = false
         loudnessScanProgressText = nil
