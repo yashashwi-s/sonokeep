@@ -1,12 +1,12 @@
 {
  "area": "film",
- "updated": "2026-12-25T11:39:50Z",
- "now": "SHORT: a new clip is ready for you to judge: one piece of music in seven formats, and what each one leaves out. Seven clips and their texts are finished.",
+ "updated": "2026-12-25T12:29:21Z",
+ "now": "SHORT: a pause until 18:40, because most of the current limit is used. Then the newest clip, seven formats, is looked at once more by a strict viewer.",
  "limits": {
-  "at": "2026-12-25T11:42:51Z",
-  "window": 70,
+  "at": "2026-12-25T12:29:11Z",
+  "window": 89,
   "reset": "2026-12-25T14:50:00Z",
-  "week": 74
+  "week": 76
  },
  "cards": [
   {
