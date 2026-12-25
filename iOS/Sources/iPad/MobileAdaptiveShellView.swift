@@ -20,6 +20,24 @@ enum MobileLibraryWindowRequest: Equatable, Sendable {
     }
 }
 
+extension MobileDeepLinkDestination {
+    /// The part of the sidebar that a link opens.
+    var sidebarDestination: IPadSidebarDestination? {
+        switch self {
+        case .home: return .home
+        case .library, .recentlyAdded: return .library(.albums)
+        case .loved: return .library(.songs)
+        case .search: return .search
+        case .nowPlaying: return nil
+        }
+    }
+
+    /// The sidebar shows this part already, so choosing it changes nothing on screen.
+    func staysOnPage(_ shown: IPadSidebarDestination) -> Bool {
+        sidebarDestination == shown
+    }
+}
+
 /// Scene-keyed deep-link & cross-window notification router so multiple iPadOS windows never
 /// leave dead handlers on close or hijack newly created `⌘N` windows with stale destinations.
 @MainActor
@@ -37,8 +55,22 @@ final class MobileDeepLinkSceneRegistry {
     private var installedOnRouter = false
     private var sessions: [UUID: UISceneSession] = [:]
     private var waitingRequest: MobileLibraryWindowRequest?
+    /// The window a link arrived in, while the link is carried out.
+    private var addressedWindow: UUID?
 
     init() {}
+
+    /// iPadOS picks the window for a link and brings it to the front. It may not be the one that was used last.
+    func deliver(to session: UISceneSession?, _ open: () -> Void) {
+        let window = session.flatMap { arrived in sessions.first { $0.value === arrived }?.key }
+        deliver(toWindow: window, open)
+    }
+
+    func deliver(toWindow window: UUID?, _ open: () -> Void) {
+        addressedWindow = window
+        defer { addressedWindow = nil }
+        open()
+    }
 
     func setSession(_ session: UISceneSession, for id: UUID) {
         // A window that iPadOS closed in the background comes back with the same session and new pages.
@@ -118,6 +150,7 @@ final class MobileDeepLinkSceneRegistry {
 
     private func preferredEntry() -> Entry? {
         let live = entries.filter { isLive($0) }
+        if let addressed = live.first(where: { $0.id == addressedWindow }) { return addressed }
         if let active = live.filter(\.isActive).max(by: { $0.lastActivatedAt < $1.lastActivatedAt }) {
             return active
         }
@@ -143,7 +176,7 @@ final class MobileDeepLinkSceneRegistry {
 }
 
 /// Tells which window a view is in.
-private struct WindowSessionReader: UIViewRepresentable {
+struct WindowSessionReader: UIViewRepresentable {
     let onSession: (UISceneSession) -> Void
 
     final class Probe: UIView {
@@ -259,6 +292,8 @@ public struct MobileAdaptiveShellView<
     @State private var sidebarDestination: IPadSidebarDestination = .home
     @State private var iPadDetailPath = NavigationPath()
     @State private var compactLibraryPath = NavigationPath()
+    /// Goes up when a link asks for the Library, which brings its first page back.
+    @State private var compactLibraryResets = 0
     @State private var lastLibraryCategory: MobileLibraryCategory = .albums
     @State private var isPresentingNowPlaying = false
     @State private var nowPlayingPanel: IPadNowPlayingPanel = .upNext
@@ -877,10 +912,22 @@ public struct MobileAdaptiveShellView<
         }
     }
 
+    /// Most pages open with links that no path records, so an empty path alone leaves the old page on screen.
+    private func leaveOpenPages(for destination: MobileDeepLinkDestination) {
+        if destination.staysOnPage(sidebarDestination), destination != .search || workspace.openPage != nil {
+            workspace.stackResets += 1
+        }
+        switch destination {
+        case .library, .loved, .recentlyAdded: compactLibraryResets += 1
+        case .home, .search, .nowPlaying: break
+        }
+    }
+
     private func handleDeepLink(_ destination: MobileDeepLinkDestination) {
         workspace.floatingInspector = false
         workspace.drawerVisible = false
         if destination != .nowPlaying {
+            leaveOpenPages(for: destination)
             workspace.openPage = nil
             compactSource = nil
             dropWaitingSheet()
@@ -1080,6 +1127,7 @@ public struct MobileAdaptiveShellView<
                     compactUtilityToolbar
                 }
             }
+            .id(compactLibraryResets)
         }
     }
 
