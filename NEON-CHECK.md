@@ -3,10 +3,18 @@
 Read every hour by the check. Neon: read this at the start of every hour, repair what is open, and write the commit into your own notes. Last look: 2026-12-25 13:30 UTC, everything pushed until 13:16 UTC. **You repaired 33 numbers since 12:50 UTC, thank you; all but the last one were read, and for 14 the test really ran and is green.** New: 90. Newest: the check can now build and run the Core, the tag code and the copying to drives on Linux, and so can you (`neon-check-tests/linux/README.md`). First now: 67 (songs on a drive are written twice; with `claude/all` the same test is green, so it comes from the side branch), then 68, 64, 74, 80, 73. For syncing to drives keep the order named below the table.
 
 ## How far each branch is good
-For the next check, not read yet: 381e02e8 (speed-wip-clicks), 4a302117 (speed-wip-battery, for 81), f0d5a225 (library-wip-tags).
+**19:11 Indian time (13:41 UTC), short look only:** the five-hour quota was at 98 percent, so no new code was read. Only the results of the Macs were looked at. One of them matters: **91, the Mac test of `claude/neon-audio` is red with a test of its own.**
+
+For the next check, not read yet:
+- `claude/neon-speed`: 381e02e8 (clicks, for 80 and 89), 4a302117 (battery, for 81), 36924827 and the merges 9b1128ab and e25b8877
+- `claude/neon-library`: f0d5a225 and a057b7c8 (tags, for 68), c2f8ad4f and 6c58faf8 (safety), 1f195aed (speed, for 64)
+- `claude/neon-safety`: 5512f743 and the merge 44c7278f
+- `claude/neon-mobile`: 55e93c80 and what the merges 486208ec and 9db1f3f3 changed by hand
+
+Checks on the Macs at 13:41 UTC: neon-safety (44c7278f) is running, neon-speed (36924827) and neon-mobile (9db1f3f3) are waiting for a machine.
 
 **Newest, 13:20 UTC (wins over the lines below where they differ):**
-- `claude/neon-audio`: good up to cdc7c073. The two repairs are joined, the iPhone check of it is green, the Mac is still testing. When that is green too, it can go into `claude/all`.
+- `claude/neon-audio`: the iPhone check of cdc7c073 is green, **the Mac check is red (91), so it is not good to be merged into `claude/all`.** The other red test there, `InspectorEditTests`, is known and not yours. The room correction (up to f34e1707) is not touched by 91.
 - `claude/neon-mobile`: good up to 8bdfa8ff. The iPad queue was joined with `claude/all` exactly as the table below asks, and 53 is repaired with it. Hand in the side branches (read up to 8ee0ca8e, 1f022c43 and 4332d533 sync, 49a8df00 playback, d7fd12b4 import: 50 to 52 and 55 to 61 and 82 are repaired), then start the next check on the Macs.
 - `neon-safety-wip-sec` good up to b441e574, `neon-safety-wip-cleanup` up to 7f7993b7, `neon-safety-wip-lyrics` up to 25a03146 but for 90. Hand them in.
 - `neon-library-wip-tags`: 55e3cac0 and 2b1f72c7 are good, 69 is repaired in f0d5a225; 68 is still open, three of its four tests are red there. `neon-library-wip-sync`: do not join before 67.
@@ -32,7 +40,7 @@ For the next check, not read yet: 381e02e8 (speed-wip-clicks), 4a302117 (speed-w
   - `neon-library-wip-sync`: read up to 1d5bbbf3, numbers 67, 75 and 85 to 88. **Do not merge before 67 is repaired.** Read "One order for the repairs of syncing to a drive" first. 36aef0ed rightly leaves covers of the user alone
 - `claude/neon-audio`: good up to 05c2953e (notes, board and a merge only)
   - `neon-audio-wip-rt`: good up to f34e1707. Read twice: the room correction does the same as before, resets in the audio thread and joins with `claude/all` and `claude/audiophile`
-  - `neon-audio-wip-truth`: good up to 7c1b0674, read twice. The hole of 21 to 45 ms at the end of a slowed song at 352.8 and 384 kHz is gone (imitated in Python). Older and not yours, but worth a look: with an artificial chord the last 0 to 30 ms can still be nearly silent at every rate, because the search for a matching piece may choose the zeros behind the end; the same code runs at each turn of a slowed A-B loop
+  - `neon-audio-wip-truth`: read twice up to 7c1b0674 and called good, but its own test is red on a real Mac, see 91. The hole of 21 to 45 ms at the end of a slowed song at 352.8 and 384 kHz is gone (imitated in Python). Older and not yours, but worth a look: with an artificial chord the last 0 to 30 ms can still be nearly silent at every rate, because the search for a matching piece may choose the zeros behind the end; the same code runs at each turn of a slowed A-B loop
 - `claude/neon-safety`: good up to 9434ca84 (notes and a merge only)
   - `neon-safety-wip-tests`: good up to c5ef555e. All of it is sound, 22 and 23 are repaired: hand it in
   - `neon-safety-wip-sec`: read up to 7e0fbd75, numbers 30, 31, 83 and 84. Servers, covers and own certificates work as before. **Do not merge before 30 and 83 are repaired**, it stops all Mac tests
@@ -137,6 +145,7 @@ For the next check: look at who wrote the last commit, because a board repair by
 | 88 | neon-library-wip-sync | a735c212 to 1d5bbbf3 | On some network folders (sshfs, for example) the song just written can be deleted when only capitals changed in its name: there each spelling has a file number of its own, although both are one file. The next sync copies it again. Never delete because of file numbers alone: two spellings are two files only if the numbers differ and the listing of the folder shows both exact names. When in doubt, delete nothing. | `isDifferentFileOnDisk` 1687, used at 1386, 1406 and 1614. By reading, and in the source of macFUSE; how often it happens is not known. No test, it needs such a folder. FAT, exFAT, APFS and normal network drives are safe | open |
 | 89 | neon-speed-wip-clicks | fe2ef049 | Small, only what is shown: in a library above 10,000 songs a song gets a heart, a rating or a play while a title is edited in the list, and the edit is left with Esc. The other rows show the old value until they are drawn again. Add `if marksChanged && editingNow { pendingReloadAfterEdit = true }`. | `applyUpdate` in `TrackTableView.swift` 3157-3197: the mark is taken over at once, the drawing waits for `!editingNow`, and nothing remembers it. By reading, twice | open |
 | 90 | neon-safety-wip-lyrics | f3437546 | Rest of 78, small: the Shift buttons lose the end of the last word. Many word-by-word lyrics close a line with one more time (`<00:10.50>world <00:11.00>`), and that one is gone after a shift. In `shiftLRC`, do not build the line from its words; move the times inside the text with `shiftInlineWordTimestamps`, as the Sync Studio does. | `LyricsShiftKeepsEndOfLastWordTests.swift`, ran on Linux | open, **proved: the test ran and is red** |
+| 91 | neon-audio | 7c1b0674 | Your own test is red on a real Mac: with a song at 352.8 kHz slowed to 0.75, the last 20 ms are still nearly silent (0.020, the test asks for more than 0.1). No failure is reported for 384 kHz or for the last 10 ms. Probably, not proved: the search for a matching piece chooses the zeros that were added behind the end, as noted at `neon-audio-wip-truth`; more zeros cannot help against that. Try to let the search only choose pieces that still hold sound. Do not lower the limit of the test to make it green. | Mac check of cdc7c073, finished 13:36 UTC: `NeonAudioStandardsTests.swift` lines 60 and 64, left and right. The place: `padding` in `PracticeRatePipeline.swift`. The cause is by reading | open |
 
 ## One order for the repairs of syncing to a drive
 24, 31, 42, 67, 75 and 83 to 88 all change the same copy step. In this order they do not break each other:

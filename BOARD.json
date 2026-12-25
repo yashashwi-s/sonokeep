@@ -1,15 +1,15 @@
 {
   "area": "all",
-  "now": "Neon is back at work and repaired 33 faults since 18:20 Indian time. 25 are still open. The check can now run many tests itself, without a Mac.",
-  "updated": "2026-12-25T13:30:00Z",
+  "now": "Short check: the five-hour quota was nearly used up. One repair of Neon in the sound part failed its test on a real Mac and goes back to Neon. 26 faults are open.",
+  "updated": "2026-12-25T13:42:00Z",
   "cards": [
     {
       "id": "NCK-1",
       "title": "Is the Neon team at work, and what has it finished?",
       "type": "test",
       "status": "testing",
-      "note": "You do not have to do anything. Neon went on by itself at about 18:20 Indian time and sends a repair every few minutes. Sound: the first two repairs passed the check on the iPhone simulator, a real Mac is still testing them. iPhone and iPad: all faults we found there are repaired but not yet tested on the Macs. Library and tags: green on the iPhone earlier today, small rests are being repaired. Nothing is joined with the app yet and nothing is on the website, because no part has passed both checks with its newest repairs.",
-      "updated": "2026-12-25T13:30:00Z",
+      "note": "You do not have to do anything. Neon is at work and sent new repairs until 19:09 Indian time. Sound: green on the iPhone simulator, but on a real Mac one of the two repairs failed its own test (the last moment of slowed songs at 352.8 kHz), so the sound part is not joined with the app yet. Speed, safety, and iPhone and iPad were handed in for testing: safety is running on the Macs, the other two are waiting for a machine. The newest repairs of these parts and of the library are not read by this check yet; that comes next. Nothing is joined with the app and nothing is on the website.",
+      "updated": "2026-12-25T13:42:00Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -19,8 +19,8 @@
       "title": "Faults in the work of Neon",
       "type": "test",
       "status": "doing",
-      "note": "Repaired: 64. Open: 25, most of them small or rare. New today: the check can run a large part of the tests itself. 23 of our test files ran, and every fault they look for was real; for 14 faults the repair is proved as well. The one that matters most is still open and not in your app: on a USB drive, changed songs could be there twice after a library was removed and added again. Older, so also in the app of today, and rare: two devices set up for the same folder of one drive delete each other's playlists there, and playlists on a player are emptied when it is synced while the disk with the music is away. Your music on the Mac is not touched by these.",
-      "updated": "2026-12-25T13:30:00Z",
+      "note": "Repaired: 64. Open: 26, most of them small or rare. Newest: a slowed song at 352.8 kHz, a very rare kind of file, is still nearly silent for its last 20 thousandths of a second. New today: the check can run a large part of the tests itself. 23 of our test files ran, and every fault they look for was real; for 14 faults the repair is proved as well. The one that matters most is still open and not in your app: on a USB drive, changed songs could be there twice after a library was removed and added again. Older, so also in the app of today, and rare: two devices set up for the same folder of one drive delete each other's playlists there, and playlists on a player are emptied when it is synced while the disk with the music is away. Your music on the Mac is not touched by these.",
+      "updated": "2026-12-25T13:42:00Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -28,8 +28,8 @@
   ],
   "replies": [],
   "limits": {
-    "at": "2026-12-25T13:28:00Z",
-    "window": 97,
+    "at": "2026-12-25T13:41:03Z",
+    "window": 98,
     "reset": "2026-12-25T14:50:00Z",
     "week": 77
   }
