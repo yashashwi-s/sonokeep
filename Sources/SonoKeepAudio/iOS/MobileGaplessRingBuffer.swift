@@ -390,6 +390,9 @@ public final class MobileGaplessRingBuffer: @unchecked Sendable {
                 keepTail(from: r, count: min(fadeFrames, Self.clampedUsedFrames(write: target, read: r, capacity: capacityFrames)))
                 r = target
                 readIndex.store(r, ordering: .releasing)
+            } else {
+                // The buffer had run dry. After the silence the music fades in too.
+                fadeInPosition = 0
             }
         }
     }
