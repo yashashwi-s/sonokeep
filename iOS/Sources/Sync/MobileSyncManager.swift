@@ -925,7 +925,15 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             peer.lastInSeq = max(peer.lastInSeq, pullOutcome.latestServerSeq)
             peer.lastSyncAt = Date()
             peer.scope = negotiatedScope
-            try await database.upsertSyncPeer(peer)
+            let finished = peer
+            // Another choice of music made while this sync was running is sent with the next one, so it must stay.
+            let scopeWasEdited = persistedState.peerMetadata[peerID]?.hasUnpushedScopeChange == true
+            _ = try await database.updateSyncPeer(peerID: peerID) {
+                $0.lastInSeq = finished.lastInSeq
+                $0.lastOutSeq = finished.lastOutSeq
+                $0.lastSyncAt = finished.lastSyncAt
+                if !scopeWasEdited { $0.scope = finished.scope }
+            }
 
             let receipt = MobileLastSyncReceipt(
                 completedAt: peer.lastSyncAt ?? Date(),
@@ -1597,6 +1605,22 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         return chunks
     }
 
+    /// The user can choose other music, or delete songs, while changes are sent. So only what belongs to the sending is
+    /// written back, never the whole record as it was when the sync began.
+    private func noteOutbound(_ meta: MobilePeerSyncMetadata, forPeerID peerID: String) {
+        var current = persistedState.peerMetadata[peerID] ?? MobilePeerSyncMetadata()
+        current.pendingOutboundBatchID = meta.pendingOutboundBatchID
+        current.pendingOutboundBatch = meta.pendingOutboundBatch
+        current.pendingOutboundQueue = meta.pendingOutboundQueue
+        current.lastSyncedStudioAppearanceAt = meta.lastSyncedStudioAppearanceAt
+        persistedState.peerMetadata[peerID] = current
+    }
+
+    private func saveOutSeq(of peer: SyncPeerRecord) async {
+        let seq = peer.lastOutSeq
+        _ = try? await database.updateSyncPeer(peerID: peer.peerID) { $0.lastOutSeq = seq }
+    }
+
     private func commitAcknowledgedOutboundBatch(
         _ batch: MobilePendingOutboundBatch,
         ack: SyncMutationAckMessage,
@@ -1615,12 +1639,12 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         if let studioUpdatedAt = batch.studioUpdatedAt {
             meta.lastSyncedStudioAppearanceAt = studioUpdatedAt
         }
-        persistedState.peerMetadata[peer.peerID] = meta
+        noteOutbound(meta, forPeerID: peer.peerID)
         savePersistedState()
 
         if batch.upToOutSeq > 0 {
             peer.lastOutSeq = max(peer.lastOutSeq, batch.upToOutSeq)
-            try? await database.upsertSyncPeer(peer)
+            await saveOutSeq(of: peer)
         }
 
         if !ack.alreadyApplied {
@@ -1664,7 +1688,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             meta.pendingOutboundQueue.insert(contentsOf: migrated, at: 0)
             meta.pendingOutboundBatch = nil
             meta.pendingOutboundBatchID = meta.pendingOutboundQueue.first?.payload.batchID
-            persistedState.peerMetadata[peer.peerID] = meta
+            noteOutbound(meta, forPeerID: peer.peerID)
             savePersistedState()
         }
 
@@ -1684,11 +1708,11 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                     meta.pendingOutboundQueue.removeFirst()
                     if head.upToOutSeq > 0 {
                         peer.lastOutSeq = max(peer.lastOutSeq, head.upToOutSeq)
-                        try? await database.upsertSyncPeer(peer)
+                        await saveOutSeq(of: peer)
                     }
                 }
                 meta.pendingOutboundBatchID = meta.pendingOutboundQueue.first?.payload.batchID
-                persistedState.peerMetadata[peer.peerID] = meta
+                noteOutbound(meta, forPeerID: peer.peerID)
                 savePersistedState()
                 continue
             }
@@ -1701,10 +1725,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 meta.pendingOutboundQueue.removeFirst()
                 if head.upToOutSeq > 0 {
                     peer.lastOutSeq = max(peer.lastOutSeq, head.upToOutSeq)
-                    try? await database.upsertSyncPeer(peer)
+                    await saveOutSeq(of: peer)
                 }
                 meta.pendingOutboundBatchID = meta.pendingOutboundQueue.first?.payload.batchID
-                persistedState.peerMetadata[peer.peerID] = meta
+                noteOutbound(meta, forPeerID: peer.peerID)
                 savePersistedState()
                 continue
             }
@@ -2042,7 +2066,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         meta.pendingOutboundBatch = nil
         meta.pendingOutboundQueue = subBatches
         meta.pendingOutboundBatchID = subBatches.first?.payload.batchID
-        persistedState.peerMetadata[peer.peerID] = meta
+        noteOutbound(meta, forPeerID: peer.peerID)
         savePersistedState()
 
         try await drainPendingOutboundQueue(session: session, peer: &peer, meta: &meta, stats: &stats)
