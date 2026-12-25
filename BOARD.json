@@ -1,12 +1,12 @@
 {
  "area": "film",
- "updated": "2026-12-25T12:29:21Z",
- "now": "SHORT: a pause until 18:40, because most of the current limit is used. Then the newest clip, seven formats, is looked at once more by a strict viewer.",
+ "updated": "2026-12-25T13:13:18Z",
+ "now": "SHORT: the clip with the seven formats has clearer words now and is ready for you to judge. Seven clips and their texts are finished.",
  "limits": {
-  "at": "2026-12-25T12:29:11Z",
-  "window": 89,
+  "at": "2026-12-25T13:12:33Z",
+  "window": 94,
   "reset": "2026-12-25T14:50:00Z",
-  "week": 76
+  "week": 77
  },
  "cards": [
   {
@@ -260,7 +260,7 @@
    "type": "film",
    "status": "testing",
    "note": "Now also with the text for the seven formats, and that clip has its place in week 3. It lies in the private store as clips-kit-tall.zip. Please look at one thing: the licence file of the songs is Mixkit's own free licence, not Creative Commons as your older plan says. It allows social media, but no remixing.",
-   "updated": "2026-12-25T11:39:50Z",
+   "updated": "2026-12-25T13:13:18Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -328,8 +328,8 @@
    "title": "SHORT-19: one piece in seven formats",
    "type": "film",
    "status": "testing",
-   "note": "New, 26 seconds. The Mac app plays one piece through MP3, FLAC, AAC, Ogg, ALAC, Opus and WavPack without a gap, and the picture below shows which high tones each one keeps. Marks of three strict viewers: 7, 6 and 6 and a half; what they found was changed each time, the very last wording was not judged again. The picture of the sound is drawn from the recording, it is not a page of the app. No new recording was needed.",
-   "updated": "2026-12-25T11:39:50Z",
+   "note": "Changed again, 26 seconds. The Mac app plays one tune through MP3, FLAC, AAC, Ogg, ALAC, Opus and WavPack, and the picture below shows which high tones each one keeps. A fourth strict viewer gave 7 (before: 7, 6, 6 and a half) and found that the first words were unclear and that some words changed half a second too late. Both are repaired; the new words were not judged again. The picture of the sound is drawn from the recording, it is not a page of the app.",
+   "updated": "2026-12-25T13:13:18Z",
    "commits": [],
    "media": [
     {

@@ -48,72 +48,72 @@
    "from": 0,
    "to": 1.8,
    "lines": [
-    "One piece, 7 formats.",
-    "Four trim the top."
+    "One tune in 7 files,",
+    "each its own format."
    ]
   },
   {
    "from": 1.8,
-   "to": 4.5,
+   "to": 3.65,
    "lines": [
     "MP3, 275k: holes",
     "above 16 kHz."
    ]
   },
   {
-   "from": 4.5,
-   "to": 7.6,
+   "from": 3.65,
+   "to": 7.25,
    "lines": [
     "FLAC: lossless,",
     "nothing is cut off."
    ]
   },
   {
-   "from": 7.6,
-   "to": 11.2,
+   "from": 7.25,
+   "to": 10.85,
    "lines": [
     "AAC, 256k: stops",
     "just below 22 kHz."
    ]
   },
   {
-   "from": 11.2,
-   "to": 14.8,
+   "from": 10.85,
+   "to": 14.45,
    "lines": [
     "Ogg, 256k: ragged",
     "above 18 kHz."
    ]
   },
   {
-   "from": 14.8,
-   "to": 18.4,
+   "from": 14.45,
+   "to": 18.05,
    "lines": [
-    "ALAC: lossless too,",
-    "the top is back."
+    "ALAC: lossless,",
+    "as tall as the FLAC."
    ]
   },
   {
-   "from": 18.4,
-   "to": 21.7,
+   "from": 18.05,
+   "to": 21.65,
    "lines": [
     "Opus, 200k: stops",
     "at 20 kHz."
    ]
   },
   {
-   "from": 21.7,
+   "from": 21.65,
    "to": 23.6,
    "lines": [
     "WavPack: lossless,",
-    "all there."
+    "taller than Opus."
    ]
   },
   {
    "from": 23.6,
    "to": 99,
    "lines": [
-    "Three kept it all.",
-    "Could you hear it?"
+    "Three kept the top.",
+    "Can you hear it?"
    ]
   }
  ],
@@ -124,11 +124,11 @@
  },
  "stills": [
   0,
-  1.8,
+  2.6,
   5,
-  12.5,
+  16,
   20,
-  24,
-  26
+  22.6,
+  25
  ]
 }
