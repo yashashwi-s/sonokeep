@@ -53,6 +53,7 @@ struct OpenSubsonicBridgeSettingsCard: View {
                                 )
                             }
                         }
+                        .prominentButton()
                         .controlSize(.small)
                         .disabled(isStarting || serverUsername.trimmingCharacters(in: .whitespaces).isEmpty || serverPassword.isEmpty)
                     }
@@ -69,7 +70,7 @@ struct OpenSubsonicBridgeSettingsCard: View {
                         .disabled(bridge.isServerRunning)
                     TextField("Username", text: $serverUsername)
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 100)
+                        .frame(width: 134)
                         .disabled(bridge.isServerRunning)
                     SecureField("Password", text: $serverPassword)
                         .textFieldStyle(.roundedBorder)
@@ -117,12 +118,12 @@ struct OpenSubsonicBridgeSettingsCard: View {
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 264)
                     HStack(spacing: 6) {
-                        TextField("User", text: $remoteUsername)
+                        TextField("Username", text: $remoteUsername)
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: 96)
-                        SecureField("Pass", text: $remotePassword)
+                            .frame(width: 134)
+                        SecureField("Password", text: $remotePassword)
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: 102)
+                            .frame(width: 104)
                         Button(isTestingRemote ? "Checking…" : "Check") {
                             testRemoteConnection()
                         }

@@ -61,6 +61,8 @@ final class InspectorEditTests: XCTestCase {
             state.destination = .allTracks
             state.inspectorTab = .tags
         }
+        // Fields take the keyboard only in a window that is on the screen.
+        await robot.show()
         robot.state.selectedTrackIDs = [songs[0].id]
         robot.state.setStudioRightPanel(.artworkInspector)
         let isOpen = await eventually { await robot.settle(0.05); return field("First Song", robot) != nil }
@@ -82,7 +84,7 @@ final class InspectorEditTests: XCTestCase {
     }
 
     private func type(_ text: String, into value: String, _ robot: MacRobot) async throws {
-        await robot.click(try XCTUnwrap(field(value, robot), value))
+        XCTAssertTrue(robot.window.makeFirstResponder(try XCTUnwrap(field(value, robot), value)))
         let editor = try XCTUnwrap(robot.window.firstResponder as? NSTextView, robot.focus)
         editor.selectAll(nil)
         editor.insertText(text, replacementRange: editor.selectedRange())
@@ -226,6 +228,7 @@ final class InspectorEditTests: XCTestCase {
         let state = robot.state
         let isShown = await eventually { await robot.settle(0.05); return robot.table?.numberOfRows == 4 }
         XCTAssertTrue(isShown)
+        await robot.show()
         let table = try XCTUnwrap(robot.table)
         robot.window.makeFirstResponder(table)
         table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)

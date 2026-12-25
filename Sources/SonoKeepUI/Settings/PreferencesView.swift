@@ -349,11 +349,13 @@ internal struct SettingsSectionCard<Content: View>: View {
 internal struct SettingsCardDivider: View {
     @Environment(\.skPalette) private var palette
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         Rectangle()
             .fill(palette.hairline)
-            .frame(height: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
+            // Half a point is no whole pixel on a plain display, and some of the lines were not drawn there.
+            .frame(height: SKTokens.hairlineWidth(displayScale: displayScale, increaseContrast: contrast == .increased))
             .padding(.leading, 14)
     }
 }
@@ -384,6 +386,23 @@ internal struct SettingsRow<Control: View>: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+    }
+}
+
+/// The value beside a slider. "Off" is a longer word in Spanish and French, and larger text needs more room.
+internal struct SettingsReadout: View {
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+    let text: String
+    let minWidth: CGFloat
+
+    var body: some View {
+        Text(text)
+            .font(SKTokens.monoCaption(textSize))
+            .monospacedDigit()
+            .foregroundStyle(palette.secondaryInk)
+            .fixedSize()
+            .frame(minWidth: minWidth, alignment: .trailing)
     }
 }
 
@@ -756,7 +775,7 @@ private struct AppearanceSettingsPane: View {
         highlightedSection == String(localized: "Theme")
             || highlightedSection == String(localized: "Accent Color")
             || highlightedSection == String(localized: "App Icon")
-            || highlightedSection == "Text & Spacing"
+            || highlightedSection == String(localized: "Text & Spacing")
     }
 
     var body: some View {
@@ -765,7 +784,7 @@ private struct AppearanceSettingsPane: View {
                 Color.clear.frame(width: 0, height: 0).id(String(localized: "Theme"))
                 Color.clear.frame(width: 0, height: 0).id(String(localized: "Accent Color"))
                 Color.clear.frame(width: 0, height: 0).id(String(localized: "App Icon"))
-                Color.clear.frame(width: 0, height: 0).id("Text & Spacing")
+                Color.clear.frame(width: 0, height: 0).id(String(localized: "Text & Spacing"))
                 StudioLook()
                     .skCard()
                     .overlay(
@@ -1837,11 +1856,7 @@ private struct AudioSettingsPane: View {
                         )
                         .frame(width: 190)
 
-                        Text(appState.preferences.crossfadeSeconds <= 0.05 ? String(localized: "Off") : shownNumber("%.1f s", appState.preferences.crossfadeSeconds))
-                            .font(SKTokens.monoCaption(textSize))
-                            .monospacedDigit()
-                            .foregroundStyle(palette.secondaryInk)
-                            .frame(width: 46, alignment: .trailing)
+                        SettingsReadout(text: appState.preferences.crossfadeSeconds <= 0.05 ? String(localized: "Off") : shownNumber("%.1f s", appState.preferences.crossfadeSeconds), minWidth: 46)
                     }
                 }
 
@@ -1904,11 +1919,7 @@ private struct AudioSettingsPane: View {
                         .accessibilityValue("\(String(format: "%.0f", appState.preferences.pauseFadeMilliseconds)) milliseconds")
                         .frame(width: 190)
 
-                        Text(String(format: "%.0f ms", appState.preferences.pauseFadeMilliseconds))
-                            .font(SKTokens.monoCaption(textSize))
-                            .monospacedDigit()
-                            .foregroundStyle(palette.secondaryInk)
-                            .frame(width: 46, alignment: .trailing)
+                        SettingsReadout(text: String(format: "%.0f ms", appState.preferences.pauseFadeMilliseconds), minWidth: 46)
                     }
                 }
 
@@ -1975,11 +1986,7 @@ private struct AudioSettingsPane: View {
                         .accessibilityValue("\(shownNumber("%+.1f", appState.preferences.replayGain.preampDb)) decibels")
                         .frame(width: 190)
 
-                        Text(shownNumber("%+.1f dB", appState.preferences.replayGain.preampDb))
-                            .font(SKTokens.monoCaption(textSize))
-                            .monospacedDigit()
-                            .foregroundStyle(palette.secondaryInk)
-                            .frame(width: 54, alignment: .trailing)
+                        SettingsReadout(text: shownNumber("%+.1f dB", appState.preferences.replayGain.preampDb), minWidth: 54)
                     }
                 }
                 .disabled(isReplayGainOff)
@@ -2009,11 +2016,7 @@ private struct AudioSettingsPane: View {
                         .accessibilityValue("\(shownNumber("%+.1f", appState.preferences.replayGain.nonReplayGainPreampDb)) decibels")
                         .frame(width: 190)
 
-                        Text(shownNumber("%+.1f dB", appState.preferences.replayGain.nonReplayGainPreampDb))
-                            .font(SKTokens.monoCaption(textSize))
-                            .monospacedDigit()
-                            .foregroundStyle(palette.secondaryInk)
-                            .frame(width: 54, alignment: .trailing)
+                        SettingsReadout(text: shownNumber("%+.1f dB", appState.preferences.replayGain.nonReplayGainPreampDb), minWidth: 54)
                     }
                 }
                 .disabled(isReplayGainOff)
@@ -2763,7 +2766,7 @@ private struct LibraryAndBackupsSettingsPane: View {
                         Text(appState.activeLibraryEntry?.name ?? String(localized: "Main Library"))
                             .font(SKTokens.bodyFont(textSize, weight: .medium))
                             .foregroundStyle(palette.ink)
-                        Spacer()
+                            .lineLimit(1)
                         Button("Manage Libraries…") {
                             appState.openOrFrontBrowserWindow()
                             appState.openLibraryManager()
@@ -2824,7 +2827,8 @@ private struct LibraryAndBackupsSettingsPane: View {
 
                 SettingsCardDivider()
 
-                HStack(spacing: 8) {
+                // French and Spanish need more than the width of the page for the three.
+                RowOrStack(spacing: 8) {
                     Button(isBackingUp ? "Creating Backup…" : "Create Backup Now") {
                         Task { await runManualBackup() }
                     }
@@ -2850,8 +2854,6 @@ private struct LibraryAndBackupsSettingsPane: View {
                         NSWorkspace.shared.open(folder)
                     }
                     .controlSize(.small)
-
-                    Spacer()
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
