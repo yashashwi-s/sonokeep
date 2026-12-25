@@ -482,7 +482,6 @@ public struct IPadNowPlayingSplitView<
                     isCurrentlySplit = split
                     if oldSplit == split {
                         let startsOnQueue = workspace?.opensPlayerOnQueue == true
-                        workspace?.opensPlayerOnQueue = false
                         if !split {
                             if startsOnQueue {
                                 stackedSection = .upNext
@@ -558,6 +557,8 @@ public struct IPadNowPlayingSplitView<
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { if actions.onDismiss != nil { MobilePreviewBar() } }
         .onChange(of: listening.mobileStage, initial: true) { old, stage in
+            // Opened for its queue: the chosen stage must not put the lyrics or the cover in front of it.
+            if old == stage, workspace?.opensPlayerOnQueue == true { return }
             if stage == .lyrics {
                 selectedPanel = .lyrics
                 stackedSection = .lyrics
@@ -566,6 +567,7 @@ public struct IPadNowPlayingSplitView<
                 selectedPanel = .upNext
             }
         }
+        .task { workspace?.opensPlayerOnQueue = false } // after both that look at it when the player opens
         .onChange(of: listening.iPadArrangement, initial: false) { _, arrangement in
             if arrangement == .reading {
                 selectedPanel = .lyrics

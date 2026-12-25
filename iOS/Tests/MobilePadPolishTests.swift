@@ -78,7 +78,8 @@ final class MobilePadPolishTests: XCTestCase {
         let window = try await show(Player(window: UUID(), workspace: workspace), size: CGSize(width: 600, height: 900))
         let onQueue = await eventually { self.segments(in: window).first?.selectedSegmentIndex == 1 }
         XCTAssertTrue(onQueue)
-        XCTAssertFalse(workspace.opensPlayerOnQueue, "The next time the player opens on the cover again")
+        let isForgotten = await eventually { !workspace.opensPlayerOnQueue }
+        XCTAssertTrue(isForgotten, "The next time the player opens on the cover again")
     }
 
     /// Pulled wide with the iPad on its side, the inspector left a page of 316 points when the iPad was turned upright.
