@@ -59,6 +59,7 @@ public struct PortableSetupBundle: Codable, Sendable, Hashable {
     public static let maxShortcuts = 500
     public static let maxWeightedMixPresets = 100
     public static let maxWeightedMixSources = 50
+    public static let maxColumnsPerLayout = 512
     public static let maxSmartRuleNestingDepth = 32
 
     public var kind: String
@@ -140,7 +141,6 @@ public struct PortableSetupBundle: Codable, Sendable, Hashable {
         } catch {
             throw PortableBundleError.invalidTheme(error.localizedDescription)
         }
-        try Self.validateAppearance(studioAppearance)
         guard savedLayouts.count <= Self.maxLayouts else {
             throw PortableBundleError.tooManyItems(field: String(localized: "workspace layouts"), max: Self.maxLayouts)
         }
@@ -151,153 +151,170 @@ public struct PortableSetupBundle: Codable, Sendable, Hashable {
             throw PortableBundleError.tooManyItems(field: String(localized: "virtual tags"), max: Self.maxVirtualTags)
         }
         guard shortcutAssignments.count <= Self.maxShortcuts else {
-            throw PortableBundleError.tooManyItems(field: "shortcuts", max: Self.maxShortcuts)
+            throw PortableBundleError.tooManyItems(field: String(localized: "Shortcuts"), max: Self.maxShortcuts)
         }
         guard weightedMixPresets.count <= Self.maxWeightedMixPresets else {
-            throw PortableBundleError.tooManyItems(field: "weighted mixes", max: Self.maxWeightedMixPresets)
+            throw PortableBundleError.tooManyItems(field: String(localized: "Weighted Mixer"), max: Self.maxWeightedMixPresets)
         }
+    }
+
+    /// Repairs or drops individual odd/corrupt sub-items without refusing a user's backup.
+    public func sanitized() -> PortableSetupBundle {
+        var copy = self
+        copy.studioAppearance = Self.sanitizeAppearance(studioAppearance)
 
         var seenLayoutIDs = Set<UUID>()
-        for layout in savedLayouts {
-            guard seenLayoutIDs.insert(layout.id).inserted else {
-                throw StudioDocumentError.invalidField(field: "savedLayouts", reason: "Duplicate layout ID '\(layout.id)'.")
-            }
-            try Self.validateLayout(layout)
+        copy.savedLayouts = savedLayouts.compactMap { layout in
+            guard seenLayoutIDs.insert(layout.id).inserted else { return nil }
+            return Self.sanitizeLayout(layout)
         }
 
         var seenSmartIDs = Set<UUID>()
-        for playlist in smartPlaylists {
-            guard seenSmartIDs.insert(playlist.id).inserted else {
-                throw StudioDocumentError.invalidField(field: "smartPlaylists", reason: "Duplicate smart playlist ID '\(playlist.id)'.")
-            }
-            try Self.validateSmartRuleGroup(playlist.rootGroup, depth: 0)
+        copy.smartPlaylists = smartPlaylists.compactMap { playlist in
+            guard seenSmartIDs.insert(playlist.id).inserted else { return nil }
+            var cleaned = playlist
+            cleaned.rootGroup = Self.sanitizeSmartRuleGroup(playlist.rootGroup, depth: 0)
+            return cleaned
         }
 
         var seenVirtualTagIDs = Set<UUID>()
-        var seenVirtualTagKeys = Set<String>()
-        for tag in virtualTags {
-            guard seenVirtualTagIDs.insert(tag.id).inserted else {
-                throw StudioDocumentError.invalidField(field: "virtualTags", reason: "Duplicate virtual tag ID '\(tag.id)'.")
-            }
-            let key = tag.key.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !key.isEmpty, key.count <= 80, seenVirtualTagKeys.insert(key.lowercased()).inserted else {
-                throw StudioDocumentError.invalidField(field: "virtualTags", reason: "Invalid or duplicate virtual tag key '\(tag.key)'.")
-            }
-            if case .failure(let err) = VirtualTagEngine.shared.validate(expression: tag.expression) {
-                throw StudioDocumentError.invalidField(field: "virtualTags.\(key)", reason: err.localizedDescription)
-            }
+        copy.virtualTags = virtualTags.filter { tag in
+            guard seenVirtualTagIDs.insert(tag.id).inserted else { return false }
+            return !tag.key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
 
         var seenMixIDs = Set<UUID>()
-        for preset in weightedMixPresets {
-            guard seenMixIDs.insert(preset.id).inserted else {
-                throw StudioDocumentError.invalidField(field: "weightedMixPresets", reason: "Duplicate mix preset ID '\(preset.id)'.")
+        copy.weightedMixPresets = weightedMixPresets.compactMap { preset in
+            guard seenMixIDs.insert(preset.id).inserted else { return nil }
+            var cleaned = preset
+            if cleaned.sources.count > Self.maxWeightedMixSources {
+                cleaned.sources = Array(cleaned.sources.prefix(Self.maxWeightedMixSources))
             }
-            guard preset.sources.count <= Self.maxWeightedMixSources else {
-                throw PortableBundleError.tooManyItems(field: "weighted mix sources", max: Self.maxWeightedMixSources)
-            }
+            return cleaned
         }
+        return copy
     }
 
-    private static func validateAppearance(_ appearance: StudioAppearancePreferences) throws {
-        if case .custom(let hex) = appearance.accentSource, StudioSRGB(hex: hex) == nil {
-            throw PortableBundleError.invalidTheme("Invalid custom accent hex '\(hex)'.")
+    private static func sanitizeAppearance(_ appearance: StudioAppearancePreferences) -> StudioAppearancePreferences {
+        var cleaned = appearance
+        if case .custom(let hex) = cleaned.accentSource, StudioSRGB(hex: hex) == nil {
+            cleaned.accentSource = .system
         }
-        for (label, set) in [
-            ("studioAppearance.themeOverrides.light", appearance.themeOverrides.light),
-            ("studioAppearance.themeOverrides.dark", appearance.themeOverrides.dark)
-        ] {
-            for hex in [set.canvasHex, set.surfaceHex, set.sidebarHex, set.accentHex].compactMap({ $0 }) {
-                if StudioSRGB(hex: hex) == nil {
-                    throw PortableBundleError.invalidTheme("Invalid sRGB hex '\(hex)' in \(label).")
-                }
-            }
+        func sanitizeOverrideSet(_ set: inout StudioThemeColorOverrideSet) {
+            if let hex = set.canvasHex, StudioSRGB(hex: hex) == nil { set.canvasHex = nil }
+            if let hex = set.surfaceHex, StudioSRGB(hex: hex) == nil { set.surfaceHex = nil }
+            if let hex = set.sidebarHex, StudioSRGB(hex: hex) == nil { set.sidebarHex = nil }
+            if let hex = set.accentHex, StudioSRGB(hex: hex) == nil { set.accentHex = nil }
         }
+        sanitizeOverrideSet(&cleaned.themeOverrides.light)
+        sanitizeOverrideSet(&cleaned.themeOverrides.dark)
+        return cleaned
     }
 
-    private static func validateLayout(_ layout: WorkspaceLayout) throws {
-        guard layout.columns.count <= 64 else {
-            throw StudioDocumentError.invalidField(field: "savedLayouts.columns", reason: "Maximum 64 columns allowed.")
-        }
+    private static func sanitizeLayout(_ layout: WorkspaceLayout) -> WorkspaceLayout {
+        var cleaned = layout
         var seenCols = Set<String>()
-        for col in layout.columns {
-            guard !col.id.isEmpty, seenCols.insert(col.id).inserted else {
-                throw StudioDocumentError.invalidField(field: "savedLayouts.columns", reason: "Duplicate or empty column ID '\(col.id)'.")
-            }
-            guard col.width.isFinite, col.width >= 24, col.width <= 1200 else {
-                throw StudioDocumentError.invalidField(field: "savedLayouts.columns.\(col.id).width", reason: "Width must be between 24 and 1200 pt.")
+        var sanitizedColumns: [TableColumnConfig] = []
+        for var col in layout.columns {
+            guard !col.id.isEmpty, seenCols.insert(col.id).inserted else { continue }
+            col.width = col.width.isFinite ? min(max(col.width, 24), 1200) : 110
+            sanitizedColumns.append(col)
+        }
+        if sanitizedColumns.count > Self.maxColumnsPerLayout {
+            var remainingHidden = max(0, Self.maxColumnsPerLayout - sanitizedColumns.filter(\.isVisible).count)
+            var keptVisible = 0
+            sanitizedColumns = sanitizedColumns.filter { col in
+                if col.isVisible {
+                    guard keptVisible < Self.maxColumnsPerLayout else { return false }
+                    keptVisible += 1
+                    return true
+                } else {
+                    guard remainingHidden > 0 else { return false }
+                    remainingHidden -= 1
+                    return true
+                }
             }
         }
-        if let extensions = layout.studioExtensions {
-            guard (2...5).contains(extensions.browserFacetKeys.count),
-                  Set(extensions.browserFacetKeys).count == extensions.browserFacetKeys.count,
-                  extensions.browserFacetKeys.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
-                throw StudioDocumentError.invalidField(field: "savedLayouts.browserFacetKeys", reason: "Must contain 2 to 5 distinct non-empty facets.")
+        cleaned.columns = sanitizedColumns
+
+        if var ext = layout.studioExtensions {
+            ext.browserFacetKeys = StudioWorkspaceExtensions.normalizedFacets(ext.browserFacetKeys)
+            ext.rightPanelSlots = StudioWorkspaceExtensions.validatedRightPanelSlots(ext.rightPanelSlots)
+            ext.pinnedToolbarCommands = StudioWorkspaceExtensions.normalizedToolbarCommands(ext.pinnedToolbarCommands)
+            ext.rightPanelSplitFraction = ext.rightPanelSplitFraction.isFinite
+                ? min(max(ext.rightPanelSplitFraction, 0.25), 0.75)
+                : 0.44
+            ext.albumCoverZoomPoints = ext.albumCoverZoomPoints.isFinite
+                ? min(max(ext.albumCoverZoomPoints, 96.0), 320.0)
+                : 160.0
+            if ext.albumCaptionTemplate.detailTokens.count > 3 {
+                ext.albumCaptionTemplate.detailTokens = Array(ext.albumCaptionTemplate.detailTokens.prefix(3))
             }
-            guard extensions.rightPanelSlots.count <= 2 else {
-                throw StudioDocumentError.invalidField(field: "savedLayouts.rightPanelSlots", reason: "At most 2 right panels are allowed.")
-            }
-            var totalInspectors = 0
-            var seenSlotIDs = Set<UUID>()
-            for slot in extensions.rightPanelSlots {
-                guard seenSlotIDs.insert(slot.id).inserted else {
-                    throw StudioDocumentError.invalidField(field: "savedLayouts.rightPanelSlots", reason: "Duplicate panel slot ID.")
-                }
-                guard !slot.tabs.isEmpty else {
-                    throw StudioDocumentError.invalidField(field: "savedLayouts.rightPanelSlots", reason: "Panel slot must contain at least one tab.")
-                }
-                var seenTabIDs = Set<UUID>()
-                var seenModules = Set<StudioRightPanelModule>()
-                for tab in slot.tabs {
-                    guard seenTabIDs.insert(tab.id).inserted else {
-                        throw StudioDocumentError.invalidField(field: "savedLayouts.rightPanelSlots", reason: "Duplicate tab ID in panel slot.")
-                    }
-                    guard seenModules.insert(tab.content).inserted else {
-                        throw StudioDocumentError.invalidField(field: "savedLayouts.rightPanelSlots", reason: "Duplicate module in panel slot.")
-                    }
-                    if tab.content == .inspector { totalInspectors += 1 }
-                }
-            }
-            guard totalInspectors <= 1 else {
-                throw StudioDocumentError.invalidField(field: "savedLayouts.rightPanelSlots", reason: "At most one Inspector module is allowed.")
-            }
-            try extensions.transportMetadata.validate()
-            guard extensions.pinnedToolbarCommands.count <= 4,
-                  Set(extensions.pinnedToolbarCommands).count == extensions.pinnedToolbarCommands.count,
-                  extensions.pinnedToolbarCommands.allSatisfy(\.isToolbarQuickActionEligible) else {
-                throw StudioDocumentError.invalidField(field: "savedLayouts.pinnedToolbarCommands", reason: "Up to 4 unique eligible toolbar commands are allowed.")
-            }
-            guard extensions.rightPanelSplitFraction.isFinite,
-                  (0.25...0.75).contains(extensions.rightPanelSplitFraction) else {
-                throw StudioDocumentError.invalidField(field: "savedLayouts.rightPanelSplitFraction", reason: "Split must be 0.25 to 0.75.")
-            }
-            guard extensions.albumCoverZoomPoints.isFinite,
-                  (96.0...320.0).contains(extensions.albumCoverZoomPoints) else {
-                throw StudioDocumentError.invalidField(field: "savedLayouts.albumCoverZoomPoints", reason: "Cover zoom must be 96 to 320 pt.")
-            }
-            guard extensions.albumCaptionTemplate.detailTokens.count <= 3 else {
-                throw StudioDocumentError.invalidField(field: "savedLayouts.albumCaptionTemplate", reason: "At most 3 detail tokens allowed.")
-            }
+            ext.transportMetadata = sanitizeTransportMetadata(ext.transportMetadata)
+            cleaned.studioExtensions = ext
         }
+        return cleaned
     }
 
-    private static func validateSmartRuleGroup(_ group: SmartRuleGroup, depth: Int) throws {
-        guard depth <= maxSmartRuleNestingDepth else {
-            throw StudioDocumentError.invalidField(field: "smartPlaylists.rootGroup", reason: "Smart playlist rule nesting exceeds maximum depth (\(maxSmartRuleNestingDepth)).")
+    private static func sanitizeTransportMetadata(_ template: StudioTransportMetadataTemplate) -> StudioTransportMetadataTemplate {
+        func sanitizeLine(_ tokens: [StudioTransportToken]) -> [StudioTransportToken] {
+            var result: [StudioTransportToken] = []
+            for token in tokens {
+                guard result.count < StudioTransportMetadataTemplate.maxTokensPerLine else { break }
+                switch token {
+                case .customField(let key):
+                    let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if StudioTransportMetadataTemplate.isValidCustomFieldKey(trimmed) {
+                        result.append(.customField(trimmed))
+                    }
+                case .virtualTag(let key):
+                    let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmed.isEmpty {
+                        result.append(.virtualTag(trimmed))
+                    }
+                case .separator(let raw):
+                    if StudioTransportMetadataTemplate.allowedSeparators.contains(raw) {
+                        result.append(.separator(raw))
+                    }
+                default:
+                    result.append(token)
+                }
+            }
+            return result
         }
-        for child in group.children {
-            if case .group(let nested) = child {
-                try validateSmartRuleGroup(nested, depth: depth + 1)
+        var cleaned = template
+        cleaned.line1Tokens = sanitizeLine(template.line1Tokens)
+        cleaned.line2Tokens = sanitizeLine(template.line2Tokens)
+        return cleaned
+    }
+
+    private static func sanitizeSmartRuleGroup(_ group: SmartRuleGroup, depth: Int) -> SmartRuleGroup {
+        var cleaned = group
+        if depth >= maxSmartRuleNestingDepth {
+            cleaned.children = group.children.filter {
+                if case .predicate = $0 { return true }
+                return false
+            }
+            return cleaned
+        }
+        cleaned.children = group.children.map { child in
+            switch child {
+            case .predicate:
+                return child
+            case .group(let nested):
+                return .group(sanitizeSmartRuleGroup(nested, depth: depth + 1))
             }
         }
+        return cleaned
     }
 
     public func encodeJSON() throws -> Data {
         try validate()
+        let cleaned = sanitized()
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
-        return try encoder.encode(self)
+        return try encoder.encode(cleaned)
     }
 
     internal static func validateJSONTextBytes(_ data: Data) throws {
@@ -348,7 +365,7 @@ public struct PortableSetupBundle: Codable, Sendable, Hashable {
         decoder.dateDecodingStrategy = .iso8601
         let bundle = try decoder.decode(PortableSetupBundle.self, from: data)
         try bundle.validate()
-        return bundle
+        return bundle.sanitized()
     }
 }
 

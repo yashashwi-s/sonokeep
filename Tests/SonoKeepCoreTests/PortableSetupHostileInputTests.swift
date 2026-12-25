@@ -85,16 +85,18 @@ final class PortableSetupHostileInputTests: XCTestCase {
         }
     }
 
-    func testRejectsInvalidStudioAppearanceHexWhenThemeDocumentIsValid() throws {
+    func testSanitizesInvalidStudioAppearanceHexWithoutFailingBackup() throws {
         var bundle = makeValidBundle()
         bundle.studioAppearance.accentSource = .custom(hex: "#ZZZZZZ")
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         let data = try encoder.encode(bundle)
-        XCTAssertThrowsError(try PortableSetupBundle.decodeJSON(data))
+        let decoded = try PortableSetupBundle.decodeJSON(data)
+        XCTAssertEqual(decoded.studioAppearance.accentSource, .system)
+        XCTAssertEqual(decoded.savedLayouts.count, bundle.savedLayouts.count)
     }
 
-    func testRejectsCorruptLayoutExtensionsAndColumnWidths() throws {
+    func testSanitizesCorruptLayoutExtensionsAndColumnWidths() throws {
         let baseData = try makeValidBundle().encodeJSON()
         var obj = try XCTUnwrap(JSONSerialization.jsonObject(with: baseData) as? [String: Any])
         var layouts = try XCTUnwrap(obj["savedLayouts"] as? [[String: Any]])
@@ -105,7 +107,11 @@ final class PortableSetupHostileInputTests: XCTestCase {
         ]
         obj["savedLayouts"] = layouts
         let badExtensionsData = try JSONSerialization.data(withJSONObject: obj)
-        XCTAssertThrowsError(try PortableSetupBundle.decodeJSON(badExtensionsData))
+        let decodedExt = try PortableSetupBundle.decodeJSON(badExtensionsData)
+        let ext = try XCTUnwrap(decodedExt.savedLayouts.first?.studioExtensions)
+        XCTAssertEqual(ext.rightPanelSplitFraction, 0.25)
+        XCTAssertEqual(ext.albumCoverZoomPoints, 96.0)
+        XCTAssertGreaterThanOrEqual(ext.browserFacetKeys.count, 2)
 
         var obj2 = try XCTUnwrap(JSONSerialization.jsonObject(with: baseData) as? [String: Any])
         var layouts2 = try XCTUnwrap(obj2["savedLayouts"] as? [[String: Any]])
@@ -114,36 +120,48 @@ final class PortableSetupHostileInputTests: XCTestCase {
         ]
         obj2["savedLayouts"] = layouts2
         let badColumnsData = try JSONSerialization.data(withJSONObject: obj2)
-        XCTAssertThrowsError(try PortableSetupBundle.decodeJSON(badColumnsData))
+        let decodedCols = try PortableSetupBundle.decodeJSON(badColumnsData)
+        XCTAssertEqual(decodedCols.savedLayouts.first?.columns.first?.width, 24.0)
     }
 
-    func testRejectsMalformedVirtualTagsDeepSmartRulesDuplicateIDsAndExcessCounts() throws {
+    func testSanitizesDuplicatesAndDeepSmartRulesWhileStillRejectingExcessCounts() throws {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
 
-        // 1. Invalid / deeply nested virtual tag expression
-        var badVT = makeValidBundle()
-        badVT.virtualTags = [
-            VirtualTagDefinition(key: "bomb", displayName: "Bomb", expression: String(repeating: "(", count: 500) + "title" + String(repeating: ")", count: 500))
+        // 1. Virtual tag expression is preserved as user text without refusing the backup
+        var deepVT = makeValidBundle()
+        let deepFormula = String(repeating: "(", count: 500) + "title" + String(repeating: ")", count: 500)
+        deepVT.virtualTags = [
+            VirtualTagDefinition(key: "custom_formula", displayName: "Formula", expression: deepFormula)
         ]
-        XCTAssertThrowsError(try PortableSetupBundle.decodeJSON(try encoder.encode(badVT)))
+        let decodedVT = try PortableSetupBundle.decodeJSON(try encoder.encode(deepVT))
+        XCTAssertEqual(decodedVT.virtualTags.first?.expression, deepFormula)
 
-        // 2. Duplicate layout IDs
+        // 2. Duplicate layout IDs are deduplicated instead of refusing the backup
         var dupLayouts = makeValidBundle()
         let single = WorkspaceLayout.canonicalBuiltIn(for: .songs)
         dupLayouts.savedLayouts = [single, single]
-        XCTAssertThrowsError(try PortableSetupBundle.decodeJSON(try encoder.encode(dupLayouts)))
+        let decodedDups = try PortableSetupBundle.decodeJSON(try encoder.encode(dupLayouts))
+        XCTAssertEqual(decodedDups.savedLayouts.count, 1)
 
-        // 3. Deeply nested smart playlist rule group (>32 levels)
+        // 3. Deeply nested smart playlist rule group (>32 levels) is pruned cleanly
         var deepSP = makeValidBundle()
         var group = SmartRuleGroup()
         for _ in 0..<40 {
             group = SmartRuleGroup(children: [.group(group)])
         }
         deepSP.smartPlaylists = [SmartPlaylist(name: "Deep", rootGroup: group)]
-        XCTAssertThrowsError(try PortableSetupBundle.decodeJSON(try encoder.encode(deepSP)))
+        let decodedSP = try PortableSetupBundle.decodeJSON(try encoder.encode(deepSP))
+        XCTAssertEqual(decodedSP.smartPlaylists.count, 1)
+        func maxDepth(_ g: SmartRuleGroup) -> Int {
+            g.children.reduce(0) { acc, child in
+                if case .group(let nested) = child { return max(acc, 1 + maxDepth(nested)) }
+                return acc
+            }
+        }
+        XCTAssertLessThanOrEqual(maxDepth(decodedSP.smartPlaylists[0].rootGroup), PortableSetupBundle.maxSmartRuleNestingDepth)
 
-        // 4. Excessive shortcut assignments
+        // 4. Excessive shortcut assignments STILL hard-refuse
         var manyShortcuts = makeValidBundle()
         var map: [String: ShortcutAssignment] = [:]
         for i in 0..<(PortableSetupBundle.maxShortcuts + 1) {
@@ -163,5 +181,86 @@ final class PortableSetupHostileInputTests: XCTestCase {
         let decoded = try ShareableSkinBundle.decodeJSON(try JSONSerialization.data(withJSONObject: obj))
         XCTAssertEqual(decoded.author?.count, 80)
         XCTAssertEqual(decoded.description?.count, 280)
+    }
+
+    private func roundTripCurrentAndEarlier(_ bundle: PortableSetupBundle) throws -> [PortableSetupBundle] {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let earlierFile = try encoder.encode(bundle)
+        return [
+            try PortableSetupBundle.decodeJSON(bundle.encodeJSON()),
+            try PortableSetupBundle.decodeJSON(earlierFile)
+        ]
+    }
+
+    func testLayoutWithOver64ColumnsFromCustomVirtualTagsRestoresCleanly() throws {
+        let own = (1...40).map {
+            VirtualTagDefinition(key: "own_\($0)", displayName: "Own \($0)", expression: "genre")
+        }
+        let tags = VirtualTagDefinition.builtIns + own
+        var columns = TableColumnConfig.defaults
+        let known = Set(columns.map(\.id))
+        for tag in tags where !known.contains("virtual:\(tag.key)") {
+            columns.append(TableColumnConfig(
+                id: "virtual:\(tag.key)", title: tag.displayName, width: 110,
+                isVisible: tag.key == "own_40", isVirtualTag: true
+            ))
+        }
+        XCTAssertGreaterThan(columns.count, 64)
+        var layout = WorkspaceLayout.canonicalBuiltIn(for: .songs)
+        layout.columns = columns
+
+        var bundle = makeValidBundle()
+        bundle.savedLayouts = [layout]
+        bundle.virtualTags = tags
+
+        for back in try roundTripCurrentAndEarlier(bundle) {
+            XCTAssertEqual(back.virtualTags, tags)
+            XCTAssertEqual(back.smartPlaylists.map(\.id), bundle.smartPlaylists.map(\.id))
+            let columnsBack = try XCTUnwrap(back.savedLayouts.first { $0.id == layout.id }).columns
+            XCTAssertEqual(columnsBack.filter(\.isVisible).map(\.id), columns.filter(\.isVisible).map(\.id))
+        }
+    }
+
+    func testTransportCustomFieldWithSemicolonDropsBadTokenWithoutFailingBackup() throws {
+        var workspace = StudioWorkspaceExtensions.default
+        workspace.transportMetadata.preset = .custom
+        workspace.transportMetadata.line2Tokens = StudioTransportMetadataTemplate.sanitized(
+            [.artist, .customField("Label; Country")]
+        )
+        XCTAssertEqual(workspace.transportMetadata.line2Tokens.count, 2)
+        var layout = WorkspaceLayout.canonicalBuiltIn(for: .songs)
+        layout.studioExtensions = workspace
+
+        var bundle = makeValidBundle()
+        bundle.savedLayouts = [layout]
+
+        for back in try roundTripCurrentAndEarlier(bundle) {
+            XCTAssertEqual(back.savedLayouts.map(\.id), [layout.id])
+            XCTAssertEqual(back.smartPlaylists.map(\.id), bundle.smartPlaylists.map(\.id))
+            XCTAssertEqual(back.virtualTags, VirtualTagDefinition.builtIns)
+            let line = try XCTUnwrap(back.savedLayouts.first?.studioExtensions).transportMetadata.line2Tokens
+            XCTAssertEqual(line, [.artist])
+        }
+    }
+
+    func testLongLookupFormulaAndLongVirtualTagKeyRestoreIntact() throws {
+        let count = 70
+        let formula = (1...count).map { "if(genre == \"Genre \($0)\", \"Shelf \($0)\", " }.joined()
+            + "\"Other\"" + String(repeating: ")", count: count)
+        let deepTag = VirtualTagDefinition(key: "shelf", displayName: "Shelf", expression: formula)
+        let longKeyTag = VirtualTagDefinition(
+            key: String(repeating: "long_key_", count: 10), displayName: "Long", expression: "genre"
+        )
+        let tags = VirtualTagDefinition.builtIns + [deepTag, longKeyTag]
+
+        var bundle = makeValidBundle()
+        bundle.virtualTags = tags
+
+        for back in try roundTripCurrentAndEarlier(bundle) {
+            XCTAssertEqual(back.virtualTags, tags)
+            XCTAssertEqual(back.savedLayouts.count, WorkspaceLayout.builtIns.count)
+            XCTAssertEqual(back.smartPlaylists.map(\.id), bundle.smartPlaylists.map(\.id))
+        }
     }
 }
