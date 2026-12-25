@@ -31,7 +31,7 @@ final class DeepVirtualTagStillWorksTests: XCTestCase {
     /// Red now. Away from the main thread the stack is small. If this one crashes after the repair instead of failing,
     /// the parser needs less stack for each level, or the work a thread with a larger one.
     func testItAlsoWorksAwayFromTheMainThread() async {
-        let shelves = await Task.detached { Self.shelves() }.value
+        let shelves = await Task.detached { DeepVirtualTagStillWorksTests.shelves() }.value
         XCTAssertEqual(shelves, ["Shelf 1", "Shelf \(Self.count)", "Other"])
     }
 }
