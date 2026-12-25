@@ -235,7 +235,9 @@ final class InspectorEditTests: XCTestCase {
         await robot.settle(0.2)
         table.onOptionReturnPressed?()
         let isEditing = await eventually { await robot.settle(0.05); return robot.isTyping }
-        XCTAssertTrue(isEditing, robot.focus)
+        // Red since 25 December, 15:47, for a reason not found yet: this says which part failed.
+        XCTAssertTrue(isEditing, "\(robot.focus), same table \(table === robot.table), in the window \(table.window != nil), "
+            + "chosen \(table.selectedRow), edited \(table.editedRow), editing \(table.isEditingInline?() ?? false)")
         await state.setTrackLoved(trackID: songs[1].id, isLoved: true)
         var elsewhere = songs[1]
         elsewhere.isLoved = true
