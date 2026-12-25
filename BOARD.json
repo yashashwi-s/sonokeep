@@ -1,7 +1,7 @@
 {
  "area": "ios",
- "updated": "2026-12-25T06:10:21Z",
- "now": "Helpers look for ways to lose something by accident, for damaged files that could crash the app, and for faults on devices with other calendars and number formats.",
+ "updated": "2026-12-25T06:13:13Z",
+ "now": "Six repairs against losing something by accident go to the Macs. Helpers feed damaged files to the app's readers and look at devices with other calendars and number formats.",
  "limits": {
   "at": "2026-12-25T06:09:38Z",
   "window": 37,
@@ -1409,6 +1409,24 @@
    "status": "testing",
    "note": "A queue that the Mac hands over late no longer interrupts music started meanwhile. A collection file without copies now says so instead of feeling like a success. Titles in German, Spanish and French fit between their buttons. The check is still to come; the hand-off has no test of its own.",
    "updated": "2026-12-25T06:10:21Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "fee0dd9d",
+    "06de14ff",
+    "276454cf",
+    "6cec920d",
+    "a393f069",
+    "4aaef2d8"
+   ],
+   "id": "IOS-89",
+   "title": "Fewer ways to lose something by accident",
+   "type": "bug",
+   "status": "testing",
+   "note": "Undo for one headphone no longer changes the sound of the others. A sound preset with a taken name, and turning off all scrobbling, now ask first. An album note written after a rename stays when the rename is undone. One long swipe no longer deletes a saved loop or bookmark. A half-typed radio station is not lost by pulling the form down. The check is waiting; the questions, the swipe and the form have no test of their own.",
+   "updated": "2026-12-25T06:13:13Z"
   }
  ],
  "replies": []

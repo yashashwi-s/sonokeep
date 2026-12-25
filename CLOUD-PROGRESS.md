@@ -41,7 +41,10 @@ Left: of several files opened at once only the last one plays; if that one is re
 All commits of this morning were read again by another helper: two small faults found and repaired.
 R-98 of REVIEW.md (a test without `import SonoKeepAudio`, the tests would not have been built): right, repaired. A script then compared the types used in all changed files with their imports: nothing else is missing.
 
-Then, 11:45: IOS-88 (ce096f4c, 6ef68b34), not checked yet. Three helpers work: accidental loss, damaged files, other calendars and number formats.
+Then, 11:45: IOS-88 (ce096f4c, 6ef68b34), in the check after this. Two helpers work: damaged files, other calendars and number formats.
+
+Then, 11:50: IOS-89 (fee0dd9d to 4aaef2d8), accidental loss; tests in MobileAccidentalLossTests. To try on a device: Save Preset with a taken name (a question that follows an alert).
+Decision: Undo of a tag edit lasts until the app is closed; the app promises nothing else. Drafts in open editors are not kept when iOS ends the app (a new feature).
 
 ## State (25 December, 09:00, end of the sixth cloud run)
 
