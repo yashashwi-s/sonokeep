@@ -74,7 +74,7 @@ def make(name, crop, w, h, captions, rate):
                     ":box=1:boxcolor=0xf4f1ea:boxborderw=18")
     g.append(f"[{v}]{','.join(draw) or 'null'}[video]")
     cmd = ["ffmpeg", "-v", "error", "-y", "-i", source]
-    if audio: g.append(f"[{a}]loudnorm=I=-14:TP=-2:LRA=11,aresample=48000[sound]")
+    if audio: g.append(f"[{a}]loudnorm=I=-14:TP=-3:LRA=11,aresample=48000[sound]")
     cmd += ["-filter_complex", ";".join(g), "-map", "[video]"] + (["-map", "[sound]", "-c:a", "aac", "-b:a", "256k"] if audio else [])
     cmd += ["-t", f"{length:.3f}", "-c:v", "libx264", "-preset", "ultrafast" if DRAFT else "medium", "-profile:v", "high", "-b:v", rate, "-maxrate", rate, "-bufsize", "24M", "-pix_fmt", "yuv420p",
             "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-movflags", "+faststart", f"{folder}/{name}.mp4"]
