@@ -44,7 +44,8 @@ final class ToolFaultTests: XCTestCase {
         let other = state.makeSecondaryBrowserState()
         XCTAssertEqual(other.latestDuplicateGroups.count, 1, "A second window said there were no duplicates")
 
-        let opened = await state.switchLibrary(to: try state.createNewLibrary(name: "Other"))
+        let otherLibrary = try state.createNewLibrary(name: "Other")
+        let opened = await state.switchLibrary(to: otherLibrary)
         XCTAssertTrue(opened.succeeded)
         XCTAssertNil(state.latestHealthReport)
         XCTAssertTrue(state.missingTracksCache.isEmpty)
@@ -75,6 +76,33 @@ final class ToolFaultTests: XCTestCase {
         XCTAssertEqual(state.tracksByID[isBack.id]?.filePath, back.path)
         XCTAssertEqual(state.tracksByID[isGone.id]?.filePath, copy.path)
         XCTAssertEqual(state.tracksByID[lostAgain.id]?.filePath, lostAgain.filePath)
+    }
+
+    /// The copy to keep was gone from the disk, and all others went to the Trash.
+    func testDuplicatesStayWhenTheCopyToKeepIsNotThere() async throws {
+        let folder = try makeFolder()
+        let state = AppState(inMemory: true)
+        await state.ensureBootstrapped()
+        let file = folder.appendingPathComponent("there.wav")
+        try TestFixtures.writeTaggedWAV(to: file, title: "Song", durationSeconds: 0.05)
+        let there = Track(filePath: file.path, title: "Song")
+        let gone = Track(filePath: folder.appendingPathComponent("gone.wav").path, title: "Song")
+        var away = Track(filePath: "/Volumes/Away/Song.wav", title: "Song")
+        away.isOffline = true
+        try await state.database.upsertTracks([there, gone, away])
+
+        let lost = DuplicateTrashPlan.Choice(keptID: gone.id, duplicates: [there])
+        let fine = DuplicateTrashPlan.Choice(keptID: there.id, duplicates: [gone, away])
+        let split = await DuplicateTrashPlan.splittingOffLostSongs([lost, fine], kept: [gone, there])
+        XCTAssertEqual(split.choices.map(\.keptID), [there.id])
+        XCTAssertEqual(split.withoutKeptFile.map(\.id), [there.id])
+
+        // A song on an unplugged drive was called part of a file with other tracks, and counted on the button.
+        let plan = await DuplicateTrashPlan.make(kept: [there], duplicates: [gone, away], database: state.database)
+        XCTAssertEqual(plan.unreachable.map(\.id), [away.id])
+        XCTAssertTrue(plan.leftInPlace.isEmpty)
+        XCTAssertEqual(DuplicateTrashPlan.movable([there, gone, away], keeping: there.id).map(\.id), [gone.id])
+        XCTAssertTrue(DuplicateTrashPlan.movable([there, away], keeping: away.id).isEmpty)
     }
 
     private func makeFolder() throws -> URL {
