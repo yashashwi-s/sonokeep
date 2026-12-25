@@ -4,7 +4,7 @@ Short wide recordings of the real Mac app at real speed. One command makes one c
 
     CLIPS_FRESH_USER=yes Clips/make.sh two-files
 
-It needs a Mac with Xcode, `brew install ffmpeg flac` and `pip3 install numpy scipy pillow`. **Use a new user account on the Mac**: the app keeps one
+It needs a Mac with Xcode, `brew install ffmpeg flac vorbis-tools opus-tools` and `pip3 install numpy scipy pillow mutagen`. **Use a new user account on the Mac**: the app keeps one
 library for each user, and the recorder adds a made-up collection to it. It takes over mouse and keyboard; do not touch
 them. Terminal needs Accessibility and Screen Recording in System Settings > Privacy & Security.
 

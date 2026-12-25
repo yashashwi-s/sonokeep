@@ -40,8 +40,8 @@ jobs:
         with: { path: clips-app/app.zip, key: "${{ steps.key.outputs.key }}" }
       - name: Tools
         run: |
-          HOMEBREW_NO_AUTO_UPDATE=1 brew install ffmpeg flac > /dev/null 2>&1; which ffmpeg metaflac
-          python3 -m pip install --quiet --break-system-packages numpy scipy pillow
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install ffmpeg flac vorbis-tools opus-tools > /dev/null 2>&1; which ffmpeg metaflac oggenc opusenc
+          python3 -m pip install --quiet --break-system-packages numpy scipy pillow mutagen
           system_profiler SPAudioDataType | grep -q "Output" || { brew install --cask blackhole-2ch && sudo killall coreaudiod; sleep 5; }
           system_profiler SPAudioDataType SPDisplaysDataType | head -60
       - name: The app
