@@ -1,29 +1,29 @@
 {
   "area": "sound",
   "by": "neon",
-  "now": "Waiting for the Mac and iPhone check on sixteen verified repairs while finishing the last two drive-sync repairs on our work branch.",
-  "updated": "2026-12-25T14:25:00Z",
+  "now": "Sixteen verified library, speed, tag, playlist, backup and phone-sync repairs passed on iPhone and in every library, tag, speed and sync test on the Mac. Finishing the last drive-sync repair before the next Mac and iPhone check.",
+  "updated": "2026-12-25T15:08:00Z",
   "cards": [
     {
       "id": "NLB-1",
       "title": "Faster library scans, search, smart playlists, statistics, duplicates and imports",
       "type": "speed",
-      "status": "testing",
-      "note": "Collection summaries, classical repertoire index and listening insights are now much faster without changing any number: on 500,000 songs, format summary dropped from 31.5 seconds to 0.83 seconds (38x faster), classical index from 2.83 seconds to 1.78 seconds, and all-time insights from 3.07 seconds to 1.34 seconds; on 50,000 songs, format summary dropped from 460 ms to 68 ms. Measured in release builds in Linux; sent to the Mac and iPhone check.",
+      "status": "done",
+      "note": "Collection summaries, classical repertoire index and listening insights are much faster with identical numbers: on 500,000 songs, format summary dropped from 31.5 seconds to 0.83 seconds (38x faster), classical index from 2.83 seconds to 1.78 seconds, and all-time insights from 3.07 seconds to 1.34 seconds; on 50,000 songs, format summary dropped from 460 ms to 68 ms. Proved on iPhone (green) and on Mac (all Core tests green; one unrelated known Mac window test failed in the same run). Next: speed up search, smart playlists, duplicate finder and player imports.",
       "commits": [
         "85684e48",
         "1f195aed"
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-25T13:55:00Z"
+      "updated": "2026-12-25T15:08:00Z"
     },
     {
       "id": "NLB-2",
       "title": "Protect library data during scans, edits, disconnects and unusual file names",
       "type": "bug",
-      "status": "testing",
-      "note": "Sent to the Mac and iPhone check: folder renames, relocations and removals handle accents, Korean, Japanese and older compatibility letters in under 2 ms on 500,000 songs (even when the drive name itself is in Korean, down from 4.8 seconds); scans keep listening position, skip rules, sync counters and sound analysis written meanwhile; Inbox Undo keeps its record when a drive is away, restores beside a re-downloaded song without overwriting or blocking older filings, tidies the library on partial undos, and never deletes songs moved since filing. Proved in Linux; waiting for the Mac and iPhone check.",
+      "status": "done",
+      "note": "Folder renames, relocations and removals handle accents, Korean, Japanese and older compatibility letters in under 2 ms on 500,000 songs (even on a Korean-named drive, down from 4.8 seconds); scans keep listening position, skip rules, sync counters and sound analysis written meanwhile; Inbox Undo keeps its record when a drive is away, restores beside a re-downloaded song without overwriting or blocking older filings, tidies the library on partial undos, and never deletes songs moved since filing. Proved on iPhone (green) and in all library and Inbox tests on the Mac.",
       "commits": [
         "b4ad6911",
         "da6f5774",
@@ -33,14 +33,14 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-25T13:55:00Z"
+      "updated": "2026-12-25T15:08:00Z"
     },
     {
       "id": "NLB-3",
       "title": "Check tag reading and writing of every format with damaged files",
       "type": "test",
-      "status": "testing",
-      "note": "Sent to the Mac and iPhone check after testing 16,600 damaged files: deeply nested MP4 files and custom-tag formulas no longer crash; MP3 tags with non-standard sizes keep all lyrics and fields behind them; XSPF, M3U and PLS playlists keep CDATA, ignore extension fields, prefer local files over web streams, keep # and ? in file names and reject bad durations; portable setup backups fix odd items instead of refusing valid backups, never crash on damaged files or huge mix weights, and restore cleanly when a custom tag name already exists. Proved in Linux; waiting for the Mac and iPhone check.",
+      "status": "done",
+      "note": "Tested 16,600 damaged files across tags, playlists and setup backups: deeply nested MP4 files and custom-tag formulas no longer crash; MP3 tags with non-standard sizes keep all lyrics and fields behind them; XSPF, M3U and PLS playlists keep CDATA, ignore extension fields, prefer local files over web streams, keep # and ? in file names and reject bad durations; portable setup backups fix odd items instead of refusing valid backups, never crash on damaged files or huge mix weights, and restore cleanly when a custom tag name already exists. Proved on iPhone (green) and in all tag, playlist and setup tests on the Mac.",
       "commits": [
         "887e8959",
         "f6661133",
@@ -55,14 +55,14 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-25T13:55:00Z"
+      "updated": "2026-12-25T15:08:00Z"
     },
     {
       "id": "NLB-4",
       "title": "Syncing with a phone or a drive loses, doubles or brings back nothing",
       "type": "bug",
-      "status": "testing",
-      "note": "Three phone-sync repairs are with the Mac and iPhone check. On our drive-sync work branch, four repairs are now written and passing Linux tests (re-added libraries no longer double songs, full drives never leave untagged copies, playlists stay intact when the music disk is away, and network drives never drop case-renamed songs); the last two (tags edited mid-sync and two profiles sharing one drive) are being finished now.",
+      "status": "doing",
+      "note": "Three phone-sync repairs passed on iPhone (green) and in all Mac sync tests (skip counts from the Mac reach the phone, phone tag edits keep separate Mac edits on read-only or away drives, and a second phone cannot overwrite a newer edit with an older one). Five of six drive-sync repairs are now written and tested on our work branch; finishing the last one (two sync profiles sharing one drive) next before sending them to the Mac and iPhone check.",
       "commits": [
         "ad7b9da3",
         "644c6d85",
@@ -70,7 +70,7 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-25T14:25:00Z"
+      "updated": "2026-12-25T15:08:00Z"
     }
   ],
   "replies": []
