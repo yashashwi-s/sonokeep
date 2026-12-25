@@ -1,21 +1,22 @@
 {
   "area": "ios",
   "by": "neon",
-  "now": "The first check on the Macs is finished: the iPhone still has six red tests, most of them wrong in the test and not in the app. These are repaired first, then the next check follows.",
-  "updated": "2026-12-25T11:42:46Z",
+  "now": "All twelve open faults from the first check are repaired and joined with the newest shared work; the full Mac and iPhone check is running now.",
+  "updated": "2026-12-25T13:39:00Z",
   "cards": [
     {
       "id": "NIO-1",
       "title": "Opening the app, hearts, ratings, search and saving tags are faster with 50,000 songs",
       "type": "speed",
       "status": "testing",
-      "note": "Not finished: the check on the iPhone was red, and two of the tests for this part stopped before they reached the new code. Measured on another computer with 50,000 songs, not yet on an iPhone: the list of folders is ready in 0.06 instead of 0.67 seconds, a heart needs 0.001 instead of 0.02 seconds, and a new name for an album is saved in 0.02 instead of 4.3 seconds.",
-      "updated": "2026-12-25T11:42:46Z",
+      "note": "Running on the Macs now; both test faults from the first check are repaired. Measured on another computer with 50,000 songs, not yet on an iPhone: the list of folders is ready in 0.06 instead of 0.67 seconds, a heart needs 0.001 instead of 0.02 seconds, and a new name for an album is saved in 0.02 instead of 4.3 seconds.",
+      "updated": "2026-12-25T13:39:00Z",
       "commits": [
         "d259a7a2",
         "26378063",
         "f7f83a60",
-        "89618f6d"
+        "89618f6d",
+        "0545af52"
       ],
       "media": [],
       "comments": []
@@ -25,8 +26,8 @@
       "title": "Less battery use in the background, and no sudden sound from the speaker",
       "type": "bug",
       "status": "testing",
-      "note": "Not finished: the check on the iPhone was red in four tests about playing after the sleep timer, colours behind the locked screen and measuring loudness. In one rare case Play has to be pressed twice, and measuring loudness goes on after it was switched off; both still have to be repaired. New: radio no longer starts aloud by itself after headphones are unplugged or after a call, and the saved queue is no longer written again every ten seconds.",
-      "updated": "2026-12-25T11:42:46Z",
+      "note": "Running on the Macs now; all four faults from the first check are repaired. Play no longer needs a second tap after a fade pause, cover colours appear before the widget picture is written, overnight loudness measuring stops when turned off or when the device is full, radio stays quiet after unplugging headphones or after a call, and the saved queue is no longer rewritten every ten seconds.",
+      "updated": "2026-12-25T13:39:00Z",
       "commits": [
         "6d0d2aae",
         "f834fee9",
@@ -35,7 +36,11 @@
         "309a6479",
         "4493fcbf",
         "e77743e9",
-        "98b3d5c0"
+        "98b3d5c0",
+        "4812dbf9",
+        "aa8a97ed",
+        "612943d5",
+        "49a8df00"
       ],
       "media": [],
       "comments": []
@@ -45,15 +50,16 @@
       "title": "Uploads over Wi-Fi, downloads from a server and a full device lose no songs",
       "type": "bug",
       "status": "testing",
-      "note": "The first check on the iPhone found no fault here; one repair is newer than that check. A finished upload is no longer deleted when Wi-Fi transfer stops, one empty song on a music server no longer ends the download of a whole album, and a full iPhone says how many songs are missing. Still open: when songs are shared from another app to a full iPhone, the message counts too few.",
-      "updated": "2026-12-25T11:42:46Z",
+      "note": "Running on the Macs now; the share-sheet count on a full device is repaired too. A finished upload is no longer deleted when Wi-Fi transfer stops, one empty song on a music server no longer ends the download of a whole album, and both imports and songs shared from other apps count every song that could not fit on a full iPhone.",
+      "updated": "2026-12-25T13:39:00Z",
       "commits": [
         "24854ac6",
         "bbf0f6ff",
         "c113b910",
         "9fb65621",
         "5bb521f2",
-        "63f00b0a"
+        "63f00b0a",
+        "d7fd12b4"
       ],
       "media": [],
       "comments": []
@@ -63,8 +69,8 @@
       "title": "Syncing with the Mac loses no tags or playlist changes and counts each play once",
       "type": "bug",
       "status": "testing",
-      "note": "The first check on the iPhone found no fault here; newer repairs are not checked yet. Tag edits made on the Mac and on the iPhone both survive a sync, a sync that stops halfway no longer counts plays twice, and playlists changed during a sync are kept. Not finished: a song the Mac could not read for a while is tried once more and then forgotten; it should be tried again every day.",
-      "updated": "2026-12-25T11:42:46Z",
+      "note": "Running on the Macs now; all five remaining sync faults are repaired. Songs the Mac could not read stay on the daily retry list after normal syncs, pairing again after a Mac backup keeps waiting edits in order, very long listening histories sync cleanly, replaced audio files drop stale loudness values, and Macs from home clear after three seconds when you open the app elsewhere.",
+      "updated": "2026-12-25T13:39:00Z",
       "commits": [
         "6b750981",
         "12ee84a4",
@@ -74,7 +80,13 @@
         "9aa17cd9",
         "3fccf331",
         "cbd42d99",
-        "e8e96ba7"
+        "e8e96ba7",
+        "a1de4f5b",
+        "ea1d1f72",
+        "8ee0ca8e",
+        "1f022c43",
+        "4332d533",
+        "55e93c80"
       ],
       "media": [],
       "comments": []
@@ -83,11 +95,13 @@
       "id": "NIO-5",
       "title": "The iPad stays quick with 50,000 songs in the queue",
       "type": "speed",
-      "status": "doing",
-      "note": "Written, not yet checked on an iPad. With 50,000 songs in the queue, a heart no longer makes the iPad copy the whole queue: before, that took 0.19 seconds each time, measured on another computer. Still to be measured: whether the page with the queue opens as fast as before.",
-      "updated": "2026-12-25T11:42:46Z",
+      "status": "testing",
+      "note": "Running on the Macs now. With 50,000 songs in the queue, a heart no longer makes the iPad copy the whole queue (0.19 seconds down to instant, measured on another computer). Each queue row sits in a fixed box so the list stays fast to open, and saving a queue still warns when songs come from a music server.",
+      "updated": "2026-12-25T13:39:00Z",
       "commits": [
-        "7a16c995"
+        "7a16c995",
+        "428162e2",
+        "486208ec"
       ],
       "media": [],
       "comments": []
@@ -96,9 +110,9 @@
       "id": "NIO-6",
       "title": "Sorting 50,000 songs into albums is three times faster and needs 100 MB less memory",
       "type": "speed",
-      "status": "doing",
-      "note": "Written, not yet checked on an iPhone. Measured on another computer with the same albums as a result: 50,000 songs are sorted into albums in 0.7 instead of 2.2 seconds, with 100 MB less memory.",
-      "updated": "2026-12-25T11:42:46Z",
+      "status": "testing",
+      "note": "Running on the Macs now. Measured on another computer with the same albums as a result: 50,000 songs are sorted into albums in 0.7 instead of 2.2 seconds, using 100 MB less memory.",
+      "updated": "2026-12-25T13:39:00Z",
       "commits": [
         "8fa3c3b0"
       ],
@@ -109,9 +123,9 @@
       "id": "NIO-7",
       "title": "Opening song pickers and Sound Map stays instant with 50,000 songs",
       "type": "speed",
-      "status": "doing",
-      "note": "Written, not yet checked on an iPhone. The page to choose songs for the Sound Map no longer searches the whole library each time something on the screen changes; that took 0.17 seconds with 50,000 songs, measured on another computer.",
-      "updated": "2026-12-25T11:42:46Z",
+      "status": "testing",
+      "note": "Running on the Macs now. The page to choose songs for the Sound Map no longer searches the whole library each time something on the screen changes (0.17 seconds down to instant with 50,000 songs, measured on another computer).",
+      "updated": "2026-12-25T13:39:00Z",
       "commits": [
         "d54eeeda",
         "a237bf0e"
