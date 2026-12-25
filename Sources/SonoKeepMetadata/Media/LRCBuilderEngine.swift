@@ -86,32 +86,120 @@ public enum LRCBuilderEngine {
             if extractedTimestamps.isEmpty {
                 result.append(LRCSyncLine(text: trimmed, timestampSeconds: nil))
             } else {
+                let adjustedText = offsetSec == 0 ? remainder : shiftInlineWordTimestamps(in: remainder, by: offsetSec)
                 for ts in extractedTimestamps {
-                    result.append(LRCSyncLine(text: remainder, timestampSeconds: ts))
+                    result.append(LRCSyncLine(text: adjustedText, timestampSeconds: ts))
                 }
             }
         }
         return result
     }
 
+    /// Shifts every Enhanced LRC inline word timestamp (`<mm:ss.xx>` / `<mm:ss:xxx>`) in `text`
+    /// by `deltaSeconds` (clamped >= 0, formatted as `<mm:ss.xx>`).
+    public static func shiftInlineWordTimestamps(in text: String, by deltaSeconds: Double) -> String {
+        guard deltaSeconds.isFinite, deltaSeconds != 0, text.contains("<"),
+              let regex = try? NSRegularExpression(pattern: #"<(\d{1,3}):(\d{2})(?:[\.:](\d{1,3}))?>"#) else {
+            return text
+        }
+        let ns = text as NSString
+        let matches = regex.matches(in: text, range: NSRange(location: 0, length: ns.length))
+        guard !matches.isEmpty else { return text }
+
+        var out = ""
+        out.reserveCapacity(text.count)
+        var cursor = 0
+        for match in matches {
+            if match.range.location > cursor {
+                out += ns.substring(with: NSRange(location: cursor, length: match.range.location - cursor))
+            }
+            let mins = Double(ns.substring(with: match.range(at: 1))) ?? 0
+            let secs = Double(ns.substring(with: match.range(at: 2))) ?? 0
+            var frac = 0.0
+            if match.range(at: 3).location != NSNotFound {
+                let fracStr = ns.substring(with: match.range(at: 3))
+                frac = (Double(fracStr) ?? 0) / pow(10.0, Double(fracStr.count))
+            }
+            let shifted = max(0.0, mins * 60.0 + secs + frac + deltaSeconds)
+            out += formatInlineWordTimestamp(shifted)
+            cursor = match.range.location + match.range.length
+        }
+        if cursor < ns.length {
+            out += ns.substring(from: cursor)
+        }
+        return out
+    }
+
+    private static func earliestInlineWordTimestamp(in text: String) -> Double? {
+        guard text.contains("<"),
+              let regex = try? NSRegularExpression(pattern: #"<(\d{1,3}):(\d{2})(?:[\.:](\d{1,3}))?>"#) else {
+            return nil
+        }
+        let ns = text as NSString
+        let matches = regex.matches(in: text, range: NSRange(location: 0, length: ns.length))
+        var earliest: Double?
+        for match in matches {
+            let mins = Double(ns.substring(with: match.range(at: 1))) ?? 0
+            let secs = Double(ns.substring(with: match.range(at: 2))) ?? 0
+            var frac = 0.0
+            if match.range(at: 3).location != NSNotFound {
+                let fracStr = ns.substring(with: match.range(at: 3))
+                frac = (Double(fracStr) ?? 0) / pow(10.0, Double(fracStr.count))
+            }
+            let ts = mins * 60.0 + secs + frac
+            if let current = earliest {
+                earliest = min(current, ts)
+            } else {
+                earliest = ts
+            }
+        }
+        return earliest
+    }
+
+    private static func formatInlineWordTimestamp(_ seconds: Double) -> String {
+        let clamped = max(0, seconds)
+        let totalCentiseconds = Int(clamped: (clamped * 100.0).rounded())
+        let mins = totalCentiseconds / 6000
+        let secs = (totalCentiseconds % 6000) / 100
+        let cs = totalCentiseconds % 100
+        return String(format: "<%02d:%02d.%02d>", mins, secs, cs)
+    }
+
     /// Stamps the given line with the current playback timestamp (clamped >= 0).
+    /// Also shifts any Enhanced LRC inline word timestamps to stay aligned with the new line time.
     public static func stamp(lines: inout [LRCSyncLine], index: Int, atSeconds seconds: Double) {
-        guard index >= 0 && index < lines.count else { return }
-        lines[index].timestampSeconds = max(0, seconds)
+        guard index >= 0 && index < lines.count, seconds.isFinite else { return }
+        let newTime = max(0, seconds)
+        let delta: Double?
+        if let oldTime = lines[index].timestampSeconds {
+            delta = newTime - oldTime
+        } else if let earliestWord = earliestInlineWordTimestamp(in: lines[index].text) {
+            delta = newTime - earliestWord
+        } else {
+            delta = nil
+        }
+        lines[index].timestampSeconds = newTime
+        if let delta, delta != 0 {
+            lines[index].text = shiftInlineWordTimestamps(in: lines[index].text, by: delta)
+        }
     }
 
     /// Nudges a single line's timestamp by `deltaSeconds` (clamped >= 0).
     public static func nudgeLine(lines: inout [LRCSyncLine], index: Int, by deltaSeconds: Double) {
         guard index >= 0 && index < lines.count,
+              deltaSeconds.isFinite,
               let current = lines[index].timestampSeconds else { return }
         lines[index].timestampSeconds = max(0, current + deltaSeconds)
+        lines[index].text = shiftInlineWordTimestamps(in: lines[index].text, by: deltaSeconds)
     }
 
     /// Shifts every stamped line globally (fixes out-of-sync downloaded `.lrc` files in one tap).
     public static func shiftAll(lines: inout [LRCSyncLine], by deltaSeconds: Double) {
+        guard deltaSeconds.isFinite else { return }
         for i in lines.indices {
             if let current = lines[i].timestampSeconds {
                 lines[i].timestampSeconds = max(0, current + deltaSeconds)
+                lines[i].text = shiftInlineWordTimestamps(in: lines[i].text, by: deltaSeconds)
             }
         }
     }

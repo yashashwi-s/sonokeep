@@ -153,10 +153,16 @@ extension AppState {
     }
 
     /// Persists synced LRC lyrics into the active library database without modifying any files on disk
-    /// (used when saving from Lyrics Sync Studio in Read-Only Library Mode).
-    /// Preserves existing plain lyrics, updates FTS/in-memory state, and records an undoable transaction.
+    /// (used when saving from Lyrics Sync Studio in Read-Only Library Mode, or keeping library state
+    /// synchronized after writing a sidecar file).
+    /// Preserves existing plain lyrics (including any sidecar `.txt` or embedded plain lyrics when
+    /// `plainText` is omitted), updates FTS/in-memory state, and records an undoable transaction.
     @discardableResult
-    public func saveSyncedLyricsToLibrary(_ renderedLRC: String, for track: Track) async -> Bool {
+    public func saveSyncedLyricsToLibrary(
+        _ renderedLRC: String,
+        plainText: String? = nil,
+        for track: Track
+    ) async -> Bool {
         let cleanSynced = renderedLRC.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanSynced.isEmpty else { return false }
         let targetState = primaryState ?? self
@@ -168,7 +174,20 @@ extension AppState {
         updated.lyricsSyncedLRC = cleanSynced
         let existingPlain = row.lyricsPlain?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if existingPlain.isEmpty {
-            updated.lyricsPlain = LyricsManager.stripTimestamps(from: cleanSynced)
+            let providedPlain = plainText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !providedPlain.isEmpty {
+                updated.lyricsPlain = providedPlain
+            } else {
+                let audioURL = URL(fileURLWithPath: row.filePath)
+                let diskPlain = await Task.detached(priority: .userInitiated) {
+                    Self.existingPlainLyricsOnDisk(for: audioURL)
+                }.value
+                if let diskPlain, !diskPlain.isEmpty {
+                    updated.lyricsPlain = diskPlain
+                } else {
+                    updated.lyricsPlain = LyricsManager.stripTimestamps(from: cleanSynced)
+                }
+            }
         }
         updated.hasLyricsFlag = true
 
@@ -186,6 +205,60 @@ extension AppState {
             showToast(String(localized: "Save Failed"), detail: err, isError: true)
         }
         return result.success
+    }
+
+    /// Writes a lyrics sidecar file (`.lrc` when synced lyrics are present, otherwise `.txt`) beside `track`
+    /// under the active `tagWritePolicy` AND persists the updated lyrics into the library database so
+    /// `loadLyrics(for:)` immediately reflects the newly saved sidecar instead of stale database values.
+    @discardableResult
+    public func saveSidecarAndLibraryLyrics(
+        _ lyrics: LyricsData,
+        for track: Track
+    ) async throws -> URL {
+        let targetState = primaryState ?? self
+        let policy = targetState.preferences.tagWritePolicy
+        let audioURL = URL(fileURLWithPath: track.filePath)
+        let writtenURL = try await Task.detached(priority: .userInitiated) {
+            try LyricsManager.writeSidecarLyrics(lyrics, for: audioURL, policy: policy)
+        }.value
+
+        let cleanSynced = lyrics.syncedLRC?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let cleanPlain = lyrics.plainText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !cleanSynced.isEmpty {
+            _ = await saveSyncedLyricsToLibrary(
+                cleanSynced,
+                plainText: cleanPlain.isEmpty ? nil : cleanPlain,
+                for: track
+            )
+        } else if !cleanPlain.isEmpty, var updated = await targetState.rowToEdit(track) {
+            updated.lyricsPlain = cleanPlain
+            updated.hasLyricsFlag = true
+            _ = await targetState.commitTagEditsInternal(
+                updatedTracks: [updated],
+                operationName: String(localized: "Saved Lyrics Sidecar"),
+                artworkEdits: [:],
+                fileMoves: [],
+                forceLibraryOnly: true,
+                suppressToast: true,
+                undoManager: self.undoManager
+            )
+        }
+        return writtenURL
+    }
+
+    /// Reads any existing `.txt` sidecar or embedded plain lyrics on disk without deriving from an old `.lrc`.
+    private nonisolated static func existingPlainLyricsOnDisk(for audioURL: URL) -> String? {
+        let txtURL = audioURL.deletingPathExtension().appendingPathExtension("txt")
+        if FileManager.default.fileExists(atPath: txtURL.path),
+           let content = try? TextEncodingDetector.text(of: txtURL) {
+            let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { return trimmed }
+        }
+        if let embedded = try? MetadataIO.readTrack(at: audioURL).track.lyricsPlain {
+            let trimmed = embedded.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { return trimmed }
+        }
+        return nil
     }
 
     /// Applies a confirmed cover candidate to the scoped tracks.
