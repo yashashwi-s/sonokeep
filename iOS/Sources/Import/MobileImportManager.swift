@@ -495,7 +495,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
             if isDir {
                 if linkFolderIfPossible {
-                    let linkResult = linkedFoldersStore.linkFolder(at: rawURL)
+                    let folders = linkedFoldersStore
+                    let linkResult = await Task.detached(priority: .userInitiated) { folders.linkFolder(at: rawURL) }.value
                     switch linkResult {
                     case .linked(let record, let resolvedURL):
                         let known = try? await database.fetchSource(id: record.id)
@@ -668,20 +669,19 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
         let knownSources = (try? await database.fetchSources()) ?? []
         let knownRoots = Dictionary(knownSources.map { ($0.id, $0.rootPath) }, uniquingKeysWith: { first, _ in first })
+        let folders = linkedFoldersStore
         for record in currentFolders {
             guard await mayGoOn() else {
                 report.wasStopped = true
                 break
             }
             showProgress(String(localized: "Scanning \(record.displayName)"), 0, of: 0)
-            guard let resolved = linkedFoldersStore.resolve(record: record) else {
-                sawEveryFolder = false
-                if await setSource(record.id, isOffline: true, in: database) { updatedOfflineState = true }
-                linkedFoldersStore.updateScanStats(id: record.id, trackCount: record.lastTrackCount, isAvailable: false)
-                continue
-            }
-
-            guard Self.canReadFolder(resolved.url) else {
+            // Asking for a folder on a server or in a cloud app can take seconds, and the screen must not wait for it.
+            let found = await Task.detached(priority: .userInitiated) { () -> ResolvedLinkedFolder? in
+                guard let resolved = folders.resolve(record: record), Self.canReadFolder(resolved.url) else { return nil }
+                return resolved
+            }.value
+            guard let resolved = found else {
                 sawEveryFolder = false
                 if await setSource(record.id, isOffline: true, in: database) { updatedOfflineState = true }
                 linkedFoldersStore.updateScanStats(id: record.id, trackCount: record.lastTrackCount, isAvailable: false)
@@ -720,7 +720,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 otherPlaces[id] = SongPlace(path: path, rootPath: newRoot, sourceID: record.id)
             }
             // The drive can be pulled out, or its server go away, in the middle of the scan.
-            let isStillThere = Self.canReadFolder(resolved.url)
+            let isStillThere = await Task.detached(priority: .userInitiated) { Self.canReadFolder(resolved.url) }.value
             if folderResult.isIncomplete || !isStillThere { sawEveryFolder = false }
 
             // Mark evicted iCloud Drive placeholders (`*.icloud` / `.notDownloaded`) offline instead of
