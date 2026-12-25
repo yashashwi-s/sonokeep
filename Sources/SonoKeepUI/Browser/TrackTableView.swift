@@ -421,6 +421,7 @@ public struct TrackTableView: View {
                 groupByField: appState.activeLayout.groupByField,
                 destination: appState.destination,
                 selectedTrackIDs: appState.selectedTrackIDs,
+                selectionRevision: appState.selectionRevision,
                 currentTrackID: appState.currentTrack?.id,
                 playbackStatus: appState.playbackStatus,
                 virtualTags: appState.virtualTags,
@@ -1487,8 +1488,9 @@ internal final class StarRatingCellView: NSTableCellView {
         let isHovering: Bool
         let isVoiceOverEnabled: Bool
         let glyph: StudioRatingGlyph
-        let fillRGBA: String
-        let emptyRGBA: String
+        let effectiveAppearanceName: NSAppearance.Name
+        let palette: SKTokens.Palette
+        let hoverAccentColor: NSColor?
     }
 
     var onRatingSelected: ((Int) -> Void)?
@@ -1501,6 +1503,7 @@ internal final class StarRatingCellView: NSTableCellView {
     private var currentPalette: SKTokens.Palette = SKTokens.palette(for: .studio)
     private var lastAppearanceSignature: AppearanceSignature?
     private var trackingAreaRef: NSTrackingArea?
+    internal private(set) var appearanceRenderCountForTesting = 0
 
     private let stackView = NSStackView()
     private let skippedIndicatorView = NSImageView()
@@ -1542,7 +1545,6 @@ internal final class StarRatingCellView: NSTableCellView {
     override func prepareForReuse() {
         super.prepareForReuse()
         hoveredRating = nil
-        lastAppearanceSignature = nil
         onRatingSelected = nil
     }
 
@@ -1550,6 +1552,7 @@ internal final class StarRatingCellView: NSTableCellView {
         super.viewDidMoveToSuperview()
         if superview == nil {
             hoveredRating = nil
+            return
         }
         applyStarAppearance()
     }
@@ -1751,12 +1754,14 @@ internal final class StarRatingCellView: NSTableCellView {
         pointSize: CGFloat,
         weight: NSFont.Weight,
         fillColor: NSColor,
-        emptyColor: NSColor
+        emptyColor: NSColor,
+        precomputedFillKey: String? = nil,
+        precomputedEmptyKey: String? = nil
     ) -> NSImage? {
         let effectiveIndex = (glyph == .numbers) ? starIndex : 0
-        let fillKey = fillState > 0 ? rgbaCacheKey(for: fillColor) : ""
+        let fillKey = fillState > 0 ? (precomputedFillKey ?? rgbaCacheKey(for: fillColor)) : ""
         let emptyKey = (fillState == 0 || (fillState == 1 && (glyph == .hearts || glyph == .numbers)))
-            ? rgbaCacheKey(for: emptyColor)
+            ? (precomputedEmptyKey ?? rgbaCacheKey(for: emptyColor))
             : ""
         let cacheKey = "\(glyph.rawValue)|\(effectiveIndex)|\(fillState)|\(Int((pointSize * 10).rounded()))|\(Int((weight.rawValue * 100).rounded()))|\(fillKey)|\(emptyKey)"
         if let cached = glyphImageCache[cacheKey] {
@@ -1856,14 +1861,30 @@ internal final class StarRatingCellView: NSTableCellView {
     }
 
     private func applyStarAppearance() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            let displayRating = hoveredRating ?? max(0, min(100, currentRating))
-            let isEmphasized = (backgroundStyle == .emphasized)
-            let isHovering = (hoveredRating != nil)
-            let isVoiceOver = Self.cachedVoiceOverEnabled
-            let showHollowStars = shouldShowSelectionHollowStars || isHovering || isVoiceOver
-            let glyph = currentPalette.resolved?.ratingGlyph ?? .stars
+        let displayRating = hoveredRating ?? max(0, min(100, currentRating))
+        let isEmphasized = (backgroundStyle == .emphasized)
+        let isHovering = (hoveredRating != nil)
+        let isVoiceOver = Self.cachedVoiceOverEnabled
+        let showHollowStars = shouldShowSelectionHollowStars || isHovering || isVoiceOver
+        let glyph = currentPalette.resolved?.ratingGlyph ?? .stars
 
+        let signature = AppearanceSignature(
+            displayRating: displayRating,
+            isSkippedInAutomation: isSkippedInAutomation,
+            isEmphasized: isEmphasized,
+            showHollowStars: showHollowStars,
+            isHovering: isHovering,
+            isVoiceOverEnabled: isVoiceOver,
+            glyph: glyph,
+            effectiveAppearanceName: effectiveAppearance.name,
+            palette: currentPalette,
+            hoverAccentColor: isHovering ? hoverAccentColor : nil
+        )
+        guard signature != lastAppearanceSignature else { return }
+        lastAppearanceSignature = signature
+        appearanceRenderCountForTesting += 1
+
+        effectiveAppearance.performAsCurrentDrawingAppearance {
             let fillColor: NSColor
             let emptyColor: NSColor
             if isEmphasized {
@@ -1877,19 +1898,8 @@ internal final class StarRatingCellView: NSTableCellView {
                 emptyColor = currentPalette.inkNSColor.withAlphaComponent(0.36)
             }
 
-            let signature = AppearanceSignature(
-                displayRating: displayRating,
-                isSkippedInAutomation: isSkippedInAutomation,
-                isEmphasized: isEmphasized,
-                showHollowStars: showHollowStars,
-                isHovering: isHovering,
-                isVoiceOverEnabled: isVoiceOver,
-                glyph: glyph,
-                fillRGBA: Self.rgbaCacheKey(for: fillColor),
-                emptyRGBA: Self.rgbaCacheKey(for: emptyColor)
-            )
-            guard signature != lastAppearanceSignature else { return }
-            lastAppearanceSignature = signature
+            let resolvedFillKey = Self.rgbaCacheKey(for: fillColor)
+            let resolvedEmptyKey = Self.rgbaCacheKey(for: emptyColor)
 
             for (idx, btn) in starButtons.enumerated() {
                 let starNum = idx + 1
@@ -1906,7 +1916,9 @@ internal final class StarRatingCellView: NSTableCellView {
                     pointSize: 10,
                     weight: .regular,
                     fillColor: fillColor,
-                    emptyColor: emptyColor
+                    emptyColor: emptyColor,
+                    precomputedFillKey: resolvedFillKey,
+                    precomputedEmptyKey: resolvedEmptyKey
                 )
                 if btn.image !== img {
                     btn.image = img
@@ -2366,6 +2378,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
     let groupByField: String?
     let destination: SidebarDestination
     let selectedTrackIDs: Set<UUID>
+    let selectionRevision: Int
     let currentTrackID: UUID?
     let playbackStatus: PlaybackStatus
     let virtualTags: [VirtualTagDefinition]
@@ -2501,6 +2514,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             groupByField: groupByField,
             destination: destination,
             selectedTrackIDs: selectedTrackIDs,
+            selectionRevision: selectionRevision,
             currentTrackID: currentTrackID,
             playbackStatus: playbackStatus,
             virtualTags: virtualTags,
@@ -2537,7 +2551,10 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             (nsView.documentView as? SonoKeepNSTableView)?.headerLook = SongTableHeaderLook(palette)
             context.coordinator.lastAppliedBackgroundPalette = palette
         }
-        context.coordinator.appState = appState
+        if context.coordinator.appState !== appState {
+            context.coordinator.appState = appState
+            context.coordinator.invalidateSelectionSyncTracking()
+        }
         context.coordinator.applyUpdate(
             tracks: tracks,
             displayedTracksRevision: displayedTracksRevision,
@@ -2553,6 +2570,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             groupByField: groupByField,
             destination: destination,
             selectedTrackIDs: selectedTrackIDs,
+            selectionRevision: selectionRevision,
             currentTrackID: currentTrackID,
             playbackStatus: playbackStatus,
             virtualTags: virtualTags,
@@ -2607,6 +2625,15 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         private var virtualizedRevealTask: Task<Void, Never>?
         private var pendingPlayTask: Task<Void, Never>?
         private var lastSyncedVirtualizedSelectionIDs: Set<UUID> = []
+        private var lastSyncedSelectionRevision: Int? = nil
+        private var lastSyncedSelectionAppStateID: ObjectIdentifier? = nil
+        internal private(set) var selectionSyncCountForTesting = 0
+
+        func invalidateSelectionSyncTracking() {
+            lastSyncedSelectionRevision = nil
+            lastSyncedSelectionAppStateID = nil
+            lastSyncedVirtualizedSelectionIDs = []
+        }
         private var lastTracksRevision: Int = -1
         private var lastCustomTracksRevision: Int? = nil
         private var lastTracksCount: Int = -1
@@ -2938,6 +2965,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             groupByField newGroupByField: String?,
             destination newDestination: SidebarDestination,
             selectedTrackIDs: Set<UUID>,
+            selectionRevision newSelectionRevision: Int? = nil,
             currentTrackID newCurrentTrackID: UUID?,
             playbackStatus newStatus: PlaybackStatus,
             virtualTags newVirtualTags: [VirtualTagDefinition],
@@ -2976,6 +3004,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                         groupByField: newGroupByField,
                         destination: newDestination,
                         selectedTrackIDs: selectedTrackIDs,
+                        selectionRevision: newSelectionRevision,
                         currentTrackID: newCurrentTrackID,
                         playbackStatus: newStatus,
                         virtualTags: newVirtualTags,
@@ -3014,15 +3043,18 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     self?.jumpToRowImmediately(row)
                 }
             }
+            var didReloadTable = false
             if rowMetricChanged && !editingNow {
                 tableView.rowHeight = cachedRowHeight
                 if !isVirtualizedMode && lastGroupByField != nil {
                     tableView.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<max(1, tableView.numberOfRows)))
                 }
                 tableView.reloadData()
+                didReloadTable = true
                 refreshVisibleRowViews(on: tableView)
             } else if paletteChanged && !editingNow {
                 tableView.reloadData()
+                didReloadTable = true
                 refreshVisibleRowViews(on: tableView)
             }
             if let onRevealCompleted {
@@ -3149,6 +3181,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                         }
                         isSyncingSelection = false
                         lastSyncedVirtualizedSelectionIDs = []
+                        lastSyncedSelectionRevision = nil
                     }
                 } else if (oldCurrentTrackID != newCurrentTrackID || statusChanged) && !editingNow && tableView.numberOfColumns > 0 {
                     let visibleRange = tableView.rows(in: tableView.visibleRect)
@@ -3176,8 +3209,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     if shouldClearMismatched || !appState.hasPendingSelectionResolution {
                         syncVirtualizedSelection(
                             selectedTrackIDs,
+                            selectionRevision: newSelectionRevision,
                             on: tableView,
-                            forceRemap: queryChanged || modeChanged,
+                            forceRemap: queryChanged || modeChanged || didReloadTable,
                             clearMismatchedSynchronously: shouldClearMismatched
                         )
                     }
@@ -3189,12 +3223,16 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     }
                 }
                 return
-            } else if self.isVirtualizedMode {
+            }
+            var exitedVirtualizedMode = false
+            if self.isVirtualizedMode {
+                exitedVirtualizedMode = true
                 cancelVirtualizedPrefetches()
                 self.isVirtualizedMode = false
                 self.virtualizedRowCount = 0
                 self.lastVirtualizedRevision = -1
                 self.lastSyncedVirtualizedSelectionIDs = []
+                self.lastSyncedSelectionRevision = nil
                 if !editingNow && !tableView.selectedRowIndexes.isEmpty {
                     isSyncingSelection = true
                     tableView.deselectAll(nil)
@@ -3295,6 +3333,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                         }
                     ) {
                         tableView.reloadData()
+                        didReloadTable = true
                     }
                     isSyncingSelection = false
                 }
@@ -3312,7 +3351,21 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
 
             // 4. Sync selection only when not editing
             if !editingNow {
-                syncSelection(selectedTrackIDs, on: tableView)
+                let appStateID = ObjectIdentifier(appState)
+                let selectionRevisionChanged: Bool
+                if let newSelectionRevision {
+                    selectionRevisionChanged = (lastSyncedSelectionRevision != newSelectionRevision)
+                        || (lastSyncedSelectionAppStateID != appStateID)
+                } else {
+                    selectionRevisionChanged = true
+                }
+                if isInitialLoad || didReloadTable || exitedVirtualizedMode || selectionRevisionChanged {
+                    syncSelection(selectedTrackIDs, on: tableView)
+                    if let newSelectionRevision {
+                        lastSyncedSelectionRevision = newSelectionRevision
+                        lastSyncedSelectionAppStateID = appStateID
+                    }
+                }
                 if isInitialLoad,
                    selectedTrackIDs.count == 1,
                    let onlyID = selectedTrackIDs.first,
@@ -3454,6 +3507,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     if self.appState.selectedTrackIDs != [targetID] {
                         self.appState.selectedTrackIDs = [targetID]
                     }
+                    self.lastSyncedSelectionRevision = self.appState.selectionRevision
+                    self.lastSyncedSelectionAppStateID = ObjectIdentifier(self.appState)
                     tableView.scrollRowToVisible(rowIdx)
                     if let completion = self.onRevealCompleted {
                         completion()
@@ -3471,6 +3526,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             if appState.selectedTrackIDs != [targetID] {
                 appState.selectedTrackIDs = [targetID]
             }
+            lastSyncedSelectionRevision = appState.selectionRevision
+            lastSyncedSelectionAppStateID = ObjectIdentifier(appState)
             tableView.scrollRowToVisible(rowIdx)
             if let completion = onRevealCompleted {
                 Task { @MainActor in
@@ -3551,6 +3608,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         }
 
         private func syncSelection(_ desiredIDs: Set<UUID>, on tableView: NSTableView) {
+            selectionSyncCountForTesting += 1
             guard !desiredIDs.isEmpty else {
                 guard !tableView.selectedRowIndexes.isEmpty else { return }
                 isSyncingSelection = true
@@ -3559,7 +3617,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 return
             }
             // A playlist can hold a song twice. The id alone can't say which copy was picked, so keep the user's rows.
-            if hasRepeatedTracks, Set(selectedTracksInTable().map(\.id)) == desiredIDs { return }
+            if hasRepeatedTracks, selectedTrackIDsInTable() == desiredIDs { return }
             // In order: an index set takes long to build from thousands of rows in any order.
             var desiredIndexes = IndexSet()
             for row in desiredIDs.compactMap({ trackRowIndexByID[$0] }).sorted() { desiredIndexes.insert(row) }
@@ -3574,16 +3632,30 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         /// from a prior normal-mode or pre-scan dataset selected.
         internal func syncVirtualizedSelection(
             _ desiredIDs: Set<UUID>,
+            selectionRevision: Int? = nil,
             on tableView: NSTableView,
             forceRemap: Bool = false,
             clearMismatchedSynchronously: Bool = false
         ) {
-            if !forceRemap && desiredIDs == lastSyncedVirtualizedSelectionIDs {
-                return
+            let appStateID = ObjectIdentifier(appState)
+            if !forceRemap {
+                if let selectionRevision,
+                   lastSyncedSelectionRevision == selectionRevision,
+                   lastSyncedSelectionAppStateID == appStateID {
+                    return
+                }
+                if selectionRevision == nil && desiredIDs == lastSyncedVirtualizedSelectionIDs {
+                    return
+                }
             }
+            selectionSyncCountForTesting += 1
             virtualizedSelectionSyncTask?.cancel()
             virtualizedSelectionSyncTask = nil
             lastSyncedVirtualizedSelectionIDs = desiredIDs
+            if let selectionRevision {
+                lastSyncedSelectionRevision = selectionRevision
+                lastSyncedSelectionAppStateID = appStateID
+            }
 
             guard !desiredIDs.isEmpty else {
                 if !tableView.selectedRowIndexes.isEmpty {
@@ -4325,6 +4397,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     if !appState.selectedTrackIDs.isEmpty {
                         appState.selectedTrackIDs = []
                     }
+                    lastSyncedSelectionRevision = appState.selectionRevision
+                    lastSyncedSelectionAppStateID = ObjectIdentifier(appState)
                     return
                 }
                 let store = appState.virtualizedTrackStore
@@ -4354,6 +4428,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     if ids != appState.selectedTrackIDs {
                         appState.selectedTrackIDs = ids
                     }
+                    lastSyncedSelectionRevision = appState.selectionRevision
+                    lastSyncedSelectionAppStateID = ObjectIdentifier(appState)
                 } else {
                     // Shift-click across uncached pages: resolve all selected row indexes asynchronously
                     // via an awaitable task on AppState so menu-bar Rate/Love waits for the full selection
@@ -4386,21 +4462,24 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                         if fullIDs != self.appState.selectedTrackIDs {
                             self.appState.selectedTrackIDs = fullIDs
                         }
+                        self.lastSyncedSelectionRevision = self.appState.selectionRevision
+                        self.lastSyncedSelectionAppStateID = ObjectIdentifier(self.appState)
                         // The list was read again meanwhile (a scan, a saved play count): highlight these songs where they are now.
                         if self.lastVirtualizedRevision != capturedRevision {
-                            self.syncVirtualizedSelection(fullIDs, on: tv, forceRemap: true)
+                            self.syncVirtualizedSelection(fullIDs, selectionRevision: self.appState.selectionRevision, on: tv, forceRemap: true)
                         }
                     }
                 }
                 return
             }
-            let selected = selectedTracksInTable()
-            let ids = Set(selected.map(\.id))
+            let ids = selectedTrackIDsInTable()
             if ids != appState.selectedTrackIDs {
                 appState.selectedTrackIDs = ids
             }
+            lastSyncedSelectionRevision = appState.selectionRevision
+            lastSyncedSelectionAppStateID = ObjectIdentifier(appState)
             if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared()?.isVisible == true {
-                QuickLookPreviewController.shared.updateSelection(tracks: selected)
+                QuickLookPreviewController.shared.updateSelection(tracks: selectedTracksInTable())
             }
         }
 
@@ -4924,6 +5003,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
 
             if canceled || newText == original || trackID == nil || colID == nil {
                 if shouldReloadAll, let tableView {
+                    invalidateSelectionSyncTracking()
                     tableView.reloadData()
                 } else if let tableView, tableView.numberOfColumns > 0,
                           let row = (trackID.flatMap { trackRowIndexByID[$0] }) ?? editedRow,
@@ -4940,7 +5020,10 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             }
 
             guard let trackID, let colID, var updated = appState.tracksByID[trackID] ?? snapshotTrack else {
-                if shouldReloadAll { tableView?.reloadData() }
+                if shouldReloadAll {
+                    invalidateSelectionSyncTracking()
+                    tableView?.reloadData()
+                }
                 if let tableView { tableView.window?.makeFirstResponder(tableView) }
                 return
             }
@@ -5225,6 +5308,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     self.appState.selectedTrackIDs = Set(trackIDs)
                     if let tableView = self.tableView {
                         self.syncSelection(self.appState.selectedTrackIDs, on: tableView)
+                        self.lastSyncedSelectionRevision = self.appState.selectionRevision
+                        self.lastSyncedSelectionAppStateID = ObjectIdentifier(self.appState)
                     }
                 })
                 return groupMenu
@@ -5833,6 +5918,27 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         }
 
         // MARK: - Formatting & Selection Helpers
+
+        /// Zero-`Track`-copy selection ID extraction for ungrouped tables (and header-skipping for grouped tables).
+        internal func selectedTrackIDsInTable() -> Set<UUID> {
+            guard let tableView else { return [] }
+            let selectedIndexes = tableView.selectedRowIndexes
+            guard !selectedIndexes.isEmpty else { return [] }
+            var ids = Set<UUID>()
+            ids.reserveCapacity(selectedIndexes.count)
+            if rows.field == nil {
+                for idx in selectedIndexes where rows.tracks.indices.contains(idx) {
+                    ids.insert(rows.tracks[idx].id)
+                }
+            } else {
+                for idx in selectedIndexes where rows.indices.contains(idx) && !rows.isHeader(idx) {
+                    if case .track(let track, _) = rows[idx] {
+                        ids.insert(track.id)
+                    }
+                }
+            }
+            return ids
+        }
 
         private func selectedTracksInTable() -> [Track] {
             guard let tableView else { return [] }

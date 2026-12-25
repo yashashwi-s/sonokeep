@@ -1,5 +1,8 @@
 import Combine
 import XCTest
+#if os(macOS)
+import AppKit
+#endif
 @testable import SonoKeepCore
 @testable import SonoKeepUI
 
@@ -169,4 +172,98 @@ final class NeonClicksSpeedTests: XCTestCase {
         state.syncActiveTab()
         XCTAssertEqual(publishes, 1, "syncActiveTab must not publish when tab is unchanged")
     }
+
+    #if os(macOS)
+    func testTrackTableViewSkipsRedundantSelectionSyncAndExtractsIDsWithoutTrackCopy() {
+        let state = AppState(inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        let songs = (0..<50).map { Track(filePath: "/music/t\($0).flac", format: .flac, title: "Track \($0)") }
+        state.selectedTrackIDs = [songs[1].id, songs[4].id]
+
+        let table = SonoKeepNSTableView(frame: NSRect(x: 0, y: 0, width: 600, height: 300))
+        table.allowsMultipleSelection = true
+        let scroll = NSScrollView(frame: table.frame)
+        scroll.documentView = table
+        let coordinator = AppKitTrackTableRepresentable.Coordinator(appState: state)
+        table.dataSource = coordinator
+        table.delegate = coordinator
+        coordinator.tableView = table
+
+        func apply(for targetState: AppState = state, rev: Int? = nil) {
+            coordinator.applyUpdate(
+                tracks: songs,
+                displayedTracksRevision: 1,
+                isUsingAppStateDisplayedTracks: true,
+                isVirtualizedMode: false,
+                virtualizedRowCount: 0,
+                virtualizedQueryRevision: 0,
+                virtualizedQuery: "",
+                virtualizedSourceID: nil,
+                virtualizedSortSpec: targetState.sortSpec,
+                columns: TableColumnConfig.defaults,
+                sortSpec: targetState.sortSpec,
+                groupByField: nil,
+                destination: .allTracks,
+                selectedTrackIDs: targetState.selectedTrackIDs,
+                selectionRevision: rev ?? targetState.selectionRevision,
+                currentTrackID: nil,
+                playbackStatus: .stopped,
+                virtualTags: [],
+                textSize: .standard,
+                palette: SKTokens.palette(for: .studio),
+                pendingRevealTrackID: nil,
+                onRevealCompleted: nil
+            )
+        }
+
+        apply()
+        let syncsAfterInitial = coordinator.selectionSyncCountForTesting
+        XCTAssertEqual(syncsAfterInitial, 1)
+        XCTAssertEqual(coordinator.selectedTrackIDsInTable(), [songs[1].id, songs[4].id])
+
+        // Re-applying with identical selectionRevision skips syncSelection
+        apply()
+        apply()
+        XCTAssertEqual(coordinator.selectionSyncCountForTesting, syncsAfterInitial)
+
+        // Changing selectionRevision triggers syncSelection
+        state.selectedTrackIDs = [songs[10].id]
+        apply()
+        XCTAssertEqual(coordinator.selectionSyncCountForTesting, syncsAfterInitial + 1)
+        XCTAssertEqual(coordinator.selectedTrackIDsInTable(), [songs[10].id])
+
+        // Swapping appState identity forces re-sync even if selectionRevision matches
+        let otherState = AppState(inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        otherState.selectedTrackIDs = [songs[20].id]
+        coordinator.appState = otherState
+        coordinator.invalidateSelectionSyncTracking()
+        apply(for: otherState)
+        XCTAssertEqual(coordinator.selectionSyncCountForTesting, syncsAfterInitial + 2)
+        XCTAssertEqual(coordinator.selectedTrackIDsInTable(), [songs[20].id])
+    }
+
+    func testStarRatingCellViewSkipsRenderOnReuseAndDetach() {
+        let palette = SKTokens.palette(for: .studio)
+        let host = NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 40))
+        let cell = StarRatingCellView(frame: NSRect(x: 0, y: 0, width: 90, height: 24))
+        host.addSubview(cell)
+
+        cell.configure(rating: 0, isSkippedInAutomation: false, isOffline: false, palette: palette)
+        let rendersAfterFirst = cell.appearanceRenderCountForTesting
+        XCTAssertGreaterThanOrEqual(rendersAfterFirst, 1)
+
+        // Reusing for another unrated row hits the O(1) appearance signature cache
+        cell.prepareForReuse()
+        cell.configure(rating: 0, isSkippedInAutomation: false, isOffline: false, palette: palette)
+        XCTAssertEqual(cell.appearanceRenderCountForTesting, rendersAfterFirst)
+
+        // Detaching from superview returns immediately without rendering
+        cell.removeFromSuperview()
+        XCTAssertEqual(cell.appearanceRenderCountForTesting, rendersAfterFirst)
+
+        // Re-attaching and changing rating renders once
+        host.addSubview(cell)
+        cell.configure(rating: 80, isSkippedInAutomation: false, isOffline: false, palette: palette)
+        XCTAssertEqual(cell.appearanceRenderCountForTesting, rendersAfterFirst + 1)
+    }
+    #endif
 }
