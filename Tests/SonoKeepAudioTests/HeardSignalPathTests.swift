@@ -107,4 +107,30 @@ final class HeardSignalPathTests: XCTestCase {
         await player.listen(40_000)
         XCTAssertLessThan(player.runs().filter { $0.end > start + 6_000 }.map(\.count).max() ?? 0, 3_000)
     }
+
+    /// Audio Units run where the music is read. Switched off, they must not go on for the seconds that are buffered: the
+    /// limiter that catches their peaks is off by then, and the signal path does not name them any more.
+    func testAudioUnitsStopAtOnceWhenTheyAreSwitchedOff() async throws {
+        let song = try CountedSong(number: 1, frames: 130_000, album: "Album", in: folder)
+        let player = OfflinePlayer(songs: [song], speed: 1)
+        defer { player.close() }
+        let engine = player.engine
+        // Apple's low-pass filter, which leaves no sample as it was.
+        let filter = AudioUnitComponentDescriptor(
+            componentType: 0x6175_6678, componentSubType: 0x6c70_6173, componentManufacturer: 0x6170_706c, name: "Apple: AULowpass", manufacturerName: "Apple"
+        )
+        let slots = await engine.audioUnitHost.syncChain(
+            from: AudioUnitChainPreferences(masterBypass: false, slots: [AudioUnitChainSlot(descriptor: filter, isBypassed: false, wetPercent: 100)]),
+            sampleRate: 44_100
+        )
+        XCTAssertFalse(slots[0].status.isFailed)
+        engine.refreshSignalPathForAudioUnits()
+        await player.play([song])
+        await player.listen(12_000)
+        XCTAssertLessThan(player.runs().map(\.count).max() ?? 0, 1_000)
+        engine.audioUnitHost.setMasterBypass(true)
+        engine.refreshSignalPathForAudioUnits()
+        await player.listen(45_000)
+        XCTAssertGreaterThan(player.runs().map(\.count).max() ?? 0, 20_000)
+    }
 }

@@ -2938,6 +2938,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     /// Pause gives the device free and Resume takes it back. What the reader buffers in between, seconds of it after a jump,
     /// is heard on the untouched output again.
     private var protectionReturnsOnResume = false
+    private var wereAudioUnitsActive = false
     private var isReadingForProtectedOutput: Bool {
         isProtectedOutputBypassingDSP || (protectionReturnsOnResume && status == .paused)
     }
@@ -6303,6 +6304,11 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         renderState.setAlgorithmicDelayFrames(Int(clamped: (totalAlgorithmicDelayMs * currentOutputSampleRate / 1000.0).rounded()))
         renderState.setCrossfadingForProbe(isCurrentlyCrossfading)
         renderState.setAudioUnitsActive(auActive)
+        if auActive != wereAudioUnitsActive {
+            wereAudioUnitsActive = auActive
+            // They run where the music is read, so what is buffered still has them, or does not have them yet.
+            if !protectionReturnsOnResume { readBufferedMusicAgain() }
+        }
         // Toggle bit-perfect bypass cleanly without closing or reopening the active HAL device mid-track!
         renderState.setBitPerfectAllowed(canBeBitPerfect || isDoPActive)
 
