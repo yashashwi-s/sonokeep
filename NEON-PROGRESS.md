@@ -1,47 +1,70 @@
 # NEON Audio Progress (`claude/neon-audio`)
 
 Base: merged newest `origin/claude/all` (`52c66bb1`, commit `b8a099c3`, 2026-12-25 08:43 UTC).
-Scope: `Sources/SonoKeepAudio`, `Sources/CSonoKeepCodecs`, `Sources/CSonoKeepAtomics`, `Tests/SonoKeepAudioTests` (plus audio-only math helpers in `Sources/SonoKeepCore/Support/LoudnessMeasurement.swift` and `Sources/SonoKeepCore/WaveN/EqualizerAPOCodec.swift`).
+Scope: `Sources/SonoKeepAudio`, `Sources/CSonoKeepCodecs`, `Sources/CSonoKeepAtomics`, `Tests/SonoKeepAudioTests`, `iOS/Tests/` (plus audio math helpers in `Sources/SonoKeepCore/Support/LoudnessMeasurement.swift` and `Sources/SonoKeepCore/WaveN/EqualizerAPOCodec.swift`).
 
 ## Environment & Sync
 - Six persistent sleep alarms (`1500`, `5400`, `9000`, `12600`, `16200`, `19800` s) kept running continuously.
-- Checked `origin/claude/neon-check:NEON-CHECK.md` (last check 07:42 UTC): no open faults for `claude/neon-audio`. Kept plain-English `BOARD.json` style from `9a105959`.
-- `mirror.gcr.io/library/swift:6.0` + Python (`numpy 2.5.5`, `scipy 1.18.1`) active in `/home/antigravity/audio-lab`.
+- Checked `origin/claude/neon-check:NEON-CHECK.md` (09:38 UTC): 0 open faults for `claude/neon-audio`.
+- Linux Swift 6 Audio Lab (`mirror.gcr.io/library/swift:6.0`, `-c release`) compiles and runs pure `SonoKeepCore` + `SonoKeepAudio` DSP/analysis/DSD/loudness modules directly alongside Python (`numpy 2.5.5`, `scipy 1.18.1`).
 
 ## Done (commit, proof)
-- `b8a099c3`: Merged newest `origin/claude/all` (`52c66bb1`, 280+ commits newer, including `3354753a`, `3fc5c474`, `2fbe6768`, `b93c7f3b`, `045ea1d3`, `74694bd6`), keeping `claude/neon-audio` `BOARD.json`.
+- `b8a099c3`: Merged newest `origin/claude/all` (`52c66bb1`), keeping `claude/neon-audio` `BOARD.json`.
 
-## Open (file, line) — Undergoing Skeptic Verification & Lab Proof Before Coding
-### Area 1 — Real-Time Audio Thread
-- Audit running in `wt-rt` (results pending).
+## Baseline Measurements & Pre-Fix Reproductions (Linux Swift 6.0.3 `-c release`, `HEAD = fe811dc0`)
+- **`PracticeRatePipeline` EOF WSOLA truncation** (`WaveM/PracticeRatePipeline.swift:132`):
+  - 1.0 s 440 Hz sine, `rate = 0.75`, `.lock` mode:
+  - `192 kHz`: `1,024` trailing zero frames (`5.33 ms`)
+  - `352.8 kHz`: `15,744` trailing zero frames (`44.63 ms` truncated to silence)
+  - `384 kHz`: `11,054` trailing zero frames (`28.79 ms` truncated to silence)
+- **`TruePeakFollower` EOF inter-sample peak** (`LoudnessMeasurement.swift:82-102`):
+  - Fs/4 45° cosine placed at `[N-12..<N-4]`: without flush `-3.0103 dBTP` (missed by `3.9733 dB`); with 16-zero flush `+0.9630 dBTP`.
+- **`EqualizerAPOCodec.parse`** (`WaveN/EqualizerAPOCodec.swift:80-168`):
+  - 5,000 filters: median `390.46 ms`
+  - 100,000 filters: median `8,077.83 ms`
+- **`BroadcastLoudnessDetector`** (`Engine/BroadcastLoudnessDetector.swift:98-269,493-541`):
+  - 60 s stereo @ 96 kHz: median `1,657.15 ms` (`I=-12.0614`, `LRA=0.0004`, `TP_L=-12.0407`)
+  - 1-hour session (36,000 × 100 ms blocks @ 8 kHz isolating `ExactLoudnessGateBuffer`): median `10,460.48 ms` (`I=-11.1888`, `LRA=0.5598`)
+- **`DSDDecoder` PCM decimation** (`DSP/DSDDecoder.swift:388-478`, 2 s stereo synthetic DSF):
+  - DSD64 -> 176.4 kHz (f16, 384 taps): median `71.97 ms` (`3.60%` of 1 core, checksum `38540.533614`)
+  - DSD64 -> 88.2 kHz (f32, 768 taps): median `62.24 ms` (`3.11%` of 1 core, checksum `19203.866234`)
+  - DSD128 -> 176.4 kHz (f32, 768 taps): median `121.64 ms` (`6.08%` of 1 core, checksum `28599.337739`)
+  - DSD256 -> 352.8 kHz (f32, 768 taps): median `248.40 ms` (`12.42%` of 1 core, checksum `31884.398569`)
+- **`EqualizerDSP`** (`DSP/EqualizerDSP.swift:1560-1584`, 60 s stereo @ 96 kHz):
+  - 20 bands: median `758.74 ms` (`1.26%` of 1 core)
+  - 61 bands: median `2,287.51 ms` (`3.81%` of 1 core)
+- **`SpectralWaveformAccumulator`** (`Engine/SpectralWaveformAccumulator.swift:115-176`, 60 s stereo @ 192 kHz):
+  - median `1,033.21 ms`
+- **Python Independent Standards Checks (`audio-lab/truth/verify_01..06`)**:
+  - Passed: ITU-R BS.1770-4 K-weighting (`<= 0.04 dB`, 44.1-384 kHz), ReplayGain 2.0 (-18 LUFS), `TruePeakLookahead` steady-state limiting (`-0.294..-0.384 dBTP`), RBJ biquads (`<= 1.83e-8 dB`, Float64 20 Hz @ 384 kHz stable), `EQResponseSnapshot` (`0.00000 dB`), `NightContourDSP` ISO 226:2023, `CrossfeedDSP` libbs2b (`9.67e-15`), DoP 24-bit round-trip (0/16,777,216 mismatches), HAL Int24/Int32 round-trip (0 mismatches), partitioned convolution FFT (`2.22e-15`).
+  - Confirmed numerical discrepancies: `PracticeRatePipeline.swift:132` (above); `TruePeakFollower` EOF no-flush (above); `DSDDecoder.swift:548` `fcNorm` floor `0.005` raises DSD256 cutoff to `56.45 kHz` (`-3.15 dB` @ 50 kHz) and DSD512 cutoff to `112.90 kHz` (`-0.01 dB` @ 50 kHz, `-3.15 dB` @ 100 kHz); `PracticeSinc` (`PracticeRatePipeline.swift:32-45`) `-2.96 dB` @ 20 kHz / `-57.86 dBFS` alias @ `2x, 44.1 kHz`.
 
-### Area 2 — DSP & Analysis Speed (Suspected / Candidate — Not Yet Measured in Lab)
-1. `Sources/SonoKeepAudio/Engine/BroadcastLoudnessDetector.swift:98-269`: `ExactLoudnessGateBuffer.record` does O(N^2) `Array.insert(energy, at:)` on up to 144,000 blocks + O(N) `vDSP_sveD` every 100 ms block.
-2. `Sources/SonoKeepAudio/Engine/BroadcastLoudnessDetector.swift:445-542` & `Sources/SonoKeepCore/Support/LoudnessMeasurement.swift:76-102`: 6-8 heap allocations per block in `measure()` / `TruePeakFollower.consume()`, redundant `vDSP_maxmgvD`, conservative `4x` peak gate (true max phase L1 norm ~2.4325).
-3. `Sources/SonoKeepAudio/DSP/DSDDecoder.swift:388-427,462-473`: single-accumulator 96-step serial dependency chain & 98 KB LUT L1 cache thrash in FIR decimation; per-byte DSF bit-reversal on every read.
-4. `Sources/SonoKeepCore/WaveN/EqualizerAPOCodec.swift:47-51,80-168,283-437`: full-file regex/String copies, ~10 String allocs/line, and string-formatting 200k bands for L/R equality check (baseline 3.7 s for 100k filters per `AUDIO-PROOF.md`).
-5. `Sources/SonoKeepAudio/Engine/SpectralWaveformAccumulator.swift:15-50,115-176` & `WaveformAnalyzer.swift:322-337`: 8 scalar biquads/ch/frame with Float-Double-Float round-trips and per-sample bucket division.
-6. `Sources/SonoKeepAudio/Analysis/HarmonicKeyAnalyzer.swift:359-531`: Pass 2 recomputes identical 8192-pt FFT + RMS + `vvsqrtf` already computed in Pass 1.
-7. `Sources/SonoKeepAudio/DSP/EqualizerDSP.swift:1560-1584,1661-1686` & `BiquadFilter.swift:356-544`: per-band Float-Double-Float RAM round-trip in steady state; candidate `SIMD2<Double>` fused stereo pass.
-8. `Sources/CSonoKeepCodecs/sk_ape.c:499-576`: scalar NNFilter dot product & coeff adapt loops (candidate NEON + `restrict`).
+## Open (Wave 1 Implementing on WIP Branches; Wave 2 Queued)
+### Wave 1 — Implementing Now (All Skeptic-Confirmed)
+- `claude/neon-audio-wip-rt`: `ConvolutionEngine.swift:131-133,212-225,513-518,708-738` (unroll RT array-literal allocations, precompute `powf` gain off-RT, atomic `pendingResetFlag` to eliminate 2 MB live-seek lock hold).
+- `claude/neon-audio-wip-perf`:
+  - `BroadcastLoudnessDetector.swift:98-269,493-541` + `LoudnessMeasurement.swift:76-102` (chunked sorted gate buffer, value-typed reusable scratch buffers, exact `maxPhaseL1Norm ~ 2.4325`, `TruePeakFollower.finish()`).
+  - `DSDDecoder.swift:211-243,388-478,536-590` (8-frame `SIMD4<Float>` transposed FIR, DSF LSB-first LUT folding for `.pcmDecimated` only, DSF<->DFF `continueFilter` bit reversal).
+  - `EqualizerAPOCodec.swift:47-51,80-168,283-437` (ASCII fast path, zero-copy Substring tokens, direct `Equatable` L/R comparison, single-side fast path).
+- `claude/neon-audio-wip-truth`:
+  - `PracticeRatePipeline.swift:132` (match `PlaybackSpeedDSP.geometryScale` up to `8 * 4096` padding at 352.8/384 kHz).
+  - `HarmonicKeyAnalyzer.swift:359-531` (single-pass per-segment FFT spectrum cache, 0 ULP identical).
+  - `SpectralWaveformAccumulator.swift:15-50,115-176` (bucket-sliced `Double` LR4 cascades).
+- `claude/neon-audio-wip-state`:
+  - `AudioPlaybackEngine.swift:1736,1985,2107-2426` (`fadeControlRevision` guard on split-lock writeback; RT-owned `dopOutputMarkerParity`).
+  - `MobileAudioEngine.swift:2043-2062,2190-2234,2642-2826` (`isAudioEngineRunning` atomic for SPSC `ringBuffer.flush`, `decodeCancelGeneration` / `wantedSong` guards, stop prior track on refused/missing track).
+  - `MobileAudioEngine.swift:711-731,2890-3000,4196-4300` & `AudioPlaybackEngine.swift:3636-3640,3729-3758,4238-4317,4387-4454` (USB DAC rate match + macOS PCM->DSD DoP gapless guard, iOS DSD `continueFilter`, generation-guarded async restart/resume/reset tasks, preserve macOS Private ABX on resume, `maxSampleRateHz`/`autoSampleRateSwitching` rebuild).
 
-### Area 3 — Numerical Truth vs Standards
-- Verified pass (`audio-lab/truth/verify_01..03`): ITU-R BS.1770-4 K-weighting matches within 0.04 dB (44.1-384 kHz); ReplayGain 2.0 (-18 LUFS) and peak protection verified; `TruePeakLookahead` steady-state limiting verified (-0.294 to -0.384 dBTP; initial Python `+0.362 dBTP` was disproved as `resample_poly` end-of-array truncation ringing at sample 8189/8192).
-- Suspected: `TruePeakFollower` (`LoudnessMeasurement.swift:82-102`) has no EOF flush (misses inter-sample peaks in last 15 samples by up to ~3.97 dB); `LoudnessChannelWeights` gives 7.1 back surrounds +1.5 dB instead of BS.1770-5 0 dB.
-- Remaining standards (biquads/EQ, DSD/dither, resampling/speed) audit running in `wt-truth`.
-
-### Area 4 — Playback Transitions & State Machine (Suspected — Under Skeptic Check)
-1. `AudioPlaybackEngine.swift:508-580,1016-1019,1408-1490` & `MobileAudioEngine.swift:297-300,678-744`: gapless rate-conversion tick (fresh converter per track) + missing iOS DSD `continueFilter(after:)`.
-2. `AudioPlaybackEngine.swift:522-566,1157-1223` & `MobileAudioEngine.swift:399-465`: A-B loop with rate conversion over-reads past B and discards converter tail.
-3. `MobileAudioEngine.swift:2481-2522,2629-2657,2774-2826` & `MobileGaplessRingBuffer.swift:309-318`: SPSC dual-writer race on `pause()` + `seek(to:)`; unchecked stale seek mutating `ctx` / `onError`.
-4. `MobileAudioEngine.swift:2043-2062,2190-2234`: early refusal in `play()` leaves previous track playing while `status == .stopped`; `stop()` racing `play()` after L2190.
-5. `MobileAudioEngine.swift:2890-3000` & `AudioPlaybackEngine.swift:4238-4317`: iOS USB-C DAC sample-rate matching and macOS PCM->DSD DoP bypassed on gapless handoff.
-6. `MobileAudioEngine.swift:205-345,561-572,2890-3000` & `AudioPlaybackEngine.swift:940-964,4223-4327`: mid-crossfade abrupt cut on queue/setting change (iOS) + stale preloaded next track during async preload window (Mac & iOS).
-7. `AudioPlaybackEngine.swift:3729-3758,4387-4454` & `MobileAudioEngine.swift:4196-4300,4389-4399`: unguarded async restart/resume/reset tasks resurrecting stopped/old tracks; macOS `resume()` breaking Private ABX Audition; iOS `handleMediaServicesReset` reopening finished tracks.
-8. `MobileAudioEngine.swift:1226-1240,3512-3519` & `AudioPlaybackEngine.swift:3636-3667,6095-6132`: iOS end-of-queue DSP/output tail truncation & `writeRest` partial drop; macOS missing `willSleepNotification` / `maxSampleRateHz` rebuild.
+### Wave 2 — Queued After Wave 1 Mac + iPhone CI
+- Continuous same-rate gapless `AVAudioConverter` + macOS L1419 drain guard (`AudioPlaybackEngine.swift`, `MobileAudioEngine.swift`).
+- A-B loop `maxInputFrames` budget for sample-rate conversion (`AudioPlaybackEngine.swift:522-566,1157-1223`, `MobileAudioEngine.swift:399-465`).
+- iOS mid-crossfade deferral (`deferredNext`) + stale async preload clear on Mac & iOS (`MobileAudioEngine.swift`, `AudioPlaybackEngine.swift`).
+- iOS EOF DSP/convolution tail drain + `writeRest` loop + macOS `willSleepNotification` / wake verification.
+- `DSDDecoder.swift:548` DSD256/DSD512 50 kHz low-pass cutoff fix (2-stage or longer FIR).
+- `EqualizerDSP.swift` `SIMD2<Double>` fused stereo pass + `sk_ape.c` NEON NNFilter vectorization.
 
 ## FOR THE WEBSITE
-(Verified visitor-facing facts with reproducible before/after proof will be added here once measured and confirmed green.)
+(Verified visitor-facing facts with reproducible before/after proof will be added here once after-measurements and Mac/iPhone checks are green.)
 
 ## Ideas Too Risky Before the Next Version
 (None yet.)
