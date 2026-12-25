@@ -57,4 +57,39 @@ final class MobileHomeSearchSettingsTests: XCTestCase {
         let opened = await eventually { self.titles(in: root.presentedViewController).contains(title) }
         XCTAssertTrue(opened, "\(titles(in: root.presentedViewController))")
     }
+
+    // MARK: - Looks
+
+    func testAnotherSettingAfterANewLookKeepsTheTimeOfTheLook() {
+        let start = MobileStudioSettings(updatedAt: Date(timeIntervalSince1970: 1_000))
+        let evening = Date(timeIntervalSince1970: 5_000)
+
+        var newLook = start
+        newLook.look.scheme = .dark
+        let first = newLook.stamped(after: start, lastLook: nil, now: evening)
+        XCTAssertEqual(first.updatedAt, evening)
+
+        // The window still has the old time. The letter index is not part of the look.
+        var noLetters = newLook
+        noLetters.showAlphabetIndex = false
+        let second = noLetters.stamped(after: newLook, lastLook: first.updatedAt, now: Date(timeIntervalSince1970: 9_000))
+        XCTAssertEqual(second.updatedAt, evening, "An older look of the Mac would replace the new one at the next sync")
+        XCTAssertFalse(second.showAlphabetIndex)
+    }
+
+    func testALookFromTheMacKeepsItsOwnTime() {
+        let start = MobileStudioSettings(updatedAt: Date(timeIntervalSince1970: 1_000))
+        var fromMac = start
+        fromMac.look.scheme = .dark
+        fromMac.updatedAt = Date(timeIntervalSince1970: 7_000)
+        let stored = fromMac.stamped(after: start, lastLook: Date(timeIntervalSince1970: 5_000))
+        XCTAssertEqual(stored.updatedAt, fromMac.updatedAt)
+    }
+
+    func testWithoutANewLookThereIsNoNewTime() {
+        let start = MobileStudioSettings()
+        var badges = start
+        badges.badges.rating = true
+        XCTAssertNil(badges.stamped(after: start, lastLook: nil).updatedAt)
+    }
 }
