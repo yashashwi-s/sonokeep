@@ -554,6 +554,75 @@ extension LibraryDatabase {
         }
     }
 
+    /// Deletes a manual playlist only if no unpushed local edit exists in `change_log` after `afterChangeLogSeq`.
+    /// Immune to clock skew between Mac and iPhone because it checks local monotonic `change_log` sequence numbers.
+    @discardableResult
+    public func deleteManualPlaylistIfNoLocalEdits(
+        id: UUID,
+        afterChangeLogSeq: Int64,
+        localPeerID: String = "local",
+        originDeviceID: String
+    ) throws -> Bool {
+        try withTransaction {
+            guard try !hasLocalPlaylistEdit(
+                entityType: .manualPlaylist,
+                id: id,
+                afterChangeLogSeq: afterChangeLogSeq,
+                localPeerID: localPeerID
+            ) else {
+                return false
+            }
+            try deleteManualPlaylist(id: id, originDeviceID: originDeviceID)
+            return true
+        }
+    }
+
+    /// Deletes a smart playlist only if no unpushed local edit exists in `change_log` after `afterChangeLogSeq`.
+    @discardableResult
+    public func deleteSmartPlaylistIfNoLocalEdits(
+        id: UUID,
+        afterChangeLogSeq: Int64,
+        localPeerID: String = "local",
+        originDeviceID: String
+    ) throws -> Bool {
+        try withTransaction {
+            guard try !hasLocalPlaylistEdit(
+                entityType: .smartPlaylist,
+                id: id,
+                afterChangeLogSeq: afterChangeLogSeq,
+                localPeerID: localPeerID
+            ) else {
+                return false
+            }
+            try deleteSmartPlaylist(id: id, originDeviceID: originDeviceID)
+            return true
+        }
+    }
+
+    private func hasLocalPlaylistEdit(
+        entityType: ChangeLogEntityType,
+        id: UUID,
+        afterChangeLogSeq: Int64,
+        localPeerID: String
+    ) throws -> Bool {
+        let stmt = try prepare("""
+        SELECT 1 FROM change_log
+        WHERE seq > ?
+          AND entity_type = ?
+          AND LOWER(entity_id) = LOWER(?)
+          AND origin_device_id IN ('local', ?)
+          AND op != ?
+        LIMIT 1;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_int64(stmt, 1, afterChangeLogSeq)
+        Self.bindText(stmt, 2, entityType.rawValue)
+        Self.bindText(stmt, 3, id.uuidString)
+        Self.bindText(stmt, 4, localPeerID)
+        Self.bindText(stmt, 5, ChangeLogOperation.delete.rawValue)
+        return sqlite3_step(stmt) == SQLITE_ROW
+    }
+
     private static func readSyncPeer(from stmt: OpaquePointer) -> SyncPeerRecord {
         let decoder = JSONDecoder()
         let rawBatchStrings = decodeStringArray(columnString(stmt, 5))

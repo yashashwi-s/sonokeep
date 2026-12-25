@@ -586,7 +586,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 displayName: result.displayName,
                 deviceModel: result.deviceModel,
                 lastInSeq: 0,
-                lastOutSeq: 0,
+                lastOutSeq: known?.lastOutSeq ?? 0,
                 appliedBatchIDs: [],
                 scope: initialScope,
                 pairedAt: result.pairedAt,
@@ -603,10 +603,17 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
 
             var meta = persistedState.peerMetadata[result.peerID] ?? MobilePeerSyncMetadata()
+            meta.lastChange = nil
             if known != nil {
                 // The Mac starts with an empty choice for a newly paired device. The choice made here stays.
+                // Preserve `lastOutSeq` and any pending outbound queue so historical playlist deletes are not replayed
+                // and in-flight batches keep their idempotent batchIDs (Mac preserves appliedBatchIDs on re-pair).
                 meta.scopeUpdatedAt = SyncMergeEngine.nextMonotonicTimestamp(after: meta.scopeUpdatedAt)
                 meta.hasUnpushedScopeChange = true
+            } else {
+                meta.pendingOutboundBatch = nil
+                meta.pendingOutboundBatchID = nil
+                meta.pendingOutboundQueue = []
             }
             persistedState.peerMetadata[result.peerID] = meta
             savePersistedState()
@@ -1119,7 +1126,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
             backgroundTasks.checkpointStore.clear()
             activeCheckpoint = nil
-            if execution.failedTracks.isEmpty, execution.tracksOverSpaceLimit.isEmpty {
+            let allFailedTracks = execution.failedTracks + plan.missingHashTracks
+            if allFailedTracks.isEmpty, execution.tracksOverSpaceLimit.isEmpty {
                 // Everything arrived, so parts of other downloads belong to music that is no longer chosen.
                 scheduler.removeLeftoverParts()
             }
@@ -1148,7 +1156,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 )
             }
             let failures = [
-                Self.formatFailedSummary(tracks: execution.failedTracks),
+                Self.formatFailedSummary(tracks: allFailedTracks),
                 Self.formatOverLimitSummary(tracks: execution.tracksOverSpaceLimit)
             ].compactMap { $0 }
             failedTransferSummary = failures.isEmpty ? nil : failures.joined(separator: "\n")
@@ -1182,7 +1190,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 latestInSeq: peer.lastInSeq,
                 latestOutSeq: peer.lastOutSeq,
                 sidecarSyncWarning: runSidecarWarning,
-                failedTrackCount: execution.failedTracks.count
+                failedTrackCount: allFailedTracks.count
             )
         } catch SyncTransferError.storageFull(let required, let available, let shortfall) {
             let needed = shortfall > 0 ? shortfall : max(1, required - available)
@@ -2641,33 +2649,40 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
             playlistsChangedCount += 1
         }
+        let pushedOutSeq = peer.lastOutSeq
         for deletedID in remoteDeletedManualIDs {
-            try await database.deleteManualPlaylist(id: deletedID, originDeviceID: peer.peerID)
-            persistedState.playlistSnapshots.removeValue(forKey: deletedID)
-            playlistsChangedCount += 1
+            if try await database.deleteManualPlaylistIfNoLocalEdits(
+                id: deletedID,
+                afterChangeLogSeq: pushedOutSeq,
+                localPeerID: localPeerID,
+                originDeviceID: peer.peerID
+            ) {
+                persistedState.playlistSnapshots.removeValue(forKey: deletedID)
+                playlistsChangedCount += 1
+            }
         }
 
         // The rest of a sync can take minutes. If iOS ends the app meanwhile, the playlists above would have entries that
         // nobody remembers, and the next sync would take every song as added here.
         if playlistsChangedCount > 0 { savePersistedState() }
 
-        // 5. Upsert smart playlists (LWW by dateModified) & apply remote smart playlist deletes.
+        // 5. Upsert smart playlists (atomic LWW by dateModified) & apply remote smart playlist deletes.
         for var remoteSmart in remoteSmartPlaylistsByID.values {
             remoteSmart.folderID = nil
             remoteDeletedSmartIDs.remove(remoteSmart.id)
-            if let localSmart = try await database.fetchSmartPlaylist(id: remoteSmart.id) {
-                if remoteSmart.dateModified >= localSmart.dateModified {
-                    try await database.upsertSmartPlaylist(remoteSmart, originDeviceID: peer.peerID)
-                    playlistsChangedCount += 1
-                }
-            } else {
-                try await database.upsertSmartPlaylist(remoteSmart, originDeviceID: peer.peerID)
+            if try await database.upsertSmartPlaylistUnlessOlder(remoteSmart, originDeviceID: peer.peerID) {
                 playlistsChangedCount += 1
             }
         }
         for deletedSmartID in remoteDeletedSmartIDs {
-            try await database.deleteSmartPlaylist(id: deletedSmartID, originDeviceID: peer.peerID)
-            playlistsChangedCount += 1
+            if try await database.deleteSmartPlaylistIfNoLocalEdits(
+                id: deletedSmartID,
+                afterChangeLogSeq: pushedOutSeq,
+                localPeerID: localPeerID,
+                originDeviceID: peer.peerID
+            ) {
+                playlistsChangedCount += 1
+            }
         }
 
         // 6. Apply incoming Mac Studio Customisation if newer than local iOS/iPadOS edits.
@@ -2698,11 +2713,18 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private func putBackIntoPlaylists(_ returning: Set<UUID>, originDeviceID: String) async throws {
         guard !returning.isEmpty else { return }
         for snapshot in Array(persistedState.playlistSnapshots.values) where !returning.isDisjoint(with: snapshot.liveTrackIDs) {
-            guard var playlist = try await database.fetchManualPlaylist(id: snapshot.playlistID) else { continue }
-            let whole = try await buildUpdatedPlaylistSnapshot(for: playlist).liveTrackIDs
-            guard whole != playlist.trackIDs else { continue }
-            playlist.trackIDs = whole
-            try await database.upsertManualPlaylist(playlist, originDeviceID: originDeviceID)
+            var here = try await database.fetchManualPlaylist(id: snapshot.playlistID)
+            while let localPlaylist = here {
+                try Task.checkCancellation()
+                let whole = try await buildUpdatedPlaylistSnapshot(for: localPlaylist).liveTrackIDs
+                guard whole != localPlaylist.trackIDs else { break }
+                var updated = localPlaylist
+                updated.trackIDs = whole
+                if try await database.saveMergedPlaylist(updated, over: localPlaylist, from: originDeviceID) {
+                    break
+                }
+                here = try await database.fetchManualPlaylist(id: snapshot.playlistID)
+            }
         }
     }
 
@@ -2907,10 +2929,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                     sourceTrack: remoteTrack,
                     preferAAC256: preferAAC256
                 )
-                let audioAlreadyMatches = (remoteSHA != nil && remoteSHA == localSHA)
-                    && !local.filePath.isEmpty
-                    && fm.fileExists(atPath: local.filePath)
+                let localFilePresent = !local.filePath.isEmpty && fm.fileExists(atPath: local.filePath)
+                let audioAlreadyMatches = localFilePresent
                     && transcodeMatches
+                    && (remoteSHA == nil || remoteSHA == localSHA)
 
                 if audioAlreadyMatches {
                     // Tag/rating/loved/play-only change: update metadata in DB, NEVER re-download audio!
