@@ -161,6 +161,10 @@ final class ConversionSoundTests: XCTestCase {
         let wav = try await convert(source, to: .wav)
         XCTAssertTrue(FormatConverter.isFloatingPoint(wav))
         XCTAssertTrue(try read(wav).channels == original.channels, "WAV can hold the samples as they are")
+        let kept = try await FormatConverter.convert(
+            track: try MetadataIO.readTrack(at: source).track, outputURL: folder.appendingPathComponent("kept.wav"), preset: preset(.wav, rate: nil)
+        )
+        XCTAssertNil(kept.turnedDownDb)
 
         for format in formats([.aiff, .alac]) {
             for rate in [nil, 48_000] {
@@ -174,6 +178,8 @@ final class ConversionSoundTests: XCTestCase {
                 XCTAssertLessThan(tone.rest, -110, "\(format): \(tone)")
                 // ReplayGain has to know that the song is now 6 dB quieter.
                 XCTAssertEqual(try XCTUnwrap(result.outputTrack.replayGainTrackDb), -6, accuracy: 0.2, "\(format)")
+                // And the listener is told.
+                XCTAssertEqual(try XCTUnwrap(result.turnedDownDb), 6, accuracy: 0.2, "\(format)")
             }
         }
     }

@@ -685,6 +685,15 @@ final class MobileWaveLTests: XCTestCase {
         XCTAssertTrue(playback.engine.isPrivateAuditionActive)
         XCTAssertEqual(playback.engine.auditionGainTrimDb, -4.5, accuracy: 0.01)
 
+        // Plugging in another output during the test: its own equalizer and trim apply, and the old output keeps its trim
+        playback.handleRouteChange(kind: .speaker, name: "Trim Test Speaker")
+        playback.fineDigitalTrimDb = -6
+        playback.handleRouteChange(kind: .usbDAC, name: "Trim Test DAC")
+        XCTAssertEqual(playback.telemetry.outputRouteName, "Trim Test DAC")
+        XCTAssertEqual(playback.engine.fineDigitalTrimDb, 0, accuracy: 0.001)
+        playback.handleRouteChange(kind: .speaker, name: "Trim Test Speaker")
+        XCTAssertEqual(playback.engine.fineDigitalTrimDb, -6, accuracy: 0.001)
+
         // Nested Blind ABX audition shares the outer snapshot without clobbering it
         let abxToken = playback.beginPrivateAudition()
         await playback.endPrivateAudition(token: abxToken)

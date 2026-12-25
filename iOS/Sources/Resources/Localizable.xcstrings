@@ -54390,52 +54390,6 @@
         }
       }
     },
-    "DSD Comparison Unavailable on iOS": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DSD-Vergleich unter iOS nicht verfügbar"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DSD Comparison Unavailable on iOS"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Comparación DSD no disponible en iOS"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Comparaison DSD indisponible sur iOS"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iOS では DSD の比較を利用できません"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iOS에서는 DSD 비교를 사용할 수 없습니다"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iOS 暂不支持 DSD 对比"
-          }
-        }
-      }
-    },
     "DSD DoP v1.1 Packer": {
       "extractionState": "manual",
       "localizations": {
@@ -167606,101 +167560,6 @@
         }
       }
     },
-    "Skipped %lld unsupported files (DSD or WMA).": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld nicht unterstützte Datei übersprungen (DSD oder WMA)."
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld nicht unterstützte Dateien übersprungen (DSD oder WMA)."
-                }
-              }
-            }
-          }
-        },
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Skipped %lld unsupported file (DSD or WMA)."
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Skipped %lld unsupported files (DSD or WMA)."
-                }
-              }
-            }
-          }
-        },
-        "es": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Se ha omitido %lld archivo no compatible (DSD o WMA)."
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Se han omitido %lld archivos no compatibles (DSD o WMA)."
-                }
-              }
-            }
-          }
-        },
-        "fr": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld fichier non pris en charge ignoré (DSD ou WMA)."
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld fichiers non pris en charge ignorés (DSD ou WMA)."
-                }
-              }
-            }
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未対応のファイル%lld件をスキップしました（DSDまたはWMA）。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "지원하지 않는 파일 %lld개를 건너뛰었습니다(DSD 또는 WMA)."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已跳过 %lld 个不支持的文件（DSD 或 WMA）。"
-          }
-        }
-      }
-    },
     "Skipped in Automation": {
       "extractionState": "manual",
       "localizations": {
@@ -186353,6 +186212,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "找不到该文件或文件夹。"
+          }
+        }
+      }
+    },
+    "The headphone correction is not included.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Kopfhörerkorrektur ist nicht enthalten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The headphone correction is not included."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La corrección de auriculares no está incluida."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La correction du casque n’est pas incluse."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヘッドフォン補正は含まれていません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "헤드폰 보정은 포함되지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不包含耳机校正。"
           }
         }
       }

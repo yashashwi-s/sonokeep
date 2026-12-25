@@ -293,13 +293,15 @@ public final class ReplayGainProcessor: @unchecked Sendable {
     /// - Parameters:
     ///   - framesBefore: frames of the next block that come before the boundary and keep the old gain.
     ///   - afterCrossfade: the new gain applies from the first frame on, without the usual short ramp.
+    ///   - rampFrames: length of that ramp.
     public func applyOnAudioThread(
         linearGain: Float,
         bypassed: Bool,
         preventClipping: Bool,
         sampleRate: Double,
         framesBefore: Int = 0,
-        afterCrossfade: Bool = false
+        afterCrossfade: Bool = false,
+        rampFrames: Int = 128
     ) {
         framesBeforeNewGain = max(0, framesBefore)
         stepsToNewGain = afterCrossfade
@@ -307,7 +309,7 @@ public final class ReplayGainProcessor: @unchecked Sendable {
         self.isBypassed = bypassed
         self.targetGain = bypassed ? 1.0 : max(0.0, linearGain)
         self.limiterEnabled = preventClipping
-        nextRampFrames = 128
+        nextRampFrames = max(1, rampFrames)
         setLimiterTiming(sampleRate: clampedRate)
     }
 

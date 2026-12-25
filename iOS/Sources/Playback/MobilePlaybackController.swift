@@ -3223,9 +3223,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     ) {
         let previousKind = telemetry.outputRouteKind
         let previousName = telemetry.outputRouteName
+        // Also during a blind test: equalizer and fine trim are stored and looked up under this device.
+        telemetry.outputRouteKind = kind
+        telemetry.outputRouteName = name
         if !hasPrivateAudition && !engine.isPrivateAuditionActive {
-            telemetry.outputRouteKind = kind
-            telemetry.outputRouteName = name
             telemetry.outputSampleRateHz = engine.configuredSampleRateHz
             telemetry.audioSessionSampleRateHz = engine.audioSessionReportedSampleRateHz
         }

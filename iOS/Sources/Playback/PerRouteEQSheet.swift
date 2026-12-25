@@ -393,6 +393,11 @@ public struct PerRouteEQSheet: View {
                 }
                 .buttonStyle(.borderless)
             }
+            if currentSettings.headphoneProfileID != nil {
+                Text("The headphone correction is not included.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 
