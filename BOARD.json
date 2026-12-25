@@ -1,7 +1,7 @@
 {
   "area": "sound",
-  "updated": "2026-12-25T08:22:14Z",
-  "now": "Backups and moved folders are repaired and wait for the real Mac; file tools and phone pairing are still being tested.",
+  "updated": "2026-12-25T08:24:35Z",
+  "now": "Repairs of backups, file tools and room correction are on their way to a real Mac; phone pairing is still being tested.",
   "cards": [
     {
       "id": "SND-1",
@@ -645,12 +645,39 @@
       ],
       "media": [],
       "comments": []
+    },
+    {
+      "id": "SND-46",
+      "title": "Songs of an album in one file all got the same loudness",
+      "type": "bug",
+      "status": "testing",
+      "note": "The loudness and dynamics scan measured the whole file for every song of such an album. Now each song is measured on its own, also on the iPhone. Albums that were scanned before need a new scan. Proved with tests here, not yet on a real Mac.",
+      "updated": "2026-12-25T08:24:35Z",
+      "commits": [
+        "f27bb804"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-47",
+      "title": "Half a music file was converted or checked as if it were whole",
+      "type": "bug",
+      "status": "testing",
+      "note": "Converting a file that was cut off now says so, and the check of music files notices half a DSD file. Splitting a 32 kHz album no longer loses or doubles a sample. Not covered yet: ALAC and MP3 files that were cut off. Proved with tests here, not yet on a real Mac.",
+      "updated": "2026-12-25T08:24:35Z",
+      "commits": [
+        "ec4c3b8e",
+        "bd7e853f"
+      ],
+      "media": [],
+      "comments": []
     }
   ],
   "replies": [],
   "limits": {
-    "at": "2026-12-25T08:21:53Z",
-    "window": 73,
+    "at": "2026-12-25T08:24:16Z",
+    "window": 74,
     "reset": "2026-12-25T09:50:00Z",
     "week": 62
   }
