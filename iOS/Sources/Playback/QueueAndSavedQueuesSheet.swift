@@ -31,6 +31,7 @@ public struct QueueAndSavedQueuesSheet: View {
     @State private var confirmingClear = false
     @State private var queueSearch = ""
     @State private var newQueueName = ""
+    @State private var queueOrder = QueueOrder()
     @State private var renamingQueue: SavedQueue?
     @State private var renameQueueName = ""
     @State private var deletingQueue: SavedQueue?
@@ -57,6 +58,7 @@ public struct QueueAndSavedQueuesSheet: View {
         NavigationStack {
             queueScreenWithQuestions
                 .task {
+                    _ = queueOrder.isNew(controller.queue)
                     recomputeQueueDisplayCache()
                     await controller.refreshSavedQueues()
                     await refreshHarmonicAnalyses()
@@ -66,7 +68,8 @@ public struct QueueAndSavedQueuesSheet: View {
                     do { try await Task.sleep(for: .seconds(3)) } catch { return }
                     savedPlaylistConfirmation = nil
                 }
-                .onChange(of: controller.queue.map(\.id)) { _, _ in
+                .onChange(of: controller.queueRevision) { _, _ in
+                    guard queueOrder.isNew(controller.queue) else { return }
                     recomputeQueueDisplayCache()
                     harmonicRefreshTask?.cancel()
                     harmonicRefreshTask = Task { await refreshHarmonicAnalyses() }
@@ -269,45 +272,61 @@ public struct QueueAndSavedQueuesSheet: View {
 
     @ViewBuilder private var undoRedoBar: some View {
         if controller.canUndoQueueMutation || controller.canRedoQueueMutation {
-            HStack(spacing: 8) {
-                if controller.canUndoQueueMutation {
-                    Button {
-                        hideUndoToast()
-                        controller.undoLastQueueMutation()
-                        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                    } label: {
-                        Label("Undo \(controller.queueUndoDescription ?? "Change")", systemImage: "arrow.uturn.backward")
-                            .font(.subheadline.weight(.medium))
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .disabled(transferring || isArrangingFlow)
-                }
-                if controller.canUndoQueueMutation && controller.canRedoQueueMutation {
-                    Divider()
-                        .frame(height: 24)
-                }
-                if controller.canRedoQueueMutation {
-                    Button {
-                        hideUndoToast()
-                        controller.redoLastQueueMutation()
-                        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                    } label: {
-                        Label("Redo \(controller.queueRedoDescription ?? "Change")", systemImage: "arrow.uturn.forward")
-                            .font(.subheadline.weight(.medium))
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .disabled(transferring || isArrangingFlow)
-                }
+            // "Rückgängig: Warteschlange neu ordnen" fits half of no iPhone. Cut, it only said "Rückgäng…".
+            ViewThatFits(in: .horizontal) {
+                undoRedoButtons(namesChange: true)
+                undoRedoButtons(namesChange: false)
             }
             .padding(.horizontal, 12)
             .background(palette.accentSoftFill, in: Capsule())
             .padding(.horizontal, 16)
             .padding(.bottom, 6)
         }
+    }
+
+    private func undoRedoButtons(namesChange: Bool) -> some View {
+        // Two names are rarely equally long. Half the bar for each would cut the longer one.
+        let fillsHalf = !(namesChange && controller.canUndoQueueMutation && controller.canRedoQueueMutation)
+        return HStack(spacing: 8) {
+            if controller.canUndoQueueMutation {
+                Button {
+                    hideUndoToast()
+                    controller.undoLastQueueMutation()
+                    MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                } label: {
+                    undoRedoLabel(
+                        namesChange ? "Undo \(controller.queueUndoDescription ?? "Change")" : "Undo",
+                        systemImage: "arrow.uturn.backward", fillsHalf: fillsHalf
+                    )
+                }
+                .disabled(transferring || isArrangingFlow)
+            }
+            if controller.canUndoQueueMutation && controller.canRedoQueueMutation {
+                Divider()
+                    .frame(height: 24)
+            }
+            if controller.canRedoQueueMutation {
+                Button {
+                    hideUndoToast()
+                    controller.redoLastQueueMutation()
+                    MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                } label: {
+                    undoRedoLabel(
+                        namesChange ? "Redo \(controller.queueRedoDescription ?? "Change")" : "Redo",
+                        systemImage: "arrow.uturn.forward", fillsHalf: fillsHalf
+                    )
+                }
+                .disabled(transferring || isArrangingFlow)
+            }
+        }
+    }
+
+    private func undoRedoLabel(_ title: LocalizedStringKey, systemImage: String, fillsHalf: Bool) -> some View {
+        Label(title, systemImage: systemImage)
+            .font(.subheadline.weight(.medium))
+            .lineLimit(1)
+            .frame(maxWidth: fillsHalf ? .infinity : nil, minHeight: 44)
+            .contentShape(Rectangle())
     }
 
     @ToolbarContentBuilder private var queueToolbar: some ToolbarContent {
@@ -365,26 +384,25 @@ public struct QueueAndSavedQueuesSheet: View {
 
     @ViewBuilder private var undoToast: some View {
         if let toastLabel = undoToastLabel, controller.canUndoQueueMutation {
-            HStack(spacing: 12) {
-                Text(toastLabel)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(palette.primaryInk)
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                Button("Undo") {
-                    hideUndoToast()
-                    controller.undoLastQueueMutation()
-                    MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    undoToastText(toastLabel)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    undoToastButton
                 }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(palette.accentColor)
-                .frame(minWidth: 44, minHeight: 44)
+                // With large text, or with a long word on a narrow iPhone.
+                VStack(alignment: .leading, spacing: 0) {
+                    undoToastText(toastLabel)
+                    undoToastButton
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .background(.regularMaterial, in: Capsule())
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
             .overlay(
-                Capsule()
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
                     .strokeBorder(palette.separator.opacity(0.4), lineWidth: 0.5)
             )
             .shadow(color: Color.black.opacity(0.14), radius: 10, y: 4)
@@ -392,6 +410,26 @@ public struct QueueAndSavedQueuesSheet: View {
             .padding(.bottom, 16)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .accessibilityElement(children: .contain)
+        }
+    }
+
+    private func undoToastText(_ label: String) -> some View {
+        Text(label)
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(palette.primaryInk)
+    }
+
+    private var undoToastButton: some View {
+        Button {
+            hideUndoToast()
+            controller.undoLastQueueMutation()
+            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+        } label: {
+            Text("Undo")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(palette.accentColor)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
         }
     }
 
@@ -976,6 +1014,20 @@ public struct QueueAndSavedQueuesSheet: View {
     }
 }
 
+/// Tells whether the queue has other songs, or the same ones in another order. A heart or a counted play is neither.
+/// The page asks only after a change of the queue: it is also drawn again at every letter of the search and at every
+/// play and pause, and collected the names of all songs each time.
+final class QueueOrder {
+    private var ids: [UUID]?
+
+    func isNew(_ queue: [Track]) -> Bool {
+        let now = queue.map(\.id)
+        guard now != ids else { return false }
+        ids = now
+        return true
+    }
+}
+
 /// What the queue page works out about all its songs. For a short queue at once, for a long one away from the main thread.
 enum QueueListWork {
     static let immediateLimit = 500
@@ -988,9 +1040,9 @@ enum QueueListWork {
         for index in first..<tracks.count {
             if Task.isCancelled { return [] }
             let track = tracks[index]
-            if track.displayTitle.localizedCaseInsensitiveContains(query)
-                || track.artistDisplay.localizedCaseInsensitiveContains(query)
-                || track.album.localizedCaseInsensitiveContains(query) {
+            if track.displayTitle.localizedStandardContains(query)
+                || track.artistDisplay.localizedStandardContains(query)
+                || track.album.localizedStandardContains(query) {
                 found.append(index)
             }
         }
@@ -1049,7 +1101,8 @@ private struct SavedQueuePreview: View {
                         ContentUnavailableView("No Available Songs", systemImage: "music.note")
                     } else {
                         MobileList {
-                            ForEach(Array(tracks.enumerated()), id: \.offset) { index, track in
+                            ForEach(tracks.indices, id: \.self) { index in
+                                let track = tracks[index]
                                 HStack {
                                     Text("\(index + 1)").monospacedDigit().foregroundStyle(.secondary)
                                     VStack(alignment: .leading) {

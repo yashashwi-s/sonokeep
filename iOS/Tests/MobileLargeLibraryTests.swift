@@ -242,6 +242,30 @@ final class MobileLargeLibraryTests: XCTestCase {
         check(store.folders.flatMap(\.allTracksRecursive), "Folders")
     }
 
+    func testThePageOfLovedSongsFollowsEveryChange() async throws {
+        let store = try await makeStore(Self.songs(3_000))
+        func check(_ place: String) {
+            XCTAssertEqual(store.allLovedTracks, store.tracks.filter(\.isLoved), place)
+        }
+        check("At the start")
+        let count = store.allLovedTracks.count
+        XCTAssertGreaterThan(count, 128)
+
+        let notLoved = try XCTUnwrap(store.tracks.first { !$0.isLoved }).id
+        await store.setLoved(true, for: [notLoved])
+        XCTAssertEqual(store.allLovedTracks.count, count + 1)
+        check("After a heart")
+
+        store.applySurgicalTrackPatches(trackIDs: [notLoved]) { $0.rating = 100 }
+        XCTAssertEqual(store.allLovedTracks.first { $0.id == notLoved }?.rating, 100)
+        check("After a rating")
+
+        await store.setLoved(false, for: [notLoved])
+        XCTAssertEqual(store.allLovedTracks.count, count)
+        await store.reload()
+        check("After reading the library again")
+    }
+
     func testSeveralChangedSongsReachThePlayerTogether() async throws {
         let store = try await makeStore(Self.songs(60))
         var calls: [[UUID]] = []

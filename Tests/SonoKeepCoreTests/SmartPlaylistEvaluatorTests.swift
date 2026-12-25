@@ -195,6 +195,23 @@ final class SmartPlaylistEvaluatorTests: XCTestCase {
         XCTAssertEqual(evaluator.evaluate(plainLimit, tracks: all, referenceDate: refDate).count, 5)
     }
 
+    /// The Mac draws from its whole library, the phone from the songs it has. Both have to find the same ones.
+    func testARandomDrawIsTheSameAmongFewerSongs() {
+        let tracks = (0..<60).map { Track(filePath: "/m/\($0).flac", format: .flac, title: "Song \($0)", album: "Album \($0 / 4)", albumArtists: ["A"]) }
+        let evaluator = SmartPlaylistEvaluator()
+        for wholeAlbums in [false, true] {
+            let playlist = SmartPlaylist(
+                name: "Surprise", sortBy: .random,
+                limit: SmartPlaylistLimit(amount: wholeAlbums ? 2 : 5, unit: wholeAlbums ? .albums : .tracks), wholeAlbumsMode: wholeAlbums
+            )
+            let onMac = evaluator.evaluate(playlist, tracks: tracks, randomSeed: playlist.syncRandomSeed).map(\.id)
+            XCTAssertEqual(onMac.count, wholeAlbums ? 8 : 5)
+            let more = tracks.enumerated().filter { onMac.contains($1.id) || $0 / 4 % 3 == 0 }.map(\.element)
+            let onPhone = evaluator.evaluate(playlist, tracks: Array(more.reversed()), randomSeed: playlist.syncRandomSeed).map(\.id)
+            XCTAssertEqual(onPhone, onMac)
+        }
+    }
+
     func testDeterministicRandomAndNonLatinSorting() {
         let tracks = [
             Track(filePath: "/m/10.flac", title: "Symphony No. 10"),

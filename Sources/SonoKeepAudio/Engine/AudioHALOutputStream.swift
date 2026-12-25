@@ -380,6 +380,11 @@ public final class AudioHALOutputStream: @unchecked Sendable {
         _isRunning = true
     }
 
+    /// The device still runs at the rate and with the bits that DoP needs. Asks the device.
+    public var deviceStillTakesDoP: Bool {
+        Self.readVerifiedHardwareState(deviceID: deviceID, expectedRate: sampleRate).supportsBitExact24BitOutput
+    }
+
     /// Pauses real-time pull while keeping the HAL unit initialized for instantaneous resume.
     public func pause() {
         lifecycleLock.lock()
@@ -474,13 +479,71 @@ public final class AudioHALOutputStream: @unchecked Sendable {
         }
         var mutable = format
         let size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
-        return AudioObjectSetPropertyData(streamID, &address, 0, nil, size, &mutable) == noErr
+        guard AudioObjectSetPropertyData(streamID, &address, 0, nil, size, &mutable) == noErr else { return false }
+        // The device changes a moment later. Reading the format before that refuses DoP to a DAC that takes it, or
+        // takes the format of the last song, which is about to be put back, for the one that stays.
+        for _ in 0..<30 {
+            guard let live = currentPhysicalFormat(streamID: streamID),
+                  live.mBitsPerChannel != format.mBitsPerChannel || live.mChannelsPerFrame != format.mChannelsPerFrame
+                      || (live.mFormatFlags ^ format.mFormatFlags) & kAudioFormatFlagIsFloat != 0
+                      || abs(live.mSampleRate - format.mSampleRate) >= 1.0 else { break }
+            usleep(10_000)
+        }
+        return true
     }
 
     private static func isSignedIntegerLinearPCM(_ asbd: AudioStreamBasicDescription) -> Bool {
         asbd.mFormatID == kAudioFormatLinearPCM
             && (asbd.mFormatFlags & kAudioFormatFlagIsSignedInteger) != 0
             && (asbd.mFormatFlags & kAudioFormatFlagIsFloat) == 0
+    }
+
+    /// The whole-number format of at least 24 bits at `targetRate` that fits best: stereo first, then the bits asked for.
+    static func bestPhysicalFormat(
+        among ranged: [AudioStreamRangedDescription],
+        targetRate: Double,
+        preferredBits: UInt32
+    ) -> AudioStreamBasicDescription? {
+        var bestCandidate: AudioStreamBasicDescription?
+        var bestScore = Int.min
+
+        for entry in ranged {
+            let fmt = entry.mFormat
+            guard isSignedIntegerLinearPCM(fmt),
+                  fmt.mBitsPerChannel >= 24,
+                  fmt.mChannelsPerFrame >= 2 else {
+                continue
+            }
+
+            let rateMatches: Bool
+            if fmt.mSampleRate == kAudioStreamAnyRate || fmt.mSampleRate == 0 {
+                rateMatches = targetRate >= entry.mSampleRateRange.mMinimum - 0.5
+                    && targetRate <= entry.mSampleRateRange.mMaximum + 0.5
+            } else {
+                rateMatches = abs(fmt.mSampleRate - targetRate) < 1.0
+            }
+            guard rateMatches else { continue }
+
+            var score = 0
+            if fmt.mChannelsPerFrame == 2 { score += 100 }
+            if fmt.mBitsPerChannel == preferredBits {
+                score += 50
+            } else if fmt.mBitsPerChannel >= 24 {
+                score += 25
+            }
+            if (fmt.mFormatFlags & kAudioFormatFlagIsPacked) != 0 {
+                score += 10
+            }
+            // A format that cannot be mixed silences every other app, also while paused or without Exclusive Mode.
+            if (fmt.mFormatFlags & kAudioFormatFlagIsNonMixable) != 0 { score -= 200 }
+            if score > bestScore {
+                bestScore = score
+                var resolved = fmt
+                resolved.mSampleRate = targetRate
+                bestCandidate = resolved
+            }
+        }
+        return bestCandidate
     }
 
     private static func negotiatePhysicalIntegerFormat(
@@ -518,45 +581,7 @@ public final class AudioHALOutputStream: @unchecked Sendable {
             return (streamID, original, false)
         }
 
-        var bestCandidate: AudioStreamBasicDescription?
-        var bestScore = Int.min
-
-        for entry in ranged {
-            let fmt = entry.mFormat
-            guard isSignedIntegerLinearPCM(fmt),
-                  fmt.mBitsPerChannel >= 24,
-                  fmt.mChannelsPerFrame >= 2 else {
-                continue
-            }
-
-            let rateMatches: Bool
-            if fmt.mSampleRate == kAudioStreamAnyRate || fmt.mSampleRate == 0 {
-                rateMatches = targetRate >= entry.mSampleRateRange.mMinimum - 0.5
-                    && targetRate <= entry.mSampleRateRange.mMaximum + 0.5
-            } else {
-                rateMatches = abs(fmt.mSampleRate - targetRate) < 1.0
-            }
-            guard rateMatches else { continue }
-
-            var score = 0
-            if fmt.mChannelsPerFrame == 2 { score += 100 }
-            if fmt.mBitsPerChannel == preferredBits {
-                score += 50
-            } else if fmt.mBitsPerChannel >= 24 {
-                score += 25
-            }
-            if (fmt.mFormatFlags & kAudioFormatFlagIsPacked) != 0 {
-                score += 10
-            }
-            if score > bestScore {
-                bestScore = score
-                var resolved = fmt
-                resolved.mSampleRate = targetRate
-                bestCandidate = resolved
-            }
-        }
-
-        guard let targetFmt = bestCandidate else {
+        guard let targetFmt = bestPhysicalFormat(among: ranged, targetRate: targetRate, preferredBits: preferredBits) else {
             return (streamID, original, false)
         }
 
@@ -647,6 +672,7 @@ public final class AudioHALOutputStream: @unchecked Sendable {
 
     public func pause() {}
     public func close() {}
+    public var deviceStillTakesDoP: Bool { false }
 
     public static func readVerifiedHardwareState(
         deviceID: AudioDeviceID,

@@ -138,11 +138,21 @@ private struct QuickPeekHUDView: View {
 
     let onDismiss: () -> Void
 
-    var body: some View {
-        let track = appState.currentTrack
-        let duration = max(0.01, appState.playbackProgress.durationSeconds)
-        let progress = min(1.0, max(0.0, appState.playbackProgress.currentTimeSeconds / duration))
+    private var liveRadio: Bool { appState.isRadioPlayingInMenuBar }
 
+    /// As in the mini players: not the paused song while a station is on, and nothing that gives a blind test away.
+    private var track: Track? {
+        liveRadio || appState.isABXBlindSessionActive ? nil : appState.currentTrack
+    }
+
+    private var title: String {
+        if appState.isABXBlindSessionActive { return String(localized: "Double-Blind ABX") }
+        let radio = appState.internetRadioPlayer
+        if liveRadio { return radio.liveTitle.isEmpty ? (radio.activeStation?.name ?? String(localized: "Live Radio")) : radio.liveTitle }
+        return track?.displayTitle ?? String(localized: "Nothing Playing")
+    }
+
+    var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 artworkView
@@ -150,7 +160,7 @@ private struct QuickPeekHUDView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(track?.displayTitle ?? String(localized: "Nothing Playing"))
+                    Text(title)
                         .font(SKTokens.bodyFont(textSize, weight: .semibold))
                         .foregroundStyle(palette.ink)
                         .lineLimit(1)
@@ -166,7 +176,13 @@ private struct QuickPeekHUDView: View {
                             .font(.caption2.monospacedDigit().weight(.medium))
                             .foregroundStyle(palette.tertiaryInk)
                             .lineLimit(1)
-                    } else {
+                    } else if liveRadio {
+                        Text(appState.internetRadioPlayer.liveArtist.isEmpty
+                            ? String(localized: "Live Radio") : appState.internetRadioPlayer.liveArtist)
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
+                            .lineLimit(1)
+                    } else if !appState.isABXBlindSessionActive {
                         Text("Press Space in SonoKeep to start listening")
                             .font(SKTokens.captionFont(textSize))
                             .foregroundStyle(palette.secondaryInk)
@@ -177,16 +193,16 @@ private struct QuickPeekHUDView: View {
 
                 HStack(spacing: 6) {
                     Button {
-                        appState.togglePlayPause()
+                        if liveRadio { appState.stopInternetRadio() } else { appState.togglePlayPause() }
                     } label: {
-                        Image(systemName: appState.playbackStatus == .playing ? "pause.fill" : "play.fill")
+                        Image(systemName: liveRadio ? "stop.fill" : (appState.playbackStatus == .playing ? "pause.fill" : "play.fill"))
                             .font(.system(size: 12, weight: .semibold))
                             .frame(width: 26, height: 26)
                             .background(Circle().fill(palette.surface))
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(palette.ink)
-                    .accessibilityLabel(appState.playbackStatus == .playing ? "Pause" : "Play")
+                    .accessibilityLabel(liveRadio ? "Stop Internet Radio" : (appState.playbackStatus == .playing ? "Pause" : "Play"))
 
                     Button {
                         Task { await appState.nextTrack() }
@@ -196,7 +212,8 @@ private struct QuickPeekHUDView: View {
                             .frame(width: 24, height: 24)
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(palette.secondaryInk)
+                    .foregroundStyle(track == nil ? palette.tertiaryInk : palette.secondaryInk)
+                    .disabled(track == nil)
                     .accessibilityLabel("Next track")
                 }
             }
@@ -204,15 +221,8 @@ private struct QuickPeekHUDView: View {
             .padding(.top, 12)
             .padding(.bottom, 10)
 
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Rectangle().fill(palette.hairline.opacity(0.6))
-                    Rectangle()
-                        .fill(palette.accent)
-                        .frame(width: geo.size.width * progress)
-                }
-            }
-            .frame(height: 3)
+            QuickPeekProgressBar(progress: appState.playbackProgress, isIdle: track == nil)
+                .frame(height: 3)
         }
         .frame(width: QuickPeekHUDController.panelSize.width, height: QuickPeekHUDController.panelSize.height)
         .background(
@@ -230,10 +240,30 @@ private struct QuickPeekHUDView: View {
     @ViewBuilder
     private var artworkView: some View {
         CachedArtworkView(
-            hash: appState.currentTrack?.artworkHash,
-            fallbackPath: appState.currentTrack?.filePath,
+            hash: track?.artworkHash,
+            fallbackPath: track?.filePath,
             size: 48,
             cornerRadius: 6
         )
+    }
+}
+
+/// The time does not come through `AppState`, so the bar has to look at it by itself to move while the panel is shown.
+private struct QuickPeekProgressBar: View {
+    @ObservedObject var progress: PlaybackProgressState
+    let isIdle: Bool
+    @Environment(\.skPalette) private var palette
+
+    var body: some View {
+        let duration = max(0.01, progress.durationSeconds)
+        let fraction = isIdle ? 0 : min(1.0, max(0.0, progress.currentTimeSeconds / duration))
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Rectangle().fill(palette.hairline.opacity(0.6))
+                Rectangle()
+                    .fill(palette.accent)
+                    .frame(width: geo.size.width * fraction)
+            }
+        }
     }
 }

@@ -430,10 +430,14 @@ public struct InternetRadioTunerView: View {
         }
     }
 
+    /// `.pls` and `.m3u8` files have types of their own, which are no plain text and would be grey in the panel.
+    static let stationListTypes: [UTType] = [.plainText, .m3uPlaylist]
+        + ["pls", "m3u", "m3u8"].compactMap { UTType(filenameExtension: $0) }
+
     private func importStationPlaylist() {
         let panel = NSOpenPanel()
         panel.title = String(localized: "Import Radio Station Playlist (.pls / .m3u)")
-        panel.allowedContentTypes = [.plainText, .m3uPlaylist]
+        panel.allowedContentTypes = Self.stationListTypes
         guard panel.runModal() == .OK, let url = panel.url,
               let text = try? TextEncodingDetector.text(of: url) else { return }
         let parsed = InternetRadioParser.parseStationPlaylist(text)

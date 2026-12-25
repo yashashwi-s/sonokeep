@@ -78,6 +78,7 @@ public final class MobileRadioStore: ObservableObject {
         if let playback, playback.isPlaying {
             playback.pausePlayback()
         }
+        self.playback?.beginMusicRequest()
         activateAudioSession()
         player.play(station: station)
     }

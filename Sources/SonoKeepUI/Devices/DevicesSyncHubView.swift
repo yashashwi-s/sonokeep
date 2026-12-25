@@ -512,7 +512,15 @@ public struct DevicesSyncHubView: View {
                     if let device = selectedDevice {
                         ScrollView {
                             VStack(alignment: .leading, spacing: SKTokens.space16) {
+                                // Plugged in or pulled out while this page is open: otherwise it stays "Disconnected" with
+                                // Sync Now off, or "Ready".
                                 devicePageHeader(device)
+                                    .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)) { _ in
+                                        drivesChanged()
+                                    }
+                                    .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didUnmountNotification)) { _ in
+                                        drivesChanged()
+                                    }
                                 switch device.kind {
                                 case .portableFolder, .ipodClassic:
                                     portableFolderDevicePage(device)
@@ -587,7 +595,9 @@ public struct DevicesSyncHubView: View {
             }
         }
         .onChange(of: portableKind) { _, newKind in
-            guard !isHydratingDeviceProfile else { return }
+            // SwiftUI calls this after `hydratePortableProfile` has ended, so its mark is gone by then. The kind that was
+            // just read from the device is no choice: its preset would replace the options saved for that device.
+            guard !isHydratingDeviceProfile, newKind != selectedDevice?.portableProfile?.deviceKind else { return }
             let url = portableDestinationURL ?? selectedDevice?.mountURL ?? URL(fileURLWithPath: "/tmp")
             let preset = PortableSyncProfile.defaultProfile(for: newKind, destinationURL: url)
             portableTranscodeRule = preset.transcodeRule
@@ -639,7 +649,7 @@ public struct DevicesSyncHubView: View {
             }
             Button("Sync & Remove Files", role: .destructive) {
                 pendingPruneSyncDevice = nil
-                runPortableSyncNow(for: device)
+                runPortableSyncNow(for: device, agreedRemovals: currentPortablePlan?.removeCount ?? 0)
             }
         } message: { device in
             let removeCount = currentPortablePlan?.removeCount ?? 0
@@ -857,7 +867,7 @@ public struct DevicesSyncHubView: View {
                     Spacer(minLength: SKTokens.space8)
 
                     Button("Detect Drives") {
-                        refreshRemovableVolumes()
+                        drivesChanged()
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -1022,7 +1032,7 @@ public struct DevicesSyncHubView: View {
                             || !targetExistsOnDisk
                             || appState.allTracks.isEmpty
                             || (currentPortablePlan?.exceedsCapacity == true)
-                            || (!portableSyncEntireLibrary && selectedPortablePlaylistIDs.isEmpty)
+                            || (!portableSyncEntireLibrary && !hasChosenPortablePlaylist)
                     )
                     .help(portableSyncDisabledReason(targetURL: targetURL) ?? String(localized: "Start incremental sync to this drive or folder"))
                 }
@@ -1166,6 +1176,11 @@ public struct DevicesSyncHubView: View {
         detectedRemovableVolumes = portableSyncEngine.detectMountedRemovableVolumes()
     }
 
+    private func drivesChanged() {
+        refreshRemovableVolumes()
+        if !isSyncingPortable { schedulePortablePlanRecompute(immediate: true) }
+    }
+
     private func ejectPortableVolume(_ vol: RemovableVolumeInfo) {
         guard !isSyncingPortable else { return }
         do {
@@ -1190,13 +1205,18 @@ public struct DevicesSyncHubView: View {
         }
     }
 
+    /// A chosen playlist can be deleted later, or belong to another library. Then nothing is chosen.
+    private var hasChosenPortablePlaylist: Bool {
+        appState.manualPlaylists.contains { selectedPortablePlaylistIDs.contains($0.id) }
+    }
+
     private func portableSyncDisabledReason(targetURL: URL?) -> String? {
         if isSyncingPortable { return String(localized: "Sync is already in progress.") }
         if targetURL == nil { return String(localized: "Choose a destination drive or folder first.") }
         if !targetExistsOnDisk { return String(localized: "Destination drive or folder is currently disconnected.") }
         if appState.allTracks.isEmpty { return String(localized: "Add tracks to your library before syncing.") }
         if currentPortablePlan?.exceedsCapacity == true { return String(localized: "Not enough free space on destination drive for this selection.") }
-        if !portableSyncEntireLibrary && selectedPortablePlaylistIDs.isEmpty {
+        if !portableSyncEntireLibrary && !hasChosenPortablePlaylist {
             return String(localized: "Select at least one playlist or enable Sync entire library.")
         }
         return nil
@@ -1442,7 +1462,9 @@ public struct DevicesSyncHubView: View {
         }
     }
 
-    private func runPortableSyncNow(for device: PairedDeviceDescriptor) {
+    /// The number on the page may be older than the choice of playlists, or still be worked out. Files leave the drive
+    /// only when somebody agreed to that many.
+    private func runPortableSyncNow(for device: PairedDeviceDescriptor, agreedRemovals: Int = 0) {
         guard let fallbackURL = portableDestinationURL ?? device.mountURL else { return }
         // While a large library reloads, the track list is empty for a moment. A plan made then would treat every
         // file on the device as removed.
@@ -1490,6 +1512,14 @@ public struct DevicesSyncHubView: View {
                         self.isSyncingPortable = false
                         self.portableProgressText = nil
                         self.appendActivity(kind: .portableFolder, title: String(localized: "Sync skipped"), detail: String(localized: "Not enough free space on destination drive."), isError: true)
+                    }
+                    return
+                }
+                guard plan.removeCount <= agreedRemovals else {
+                    await MainActor.run {
+                        self.isSyncingPortable = false
+                        self.portableProgressText = nil
+                        self.pendingPruneSyncDevice = device
                     }
                     return
                 }

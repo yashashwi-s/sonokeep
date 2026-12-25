@@ -600,7 +600,7 @@ public struct MobileTagEditorSheet: View {
         classicalChanges.contains { tag in
             guard classicalModes[tag] == .replace else { return false }
             let value = classicalText[tag, default: ""].trimmingCharacters(in: .whitespacesAndNewlines)
-            if tag.numeric { return !(1...999).contains(Int(value) ?? 0) }
+            if tag.numeric { return !(1...999).contains(Int(value.withPlainDigits) ?? 0) }
             if tag == .conductor { return MobileLibraryFormatting.parseMultiValueTag(value).isEmpty }
             return value.isEmpty
         }
@@ -682,7 +682,7 @@ public struct MobileTagEditorSheet: View {
                         Text(LocalizedStringKey(tab.rawValue)).tag(tab)
                     }
                 }
-                .pickerStyle(.segmented)
+                .mobileSegments()
                 lyricsEditor(lyricsTab)
                 Button {
                     importingLRC = true
@@ -1210,7 +1210,7 @@ public struct MobileTagEditorSheet: View {
         fieldName: String,
         range: ClosedRange<Int>
     ) -> Int?? {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = raw.withPlainDigits.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
             return .some(nil)
         }
@@ -1300,9 +1300,9 @@ public struct MobileTagEditorSheet: View {
             case .movement:
                 draft.movement = .set(cleaned.isEmpty ? nil : cleaned)
             case .number:
-                draft.movementNumber = .set(cleaned.isEmpty ? nil : Int(cleaned))
+                draft.movementNumber = .set(cleaned.isEmpty ? nil : Int(cleaned.withPlainDigits))
             case .total:
-                draft.movementTotal = .set(cleaned.isEmpty ? nil : Int(cleaned))
+                draft.movementTotal = .set(cleaned.isEmpty ? nil : Int(cleaned.withPlainDigits))
             case .conductor:
                 draft.conductors = .set(cleaned.isEmpty ? [] : MobileLibraryFormatting.parseMultiValueTag(cleaned))
             case .orchestra:

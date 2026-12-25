@@ -31,7 +31,7 @@ final class MobileStagesTests: XCTestCase {
         let two = song("Two")
         let rows = IPadDefaultUpNextPanel.rows(for: [one, two, one])
         XCTAssertEqual(rows.map(\.index), [0, 1, 2])
-        XCTAssertEqual(rows.map(\.track.id), [one.id, two.id, one.id])
+        XCTAssertEqual(rows.map(\.id.track), [one.id, two.id, one.id])
         XCTAssertEqual(Set(rows.map(\.id)).count, 3)
         let moved = IPadDefaultUpNextPanel.rows(for: [two, one, one])
         XCTAssertEqual(Set(moved.map(\.id)), Set(rows.map(\.id)))

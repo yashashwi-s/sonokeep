@@ -931,6 +931,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private var lastLoadedLyricsTrackID: UUID?
     private var persistSavedQueueTask: Task<Void, Never>?
     private var savedQueueSwitchGeneration: Int = 0
+    private var musicRequests = 0
     private var currentWidgetArtworkPath: String?
     private let privateNowPlayingTrack = Track(filePath: "", title: "SonoKeep")
     private var lastWidgetReloadDate: Date = .distantPast
@@ -1383,6 +1384,23 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
     }
 
+    /// Something the listener asked to hear.
+    struct MusicRequest {
+        fileprivate let number: Int
+    }
+
+    /// Called when the listener asks for music. A song that first has to come from a server or out of another app takes
+    /// a while, and by then something else may have been started. Only the newest request may begin to play.
+    @discardableResult
+    func beginMusicRequest() -> MusicRequest {
+        musicRequests &+= 1
+        return MusicRequest(number: musicRequests)
+    }
+
+    func isNewest(_ request: MusicRequest) -> Bool {
+        request.number == musicRequests
+    }
+
     // Keep the two-argument protocol witness for existing playback clients.
     public func play(tracks: [Track], startingAt index: Int) async {
         await play(tracks: tracks, startingAt: index, sourceLabel: nil)
@@ -1400,6 +1418,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         startPaused: Bool = false
     ) async {
         guard !tracks.isEmpty else { return }
+        beginMusicRequest()
         let safeIndex = max(0, min(tracks.count - 1, index))
         isMiniPlayerDismissed = false
         stopEarMatchPreview()
@@ -1436,6 +1455,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     public func playQueueIndex(_ index: Int) async {
         guard queue.indices.contains(index) else { return }
+        beginMusicRequest()
         isMiniPlayerDismissed = false
         stopEarMatchPreview()
         finalizePlaySessionDurationIfNeeded()
@@ -1952,6 +1972,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     /// Plays ordered album tracks inside an active Album Session without cancelling session tracking.
     public func playForAlbumSession(tracks: [Track], sourceLabel: String) async {
         guard !tracks.isEmpty else { return }
+        beginMusicRequest()
         isMiniPlayerDismissed = false
         stopEarMatchPreview()
         activeAuditionSnapshot = nil
@@ -2354,6 +2375,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     /// A widget or CarPlay resume is an explicit play request, even if the app was paused.
     public func resumeSavedQueue(_ id: UUID) async {
+        beginMusicRequest()
         queueError = nil
         if activeSavedQueueID == id, currentTrack != nil {
             await refreshSavedQueues()
@@ -2379,6 +2401,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     /// Switches to a persisted saved queue while preserving its shuffle, repeat, original order,
     /// and (when `preservePauseState` is true) keeping playback paused if the user was already paused (H11).
     public func switchToSavedQueue(_ id: UUID, preservePauseState: Bool) async {
+        beginMusicRequest()
         // Counted before waiting for the library: what the listener starts meanwhile wins.
         savedQueueSwitchGeneration += 1
         let generation = savedQueueSwitchGeneration
@@ -2942,7 +2965,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         guard var stack = eqUndoHistoryByScope[key], let snap = stack.popLast() else { return }
         eqUndoHistoryByScope[key] = stack.isEmpty ? nil : stack
         var updated = perRouteEQ
-        updated.setSettings(snap.routeSettings, for: snap.route)
+        // A headphone with a sound of its own leaves the one of the route alone, and so does its Undo. Others may have
+        // changed that in between.
+        if effectiveDevice == nil { updated.setSettings(snap.routeSettings, for: snap.route) }
         if let devName = snap.deviceName {
             if let devSettings = snap.deviceOverrideSettings {
                 updated.setSettings(devSettings, forDeviceName: devName)
@@ -2955,6 +2980,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     public func undoLastEQChange() {
         undoLastEQChange(for: telemetry.outputRouteKind, deviceName: telemetry.outputRouteName)
+    }
+
+    /// The preset of one's own that saving under this name would replace.
+    func customEQPreset(named name: String) -> EQPreset? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let finalName = trimmed.isEmpty ? String(localized: "Custom Preset") : trimmed
+        return customEQPresets.first { $0.name.localizedCaseInsensitiveCompare(finalName) == .orderedSame }
     }
 
     @discardableResult
@@ -3305,16 +3337,19 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
     }
 
-    public func setABLoopEnd(at seconds: Double? = nil) {
+    /// False when that place is not after A. B then stays as it was.
+    @discardableResult
+    public func setABLoopEnd(at seconds: Double? = nil) -> Bool {
         let point = max(0.0, seconds ?? currentTime)
         if abLoopStartSeconds == nil {
             abLoopStartSeconds = 0.0
         }
-        guard let start = abLoopStartSeconds, point > start + 0.25 else { return }
+        guard let start = abLoopStartSeconds, point > start + 0.25 else { return false }
         abLoopEndSeconds = point
         if currentTime >= point {
             seek(to: start)
         }
+        return true
     }
 
     public func clearABLoop() {

@@ -110,13 +110,9 @@ public struct PlaybackSettingsView: View {
                         )
                         .frame(minWidth: 140, idealWidth: 185, maxWidth: 200)
 
-                        Text(appState.preferences.crossfadeSeconds <= 0.05
+                        SettingsReadout(text: appState.preferences.crossfadeSeconds <= 0.05
                             ? String(localized: "Off")
-                            : shownNumber("%.1f s", appState.preferences.crossfadeSeconds))
-                            .font(SKTokens.monoCaption(textSize))
-                            .monospacedDigit()
-                            .foregroundStyle(palette.secondaryInk)
-                            .frame(width: 46, alignment: .trailing)
+                            : shownNumber("%.1f s", appState.preferences.crossfadeSeconds), minWidth: 46)
                     }
                 }
 
@@ -465,6 +461,7 @@ public struct ShortcutsSettingsView: View {
                 Button("Cancel") {
                     pendingConflict = nil
                 }
+                .keyboardShortcut(.cancelAction)
                 .controlSize(.small)
 
                 Button("Replace Assignment") {
@@ -714,7 +711,13 @@ public struct ShortcutsSettingsView: View {
         appState.shortcutStatusError = nil
         appState.setShortcutRecordingActive(true)
 
+        let settings = NSApp.keyWindow
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            // Somebody went on in another window: what is typed there is no shortcut.
+            if let settings, event.window !== settings {
+                stopRecording()
+                return event
+            }
             let code = UInt32(event.keyCode)
             let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
 
