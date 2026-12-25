@@ -1,15 +1,15 @@
 {
   "area": "all",
-  "now": "The work of Neon that was called good is read a second time; 14 more faults were found, most of them rare.",
-  "updated": "2026-12-25T11:58:57Z",
+  "now": "Everything of Neon was read a second time: 31 faults are repaired, 57 are open and written down with the repair. Neon has sent nothing new since 16:28 Indian time, which is normal when its limit is empty.",
+  "updated": "2026-12-25T12:11:31Z",
   "cards": [
     {
       "id": "NCK-1",
       "title": "Is the Neon team at work, and what has it finished?",
       "type": "test",
       "status": "testing",
-      "note": "All five parts of Neon are at work, you do not have to do anything; when Neon is quiet for some hours, its own limit is empty and it goes on by itself. Two parts have been through a check on a real Mac and iPhone. Library, tags and syncing: all green on the iPhone, and on the Mac only two tests are red that have nothing to do with Neon. iPhone and iPad: the Mac shows the same two, the iPhone six red tests; by our reading most of that is wrong in the tests, not in the app, and the repair for each is written down. Nothing is joined with the app yet and nothing is on the website, because each part still has open faults.",
-      "updated": "2026-12-25T11:33:33Z",
+      "note": "You do not have to do anything. Neon last sent work at 16:28 Indian time; when it is quiet for some hours, its own limit is empty and it goes on by itself. Two parts have been through a check on a real Mac and in the iPhone simulator. Library, tags and syncing: all green on the iPhone, and on the Mac only two tests are red that have nothing to do with Neon. iPhone and iPad: the Mac shows the same two, the iPhone six red tests; by our reading most of that is wrong in the tests, not in the app, and the repair for each is written down. Nothing is joined with the app yet and nothing is on the website, because each part still has open faults. The order in which the parts are joined later is tried out and written down.",
+      "updated": "2026-12-25T12:11:31Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -19,8 +19,8 @@
       "title": "Faults in the work of Neon",
       "type": "test",
       "status": "doing",
-      "note": "Nothing new from Neon is in the app yet. Repaired: 31. Open: 52, many of them small or rare; 14 were found this afternoon in a second reading, and one older entry was our own mistake and is taken back. The ones you would notice: Undo on the Mac would end after 30 steps; saving half-timed lyrics would lose the rest of the text; songs whose name begins with \"~\" would not reach a USB drive, and changed songs could be on it twice; Shuffle Albums would mix single songs in a library above 10,000 songs; one odd item could stop a whole setup backup. Four of the faults are older and also in the app of today, all rare: a song whose loudness was changed for good on the Mac plays too quietly or too loudly on an iPhone after the next sync; the Shift buttons for lyrics delete the times of single words; playlists on a player are emptied when it is synced while the disk with the music is away; corrected lyrics times can be hidden by the old ones. Nearly every open fault that loses something has a test, but these tests have not run yet.",
-      "updated": "2026-12-25T11:58:57Z",
+      "note": "Repaired: 31. Open: 57, many of them small or rare; 19 were found this afternoon in a second reading, and one older entry was our own mistake and is taken back. New from Neon and not in the app: Undo on the Mac would end after 30 steps; saving half-timed lyrics would lose the rest of the text; songs whose name begins with \"~\" would not reach a USB drive, and changed songs could be on it twice; Shuffle Albums would mix single songs in a library above 10,000 songs; one odd item could stop a whole setup backup. Older, so also in the app of today, most of them rare: two devices set up for the same folder of one drive delete each other's playlists there; on a nearly full drive a converted song can lose its title and cover; playlists on a player are emptied when it is synced while the disk with the music is away; a song whose loudness was changed for good on the Mac plays too quietly or too loudly on an iPhone after the next sync; the Shift buttons for lyrics delete the times of single words. Your music on the Mac is not touched by these. All are written down for Neon, nearly every one with a test; these tests have not run yet.",
+      "updated": "2026-12-25T12:11:31Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -28,9 +28,9 @@
   ],
   "replies": [],
   "limits": {
-    "at": "2026-12-25T11:33:37Z",
-    "window": 64,
+    "at": "2026-12-25T12:11:36Z",
+    "window": 87,
     "reset": "2026-12-25T14:50:00Z",
-    "week": 73
+    "week": 76
   }
 }
