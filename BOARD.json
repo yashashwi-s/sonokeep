@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-25T07:12:07Z",
- "now": "The test Mac checks the last repairs and takes 25 new pictures of Settings and sheets.",
+ "updated": "2026-12-25T07:27:04Z",
+ "now": "Repairing what the 25 new pictures of Settings and sheets showed.",
  "limits": {
-  "at": "2026-12-25T07:11:00Z",
-  "window": 55,
+  "at": "2026-12-25T07:26:48Z",
+  "window": 60,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 59
+  "week": 60
  },
  "cards": [
   {
@@ -887,9 +887,9 @@
    "id": "MAC-58",
    "title": "The queue and the equalizer open faster",
    "type": "speed",
-   "status": "testing",
-   "note": "Measured by the check of 25 December, 11:35, on the slow test Mac with 50,000 songs: the equalizer took about 0.7 s and now 0.4; a full queue 0.7 to 0.8 s and now 0.5. The strip of songs in the queue takes 40 ms instead of 240. One thing went wrong with it: the strip became too tall. Repaired, not checked yet.",
-   "updated": "2026-12-25T06:09:16Z",
+   "status": "done",
+   "note": "Measured by the check of 25 December, 11:35, on the slow test Mac with 50,000 songs: the equalizer took about 0.7 s and now 0.4; a full queue 0.7 to 0.8 s and now 0.5. The strip of songs in the queue takes 40 ms instead of 240. One thing went wrong with it: the strip became too tall. Repaired and seen in the pictures of the check of 12:55. The numbers vary with the machine: the full queue took 0.65 s in another check.",
+   "updated": "2026-12-25T07:27:04Z",
    "commits": [
     "ba092a1c",
     "5b333a0a",
@@ -904,9 +904,9 @@
    "id": "MAC-59",
    "title": "Nothing typed in the inspector gets lost or lands on another song",
    "type": "bug",
-   "status": "testing",
-   "note": "Pressing Save and then clicking the next song showed the first song's tags under the second one's name; what was typed while files were written was lost; a tempo like 120.5 was dropped; saving a song that had been removed brought it back; in large libraries, an edit in the list took back a rating given meanwhile. The check of 25 December, 11:35, proved the parts without typing; the tests that type did not reach the field and are repaired, they run next.",
-   "updated": "2026-12-25T06:09:16Z",
+   "status": "done",
+   "note": "Pressing Save and then clicking the next song showed the first song's tags under the second one's name; what was typed while files were written was lost; a tempo like 120.5 was dropped; saving a song that had been removed brought it back; in large libraries, an edit in the list took back a rating given meanwhile. Proved by the checks of 25 December, 11:35 and 12:55.",
+   "updated": "2026-12-25T07:27:04Z",
    "commits": [
     "03e22070",
     "af1c9b91",
@@ -1083,8 +1083,8 @@
    "title": "Booklets, folio and the music workspace",
    "type": "bug",
    "status": "testing",
-   "note": "The arrow keys turn the pages of a booklet; a note stays with the song it was begun on; more than 50 songs on the Sound Map no longer end the app; leaving Rehearsal brings back the normal speed; ⌘F always reaches the library. Proved by the check of 25 December, 12:20, except the covers of the Sound Map, whose test was wrong and runs again.",
-   "updated": "2026-12-25T06:51:38Z",
+   "note": "The arrow keys turn the pages of a booklet; a note stays with the song it was begun on; more than 50 songs on the Sound Map no longer end the app; leaving Rehearsal brings back the normal speed; ⌘F always reaches the library. Proved by the check of 25 December, 12:20, except the covers of the Sound Map, whose test was wrong and runs again. The new pictures showed that \"Fit\" cut the page and left scroll bars; repaired, not checked yet.",
+   "updated": "2026-12-25T07:27:04Z",
    "commits": [
     "d9d8ba43",
     "7b802242",
@@ -1096,7 +1096,8 @@
     "c28430e5",
     "80e3849f",
     "cf471519",
-    "61ca5776"
+    "61ca5776",
+    "df17679a"
    ],
    "media": [],
    "comments": []
@@ -1167,8 +1168,8 @@
    "title": "Settings and sheets have room for long words, and are photographed",
    "type": "polish",
    "status": "testing",
-   "note": "In German, French and Spanish some buttons and values had no room; the search in Settings did not find the setups and skins; new library names can be typed at once; Esc answers the question about a taken shortcut. 25 new pictures of Settings, sheets and small players come with one of the next checks, to look for more. Written, not proved yet.",
-   "updated": "2026-12-25T06:18:09Z",
+   "note": "In German, French and Spanish some buttons and values had no room; the search in Settings did not find the setups and skins; new library names can be typed at once; Esc answers the question about a taken shortcut. Checked on 25 December, 12:55: nothing red. The room in other languages was calculated, the pictures are in English. The 25 new pictures showed one more: the menus in the audio settings did not end at one line. Repaired, not checked yet. Still to find out: one menu had black words in a dark window.",
+   "updated": "2026-12-25T07:27:04Z",
    "commits": [
     "3ad051e5",
     "f0d5160f",
@@ -1182,7 +1183,8 @@
     "f7f2269e",
     "6e7faa45",
     "6bd8b174",
-    "ce3a1440"
+    "ce3a1440",
+    "bf87c6d9"
    ],
    "media": [],
    "comments": []
