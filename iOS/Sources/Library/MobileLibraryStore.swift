@@ -1190,6 +1190,7 @@ public final class MobileLibraryStore: ObservableObject {
             self.foldersByPath = snapshot.foldersByPath
             self.sources = snapshot.sources
             self.sourceNamesByID = snapshot.sourceNamesByID
+            self.letHomeFollowNewNames(manual: manualPlaylists, smart: smartPlaylists)
             self.manualPlaylists = manualPlaylists
             self.smartPlaylists = smartPlaylists
             self.smartPlaylistTracksByID = snapshot.smartPlaylistTracksByID
@@ -2946,6 +2947,32 @@ public final class MobileLibraryStore: ObservableObject {
 
     // MARK: - Manual & Smart Playlists CRUD
 
+    /// Pinning a playlist to Home writes its name down as the title of the section. When the playlist gets a new name,
+    /// here or on the Mac, the title goes along. A title somebody typed stays.
+    private func letHomeFollowNewNames(manual: [ManualPlaylist], smart: [SmartPlaylist]) {
+        var customization = homeCustomization
+        for index in customization.pinnedSections.indices {
+            guard case .manualPlaylist(let id) = customization.pinnedSections[index].source,
+                  let old = manualPlaylists.first(where: { $0.id == id })?.name,
+                  let new = manual.first(where: { $0.id == id })?.name,
+                  old != new, customization.pinnedSections[index].title == old else { continue }
+            customization.pinnedSections[index].title = new
+        }
+        if customization != homeCustomization { homeCustomization = customization }
+
+        var config = homeConfig
+        var isChanged = false
+        for index in config.sections.indices {
+            guard case .smartPlaylist(let id) = config.sections[index].kind,
+                  let old = smartPlaylists.first(where: { $0.id == id })?.name,
+                  let new = smart.first(where: { $0.id == id })?.name,
+                  old != new, config.sections[index].customTitle == old else { continue }
+            config.sections[index].customTitle = new
+            isChanged = true
+        }
+        if isChanged { homeConfig = config }
+    }
+
     private func upsertManualPlaylistInMemory(_ playlist: ManualPlaylist) {
         var next = manualPlaylists
         if let idx = next.firstIndex(where: { $0.id == playlist.id }) {
@@ -2954,6 +2981,7 @@ public final class MobileLibraryStore: ObservableObject {
             next.append(playlist)
         }
         next.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        letHomeFollowNewNames(manual: next, smart: smartPlaylists)
         manualPlaylists = next
         refreshSmartPlaylistsAfterPlaylistMutation()
         publishControlPlaylistsToSharedGroup()
@@ -2973,6 +3001,7 @@ public final class MobileLibraryStore: ObservableObject {
             next.append(playlist)
         }
         next.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        letHomeFollowNewNames(manual: manualPlaylists, smart: next)
         smartPlaylists = next
         refreshSmartPlaylistsAfterPlaylistMutation(changedSmartID: playlist.id)
         publishControlPlaylistsToSharedGroup()

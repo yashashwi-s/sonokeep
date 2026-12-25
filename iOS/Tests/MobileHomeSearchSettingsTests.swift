@@ -65,6 +65,32 @@ final class MobileHomeSearchSettingsTests: XCTestCase {
         XCTAssertEqual(pinned.shownTitle(named: "Gym"), "Gym")
     }
 
+    func testTheTitleOnHomeFollowsANewNameOfThePlaylistButNotATypedOne() async throws {
+        let store = MobileLibraryStore(database: try LibraryDatabase.inMemory(), inMemory: true)
+        var running = try await store.createManualPlaylist(name: "Running", trackIDs: [])
+        var gym = try await store.createManualPlaylist(name: "Gym", trackIDs: [])
+        store.updateHomeCustomization(MobileHomeCustomizationStore(pinnedSections: [
+            MobilePinnedHomeSection(source: .manualPlaylist(running.id), title: "Running"),
+            MobilePinnedHomeSection(source: .manualPlaylist(gym.id), title: "My own title")
+        ]))
+        var smart = SmartPlaylist(name: "Loud", rootGroup: SmartRuleGroup(children: []))
+        try await store.upsertSmartPlaylist(smart)
+        var config = store.homeConfig
+        config.addSmartPlaylist(id: smart.id, title: smart.name)
+        store.updateHomeConfig(config)
+
+        running.name = "Morning Run"
+        try await store.updateManualPlaylistDetails(running)
+        gym.name = "Weights"
+        try await store.updateManualPlaylistDetails(gym)
+        smart.name = "Quiet"
+        try await store.upsertSmartPlaylist(smart)
+
+        XCTAssertEqual(store.homeCustomization.pinnedSections.map(\.title), ["Morning Run", "My own title"])
+        let section = store.homeConfig.sections.first { $0.kind == .smartPlaylist(smart.id) }
+        XCTAssertEqual(section?.customTitle, "Quiet")
+    }
+
     // MARK: - Looks
 
     func testAnotherSettingAfterANewLookKeepsTheTimeOfTheLook() {
