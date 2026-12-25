@@ -723,8 +723,8 @@ public enum SidecarMergeEngine: Sendable {
 /// before scoped filtering and single-transaction persistence, enforcing strict sequential order
 /// and bounded page/byte caps.
 public struct SidecarUploadPageAssembler: Sendable {
-    public static let defaultMaxBufferedPages = 64
-    public static let defaultMaxBufferedBytes = 64 * 1024 * 1024
+    public static let defaultMaxBufferedPages = 1_024
+    public static let defaultMaxBufferedBytes = 512 * 1024 * 1024
 
     public enum StepResult: Sendable {
         case bufferedWaitingForMore

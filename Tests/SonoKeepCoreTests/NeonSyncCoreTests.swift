@@ -381,6 +381,9 @@ final class NeonSyncCoreTests: XCTestCase {
     }
 
     func testSidecarUploadPageAssemblerRejectsOutOfOrderAndOversizedUploads() {
+        XCTAssertEqual(SidecarUploadPageAssembler.defaultMaxBufferedPages, 1_024)
+        XCTAssertEqual(SidecarUploadPageAssembler.defaultMaxBufferedBytes, 512 * 1024 * 1024)
+
         var assembler = SidecarUploadPageAssembler(maxBufferedPages: 4, maxBufferedBytes: 1_024)
 
         let outOfOrder = SKS3SidecarBundle(originDeviceID: "iphone-1", pageIndex: 1, totalPages: 2)
