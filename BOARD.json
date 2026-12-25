@@ -1,7 +1,7 @@
 {
   "area": "all",
-  "now": "Neon is back at work and repaired 32 faults in the last half hour. 26 are still open. The check can now run many tests itself, without a Mac.",
-  "updated": "2026-12-25T13:20:00Z",
+  "now": "Neon is back at work and repaired 33 faults since 18:20 Indian time. 25 are still open. The check can now run many tests itself, without a Mac.",
+  "updated": "2026-12-25T13:30:00Z",
   "cards": [
     {
       "id": "NCK-1",
@@ -9,7 +9,7 @@
       "type": "test",
       "status": "testing",
       "note": "You do not have to do anything. Neon went on by itself at about 18:20 Indian time and sends a repair every few minutes. Sound: the first two repairs passed the check on the iPhone simulator, a real Mac is still testing them. iPhone and iPad: all faults we found there are repaired but not yet tested on the Macs. Library and tags: green on the iPhone earlier today, small rests are being repaired. Nothing is joined with the app yet and nothing is on the website, because no part has passed both checks with its newest repairs.",
-      "updated": "2026-12-25T13:20:00Z",
+      "updated": "2026-12-25T13:30:00Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -19,8 +19,8 @@
       "title": "Faults in the work of Neon",
       "type": "test",
       "status": "doing",
-      "note": "Repaired: 63. Open: 26, most of them small or rare. New today: the check can run a large part of the tests itself. 23 of our test files ran, and every fault they look for was real; for 13 faults the repair is proved as well. The one that matters most is still open and not in your app: on a USB drive, changed songs could be there twice after a library was removed and added again. Older, so also in the app of today, and rare: two devices set up for the same folder of one drive delete each other's playlists there, and playlists on a player are emptied when it is synced while the disk with the music is away. Your music on the Mac is not touched by these.",
-      "updated": "2026-12-25T13:20:00Z",
+      "note": "Repaired: 64. Open: 25, most of them small or rare. New today: the check can run a large part of the tests itself. 23 of our test files ran, and every fault they look for was real; for 14 faults the repair is proved as well. The one that matters most is still open and not in your app: on a USB drive, changed songs could be there twice after a library was removed and added again. Older, so also in the app of today, and rare: two devices set up for the same folder of one drive delete each other's playlists there, and playlists on a player are emptied when it is synced while the disk with the music is away. Your music on the Mac is not touched by these.",
+      "updated": "2026-12-25T13:30:00Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -28,8 +28,8 @@
   ],
   "replies": [],
   "limits": {
-    "at": "2026-12-25T13:18:18Z",
-    "window": 96,
+    "at": "2026-12-25T13:28:00Z",
+    "window": 97,
     "reset": "2026-12-25T14:50:00Z",
     "week": 77
   }
