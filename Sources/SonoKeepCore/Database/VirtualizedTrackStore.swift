@@ -48,7 +48,7 @@ extension LibraryDatabase {
 
     internal static func readTrackRowSummary(from stmt: OpaquePointer) -> (rowID: Int64, summary: TrackRowSummary) {
         let rowID = columnInt64(stmt, 0)
-        let id = UUID(uuidString: columnString(stmt, 1)) ?? UUID()
+        let id = columnUUID(stmt, 1) ?? UUID()
         let title = columnString(stmt, 2)
         let artist = columnString(stmt, 3)
         let album = columnString(stmt, 4)
@@ -275,13 +275,13 @@ extension LibraryDatabase {
         let decoder = JSONDecoder()
 
         for field in fields {
-            enum Mode { case scalar(String), jsonArray(String), joinedArray(String) }
+            enum Mode { case scalar(String), jsonArray(String) }
             let mode: Mode?
             switch field {
             case .album: mode = .scalar("t.album")
             case .genre: mode = .jsonArray("t.genres_json")
             case .artist: mode = .jsonArray("t.artists_json")
-            case .albumArtist: mode = .joinedArray("t.album_artists_json")
+            case .albumArtist: mode = .scalar("t.album_artist_display")
             default: mode = nil
             }
             guard let mode else {
@@ -291,7 +291,7 @@ extension LibraryDatabase {
 
             let colName: String
             switch mode {
-            case .scalar(let c), .jsonArray(let c), .joinedArray(let c): colName = c
+            case .scalar(let c), .jsonArray(let c): colName = c
             }
 
             // Order tracks with non-empty artwork_hash first, then deterministically by file_path ASC,
@@ -319,28 +319,14 @@ extension LibraryDatabase {
                     let path = Self.columnOptionalString(stmt, 2)
                     switch mode {
                     case .scalar:
-                        let key = rawVal.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if !key.isEmpty && map[key] == nil {
-                            map[key] = (hash, path)
+                        if !PlainText.isBlank(rawVal) && map[rawVal] == nil {
+                            map[rawVal] = (hash, path)
                         }
                     case .jsonArray:
                         if let data = rawVal.data(using: .utf8),
                            let arr = try? decoder.decode([String].self, from: data) {
-                            for item in arr {
-                                let key = item.trimmingCharacters(in: .whitespacesAndNewlines)
-                                if !key.isEmpty && map[key] == nil {
-                                    map[key] = (hash, path)
-                                }
-                            }
-                        }
-                    case .joinedArray:
-                        if let data = rawVal.data(using: .utf8),
-                           let arr = try? decoder.decode([String].self, from: data) {
-                            let joined = arr.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                                .filter { !$0.isEmpty }
-                                .joined(separator: "; ")
-                            if !joined.isEmpty && map[joined] == nil {
-                                map[joined] = (hash, path)
+                            for item in arr where !PlainText.isBlank(item) && map[item] == nil {
+                                map[item] = (hash, path)
                             }
                         }
                     }
@@ -443,6 +429,8 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
         var libraryState = VirtualizedTrackStore.nextState()
         /// Also changes when only ratings or plays did, which matters for lists that look at them.
         var marksState = VirtualizedTrackStore.nextState()
+        /// The custom tags the kept lists were made with. Nil until a list needs them.
+        var virtualTags: [VirtualTagDefinition]?
     }
 
     private static let stateCounter = OSAllocatedUnfairLock(initialState: UInt64(0))
@@ -510,7 +498,7 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
         fileprivate var sortFields: Set<String> {
             switch self {
             case .ratingAndLoved: return ["rating", "loved", "isLoved", "is_loved"]
-            case .playCounts: return ["playCount", "play_count", "lastPlayed", "last_played"]
+            case .playCounts: return ["playCount", "play_count", "lastPlayed", "last_played", "skipCount", "skip_count"]
             }
         }
     }
@@ -530,7 +518,9 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
                 return unaffected
             }
             for (key, page) in state.pages {
-                if saved, changedFields.sortFields.contains(key.queryKey.sort.field) || !isUnaffected(key.queryKey.query) {
+                let field = key.queryKey.sort.field
+                if saved, changedFields.sortFields.contains(field) || !isUnaffected(key.queryKey.query)
+                    || Self.looksAtMarks(field, state.virtualTags) {
                     state.pages.removeValue(forKey: key)
                     continue
                 }
@@ -552,6 +542,31 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
                 state.marksState = Self.nextState()
             }
             // A page being read right now may still hold the old values.
+            state.generation &+= 1
+        }
+    }
+
+    /// Whether a list sorted by a custom tag can change its order with a rating, a heart or a play.
+    private static func looksAtMarks(_ sortField: String, _ virtualTags: [VirtualTagDefinition]?) -> Bool {
+        guard sortField.hasPrefix("virtual:") else { return false }
+        let key = sortField.dropFirst("virtual:".count)
+        guard let expression = virtualTags?.first(where: { $0.key == key })?.expression.lowercased() else { return true }
+        return ["rating", "is_loved", "play_count", "skip_count"].contains(where: expression.contains)
+    }
+
+    /// Drops the lists made with other custom tags than the ones asked for now. Editing a tag changes what they show and in which order.
+    private func keepOnlyLists(with virtualTags: [VirtualTagDefinition], for query: String, sort: TrackSortSpec = TrackSortSpec()) {
+        guard lock.withLock({ $0.virtualTags != virtualTags }) else { return }
+        func needsTags(_ query: String) -> Bool { SearchQueryParser.parse(query).referencesVirtualTags }
+        guard sort.field.hasPrefix("virtual:") || needsTags(query) else { return }
+        lock.withLock { state in
+            defer { state.virtualTags = virtualTags }
+            guard state.virtualTags != nil, state.virtualTags != virtualTags else { return }
+            state.pages = state.pages.filter { !$0.key.queryKey.sort.field.hasPrefix("virtual:") && !needsTags($0.key.queryKey.query) }
+            state.metadata = state.metadata.filter { !needsTags($0.key.query) }
+            state.lastHitPageKey = nil
+            state.lastHitPage = nil
+            // A page being read right now may still follow the old tags.
             state.generation &+= 1
         }
     }
@@ -693,6 +708,7 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
     ) async throws -> Int {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let cKey = CountKey(query: trimmed, sourceID: sourceID)
+        keepOnlyLists(with: virtualTags, for: trimmed)
 
         let (cached, generation) = lock.withLock { state -> (Int?, UInt64) in
             if var meta = state.metadata[cKey], let total = meta.totalCount {
@@ -858,6 +874,7 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
         guard !rowIndexes.isEmpty else { return [] }
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let qKey = QueryKey(query: trimmed, sort: sort, sourceID: sourceID)
+        keepOnlyLists(with: virtualTags, for: trimmed, sort: sort)
 
         // Fast path: if every requested row is already resident in the bounded page cache, return synchronously.
         let cachedIDs = lock.withLock { state -> [UUID]? in
@@ -886,6 +903,7 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
     ) async throws -> [TrackRowSummary] {
         let pKey = PageKey(queryKey: queryKey, pageIndex: pageIndex)
         let cKey = CountKey(query: queryKey.query, sourceID: queryKey.sourceID)
+        keepOnlyLists(with: virtualTags, for: queryKey.query, sort: queryKey.sort)
 
         let lookup = lock.withLock { state -> (rows: [TrackRowSummary]?, generation: UInt64) in
             guard let hit = state.pages[pKey] else { return (nil, state.generation) }

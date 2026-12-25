@@ -21,6 +21,14 @@ public struct CachedArtwork: Codable, Sendable, Hashable {
     }
 }
 
+/// Only for the plain letters and digits of ASCII.
+private func isLetterOrDigit(_ byte: UInt8) -> Bool {
+    switch byte {
+    case UInt8(ascii: "0")...UInt8(ascii: "9"), UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "a")...UInt8(ascii: "z"): true
+    default: false
+    }
+}
+
 /// Custom C-compatible SQLite collation delegating to Foundation's `localizedStandardCompare`
 /// for native Unicode/ICU sorting of Japanese, Chinese, Korean, Cyrillic, accented Latin, and natural numbers.
 private func macLocalizedCollationCallback(
@@ -36,6 +44,9 @@ private func macLocalizedCollationCallback(
             return 0
         }
     }
+    // Nothing comes before every letter and digit. Queries for songs that have an album ask this once for each song.
+    if len1 == 0, let ptr2, isLetterOrDigit(ptr2.load(as: UInt8.self)) { return -1 }
+    if len2 == 0, let ptr1, isLetterOrDigit(ptr1.load(as: UInt8.self)) { return 1 }
 
     let s1: String
     if let ptr1, len1 > 0 {
@@ -2082,9 +2093,38 @@ public actor LibraryDatabase {
     }
 
     internal static func columnOptionalString(_ stmt: OpaquePointer, _ index: Int32) -> String? {
-        guard sqlite3_column_type(stmt, index) != SQLITE_NULL,
-              let cStr = sqlite3_column_text(stmt, index) else { return nil }
+        guard let cStr = sqlite3_column_text(stmt, index) else { return nil }
         return String(cString: cStr)
+    }
+
+    /// Same answer as `UUID(uuidString:)` for the text of a column.
+    internal static func columnUUID(_ stmt: OpaquePointer, _ index: Int32) -> UUID? {
+        guard let text = sqlite3_column_text(stmt, index) else { return nil }
+        return plainUUID(text) ?? UUID(uuidString: String(cString: text))
+    }
+
+    /// Reads an identifier in the usual form. Nil means that Foundation has to look at the text.
+    internal static func plainUUID(_ text: UnsafePointer<UInt8>) -> UUID? {
+        var high: UInt64 = 0, low: UInt64 = 0
+        for index in 0..<36 {
+            let byte = text[index]
+            if index == 8 || index == 13 || index == 18 || index == 23 {
+                guard byte == UInt8(ascii: "-") else { return nil }
+                continue
+            }
+            let digit: UInt8
+            switch byte {
+            case UInt8(ascii: "0")...UInt8(ascii: "9"): digit = byte - UInt8(ascii: "0")
+            case UInt8(ascii: "A")...UInt8(ascii: "F"): digit = byte - UInt8(ascii: "A") + 10
+            case UInt8(ascii: "a")...UInt8(ascii: "f"): digit = byte - UInt8(ascii: "a") + 10
+            default: return nil
+            }
+            high = high << 4 | low >> 60
+            low = low << 4 | UInt64(digit)
+        }
+        guard text[36] == 0 else { return nil }
+        var bytes = (high.bigEndian, low.bigEndian)
+        return withUnsafeBytes(of: &bytes) { UUID(uuid: $0.load(as: uuid_t.self)) }
     }
 
     internal static func columnInt(_ stmt: OpaquePointer, _ index: Int32) -> Int {
@@ -2161,25 +2201,37 @@ public actor LibraryDatabase {
     }
 
     internal static func decodeStringArray(_ json: String) -> [String] {
-        if json.isEmpty || json == "[]" { return [] }
-        let bytes = Array(json.utf8)
+        var json = json
+        return json.withUTF8(decodeStringArray)
+    }
+
+    /// The list in a column, read without making a text of the whole column first.
+    internal static func columnStringArray(_ stmt: OpaquePointer, _ index: Int32) -> [String] {
+        guard let text = sqlite3_column_text(stmt, index) else { return [] }
+        return decodeStringArray(UnsafeBufferPointer(start: text, count: strlen(UnsafeRawPointer(text).assumingMemoryBound(to: CChar.self))))
+    }
+
+    private static func decodeStringArray(_ bytes: UnsafeBufferPointer<UInt8>) -> [String] {
         var i = 0
         let n = bytes.count
+        if n == 0 || n == 2 && bytes[0] == 0x5B && bytes[1] == 0x5D { return [] }
+        /// Only for rare signs and damaged text.
+        func fallback() -> [String] { fallbackDecodeStringArray(String(decoding: bytes, as: UTF8.self)) }
         while i < n && (bytes[i] == 0x20 || bytes[i] == 0x09 || bytes[i] == 0x0A || bytes[i] == 0x0D) { i += 1 }
         guard i < n && bytes[i] == 0x5B else { // '['
-            return fallbackDecodeStringArray(json)
+            return fallback()
         }
         i += 1
         var result: [String] = []
         var buffer: [UInt8] = []
         while i < n {
             while i < n && (bytes[i] == 0x20 || bytes[i] == 0x09 || bytes[i] == 0x0A || bytes[i] == 0x0D) { i += 1 }
-            guard i < n else { return fallbackDecodeStringArray(json) }
+            guard i < n else { return fallback() }
             if bytes[i] == 0x5D { // ']'
                 return result
             }
             guard bytes[i] == 0x22 else { // '"'
-                return fallbackDecodeStringArray(json)
+                return fallback()
             }
             i += 1
             let start = i
@@ -2191,18 +2243,18 @@ public actor LibraryDatabase {
                 } else if b == 0x5C { // '\'
                     hasEscape = true
                     i += 1
-                    guard i < n else { return fallbackDecodeStringArray(json) }
+                    guard i < n else { return fallback() }
                     if bytes[i] == 0x75 { // '\u' -> delegate to JSONSerialization for full surrogate support
-                        return fallbackDecodeStringArray(json)
+                        return fallback()
                     }
                     i += 1
                 } else {
                     i += 1
                 }
             }
-            guard i < n && bytes[i] == 0x22 else { return fallbackDecodeStringArray(json) }
+            guard i < n && bytes[i] == 0x22 else { return fallback() }
             if !hasEscape {
-                result.append(String(decoding: bytes[start..<i], as: UTF8.self))
+                result.append(String(decoding: UnsafeBufferPointer(rebasing: bytes[start..<i]), as: UTF8.self))
             } else {
                 buffer.removeAll(keepingCapacity: true)
                 var j = start
@@ -2219,7 +2271,7 @@ public actor LibraryDatabase {
                         case 0x6E: buffer.append(0x0A) // \n
                         case 0x72: buffer.append(0x0D) // \r
                         case 0x74: buffer.append(0x09) // \t
-                        default: return fallbackDecodeStringArray(json)
+                        default: return fallback()
                         }
                     } else {
                         buffer.append(b)
@@ -2230,16 +2282,16 @@ public actor LibraryDatabase {
             }
             i += 1 // consume closing '"'
             while i < n && (bytes[i] == 0x20 || bytes[i] == 0x09 || bytes[i] == 0x0A || bytes[i] == 0x0D) { i += 1 }
-            guard i < n else { return fallbackDecodeStringArray(json) }
+            guard i < n else { return fallback() }
             if bytes[i] == 0x2C { // ','
                 i += 1
             } else if bytes[i] == 0x5D { // ']'
                 return result
             } else {
-                return fallbackDecodeStringArray(json)
+                return fallback()
             }
         }
-        return fallbackDecodeStringArray(json)
+        return fallback()
     }
 
     private static func fallbackDecodeStringArray(_ json: String) -> [String] {

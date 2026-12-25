@@ -549,6 +549,14 @@ public enum SyncTransportMode: Sendable, Hashable {
     }
 }
 
+/// What the pool needs from a connection. Tests put one in between that breaks.
+protocol SyncDataLane: Sendable {
+    func request(_ frame: SyncFrame) async throws -> SyncFrame
+    func close()
+}
+
+extension SyncFramedConnection: SyncDataLane {}
+
 /// Manages `1...8` parallel TLS 1.2 PSK `NWConnection` data lanes for high-throughput resumable file pulls.
 public actor SyncParallelTCPPool {
     public let endpoint: NWEndpoint
@@ -556,7 +564,7 @@ public actor SyncParallelTCPPool {
     public let identity: String
     public let laneCount: Int
 
-    private var lanes: [SyncFramedConnection] = []
+    private var lanes: [any SyncDataLane] = []
     private let queue = DispatchQueue(label: "audio.sonokeep.sync.tcppool", qos: .userInitiated, attributes: .concurrent)
 
     public init(endpoint: NWEndpoint, psk: Data, identity: String, laneCount: Int = 4) {
@@ -564,6 +572,15 @@ public actor SyncParallelTCPPool {
         self.psk = psk
         self.identity = identity
         self.laneCount = max(1, min(8, laneCount))
+    }
+
+    /// For tests: a pool whose lanes are open already.
+    init(lanes: [any SyncDataLane]) {
+        endpoint = .hostPort(host: "127.0.0.1", port: 1)
+        psk = Data()
+        identity = ""
+        laneCount = lanes.count
+        self.lanes = lanes
     }
 
     /// Opens all `laneCount` parallel TLS 1.2 PSK connections concurrently.
@@ -767,7 +784,7 @@ public actor SyncParallelTCPPool {
     }
 
     private func fetchChunkWithRetry(
-        lane: SyncFramedConnection,
+        lane: any SyncDataLane,
         contentSHA256: String,
         byteOffset: Int64,
         maxLength: Int,
@@ -785,7 +802,7 @@ public actor SyncParallelTCPPool {
     }
 
     private static func fetchChunkWithRetryStatic(
-        lane: SyncFramedConnection,
+        lane: any SyncDataLane,
         contentSHA256: String,
         byteOffset: Int64,
         maxLength: Int,

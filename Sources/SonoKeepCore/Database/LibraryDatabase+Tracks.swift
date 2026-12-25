@@ -639,7 +639,7 @@ extension LibraryDatabase {
 
         // 1. Scan DISTINCT album titles (tiny compared to full track rows) and match with Swift's full Unicode
         //    NFC + case-folding + disc-suffix canonicalizer so non-ASCII case differences never split albums.
-        let distinctStmt = try prepare("SELECT DISTINCT album FROM tracks WHERE album != '';")
+        let distinctStmt = try prepare("SELECT DISTINCT album COLLATE BINARY FROM tracks WHERE album != '';")
         defer { sqlite3_finalize(distinctStmt) }
         var matchingRawAlbums: [String] = []
         while sqlite3_step(distinctStmt) == SQLITE_ROW {
@@ -939,6 +939,8 @@ extension LibraryDatabase {
         defer { sqlite3_finalize(stmt) }
 
         var results: [Track] = []
+        // A song takes over a kilobyte, so moving the list each time it grows costs more than counting first.
+        results.reserveCapacity(min(max(0, limit ?? .max), try fetchTrackCount()))
         while sqlite3_step(stmt) == SQLITE_ROW {
             results.append(Self.readTrack(from: stmt, hasOmittedBlobs: true))
         }
@@ -1858,7 +1860,9 @@ extension LibraryDatabase {
         sourceID: UUID?,
         sourceNames: [UUID: String] = [:]
     ) throws -> [[String]] {
+        func sorted(_ values: some Sequence<String>) -> [String] { values.sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
         let whereClause = sourceID != nil ? " WHERE source_id = ?" : ""
+        /// Names are told apart by their bytes here. Comparing them by the rules of the language is only needed for the order.
         func queryStrings(_ sql: String, isJSONArray: Bool = false) throws -> [String] {
             let stmt = try prepare(sql)
             defer { sqlite3_finalize(stmt) }
@@ -1870,7 +1874,7 @@ extension LibraryDatabase {
             while sqlite3_step(stmt) == SQLITE_ROW {
                 guard let cStr = sqlite3_column_text(stmt, 0) else { continue }
                 let raw = String(cString: cStr)
-                guard !raw.isEmpty else { continue }
+                guard !PlainText.isBlank(raw) else { continue }
                 if isJSONArray, let data = raw.data(using: .utf8),
                    let arr = try? decoder.decode([String].self, from: data) {
                     for item in arr where !item.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -1880,7 +1884,7 @@ extension LibraryDatabase {
                     set.insert(raw)
                 }
             }
-            return set.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+            return sorted(set)
         }
 
         var results: [[String]] = []
@@ -1888,61 +1892,50 @@ extension LibraryDatabase {
         for field in fields {
             switch field {
             case .genre:
-                results.append(try queryStrings("SELECT DISTINCT genres_json FROM tracks\(whereClause);", isJSONArray: true))
-            case .albumArtist:
-                // P2-1: Match albumArtistDisplay (joined array) so Column Browser filtering matches exactly.
-                let stmt = try prepare("SELECT DISTINCT album_artists_json FROM tracks\(whereClause);")
-                defer { sqlite3_finalize(stmt) }
-                if let sid = sourceID { Self.bindText(stmt, 1, sid.uuidString) }
-                var set = Set<String>()
-                let decoder = JSONDecoder()
-                while sqlite3_step(stmt) == SQLITE_ROW {
-                    guard let cStr = sqlite3_column_text(stmt, 0) else { continue }
-                    let raw = String(cString: cStr)
-                    if let data = raw.data(using: .utf8),
-                       let arr = try? decoder.decode([String].self, from: data) {
-                        let joined = arr.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                            .filter { !$0.isEmpty }
-                            .joined(separator: "; ")
-                        if !joined.isEmpty { set.insert(joined) }
-                    }
+                // "indie rock" and "Indie Rock" are one genre here, shown with its capital letters.
+                var shown: [String: String] = [:]
+                for genre in try queryStrings("SELECT DISTINCT genres_json FROM tracks\(whereClause);", isJSONArray: true) {
+                    let key = genre.lowercased()
+                    if shown[key] == nil || shown[key] == key { shown[key] = genre }
                 }
-                results.append(set.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending })
+                results.append(sorted(shown.values))
+            case .albumArtist:
+                // The name shown in the list, which is the song's own artist when the album has none.
+                results.append(try queryStrings("SELECT DISTINCT album_artist_display COLLATE BINARY FROM tracks\(whereClause);"))
             case .artist:
                 results.append(try queryStrings("SELECT DISTINCT artists_json FROM tracks\(whereClause);", isJSONArray: true))
             case .album:
-                results.append(try queryStrings("SELECT DISTINCT album FROM tracks\(whereClause);"))
+                results.append(try queryStrings("SELECT DISTINCT album COLLATE BINARY FROM tracks\(whereClause);"))
             case .composer:
                 results.append(try queryStrings("SELECT DISTINCT composers_json FROM tracks\(whereClause);", isJSONArray: true))
             case .work:
-                results.append(try queryStrings("SELECT DISTINCT work FROM tracks\(whereClause);"))
+                results.append(try queryStrings("SELECT DISTINCT work COLLATE BINARY FROM tracks\(whereClause);"))
             case .conductor:
                 results.append(try queryStrings("SELECT DISTINCT conductors_json FROM tracks\(whereClause);", isJSONArray: true))
             case .year:
                 let vals = try queryStrings("SELECT DISTINCT CAST(year AS TEXT) FROM tracks\(whereClause.isEmpty ? " WHERE year IS NOT NULL AND year > 0" : "\(whereClause) AND year IS NOT NULL AND year > 0");")
-                results.append(vals.sorted(by: >))
+                results.append(vals)
             case .decade:
                 let vals = try queryStrings("SELECT DISTINCT CAST((year / 10) * 10 AS TEXT) || 's' FROM tracks\(whereClause.isEmpty ? " WHERE year IS NOT NULL AND year > 0" : "\(whereClause) AND year IS NOT NULL AND year > 0");")
-                results.append(vals.sorted(by: >))
+                results.append(vals)
             case .format:
                 let rawFmts = try queryStrings("SELECT DISTINCT format FROM tracks\(whereClause);")
-                results.append(rawFmts.map { AudioFormat(rawValue: $0)?.displayName ?? $0.uppercased() }.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending })
+                results.append(sorted(Set(rawFmts.map { AudioFormat(rawValue: $0)?.displayName ?? $0.uppercased() })))
             case .hiRes:
                 let rawHiRes = try queryStrings("""
                 SELECT DISTINCT CASE
-                    WHEN lower(format) IN ('dsf', 'dff') THEN 'DSD'
-                    WHEN is_hires = 1 OR (is_lossless = 1 AND (sample_rate > 48000 OR bit_depth > 16)) THEN 'Hi-Res'
+                    WHEN is_hires = 1 OR format IN ('dsf', 'dff') OR (is_lossless = 1 AND (sample_rate > 48000 OR bit_depth > 16)) THEN 'Hi-Res'
                     WHEN is_lossless = 1 THEN 'CD Lossless'
                     ELSE 'Lossy'
                 END FROM tracks\(whereClause);
                 """)
                 results.append(rawHiRes)
             case .recordLabel:
-                results.append(try queryStrings("SELECT DISTINCT record_label FROM tracks\(whereClause);"))
+                results.append(try queryStrings("SELECT DISTINCT record_label COLLATE BINARY FROM tracks\(whereClause);"))
             case .source:
                 let rawSources = try queryStrings("SELECT DISTINCT source_id FROM tracks\(whereClause);")
                 let mapped = rawSources.compactMap { UUID(uuidString: $0).flatMap { sourceNames[$0] } }
-                results.append(Array(Set(mapped)).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending })
+                results.append(sorted(Set(mapped)))
             }
         }
         return results
@@ -3552,10 +3545,10 @@ extension LibraryDatabase {
     }
 
     internal static func readTrack(from stmt: OpaquePointer, hasOmittedBlobs: Bool = false) -> Track {
-        let id = UUID(uuidString: columnString(stmt, 0)) ?? UUID()
-        let sourceID = columnOptionalString(stmt, 1).flatMap(UUID.init(uuidString:))
+        let id = columnUUID(stmt, 0) ?? UUID()
+        let sourceID = columnUUID(stmt, 1)
         let format = AudioFormat(rawValue: columnString(stmt, 13)) ?? .unknown
-        let tagTypes = decodeStringArray(columnString(stmt, 14)).compactMap(TagContainerType.init(rawValue:))
+        let tagTypes = columnStringArray(stmt, 14).compactMap(TagContainerType.init(rawValue:))
 
         let waveformPeaks: [Float] = hasOmittedBlobs ? [] : decodeWaveform(columnData(stmt, 31))
         let lyricsPlain: String? = hasOmittedBlobs ? nil : columnOptionalString(stmt, 38)
@@ -3606,10 +3599,10 @@ extension LibraryDatabase {
             lyricsPlain: lyricsPlain,
             lyricsSyncedLRC: lyricsSyncedLRC,
             title: columnString(stmt, 40),
-            artists: decodeStringArray(columnString(stmt, 41)),
+            artists: columnStringArray(stmt, 41),
             album: columnString(stmt, 42),
-            albumArtists: decodeStringArray(columnString(stmt, 43)),
-            genres: decodeStringArray(columnString(stmt, 44)),
+            albumArtists: columnStringArray(stmt, 43),
+            genres: columnStringArray(stmt, 44),
             trackNumber: columnOptionalInt(stmt, 45),
             trackTotal: columnOptionalInt(stmt, 46),
             discNumber: columnOptionalInt(stmt, 47),
@@ -3633,16 +3626,16 @@ extension LibraryDatabase {
             sortAlbum: columnOptionalString(stmt, 65),
             sortAlbumArtist: columnOptionalString(stmt, 66),
             sortComposer: columnOptionalString(stmt, 67),
-            composers: decodeStringArray(columnString(stmt, 68)),
+            composers: columnStringArray(stmt, 68),
             work: columnOptionalString(stmt, 69),
             movement: columnOptionalString(stmt, 70),
             movementNumber: columnOptionalInt(stmt, 71),
             movementTotal: columnOptionalInt(stmt, 72),
-            conductors: decodeStringArray(columnString(stmt, 73)),
-            performers: decodeStringArray(columnString(stmt, 74)),
+            conductors: columnStringArray(stmt, 73),
+            performers: columnStringArray(stmt, 74),
             orchestra: columnOptionalString(stmt, 75),
-            moods: decodeStringArray(columnString(stmt, 76)),
-            styles: decodeStringArray(columnString(stmt, 77)),
+            moods: columnStringArray(stmt, 76),
+            styles: columnStringArray(stmt, 77),
             customFields: decodeCustomFields(columnString(stmt, 78)),
             musicBrainzTrackID: columnOptionalString(stmt, 79),
             musicBrainzRecordingID: columnOptionalString(stmt, 80),

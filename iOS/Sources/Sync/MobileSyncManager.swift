@@ -2592,6 +2592,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             playlistsChangedCount += 1
         }
 
+        // The rest of a sync can take minutes. If iOS ends the app meanwhile, the playlists above would have entries that
+        // nobody remembers, and the next sync would take every song as added here.
+        if playlistsChangedCount > 0 { savePersistedState() }
+
         // 5. Upsert smart playlists (LWW by dateModified) & apply remote smart playlist deletes.
         for remoteSmart in remoteSmartPlaylistsByID.values {
             remoteDeletedSmartIDs.remove(remoteSmart.id)
