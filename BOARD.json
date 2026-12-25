@@ -1,7 +1,7 @@
 {
  "area": "film",
- "now": "One clip is left in work: the same song in a quiet and a loud version, played equally loud. It is being recorded again, with both waveforms on the screen.",
- "updated": "2026-12-25T11:02:07Z",
+ "now": "The last clip in work, one song in a quiet and a loud version, waits for a free Mac to be recorded.",
+ "updated": "2026-12-25T11:23:29Z",
  "cards": [
   {
    "id": "CLIP-0",
@@ -201,9 +201,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T11:01:00Z",
-  "window": 47,
+  "at": "2026-12-25T11:23:19Z",
+  "window": 62,
   "reset": "2026-12-25T14:50:00Z",
-  "week": 70
+  "week": 72
  }
 }
