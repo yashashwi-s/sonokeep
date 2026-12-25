@@ -175,6 +175,11 @@ final class ShareViewController: UIViewController {
             showProgress(index, of: providers.count)
             await handleItemProvider(provider, inboxDirectory: inboxDir, outcome: &outcome)
             if outcome.isDeviceFull && Self.isVolumeAtOrBelowReserve(in: inboxDir) {
+                outcome.failedCount = ShareImportBatchAccounting.totalFailedCountOnEarlyStop(
+                    existingFailedCount: outcome.failedCount,
+                    totalCount: providers.count,
+                    currentIndex: index
+                )
                 break
             }
         }
