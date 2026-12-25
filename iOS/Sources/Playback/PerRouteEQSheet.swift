@@ -31,7 +31,6 @@ public struct PerRouteEQSheet: View {
     }
 
     private struct Profile: Hashable {
-        let trackID: UUID?
         let route: AudioOutputRouteKind
         let device: String?
         let output: AudioOutputRouteKind
@@ -56,7 +55,8 @@ public struct PerRouteEQSheet: View {
         selectedRoute == activeRoute && controller.hasDeviceEQOverride(for: outputName) ? outputName : nil
     }
     private var profile: Profile {
-        Profile(trackID: controller.currentTrack?.id, route: selectedRoute, device: activeDeviceName,
+        // Not the song: the sliders belong to the output, and a new song must not take back a slider that is held.
+        Profile(route: selectedRoute, device: activeDeviceName,
                 output: activeRoute, outputName: outputName,
                 rate: controller.telemetry.outputSampleRateHz, bypassed: controller.isEQBypassedForCompare)
     }
