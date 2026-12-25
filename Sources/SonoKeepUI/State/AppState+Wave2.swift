@@ -653,6 +653,7 @@ extension AppState {
     }
 
     private func registerSkipInAutomationUndo(previous: [(UUID, Bool)], next: [(UUID, Bool)], on undoManager: UndoManager) {
+        trackRegisteredUndoManager(undoManager)
         undoManager.registerUndo(withTarget: self) { target in
             target.registerSkipInAutomationUndo(previous: next, next: previous, on: undoManager)
             Task { @MainActor in

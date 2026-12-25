@@ -5370,8 +5370,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         let playlist = queueManager.saveQueueAsPlaylist(name: name)
-        try? await database.upsertManualPlaylist(playlist)
+        do {
+            try await database.upsertManualPlaylist(playlist)
+        } catch {
+            showToast(String(localized: "Playlist Update Failed"), detail: error.plainText, isError: true)
+            return
+        }
         self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
+        registerUndo(ofNew: .playlist(playlist.id), String(localized: "New Playlist"))
         showToast(String(localized: "Saved Queue"), detail: String(localized: "Created playlist \"\(name)\""))
     }
 
@@ -7433,7 +7439,6 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         folderWatcher.stopWatching(sourceID: source.id)
-        activeSecurityScopedURLs.removeValue(forKey: source.id)?.stopAccessingSecurityScopedResource()
         var removedTrackIDs: [UUID] = []
         if deleteTracks, isVirtualizedLibraryMode {
             // A large library does not keep its songs in memory, so ask the database which ones go.
@@ -7442,7 +7447,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         } else if deleteTracks {
             removedTrackIDs = allTracks.filter { $0.sourceID == source.id }.map(\.id)
         }
-        try? await database.deleteSource(id: source.id, deleteTracks: deleteTracks)
+        do {
+            try await database.deleteSource(id: source.id, deleteTracks: deleteTracks)
+        } catch {
+            startFolderWatchers()
+            showToast(String(localized: "Remove Failed"), detail: error.plainText, isError: true)
+            return
+        }
+        activeSecurityScopedURLs.removeValue(forKey: source.id)?.stopAccessingSecurityScopedResource()
         if deleteTracks && !removedTrackIDs.isEmpty {
             try? await spotlightIndexer.deleteTracks(ids: removedTrackIDs)
         }
@@ -7457,6 +7469,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             await reloadTracksFromDatabase()
         }
         reviewPromptManager.updateLibraryTrackCount(nonSampleTrackCount)
+        let detail = deleteTracks
+            ? String(localized: "Removed \(countText(removedTrackIDs.count, "track")) from Library (files kept on disk)")
+            : String(localized: "Songs from “\(source.name)” stay in the library. New files in the folder are no longer added.")
+        showToast(String(localized: "Music Folder Removed"), detail: detail, durationSeconds: 6.0)
     }
 
     public func scanSource(_ source: LibrarySource) async {

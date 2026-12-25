@@ -187912,6 +187912,53 @@
         }
       }
     },
+    "Music Folder Removed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Musikordner entfernt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Music Folder Removed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carpeta de música eliminada"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dossier de musique retiré"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ミュージックフォルダを削除しました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "음악 폴더 제거됨"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已移除音乐文件夹"
+          }
+        }
+      }
+    },
     "Music folder": {
       "extractionState": "manual",
       "localizations": {
@@ -281979,6 +282026,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "找到歌曲后会立即显示在这里。"
+          }
+        }
+      }
+    },
+    "Songs from “%@” stay in the library. New files in the folder are no longer added.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titel aus „%@“ bleiben in der Mediathek. Neue Dateien im Ordner werden nicht mehr hinzugefügt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Songs from “%@” stay in the library. New files in the folder are no longer added."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las canciones de «%@» siguen en la biblioteca. Los archivos nuevos de la carpeta ya no se añaden."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les morceaux de « %@ » restent dans la bibliothèque. Les nouveaux fichiers du dossier ne sont plus ajoutés."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”の曲はライブラリに残ります。フォルダの新しいファイルは追加されなくなります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”의 곡은 라이브러리에 남아 있습니다. 폴더의 새 파일은 더 이상 추가되지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”中的歌曲仍保留在资料库中。文件夹中的新文件将不再添加。"
           }
         }
       }
