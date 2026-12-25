@@ -477,7 +477,7 @@ public final class ConvolutionEngine: @unchecked Sendable {
         }
 
         // Read in the file's own channel layout: AVAudioFile refuses a buffer with any other channel count.
-        let cappedReadFrames = min(sourceFrames, Self.maxImpulseFrames * 2)
+        let cappedReadFrames = min(sourceFrames, Self.maxImpulseFrames * 8)
         guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(cappedReadFrames)) else {
             throw ConvolutionError.invalidImpulseLength
         }
@@ -522,6 +522,14 @@ public final class ConvolutionEngine: @unchecked Sendable {
         guard !left.isEmpty else { throw ConvolutionError.emptyImpulse }
         let rightChannel = right ?? left
         guard rightChannel.count == left.count else { throw ConvolutionError.invalidImpulseLength }
+        // One damaged number would turn all music into silence or noise, so such a file is refused and the filter in use stays.
+        for channel in [left, rightChannel] {
+            var energy: Float = 0
+            vDSP_svesq(channel, 1, &energy, vDSP_Length(channel.count))
+            guard energy.isFinite else {
+                throw ConvolutionError.unreadableFile(CocoaError(.fileReadCorruptFile).localizedDescription)
+            }
+        }
 
         os_unfair_lock_lock(&lock)
         let targetSR = currentSampleRate
@@ -572,9 +580,10 @@ public final class ConvolutionEngine: @unchecked Sendable {
         var resampledL = Self.resample(sourceLeft, from: sourceSampleRate, to: targetSampleRate)
         var resampledR = Self.resample(sourceRight, from: sourceSampleRate, to: targetSampleRate)
 
+        let start = Self.firstFrameToKeep(resampledL, resampledR)
         if resampledL.count > Self.maxImpulseFrames {
-            resampledL = Array(resampledL.prefix(Self.maxImpulseFrames))
-            resampledR = Array(resampledR.prefix(Self.maxImpulseFrames))
+            resampledL = Array(resampledL[start...].prefix(Self.maxImpulseFrames))
+            resampledR = Array(resampledR[start...].prefix(Self.maxImpulseFrames))
         }
 
         // Preserve energy across sample-rate changes (`h_new = h_old * (srcSR / dstSR)`)
@@ -607,7 +616,7 @@ public final class ConvolutionEngine: @unchecked Sendable {
         let compiled = CompiledKernel(
             leftIR: resampledL,
             rightIR: resampledR,
-            lead: Self.resampleLead(from: sourceSampleRate, to: targetSampleRate),
+            lead: max(0, Self.resampleLead(from: sourceSampleRate, to: targetSampleRate) - start),
             startsEngaged: false
         )
         os_unfair_lock_lock(&lock)
@@ -618,6 +627,19 @@ public final class ConvolutionEngine: @unchecked Sendable {
         os_unfair_lock_unlock(&lock)
         withExtendedLifetime(previous) {}
         return normGain
+    }
+
+    /// Where an impulse longer than `maxImpulseFrames` begins to be used. A linear-phase filter has its peak in the middle;
+    /// cutting only its end would cut the peak off at high sample rates, and hardly any music would be left.
+    private static func firstFrameToKeep(_ left: [Float], _ right: [Float]) -> Int {
+        guard left.count > maxImpulseFrames else { return 0 }
+        var peak: Float = 0
+        var peakFrame = 0
+        for frame in left.indices {
+            let level = max(abs(left[frame]), abs(right[frame]))
+            if level > peak { (peak, peakFrame) = (level, frame) }
+        }
+        return min(left.count - maxImpulseFrames, max(0, peakFrame - maxImpulseFrames / 2))
     }
 
     private func updateActiveFlagLocked() {
