@@ -126,7 +126,7 @@ struct MobileSessionLines: View {
                                 if indexCount < store.tracks.count {
                                     Button(wm("lines.partial") + "  \(indexCount) / \(store.tracks.count)") { index() }
                                 }
-                                if start == nil {
+                                if start == nil, indexCount >= store.tracks.count { // not after Stop
                                     Text(wm("lines.nobody")).font(.subheadline)
                                 } else if target == nil, result != nil {
                                     Text(wm("lines.hint")).font(.subheadline)
