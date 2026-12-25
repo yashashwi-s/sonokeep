@@ -1,15 +1,15 @@
 {
  "area": "film",
- "updated": "2026-12-25T08:11:33Z",
- "now": "STORE: all seven videos in English are here, for the iPhone and for the iPad. Next: Spanish, French, Korean, Chinese and a first try with the Mac app.",
+ "updated": "2026-12-25T08:22:39Z",
+ "now": "STORE: the board's storage was full (1 GB for all films together) and it was offline from 11:28 on, so newer films could not arrive. All seven videos in English are finished for iPhone and iPad. Korean, Chinese and the Mac app are being recorded and wait on GitHub.",
  "cards": [
   {
    "id": "STORE-0",
    "title": "STORE-0: the recording tool for the App Store videos",
    "type": "film",
-   "status": "testing",
-   "note": "Works for the iPhone in English, German and mostly in Japanese, and for the iPad in landscape. One command for each page, device and language. For the other languages I send only small previews to the board; the full files are made again from the final app anyway.",
-   "updated": "2026-12-25T03:57:01Z",
+   "status": "you",
+   "note": "Only you can do this: the board's storage at Vercel is full, 1 GB for all films together, and my full-size App Store videos are part of it. Please delete old full-size films there or change the plan. Without that no team's new films arrive. Everything finished until 11:00 is safe in the private store, and the recordings stay on GitHub for 14 days. The recording tool itself works for iPhone, iPad and seven languages.",
+   "updated": "2026-12-25T08:22:39Z",
    "commits": [],
    "media": [],
    "comments": [

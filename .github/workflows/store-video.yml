@@ -65,7 +65,7 @@ jobs:
           while read -r device lang pages; do
             for page in $pages; do
               case $device in
-                "#"|resend) continue;;
+                "#"|resend|keep) continue;;
                 mac) iOS/StoreVideo/mac-app/make.sh "$lang" "$page" --record < /dev/null || status=1; continue;;
               esac
               python3 iOS/StoreVideo/record.py "$page" "$device" "$lang" walk-app/SonoKeep.app songs "recordings/$page-$device-$lang" || status=1
@@ -74,7 +74,7 @@ jobs:
           exit $status
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: recordings, path: recordings, retention-days: 5 }
+        with: { name: recordings, path: recordings, retention-days: 14 }
   send:
     # Also sends the recordings of an earlier run again: a line "resend <run>" in record-now.txt.
     needs: record
@@ -84,7 +84,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with: { ref: "${{ inputs.commit }}" }
-      - run: iOS/StoreVideo/send-recordings.sh "$GITHUB_RUN_ID"
+      # A line "keep" in record-now.txt: nothing is sent, the recordings wait as artifacts ("resend <run>" sends them later).
+      - run: grep -q '^keep' record-now.txt || iOS/StoreVideo/send-recordings.sh "$GITHUB_RUN_ID"
   resend:
     if: github.event_name != 'push'
     runs-on: ubuntu-latest
