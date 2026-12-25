@@ -814,6 +814,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         didSet {
             if selectedTrackIDs != oldValue {
                 selectionRevision &+= 1
+                if selectedTrackIDs.isEmpty {
+                    cachedSelectedTracksKey = nil
+                    cachedSelectedTracksValue = []
+                }
                 refreshResolvedSelectedTracksIfNeeded()
             }
         }
@@ -1981,7 +1985,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     var cachedFolderTree: [FolderTreeNode] = []
     var cachedFolderTreeRevision: Int = -1
     internal struct SelectedTracksCacheKey: Equatable {
-        let selectedIDs: Set<UUID>
+        let selectionRevision: Int
         let displayedRevision: Int
         let libraryRevision: Int
         let resolvedRevision: Int
@@ -2972,8 +2976,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// What is selected, searched and filtered in this window, in every tab, belongs to the library that was open.
     func forgetSelectionAndFilters() {
         selectedTrackIDs = []
+        cachedSelectedTracksKey = nil
+        cachedSelectedTracksValue = []
         resolvedSelectedTracks = []
         resolvedTrackCache = [:]
+        resolvedCacheLimit = 2_500
         searchQuery = ""
         focusFilter = FocusFilterState()
         metadataPivotFilters = []
@@ -4576,10 +4583,72 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         return rows.count == list.count ? list : rows.map { list[$0] }
     }
 
+    /// Compares two UUIDs in exact big-endian byte order, 100% isomorphic to `a.uuidString < b.uuidString`
+    /// without allocating 36-byte strings.
+    @inline(__always)
+    internal static func compareUUIDBytes(_ a: UUID, _ b: UUID) -> Bool {
+        let ua = a.uuid
+        let ub = b.uuid
+        let aHi: UInt64 = (UInt64(ua.0) << 56) | (UInt64(ua.1) << 48) | (UInt64(ua.2) << 40) | (UInt64(ua.3) << 32)
+            | (UInt64(ua.4) << 24) | (UInt64(ua.5) << 16) | (UInt64(ua.6) << 8) | UInt64(ua.7)
+        let bHi: UInt64 = (UInt64(ub.0) << 56) | (UInt64(ub.1) << 48) | (UInt64(ub.2) << 40) | (UInt64(ub.3) << 32)
+            | (UInt64(ub.4) << 24) | (UInt64(ub.5) << 16) | (UInt64(ub.6) << 8) | UInt64(ub.7)
+        if aHi != bHi { return aHi < bHi }
+        let aLo: UInt64 = (UInt64(ua.8) << 56) | (UInt64(ua.9) << 48) | (UInt64(ua.10) << 40) | (UInt64(ua.11) << 32)
+            | (UInt64(ua.12) << 24) | (UInt64(ua.13) << 16) | (UInt64(ua.14) << 8) | UInt64(ua.15)
+        let bLo: UInt64 = (UInt64(ub.8) << 56) | (UInt64(ub.9) << 48) | (UInt64(ub.10) << 40) | (UInt64(ub.11) << 32)
+            | (UInt64(ub.12) << 24) | (UInt64(ub.13) << 16) | (UInt64(ub.14) << 8) | UInt64(ub.15)
+        return aLo < bLo
+    }
+
+    /// Resolves cached tracks matching `ids` (minus optional `excludedIDs`) BEFORE sorting, then sorts only
+    /// the surviving `[Track]` by raw UUID bytes. When `ids` dwarfs the resident caches (e.g., 500k Select All
+    /// with 2,500 cached tracks), iterates the smaller caches instead of probing 500k keys.
+    private func cachedSelectedTracksSorted(from ids: Set<UUID>, excluding excludedIDs: Set<UUID>? = nil) -> [Track] {
+        let totalCacheEntries = tracksByID.count + queueTracksByID.count + resolvedTrackCache.count
+        guard totalCacheEntries > 0 else { return [] }
+        var resolved: [Track] = []
+        if ids.count > totalCacheEntries {
+            var seen: Set<UUID> = []
+            let capacity = min(ids.count, totalCacheEntries)
+            seen.reserveCapacity(capacity)
+            resolved.reserveCapacity(capacity)
+            for (id, track) in tracksByID {
+                if ids.contains(id), excludedIDs?.contains(id) != true, seen.insert(id).inserted {
+                    resolved.append(track)
+                }
+            }
+            for (id, track) in queueTracksByID {
+                if ids.contains(id), excludedIDs?.contains(id) != true, seen.insert(id).inserted {
+                    resolved.append(track)
+                }
+            }
+            for (id, track) in resolvedTrackCache {
+                if ids.contains(id), excludedIDs?.contains(id) != true, seen.insert(id).inserted {
+                    resolved.append(track)
+                }
+            }
+        } else {
+            resolved.reserveCapacity(ids.count)
+            for id in ids {
+                if excludedIDs?.contains(id) == true { continue }
+                if let track = tracksByID[id] ?? queueTracksByID[id] ?? resolvedTrackCache[id] {
+                    resolved.append(track)
+                }
+            }
+        }
+        resolved.sort { Self.compareUUIDBytes($0.id, $1.id) }
+        return resolved
+    }
+
     public var selectedTracks: [Track] {
-        guard !selectedTrackIDs.isEmpty else { return [] }
+        guard !selectedTrackIDs.isEmpty else {
+            cachedSelectedTracksKey = nil
+            cachedSelectedTracksValue = []
+            return []
+        }
         let cacheKey = SelectedTracksCacheKey(
-            selectedIDs: selectedTrackIDs,
+            selectionRevision: selectionRevision,
             displayedRevision: displayedTracksRevision,
             libraryRevision: libraryDataRevision,
             resolvedRevision: resolvedSelectedTracksRevision,
@@ -4612,9 +4681,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 resolved = fromDisplayed
             } else if !fromDisplayed.isEmpty {
                 let foundIDs = Set(fromDisplayed.map(\.id))
-                let leftover = selectedTrackIDs.subtracting(foundIDs)
-                    .sorted { $0.uuidString < $1.uuidString }
-                    .compactMap { tracksByID[$0] ?? queueTracksByID[$0] ?? resolvedTrackCache[$0] }
+                let leftover = cachedSelectedTracksSorted(from: selectedTrackIDs, excluding: foundIDs)
                 resolved = fromDisplayed + leftover
             } else if !resolvedSelectedTracks.isEmpty {
                 let fromResolved = selectedSongs(in: resolvedSelectedTracks)
@@ -4622,33 +4689,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     resolved = fromResolved
                 } else if !fromResolved.isEmpty {
                     let foundIDs = Set(fromResolved.map(\.id))
-                    let leftover = selectedTrackIDs.subtracting(foundIDs)
-                        .sorted { $0.uuidString < $1.uuidString }
-                        .compactMap { tracksByID[$0] ?? queueTracksByID[$0] ?? resolvedTrackCache[$0] }
+                    let leftover = cachedSelectedTracksSorted(from: selectedTrackIDs, excluding: foundIDs)
                     resolved = fromResolved + leftover
                 } else if !allTracks.isEmpty {
                     let fromAll = selectedSongs(in: allTracks)
-                    resolved = !fromAll.isEmpty
-                        ? fromAll
-                        : selectedTrackIDs
-                            .sorted { $0.uuidString < $1.uuidString }
-                            .compactMap { tracksByID[$0] ?? queueTracksByID[$0] ?? resolvedTrackCache[$0] }
+                    resolved = !fromAll.isEmpty ? fromAll : cachedSelectedTracksSorted(from: selectedTrackIDs)
                 } else {
-                    resolved = selectedTrackIDs
-                        .sorted { $0.uuidString < $1.uuidString }
-                        .compactMap { tracksByID[$0] ?? queueTracksByID[$0] ?? resolvedTrackCache[$0] }
+                    resolved = cachedSelectedTracksSorted(from: selectedTrackIDs)
                 }
             } else if !allTracks.isEmpty {
                 let fromAll = selectedSongs(in: allTracks)
-                resolved = !fromAll.isEmpty
-                    ? fromAll
-                    : selectedTrackIDs
-                        .sorted { $0.uuidString < $1.uuidString }
-                        .compactMap { tracksByID[$0] ?? queueTracksByID[$0] ?? resolvedTrackCache[$0] }
+                resolved = !fromAll.isEmpty ? fromAll : cachedSelectedTracksSorted(from: selectedTrackIDs)
             } else {
-                resolved = selectedTrackIDs
-                    .sorted { $0.uuidString < $1.uuidString }
-                    .compactMap { tracksByID[$0] ?? queueTracksByID[$0] ?? resolvedTrackCache[$0] }
+                resolved = cachedSelectedTracksSorted(from: selectedTrackIDs)
             }
         } else if !resolvedSelectedTracks.isEmpty {
             let fromResolved = selectedSongs(in: resolvedSelectedTracks)
@@ -4656,33 +4709,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 resolved = fromResolved
             } else if !fromResolved.isEmpty {
                 let foundIDs = Set(fromResolved.map(\.id))
-                let leftover = selectedTrackIDs.subtracting(foundIDs)
-                    .sorted { $0.uuidString < $1.uuidString }
-                    .compactMap { tracksByID[$0] ?? queueTracksByID[$0] ?? resolvedTrackCache[$0] }
+                let leftover = cachedSelectedTracksSorted(from: selectedTrackIDs, excluding: foundIDs)
                 resolved = fromResolved + leftover
             } else if !allTracks.isEmpty {
                 let fromAll = selectedSongs(in: allTracks)
-                resolved = !fromAll.isEmpty
-                    ? fromAll
-                    : selectedTrackIDs
-                        .sorted { $0.uuidString < $1.uuidString }
-                        .compactMap { tracksByID[$0] ?? queueTracksByID[$0] ?? resolvedTrackCache[$0] }
+                resolved = !fromAll.isEmpty ? fromAll : cachedSelectedTracksSorted(from: selectedTrackIDs)
             } else {
-                resolved = selectedTrackIDs
-                    .sorted { $0.uuidString < $1.uuidString }
-                    .compactMap { tracksByID[$0] ?? queueTracksByID[$0] ?? resolvedTrackCache[$0] }
+                resolved = cachedSelectedTracksSorted(from: selectedTrackIDs)
             }
         } else if !allTracks.isEmpty {
             let fromAll = selectedSongs(in: allTracks)
-            resolved = !fromAll.isEmpty
-                ? fromAll
-                : selectedTrackIDs
-                    .sorted { $0.uuidString < $1.uuidString }
-                    .compactMap { tracksByID[$0] ?? queueTracksByID[$0] ?? resolvedTrackCache[$0] }
+            resolved = !fromAll.isEmpty ? fromAll : cachedSelectedTracksSorted(from: selectedTrackIDs)
         } else {
-            resolved = selectedTrackIDs
-                .sorted { $0.uuidString < $1.uuidString }
-                .compactMap { tracksByID[$0] ?? queueTracksByID[$0] ?? resolvedTrackCache[$0] }
+            resolved = cachedSelectedTracksSorted(from: selectedTrackIDs)
         }
 
         cachedSelectedTracksKey = cacheKey
