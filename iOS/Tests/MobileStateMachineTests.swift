@@ -48,12 +48,11 @@ final class MobileStateMachineTests: XCTestCase {
         let songs = try songs([60_000, 48_000, 100_001, 30_011, 70_000], albums: 9)
         let player = try await OfflinePhone(songs: songs, in: folder)
         defer { player.close() }
-        player.leavesTimeToOpenTheNextSong = true
         await player.listen(400_000)
         XCTAssertEqual(player.controller.playbackStatus, .stopped)
         let runs = player.runs()
         XCTAssertEqual(runs.map(\.song), [1, 2, 3, 4, 5])
-        XCTAssertEqual(runs.dropFirst().map(\.frame), [0, 0, 0, 0])
+        XCTAssertEqual(runs.dropFirst().map(\.frame), [0, 0, 0, 0], "\(runs.map { "song \($0.song) \($0.frame) at \($0.at)" }) \(player.states)")
         XCTAssertEqual(runs.dropFirst().map(\.count), [48_000, 100_001, 30_011, 70_000])
         player.checkEverySample()
         report(player, "album")
@@ -430,11 +429,9 @@ final class OfflinePhone {
     var blockFrames = 512
     /// Frames between two looks of the app at the engine: a tenth of a second, or three quarters with a locked screen.
     var pollsEvery = 4_800
-    /// This device plays much faster than time passes, so a busy machine may not have opened the next song before the buffer
-    /// is empty. Then the song starts anew, with its fade of 12 ms, instead of following without a gap. A real device leaves
-    /// more than a second for it: after every change of song this waits half a second, with nothing taken from the buffer.
-    var leavesTimeToOpenTheNextSong = false
-    private var lastShown: UUID?
+    /// What the engine was doing, noted whenever it changes.
+    private(set) var states: [String] = []
+    private var lastState = ""
     private var sincePoll = 0
     private var endsOfMusic: [ClosedRange<Int>] = []
     private var wasOver = false
@@ -518,9 +515,10 @@ final class OfflinePhone {
         while let index = later.firstIndex(where: { $0.at <= left.count || output?.isRunning != true }) { later.remove(at: index).work() }
         await Task.yield()
         guard output?.isRunning == true, let context = controller.engine.renderContext else { return false }
-        if leavesTimeToOpenTheNextSong, controller.currentTrack?.id != lastShown {
-            lastShown = controller.currentTrack?.id
-            try? await Task.sleep(for: .milliseconds(500))
+        let state = "\(controller.engine.status) \(shownSong)\(context.decoderFinishedFlag.load(ordering: .acquiring) ? ", reader finished" : "")"
+        if state != lastState {
+            lastState = state
+            states.append("\(state)@\(left.count), \(context.ringBuffer.availableToRead) buffered")
         }
         // Faster than time, so the device waits for the reader instead of playing silence.
         if controller.engine.status == .playing, context.isPlayingFlag.load(ordering: .acquiring), !(context.ringBuffer.isFlushPending && context.ringBuffer.availableToWrite < 16_384),

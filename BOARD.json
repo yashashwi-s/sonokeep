@@ -1,7 +1,7 @@
 {
   "area": "sound",
-  "updated": "2026-12-25T13:12:54Z",
-  "now": "Two tests of the player were still red. One was a fault of the test itself; the other, a possible small click on the Mac, is being tracked down.",
+  "updated": "2026-12-25T13:34:48Z",
+  "now": "This round is over. Two tests of the player are still red: one on the iPhone, not explained yet, and one small click on the Mac, cause found but not repaired.",
   "cards": [
     {
       "id": "SND-1",
@@ -752,9 +752,9 @@
       "id": "SND-53",
       "title": "Faults in the player of iPhone and iPad",
       "type": "bug",
-      "status": "done",
-      "note": "Buttons were pressed in random order more than a thousand times and every sample was compared with the songs. Found and repaired: changing the speed jumped to another place in the song; two quick presses clicked; a jump or skip left a tenth of a second of silence; changing the queue during a crossfade broke the fade; Repeat One pressed near the end repeated the wrong song. Proved on a simulated iPhone, also with buttons in random order. Nobody has listened to it on a real iPhone. Open: when a song takes very long to open, the one before can still end with a click.",
-      "updated": "2026-12-25T13:12:54Z",
+      "status": "testing",
+      "note": "Buttons were pressed in random order more than a thousand times and every sample was compared with the songs. Found and repaired: changing the speed jumped to another place in the song; two quick presses clicked; a jump or skip left a tenth of a second of silence; changing the queue during a crossfade broke the fade; Repeat One pressed near the end repeated the wrong song. Proved on a simulated iPhone, also with buttons in random order. Nobody has listened to it on a real iPhone. Open: in one test, songs of an album on the iPhone lose their first hundredth of a second, as if each were started anew. We do not know yet whether that is the app or the test. Also open: when a song takes very long to open, the one before can still end with a click.",
+      "updated": "2026-12-25T13:34:48Z",
       "commits": [
         "a8ae65fa",
         "5c970fbb",
@@ -796,8 +796,8 @@
   ],
   "replies": [],
   "limits": {
-    "at": "2026-12-25T13:12:40Z",
-    "window": 94,
+    "at": "2026-12-25T13:34:09Z",
+    "window": 97,
     "reset": "2026-12-25T14:50:00Z",
     "week": 77
   }
