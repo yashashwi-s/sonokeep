@@ -1102,6 +1102,7 @@ public enum SyncMergeEngine {
             merged.playCount = max(remote.playCount, local.playCountSyncedBaseline + remoteIncrease) + pendingLocalPlays
             merged.playCountSyncedBaseline = local.playCountSyncedBaseline + remoteIncrease
         }
+        merged.skipCount = max(local.skipCount, remote.skipCount)
         if let remoteLast = remote.lastPlayed {
             if let localLast = local.lastPlayed {
                 merged.lastPlayed = max(localLast, remoteLast)
