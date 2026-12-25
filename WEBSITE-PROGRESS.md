@@ -19,6 +19,8 @@ December 25, fifth round: a stronger first sentence on the Vespertine page. type
 
 December 25, sixth round: every sentence read again and what the pages say about SonoKeep compared with the feature list and the changelog of version 1.0; nothing had to change. typecheck, build and verify.mjs pass; 19 pages at four widths, light and dark, show no faults. The makers' sites and the App Store still cannot be opened from the cloud, so it is not known here whether version 1.0.1 is out.
 
+December 25, seventh round: words read again, no change. typecheck, build and verify.mjs pass; 19 pages at three widths (phone and Mac light, tablet dark) have no sideways scrolling and no script errors. The makers' sites and the App Store still cannot be opened from the cloud.
+
 ## Decisions
 - The comparison starts with what SonoKeep does for people who own their files; the questions are asked from their side, in one list.
 - A dash means that nothing was found on the maker's pages. It is explained below each table.
