@@ -49,6 +49,7 @@ Left: a saved queue that held songs from a server still counts them in its row; 
 For claude/neon-mobile (MobilePlaybackController): writes to the shared settings during init, also in the stand-in player of a locked start; the heart on a server's song looks saved and is gone after a restart; a queue of server songs is not restored.
 A type check on Linux with empty stand-ins for Apple's frameworks (as REVIEW.md describes it; the app in 16 parts, errors compared with those of 59ec950c) found no contradiction in anything up to IOS-112. SwiftUI itself is not checked that way.
 GREEN on both, everything: 34a2fc84 (534 iPhone tests, 2 skipped; all Mac tests), with IOS-103 to IOS-109. The commit "docs: the newest repairs go to the Macs" checks the rest (a widget during a loop, IOS-110 to IOS-112).
+R-107, R-110 and R-111 of REVIEW.md only exist where this branch and others are together. R-107 and R-110 are repaired on claude/all; R-111 (a changed file whose length was read wrongly before) is rare and open there. Nothing to change here before the merge.
 Decision: the filter chips stay as they are. Library pages use one kind (rounded, with a check mark), tool pages the instrument kind; making them alike changes looks nobody can see here.
 
 ## State (25 December, 14:25, end of the eighth cloud run)
