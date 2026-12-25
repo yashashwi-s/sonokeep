@@ -94,9 +94,12 @@ struct MobileDriveModeView: View {
                 }
                 Spacer(minLength: 4)
                 driveButton("forward.fill", String(localized: "Next song"), size: 60) { skip(forward: true) }
+                    .disabled(!controller.hasSongToSkipTo)
+                    .opacity(controller.hasSongToSkipTo || controller.currentTrack == nil ? 1 : 0.35)
             }
             .frame(maxWidth: 390)
             .disabled(controller.currentTrack == nil)
+            .opacity(controller.currentTrack == nil ? 0.35 : 1)
         }
     }
 
@@ -113,6 +116,8 @@ struct MobileDriveModeView: View {
     }
 
     private func skip(forward: Bool) {
+        // After the last song a swipe would stop the music.
+        guard !forward || controller.hasSongToSkipTo else { return }
         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
         Task {
             if forward { await controller.nextTrack() }

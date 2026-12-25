@@ -1339,12 +1339,12 @@ private struct NowPlayingStage: View {
             } label: {
                 Image(systemName: "forward.fill")
                     .font(.title2)
-                    .foregroundStyle(theme.ink)
+                    .foregroundStyle(theme.ink.opacity(controller.hasSongToSkipTo ? 1 : 0.35)) // as in the small player
                     .frame(width: 48, height: 48)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(controller.currentQueueIndex + 1 >= controller.queue.count && controller.repeatMode != .all)
+            .disabled(!controller.hasSongToSkipTo)
             .accessibilityLabel("Next song")
 
             Spacer(minLength: 0)
