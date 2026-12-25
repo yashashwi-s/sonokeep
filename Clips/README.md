@@ -13,6 +13,7 @@ them. Terminal needs Accessibility and Screen Recording in System Settings > Pri
   many pictures really changed; nothing is added to make it smoother.
 - `prepare/files.py`: made-up files for undo, works and moving-in. `recorder/finder.swift`: a Finder window beside the app, and fields and columns.
 - `collection.sh`: the made-up collection (silent files, old paintings as covers). `song.py`: our own small piece of music.
+- `joins.py`: measures in the recording of seven-files whether the music runs on over the joins: `python3 Clips/joins.py clips-out/seven-files/whole.wav clips-out/seven-files/seven-files.mkv` (or .mov).
 - `edit.py CLIP FOLDER`: the cut. `--record` and `--edit` do only one half.
 - `half-a-million` and `rows` open a prepared library with `CLIPS_SONGS` songs (20000 if it is not set): `CLIPS_SONGS=500000 CLIPS_FRESH_USER=yes Clips/make.sh half-a-million`. See `notes-rows.md`.
 - On GitHub: write the name of the clip into `record-now.txt` and push.

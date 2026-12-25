@@ -1,0 +1,47 @@
+# One piece of music in seven files, seven formats. One double click, then the hand is still and the mark goes down the list.
+launch
+sleep 4
+click~ Choose Folder
+sleep 3
+folder music
+wait 90 Choose Your Starting View
+sleep 20
+try~ Not Now
+sleep 1
+window 0 40 900 640
+key ctrl+cmd+1
+sleep 1.5
+click All Tracks
+sleep 1
+key ctrl+cmd+s
+sleep 1
+menu View > Hide Right Panel
+key cmd+=
+key cmd+=
+key cmd+=
+sleep 0.5
+column Genre
+column Year
+column Album
+column Rating
+scroll -9000 1
+sleep 1
+shot list
+tree list
+point 560 470
+sleep 1
+record seven-files 0 40 900 640
+sleep 1.5
+mark play
+play After Rain, part 1
+mark playing
+sleep 0.4
+point 600 500
+sleep 14
+shot in the middle
+sleep 14
+mark end
+cut
+shot the end
+tree the end
+quit

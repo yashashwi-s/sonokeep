@@ -1,7 +1,7 @@
 {
  "area": "film",
- "now": "This round is finished: clips 1, 3, 7 and 8 with the kit. Clips 4, 5 and 9 need your own devices in January.",
- "updated": "2026-12-25T06:37:00Z",
+ "now": "A new clip is being recorded: one piece of music in seven files of seven different formats, and the music runs on.",
+ "updated": "2026-12-25T07:29:01Z",
  "cards": [
   {
    "id": "CLIP-0",
@@ -73,11 +73,11 @@
    "title": "The iPad in landscape, with keyboard and finger",
    "type": "film",
    "status": "you",
-   "note": "Not good enough from the simulator: the critic gave 5 of 10. It is clearly a real iPad app, but the queue snaps open and a cover flashes grey. It needs a recording on your own iPad: the whole screen, wall, album, queue beside it, next song. Please also try to drag a song into the queue: in the simulator the app never took it. Without a recording this clip is left out.",
+   "note": "Not good enough from the simulator: the critic gave 5 of 10. It is clearly a real iPad app, but the queue snaps open and a cover flashes grey. It would need a recording on a real iPad: the whole screen, wall, album, queue beside it, next song. If you have no iPad, do nothing: then this clip is left out.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-25T06:43:00Z"
+   "updated": "2026-12-25T07:29:01Z"
   },
   {
    "id": "CLIP-6",
@@ -148,19 +148,30 @@
    "id": "CLIP-11",
    "title": "A playlist goes from the Mac to the iPhone",
    "type": "film",
-   "status": "you",
-   "note": "Not recorded. The Mac asks a question about the local network that nobody can answer at GitHub. The plan and the scripts are ready for your Mac; without it this clip is left out.",
+   "status": "done",
+   "note": "Not recorded. It needs a real iPhone, and you wrote that you have none. So this clip is left out, unless somebody lends you one; nothing is waiting for you here.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-25T06:43:00Z"
+   "updated": "2026-12-25T07:29:01Z"
+  },
+  {
+   "id": "CLIP-12",
+   "title": "One piece of music, seven files, seven formats",
+   "type": "film",
+   "status": "doing",
+   "note": "From what you wrote about all formats: MP3, FLAC, AAC, Ogg, Apple Lossless, Opus and WavPack one after the other, and the music should run on without a gap. It is only finished if a measurement of the recording shows that. The recording can only be looked at when the board answers again.",
+   "commits": [],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-25T07:29:01Z"
   }
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T06:35:30Z",
-  "window": 46,
+  "at": "2026-12-25T07:27:04Z",
+  "window": 60,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 58
+  "week": 60
  }
 }

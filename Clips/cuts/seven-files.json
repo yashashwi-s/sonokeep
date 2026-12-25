@@ -1,0 +1,11 @@
+{
+ "number": 12,
+ "points": 900,
+ "crop": [0, 72, 800, 450],
+ "parts": [["play-0.6", "playing+27.2"]],
+ "size": 40,
+ "caption": [
+  {"text": "One piece of music, cut into seven files. Every file is a different format.", "from": 0, "to": 6, "at": [60, 980]},
+  {"text": "Listen for the joins.", "from": 6.5, "to": 11, "at": [60, 980]}
+ ]
+}
