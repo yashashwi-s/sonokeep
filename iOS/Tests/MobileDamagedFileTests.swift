@@ -255,6 +255,10 @@ final class MobileDamagedFileTests: XCTestCase {
         XCTAssertEqual(lines.count, 5_000)
         XCTAssertTrue(lines.first?.text.hasPrefix("la la") == true)
 
+        // Written out for every time, a long line made 600 MB of text.
+        let long = String(repeating: "[00:01.00]", count: 3_000) + String(repeating: "word ", count: 40_000)
+        XCTAssertLessThan(LyricsManager.stripTimestamps(from: long).utf8.count, 1_000_000)
+
         // A chorus keeps its timed words.
         let chorus = LyricsManager.parseLRC("[00:01.00][00:20.00]<00:01.00>Hey <00:01.50>you").lines
         XCTAssertEqual(chorus.map(\.words.count), [2, 2])

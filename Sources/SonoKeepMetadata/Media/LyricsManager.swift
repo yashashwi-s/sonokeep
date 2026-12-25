@@ -50,9 +50,10 @@ public enum LyricsManager {
             let lyricText = ns.substring(from: lyricStart).trimmingCharacters(in: .whitespaces)
 
             // Every time in front of a line gets its own copy of the timed words. A damaged line with thousands of both
-            // would fill the memory, so a line sung that often keeps only its text.
+            // would fill the memory, and so would its text once it is written out for every time. A line sung that often
+            // keeps only its text, and no more of it than a line has.
             let textOnly = tMatches.count > 20
-                ? SyncedLyricLine.parseEnhancedWords(from: lyricText, lineTimestamp: 0).plainText : nil
+                ? String(SyncedLyricLine.parseEnhancedWords(from: lyricText, lineTimestamp: 0).plainText.prefix(200)) : nil
 
             for match in tMatches {
                 let mins = Double(ns.substring(with: match.range(at: 1))) ?? 0
