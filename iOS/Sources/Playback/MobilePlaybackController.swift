@@ -2873,6 +2873,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         undoLastEQChange(for: telemetry.outputRouteKind, deviceName: telemetry.outputRouteName)
     }
 
+    /// The preset of one's own that saving under this name would replace.
+    func customEQPreset(named name: String) -> EQPreset? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let finalName = trimmed.isEmpty ? String(localized: "Custom Preset") : trimmed
+        return customEQPresets.first { $0.name.localizedCaseInsensitiveCompare(finalName) == .orderedSame }
+    }
+
     @discardableResult
     public func saveCustomEQPreset(name: String, from settings: EQSettings) -> EQPreset {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)

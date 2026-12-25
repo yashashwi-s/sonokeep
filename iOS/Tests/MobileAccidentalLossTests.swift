@@ -40,4 +40,17 @@ final class MobileAccidentalLossTests: XCTestCase {
         player.undoLastEQChange(for: .bluetooth)
         XCTAssertEqual(player.perRouteEQ.settings(for: .bluetooth).preampDb, -1)
     }
+
+    /// Saving under a name that is taken replaced the older preset without a word. The page asks when this finds one.
+    func testAPresetNameThatIsTakenIsNoticed() throws {
+        let player = try makePlayer()
+        XCTAssertNil(player.customEQPreset(named: "Kitchen"))
+        let kitchen = player.saveCustomEQPreset(name: "Kitchen", from: sound(-3))
+        XCTAssertEqual(player.customEQPreset(named: " kitchen ")?.id, kitchen.id)
+        XCTAssertNil(player.customEQPreset(named: "Kitchen 2"))
+
+        XCTAssertNil(player.customEQPreset(named: " "))
+        let unnamed = player.saveCustomEQPreset(name: "", from: sound(-4))
+        XCTAssertEqual(player.customEQPreset(named: " ")?.id, unnamed.id)
+    }
 }
