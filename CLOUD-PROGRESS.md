@@ -23,6 +23,7 @@ Already repaired here, so that nobody does it twice: the rows of the iPad queue 
 
 IOS-113 (the commit before dec358ec): "… is not in range" goes away when that Mac is seen again, also with automatic sync off (`handleDiscoveredMacsUpdate`); test testNotInRangeGoesAwayWhenThatMacIsBack (MobileConnectTests). GREEN on both, everything: 47eba945 (547 iPhone tests; all Mac tests), with IOS-113 and IOS-114.
 IOS-114: a single server download that fails after its page was left says so, with the song's name as title (MobileOpenSubsonicView). No test of its own, only built and read; the message itself was not seen.
+IOS-115: the same for saving a playlist in Sonic Discover and in Years & Formats, and for removing a physical copy on the shelf; one helper for all of them, `PagePresence.say(_:title:onPage:)`, which IOS-114 uses too. Test testAProblemIsSaidByTheWindowWhenItsPageWasLeft (MobileRound9ActionsTests). Not proved yet: in the check of the commit "docs: the last small repair goes to the Macs".
 
 ## State (25 December, 17:45, end of the ninth cloud run)
 
@@ -49,7 +50,7 @@ IOS-110 (85e2b530 to 2a8d3fa7), small open points; tests in MobileRound9LeftTest
 Left on purpose: after a whole album was renamed and an iPad window changed its width, Back can lead to one page "not found". Left: when iOS ends the app after Stop After Current or a sleep timer, Play repeats the finished song (tests want that place).
 IOS-111 (48a5c210 to b2d8ac20), actions tapped twice or left midway, in every page; tests in MobileRound9ActionsTests.
 Rule: what ends after its page was left says so with `MobileIntentRouter.shared.say(_:title:)`; `PagePresence` knows whether the page is still there.
-Left: errors from deleting a physical copy or a bookmark, and Save in Discover and in Years & Formats are still lost when the page is gone.
+Left: errors from deleting a bookmark, or a physical copy on the page of an album, are still lost when the page is gone.
 IOS-110 and IOS-111 were read by another helper: two small faults and a doubt, repaired in ae76742a.
 IOS-112 (a0da55d9 to 48617050), the app starts again; tests in MobileRound9AgainTests; read by another helper, two faults repaired in ace873c3.
 Left: a saved queue that held songs from a server still counts them in its row; they are missing when it is opened, as the question before saving says.
