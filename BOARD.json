@@ -1,29 +1,29 @@
 {
   "area": "sound",
   "by": "neon",
-  "now": "Sixteen verified library, speed, tag, playlist, backup and phone-sync repairs passed on iPhone and in every library, tag, speed and sync test on the Mac. Finishing the last drive-sync repair before the next Mac and iPhone check.",
-  "updated": "2026-12-25T15:08:00Z",
+  "now": "The first big part is green on the iPhone and in all its own tests on the Mac. The review found three rare faults in it; they are repaired next, together with the last work on syncing to a drive.",
+  "updated": "2026-12-25T15:57:38Z",
   "cards": [
     {
       "id": "NLB-1",
       "title": "Faster library scans, search, smart playlists, statistics, duplicates and imports",
       "type": "speed",
-      "status": "done",
-      "note": "Collection summaries, classical repertoire index and listening insights are much faster with identical numbers: on 500,000 songs, format summary dropped from 31.5 seconds to 0.83 seconds (38x faster), classical index from 2.83 seconds to 1.78 seconds, and all-time insights from 3.07 seconds to 1.34 seconds; on 50,000 songs, format summary dropped from 460 ms to 68 ms. Proved on iPhone (green) and on Mac (all Core tests green; one unrelated known Mac window test failed in the same run). Next: speed up search, smart playlists, duplicate finder and player imports.",
+      "status": "doing",
+      "note": "Done and tested on Mac and iPhone: with 500,000 songs the overview of formats takes 0.8 instead of 31.5 seconds, the list of classical works 1.8 instead of 2.8, and the listening statistics 1.3 instead of 3.1, with the same numbers as before. Next: search, smart playlists, duplicates and imports from other players.",
       "commits": [
         "85684e48",
         "1f195aed"
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-25T15:08:00Z"
+      "updated": "2026-12-25T15:57:38Z"
     },
     {
       "id": "NLB-2",
       "title": "Protect library data during scans, edits, disconnects and unusual file names",
       "type": "bug",
-      "status": "done",
-      "note": "Folder renames, relocations and removals handle accents, Korean, Japanese and older compatibility letters in under 2 ms on 500,000 songs (even on a Korean-named drive, down from 4.8 seconds); scans keep listening position, skip rules, sync counters and sound analysis written meanwhile; Inbox Undo keeps its record when a drive is away, restores beside a re-downloaded song without overwriting or blocking older filings, tidies the library on partial undos, and never deletes songs moved since filing. Proved on iPhone (green) and in all library and Inbox tests on the Mac.",
+      "status": "doing",
+      "note": "Folders with accents, Korean or Japanese names are renamed or removed in a few thousandths of a second with 500,000 songs, instead of about 5 seconds. A scan keeps your place in long recordings and your choices, and Undo Filing never replaces a file. Tested on Mac and iPhone. The review found three rare faults that are open: some songs under a drive name with several accents do not follow a renamed folder, and Undo Filing can leave songs in the library or give lyrics to the wrong copy when something is in the way.",
       "commits": [
         "b4ad6911",
         "da6f5774",
@@ -33,7 +33,7 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-25T15:08:00Z"
+      "updated": "2026-12-25T15:57:38Z"
     },
     {
       "id": "NLB-3",
@@ -62,7 +62,7 @@
       "title": "Syncing with a phone or a drive loses, doubles or brings back nothing",
       "type": "bug",
       "status": "doing",
-      "note": "Three phone-sync repairs passed on iPhone (green) and in all Mac sync tests (skip counts from the Mac reach the phone, phone tag edits keep separate Mac edits on read-only or away drives, and a second phone cannot overwrite a newer edit with an older one). Five of six drive-sync repairs are now written and tested on our work branch; finishing the last one (two sync profiles sharing one drive) next before sending them to the Mac and iPhone check.",
+      "note": "Syncing with a phone is tested on Mac and iPhone. For syncing to a drive five of six repairs are written: nothing is doubled after a library is added again, playlists stay when the music disk is away, and a full drive keeps the good copy. Still open: a converted song can get an old loudness value or old title, and two devices that share one folder on a drive.",
       "commits": [
         "ad7b9da3",
         "644c6d85",
@@ -70,7 +70,7 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-25T15:08:00Z"
+      "updated": "2026-12-25T15:57:38Z"
     }
   ],
   "replies": []
