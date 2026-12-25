@@ -152,7 +152,17 @@ public final class MobileIntentRouter: ObservableObject {
     /// Why a file opened from another app could not be added.
     @Published var openedFileError: String?
 
-    var hasWindowMessage: Bool { queueResumeError != nil || playlistError != nil || openedFileError != nil }
+    /// How things ended whose page was left meanwhile.
+    @Published private(set) var pageMessages: [MobileWindowMessage] = []
+
+    var hasWindowMessage: Bool {
+        queueResumeError != nil || playlistError != nil || openedFileError != nil || !pageMessages.isEmpty
+    }
+
+    /// For the end of something whose page can't say it any more.
+    func say(_ text: String, title: String) {
+        pageMessages.append(MobileWindowMessage(kind: .page(title), text: text))
+    }
 
     /// The next message for the user. It is gone afterwards, so of several open windows only one can show it.
     func takeWindowMessage() -> MobileWindowMessage? {
@@ -164,7 +174,9 @@ public final class MobileIntentRouter: ObservableObject {
             playlistError = nil
             return MobileWindowMessage(kind: .playlist, text: text)
         }
-        guard let text = openedFileError else { return nil }
+        guard let text = openedFileError else {
+            return pageMessages.isEmpty ? nil : pageMessages.removeFirst()
+        }
         openedFileError = nil
         return MobileWindowMessage(kind: .openedFile, text: text)
     }

@@ -20,6 +20,31 @@ final class LibraryChange: ObservableObject {
 
     @Published private(set) var isWorking = false
     @Published var failure: Failure?
+    private let presence = PagePresence()
+    private let router: MobileIntentRouter
+
+    init(router: MobileIntentRouter? = nil) {
+        self.router = router ?? .shared
+    }
+
+    func pageAppeared() { presence.appeared() }
+
+    /// Back and another tab can be tapped while a change is being saved, and the page of an album closes by itself with
+    /// its last song. A problem the page did not get to show is then said by the window.
+    func pageDisappeared() {
+        presence.disappeared()
+        guard presence.isLeft, let unseen = failure else { return }
+        failure = nil
+        router.say(unseen.detail, title: unseen.title)
+    }
+
+    private func say(_ problem: Failure) {
+        if presence.isLeft {
+            router.say(problem.detail, title: problem.title)
+        } else {
+            failure = problem
+        }
+    }
 
     func perform(_ failureTitle: String, _ work: @escaping @MainActor () async throws -> Void) {
         guard !isWorking else { return }
@@ -35,14 +60,14 @@ final class LibraryChange: ObservableObject {
             do { try await work() }
             catch let error as MusicCleanupError {
                 MobileHaptics.error()
-                failure = Failure(title: String(localized: "Some storage is still in use"), detail: error.plainText)
+                say(Failure(title: String(localized: "Some storage is still in use"), detail: error.plainText))
             }
             catch {
                 MobileHaptics.error()
-                failure = Failure(
+                say(Failure(
                     title: failureTitle,
                     detail: UserFacingErrorFormatter.format(error, fallback: String(localized: "Please try again."))
-                )
+                ))
             }
         }
     }
@@ -108,6 +133,8 @@ extension View {
             .alert(item: Binding(get: { change.failure }, set: { change.failure = $0 })) { failure in
                 Alert(title: Text(failure.title), message: Text(failure.detail), dismissButton: .default(Text("OK")))
             }
+            .onAppear { change.pageAppeared() }
+            .onDisappear { change.pageDisappeared() }
     }
 }
 
