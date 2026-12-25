@@ -1,0 +1,122 @@
+import Foundation
+import XCTest
+@testable import SonoKeepCore
+@testable import SonoKeepMetadata
+
+/// Regression tests for Enhanced LRC inline word-timestamp preservation across
+/// LRCBuilderEngine (parse/offset, shiftAll, nudgeLine, stamp) and LyricsManager (formatLRC, shiftLRC).
+final class LyricsWordTimingTests: XCTestCase {
+
+    // MARK: - LRCBuilderEngine Enhanced Word Timestamps
+
+    func testSavingLyricsWithAnOffsetKeepsTheTimesOfTheWords() {
+        let source = "[offset:500]\n[00:10.00]<00:10.00>Hello <00:10.50>world\n[00:12.00]Next"
+        let before = LyricsManager.parseLRC(source).lines
+        let saved = LRCBuilderEngine.renderLRC(lines: LRCBuilderEngine.parseLines(from: source))
+        let after = LyricsManager.parseLRC(saved).lines
+
+        XCTAssertFalse(saved.contains("[offset"), saved)
+        XCTAssertEqual(before.map(\.text), after.map(\.text))
+        XCTAssertEqual(before.map(\.words.count), after.map(\.words.count))
+        for (old, new) in zip(before, after) {
+            XCTAssertEqual(old.timestampSeconds, new.timestampSeconds, accuracy: 0.011)
+            for (oldWord, newWord) in zip(old.words, new.words) {
+                XCTAssertEqual(oldWord.timestampSeconds, newWord.timestampSeconds, accuracy: 0.011, oldWord.text)
+            }
+        }
+    }
+
+    func testShiftAllShiftsInlineWordTimestampsAndClampsAtZero() {
+        let source = "[00:01.00]<00:01.00>Hello <00:01.50>world\n[00:03.00]<00:03.00>Again <00:03.25>now"
+        var lines = LRCBuilderEngine.parseLines(from: source)
+
+        // Positive shift
+        LRCBuilderEngine.shiftAll(lines: &lines, by: 2.5)
+        let afterPos = LyricsManager.parseLRC(LRCBuilderEngine.renderLRC(lines: lines)).lines
+        XCTAssertEqual(afterPos.count, 2)
+        XCTAssertEqual(afterPos[0].timestampSeconds, 3.5, accuracy: 0.011)
+        XCTAssertEqual(afterPos[0].words.map(\.text), ["Hello ", "world"])
+        XCTAssertEqual(afterPos[0].words[0].timestampSeconds, 3.5, accuracy: 0.011)
+        XCTAssertEqual(afterPos[0].words[1].timestampSeconds, 4.0, accuracy: 0.011)
+        XCTAssertEqual(afterPos[1].timestampSeconds, 5.5, accuracy: 0.011)
+        XCTAssertEqual(afterPos[1].words[0].timestampSeconds, 5.5, accuracy: 0.011)
+        XCTAssertEqual(afterPos[1].words[1].timestampSeconds, 5.75, accuracy: 0.011)
+
+        // Negative shift clamps both line and inline word timestamps at 0
+        LRCBuilderEngine.shiftAll(lines: &lines, by: -10.0)
+        let afterNeg = LyricsManager.parseLRC(LRCBuilderEngine.renderLRC(lines: lines)).lines
+        XCTAssertEqual(afterNeg[0].timestampSeconds, 0.0, accuracy: 0.011)
+        XCTAssertEqual(afterNeg[0].words[0].timestampSeconds, 0.0, accuracy: 0.011)
+        XCTAssertEqual(afterNeg[0].words[1].timestampSeconds, 0.0, accuracy: 0.011)
+    }
+
+    func testNudgeLineShiftsInlineWordTimestampsOnlyForTargetLine() {
+        let source = "[00:10.00]<00:10.00>Hello <00:10.50>world\n[00:12.00]<00:12.00>Stay <00:12.40>put"
+        var lines = LRCBuilderEngine.parseLines(from: source)
+
+        LRCBuilderEngine.nudgeLine(lines: &lines, index: 0, by: -0.3)
+        let parsed = LyricsManager.parseLRC(LRCBuilderEngine.renderLRC(lines: lines)).lines
+        XCTAssertEqual(parsed.count, 2)
+        XCTAssertEqual(parsed[0].timestampSeconds, 9.7, accuracy: 0.011)
+        XCTAssertEqual(parsed[0].words.map(\.text), ["Hello ", "world"])
+        XCTAssertEqual(parsed[0].words[0].timestampSeconds, 9.7, accuracy: 0.011)
+        XCTAssertEqual(parsed[0].words[1].timestampSeconds, 10.2, accuracy: 0.011)
+
+        // Second line must remain untouched
+        XCTAssertEqual(parsed[1].timestampSeconds, 12.0, accuracy: 0.011)
+        XCTAssertEqual(parsed[1].words[0].timestampSeconds, 12.0, accuracy: 0.011)
+        XCTAssertEqual(parsed[1].words[1].timestampSeconds, 12.4, accuracy: 0.011)
+    }
+
+    func testStampShiftsInlineWordTimestampsWhenAlreadyStampedAndWhenUnstamped() {
+        // 1. Re-stamping an already-stamped line shifts inline words by (newTime - oldTime)
+        var lines = LRCBuilderEngine.parseLines(from: "[00:10.00]<00:10.00>Hello <00:10.50>world")
+        LRCBuilderEngine.stamp(lines: &lines, index: 0, atSeconds: 15.25)
+        let restamped = LyricsManager.parseLRC(LRCBuilderEngine.renderLRC(lines: lines)).lines
+        XCTAssertEqual(restamped.count, 1)
+        XCTAssertEqual(restamped[0].timestampSeconds, 15.25, accuracy: 0.011)
+        XCTAssertEqual(restamped[0].words.map(\.text), ["Hello ", "world"])
+        XCTAssertEqual(restamped[0].words[0].timestampSeconds, 15.25, accuracy: 0.011)
+        XCTAssertEqual(restamped[0].words[1].timestampSeconds, 15.75, accuracy: 0.011)
+
+        // 2. Stamping a line whose timestampSeconds was cleared (nil) aligns inline words from earliest word time
+        lines[0].timestampSeconds = nil
+        LRCBuilderEngine.stamp(lines: &lines, index: 0, atSeconds: 20.0)
+        let aligned = LyricsManager.parseLRC(LRCBuilderEngine.renderLRC(lines: lines)).lines
+        XCTAssertEqual(aligned.count, 1)
+        XCTAssertEqual(aligned[0].timestampSeconds, 20.0, accuracy: 0.011)
+        XCTAssertEqual(aligned[0].words.map(\.text), ["Hello ", "world"])
+        XCTAssertEqual(aligned[0].words[0].timestampSeconds, 20.0, accuracy: 0.011)
+        XCTAssertEqual(aligned[0].words[1].timestampSeconds, 20.5, accuracy: 0.011)
+    }
+
+    // MARK: - LyricsManager Enhanced Word Timestamps
+
+    func testShiftingMovesTheWordsWithTheLine() {
+        let source = "[00:10.00]<00:10.00>Hello <00:10.50>world\n[00:12.00]Next"
+        let shifted = LyricsManager.shiftLRC(source, offsetSeconds: 0.5)
+        let lines = LyricsManager.parseLRC(shifted).lines
+
+        XCTAssertEqual(lines.map(\.text), ["Hello world", "Next"])
+        XCTAssertEqual(lines.first?.timestampSeconds ?? -1, 10.5, accuracy: 0.011)
+        let words = lines.first?.words ?? []
+        XCTAssertEqual(words.map(\.text), ["Hello ", "world"], shifted)
+        guard words.count == 2 else { return }
+        XCTAssertEqual(words[0].timestampSeconds, 10.5, accuracy: 0.011)
+        XCTAssertEqual(words[1].timestampSeconds, 11.0, accuracy: 0.011)
+    }
+
+    func testFormatLRCAndShiftLRCClampWordTimestampsAtZero() {
+        let source = "[00:01.00]<00:01.00>Early <00:01.80>bird\n[00:04.00]Plain line"
+        let shifted = LyricsManager.shiftLRC(source, offsetSeconds: -1.5)
+        let parsed = LyricsManager.parseLRC(shifted).lines
+
+        XCTAssertEqual(parsed.count, 2)
+        XCTAssertEqual(parsed[0].timestampSeconds, 0.0, accuracy: 0.011)
+        XCTAssertEqual(parsed[0].words.count, 2)
+        XCTAssertEqual(parsed[0].words[0].timestampSeconds, 0.0, accuracy: 0.011)
+        XCTAssertEqual(parsed[0].words[1].timestampSeconds, 0.3, accuracy: 0.011)
+        XCTAssertEqual(parsed[1].timestampSeconds, 2.5, accuracy: 0.011)
+        XCTAssertTrue(parsed[1].words.isEmpty)
+    }
+}

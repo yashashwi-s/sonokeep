@@ -95,23 +95,52 @@ public enum LyricsManager {
             return lhs.offset < rhs.offset
         }.map(\.element)
         for line in sortedLines {
-            let clamped = max(0.0, line.timestampSeconds)
-            let totalCentis = Int(clamped: (clamped * 100.0).rounded())
-            let mins = totalCentis / 6000
-            let secs = (totalCentis % 6000) / 100
-            let centis = totalCentis % 100
-            out.append(String(format: "[%02d:%02d.%02d]%@", mins, secs, centis, line.text))
+            let body: String
+            if !line.words.isEmpty {
+                body = line.words.map { word in
+                    "\(formatWordTimestamp(word.timestampSeconds))\(word.text)"
+                }.joined()
+            } else {
+                body = line.text
+            }
+            out.append("\(formatLineTimestamp(line.timestampSeconds))\(body)")
         }
         return out.joined(separator: "\n")
     }
 
+    private static func formatLineTimestamp(_ seconds: Double) -> String {
+        let clamped = max(0.0, seconds)
+        let totalCentis = Int(clamped: (clamped * 100.0).rounded())
+        let mins = totalCentis / 6000
+        let secs = (totalCentis % 6000) / 100
+        let centis = totalCentis % 100
+        return String(format: "[%02d:%02d.%02d]", mins, secs, centis)
+    }
+
+    private static func formatWordTimestamp(_ seconds: Double) -> String {
+        let clamped = max(0.0, seconds)
+        let totalCentis = Int(clamped: (clamped * 100.0).rounded())
+        let mins = totalCentis / 6000
+        let secs = (totalCentis % 6000) / 100
+        let centis = totalCentis % 100
+        return String(format: "<%02d:%02d.%02d>", mins, secs, centis)
+    }
+
     /// Shifts every timestamp in an LRC string by `offsetSeconds` (positive delays lyrics, negative advances them; clamped >= 0).
+    /// Preserves and shifts Enhanced LRC word-level timestamps alongside line timestamps.
     public static func shiftLRC(_ lrcText: String, offsetSeconds: Double) -> String {
+        let delta = offsetSeconds.isFinite ? offsetSeconds : 0.0
         let (lines, metadata) = parseLRC(lrcText)
         let shifted = lines.map { line in
             SyncedLyricLine(
-                timestampSeconds: max(0.0, line.timestampSeconds + offsetSeconds),
-                text: line.text
+                timestampSeconds: max(0.0, line.timestampSeconds + delta),
+                text: line.text,
+                words: line.words.map { word in
+                    SyncedLyricWord(
+                        timestampSeconds: max(0.0, word.timestampSeconds + delta),
+                        text: word.text
+                    )
+                }
             )
         }
         return formatLRC(shifted, metadata: metadata)
