@@ -27,6 +27,7 @@ final class MapDrawing {
 
     func install(_ route: RouteDraft) {
         pending?.cancel()
+        pending = nil
         solving = false
         solution = nil
         stroke = []
