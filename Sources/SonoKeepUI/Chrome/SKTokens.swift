@@ -848,23 +848,25 @@ struct ListPaneWidth: ViewModifier {
 /// A list and the songs of what is chosen in it, with a divider to drag. A split view does not get narrower than about 400
 /// points, whatever its parts say, and would reach below the sidebar. So a very narrow page shows both side by side without one.
 struct ListAndSongs<ListPane: View, SongsPane: View>: View {
-    let page: CGFloat
     @ViewBuilder let list: () -> ListPane
     @ViewBuilder let songs: () -> SongsPane
 
     static func isNarrow(_ page: CGFloat) -> Bool { page > 0 && page < 440 }
 
     var body: some View {
-        if Self.isNarrow(page) {
-            HStack(spacing: 0) {
-                list().frame(width: 160)
-                Divider()
-                songs().frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
-            }
-        } else {
-            HSplitView {
-                list()
-                songs()
+        // Measured around the panes: a split view that is too wide would say so and never become narrow.
+        GeometryReader { page in
+            if Self.isNarrow(page.size.width) {
+                HStack(spacing: 0) {
+                    list().frame(width: 160)
+                    Divider()
+                    songs().frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+                }
+            } else {
+                HSplitView {
+                    list()
+                    songs()
+                }
             }
         }
     }

@@ -114,6 +114,8 @@ public struct AudioIntegrityVerifierView: View {
                     .padding(.vertical, 2)
                 }
                 .listStyle(.inset)
+                .scrollContentBackground(.hidden)
+                .background(palette.surface)
             } else if !isRunning {
                 VStack(spacing: 6) {
                     Image(systemName: "checkmark.shield")

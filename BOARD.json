@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-25T01:23:00Z",
- "now": "All open work is written; two checks run one after the other, then what is red gets repaired.",
+ "updated": "2026-12-25T01:36:00Z",
+ "now": "Repairing what new pictures of fourteen pages showed; only two small tests are red.",
  "limits": {
-  "at": "2026-12-25T00:13:18Z",
-  "window": 37,
+  "at": "2026-12-25T01:20:00Z",
+  "window": 55,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 45
+  "week": 47
  },
  "cards": [
   {
@@ -648,8 +648,8 @@
    "id": "MAC-45",
    "title": "Radio, equalizer and Tag Workbench answer the click at once",
    "type": "speed",
-   "status": "testing",
-   "note": "The top of these pages is drawn first, the rest one frame later, and several parts are no longer built or measured twice. Written, not measured yet.",
+   "status": "done",
+   "note": "The top of these pages is drawn first, the rest one frame later, and several parts are no longer built or measured twice. On the slow test Mac: the radio page answers after 0.26 s instead of 0.8, the parts behind it follow; the equalizer still needs 0.7 s. Proved by the check of 25 December, 06:58.",
    "commits": [
     "e94d7a55",
     "739bb76d",
@@ -658,14 +658,14 @@
    ],
    "media": [],
    "comments": [],
-   "updated": "2026-12-25T00:00:00Z"
+   "updated": "2026-12-25T01:36:00Z"
   },
   {
    "id": "MAC-46",
    "title": "Undo for renaming playlists and folders, new folders, smart playlists, and Reload Tags",
    "type": "feature",
-   "status": "testing",
-   "note": "Command-Z takes back only its own change. Undo Filing and the undo of trashed duplicates act only in the library they belong to. Option-click on the red button asks once before all windows close with unsaved edits. Play and Add to Queue say so when the drive is away. Written with tests, the check is still to come.",
+   "status": "done",
+   "note": "Command-Z takes back only its own change. Undo Filing and the undo of trashed duplicates act only in the library they belong to. Option-click on the red button asks once before all windows close with unsaved edits. Play and Add to Queue say so when the drive is away. Proved by the check of 25 December, 06:58.",
    "commits": [
     "09b24acf",
     "72ea904f",
@@ -676,20 +676,20 @@
    ],
    "media": [],
    "comments": [],
-   "updated": "2026-12-25T00:06:00Z"
+   "updated": "2026-12-25T01:36:00Z"
   },
   {
    "id": "MAC-47",
    "title": "Files and folders from Finder can be dropped on the queue",
    "type": "feature",
-   "status": "testing",
-   "note": "They go into the library and to the end of the queue, one Undo takes them out of the queue again. Written with a test, the check is still to come.",
+   "status": "done",
+   "note": "They go into the library and to the end of the queue, one Undo takes them out of the queue again. Proved by the check of 25 December, 06:58.",
    "commits": [
     "c729ae51"
    ],
    "media": [],
    "comments": [],
-   "updated": "2026-12-25T00:06:00Z"
+   "updated": "2026-12-25T01:36:00Z"
   },
   {
    "id": "MAC-48",
@@ -719,6 +719,17 @@
    "media": [],
    "comments": [],
    "updated": "2026-12-25T01:23:00Z"
+  },
+  {
+   "id": "MAC-50",
+   "title": "Lists have the colour of the look, and small windows cut off fewer words",
+   "type": "polish",
+   "status": "testing",
+   "note": "In dark looks the list in Library Health was grey-brown; it, the queue, the listening history, the radio stations and the integrity check now use the colour of the look. Find Cover, Close Theater and Full Window are no longer cut off, and a fresh check says \"just now\" instead of \"in 0s\". Written, the pictures are still to come.",
+   "commits": [],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-25T01:36:00Z"
   }
  ],
  "replies": []

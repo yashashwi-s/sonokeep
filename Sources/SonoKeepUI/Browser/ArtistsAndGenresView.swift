@@ -104,7 +104,7 @@ public struct ArtistsView: View {
     }
 
     public var body: some View {
-        ListAndSongs(page: pageWidth) {
+        ListAndSongs {
             // Left Master Pane
             VStack(spacing: 0) {
                 VStack(spacing: 6) {
@@ -998,7 +998,7 @@ public struct GenresView: View {
     }
 
     public var body: some View {
-        ListAndSongs(page: pageWidth) {
+        ListAndSongs {
             // Left Master Pane
             VStack(spacing: 0) {
                 HStack(spacing: 5) {

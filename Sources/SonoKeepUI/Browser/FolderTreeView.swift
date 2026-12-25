@@ -80,7 +80,7 @@ public struct FolderTreeView: View {
     public var body: some View {
         let activePath = resolvedActivePath
 
-        ListAndSongs(page: pageWidth) {
+        ListAndSongs {
             // Left Pane: Folder Outline Tree
             VStack(spacing: 0) {
                 HStack(spacing: 5) {

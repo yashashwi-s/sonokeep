@@ -52,7 +52,7 @@ struct TheaterModeView: View {
                     .padding(.top, 50)
                     .padding(.bottom, embedded ? 16 : (state.studioDraft == nil ? 82 : 124))
                 VStack(spacing: 0) {
-                    header(compact: geo.size.width < 640).onHover { hovered = $0 }.focusSection()
+                    header(compact: geo.size.width < 760).onHover { hovered = $0 }.focusSection()
                     Spacer()
                     if !embedded {
                         VStack(spacing: 0) {
@@ -122,6 +122,7 @@ struct TheaterModeView: View {
                         Label("Close Theater", systemImage: "xmark")
                             .labelStyle(.titleAndIcon)
                     }
+                    .fixedSize()
                 }
                 Button {
                     state.expandEmbeddedTheaterToWindow()

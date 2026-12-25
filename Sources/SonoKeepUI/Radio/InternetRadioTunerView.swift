@@ -211,6 +211,8 @@ public struct InternetRadioTunerView: View {
                 }
             }
             .listStyle(.inset)
+            .scrollContentBackground(.hidden)
+            .background(palette.surface)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             discoveriesSidebar

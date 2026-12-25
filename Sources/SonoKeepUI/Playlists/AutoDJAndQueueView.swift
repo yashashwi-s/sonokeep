@@ -249,6 +249,8 @@ public struct AutoDJView: View {
                 }
             }
             .listStyle(.inset)
+            .scrollContentBackground(.hidden)
+            .background(palette.surface)
             .frame(height: 196)
 
             Divider()
@@ -549,6 +551,8 @@ public struct AutoDJView: View {
                     }
                 }
                 .listStyle(.inset)
+                .scrollContentBackground(.hidden)
+                .background(palette.surface)
             }
         }
     }
@@ -1133,6 +1137,8 @@ public struct PlayQueueView: View {
                     }
                 }
                 .listStyle(.inset)
+                .scrollContentBackground(.hidden)
+                .background(palette.surface)
                 .onKeyPressIfAvailable(.return) {
                     if let selID = selectedEntryID,
                        let idx = queueEntries.first(where: { $0.id == selID })?.index {

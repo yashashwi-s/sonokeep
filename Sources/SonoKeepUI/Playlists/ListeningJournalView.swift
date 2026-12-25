@@ -198,6 +198,8 @@ public struct ListeningJournalView: View {
                     }
                 }
                 .listStyle(.inset)
+                .scrollContentBackground(.hidden)
+                .background(palette.surface)
             }
         }
         .task(id: historyLoadKey) {
