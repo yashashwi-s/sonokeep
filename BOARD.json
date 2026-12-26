@@ -1,7 +1,7 @@
 {
   "area": "all",
-  "now": "All five parts of Neon have pushed nothing for more than twelve hours, so each needs one short message from you (first ticket). Everything Neon pushed was already read. 12 faults are still open, most of them small or rare.",
-  "updated": "2026-12-26T03:41:28Z",
+  "now": "All five parts of Neon have pushed nothing for more than thirteen hours, so each needs one short message from you (first ticket). Everything Neon pushed was already read. 12 faults are still open, most of them small or rare.",
+  "updated": "2026-12-26T04:41:09Z",
   "cards": [
     {
       "id": "NCK-1",
@@ -9,7 +9,7 @@
       "type": "test",
       "status": "you",
       "note": "Neon stopped on all five parts: speed, library, sound, safety, and iPhone and iPad. Open antigravity.google.com on the phone, open the conversation about each part and send: go on. The last work of its own came between 20:13 and 20:44 Indian time on 25 December, and a normal pause is at most four and a half hours. Neon has time until 08:00 on 27 December. Without a message nothing is lost: everything pushed so far is saved and read, but the open repairs wait. Finished on 25 December and tested on Mac and iPhone: the overview of formats of 500,000 songs takes 0.8 instead of 31.5 seconds, renaming a folder with Korean or Japanese names a few thousandths of a second instead of about 5 seconds, and room correction no longer drops a piece of sound when you jump. Speed on the Mac, library, sound and safety are green on the iPhone simulator. On the Mac each has one to three red tests; one of them is red for everybody, and Neon has now written what is probably its repair. The iPhone app could not be built in the last check because of one line, which is repaired and waits for the next check. Nothing is joined with the app yet, and the website did not need a change.",
-      "updated": "2026-12-26T03:41:28Z",
+      "updated": "2026-12-26T04:41:09Z",
       "commits": [],
       "media": [],
       "comments": []
