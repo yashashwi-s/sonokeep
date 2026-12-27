@@ -755,6 +755,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     internal func trackRegisteredUndoManager(_ manager: UndoManager?) {
         guard let manager else { return }
         if !registeredUndoManagers.contains(manager) {
+            // A new manager can get the address of one that is gone, and must not take over its steps.
+            undoTransactionStackByManager[ObjectIdentifier(manager)] = nil
             registeredUndoManagers.add(manager)
         }
         if !undoTransactionStackByManager.isEmpty {
