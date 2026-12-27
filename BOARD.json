@@ -1,16 +1,16 @@
 {
   "area": "mac",
   "by": "neon",
-  "now": "Neon's time ended at 08:00 Indian time on 27 December. The faster clicks and the battery part are joined with the app and wait for the Mac check. Three more parts are written and wait on side branches.",
-  "updated": "2026-12-27T02:48:40Z",
+  "now": "Neon's time is over. The faster clicks and the battery part are in the joined app. One small test of Undo was red on the Mac; it is repaired and is being checked again. Three more parts wait on side branches.",
+  "updated": "2026-12-27T03:44:11Z",
   "cards": [
     {
       "id": "NSP-1",
       "title": "Clicks, Select All, ratings and song lists react faster in large libraries",
       "type": "speed",
       "status": "testing",
-      "note": "Joined with the app today, together with the repair of editing a title directly in the song list; both wait for the Mac check. The check before was green on the iPhone, and on the Mac two tests of that editing were red. Measured on another computer with 500,000 songs: jumping to a song takes under 1 thousandth of a second instead of 1.5 seconds, and Select All 5 thousandths instead of 28.6 seconds.",
-      "updated": "2026-12-27T02:48:40Z",
+      "note": "Joined with the app. In the check this morning editing a title directly in the song list worked again on the Mac, and the iPhone was green. One test was red: a new window could take over old Undo steps of a closed one. That is repaired and is being checked again now. Measured on another computer with 500,000 songs: jumping to a song takes under 1 thousandth of a second instead of 1.5 seconds, and Select All 5 thousandths instead of 28.6 seconds.",
+      "updated": "2026-12-27T03:44:11Z",
       "commits": [
         "c7c789b4",
         "bdf26940",
@@ -51,8 +51,8 @@
       "title": "The app saves battery while music is paused or its window is hidden",
       "type": "speed",
       "status": "testing",
-      "note": "Joined with the app today and waits for the Mac check; alone it passed all its tests on the Mac and the iPhone. Still open is one look at the mini player on a real Mac when the app comes back after being hidden. The Bench page rests while music is paused or hidden, the sleep timer looks 120 instead of 3,601 times an hour, and covered windows no longer turn the record.",
-      "updated": "2026-12-27T02:48:40Z",
+      "note": "Joined with the app; all its tests passed on the Mac and the iPhone in the check this morning. Still open is one look at the mini player on a real Mac when the app comes back after being hidden. The Bench page rests while music is paused or hidden, the sleep timer looks 120 instead of 3,601 times an hour, and covered windows no longer turn the record.",
+      "updated": "2026-12-27T03:44:11Z",
       "commits": [
         "2822189f",
         "975ebf07",
