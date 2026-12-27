@@ -44,4 +44,16 @@ final class CrossfadeLimiterTests: XCTestCase {
         XCTAssertEqual(Array(out[2_000..<9_500]), Array(music[2_000..<9_500]))
         XCTAssertEqual(Array(out[21_000...]), Array(music[21_000...]))
     }
+
+    /// The reader begins a fade at the start of a block, so the device often stops exactly there, with none of it played yet.
+    func testAFadeIsNotHeardBeforeItsFirstFrameWasPlayed() {
+        let fade = HeardFade()
+        XCTAssertFalse(fade.isAudible(at: .max))
+        fade.note(isRunning: true, blockStart: 198_656, blockFrames: 2_048)
+        XCTAssertFalse(fade.isAudible(at: 198_656))
+        XCTAssertTrue(fade.isAudible(at: 198_657))
+        fade.note(isRunning: false, blockStart: 262_144, blockFrames: 2_048)
+        XCTAssertTrue(fade.isAudible(at: 264_191))
+        XCTAssertFalse(fade.isAudible(at: 264_192))
+    }
 }
