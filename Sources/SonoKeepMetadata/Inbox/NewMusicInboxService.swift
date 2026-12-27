@@ -876,6 +876,11 @@ public struct InboxFilingTransaction: Codable, Sendable, Hashable, Identifiable 
     public var isUndone: Bool
     /// The folder of the library the album was filed into. Nil in journals of older versions.
     public var library: String?
+    /// Destination library root folder used when filing this album, so Undo can tell whether the
+    /// drive or library folder itself is away vs. a single file deleted by the user. Nil in older journals.
+    public var destinationRoot: String?
+    /// Set by Undo when a file came back under another name, because its old one was taken again.
+    public var restoredUnderOtherNames: Bool?
 
     public init(
         id: UUID = UUID(),
@@ -887,7 +892,8 @@ public struct InboxFilingTransaction: Codable, Sendable, Hashable, Identifiable 
         sidecarMoves: [FileMoveRecord] = [],
         filedTracks: [Track] = [],
         isUndone: Bool = false,
-        library: String? = nil
+        library: String? = nil,
+        destinationRoot: String? = nil
     ) {
         self.id = id
         self.filedAt = filedAt
@@ -899,6 +905,7 @@ public struct InboxFilingTransaction: Codable, Sendable, Hashable, Identifiable 
         self.filedTracks = filedTracks
         self.isUndone = isUndone
         self.library = library
+        self.destinationRoot = destinationRoot
     }
 }
 
@@ -1584,7 +1591,8 @@ public final class NewMusicInboxService: @unchecked Sendable {
                     sidecarMoves: executedSidecarMoves,
                     filedTracks: filedTracks,
                     isUndone: false,
-                    library: library
+                    library: library,
+                    destinationRoot: libraryRoot.standardizedFileURL.path
                 ))
             }
         } catch {
@@ -1622,32 +1630,132 @@ public final class NewMusicInboxService: @unchecked Sendable {
         return finalTransactions
     }
 
-    /// P1-A: Undoes a list of file moves resiliently, skipping entries already reverted on disk
-    /// and collecting any remaining per-file failures instead of wedging the undo stack on the first error.
+    /// Returns the unavailable drive or library folder path when the destination root (or its `/Volumes/<name>`
+    /// mount for older journals without `destinationRoot`) is absent. Returns `nil` when the library folder is online.
+    private static func unavailableDestinationLocation(
+        for destinationPath: String,
+        destinationRoot: String?,
+        fileManager fm: FileManager
+    ) -> String? {
+        if let root = destinationRoot, !root.isEmpty {
+            return fm.fileExists(atPath: root) ? nil : root
+        }
+        let std = URL(fileURLWithPath: destinationPath).standardizedFileURL.path
+        if std.hasPrefix("/Volumes/") {
+            let remainder = std.dropFirst("/Volumes/".count)
+            if let slashIdx = remainder.firstIndex(of: "/") {
+                let volumeRoot = "/Volumes/" + remainder[..<slashIdx]
+                if !fm.fileExists(atPath: volumeRoot) {
+                    return volumeRoot
+                }
+            }
+        }
+        return nil
+    }
+
+    /// Thrown by `undoLastFiling` when one or more albums in a multi-album batch were restored
+    /// before another album failed, so callers can still clean up the restored albums from the library.
+    /// An album that is only partly back is in the list too, with `isUndone` false and only the songs that are back.
+    public struct PartialUndoError: LocalizedError, Sendable {
+        public let undoneTransactions: [InboxFilingTransaction]
+        public let underlyingError: Error
+
+        public init(undoneTransactions: [InboxFilingTransaction], underlyingError: Error) {
+            self.undoneTransactions = undoneTransactions
+            self.underlyingError = underlyingError
+        }
+
+        public var errorDescription: String? {
+            underlyingError.localizedDescription
+        }
+    }
+
+    /// The song's place without its ending: a song and the lyrics of the same name share it.
+    private static func pairKey(_ path: String) -> String {
+        URL(fileURLWithPath: path).deletingPathExtension().path.precomposedStringWithCanonicalMapping.lowercased()
+    }
+
+    private static func numbered(_ path: String, _ number: Int) -> String {
+        let url = URL(fileURLWithPath: path)
+        let ext = url.pathExtension
+        let stem = url.deletingPathExtension().lastPathComponent
+        return url.deletingLastPathComponent()
+            .appendingPathComponent(ext.isEmpty ? "\(stem) (\(number))" : "\(stem) (\(number)).\(ext)").path
+    }
+
+    /// The new places for files whose old name in the Inbox is taken again, by old place. Files that share a name
+    /// (a song and its lyrics) get the same number, so that lyrics never end up beside another song.
+    private static func restorePlaces(for moves: [FileMoveRecord], fileManager fm: FileManager) -> [String: String] {
+        let coming = moves.filter { $0.destinationPath != $0.sourcePath && fm.fileExists(atPath: $0.destinationPath) }
+        // Where capitals make no difference, a file whose name changed only in them is found under both names.
+        let taken = Set(coming.filter {
+            fm.fileExists(atPath: $0.sourcePath) && $0.sourcePath.lowercased() != $0.destinationPath.lowercased()
+        }.map { pairKey($0.sourcePath) })
+        guard !taken.isEmpty else { return [:] }
+        var reserved = Set(coming.map { pairKey($0.sourcePath) })
+        var places: [String: String] = [:]
+        for (key, files) in Dictionary(grouping: coming, by: { pairKey($0.sourcePath) }).sorted(by: { $0.key < $1.key }) where taken.contains(key) {
+            var number = 2
+            while files.contains(where: {
+                let candidate = numbered($0.sourcePath, number)
+                return fm.fileExists(atPath: candidate) || reserved.contains(pairKey(candidate))
+            }) { number += 1 }
+            for file in files {
+                let place = numbered(file.sourcePath, number)
+                places[file.sourcePath] = place
+                reserved.insert(pairKey(place))
+            }
+        }
+        return places
+    }
+
+    /// P1-A: Undoes a list of file moves resiliently, skipping entries already reverted on disk,
+    /// restoring beside colliding files that arrived in the Inbox again, and collecting any
+    /// remaining per-file failures instead of wedging the undo stack on the first error.
+    /// `back` holds the library places of the files that are in the Inbox again.
     private static func undoMovesResiliently(
         _ moves: [FileMoveRecord],
+        places: [String: String],
+        destinationRoot: String?,
         policy: TagWritePolicy
-    ) -> [Error] {
+    ) -> (errors: [Error], back: Set<String>) {
         let fm = FileManager.default
         var errors: [Error] = []
+        var back = Set<String>()
         for move in moves.reversed() {
+            if move.destinationPath == move.sourcePath { continue }
             let dstExists = fm.fileExists(atPath: move.destinationPath)
             let srcExists = fm.fileExists(atPath: move.sourcePath)
             if !dstExists && srcExists {
                 // Already reverted on disk during an earlier partial undo attempt.
+                back.insert(move.destinationPath)
                 continue
             }
             if !dstExists && !srcExists {
-                // Both ends gone (user moved/deleted externally); do not wedge the remaining moves.
+                // Only fail and keep the undo record when the drive or library folder itself is away;
+                // a single file deleted or moved by the user must not block undoing this or earlier filings.
+                if let missingLocation = unavailableDestinationLocation(
+                    for: move.destinationPath,
+                    destinationRoot: destinationRoot,
+                    fileManager: fm
+                ) {
+                    errors.append(SonoKeepError.fileNotFound(missingLocation))
+                }
                 continue
             }
+            let effectiveMove = FileMoveRecord(
+                trackID: move.trackID,
+                sourcePath: places[move.sourcePath] ?? move.sourcePath,
+                destinationPath: move.destinationPath
+            )
             do {
-                _ = try FileOrganizer.undoMoves([move], policy: policy)
+                _ = try FileOrganizer.undoMoves([effectiveMove], policy: policy)
+                back.insert(move.destinationPath)
             } catch {
                 errors.append(error)
             }
         }
-        return errors
+        return (errors, back)
     }
 
     /// Undoes the most recent "File into Library" batch in this session, moving every track and sidecar
@@ -1672,20 +1780,28 @@ public final class NewMusicInboxService: @unchecked Sendable {
         }
 
         var undoneBatch: [InboxFilingTransaction] = []
+        var partlyUndone: [InboxFilingTransaction] = []
         var collectedErrors: [Error] = []
         for tx in batch.reversed() {
-            var txErrors: [Error] = []
-            if !tx.sidecarMoves.isEmpty {
-                txErrors.append(contentsOf: Self.undoMovesResiliently(tx.sidecarMoves, policy: policy))
-            }
-            if !tx.trackMoves.isEmpty {
-                txErrors.append(contentsOf: Self.undoMovesResiliently(tx.trackMoves, policy: policy))
-            }
+            // Looked up once for the whole album, before the first file moves.
+            let places = Self.restorePlaces(for: tx.sidecarMoves + tx.trackMoves, fileManager: .default)
+            let sidecars = Self.undoMovesResiliently(
+                tx.sidecarMoves, places: places, destinationRoot: tx.destinationRoot, policy: policy
+            )
+            let songs = Self.undoMovesResiliently(
+                tx.trackMoves, places: places, destinationRoot: tx.destinationRoot, policy: policy
+            )
+            let txErrors = sidecars.errors + songs.errors
             collectedErrors.append(contentsOf: txErrors)
+            var marked = tx
+            marked.restoredUnderOtherNames = places.isEmpty ? nil : true
             if txErrors.isEmpty {
-                var marked = tx
                 marked.isUndone = true
                 undoneBatch.append(marked)
+            } else {
+                // The songs that are back have to leave the library, or it keeps them at a place without a file.
+                marked.filedTracks = tx.filedTracks.filter { songs.back.contains($0.filePath) }
+                if !marked.filedTracks.isEmpty { partlyUndone.append(marked) }
             }
         }
 
@@ -1702,6 +1818,9 @@ public final class NewMusicInboxService: @unchecked Sendable {
         }
 
         if let firstError = collectedErrors.first {
+            if !undoneBatch.isEmpty || !partlyUndone.isEmpty {
+                throw PartialUndoError(undoneTransactions: (partlyUndone + undoneBatch).reversed(), underlyingError: firstError)
+            }
             throw firstError
         }
 

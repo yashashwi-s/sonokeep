@@ -165,7 +165,7 @@ public enum PlaylistFileIO {
                 let rest = String(line.dropFirst("#EXTINF:".count))
                 if let comma = rest.firstIndex(of: ",") {
                     let durStr = String(rest[..<comma]).trimmingCharacters(in: .whitespaces)
-                    if let d = Double(durStr), d >= 0 { pendingDuration = d }
+                    if let d = Double(durStr), d.isFinite, d >= 0 { pendingDuration = d }
                     let label = String(rest[rest.index(after: comma)...]).trimmingCharacters(in: .whitespaces)
                     if let sepRange = label.range(of: " - ") {
                         pendingArtist = String(label[..<sepRange.lowerBound]).trimmingCharacters(in: .whitespaces)
@@ -224,6 +224,7 @@ public enum PlaylistFileIO {
         baseDirectory: URL
     ) -> ImportedPlaylist {
         let normalized = text
+            .replacingOccurrences(of: "\u{FEFF}", with: "")
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
 
@@ -239,11 +240,11 @@ public enum PlaylistFileIO {
             let val = String(line[line.index(after: eq)...]).trimmingCharacters(in: .whitespaces)
             let lowerKey = key.lowercased()
 
-            if lowerKey.hasPrefix("file"), let idx = Int(lowerKey.dropFirst(4)) {
+            if lowerKey.hasPrefix("file"), let idx = Int(lowerKey.dropFirst(4)), !val.isEmpty {
                 files[idx] = resolvePath(val, relativeTo: baseDirectory)
             } else if lowerKey.hasPrefix("title"), let idx = Int(lowerKey.dropFirst(5)) {
                 titles[idx] = val
-            } else if lowerKey.hasPrefix("length"), let idx = Int(lowerKey.dropFirst(6)), let d = Double(val), d >= 0 {
+            } else if lowerKey.hasPrefix("length"), let idx = Int(lowerKey.dropFirst(6)), let d = Double(val), d.isFinite, d >= 0 {
                 lengths[idx] = d
             }
         }
@@ -290,12 +291,15 @@ public enum PlaylistFileIO {
     // MARK: - XSPF (XML Shareable Playlist Format)
 
     private final class XSPFParserDelegate: NSObject, XMLParserDelegate {
+        private static let maxBufferBytes = 1_048_576
+
         let baseDirectory: URL
         var playlistTitle: String?
         var entries: [PlaylistEntry] = []
 
-        private var inTrack = false
-        private var currentElement = ""
+        private var elementStack: [String] = []
+        private var extensionDepth = 0
+        private var trackDepth = 0
         private var buffer = ""
         private var curLocation = ""
         private var curTitle: String?
@@ -308,35 +312,54 @@ public enum PlaylistFileIO {
         }
 
         func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
-            currentElement = elementName.lowercased()
+            let tag = elementName.lowercased()
+            elementStack.append(tag)
             buffer = ""
-            if currentElement == "track" {
-                inTrack = true
-                curLocation = ""
-                curTitle = nil
-                curCreator = nil
-                curAlbum = nil
-                curDurationMs = nil
+            if tag == "extension" {
+                extensionDepth += 1
+                return
+            }
+            guard extensionDepth == 0 else { return }
+            if tag == "track" {
+                trackDepth += 1
+                if trackDepth == 1 {
+                    curLocation = ""
+                    curTitle = nil
+                    curCreator = nil
+                    curAlbum = nil
+                    curDurationMs = nil
+                }
             }
         }
 
         func parser(_ parser: XMLParser, foundCharacters string: String) {
+            guard extensionDepth == 0, buffer.utf8.count < Self.maxBufferBytes else { return }
             buffer.append(string)
+        }
+
+        func parser(_ parser: XMLParser, foundCDATA CDATABlock: Data) {
+            guard extensionDepth == 0, buffer.utf8.count < Self.maxBufferBytes else { return }
+            buffer.append(String(decoding: CDATABlock, as: UTF8.self))
         }
 
         func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
             let tag = elementName.lowercased()
+            let parent = elementStack.count >= 2 ? elementStack[elementStack.count - 2] : nil
+            if !elementStack.isEmpty {
+                elementStack.removeLast()
+            }
+
+            if extensionDepth > 0 {
+                if tag == "extension" { extensionDepth -= 1 }
+                buffer = ""
+                return
+            }
+
             let text = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
 
-            if inTrack {
-                switch tag {
-                case "location": curLocation = text
-                case "title": if !text.isEmpty { curTitle = text }
-                case "creator": if !text.isEmpty { curCreator = text }
-                case "album": if !text.isEmpty { curAlbum = text }
-                case "duration": if let ms = Double(text), ms >= 0 { curDurationMs = ms / 1000.0 }
-                case "track":
-                    if !curLocation.isEmpty {
+            if trackDepth > 0 {
+                if tag == "track" {
+                    if trackDepth == 1, !curLocation.isEmpty {
                         let resolved = PlaylistFileIO.resolvePath(curLocation, relativeTo: baseDirectory)
                         entries.append(PlaylistEntry(
                             filePath: resolved,
@@ -346,11 +369,31 @@ public enum PlaylistFileIO {
                             durationSeconds: curDurationMs
                         ))
                     }
-                    inTrack = false
-                default:
-                    break
+                    trackDepth -= 1
+                } else if trackDepth == 1 && parent == "track" {
+                    switch tag {
+                    case "location":
+                        if !text.isEmpty {
+                            if curLocation.isEmpty {
+                                curLocation = text
+                            } else if !PlaylistFileIO.isLocalXSPFLocation(curLocation),
+                                      PlaylistFileIO.isLocalXSPFLocation(text) {
+                                curLocation = text
+                            }
+                        }
+                    case "title":
+                        if !text.isEmpty { curTitle = text }
+                    case "creator":
+                        if !text.isEmpty { curCreator = text }
+                    case "album":
+                        if !text.isEmpty { curAlbum = text }
+                    case "duration":
+                        if let ms = Double(text), ms.isFinite, ms >= 0 { curDurationMs = ms / 1000.0 }
+                    default:
+                        break
+                    }
                 }
-            } else if tag == "title" && !text.isEmpty && playlistTitle == nil {
+            } else if tag == "title" && parent == "playlist" && !text.isEmpty && playlistTitle == nil {
                 playlistTitle = text
             }
             buffer = ""
@@ -360,6 +403,7 @@ public enum PlaylistFileIO {
     private static func parseXSPF(data: Data, defaultName: String, baseDirectory: URL) throws -> ImportedPlaylist {
         let delegate = XSPFParserDelegate(baseDirectory: baseDirectory)
         let parser = XMLParser(data: data)
+        parser.shouldResolveExternalEntities = false
         parser.delegate = delegate
         guard parser.parse() else {
             throw SonoKeepError.tagParseFailure(String(localized: "Failed to parse XSPF XML: \(parser.parserError?.localizedDescription ?? String(localized: "Unknown error"))"))
@@ -436,10 +480,45 @@ public enum PlaylistFileIO {
 
     // MARK: - Path Resolution & XML Escaping Helpers
 
+    /// Returns true if an XSPF `<location>` string refers to a local file path or `file://` URI
+    /// rather than a remote/network URI scheme (such as `http://`, `https://`, `ftp://`).
+    internal static func isLocalXSPFLocation(_ raw: String) -> Bool {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        if let schemeRange = trimmed.range(of: "://") {
+            let scheme = trimmed[..<schemeRange.lowerBound]
+            if let first = scheme.unicodeScalars.first,
+               (first.value >= 0x41 && first.value <= 0x5A) || (first.value >= 0x61 && first.value <= 0x7A),
+               scheme.unicodeScalars.allSatisfy({
+                   ($0.value >= 0x41 && $0.value <= 0x5A)
+                   || ($0.value >= 0x61 && $0.value <= 0x7A)
+                   || ($0.value >= 0x30 && $0.value <= 0x39)
+                   || $0 == "+" || $0 == "-" || $0 == "."
+               }) {
+                return scheme.lowercased() == "file"
+            }
+        }
+        return true
+    }
+
     internal static func resolvePath(_ raw: String, relativeTo baseDirectory: URL) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.lowercased().hasPrefix("file://"), let url = URL(string: trimmed) {
-            return url.path
+        if trimmed.lowercased().hasPrefix("file://") {
+            let afterScheme = String(trimmed.dropFirst("file://".count))
+            let localPath: String?
+            if afterScheme.hasPrefix("/") {
+                localPath = afterScheme
+            } else if afterScheme.lowercased().hasPrefix("localhost/") {
+                localPath = String(afterScheme.dropFirst("localhost".count))
+            } else {
+                localPath = nil
+            }
+            if let localPath {
+                return localPath.removingPercentEncoding ?? localPath
+            }
+            if let url = URL(string: trimmed) {
+                return url.path
+            }
         }
         func absolute(_ path: String) -> String {
             (path.hasPrefix("/") ? URL(fileURLWithPath: path) : baseDirectory.appendingPathComponent(path)).standardizedFileURL.path

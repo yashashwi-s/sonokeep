@@ -1627,4 +1627,28 @@ final class LibraryDatabaseTests: XCTestCase {
         XCTAssertGreaterThan(afterNewWrite[0].seq, seqs[3])
         await db.close()
     }
+
+    func testUpsertVirtualTagReplacesConflictingKeyWithDifferentID() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let own = VirtualTagDefinition(key: "shelf", displayName: "Shelf", expression: "genre")
+        let imported = VirtualTagDefinition(key: "shelf", displayName: "Shelf", expression: "album")
+        let after = VirtualTagDefinition(key: "after_shelf", displayName: "After", expression: "title")
+
+        try await db.upsertVirtualTag(own)
+        try await db.upsertVirtualTag(imported)
+        try await db.upsertVirtualTag(after)
+
+        let postImport = try await db.fetchVirtualTags()
+        XCTAssertEqual(postImport.filter { $0.key == "shelf" }.map(\.expression), ["album"])
+        XCTAssertTrue(postImport.contains(after))
+
+        // Undo restores the original tag (same key, original id) and removes added ids
+        try await db.upsertVirtualTag(own)
+        try await db.deleteVirtualTag(id: imported.id)
+        try await db.deleteVirtualTag(id: after.id)
+
+        let postUndo = try await db.fetchVirtualTags()
+        XCTAssertEqual(postUndo.filter { $0.key == "shelf" }, [own])
+        XCTAssertFalse(postUndo.contains { $0.key == "after_shelf" })
+    }
 }

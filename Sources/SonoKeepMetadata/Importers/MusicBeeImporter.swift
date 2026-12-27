@@ -889,12 +889,16 @@ public enum MusicBeeImporter {
     }
 
     private final class RemappedXSPFDelegate: NSObject, XMLParserDelegate {
+        private static let maxBufferBytes = 1_048_576
+
         let baseDirectory: URL
         let rules: [PathRemappingRule]
         var playlistTitle: String?
         var entries: [PlaylistEntry] = []
 
-        private var inTrack = false
+        private var elementStack: [String] = []
+        private var extensionDepth = 0
+        private var trackDepth = 0
         private var buffer = ""
         private var curLocation = ""
         private var curTitle: String?
@@ -914,19 +918,34 @@ public enum MusicBeeImporter {
             qualifiedName qName: String?,
             attributes attributeDict: [String: String] = [:]
         ) {
+            let tag = elementName.lowercased()
+            elementStack.append(tag)
             buffer = ""
-            if elementName.lowercased() == "track" {
-                inTrack = true
-                curLocation = ""
-                curTitle = nil
-                curCreator = nil
-                curAlbum = nil
-                curDurationSec = nil
+            if tag == "extension" {
+                extensionDepth += 1
+                return
+            }
+            guard extensionDepth == 0 else { return }
+            if tag == "track" {
+                trackDepth += 1
+                if trackDepth == 1 {
+                    curLocation = ""
+                    curTitle = nil
+                    curCreator = nil
+                    curAlbum = nil
+                    curDurationSec = nil
+                }
             }
         }
 
         func parser(_ parser: XMLParser, foundCharacters string: String) {
+            guard extensionDepth == 0, buffer.utf8.count < Self.maxBufferBytes else { return }
             buffer.append(string)
+        }
+
+        func parser(_ parser: XMLParser, foundCDATA CDATABlock: Data) {
+            guard extensionDepth == 0, buffer.utf8.count < Self.maxBufferBytes else { return }
+            buffer.append(String(decoding: CDATABlock, as: UTF8.self))
         }
 
         func parser(
@@ -936,31 +955,58 @@ public enum MusicBeeImporter {
             qualifiedName qName: String?
         ) {
             let tag = elementName.lowercased()
+            let parent = elementStack.count >= 2 ? elementStack[elementStack.count - 2] : nil
+            if !elementStack.isEmpty {
+                elementStack.removeLast()
+            }
+
+            if extensionDepth > 0 {
+                if tag == "extension" { extensionDepth -= 1 }
+                buffer = ""
+                return
+            }
+
             let text = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
 
-            if inTrack {
-                switch tag {
-                case "location": curLocation = text
-                case "title": if !text.isEmpty { curTitle = text }
-                case "creator": if !text.isEmpty { curCreator = text }
-                case "album": if !text.isEmpty { curAlbum = text }
-                case "duration": if let ms = Double(text), ms >= 0 { curDurationSec = ms / 1000.0 }
-                case "track":
-                    let resolved = ImporterPathRemapper.remap(curLocation, rules: rules, baseDirectory: baseDirectory).path
-                    if !resolved.isEmpty {
-                        entries.append(PlaylistEntry(
-                            filePath: resolved,
-                            title: curTitle,
-                            artist: curCreator,
-                            album: curAlbum,
-                            durationSeconds: curDurationSec
-                        ))
+            if trackDepth > 0 {
+                if tag == "track" {
+                    if trackDepth == 1, !curLocation.isEmpty {
+                        let resolved = ImporterPathRemapper.remap(curLocation, rules: rules, baseDirectory: baseDirectory).path
+                        if !resolved.isEmpty {
+                            entries.append(PlaylistEntry(
+                                filePath: resolved,
+                                title: curTitle,
+                                artist: curCreator,
+                                album: curAlbum,
+                                durationSeconds: curDurationSec
+                            ))
+                        }
                     }
-                    inTrack = false
-                default:
-                    break
+                    trackDepth -= 1
+                } else if trackDepth == 1 && parent == "track" {
+                    switch tag {
+                    case "location":
+                        if !text.isEmpty {
+                            if curLocation.isEmpty {
+                                curLocation = text
+                            } else if !PlaylistFileIO.isLocalXSPFLocation(curLocation),
+                                      PlaylistFileIO.isLocalXSPFLocation(text) {
+                                curLocation = text
+                            }
+                        }
+                    case "title":
+                        if !text.isEmpty { curTitle = text }
+                    case "creator":
+                        if !text.isEmpty { curCreator = text }
+                    case "album":
+                        if !text.isEmpty { curAlbum = text }
+                    case "duration":
+                        if let ms = Double(text), ms.isFinite, ms >= 0 { curDurationSec = ms / 1000.0 }
+                    default:
+                        break
+                    }
                 }
-            } else if tag == "title" && !text.isEmpty && playlistTitle == nil {
+            } else if tag == "title" && parent == "playlist" && !text.isEmpty && playlistTitle == nil {
                 playlistTitle = text
             }
             buffer = ""
@@ -975,6 +1021,7 @@ public enum MusicBeeImporter {
     ) throws -> ImportedPlaylist {
         let delegate = RemappedXSPFDelegate(baseDirectory: baseDirectory, rules: rules)
         let parser = XMLParser(data: data)
+        parser.shouldResolveExternalEntities = false
         parser.delegate = delegate
         guard parser.parse() else {
             throw SonoKeepError.tagParseFailure("Failed to parse XSPF playlist: \(parser.parserError?.localizedDescription ?? "Unknown error")")

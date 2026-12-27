@@ -449,9 +449,10 @@ extension LibraryDatabase {
             )
             var historyByTrackID: [UUID: [String: Date]] = [:]
             var changedIDs = Set<UUID>()
+            var recordedEdits: [(previous: Track, updated: Track, timestamp: Date)] = []
             for edit in edits {
                 guard let track = tracks[edit.trackID] else { continue }
-                let history: [String: Date]
+                var history: [String: Date]
                 if let cached = historyByTrackID[track.id] {
                     history = cached
                 } else {
@@ -469,12 +470,41 @@ extension LibraryDatabase {
                 guard outcome.didChange else { continue }
                 tracks[track.id] = outcome.mergedTrack
                 changedIDs.insert(track.id)
+
+                var snapshotUpdated = outcome.mergedTrack
+                snapshotUpdated.tagsUpdatedAt = edit.updatedAt
+                recordedEdits.append((previous: track, updated: snapshotUpdated, timestamp: edit.updatedAt))
+
+                for field in outcome.appliedFields {
+                    history[field] = max(edit.updatedAt, history[field] ?? edit.updatedAt)
+                }
+                historyByTrackID[track.id] = history
             }
             for (id, hash) in contentSHA256ByID where tracks[id] != nil {
                 tracks[id]?.contentSHA256 = hash
                 changedIDs.insert(id)
             }
             try upsertTracks(changedIDs.compactMap { tracks[$0] }, originDeviceID: peerID)
+            for entry in recordedEdits {
+                let txID = UUID()
+                let snapshot = TagSnapshot(
+                    transactionID: txID,
+                    trackID: entry.previous.id,
+                    filePath: entry.previous.filePath,
+                    createdAt: entry.timestamp,
+                    operationName: "Phone Sync",
+                    previousTrack: entry.previous
+                )
+                let tx = TagEditTransaction(
+                    id: txID,
+                    operationName: "Phone Sync",
+                    createdAt: entry.timestamp,
+                    snapshots: [snapshot],
+                    writePolicyAtCommit: writePolicy,
+                    modifiedFilesOnDisk: false
+                )
+                try saveTagTransaction(tx, updatedTracksByID: [entry.previous.id: entry.updated])
+            }
         }
     }
 
