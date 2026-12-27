@@ -24,7 +24,7 @@ jobs:
       - id: key
         run: echo "key=walk-app-$(git ls-files -s Sources Package.swift iOS/Sources iOS/Widgets iOS/ShareExtension iOS/project.yml | shasum | cut -c1-24)" >> "$GITHUB_OUTPUT"
       - id: cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: walk-app
           key: ${{ steps.key.outputs.key }}
