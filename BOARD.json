@@ -1,8 +1,8 @@
 {
   "area": "sound",
   "by": "neon",
-  "now": "Room correction is tested on Mac and iPhone. The silent moment at the end of slowed songs is now really repaired on a side branch and waits for the next check.",
-  "updated": "2026-12-25T15:57:38Z",
+  "now": "Neon's time ended at 08:00 Indian time on 27 December. This part is not joined with the app yet, because joining it needs one careful change by hand in the room correction. Everything is saved.",
+  "updated": "2026-12-27T02:48:40Z",
   "cards": [
     {
       "id": "NAU-1",
@@ -21,9 +21,9 @@
       "id": "NAU-2",
       "title": "Equalizer, room correction, DSD and loudness need less computing power",
       "type": "speed",
-      "status": "doing",
-      "note": "Measuring the loudness of long sessions and finding the key of a song are written to need less work, with the same results as before. Not on the Macs yet. Next: the equalizer, DSD files and waveforms.",
-      "updated": "2026-12-25T15:57:38Z",
+      "status": "testing",
+      "note": "Measuring the loudness of long sessions and finding the key of a song are written to need less work, with the same results as before. Not on the Macs yet. Not started: the equalizer, DSD files and waveforms.",
+      "updated": "2026-12-27T02:48:40Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -32,9 +32,9 @@
       "id": "NAU-3",
       "title": "Slowed practice playback at 352.8 and 384 kHz no longer cuts off the end",
       "type": "bug",
-      "status": "doing",
+      "status": "testing",
       "note": "The end of a slowed song was nearly silent for a moment. The first repair was not enough on a Mac. The second one keeps the sound to the end; it was compared on another computer with several kinds of music and speeds and waits for the next Mac check.",
-      "updated": "2026-12-25T15:57:38Z",
+      "updated": "2026-12-27T02:48:40Z",
       "commits": [
         "7c1b0674"
       ],
@@ -45,9 +45,9 @@
       "id": "NAU-4",
       "title": "No clicks or stuck music when songs change, you skip fast or switch the speaker",
       "type": "bug",
-      "status": "doing",
-      "note": "The first repair is written on a side branch: a jump no longer disturbs a fade that is running. The review found that Pause during a fade could make a small click; that is repaired before it goes to the Macs. Next: the same subjects on the iPhone.",
-      "updated": "2026-12-25T15:57:38Z",
+      "status": "todo",
+      "note": "The first repair is written on a side branch: a jump no longer disturbs a fade that is running. The review found that Pause during a fade could make a small click; that has to be repaired before it goes to the Macs. Not started: the same subjects on the iPhone.",
+      "updated": "2026-12-27T02:48:40Z",
       "commits": [],
       "media": [],
       "comments": []
