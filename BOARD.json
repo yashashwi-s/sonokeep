@@ -1,16 +1,16 @@
 {
   "area": "all",
   "by": "neon",
-  "now": "First Mac and iPhone check finished: iPhone is completely green; Mac built cleanly and our new drive-cleanup test caught a real macOS leftover-file bug, now repaired. Working on crash and stability repairs for the next check.",
-  "updated": "2026-12-25T14:45:00Z",
+  "now": "Neon's time ended at 08:00 Indian time on 27 December. This part is joined with the app and waits for the Mac check. Some later crash repairs still wait on side branches.",
+  "updated": "2026-12-27T02:48:40Z",
   "cards": [
     {
       "id": "NSF-1",
       "title": "The whole app is checked for safety, crashes and missing tests",
       "type": "test",
-      "status": "doing",
-      "note": "First check finished on Mac and iPhone: iPhone passed every test; Mac built cleanly and passed all new safety, lyrics, redo, remote, and import tests except our new drive-cleanup test caught a real macOS bug with leftover hidden files (repaired, ready for the next check). Now repairing eight crash and stability faults found in the second pass.",
-      "updated": "2026-12-25T14:45:00Z",
+      "status": "testing",
+      "note": "The first check passed every test on the iPhone. On the Mac three things were red: the clean-up of hidden files on a drive, which is repaired; a test of the equalizer, which may be chance; and one that was red for everybody. The repairs are joined with the app and wait for the Mac check. Of the later crash repairs most are good and wait on side branches; two of them have a fault and stay out.",
+      "updated": "2026-12-27T02:48:40Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -20,8 +20,8 @@
       "title": "Songs, covers, archives, and drive sync stay inside their chosen folders",
       "type": "bug",
       "status": "testing",
-      "note": "Passed all iPhone tests and built cleanly on Mac. Our new portable-drive cleanup test caught a real macOS bug where leftover hidden temp twins were skipped; repaired and ready for the next Mac check. Checking 50,000 songs in a drive list dropped from 15.6 seconds to 0.05 seconds on Linux.",
-      "updated": "2026-12-25T14:45:00Z",
+      "note": "Joined with the app today and waits for the Mac check. The iPhone passed all tests before. The test of the clean-up on a drive found hidden leftover files that were skipped on the Mac; that is repaired. Checking 50,000 songs in the list of a drive takes 0.05 instead of 15.6 seconds, measured on another computer.",
+      "updated": "2026-12-27T02:48:40Z",
       "commits": [
         "4ba5e089",
         "6efa14a8",
@@ -46,8 +46,8 @@
       "title": "Timed lyrics stay saved in library-only mode and keep word timing everywhere",
       "type": "bug",
       "status": "testing",
-      "note": "Passed all Mac and iPhone tests in the first check. Also repaired a small follow-up where shifting lyrics dropped the end-of-word mark at the end of a line; ready for the next check.",
-      "updated": "2026-12-25T14:45:00Z",
+      "note": "Joined with the app today and waits for the Mac check; alone it passed on Mac and iPhone. A small later repair, for the end mark of the last word when lyrics are shifted, waits on a side branch. One older fault is only half repaired: a corrected plain text can get lost when the song has timed lyrics too.",
+      "updated": "2026-12-27T02:48:40Z",
       "commits": [
         "72701241",
         "22971dd6",
