@@ -731,6 +731,32 @@ extension AppState {
         let libraryBytes = libraryStats.totalBytes
         let store = virtualizedTrackStore
 
+        // Fast path: when <= 250 selected tracks all exist in full-Track caches (`tracksByID`/`queueTracksByID`/
+        // `resolvedTrackCache` — never `TrackRowSummary`, which omits `fileSize`), compute totals synchronously in RAM.
+        if !selectedIDs.isEmpty, selectedIDs.count <= 250 {
+            var dur: Double = 0
+            var bytes: Int64 = 0
+            var allResident = true
+            for id in selectedIDs {
+                guard let track = tracksByID[id] ?? queueTracksByID[id] ?? resolvedTrackCache[id] else {
+                    allResident = false
+                    break
+                }
+                dur += track.effectiveDurationSeconds
+                bytes += track.fileSize
+            }
+            if allResident {
+                statusBarStats = StatusBarAggregateStats(
+                    scope: .selection,
+                    count: selectedIDs.count,
+                    totalLibraryCount: totalLibraryCount,
+                    durationSeconds: dur,
+                    totalBytes: bytes
+                )
+                return
+            }
+        }
+
         // When virtualized table is disabled (Column Browser facets, Focus Filter, Playlists, Grouping),
         // aggregate the actual visible scope asynchronously instead of reporting whole-library totals.
         if !supportsVirtTable {

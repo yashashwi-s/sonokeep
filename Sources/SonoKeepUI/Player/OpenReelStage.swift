@@ -16,6 +16,7 @@ struct ListeningWindowVisibility: NSViewRepresentable {
 
     final class Probe: NSView {
         var visibility: Binding<Bool>?
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             NotificationCenter.default.removeObserver(self)
