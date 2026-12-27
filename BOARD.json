@@ -1,16 +1,16 @@
 {
   "area": "mac",
   "by": "neon",
-  "now": "Neon's time is over. The faster clicks and the battery part are in the joined app. One small test of Undo was red on the Mac; it is repaired and is being checked again. Three more parts wait on side branches.",
-  "updated": "2026-12-27T03:44:11Z",
+  "now": "Neon's time is over. The faster clicks and the battery part are in the joined app, and all its tests passed on the Mac and the iPhone. Three more parts wait on side branches.",
+  "updated": "2026-12-27T04:47:10Z",
   "cards": [
     {
       "id": "NSP-1",
       "title": "Clicks, Select All, ratings and song lists react faster in large libraries",
       "type": "speed",
-      "status": "testing",
-      "note": "Joined with the app. In the check this morning editing a title directly in the song list worked again on the Mac, and the iPhone was green. One test was red: a new window could take over old Undo steps of a closed one. That is repaired and is being checked again now. Measured on another computer with 500,000 songs: jumping to a song takes under 1 thousandth of a second instead of 1.5 seconds, and Select All 5 thousandths instead of 28.6 seconds.",
-      "updated": "2026-12-27T03:44:11Z",
+      "status": "done",
+      "note": "Joined with the app and proved: all tests passed on the Mac and the iPhone this morning, also the one about Undo in a new window that was red before. Measured on another computer with 500,000 songs: jumping to a song takes under 1 thousandth of a second instead of 1.5 seconds, and Select All 5 thousandths instead of 28.6 seconds.",
+      "updated": "2026-12-27T04:47:10Z",
       "commits": [
         "c7c789b4",
         "bdf26940",
