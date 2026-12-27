@@ -1,16 +1,16 @@
 {
   "area": "all",
   "by": "neon",
-  "now": "Neon's time ended at 08:00 Indian time on 27 December. This part is joined with the app and waits for the Mac check. Some later crash repairs still wait on side branches.",
-  "updated": "2026-12-27T02:48:40Z",
+  "now": "Neon's time is over. This part is in the joined app and none of its tests was red in the check this morning. Some later crash repairs still wait on side branches.",
+  "updated": "2026-12-27T03:44:11Z",
   "cards": [
     {
       "id": "NSF-1",
       "title": "The whole app is checked for safety, crashes and missing tests",
       "type": "test",
       "status": "testing",
-      "note": "The first check passed every test on the iPhone. On the Mac three things were red: the clean-up of hidden files on a drive, which is repaired; a test of the equalizer, which may be chance; and one that was red for everybody. The repairs are joined with the app and wait for the Mac check. Of the later crash repairs most are good and wait on side branches; two of them have a fault and stay out.",
-      "updated": "2026-12-27T02:48:40Z",
+      "note": "The three things that were red on the Mac in the first check are green now, in the check of the joined app this morning. Of the later crash repairs most are good and wait on side branches; two of them have a fault and stay out.",
+      "updated": "2026-12-27T03:44:11Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -19,9 +19,9 @@
       "id": "NSF-2",
       "title": "Songs, covers, archives, and drive sync stay inside their chosen folders",
       "type": "bug",
-      "status": "testing",
-      "note": "Joined with the app today and waits for the Mac check. The iPhone passed all tests before. The test of the clean-up on a drive found hidden leftover files that were skipped on the Mac; that is repaired. Checking 50,000 songs in the list of a drive takes 0.05 instead of 15.6 seconds, measured on another computer.",
-      "updated": "2026-12-27T02:48:40Z",
+      "status": "done",
+      "note": "Joined with the app and proved: all tests for it passed on the Mac and the iPhone this morning, also the clean-up of hidden files on a drive that was red before. Checking 50,000 songs in the list of a drive takes 0.05 instead of 15.6 seconds, measured on another computer.",
+      "updated": "2026-12-27T03:44:11Z",
       "commits": [
         "4ba5e089",
         "6efa14a8",
@@ -46,8 +46,8 @@
       "title": "Timed lyrics stay saved in library-only mode and keep word timing everywhere",
       "type": "bug",
       "status": "testing",
-      "note": "Joined with the app today and waits for the Mac check; alone it passed on Mac and iPhone. A small later repair, for the end mark of the last word when lyrics are shifted, waits on a side branch. One older fault is only half repaired: a corrected plain text can get lost when the song has timed lyrics too.",
-      "updated": "2026-12-27T02:48:40Z",
+      "note": "Joined with the app; all tests for it passed on the Mac and the iPhone this morning. A small later repair, for the end mark of the last word when lyrics are shifted, waits on a side branch. One older fault is only half repaired: a corrected plain text can get lost when the song has timed lyrics too.",
+      "updated": "2026-12-27T03:44:11Z",
       "commits": [
         "72701241",
         "22971dd6",
@@ -67,9 +67,9 @@
       "id": "NSF-4",
       "title": "Redo of tag edits and file moves works reliably and protects newer edits",
       "type": "bug",
-      "status": "testing",
-      "note": "All new Redo and safety tests passed on Mac; waiting for a completely green Mac run to mark done.",
-      "updated": "2026-12-25T14:45:00Z",
+      "status": "done",
+      "note": "Joined with the app and proved: all tests for Redo and for keeping newer edits passed on the Mac this morning.",
+      "updated": "2026-12-27T03:44:11Z",
       "commits": [
         "655aaca7",
         "bce86e82"
@@ -81,9 +81,9 @@
       "id": "NSF-5",
       "title": "Remote display and server controls handle repeated bad sign-ins cleanly",
       "type": "bug",
-      "status": "testing",
-      "note": "All new remote control and TV display tests passed on Mac; waiting for a completely green Mac run to mark done.",
-      "updated": "2026-12-25T14:45:00Z",
+      "status": "done",
+      "note": "Joined with the app and proved: all tests for the remote control and the TV display passed on the Mac this morning.",
+      "updated": "2026-12-27T03:44:11Z",
       "commits": [
         "fb0956c6",
         "b32a401b"
@@ -95,9 +95,9 @@
       "id": "NSF-6",
       "title": "DSD sync format choice, Windows CSV playlists, and missing safety tests",
       "type": "test",
-      "status": "testing",
-      "note": "All new iPhone and Mac tests for DSD format choice, Windows CSV playlists, snapshot cleanup, Swinsian imports, smart playlist sync, and remote polling passed in the first check; waiting for a completely green Mac run to mark done.",
-      "updated": "2026-12-25T14:45:00Z",
+      "status": "done",
+      "note": "Joined with the app and proved: the new tests for the DSD format choice, Windows playlists, the clean-up of old snapshots, Swinsian imports, smart playlist sync and the remote passed on the Mac and the iPhone this morning.",
+      "updated": "2026-12-27T03:44:11Z",
       "commits": [
         "5c7c2aeb",
         "0a29b459",
