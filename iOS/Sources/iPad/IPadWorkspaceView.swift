@@ -1656,7 +1656,8 @@ struct IPadListeningInspector: View {
     }
 
     private var queue: some View {
-        let entries = queueRows.rows(for: state)
+        let entries = queueRows.rows(for: state, playback: playback)
+        let firstQueueTrack = state.resolvedQueue(from: playback).first
         return VStack(spacing: 0) {
             if !state.savedQueues.isEmpty {
                 Menu {
@@ -1694,41 +1695,7 @@ struct IPadListeningInspector: View {
                 ScrollViewReader { proxy in
                     List {
                         ForEach(entries) { entry in
-                            let index = entry.index
-                            let track = state.queue[index]
-                            Button {
-                                guard state.queue.indices.contains(index) else { return }
-                                actions.onSelectQueueIndex(index)
-                            } label: {
-                                HStack(spacing: 10) {
-                                    Group {
-                                        if index == state.currentQueueIndex {
-                                            Image(systemName: "waveform").foregroundStyle(palette.accentColor)
-                                                .accessibilityLabel("Current song")
-                                        } else {
-                                            Text("\(index + 1)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                                                .lineLimit(1).minimumScaleFactor(0.6)
-                                        }
-                                    }
-                                    .mobileIconColumn(22) // one column, so every title starts at the same place
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(MobileDesignTokens.trackDisplayTitle(for: track)).font(.subheadline.weight(.medium))
-                                        Text(MobileDesignTokens.artistDisplayName(for: track)).font(.caption).foregroundStyle(.secondary)
-                                    }
-                                    .lineLimit(2)
-                                }
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .mobilePointerHover(.highlight)
-                            .mobileDraggableTrack(track, fromQueue: true)
-                            .contextMenu { // a mouse cannot swipe a row
-                                IPadQueueRowMenu(index: index, state: state, actions: actions)
-                            }
-                            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-                            .listRowBackground(Color.clear)
-                            .id(entry.id)
+                            inspectorQueueRow(entry: entry)
                         }
                         .onMove(perform: actions.onMoveQueueItems)
                         .onDelete(perform: actions.onRemoveQueueItems)
@@ -1746,10 +1713,12 @@ struct IPadListeningInspector: View {
                         proxy.scrollTo(entries[state.currentQueueIndex].id, anchor: .center)
                     }
                 }
-                if state.queue.count > 1 {
-                    Label("Drag all \(state.queue.count) songs", systemImage: "rectangle.stack.fill")
+                if let firstQueueTrack, entries.count > 1 {
+                    Label("Drag all \(entries.count) songs", systemImage: "rectangle.stack.fill")
                         .font(.footnote).frame(maxWidth: .infinity, minHeight: 44)
-                        .mobileDraggableTracks(state.queue, fromQueue: true)
+                        .mobileDraggableTracks(firstTrack: firstQueueTrack, count: entries.count, fromQueue: true) {
+                            entries.dropFirst().map(\.id.track)
+                        }
                         .accessibilityHint("Drag to a playlist to add the queue.")
                 }
             }
@@ -1761,6 +1730,49 @@ struct IPadListeningInspector: View {
             playback.enqueueLast(tracks)
             return true
         }
+    }
+
+    private func inspectorQueueRow(entry: IPadDefaultUpNextPanel.QueueRowEntry) -> some View {
+        let resolved = state.resolvedQueue(from: playback)
+        let index = entry.index
+        return HStack(spacing: 0) {
+            if resolved.indices.contains(index) {
+                let track = resolved[index]
+                Button {
+                    guard state.resolvedQueue(from: playback).indices.contains(index) else { return }
+                    actions.onSelectQueueIndex(index)
+                } label: {
+                    HStack(spacing: 10) {
+                        Group {
+                            if index == state.currentQueueIndex {
+                                Image(systemName: "waveform").foregroundStyle(palette.accentColor)
+                                    .accessibilityLabel("Current song")
+                            } else {
+                                Text("\(index + 1)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                    .lineLimit(1).minimumScaleFactor(0.6)
+                            }
+                        }
+                        .mobileIconColumn(22) // one column, so every title starts at the same place
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(MobileDesignTokens.trackDisplayTitle(for: track)).font(.subheadline.weight(.medium))
+                            Text(MobileDesignTokens.artistDisplayName(for: track)).font(.caption).foregroundStyle(.secondary)
+                        }
+                        .lineLimit(2)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .mobilePointerHover(.highlight)
+                .mobileDraggableTrack(track, fromQueue: true)
+                .contextMenu { // a mouse cannot swipe a row
+                    IPadQueueRowMenu(index: index, state: state, actions: actions)
+                }
+            }
+        }
+        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+        .listRowBackground(Color.clear)
+        .id(entry.id)
     }
 
     private var signalPath: some View {

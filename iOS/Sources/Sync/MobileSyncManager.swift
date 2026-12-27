@@ -270,6 +270,10 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
     var removedOnDeviceTrackIDs: Set<UUID> = []
     /// The last change that came from this Mac. Its number alone does not say whether the Mac still has the same past.
     var lastChange: MacChange?
+    /// Tracks that arrived from this Mac without a file hash; retried via a full pull only when this set changes or at most once a day.
+    var missingHashTrackIDs: Set<UUID> = []
+    /// When the last full-scope retry pull ran for `missingHashTrackIDs`. Nil means one retry is still due.
+    var lastMissingHashFullPullAt: Date?
 
     init() {}
 
@@ -277,6 +281,7 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
         case scopeUpdatedAt, hasUnpushedScopeChange, lastSyncedScope, needsLosslessUpgrade, needsFullScopePull
         case pendingOutboundBatchID, pendingOutboundBatch, pendingOutboundQueue
         case syncedTrackIDs, lastSyncedStudioAppearanceAt, tracksToRetry, removedOnDeviceTrackIDs, lastChange, lastSelection
+        case missingHashTrackIDs, lastMissingHashFullPullAt
     }
 
     init(from decoder: Decoder) throws {
@@ -296,6 +301,8 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
         tracksToRetry = (try? c.decodeIfPresent([Track].self, forKey: .tracksToRetry)) ?? []
         removedOnDeviceTrackIDs = try c.decodeIfPresent(Set<UUID>.self, forKey: .removedOnDeviceTrackIDs) ?? []
         lastChange = try? c.decodeIfPresent(MacChange.self, forKey: .lastChange)
+        missingHashTrackIDs = try c.decodeIfPresent(Set<UUID>.self, forKey: .missingHashTrackIDs) ?? []
+        lastMissingHashFullPullAt = try c.decodeIfPresent(Date.self, forKey: .lastMissingHashFullPullAt)
     }
 }
 
@@ -385,6 +392,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private let notificationCenter: NotificationCenter
     private let autoSyncDebounceSeconds: TimeInterval
     private let autoSyncCooldownSeconds: TimeInterval
+    private let staleDiscoveryGraceSeconds: TimeInterval
 
     private var persistedState: MobilePersistedSyncState
     private var cachedEndpointsByPeerID: [String: NWEndpoint] = [:]
@@ -401,7 +409,11 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private var activeSyncPeerID: String?
     private var isBackgroundExpirationActive = false
     private var isAppInForeground = true
+    private var isDiscoveryActive = false
+    private var discoverySuspendedInBackground = false
+    private var isOvernightDiscoveryActive = false
     private var autoSyncDebounceTask: Task<Void, Never>?
+    private var staleDiscoveryGraceTask: Task<Void, Never>?
     var lastAutoSyncCompletedAtByPeer: [String: Date] = [:]
     /// When automatic sync last tried each Mac, whatever came of it.
     var lastAutoSyncStartedAtByPeer: [String: Date] = [:]
@@ -432,6 +444,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         observeAppLifecycle: Bool = true,
         autoSyncDebounceSeconds: TimeInterval = 2.0,
         autoSyncCooldownSeconds: TimeInterval = 15.0,
+        staleDiscoveryGraceSeconds: TimeInterval = 3.0,
         studioDefaults: UserDefaults = .standard,
         albumNotesStore: LocalAlbumNotesStore? = nil,
         studioCustomisationProvider: (@Sendable () async -> SyncedStudioCustomisation?)? = nil,
@@ -455,6 +468,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         self.notificationCenter = notificationCenter
         self.autoSyncDebounceSeconds = max(0.05, autoSyncDebounceSeconds)
         self.autoSyncCooldownSeconds = max(0, autoSyncCooldownSeconds)
+        self.staleDiscoveryGraceSeconds = max(0.01, staleDiscoveryGraceSeconds)
 
         let loadedState = Self.loadPersistedState(from: self.stateFileURL)
         let resolvedPeerID = localPeerID ?? loadedState?.localPeerID ?? UUID().uuidString
@@ -480,6 +494,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         configureBrowserCallbacks()
 
         if observeAppLifecycle {
+            self.isAppInForeground = !MobileBackgroundWork.isInBackground()
             registerLifecycleObservers()
             registerBackgroundTaskHandlers()
         }
@@ -495,12 +510,19 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         }
         peerBrowser.stop()
         autoSyncDebounceTask?.cancel()
+        staleDiscoveryGraceTask?.cancel()
         activeSyncTask?.cancel()
     }
 
     // MARK: - Discovery & Auto-Sync
 
     public func startDiscovery() {
+        guard isAppInForeground || isOvernightDiscoveryActive else {
+            discoverySuspendedInBackground = true
+            return
+        }
+        discoverySuspendedInBackground = false
+        isDiscoveryActive = true
         peerBrowser.start()
         if case .idle = phase, discoveredMacs.isEmpty {
             phase = .searching
@@ -527,6 +549,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     public func stopDiscovery() {
         autoSyncDebounceTask?.cancel()
         autoSyncDebounceTask = nil
+        staleDiscoveryGraceTask?.cancel()
+        staleDiscoveryGraceTask = nil
+        isDiscoveryActive = false
+        discoverySuspendedInBackground = false
         peerBrowser.stop()
         discoveredMacs = []
         if case .searching = phase {
@@ -536,6 +562,11 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
     /// Injects discovered Macs directly (used by `SyncPeerBrowser` callbacks and unit tests).
     public func handleDiscoveredMacsUpdate(_ macs: [SyncDiscoveredMac]) {
+        if macs.isEmpty, staleDiscoveryGraceTask != nil {
+            return
+        }
+        staleDiscoveryGraceTask?.cancel()
+        staleDiscoveryGraceTask = nil
         discoveredMacs = macs
         for mac in macs {
             cachedEndpointsByPeerID[mac.peerID] = mac.endpoint
@@ -612,10 +643,37 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
 
             var meta = persistedState.peerMetadata[result.peerID] ?? MobilePeerSyncMetadata()
+            meta.lastChange = nil
             if known != nil {
                 // The Mac starts with an empty choice for a newly paired device. The choice made here stays.
+                // Keep any pending outbound queue so in-flight batches retain their idempotent batchIDs
+                // (Mac preserves appliedBatchIDs on re-pair), while `lastOutSeq` resets to 0 so phone edits
+                // made since an older Mac backup still sync to a restored Mac. Clear `upToOutSeq` on each
+                // preserved parcel so acknowledging it does not advance `lastOutSeq` past older local edits.
+                meta.pendingOutboundQueue = meta.pendingOutboundQueue.map {
+                    MobilePendingOutboundBatch(
+                        payload: $0.payload,
+                        pushedBaselineByTrackID: $0.pushedBaselineByTrackID,
+                        statChangeIDs: $0.statChangeIDs,
+                        upToOutSeq: 0,
+                        studioUpdatedAt: $0.studioUpdatedAt
+                    )
+                }
+                if let pendingBatch = meta.pendingOutboundBatch {
+                    meta.pendingOutboundBatch = MobilePendingOutboundBatch(
+                        payload: pendingBatch.payload,
+                        pushedBaselineByTrackID: pendingBatch.pushedBaselineByTrackID,
+                        statChangeIDs: pendingBatch.statChangeIDs,
+                        upToOutSeq: 0,
+                        studioUpdatedAt: pendingBatch.studioUpdatedAt
+                    )
+                }
                 meta.scopeUpdatedAt = SyncMergeEngine.nextMonotonicTimestamp(after: meta.scopeUpdatedAt)
                 meta.hasUnpushedScopeChange = true
+            } else {
+                meta.pendingOutboundBatch = nil
+                meta.pendingOutboundBatchID = nil
+                meta.pendingOutboundQueue = []
             }
             persistedState.peerMetadata[result.peerID] = meta
             savePersistedState()
@@ -994,7 +1052,13 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             try Task.checkCancellation()
 
             // 4. Pull Mac change_log deltas since lastInSeq (or full scoped catalog when upgrading AAC-256 back to lossless)
-            let pullsFullScope = persistedState.peerMetadata[peer.peerID]?.needsFullScopePull == true
+            let metaBeforePull = persistedState.peerMetadata[peer.peerID]
+            let pullsForMissingHashes = Self.shouldRetryMissingHashPull(
+                missingHashIDs: metaBeforePull?.missingHashTrackIDs ?? [],
+                lastRetryAt: metaBeforePull?.lastMissingHashFullPullAt,
+                now: Date()
+            )
+            let pullsFullScope = (metaBeforePull?.needsFullScopePull == true) || pullsForMissingHashes
             let pullOutcome = try await pullRemoteChanges(
                 session: session,
                 peer: &peer,
@@ -1134,6 +1198,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
             backgroundTasks.checkpointStore.clear()
             activeCheckpoint = nil
+            let allFailedTracks = execution.failedTracks + plan.missingHashTracks
             lastSyncDate = peer.lastSyncAt
             lastAutoSyncCompletedAtByPeer[peerID] = Date()
             if persistedState.peerMetadata[peerID]?.needsLosslessUpgrade == true {
@@ -1141,8 +1206,18 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
             // Keep the flag if the scope was edited while this sync was running.
             if persistedState.peerMetadata[peerID]?.hasUnpushedScopeChange != true {
-                persistedState.peerMetadata[peerID]?.needsFullScopePull = retryRecordsAreOutdated
+                persistedState.peerMetadata[peerID, default: MobilePeerSyncMetadata()].needsFullScopePull = retryRecordsAreOutdated
             }
+            let currentMissingHashIDs = Set(plan.missingHashTracks.map(\.id))
+            let updatedMissingHash = Self.updatedMissingHashRetryState(
+                previousIDs: metaBeforePull?.missingHashTrackIDs ?? [],
+                previousRetryAt: metaBeforePull?.lastMissingHashFullPullAt,
+                currentIDs: currentMissingHashIDs,
+                didPerformFullPull: pullsFullScope,
+                now: Date()
+            )
+            persistedState.peerMetadata[peerID, default: MobilePeerSyncMetadata()].missingHashTrackIDs = updatedMissingHash.ids
+            persistedState.peerMetadata[peerID, default: MobilePeerSyncMetadata()].lastMissingHashFullPullAt = updatedMissingHash.lastRetryAt
             if let latestChange = pullOutcome.latestChange {
                 persistedState.peerMetadata[peerID, default: MobilePeerSyncMetadata()].lastChange = latestChange
             }
@@ -1159,7 +1234,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 )
             }
             let failures = [
-                Self.formatFailedSummary(tracks: execution.failedTracks),
+                Self.formatFailedSummary(tracks: allFailedTracks),
                 Self.formatOverLimitSummary(tracks: execution.tracksOverSpaceLimit)
             ].compactMap { $0 }
             failedTransferSummary = failures.isEmpty ? nil : failures.joined(separator: "\n")
@@ -1193,7 +1268,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 latestInSeq: peer.lastInSeq,
                 latestOutSeq: peer.lastOutSeq,
                 sidecarSyncWarning: runSidecarWarning,
-                failedTrackCount: execution.failedTracks.count
+                failedTrackCount: allFailedTracks.count
             )
         } catch SyncTransferError.storageFull(let required, let available, let shortfall) {
             let needed = shortfall > 0 ? shortfall : max(1, required - available)
@@ -1322,6 +1397,25 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         stoppedByUser = false
         backgroundTasks.restoreIdleTimer()
 
+        autoSyncDebounceTask?.cancel()
+        autoSyncDebounceTask = nil
+        staleDiscoveryGraceTask?.cancel()
+        staleDiscoveryGraceTask = nil
+        if !isOvernightDiscoveryActive {
+            let wantsDiscovery = isDiscoveryActive
+                || !discoveryViewers.isEmpty
+                || (!pairedPeers.isEmpty && autoSyncEnabled)
+            if wantsDiscovery {
+                discoverySuspendedInBackground = true
+            }
+            if isDiscoveryActive {
+                isDiscoveryActive = false
+            }
+            // Stop Bonjour browsing in background to save battery; keep `cachedEndpointsByPeerID`
+            // intact so iOS 26 `BGContinuedProcessingTask` transfers can still resolve their peer.
+            peerBrowser.stop()
+        }
+
         if case .syncing = phase {
             // Also on iOS 26: until the task below runs, or when iOS refuses it, this keeps the sync alive for a moment
             // and lets it stop cleanly.
@@ -1355,15 +1449,37 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     }
 
     public func handleAppDidBecomeActive() {
+        let wasInBackground = !isAppInForeground
         isAppInForeground = true
         endLegacyBackgroundTaskIfNeeded()
         updateForegroundKeepAwake()
 
-        if isLocalNetworkOff {
-            startDiscovery()
+        let wantsDiscovery = discoverySuspendedInBackground
+            || !discoveryViewers.isEmpty
+            || (!pairedPeers.isEmpty && autoSyncEnabled)
+            || isLocalNetworkOff
+        discoverySuspendedInBackground = false
+
+        var restartedDiscovery = false
+        if wantsDiscovery {
+            if case .idle = phase, !discoveredMacs.isEmpty {
+                isDiscoveryActive = true
+                peerBrowser.start()
+            } else if isLocalNetworkOff || !isDiscoveryActive {
+                startDiscovery()
+            } else {
+                peerBrowser.start()
+            }
+            restartedDiscovery = true
         } else if case .searching = phase {
             // A search does not survive the app being suspended, or Local Network being turned on in Settings.
+            isDiscoveryActive = true
             peerBrowser.start()
+            restartedDiscovery = true
+        }
+
+        if wasInBackground, restartedDiscovery, !discoveredMacs.isEmpty {
+            scheduleStaleDiscoveryGraceClear()
         }
 
         if case .pausedBackground = phase {
@@ -1375,6 +1491,20 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                     await self?.syncNow(preferredPeerIDString: peer.peerID)
                 }
             }
+        }
+    }
+
+    /// Clears stale Bonjour results if no fresh discovery update arrives after returning from background,
+    /// while avoiding UI flicker when a Mac on the same network re-advertises immediately.
+    private func scheduleStaleDiscoveryGraceClear() {
+        staleDiscoveryGraceTask?.cancel()
+        let delayNanos = UInt64(staleDiscoveryGraceSeconds * 1_000_000_000)
+        staleDiscoveryGraceTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: delayNanos)
+            guard !Task.isCancelled, let self else { return }
+            self.staleDiscoveryGraceTask = nil
+            guard self.isAppInForeground, self.isDiscoveryActive, !self.discoveredMacs.isEmpty else { return }
+            self.discoveredMacs = []
         }
     }
 
@@ -1899,18 +2029,20 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         if !batch.statChangeIDs.isEmpty {
             try await database.clearPlayStatChanges(ids: batch.statChangeIDs)
         }
+        if batch.upToOutSeq > 0 {
+            peer.lastOutSeq = max(peer.lastOutSeq, batch.upToOutSeq)
+            try await database.upsertSyncPeer(withNewestScope(peer))
+        }
+        if !meta.pendingOutboundQueue.isEmpty, meta.pendingOutboundQueue[0].payload.batchID == batch.payload.batchID {
+            meta.pendingOutboundQueue.removeFirst()
+        }
         meta.pendingOutboundBatch = nil
         meta.pendingOutboundBatchID = meta.pendingOutboundQueue.first?.payload.batchID
         if let studioUpdatedAt = batch.studioUpdatedAt {
             meta.lastSyncedStudioAppearanceAt = studioUpdatedAt
         }
         storeOutboundState(meta, forPeerID: peer.peerID)
-        savePersistedStateInBackground()
-
-        if batch.upToOutSeq > 0 {
-            peer.lastOutSeq = max(peer.lastOutSeq, batch.upToOutSeq)
-            try? await database.upsertSyncPeer(withNewestScope(peer))
-        }
+        await savePersistedStateInBackground().value
 
         if !ack.alreadyApplied {
             let p = batch.payload
@@ -1999,7 +2131,6 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
 
             let ack = try await session.pushMutations(head.payload)
-            meta.pendingOutboundQueue.removeFirst()
             try await commitAcknowledgedOutboundBatch(
                 head,
                 ack: ack,
@@ -2665,33 +2796,40 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
             playlistsChangedCount += 1
         }
+        let pushedOutSeq = peer.lastOutSeq
         for deletedID in remoteDeletedManualIDs {
-            try await database.deleteManualPlaylist(id: deletedID, originDeviceID: peer.peerID)
-            persistedState.playlistSnapshots.removeValue(forKey: deletedID)
-            playlistsChangedCount += 1
+            if try await database.deleteManualPlaylistIfNoLocalEdits(
+                id: deletedID,
+                afterChangeLogSeq: pushedOutSeq,
+                localPeerID: localPeerID,
+                originDeviceID: peer.peerID
+            ) {
+                persistedState.playlistSnapshots.removeValue(forKey: deletedID)
+                playlistsChangedCount += 1
+            }
         }
 
         // The rest of a sync can take minutes. If iOS ends the app meanwhile, the playlists above would have entries that
         // nobody remembers, and the next sync would take every song as added here.
         if playlistsChangedCount > 0 { savePersistedState() }
 
-        // 5. Upsert smart playlists (LWW by dateModified) & apply remote smart playlist deletes.
+        // 5. Upsert smart playlists (atomic LWW by dateModified) & apply remote smart playlist deletes.
         for var remoteSmart in remoteSmartPlaylistsByID.values {
             remoteSmart.folderID = nil
             remoteDeletedSmartIDs.remove(remoteSmart.id)
-            if let localSmart = try await database.fetchSmartPlaylist(id: remoteSmart.id) {
-                if remoteSmart.dateModified >= localSmart.dateModified {
-                    try await database.upsertSmartPlaylist(remoteSmart, originDeviceID: peer.peerID)
-                    playlistsChangedCount += 1
-                }
-            } else {
-                try await database.upsertSmartPlaylist(remoteSmart, originDeviceID: peer.peerID)
+            if try await database.upsertSmartPlaylistUnlessOlder(remoteSmart, originDeviceID: peer.peerID) {
                 playlistsChangedCount += 1
             }
         }
         for deletedSmartID in remoteDeletedSmartIDs {
-            try await database.deleteSmartPlaylist(id: deletedSmartID, originDeviceID: peer.peerID)
-            playlistsChangedCount += 1
+            if try await database.deleteSmartPlaylistIfNoLocalEdits(
+                id: deletedSmartID,
+                afterChangeLogSeq: pushedOutSeq,
+                localPeerID: localPeerID,
+                originDeviceID: peer.peerID
+            ) {
+                playlistsChangedCount += 1
+            }
         }
 
         // 6. Apply incoming Mac Studio Customisation if newer than local iOS/iPadOS edits.
@@ -2722,11 +2860,18 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private func putBackIntoPlaylists(_ returning: Set<UUID>, originDeviceID: String) async throws {
         guard !returning.isEmpty else { return }
         for snapshot in Array(persistedState.playlistSnapshots.values) where !returning.isDisjoint(with: snapshot.liveTrackIDs) {
-            guard var playlist = try await database.fetchManualPlaylist(id: snapshot.playlistID) else { continue }
-            let whole = try await buildUpdatedPlaylistSnapshot(for: playlist).liveTrackIDs
-            guard whole != playlist.trackIDs else { continue }
-            playlist.trackIDs = whole
-            try await database.upsertManualPlaylist(playlist, originDeviceID: originDeviceID)
+            var here = try await database.fetchManualPlaylist(id: snapshot.playlistID)
+            while let localPlaylist = here {
+                try Task.checkCancellation()
+                let whole = try await buildUpdatedPlaylistSnapshot(for: localPlaylist).liveTrackIDs
+                guard whole != localPlaylist.trackIDs else { break }
+                var updated = localPlaylist
+                updated.trackIDs = whole
+                if try await database.saveMergedPlaylist(updated, over: localPlaylist, from: originDeviceID) {
+                    break
+                }
+                here = try await database.fetchManualPlaylist(id: snapshot.playlistID)
+            }
         }
     }
 
@@ -2931,10 +3076,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                     sourceTrack: remoteTrack,
                     preferAAC256: preferAAC256
                 )
-                let audioAlreadyMatches = (remoteSHA != nil && remoteSHA == localSHA)
-                    && !local.filePath.isEmpty
-                    && fm.fileExists(atPath: local.filePath)
+                let localFilePresent = !local.filePath.isEmpty && fm.fileExists(atPath: local.filePath)
+                let audioAlreadyMatches = localFilePresent
                     && transcodeMatches
+                    && (remoteSHA == nil || remoteSHA == localSHA)
 
                 if audioAlreadyMatches {
                     // Tag/rating/loved/play-only change: update metadata in DB, NEVER re-download audio!
@@ -3084,6 +3229,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         var startedDiscovery = false
         if !alreadyReachable {
             startedDiscovery = true
+            isOvernightDiscoveryActive = true
             peerBrowser.start()
             let deadline = Date().addingTimeInterval(6.0)
             while Date() < deadline && !Task.isCancelled && !isBackgroundExpirationActive {
@@ -3094,8 +3240,11 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
         }
         defer {
-            if startedDiscovery && !isAppInForeground {
-                peerBrowser.stop()
+            if startedDiscovery {
+                isOvernightDiscoveryActive = false
+                if !isAppInForeground {
+                    peerBrowser.stop()
+                }
             }
         }
 
@@ -3601,6 +3750,38 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private func hasPendingScopeChange(forPeerID peerID: String) -> Bool {
         let meta = persistedState.peerMetadata[peerID]
         return meta?.hasUnpushedScopeChange == true || meta?.needsFullScopePull == true
+    }
+
+    /// Retries tracks that arrived without a file hash via a full-scope pull at most once when discovered,
+    /// whenever the set of such tracks changes, or at most once every 24 hours so a permanently unreadable
+    /// Mac file never causes an endless full-library pull loop or bypasses the auto-sync cooldown.
+    internal nonisolated static func shouldRetryMissingHashPull(
+        missingHashIDs: Set<UUID>,
+        lastRetryAt: Date?,
+        now: Date,
+        retryInterval: TimeInterval = 86_400
+    ) -> Bool {
+        guard !missingHashIDs.isEmpty else { return false }
+        guard let lastRetryAt else { return true }
+        return now.timeIntervalSince(lastRetryAt) >= retryInterval
+    }
+
+    internal nonisolated static func updatedMissingHashRetryState(
+        previousIDs: Set<UUID>,
+        previousRetryAt: Date?,
+        currentIDs: Set<UUID>,
+        didPerformFullPull: Bool,
+        now: Date
+    ) -> (ids: Set<UUID>, lastRetryAt: Date?) {
+        let effectiveIDs = didPerformFullPull ? currentIDs : previousIDs.union(currentIDs)
+        guard !effectiveIDs.isEmpty else { return ([], nil) }
+        if effectiveIDs != previousIDs {
+            // The set of unreadable tracks changed: if this sync already did a full pull, record `now`
+            // only if every track in `effectiveIDs` was already missing before; otherwise allow one retry.
+            let hasNewTrack = !effectiveIDs.isSubset(of: previousIDs)
+            return (effectiveIDs, hasNewTrack ? nil : (didPerformFullPull ? now : previousRetryAt))
+        }
+        return (effectiveIDs, didPerformFullPull ? now : previousRetryAt)
     }
 
     private func scheduleAutoSyncIfEligible(for macs: [SyncDiscoveredMac]) {

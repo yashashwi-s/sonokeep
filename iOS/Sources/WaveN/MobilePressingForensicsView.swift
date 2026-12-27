@@ -75,6 +75,7 @@ public struct MobilePressingForensicsView: View {
             MobileSongPickerSheet(
                 title: "Choose Song \(slot.rawValue)",
                 tracks: store.tracks,
+                tracksVersion: store.searchIndexVersion,
                 suggestions: slot == .b ? suggestedCandidatesForB.map { .init(track: $0) } : [],
                 onSelect: { track in
                     cancelCompare()

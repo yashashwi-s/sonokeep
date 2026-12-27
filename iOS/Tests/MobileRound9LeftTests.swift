@@ -64,6 +64,7 @@ final class MobileRound9LeftTests: XCTestCase {
         var right = left
         return await eventually {
             while ring.read(left: &left, right: &right, frameCount: 4_096) > 0 {}
+            engine.signalDecodeWake()
             return engine.hasPlayedToEnd
         }
     }
