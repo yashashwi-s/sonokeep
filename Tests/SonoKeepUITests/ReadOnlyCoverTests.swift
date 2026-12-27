@@ -154,6 +154,9 @@ final class ReadOnlyCoverTests: XCTestCase {
         let info1 = try XCTUnwrap(ArtworkManager.inspectImage(cover1Data))
         let info2 = try XCTUnwrap(ArtworkManager.inspectImage(cover2Data))
 
+        let release1ID = "11111111-2222-3333-4444-555555555501"
+        let release2ID = "11111111-2222-3333-4444-555555555502"
+
         let mockHTTP = StubHTTPClient { request in
             let urlStr = request.url?.absoluteString ?? ""
             if urlStr.contains("musicbrainz.org/ws/2/release") {
@@ -161,7 +164,7 @@ final class ReadOnlyCoverTests: XCTestCase {
                 {
                   "releases": [
                     {
-                      "id": "rel-1",
+                      "id": "\(release1ID)",
                       "title": "Blue Train",
                       "score": 100,
                       "date": "1958-01-01",
@@ -169,7 +172,7 @@ final class ReadOnlyCoverTests: XCTestCase {
                       "artist-credit": [{ "name": "John Coltrane", "artist": { "id": "a1", "name": "John Coltrane" } }]
                     },
                     {
-                      "id": "rel-2",
+                      "id": "\(release2ID)",
                       "title": "Blue Train (Deluxe)",
                       "score": 92,
                       "date": "2003-01-01",
@@ -180,36 +183,36 @@ final class ReadOnlyCoverTests: XCTestCase {
                 }
                 """
                 return HTTPResponse(statusCode: 200, headers: ["Content-Type": "application/json"], data: Data(json.utf8), url: request.url)
-            } else if urlStr.hasSuffix("rel-1/1200.png") {
+            } else if urlStr.hasSuffix("\(release1ID)/1200.png") {
                 return HTTPResponse(statusCode: 200, headers: ["Content-Type": "image/png"], data: cover1Data, url: request.url)
-            } else if urlStr.hasSuffix("rel-2/1200.png") {
+            } else if urlStr.hasSuffix("\(release2ID)/1200.png") {
                 return HTTPResponse(statusCode: 200, headers: ["Content-Type": "image/png"], data: cover2Data, url: request.url)
-            } else if urlStr.contains("coverartarchive.org/release/rel-1") {
+            } else if urlStr.contains("coverartarchive.org/release/\(release1ID)") {
                 let json = """
                 {
-                  "release": "https://musicbrainz.org/release/rel-1",
+                  "release": "https://musicbrainz.org/release/\(release1ID)",
                   "images": [{
                     "id": "img-1",
                     "front": true,
                     "back": false,
                     "types": ["Front"],
-                    "image": "https://coverartarchive.org/release/rel-1/full.png",
-                    "thumbnails": { "1200": "https://coverartarchive.org/release/rel-1/1200.png" }
+                    "image": "https://coverartarchive.org/release/\(release1ID)/full.png",
+                    "thumbnails": { "1200": "https://coverartarchive.org/release/\(release1ID)/1200.png" }
                   }]
                 }
                 """
                 return HTTPResponse(statusCode: 200, headers: ["Content-Type": "application/json"], data: Data(json.utf8), url: request.url)
-            } else if urlStr.contains("coverartarchive.org/release/rel-2") {
+            } else if urlStr.contains("coverartarchive.org/release/\(release2ID)") {
                 let json = """
                 {
-                  "release": "https://musicbrainz.org/release/rel-2",
+                  "release": "https://musicbrainz.org/release/\(release2ID)",
                   "images": [{
                     "id": "img-2",
                     "front": true,
                     "back": false,
                     "types": ["Front"],
-                    "image": "https://coverartarchive.org/release/rel-2/full.png",
-                    "thumbnails": { "1200": "https://coverartarchive.org/release/rel-2/1200.png" }
+                    "image": "https://coverartarchive.org/release/\(release2ID)/full.png",
+                    "thumbnails": { "1200": "https://coverartarchive.org/release/\(release2ID)/1200.png" }
                   }]
                 }
                 """

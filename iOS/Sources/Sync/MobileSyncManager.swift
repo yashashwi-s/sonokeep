@@ -3506,11 +3506,6 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         )
     }
 
-    /// What the Mac converts for "Save space" (`MacSyncTranscodeCache`). DSD is lossless too, but comes as it is.
-    nonisolated static let losslessTranscodeFormats: Set<AudioFormat> = [
-        .flac, .alac, .wav, .aiff, .wavpack, .ape
-    ]
-
     nonisolated static func estimateScopedTransferBytes(for track: Track, saveSpaceAAC256: Bool) -> Int64 {
         let originalSize = max(0, track.fileSize)
         let format: AudioFormat
@@ -3520,7 +3515,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             let ext = URL(fileURLWithPath: track.filePath).pathExtension
             format = AudioFormat.from(fileExtension: ext)
         }
-        guard saveSpaceAAC256 && losslessTranscodeFormats.contains(format) else {
+        guard saveSpaceAAC256 && format.isEligibleForAAC256SyncTranscode else {
             return originalSize
         }
         let duration = track.effectiveDurationSeconds

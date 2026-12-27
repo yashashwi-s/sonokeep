@@ -383,12 +383,15 @@ final class ExhaustiveUIPolishAndPerformanceTests: XCTestCase {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .appendingPathComponent("Sources/SonoKeepUI/Studio/CustomisationStudioView.swift")
-        if let studioSource = try? String(contentsOf: studioSourceURL, encoding: .utf8) {
-            XCTAssertFalse(
-                studioSource.localizedCaseInsensitiveContains("free for everyone"),
-                "CustomisationStudioView must no longer contain 'free for everyone'"
-            )
-        }
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: studioSourceURL.path),
+            "Missing CustomisationStudioView.swift at \(studioSourceURL.path)"
+        )
+        let studioSource = try String(contentsOf: studioSourceURL, encoding: .utf8)
+        XCTAssertFalse(
+            studioSource.localizedCaseInsensitiveContains("free for everyone"),
+            "CustomisationStudioView must no longer contain 'free for everyone'"
+        )
 
         // Layout TransportBarView at compact (66pt) and studio (84pt) across narrow (900pt) & wide (1440pt)
         for height in StudioTransportHeight.allCases {

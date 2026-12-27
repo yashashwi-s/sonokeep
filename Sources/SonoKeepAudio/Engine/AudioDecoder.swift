@@ -919,24 +919,25 @@ public final class FFmpegPipeDecoder: PCMStreamDecoder, @unchecked Sendable {
         lock.unlock()
     }
 
-    private func startProcessLocked(offsetWithinTrackSeconds: Double) throws {
-        #if MAC_APP_STORE || !os(macOS)
-        throw SonoKeepError.unsupportedFormat("External FFmpeg decoding is not available in this build.")
-        #else
-        let absoluteStart = cueStartSeconds + max(0.0, offsetWithinTrackSeconds)
-        var args: [String] = ["-nostdin", "-v", "error"]
+    internal static func decodeArguments(
+        inputPath: String,
+        absoluteStart: Double,
+        durationSeconds: Double?,
+        sampleRate: Double,
+        channels: Int
+    ) -> [String] {
+        var args: [String] = [
+            "-nostdin",
+            "-v", "error",
+            "-protocol_whitelist", "file,pipe"
+        ]
         if absoluteStart > 0.0001 {
             args += ["-ss", String(format: "%.6f", absoluteStart)]
         }
-        args += ["-i", url.path]
+        args += ["-i", inputPath]
 
-        if let endSec = cueEndSeconds {
-            let remaining = max(0.0, endSec - absoluteStart)
-            if remaining <= 0.0001 {
-                reachedEOF = true
-                return
-            }
-            args += ["-t", String(format: "%.6f", remaining)]
+        if let durationSeconds, durationSeconds > 0.0001 {
+            args += ["-t", String(format: "%.6f", durationSeconds)]
         }
 
         args += [
@@ -945,10 +946,46 @@ public final class FFmpegPipeDecoder: PCMStreamDecoder, @unchecked Sendable {
             "-dn",
             "-f", "f32le",
             "-acodec", "pcm_f32le",
-            "-ar", "\(Int(clamped: format.sampleRate.rounded()))",
-            "-ac", "\(format.channels)",
+            "-ar", "\(Int(clamped: sampleRate.rounded()))",
+            "-ac", "\(channels)",
             "pipe:1"
         ]
+        return args
+    }
+
+    internal static func probeArguments(inputPath: String) -> [String] {
+        [
+            "-v", "error",
+            "-protocol_whitelist", "file",
+            "-select_streams", "a:0",
+            "-show_entries", "stream=sample_rate,channels,bits_per_raw_sample,codec_name,duration:format=duration",
+            "-of", "default=noprint_wrappers=1",
+            "-i", inputPath
+        ]
+    }
+
+    private func startProcessLocked(offsetWithinTrackSeconds: Double) throws {
+        #if MAC_APP_STORE || !os(macOS)
+        throw SonoKeepError.unsupportedFormat("External FFmpeg decoding is not available in this build.")
+        #else
+        let absoluteStart = cueStartSeconds + max(0.0, offsetWithinTrackSeconds)
+        var durationSeconds: Double?
+        if let endSec = cueEndSeconds {
+            let remaining = max(0.0, endSec - absoluteStart)
+            if remaining <= 0.0001 {
+                reachedEOF = true
+                return
+            }
+            durationSeconds = remaining
+        }
+
+        let args = Self.decodeArguments(
+            inputPath: url.path,
+            absoluteStart: absoluteStart,
+            durationSeconds: durationSeconds,
+            sampleRate: format.sampleRate,
+            channels: format.channels
+        )
 
         stderrTail.reset()
         wasIntentionallyTerminated = false
@@ -1055,13 +1092,7 @@ public final class FFmpegPipeDecoder: PCMStreamDecoder, @unchecked Sendable {
         guard let ffprobe = locateBinary(named: "ffprobe") else { return nil }
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: ffprobe)
-        proc.arguments = [
-            "-v", "error",
-            "-select_streams", "a:0",
-            "-show_entries", "stream=sample_rate,channels,bits_per_raw_sample,codec_name,duration:format=duration",
-            "-of", "default=noprint_wrappers=1",
-            url.path
-        ]
+        proc.arguments = Self.probeArguments(inputPath: url.path)
         let pipe = Pipe()
         proc.standardInput = FileHandle.nullDevice
         proc.standardOutput = pipe

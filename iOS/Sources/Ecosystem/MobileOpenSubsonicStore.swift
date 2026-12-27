@@ -1449,10 +1449,10 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     ) async throws -> URL {
         let fm = FileManager.default
         let profileID = activeProfile?.id
-        let ext = transcode.fileExtensionOverride ?? ((song.suffix?.isEmpty == false) ? song.suffix! : "flac")
+        let ext = OpenSubsonicClient.sanitizedFileExtension(transcode.fileExtensionOverride ?? song.suffix)
         let stem = Self.cacheStem(forSongID: song.id)
-        let targetURL = directory.appendingPathComponent("\(stem).\(ext)")
-        let partURL = directory.appendingPathComponent("\(stem).\(ext).skpart")
+        let targetURL = directory.appendingPathComponent("\(stem).\(ext)", isDirectory: false)
+        let partURL = directory.appendingPathComponent("\(stem).\(ext).skpart", isDirectory: false)
 
         let (tempURL, response) = try await urlSession.download(from: url, delegate: redirectGuard)
         defer { try? fm.removeItem(at: tempURL) }

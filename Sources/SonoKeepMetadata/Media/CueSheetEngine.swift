@@ -63,15 +63,59 @@ public enum CueSheetEngine {
 
     /// The audio files listed by the sheet at `sheetURL` that exist on disk, in sheet order.
     public static func existingAudioFiles(in sheet: CueSheet, sheetURL: URL) -> [URL] {
-        let fm = FileManager.default
         let sheetDir = sheetURL.deletingLastPathComponent()
         return referencedAudioFiles(in: sheet).compactMap { name in
-            let normalized = name.replacingOccurrences(of: "\\", with: "/")
-            let direct = sheetDir.appendingPathComponent(normalized).standardizedFileURL
-            if fm.fileExists(atPath: direct.path) { return direct }
-            let fallback = sheetDir.appendingPathComponent(URL(fileURLWithPath: normalized).lastPathComponent).standardizedFileURL
-            return fm.fileExists(atPath: fallback.path) ? fallback : nil
+            resolveContainedAudioFile(named: name, inside: sheetDir)
         }
+    }
+
+    /// Checks that `candidate` stays lexically inside `baseDir` (tolerating `/var` vs `/private/var`
+    /// prefix differences without dereferencing a user's symlinked audio file inside the album folder).
+    private static func isLexicallyContained(_ candidate: URL, inside baseDir: URL) -> Bool {
+        let stdCandidateURL = candidate.standardizedFileURL
+        let stdCandidate = stdCandidateURL.path
+        let stdBase = baseDir.standardizedFileURL.path
+        let stdBasePrefix = stdBase.hasSuffix("/") ? stdBase : (stdBase + "/")
+        if stdCandidate.hasPrefix(stdBasePrefix) {
+            return true
+        }
+        let resolvedBase = baseDir.standardizedFileURL.resolvingSymlinksInPath().standardizedFileURL.path
+        let resolvedBasePrefix = resolvedBase.hasSuffix("/") ? resolvedBase : (resolvedBase + "/")
+        if stdCandidate.hasPrefix(resolvedBasePrefix) {
+            return true
+        }
+        let parentResolved = stdCandidateURL.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path
+        let parentPrefix = parentResolved.hasSuffix("/") ? parentResolved : (parentResolved + "/")
+        return (parentPrefix + stdCandidateURL.lastPathComponent).hasPrefix(resolvedBasePrefix)
+    }
+
+    private static func resolveContainedAudioFile(named rawName: String, inside baseDir: URL) -> URL? {
+        let fm = FileManager.default
+        let normalized = rawName.replacingOccurrences(of: "\\", with: "/")
+        guard !normalized.isEmpty else { return nil }
+
+        let isAbsoluteOrDrive = normalized.hasPrefix("/")
+            || ImporterPathRemapper.isWindowsDrivePath(normalized)
+        if !isAbsoluteOrDrive {
+            let direct = baseDir.appendingPathComponent(normalized).standardizedFileURL
+            var isDir: ObjCBool = false
+            if fm.fileExists(atPath: direct.path, isDirectory: &isDir), !isDir.boolValue {
+                return direct
+            }
+        }
+
+        // Fall back to the bare filename right beside the sheet (supports moved albums whose CUE
+        // references legacy absolute paths like "C:\Rips\disc.wav" or "../OldAlbum/disc.wav").
+        let bareName = URL(fileURLWithPath: normalized).lastPathComponent
+        guard !bareName.isEmpty, bareName != ".", bareName != ".." else { return nil }
+        let fallback = baseDir.appendingPathComponent(bareName).standardizedFileURL
+        var isDir: ObjCBool = false
+        guard isLexicallyContained(fallback, inside: baseDir),
+              fm.fileExists(atPath: fallback.path, isDirectory: &isDir),
+              !isDir.boolValue else {
+            return nil
+        }
+        return fallback
     }
 
     /// `true` for a sheet kept beside finished track files: several files, one track in each, with their
@@ -365,33 +409,36 @@ public enum CueSheetEngine {
         let uniqueFiles = referencedAudioFiles(in: sheet)
         let isMultiFile = uniqueFiles.count > 1
 
-        func resolveAudioURL(for cueTrack: CueTrack) -> URL {
+        func resolveAudioURL(for cueTrack: CueTrack) throws -> URL {
             let declaredName = audioFileName(for: cueTrack, in: sheet)
             if !isMultiFile && !isAudioURLDirectory {
+                if let sheetDir {
+                    if isLexicallyContained(audioURL, inside: sheetDir) {
+                        return audioURL
+                    }
+                    if !declaredName.isEmpty,
+                       let resolved = resolveContainedAudioFile(named: declaredName, inside: sheetDir) {
+                        return resolved
+                    }
+                    throw SonoKeepError.fileNotFound(declaredName.isEmpty ? audioURL.path : declaredName)
+                }
                 return audioURL
             }
-            guard !declaredName.isEmpty else { return audioURL }
-
-            let normalizedRel = declaredName.replacingOccurrences(of: "\\", with: "/")
-            let candidates: [URL] = [
-                primaryDir.appendingPathComponent(normalizedRel),
-                primaryDir.appendingPathComponent(URL(fileURLWithPath: normalizedRel).lastPathComponent)
-            ] + (sheetDir.map { dir in
-                [
-                    dir.appendingPathComponent(normalizedRel),
-                    dir.appendingPathComponent(URL(fileURLWithPath: normalizedRel).lastPathComponent)
-                ]
-            } ?? [])
-
-            for candidate in candidates {
-                if fm.fileExists(atPath: candidate.path) {
-                    return candidate.standardizedFileURL
+            guard !declaredName.isEmpty else {
+                if let sheetDir, !isLexicallyContained(audioURL, inside: sheetDir) {
+                    throw SonoKeepError.fileNotFound(audioURL.path)
                 }
+                return audioURL
             }
-            return primaryDir.appendingPathComponent(normalizedRel).standardizedFileURL
+
+            let containmentDir = sheetDir ?? primaryDir
+            if let resolved = resolveContainedAudioFile(named: declaredName, inside: containmentDir) {
+                return resolved
+            }
+            throw SonoKeepError.fileNotFound(declaredName)
         }
 
-        let resolvedURLs = sheet.tracks.map { resolveAudioURL(for: $0) }
+        let resolvedURLs = try sheet.tracks.map { try resolveAudioURL(for: $0) }
         var parentCache: [String: Track] = [:]
         for resolved in resolvedURLs {
             if parentCache[resolved.path] == nil {

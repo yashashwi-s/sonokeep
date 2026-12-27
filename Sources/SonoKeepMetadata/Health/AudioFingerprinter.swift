@@ -390,6 +390,25 @@ public enum AudioFingerprinter {
         return samples
     }
 
+    internal static func ffmpegDecodeArguments(
+        inputPath: String,
+        targetSampleRate: Double,
+        maxSeconds: Double
+    ) -> [String] {
+        let srInt = Int(clamped: targetSampleRate.rounded())
+        return [
+            "-v", "error",
+            "-protocol_whitelist", "file,pipe",
+            "-i", inputPath,
+            "-t", String(format: "%.2f", maxSeconds),
+            "-vn",
+            "-ac", "1",
+            "-ar", "\(srInt)",
+            "-f", "f32le",
+            "pipe:1"
+        ]
+    }
+
     private static func decodeWithFFmpeg(
         url: URL,
         targetSampleRate: Double,
@@ -401,19 +420,13 @@ public enum AudioFingerprinter {
         guard let ffmpeg = ExternalToolLocator.ffmpegURL else {
             throw SonoKeepError.unsupportedFormat("Cannot decode \(url.lastPathComponent): ExtAudioFile failed and ffmpeg not found")
         }
-        let srInt = Int(clamped: targetSampleRate.rounded())
         let res = try ExternalToolLocator.runProcess(
             executable: ffmpeg,
-            arguments: [
-                "-v", "error",
-                "-i", url.path,
-                "-t", String(format: "%.2f", maxSeconds),
-                "-vn",
-                "-ac", "1",
-                "-ar", "\(srInt)",
-                "-f", "f32le",
-                "pipe:1"
-            ]
+            arguments: ffmpegDecodeArguments(
+                inputPath: url.path,
+                targetSampleRate: targetSampleRate,
+                maxSeconds: maxSeconds
+            )
         )
         guard res.exitCode == 0 else {
             let err = String(decoding: res.stderr, as: UTF8.self)
