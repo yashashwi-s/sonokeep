@@ -526,38 +526,64 @@ public final class PortableFolderSyncEngine: Sendable {
 
     private static let staleTempPrefixes = [".sksync.tmp.", ".skmanifest.tmp.", ".skpl.tmp."]
 
+    private static func rawDirectoryEntryNames(atPath path: String) -> [String] {
+        guard let dir = opendir(path) else { return [] }
+        defer { closedir(dir) }
+        var names: [String] = []
+        while let entry = readdir(dir) {
+            let name = withUnsafePointer(to: &entry.pointee.d_name) { ptr in
+                ptr.withMemoryRebound(to: CChar.self, capacity: Int(NAME_MAX) + 1) {
+                    String(cString: $0)
+                }
+            }
+            if name == "." || name == ".." { continue }
+            names.append(name)
+        }
+        return names
+    }
+
     /// Sweeps leftover SonoKeep temporary files (`.sksync.tmp.*`, `.skmanifest.tmp.*`, `.skpl.tmp.*`)
-    /// inside `destinationURL` from an interrupted sync without touching any unrelated user files.
+    /// and their macOS `._` AppleDouble twins inside `destinationURL` from an interrupted sync without
+    /// touching any unrelated user files or following symlinks.
     @discardableResult
     public func sweepStaleTempFiles(in destinationURL: URL) -> Int {
         let fm = FileManager.default
         let resolvedRoot = Self.resolvedRealURL(for: destinationURL, fileManager: fm) ?? destinationURL.standardizedFileURL
         let rootStd = resolvedRoot.path
         let rootPrefix = rootStd.hasSuffix("/") ? rootStd : rootStd + "/"
-        guard fm.fileExists(atPath: rootStd) else { return 0 }
-        let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey]
-        guard let enumerator = fm.enumerator(
-            at: resolvedRoot,
-            includingPropertiesForKeys: keys,
-            options: [.skipsPackageDescendants]
-        ) else { return 0 }
+        var rootStat = stat()
+        guard lstat(rootStd, &rootStat) == 0, (rootStat.st_mode & S_IFMT) == S_IFDIR else { return 0 }
 
         var removedCount = 0
-        for case let itemURL as URL in enumerator {
-            let name = itemURL.lastPathComponent
-            // macOS keeps a "._" twin of each file on FAT32 and exFAT.
-            let ownName = name.hasPrefix("._") ? String(name.dropFirst(2)) : name
-            guard Self.staleTempPrefixes.contains(where: { ownName.hasPrefix($0) }) else {
-                continue
-            }
-            let vals = try? itemURL.resourceValues(forKeys: Set(keys))
-            guard vals?.isSymbolicLink != true, vals?.isRegularFile == true else {
-                continue
-            }
-            let stdPath = itemURL.standardizedFileURL.resolvingSymlinksInPath().path
-            guard stdPath.hasPrefix(rootPrefix) else { continue }
-            if (try? fm.removeItem(at: itemURL)) != nil {
-                removedCount += 1
+        var dirStack: [String] = [rootStd]
+        while let currentDir = dirStack.popLast() {
+            for name in Self.rawDirectoryEntryNames(atPath: currentDir) {
+                let childPath = currentDir.hasSuffix("/") ? currentDir + name : currentDir + "/" + name
+                var st = stat()
+                guard lstat(childPath, &st) == 0 else { continue }
+                let fileType = st.st_mode & S_IFMT
+                if fileType == S_IFLNK {
+                    continue
+                }
+                if fileType == S_IFDIR {
+                    let childURL = URL(fileURLWithPath: childPath, isDirectory: true)
+                    if (try? childURL.resourceValues(forKeys: [.isPackageKey]).isPackage) == true {
+                        continue
+                    }
+                    dirStack.append(childPath)
+                    continue
+                }
+                guard fileType == S_IFREG else { continue }
+                // macOS keeps a "._" twin of each file on FAT32 and exFAT; FileManager.enumerator
+                // skips "._" entries on Darwin, so raw readdir ensures orphaned temp twins are swept.
+                let ownName = name.hasPrefix("._") ? String(name.dropFirst(2)) : name
+                guard Self.staleTempPrefixes.contains(where: { ownName.hasPrefix($0) }) else {
+                    continue
+                }
+                guard childPath.hasPrefix(rootPrefix) else { continue }
+                if unlink(childPath) == 0 {
+                    removedCount += 1
+                }
             }
         }
         return removedCount
