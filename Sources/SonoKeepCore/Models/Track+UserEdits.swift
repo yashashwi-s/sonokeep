@@ -107,6 +107,7 @@ public extension Track {
                 discogsReleaseID = source.discogsReleaseID
             case .albumType:
                 albumType = source.albumType
+                albumReleaseType = source.albumReleaseType
             }
         }
     }

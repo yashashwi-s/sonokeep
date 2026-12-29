@@ -5,6 +5,8 @@
 # every reading there is a sign of life of the daily run.
 # The numbers come from the claude command line tool's own report. They count everything on the plan, all runs together.
 REPO=$(git rev-parse --show-toplevel 2>/dev/null || echo /home/user/sonokeep); export REPO
+# The owner sees the tokens of all cloud runs together with those of the Mac: tokens.sh counts them in the background, without a model.
+[ "$CLAUDE_CODE_REMOTE" = true ] && git -C "$REPO" show refs/remotes/origin/main:scripts/board/tokens.sh > /tmp/tokens.sh 2>/dev/null && (nohup bash /tmp/tokens.sh loop > /dev/null 2>&1 &)
 cd /tmp
 for i in 1 2 3; do
   info=$(timeout 90 claude -p 'Answer: ok' --model claude-opus-5-6 --system-prompt 'Answer with one word.' --tools '' \

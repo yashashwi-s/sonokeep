@@ -59,7 +59,7 @@ public struct MasteringDynamicsCardView: View {
                     }
                     if report.hasDCOffsetWarning {
                         metricPill(String(localized: "DC Offset"), shownNumber("%.3f", max(abs(report.dcOffsetLeft), abs(report.dcOffsetRight))), highlight: true)
-                            .help("The sound sits slightly off center, often from an analog transfer. Usually harmless.")
+                            .help("The waveform sits slightly above or below zero, often from an analog transfer. Usually harmless.")
                     }
                 }
 

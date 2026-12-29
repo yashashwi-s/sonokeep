@@ -18500,7 +18500,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "添加频段以开始。"
+            "value": "请先添加滤波器。"
           }
         }
       }
@@ -25127,7 +25127,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "应用到输出均衡器"
+            "value": "应用至输出均衡器"
           }
         }
       }
@@ -28800,13 +28800,13 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "따로 재생되는 A, B, 숨겨진 X, 그 반대인 Y를 들어 보세요. 테스트 중에는 출력 샘플 레이트와 미터 표시가 바뀌지 않으며, 세션이 끝날 때까지 정답은 공개되지 않습니다."
+            "value": "독립된 비공개 재생으로 A, B, 숨겨진 X 및 X의 반대인 Y를 청음합니다. 출력 샘플레이트와 텔레메트리는 고정되며, 세션이 끝날 때까지 각 시행의 정체는 엄격하게 비공개로 유지됩니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "比较 A、B、隐藏的 X 和与之相对的 Y。测试期间输出采样率保持不变，答案在测试结束前不会揭晓。"
+            "value": "通过独立私密回放试听 A、B、隐藏样本 X 及与 X 相反的 Y。测试期间输出采样率与遥测信息保持锁定，样本身份严格保密直至测试结束。"
           }
         }
       }
@@ -30551,7 +30551,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L’actualisation en arrière-plan est désactivée : la synchronisation de nuit ne peut pas se faire. Activez-la pour SonoKeep dans l’app Réglages."
+            "value": "L’actualisation en arrière-plan est désactivée : la synchronisation de nuit ne peut pas se faire. Activez-la pour SonoKeep dans l’app Réglages."
           }
         },
         "ja": {
@@ -38988,7 +38988,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choisissez une autre édition ou un autre mastering de « %@ » dans votre bibliothèque pour comparer niveau, dynamique, spectre et forme d’onde."
+            "value": "Choisissez une autre édition ou un autre mastering de « %@ » dans votre bibliothèque pour comparer sonie, dynamique, spectre et forme d’onde."
           }
         },
         "ja": {
@@ -39246,7 +39246,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wähle, was passiert, wenn du in einer Liste über einen Titel wischst. In deinen eigenen Playlists entfernt das Wischen am Ende den Titel aus der Playlist. Auf dem iPad gibt es in breiten Tabellen und auf den Seiten von Künstlern und Genres kein Wischen: Nutze dort das Menü neben dem Titel. Diese Aktionen funktionieren auch mit VoiceOver."
+            "value": "Wähle, was passiert, wenn du in einer Liste über einen Titel wischst. In deinen eigenen Playlists entfernt das Wischen von rechts den Titel aus der Playlist. Auf dem iPad gibt es in breiten Tabellen und auf den Seiten von Künstlern und Genres kein Wischen: Nutze dort das Menü neben dem Titel. Diese Aktionen funktionieren auch mit VoiceOver."
           }
         },
         "en": {
@@ -39258,31 +39258,31 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elige qué ocurre al deslizar una canción en una lista. En tus propias listas de reproducción, el deslizamiento final quita la canción de la lista. En el iPad, las tablas anchas y las páginas de artistas y géneros no admiten deslizamientos: usa allí el menú junto a la canción. También puedes usar estas acciones con VoiceOver."
+            "value": "Elige qué ocurre al deslizar una canción en una lista. En tus propias listas de reproducción, al deslizar desde la derecha la canción se quita de la lista. En el iPad, las tablas anchas y las páginas de artistas y géneros no admiten deslizamientos: usa allí el menú junto a la canción. También puedes usar estas acciones con VoiceOver."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choisissez ce qui se passe lorsque vous balayez un morceau dans une liste. Dans vos propres listes de lecture, le balayage de fin retire le morceau de la liste. Sur iPad, les tableaux larges et les pages des artistes et des genres n’ont pas de balayage : utilisez-y le menu à côté du morceau. Ces actions sont également accessibles avec VoiceOver."
+            "value": "Choisissez ce qui se passe lorsque vous balayez un morceau dans une liste. Dans vos propres listes de lecture, le balayage depuis la droite retire le morceau de la liste. Sur iPad, les tableaux larges et les pages des artistes et des genres n’ont pas de balayage : utilisez-y le menu à côté du morceau. Ces actions sont également accessibles avec VoiceOver."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "リストで曲をスワイプしたときの動作を選択します。自分で作ったプレイリストでは、末尾側のスワイプで曲をプレイリストから外します。iPadの幅の広い表と、アーティストやジャンルのページではスワイプを使えません。曲の横のメニューを使ってください。VoiceOverでも同じ操作が可能です。"
+            "value": "リストで曲をスワイプしたときの動作を選択します。自分で作ったプレイリストでは、右端からスワイプすると曲がプレイリストから削除されます。iPadの幅の広い表と、アーティストやジャンルのページではスワイプを使えません。曲の横のメニューを使ってください。VoiceOverでも同じ操作が可能です。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "목록에서 노래를 쓸어넘겼을 때 실행할 동작을 선택하세요. 직접 만든 플레이리스트에서는 뒤쪽 쓸어넘기기로 노래를 플레이리스트에서 제거합니다. iPad의 넓은 표와 아티스트 및 장르 페이지에서는 쓸어넘길 수 없으므로 노래 옆의 메뉴를 사용합니다. 이 동작은 VoiceOver에서도 사용할 수 있습니다."
+            "value": "목록에서 노래를 쓸어넘겼을 때 실행할 동작을 선택하세요. 직접 만든 플레이리스트에서는 오른쪽에서 쓸어넘기면 노래가 플레이리스트에서 제거됩니다. iPad의 넓은 표와 아티스트 및 장르 페이지에서는 쓸어넘길 수 없으므로 노래 옆의 메뉴를 사용하세요. 이 동작은 VoiceOver에서도 사용할 수 있습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选择在列表中轻扫歌曲时执行的操作。在你自己的播放列表中，尾随轻扫会将歌曲从播放列表中移除。在 iPad 上，宽表格以及艺人和流派页面不支持轻扫，请使用歌曲旁边的菜单。你也可以配合旁白使用这些操作。"
+            "value": "选择在列表中轻扫歌曲时执行的操作。在你自己的播放列表中，从右侧轻扫会将歌曲从播放列表中移除。在 iPad 上，宽表格以及艺人和流派页面不支持轻扫，请使用歌曲旁边的菜单。你也可以配合“旁白”使用这些操作。"
           }
         }
       }
@@ -65643,7 +65643,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "盲测或私密试听期间，听感匹配测试音和输出均衡器的更改会暂停。"
+            "value": "进行双盲 ABX 测试或私密试听时，听感匹配测试音与输出均衡器应用将暂时停用。"
           }
         }
       }
@@ -71176,7 +71176,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "예상 감상 음량"
+            "value": "추정 청취 음압"
           }
         },
         "zh-Hans": {
@@ -80720,7 +80720,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pegel"
+            "value": "Gain"
           }
         },
         "en": {
@@ -80767,7 +80767,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pegel %@ dB"
+            "value": "Gain %@ dB"
           }
         },
         "en": {
@@ -80814,7 +80814,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pegel der Markierung bei %@"
+            "value": "Gain der Markierung bei %@"
           }
         },
         "en": {
@@ -87620,7 +87620,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lautstärkeausgleich nach ISO 226:2023, Hördosis, Clipping-Schutz und DAC-Feinabgleich"
+            "value": "Gehörrichtige Kompensation nach ISO 226:2023, Hördosis, Übersteuerungsschutz und feine DAC-Lautstärke"
           }
         },
         "en": {
@@ -93942,53 +93942,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "反转左声道极性"
-          }
-        }
-      }
-    },
-    "Invert Phase": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Phase umkehren"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Invert Phase"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Invertir fase"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inverser la phase"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "位相を反転"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "극성 반전"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "反转相位"
           }
         }
       }
@@ -104049,7 +104002,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lautheitsabgleich nicht möglich: Für beide Titel gibt es weder einen gemessenen Master-Fingerabdruck noch ReplayGain-Tags. Pegelunterschiede können die Blindergebnisse verfälschen."
+            "value": "Lautheitsanpassung nicht möglich: Es fehlt ein gemessener Master-Fingerabdruck, und mindestens einer der beiden Titel hat keine ReplayGain-Tags. Pegelunterschiede können die Blindergebnisse verfälschen."
           }
         },
         "en": {
@@ -104061,31 +104014,31 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se puede igualar la sonoridad: alguna de las pistas no tiene huella de máster medida ni etiquetas ReplayGain. Las diferencias de nivel pueden influir en el resultado."
+            "value": "Igualación de sonoridad no disponible: falta una huella de máster medida y al menos una de las dos pistas no tiene etiquetas ReplayGain. Las diferencias de nivel pueden sesgar los resultados a ciegas."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alignement du niveau sonore indisponible : les deux morceaux n’ont ni empreinte de master mesurée ni tags ReplayGain. Des écarts de niveau peuvent fausser les résultats à l’aveugle."
+            "value": "Alignement du niveau sonore indisponible : il manque une empreinte de master mesurée et au moins un des deux morceaux n’a pas de tags ReplayGain. Des écarts de niveau peuvent fausser les résultats à l’aveugle."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ラウドネス一致を利用できません：両方の曲に、測定済みのマスターフィンガープリントもReplayGainタグもありません。音量差がブラインドテストの結果に影響する可能性があります。"
+            "value": "ラウドネス一致を利用できません：測定済みのマスターフィンガープリントが揃っておらず、少なくとも片方の曲にReplayGainタグがありません。音量差がブラインドテストの結果に影響する可能性があります。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "라우드니스를 맞출 수 없습니다. 두 트랙에 측정된 마스터 지문도, ReplayGain 태그도 없습니다. 음량 차이가 블라인드 결과에 영향을 줄 수 있습니다."
+            "value": "라우드니스 매칭을 사용할 수 없음: 측정된 마스터 지문이 갖춰지지 않았고, 두 트랙 중 하나 이상에 ReplayGain 태그가 없습니다. 음량 차이로 인해 블라인드 결과가 왜곡될 수 있습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法进行响度匹配：两首曲目既没有已测量的母带指纹，也没有 ReplayGain 标签。电平差异可能使盲听结果产生偏差。"
+            "value": "无法进行响度匹配：缺少已测量的母带指纹，且至少有一首曲目没有 ReplayGain 标签。电平差异可能使盲听结果产生偏差。"
           }
         }
       }
@@ -104254,7 +104207,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Écart spectral par tiers d’octave, à niveau égal, de 20 hertz à 20 kilohertz, %@"
+            "value": "Écart spectral par tiers d’octave, à sonie égale, de 20 hertz à 20 kilohertz, %@"
           }
         },
         "ja": {
@@ -117456,7 +117409,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未应用均衡器、Audio Unit、耳机校正或交叉馈送"
+            "value": "未应用均衡器、Audio Units、耳机校正或交叉馈送"
           }
         }
       }
@@ -142045,7 +141998,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Posible sobremuestreo"
+            "value": "Posiblemente sobremuestreado"
           }
         },
         "fr": {
@@ -144736,7 +144689,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Probable sobremuestreo desde 44,1 kHz (el sonido se corta en %@)"
+            "value": "Probablemente sobremuestreado desde 44,1 kHz (el sonido se corta en %@)"
           }
         },
         "fr": {
@@ -144783,7 +144736,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Probable sobremuestreo desde 44,1 kHz (el sonido se corta por debajo de 22,05 kHz)"
+            "value": "Probablemente sobremuestreado desde 44,1 kHz (el sonido se corta por debajo de 22,05 kHz)"
           }
         },
         "fr": {
@@ -144830,7 +144783,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Probable sobremuestreo: el sonido se corta en el límite de un CD"
+            "value": "Probablemente sobremuestreado: el sonido se corta en el límite de un CD"
           }
         },
         "fr": {
@@ -158051,7 +158004,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "盲测或私密试听期间，无法更改输出均衡器。"
+            "value": "ABX 盲测或私密试听进行时，无法更改输出均衡器。"
           }
         }
       }
@@ -168818,7 +168771,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Niveau court terme %@, corrélation de phase %@"
+            "value": "Sonie à court terme %@, corrélation de phase %@"
           }
         },
         "ja": {
@@ -171902,7 +171855,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在当前均衡器之上叠加六个简单的音色控制。你的均衡器设置保持不变，动态余量会自动得到保护。"
+            "value": "六项音乐母带微调宏功能，以非破坏方式叠加于当前均衡器之上，并内置自动动态余量保护。"
           }
         }
       }
@@ -185652,7 +185605,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Inverser gauche / droite"
+            "value": "Permuter gauche / droite"
           }
         },
         "ja": {
@@ -189541,7 +189494,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tippe beim Durchlauf auf „Markierung setzen“, sobald ein Ton stechend klingt (bei In-Ears oft 6–8 kHz). SonoKeep legt dort eine Absenkung an, deren Pegel und Q du fein einstellen kannst."
+            "value": "Tippe beim Durchlauf auf „Markieren“, sobald ein Ton stechend klingt (bei In-Ears oft 6–8 kHz). SonoKeep legt dort eine Absenkung an, deren Gain und Q du fein einstellen kannst."
           }
         },
         "en": {
@@ -193348,6 +193301,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "此地址没有音乐服务器。请检查地址和端口。"
+          }
+        }
+      }
+    },
+    "There isn't enough storage space available.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es ist nicht genügend Speicherplatz verfügbar."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There isn't enough storage space available."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay suficiente espacio de almacenamiento disponible."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espace de stockage disponible insuffisant."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空き容量が足りません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사용 가능한 저장 공간이 부족합니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可用储存空间不足。"
           }
         }
       }
@@ -230025,7 +230025,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "⚠ POSIBLE SOBREMUESTREO · %@ kHz"
+            "value": "⚠ POSIBLEMENTE SOBREMUESTREADO · %@ kHz"
           }
         },
         "fr": {
@@ -230943,7 +230943,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hörst du den Unterschied? Wähle zwei Fassungen eines Titels. SonoKeep spielt sie ab, ohne zu verraten, welche es ist, und du sagst, was du hörst."
+            "value": "Hörst du den Unterschied? Wähle zwei Versionen eines Titels. SonoKeep spielt sie ab, ohne zu verraten, welche gerade läuft, und du sagst, was du hörst."
           }
         },
         "es": {
@@ -230955,25 +230955,301 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Entendez-vous la différence ? Choisissez deux versions d’un morceau. SonoKeep les lit sans dire laquelle est laquelle, et vous dites ce que vous entendez."
+            "value": "Entendez-vous la différence ? Choisissez deux versions d’un morceau. SonoKeep les lit sans dire laquelle est laquelle, et vous dites ce que vous entendez."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "違いを聴き分けられますか？1つの曲の2つのバージョンを選んでください。SonoKeepはどちらかを伏せて再生します。聴こえたほうを答えます。"
+            "value": "違いを聴き分けられますか？1つの曲の2つのバージョンを選んでください。SonoKeepがどちらかを伏せて再生するので、どちらに聴こえたかを答えてください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "차이를 들을 수 있나요? 한 곡의 두 가지 버전을 선택하세요. SonoKeep이 어느 쪽인지 알려 주지 않고 재생하면, 들은 쪽을 답합니다."
+            "value": "차이가 들리나요? 한 곡의 두 가지 버전을 선택하세요. SonoKeep이 어떤 버전인지 숨긴 채 재생하면, 어느 쪽인지 맞혀 보세요."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "你能听出区别吗？选择一首歌的两个版本。SonoKeep 播放时不会说明是哪一个，由你说出听到的是哪个。"
+          }
+        }
+      }
+    },
+    "Copy": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copier"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コピー"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "복사"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拷贝"
+          }
+        }
+      }
+    },
+    "Back to This Song": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurück zu diesem Titel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to This Song"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a esta canción"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revenir à ce morceau"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この曲に戻る"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 노래로 돌아가기"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回这首歌曲"
+          }
+        }
+      }
+    },
+    "An Album Session plays in order.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Album-Sitzung spielt alle Titel der Reihe nach."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An Album Session plays in order."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una sesión de álbum se reproduce en orden."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une session d’album s’écoute dans l’ordre."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アルバムセッションは曲順どおりに再生されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "앨범 감상은 순서대로 재생됩니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "专辑聆听会按曲目顺序播放。"
+          }
+        }
+      }
+    },
+    "A radio station is paused. This works only with songs. Play a song first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Radiosender ist angehalten. Das geht nur mit Titeln. Spiele zuerst einen Titel ab."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A radio station is paused. This works only with songs. Play a song first."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hay una emisora de radio en pausa. Esto solo funciona con canciones. Reproduce primero una canción."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une station de radio est en pause. Cette action n’est possible qu’avec des morceaux. Lancez d’abord un morceau."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ラジオを一時停止中です。この操作は曲でのみ使えます。先に曲を再生してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "라디오가 일시 정지되어 있습니다. 이 기능은 노래에만 사용할 수 있습니다. 먼저 노래를 재생하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电台已暂停。此操作仅适用于歌曲。请先播放一首歌曲。"
+          }
+        }
+      }
+    },
+    "There is nothing to resume yet. Choose a song in SonoKeep first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es gibt noch nichts zum Fortsetzen. Wähle zuerst in SonoKeep einen Titel."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is nothing to resume yet. Choose a song in SonoKeep first."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todavía no hay nada que reanudar. Elige primero una canción en SonoKeep."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il n’y a encore rien à reprendre. Choisissez d’abord un morceau dans SonoKeep."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再開できる曲がまだありません。先にSonoKeepで曲を選んでください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아직 이어서 재생할 노래가 없습니다. 먼저 SonoKeep에서 노래를 선택하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有可继续播放的内容。请先在 SonoKeep 中选择一首歌曲。"
+          }
+        }
+      }
+    },
+    "Couldn’t Play Playlist": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playlist konnte nicht abgespielt werden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t Play Playlist"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se ha podido reproducir la lista"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lecture de la liste impossible"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プレイリストを再生できませんでした"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "플레이리스트를 재생할 수 없음"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法播放此播放列表"
           }
         }
       }
@@ -231096,7 +231372,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les morceaux DSD sont convertis en PCM sur iPhone et iPad pour l’écoute à l’aveugle à niveau égalisé."
+            "value": "Les titres DSD sont convertis en PCM sur iPhone et iPad pour l’écoute à l’aveugle à sonie égale."
           }
         },
         "ja": {
@@ -232242,6 +232518,191 @@
           "stringUnit": {
             "state": "translated",
             "value": "USB DAC 采样率匹配已开启"
+          }
+        }
+      }
+    },
+    "Songs from a server are left out. Only songs in your library can be saved.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titel von einem Server werden ausgelassen. Nur Titel in deiner Mediathek lassen sich speichern."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Songs from a server are left out. Only songs in your library can be saved."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las canciones de un servidor se omiten. Solo se pueden guardar canciones de tu biblioteca."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les morceaux d’un serveur sont laissés de côté. Seuls les morceaux de votre bibliothèque peuvent être enregistrés."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サーバーの曲は含まれません。保存できるのはライブラリにある曲だけです。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서버의 노래는 제외됩니다. 라이브러리에 있는 노래만 저장할 수 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来自服务器的歌曲不会包含在内。只能保存你资料库中的歌曲。"
+          }
+        }
+      }
+    },
+    "These songs come from a server. Only songs in your library can be saved.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Titel kommen von einem Server. Nur Titel in deiner Mediathek lassen sich speichern."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These songs come from a server. Only songs in your library can be saved."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estas canciones vienen de un servidor. Solo se pueden guardar canciones de tu biblioteca."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ces morceaux viennent d’un serveur. Seuls les morceaux de votre bibliothèque peuvent être enregistrés."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "これらの曲はサーバーのものです。保存できるのはライブラリにある曲だけです。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 노래들은 서버에서 온 것입니다. 라이브러리에 있는 노래만 저장할 수 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些歌曲来自服务器。只能保存你资料库中的歌曲。"
+          }
+        }
+      }
+    },
+    "This song plays from a server and is not in your library.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Titel kommt von einem Server und ist nicht in deiner Mediathek."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This song plays from a server and is not in your library."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta canción se reproduce desde un servidor y no está en tu biblioteca."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce morceau est lu depuis un serveur et ne fait pas partie de votre bibliothèque."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この曲はサーバーから再生されていて、ライブラリにはありません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 노래는 서버에서 재생되며 라이브러리에 없습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这首歌曲从服务器播放，不在你的资料库中。"
+          }
+        }
+      }
+    },
+    "Invert Polarity": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Polarität umkehren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invert Polarity"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invertir polaridad"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inverser la polarité"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "極性を反転"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "극성 반전"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "反转极性"
           }
         }
       }

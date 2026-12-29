@@ -140,6 +140,25 @@ final class SoundChangesInARowTests: XCTestCase {
         }
     }
 
+    /// The next song began with the old file, went on plain and then jumped back by the delay of the new one.
+    func testAnotherRoomCorrectionFileChosenWhileStoppedIsThereFromTheFirstSample() throws {
+        let room = ConvolutionEngine(sampleRate: Self.rate)
+        try room.loadRawImpulse(left: [0.5], sampleRate: Self.rate)
+        var settings = room.currentSettings
+        settings.isEnabled = true
+        room.updateSettings(settings)
+        room.reset()
+        _ = tone(blocks: 20, before: { _ in }, process: room.processStereo)
+        try room.loadRawImpulse(left: [0.25], sampleRate: Self.rate)
+        room.reset() // the player does this at every start and jump
+        let sound = tone(blocks: 40, before: { _ in }, process: room.processStereo)
+        let music = tone(blocks: 40, before: { _ in }, process: { _, _, _ in })
+        XCTAssertTrue(sound.prefix(ConvolutionEngine.blockSize).allSatisfy { abs($0) < 1e-6 })
+        for (heard, played) in zip(sound.dropFirst(ConvolutionEngine.blockSize), music) {
+            XCTAssertEqual(heard, played * 0.25, accuracy: 1e-5)
+        }
+    }
+
     func testRoomCorrectionKeepsTheLastOfTwoQuickSampleRateChanges() throws {
         let room = ConvolutionEngine(sampleRate: 44_100)
         var impulse = [Float](repeating: 0, count: 24_000)
@@ -158,6 +177,32 @@ final class SoundChangesInARowTests: XCTestCase {
         room.updateSampleRate(44_100)
         wait(for: [slow], timeout: 30)
         XCTAssertEqual(room.currentLoadedInfo?.targetSampleRate, 44_100)
+    }
+
+    /// Another output device starts the conversion in the background and the song right after it.
+    func testASongThatStartsDuringTheConversionHasTheRoomCorrectionOfItsSampleRate() throws {
+        let room = ConvolutionEngine(sampleRate: 44_100)
+        var impulse = [Float](repeating: 0, count: 100_000)
+        impulse[0] = 0.5
+        try room.loadRawImpulse(left: impulse, sampleRate: 44_100)
+        var settings = room.currentSettings
+        settings.isEnabled = true
+        room.updateSettings(settings)
+        let latency = room.latencyMilliseconds // tells when the conversion has begun
+        let slow = expectation(description: "the conversion in the background")
+        DispatchQueue.global().async {
+            room.updateSampleRate(48_000)
+            slow.fulfill()
+        }
+        while room.latencyMilliseconds == latency { usleep(100) }
+        room.updateSampleRate(48_000)
+        room.reset()
+        let isReady = room.currentLoadedInfo?.targetSampleRate == 48_000
+        let sound = tone(blocks: 40, before: { block in
+            if block == 20 { self.wait(for: [slow], timeout: 30) }
+        }, process: room.processStereo)
+        XCTAssertTrue(isReady)
+        XCTAssertLessThan(sharpestCorner(sound, from: 1_100), 0.003)
     }
 
     func testReplayGainSwitchedOffOrMetAtAJoinIsAMoveAlsoWithoutOtherEffects() {

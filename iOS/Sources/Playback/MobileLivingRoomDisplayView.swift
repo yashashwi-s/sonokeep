@@ -517,7 +517,9 @@ public struct MobileLivingRoomDisplayView: View {
         titleLines: Int = 2
     ) -> some View {
         let textAlignment: TextAlignment = alignment == .center ? .center : .leading
-        let artist = track.artistDisplay.isEmpty ? String(localized: "Unknown Artist") : track.artistDisplay
+        let problem = controller.silenceReason
+        let artistName = track.artistDisplay.isEmpty ? String(localized: "Unknown Artist") : track.artistDisplay
+        let artist = problem ?? artistName
         let albumLine = formattedAlbumYearLine(for: track)
 
         return VStack(alignment: alignment, spacing: 4) {
@@ -537,7 +539,7 @@ public struct MobileLivingRoomDisplayView: View {
                       : .system(size: artistSize * artistScale, weight: .regular))
                 .foregroundStyle(palette.secondaryInk)
                 .multilineTextAlignment(textAlignment)
-                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : (problem == nil ? 1 : 3))
 
             if !albumLine.isEmpty && (alignment == .center || isPad || !hasAnyLyrics) {
                 Text(albumLine)

@@ -124,7 +124,8 @@ struct MobileSessionLines: View {
                         ScrollView {
                             LazyVStack(alignment: .leading, spacing: 10) {
                                 if indexCount < store.tracks.count {
-                                    Button(wm("lines.partial") + "  \(indexCount) / \(store.tracks.count)") { index() }
+                                    let done = wm("lines.partial") + "  \(indexCount) / \(store.tracks.count)"
+                                    Button(done + " · " + String(localized: "Continue")) { index() }
                                 }
                                 if start == nil, indexCount >= store.tracks.count { // not after Stop
                                     Text(wm("lines.nobody")).font(.subheadline)

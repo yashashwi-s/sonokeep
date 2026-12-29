@@ -1637,6 +1637,8 @@ final class MobilePlaybackTests: XCTestCase {
         context.renderedRingFrame.store(9_999, ordering: .releasing)
         XCTAssertFalse(context.isCrossfadeAudible, "The overlap is decoded, but not heard yet")
         context.renderedRingFrame.store(10_000, ordering: .releasing)
+        XCTAssertFalse(context.isCrossfadeAudible, "Everything before the overlap was played, nothing of it yet")
+        context.renderedRingFrame.store(10_001, ordering: .releasing)
         XCTAssertTrue(context.isCrossfadeAudible)
         context.noteCrossfade(isRunning: true, blockStart: 11_000, blockFrames: 1_000)
         context.noteCrossfade(isRunning: false, blockStart: 12_000, blockFrames: 1_000)

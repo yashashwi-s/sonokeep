@@ -41,6 +41,19 @@ final class SampleLibraryFaultTests: XCTestCase {
         XCTAssertEqual(playsNow, plays)
     }
 
+    /// Its folder was deleted in the Finder: "Sample Library Ready", but every song stayed away.
+    func testLoadingAgainBringsDeletedFilesBack() async throws {
+        await state.loadDemoLibrary()
+        let count = state.allTracks.count
+        let sample = try XCTUnwrap(state.sources.first)
+        try FileManager.default.removeItem(atPath: sample.rootPath)
+        await state.loadDemoLibrary()
+        XCTAssertEqual(state.sources.count, 1)
+        let songs = try await state.database.fetchAllTracks()
+        XCTAssertEqual(songs.count, count)
+        XCTAssertTrue(songs.allSatisfy { !$0.isOffline && FileManager.default.fileExists(atPath: $0.filePath) })
+    }
+
     /// 180 made-up plays stayed in Year in Review and in the journal after the sample library was gone, beside an empty playlist.
     func testRemovingTheSampleLibraryRemovesItsPlays() async throws {
         await state.loadDemoLibrary()

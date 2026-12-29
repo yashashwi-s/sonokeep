@@ -10,7 +10,7 @@ public struct StatusBarView: View {
     public init() {}
 
     private struct StatsRefreshKey: Equatable {
-        let selectedIDs: Set<UUID>
+        let selectionRevision: Int
         let destination: SidebarDestination
         let searchQuery: String
         let displayedRevision: Int
@@ -23,7 +23,7 @@ public struct StatusBarView: View {
 
     private var statsRefreshKey: StatsRefreshKey {
         StatsRefreshKey(
-            selectedIDs: appState.selectedTrackIDs,
+            selectionRevision: appState.selectionRevision,
             destination: appState.destination,
             searchQuery: appState.searchQuery,
             displayedRevision: appState.displayedTracksRevision,
@@ -282,12 +282,17 @@ public struct StatusBarView: View {
     }
 
     private func clearActiveFilters() {
-        appState.searchQuery = ""
+        let wasSuppressed = appState.suppressDisplayedTracksRecompute
+        appState.suppressDisplayedTracksRecompute = true
+        if !appState.searchQuery.isEmpty { appState.searchQuery = "" }
         appState.clearColumnBrowserSelections()
         if !appState.metadataPivotFilters.isEmpty {
             appState.clearAllMetadataPivotFilters()
         }
-        appState.clearFocusFilter()
+        if appState.focusFilter.isActive {
+            appState.clearFocusFilter()
+        }
+        appState.suppressDisplayedTracksRecompute = wasSuppressed
         appState.recomputeDisplayedTracks()
     }
 

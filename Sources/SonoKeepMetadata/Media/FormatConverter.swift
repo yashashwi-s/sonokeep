@@ -145,16 +145,15 @@ public enum FormatConverter {
                 trimEndSeconds: effectiveTrimEnd,
                 level: level
             )
-            // ffmpeg reports success for a file that was cut off. These four kinds say exactly how long they are.
-            if [.flac, .wavpack, .ape, .aiff].contains(track.format),
-               let whole = try? MetadataIO.readTrack(at: sourceURL).track.durationSeconds,
-               let copied = try? MetadataIO.readTrack(at: tempOut).track.durationSeconds {
-                try requireWholeSource(
-                    url: sourceURL, wholeSeconds: whole, copiedSeconds: copied,
-                    startSeconds: effectiveTrimStart, endSeconds: effectiveTrimEnd
-                )
-            }
             #endif
+        }
+        // ffmpeg reports success for a file that was cut off, and Apple's decoder simply ends there.
+        if let whole = declaredSeconds(of: sourceURL),
+           let copied = try? MetadataIO.readTrack(at: tempOut).track.durationSeconds {
+            try requireWholeSource(
+                url: sourceURL, wholeSeconds: whole, copiedSeconds: copied,
+                startSeconds: effectiveTrimStart, endSeconds: effectiveTrimEnd
+            )
         }
 
         // Write full preserved metadata & artwork using pure-Swift binary codecs
@@ -835,9 +834,33 @@ public enum FormatConverter {
         let start = max(0, startSeconds ?? 0)
         let wanted = min(wholeSeconds, endSeconds ?? wholeSeconds) - start
         if wanted - copiedSeconds > 0.5 {
-            throw SonoKeepError.corruptFile(
-                String(localized: "\(url.lastPathComponent) is cut off: only \(Int(clamped: start + copiedSeconds)) of its \(Int(clamped: wholeSeconds)) seconds are there.")
-            )
+            throw cutOff(url, seconds: start + copiedSeconds, of: wholeSeconds)
+        }
+    }
+
+    static func cutOff(_ url: URL, seconds: Double, of whole: Double) -> SonoKeepError {
+        .corruptFile(String(localized: "\(url.lastPathComponent) is cut off: only \(Int(clamped: seconds)) of its \(Int(clamped: whole)) seconds are there."))
+    }
+
+    /// How long the song is by what its file says, also when the end of the file is missing. Nil when the file does not
+    /// say it for certain, and for whole MP4 and WAV files, where nothing is missing.
+    static func declaredSeconds(of url: URL) -> Double? {
+        guard let data = try? SongFileBytes.load(url), let track = try? MetadataIO.readTrack(data: data, at: url).track else { return nil }
+        switch track.format {
+        case .flac, .wavpack, .ape, .aiff:
+            return track.durationSeconds > 0 ? track.durationSeconds : nil
+        case .alac, .aac:
+            // Its length can count chapters and pictures too, so it is only of use when the sound is not all there.
+            return track.isCorrupt && track.durationSeconds > 0 ? track.durationSeconds : nil
+        case .mp3:
+            let sound = ID3TagCodec.locateMP3TagRegions(in: data)
+            guard sound.leadingEnd < sound.trailingStart else { return nil }
+            let stream = ID3TagCodec.inspectMPEGStream(data: data, audioStart: sound.leadingEnd, audioEnd: sound.trailingStart, countsFrames: false)
+            return stream.foundValidFrame && !stream.lengthIsEstimated ? stream.durationSeconds : nil
+        case .wav:
+            return RIFFAndDSDCodec.secondsOfCutWAV(data)
+        default:
+            return nil
         }
     }
 
@@ -890,22 +913,24 @@ public enum FormatConverter {
 
     // MARK: - FFmpeg Fallback Transcoder
 
-    private static func convertWithFFmpeg(
-        ffmpeg: URL,
-        sourceURL: URL,
-        outputURL: URL,
+    internal static func ffmpegConversionArguments(
+        sourcePath: String,
+        outputPath: String,
         preset: ConversionPreset,
         sourceFormat: AudioFormat,
         sourceBitDepth: Int,
         sourceSampleRate: Int,
         trimStartSeconds: Double?,
         trimEndSeconds: Double?,
-        level: Float
-    ) throws {
-        #if MAC_APP_STORE
-        throw SonoKeepError.unsupportedFormat(String(localized: "External FFmpeg conversion is disabled in Mac App Store builds."))
-        #else
-        var args: [String] = ["-y", "-v", "error", "-i", sourceURL.path]
+        level: Float,
+        codecArgs: [String]
+    ) -> [String] {
+        var args: [String] = [
+            "-y",
+            "-v", "error",
+            "-protocol_whitelist", "file",
+            "-i", sourcePath
+        ]
         // Place -ss AFTER -i for sample-accurate seeking on VBR MP3/AAC/Ogg/Opus CUE splits
         if let start = trimStartSeconds, start > 0 {
             args.append(contentsOf: ["-ss", String(format: "%.6f", start)])
@@ -929,13 +954,43 @@ public enum FormatConverter {
         }
         if !filters.isEmpty { args.append(contentsOf: ["-af", filters.joined(separator: ",")]) }
 
+        args.append(contentsOf: codecArgs)
+        args.append(outputPath)
+        return args
+    }
+
+    private static func convertWithFFmpeg(
+        ffmpeg: URL,
+        sourceURL: URL,
+        outputURL: URL,
+        preset: ConversionPreset,
+        sourceFormat: AudioFormat,
+        sourceBitDepth: Int,
+        sourceSampleRate: Int,
+        trimStartSeconds: Double?,
+        trimEndSeconds: Double?,
+        level: Float
+    ) throws {
+        #if MAC_APP_STORE
+        throw SonoKeepError.unsupportedFormat(String(localized: "External FFmpeg conversion is disabled in Mac App Store builds."))
+        #else
         let codecArgs = buildCodecArgs(
             preset: preset,
             sourceBitDepth: sourceFormat.isDSD ? 24 : sourceBitDepth,
             ffmpeg: ffmpeg
         )
-        args.append(contentsOf: codecArgs)
-        args.append(outputURL.path)
+        let args = ffmpegConversionArguments(
+            sourcePath: sourceURL.path,
+            outputPath: outputURL.path,
+            preset: preset,
+            sourceFormat: sourceFormat,
+            sourceBitDepth: sourceBitDepth,
+            sourceSampleRate: sourceSampleRate,
+            trimStartSeconds: trimStartSeconds,
+            trimEndSeconds: trimEndSeconds,
+            level: level,
+            codecArgs: codecArgs
+        )
 
         let res = try ExternalToolLocator.runProcess(executable: ffmpeg, arguments: args)
         guard res.exitCode == 0 else {

@@ -64,15 +64,91 @@ public final class MenuBarModel: ObservableObject {
         var shortcutAssignments: [String: ShortcutAssignment]
     }
 
+    private struct SelectionDerivedKey: Equatable {
+        let selectionRevision: Int
+        let resolvedSelectedTracksRevision: Int
+        let displayedTracksRevision: Int
+        let libraryDataRevision: Int
+        let bookletAvailabilityRevision: Int
+        let tracksByIDCount: Int
+        let queueTracksByIDCount: Int
+        let resolvedTrackCacheCount: Int
+        let currentTrackID: UUID?
+        let currentTrackIsLoved: Bool?
+        let currentTrackIsSkippedInAutomation: Bool?
+        let currentTrackFilePath: String?
+    }
+
+    struct SelectionDerivedValues: Equatable {
+        let hasSelection: Bool
+        let loveTrackTitle: String
+        let skipInAutomationTitle: String
+        let hasBooklet: Bool
+    }
+
     public private(set) weak var state: AppState?
     @Published private(set) var contents: Contents
     private var change: AnyCancellable?
     private var isRefreshScheduled = false
+    private var cachedSelectionKey: SelectionDerivedKey?
+    private var cachedSelectionValues: SelectionDerivedValues?
+    internal var selectionDerivedRecomputeCountForTesting = 0
 
     init(state: AppState) {
         self.state = state
-        contents = Contents(state)
+        let initialKey = Self.selectionDerivedKey(for: state)
+        let initialValues = Self.computeSelectionDerivedValues(for: state)
+        self.cachedSelectionKey = initialKey
+        self.cachedSelectionValues = initialValues
+        self.selectionDerivedRecomputeCountForTesting = 1
+        contents = Contents(state, selectionDerived: initialValues)
         change = state.objectWillChange.sink { [weak self] _ in self?.scheduleRefresh() }
+    }
+
+    private static func selectionDerivedKey(for state: AppState) -> SelectionDerivedKey {
+        SelectionDerivedKey(
+            selectionRevision: state.selectionRevision,
+            resolvedSelectedTracksRevision: state.resolvedSelectedTracksRevision,
+            displayedTracksRevision: state.selectedTrackIDs.isEmpty ? 0 : state.displayedTracksRevision,
+            libraryDataRevision: state.libraryDataRevision,
+            bookletAvailabilityRevision: state.bookletAvailabilityRevision,
+            tracksByIDCount: state.tracksByID.count,
+            queueTracksByIDCount: state.queueTracksByID.count,
+            resolvedTrackCacheCount: state.resolvedTrackCache.count,
+            currentTrackID: state.currentTrack?.id,
+            currentTrackIsLoved: state.currentTrack?.isLoved,
+            currentTrackIsSkippedInAutomation: state.currentTrack?.isSkippedInAutomation,
+            currentTrackFilePath: state.currentTrack?.filePath
+        )
+    }
+
+    private static func computeSelectionDerivedValues(for state: AppState) -> SelectionDerivedValues {
+        let selected = state.selectedTracks
+        let hasSelection = !selected.isEmpty
+        let isLoved = selected.isEmpty ? state.currentTrack?.isLoved == true : selected.allSatisfy(\.isLoved)
+        let loveTrackTitle = isLoved ? String(localized: "Unlove Track") : String(localized: "Love Track")
+        let isSkipped = selected.isEmpty
+            ? state.currentTrack?.isSkippedInAutomation == true
+            : selected.allSatisfy(\.isSkippedInAutomation)
+        let skipInAutomationTitle = isSkipped ? String(localized: "Allow in Automation") : String(localized: "Skip in Automation")
+        return SelectionDerivedValues(
+            hasSelection: hasSelection,
+            loveTrackTitle: loveTrackTitle,
+            skipInAutomationTitle: skipInAutomationTitle,
+            hasBooklet: state.hasBookletForCurrentSelection
+        )
+    }
+
+    private func selectionDerivedValues(for state: AppState) -> SelectionDerivedValues {
+        let key = Self.selectionDerivedKey(for: state)
+        if cachedSelectionKey == key, let cached = cachedSelectionValues {
+            return cached
+        }
+        let values = Self.computeSelectionDerivedValues(for: state)
+        cachedSelectionKey = key
+        cachedSelectionValues = values
+        selectionDerivedRecomputeCountForTesting += 1
+        return values
     }
 
     /// `objectWillChange` comes before the change, and one action often makes several. One look after all of them.
@@ -83,7 +159,7 @@ public final class MenuBarModel: ObservableObject {
             guard let self else { return }
             self.isRefreshScheduled = false
             guard let state = self.state else { return }
-            let now = Contents(state)
+            let now = Contents(state, selectionDerived: self.selectionDerivedValues(for: state))
             if now != self.contents { self.contents = now }
         }
     }
@@ -91,7 +167,7 @@ public final class MenuBarModel: ObservableObject {
 
 @MainActor
 extension MenuBarModel.Contents {
-    init(_ state: AppState) {
+    init(_ state: AppState, selectionDerived: MenuBarModel.SelectionDerivedValues? = nil) {
         let workspace = state.studioWorkspace
         let isInNowPlaying = state.isInNowPlaying
         let activeLayout = state.activeLayout
@@ -99,7 +175,10 @@ extension MenuBarModel.Contents {
         // Compares whole layouts, and only a built-in one can be reset.
         let isModified = !isInNowPlaying && isBuiltIn && activeLayout.isModifiedFromDefault
         let hasTrack = state.currentTrack != nil
-        let hasSelection = !state.selectedTracks.isEmpty
+        let hasSelection = selectionDerived?.hasSelection ?? !state.selectedTracks.isEmpty
+        let loveTrackTitle = selectionDerived?.loveTrackTitle ?? state.loveTrackMenuTitle
+        let skipInAutomationTitle = selectionDerived?.skipInAutomationTitle ?? state.skipInAutomationMenuTitle
+        let hasBooklet = selectionDerived?.hasBooklet ?? state.hasBookletForCurrentSelection
         let hasLoopPoint = state.abLoop.pointASeconds != nil || state.abLoop.pointBSeconds != nil
         let canExport = state.exportableYearInReviewReport != nil
         let isPanelVisible = !workspace.rightPanelSlots.isEmpty
@@ -124,9 +203,9 @@ extension MenuBarModel.Contents {
             autoSkipLowRatedInShuffle: state.autoSkipLowRatedInShuffle,
             shouldShowEmptyLibrary: state.shouldShowEmptyLibrary,
             hasSelection: hasSelection,
-            loveTrackTitle: state.loveTrackMenuTitle,
-            skipInAutomationTitle: state.skipInAutomationMenuTitle,
-            hasBooklet: state.hasBookletForCurrentSelection,
+            loveTrackTitle: loveTrackTitle,
+            skipInAutomationTitle: skipInAutomationTitle,
+            hasBooklet: hasBooklet,
             canExportYearInReview: canExport,
             tabCount: state.tabs.count,
             theaterPresented: state.theaterPresented || state.destination == .theater,

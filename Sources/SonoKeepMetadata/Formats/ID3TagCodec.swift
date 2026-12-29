@@ -442,18 +442,7 @@ public enum ID3TagCodec {
                     break
                 }
                 if majorVersion == 4 {
-                    let syncSz = Int(readSyncsafe32(body, at: offset + 4))
-                    let rawSz = Int(readUInt32BE(body, at: offset + 4))
-                    // Detect buggy taggers writing non-syncsafe sizes in v2.4
-                    if rawSz != syncSz && offset + 10 + syncSz <= body.count {
-                        let probeIdx = offset + 10 + syncSz
-                        let looksValidAfterSync = probeIdx == body.count
-                            || body[probeIdx] == 0x00
-                            || (probeIdx + 4 <= body.count && isLikelyFrameID(body, at: probeIdx))
-                        frameSize = looksValidAfterSync ? syncSz : rawSz
-                    } else {
-                        frameSize = syncSz
-                    }
+                    frameSize = resolveID3v24FrameSize(in: body, headerOffset: offset)
                 } else {
                     frameSize = Int(readUInt32BE(body, at: offset + 4))
                 }
@@ -795,17 +784,7 @@ public enum ID3TagCodec {
                     break
                 }
                 if majorVersion == 4 {
-                    let syncSz = Int(readSyncsafe32(body, at: offset + 4))
-                    let rawSz = Int(readUInt32BE(body, at: offset + 4))
-                    if rawSz != syncSz && offset + 10 + syncSz <= body.count {
-                        let probeIdx = offset + 10 + syncSz
-                        let looksValidAfterSync = probeIdx == body.count
-                            || body[probeIdx] == 0x00
-                            || (probeIdx + 4 <= body.count && isLikelyFrameID(body, at: probeIdx))
-                        frameSize = looksValidAfterSync ? syncSz : rawSz
-                    } else {
-                        frameSize = syncSz
-                    }
+                    frameSize = resolveID3v24FrameSize(in: body, headerOffset: offset)
                 } else {
                     frameSize = Int(readUInt32BE(body, at: offset + 4))
                 }
@@ -1923,6 +1902,73 @@ public enum ID3TagCodec {
         return true
     }
 
+    /// Returns true if `end` is a structurally plausible ID3v2.4 frame boundary:
+    /// the exact end of the tag body, all-zero padding through the end of the tag,
+    /// or a 4-byte ASCII frame ID whose own header and declared frame size fit in the tag.
+    private static func isValidID3v24FrameBoundary(in body: Data, at end: Int) -> Bool {
+        guard end >= 0 && end <= body.count else { return false }
+        if end == body.count { return true }
+        let base = body.startIndex
+        if body[base + end] == 0x00 {
+            var idx = end + 1
+            while idx < body.count {
+                if body[base + idx] != 0x00 { return false }
+                idx += 1
+            }
+            return true
+        }
+        guard end + 10 <= body.count, isLikelyFrameID(body, at: end) else {
+            return false
+        }
+        let remaining = body.count - (end + 10)
+        let nextRawU32 = readUInt32BE(body, at: end + 4)
+        if (nextRawU32 & 0x8080_8080) != 0 {
+            return UInt64(nextRawU32) <= UInt64(remaining)
+        }
+        let nextSyncSz = readSyncsafe32(body, at: end + 4)
+        return UInt64(nextSyncSz) <= UInt64(remaining)
+    }
+
+    /// Resolves an ID3v2.4 frame size field, handling buggy taggers that write non-syncsafe 32-bit sizes.
+    /// Per ID3v2.4 §6.2, any byte with bit 7 set (`0x80`) cannot be a valid synchsafe integer and must be
+    /// decoded as raw big-endian UInt32. When all bytes are < 0x80 and synchsafe differs from plain,
+    /// prefer the synchsafe size if it lands on a valid frame boundary (tag end, all-zero padding to end,
+    /// or a valid next frame that fits), else prefer the plain size if it does, else fall back.
+    private static func resolveID3v24FrameSize(in body: Data, headerOffset offset: Int) -> Int {
+        let rawU32 = readUInt32BE(body, at: offset + 4)
+        let rawSz = Int(rawU32)
+        if (rawU32 & 0x8080_8080) != 0 {
+            return rawSz
+        }
+        let syncSz = Int(readSyncsafe32(body, at: offset + 4))
+        guard rawSz != syncSz else {
+            return syncSz
+        }
+        let remaining = body.count - (offset + 10)
+        guard remaining >= 0 else {
+            return syncSz
+        }
+        if syncSz <= remaining && isValidID3v24FrameBoundary(in: body, at: offset + 10 + syncSz) {
+            return syncSz
+        }
+        if rawSz <= remaining && isValidID3v24FrameBoundary(in: body, at: offset + 10 + rawSz) {
+            return rawSz
+        }
+        if syncSz <= remaining {
+            let probeIdx = offset + 10 + syncSz
+            let looksValidAfterSync = probeIdx == body.count
+                || body[body.startIndex + probeIdx] == 0x00
+                || (probeIdx + 4 <= body.count && isLikelyFrameID(body, at: probeIdx))
+            if looksValidAfterSync {
+                return syncSz
+            }
+            if rawSz <= remaining {
+                return rawSz
+            }
+        }
+        return syncSz
+    }
+
     private static func mapV22FrameID(_ id3: String) -> String {
         switch id3 {
         case "TT2": return "TIT2"
@@ -2009,6 +2055,9 @@ public enum ID3TagCodec {
         public var codecName: String = "MP3"
         public var isTruncated: Bool = false
         public var truncationReason: String? = nil
+        /// The file does not say how long it is, and `durationSeconds` comes from the bitrate of the first frame.
+        var lengthIsEstimated = false
+        var firstFrameOffset = 0
     }
 
     private static let bitrateV1L1 = [0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448, 0]
@@ -2060,7 +2109,8 @@ public enum ID3TagCodec {
         }
     }
 
-    public static func inspectMPEGStream(data: Data, audioStart: Int, audioEnd: Int) -> MPEGStreamInfo {
+    /// `countsFrames`: a stream that does not say how long it is, and whose bitrate varies, is counted frame by frame.
+    public static func inspectMPEGStream(data: Data, audioStart: Int, audioEnd: Int, countsFrames: Bool = true) -> MPEGStreamInfo {
         var info = MPEGStreamInfo()
         let searchLimit = min(audioEnd, audioStart + 65536)
         var pos = audioStart
@@ -2247,15 +2297,117 @@ public enum ID3TagCodec {
             }
         }
 
-        // CBR fallback
+        // No length in the file: right as long as the bitrate stays the same.
+        info.lengthIsEstimated = true
+        info.firstFrameOffset = frame.offset
         if frame.bitrateKbps > 0 {
             info.durationSeconds = Double(audioBytes) * 8.0 / Double(frame.bitrateKbps * 1000)
+        }
+        if countsFrames, bitrateVaries(in: data, from: frame.offset, to: audioEnd) {
+            let seconds = secondsOfFrames(in: data, from: frame.offset, to: audioEnd)
+            if seconds > 0 {
+                info.durationSeconds = seconds
+                info.bitrateKbps = Int(clamped: (Double(audioBytes) * 8.0 / seconds / 1000.0).rounded())
+            }
         }
         if frame.offset + frame.frameLength > audioEnd {
             info.isTruncated = true
             info.truncationReason = "First MPEG frame extends past end of file"
         }
         return info
+    }
+
+    // MARK: - Variable bitrate without a header that says so
+
+    /// The places that tell whether the bitrate varies: the start, the end and three between them.
+    static func bitratePlaces(from start: Int, to end: Int) -> [Range<Int>] {
+        guard start < end else { return [] }
+        let between = (1...3).map { start + (end - start) / 4 * $0 }.map { $0..<min(end, $0 + 8 * 1024) }
+        return [start..<min(end, start + 16 * 1024)] + between + [max(start, end - 16 * 1024)..<end]
+    }
+
+    /// Whether one of `bitratePlaces` has another bitrate than the first frame, which is at `start`.
+    static func bitrateVaries(in data: Data, from start: Int, to end: Int) -> Bool {
+        data.withUnsafeBytes { bytes in
+            guard let first = MPEGFrame(bytes, at: start) else { return false }
+            return bitratePlaces(from: start, to: end).contains { place in
+                var position = place.lowerBound
+                // Three frames in a row are no accident.
+                while let found = nextFrames(bytes, from: position, to: place.upperBound, count: 3) {
+                    position = found
+                    while let frame = MPEGFrame(bytes, at: position), position + frame.length <= place.upperBound, frame.kind == first.kind {
+                        if frame.bitrate != first.bitrate { return true }
+                        position += frame.length
+                    }
+                    position += 1
+                }
+                return false
+            }
+        }
+    }
+
+    /// The length of all whole frames. What lies between them, such as the tags of joined files, is left out.
+    private static func secondsOfFrames(in data: Data, from start: Int, to end: Int) -> Double {
+        data.withUnsafeBytes { bytes in
+            var seconds = 0.0
+            var position = start
+            while let found = nextFrames(bytes, from: position, to: end, count: 2) {
+                position = found
+                guard let first = MPEGFrame(bytes, at: position) else { break }
+                var samples = 0
+                while let frame = MPEGFrame(bytes, at: position), frame.kind == first.kind, position + frame.length <= end {
+                    samples += frame.samples
+                    position += frame.length
+                }
+                seconds += Double(samples) / Double(first.sampleRate)
+            }
+            return seconds
+        }
+    }
+
+    /// Where the next `count` whole frames of one kind follow one another.
+    private static func nextFrames(_ bytes: UnsafeRawBufferPointer, from start: Int, to end: Int, count: Int) -> Int? {
+        guard let base = bytes.baseAddress, end <= bytes.count else { return nil }
+        var start = start
+        while start + 4 <= end {
+            guard let sync = memchr(base + start, 0xFF, end - start) else { return nil }
+            start = UnsafeRawPointer(sync) - base
+            var position = start, found = 0
+            let first = MPEGFrame(bytes, at: start)
+            while found < count, let frame = MPEGFrame(bytes, at: position), frame.kind == first?.kind, position + frame.length <= end {
+                position += frame.length
+                found += 1
+            }
+            if found == count { return start }
+            start += 1
+        }
+        return nil
+    }
+
+    /// What the four bytes at the start of an MPEG frame say. Nil for everything else, and for frames of free size.
+    private struct MPEGFrame {
+        /// The version, the layer and the sample rate, which stay the same in one stream.
+        let kind: UInt16
+        let bitrate: Int
+        let sampleRate: Int
+        let samples: Int
+        let length: Int
+
+        init?(_ bytes: UnsafeRawBufferPointer, at index: Int) {
+            guard index >= 0, index + 4 <= bytes.count, bytes[index] == 0xFF, bytes[index + 1] & 0xE0 == 0xE0 else { return nil }
+            let version = Int(bytes[index + 1] >> 3 & 3), layer = Int(bytes[index + 1] >> 1 & 3), third = bytes[index + 2]
+            guard version != 1, layer != 0, third & 0x0C != 0x0C else { return nil }
+            let table = version == 3
+                ? (layer == 3 ? bitrateV1L1 : layer == 2 ? bitrateV1L2 : bitrateV1L3)
+                : (layer == 3 ? bitrateV2L1 : bitrateV2L23)
+            bitrate = table[Int(third >> 4)]
+            sampleRate = sampleRateTable[version][Int(third >> 2 & 3)]
+            guard bitrate > 0, sampleRate > 0 else { return nil }
+            let padding = Int(third >> 1 & 1)
+            samples = layer == 3 ? 384 : layer == 1 && version != 3 ? 576 : 1152
+            length = layer == 3 ? (12_000 * bitrate / sampleRate + padding) * 4 : samples / 8 * 1_000 * bitrate / sampleRate + padding
+            kind = UInt16(bytes[index + 1] & 0x1E) << 8 | UInt16(third & 0x0C)
+        }
     }
 
     // MARK: - Raw Extended Frame Inspection (Mp3tag / foobar2000 Inspector)
@@ -2411,17 +2563,7 @@ public enum ID3TagCodec {
                     break
                 }
                 if majorVersion == 4 {
-                    let syncSz = Int(readSyncsafe32(body, at: offset + 4))
-                    let rawSz = Int(readUInt32BE(body, at: offset + 4))
-                    if rawSz != syncSz && offset + 10 + syncSz <= body.count {
-                        let probeIdx = offset + 10 + syncSz
-                        let looksValidAfterSync = probeIdx == body.count
-                            || body[probeIdx] == 0x00
-                            || (probeIdx + 4 <= body.count && isLikelyFrameID(body, at: probeIdx))
-                        frameSize = looksValidAfterSync ? syncSz : rawSz
-                    } else {
-                        frameSize = syncSz
-                    }
+                    frameSize = resolveID3v24FrameSize(in: body, headerOffset: offset)
                 } else {
                     frameSize = Int(readUInt32BE(body, at: offset + 4))
                 }

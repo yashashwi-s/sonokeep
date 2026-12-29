@@ -45,6 +45,7 @@ public struct MobileSyncTransferPlan: Sendable, Hashable {
     public let tracks: [MobileSyncPlannedTrack]
     public let uniqueArtworkHashes: [String]
     public let skippedUnsupportedTracks: [Track]
+    public let missingHashTracks: [Track]
 
     public var audioDownloadsCount: Int {
         tracks.filter(\.requiresAudioDownload).count
@@ -53,11 +54,13 @@ public struct MobileSyncTransferPlan: Sendable, Hashable {
     public init(
         tracks: [MobileSyncPlannedTrack],
         uniqueArtworkHashes: [String],
-        skippedUnsupportedTracks: [Track] = []
+        skippedUnsupportedTracks: [Track] = [],
+        missingHashTracks: [Track] = []
     ) {
         self.tracks = tracks
         self.uniqueArtworkHashes = uniqueArtworkHashes
         self.skippedUnsupportedTracks = skippedUnsupportedTracks
+        self.missingHashTracks = missingHashTracks
     }
 }
 
@@ -407,6 +410,7 @@ public final class MobileSyncScheduler: Sendable {
 
         var uniqueArtworkHashes: [String] = []
         var seenArtworkHashes = Set<String>()
+        var missingHashTracks: [Track] = []
 
         for track in ordered.map(\.track) + updatedTracks {
             if let artHash = track.artworkHash, !artHash.isEmpty, seenArtworkHashes.insert(artHash).inserted {
@@ -418,7 +422,10 @@ public final class MobileSyncScheduler: Sendable {
 
         for (track, tier) in ordered {
             let rawSHA = (track.contentSHA256?.isEmpty == false ? track.contentSHA256 : track.fileHash) ?? ""
-            guard !rawSHA.isEmpty else { continue }
+            guard !rawSHA.isEmpty else {
+                missingHashTracks.append(track)
+                continue
+            }
 
             // 1. Check if a local file with matching contentSHA256 already exists on disk.
             if let existing = try await database.fetchTrack(contentSHA256: rawSHA),
@@ -477,7 +484,8 @@ public final class MobileSyncScheduler: Sendable {
         return MobileSyncTransferPlan(
             tracks: planned,
             uniqueArtworkHashes: uniqueArtworkHashes,
-            skippedUnsupportedTracks: unsupported
+            skippedUnsupportedTracks: unsupported,
+            missingHashTracks: missingHashTracks
         )
     }
 
@@ -623,8 +631,7 @@ public final class MobileSyncScheduler: Sendable {
             }
 
             // Case B: Download audio file into `.skpart`, verify SHA-256, and commit atomically.
-            let preferAAC = scope.saveSpaceTranscodeAAC256
-                && MobileSyncManager.losslessTranscodeFormats.contains(item.track.format)
+            let preferAAC = scope.saveSpaceTranscodeAAC256 && item.track.format.isEligibleForAAC256SyncTranscode
             let destURL = destinationURL(
                 for: item.track,
                 contentSHA256: item.contentSHA256,
@@ -824,7 +831,7 @@ public final class MobileSyncScheduler: Sendable {
 
     public func destinationURL(for track: Track, contentSHA256: String, preferAAC256: Bool) -> URL {
         let sanitized = Self.sanitizeHashToken(contentSHA256)
-        if preferAAC256 && MobileSyncManager.losslessTranscodeFormats.contains(track.format) {
+        if preferAAC256 && track.format.isEligibleForAAC256SyncTranscode {
             return musicDirectoryURL.appendingPathComponent("\(sanitized)-aac256.m4a")
         }
         let ext = track.format.defaultFileExtension
@@ -887,16 +894,6 @@ public final class MobileSyncScheduler: Sendable {
             total += Int64(size)
         }
         return total
-    }
-
-    /// Deletes half-downloaded files. Call it only when no song is waiting to be continued.
-    func removeLeftoverParts() {
-        let files = (try? FileManager.default.contentsOfDirectory(
-            at: stagingDirectoryURL, includingPropertiesForKeys: nil
-        )) ?? []
-        for file in files where file.pathExtension == "skpart" {
-            try? FileManager.default.removeItem(at: file)
-        }
     }
 
     // MARK: - Private Helpers
@@ -962,7 +959,7 @@ public final class MobileSyncScheduler: Sendable {
            let size = attrs[.size] as? NSNumber {
             local.fileSize = size.int64Value
         }
-        if isTranscodedAAC256 && remoteTrack.format.isLossless {
+        if isTranscodedAAC256 && remoteTrack.format.isEligibleForAAC256SyncTranscode {
             local.format = .aac
             local.codecName = "AAC"
             local.isLossless = false
@@ -996,9 +993,11 @@ public final class MobileSyncScheduler: Sendable {
             incoming.lovedUpdatedAt = existing.lovedUpdatedAt
         }
         if !existing.userEditedFields.isEmpty, isNewer(existing.tagsUpdatedAt, than: incoming.tagsUpdatedAt) {
-            incoming.copyDescriptiveTags(from: existing)
-            incoming.userEditedFields = existing.userEditedFields
-            incoming.tagsUpdatedAt = existing.tagsUpdatedAt
+            incoming.copyUserEdits(from: existing)
+            incoming.userEditedFields.formUnion(existing.userEditedFields)
+            if let existingAt = existing.tagsUpdatedAt {
+                incoming.tagsUpdatedAt = max(existingAt, incoming.tagsUpdatedAt ?? existingAt)
+            }
         }
         if let played = existing.lastPlayed {
             incoming.lastPlayed = max(played, incoming.lastPlayed ?? .distantPast)
@@ -1015,7 +1014,7 @@ public final class MobileSyncScheduler: Sendable {
     ) -> Bool {
         let isLocalTranscoded = filePath.hasSuffix("-aac256.m4a")
         if preferAAC256 {
-            return true
+            return !isLocalTranscoded || sourceTrack.format.isEligibleForAAC256SyncTranscode
         }
         if sourceTrack.format.isLossless && isLocalTranscoded {
             return false

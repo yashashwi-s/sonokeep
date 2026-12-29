@@ -668,6 +668,70 @@ public enum FLACVorbisCodec {
         let payload: Data
     }
 
+    /// How much of the end `samplesUpToLastFrame` looks at: more than the largest frame of nearly every file.
+    static let lastFrameSearch = 256 * 1024
+
+    /// The length of a FLAC whose header says 0, as programs write it that send the music on through a pipe. The last
+    /// frame knows its place in the song.
+    static func samplesUpToLastFrame(in data: Data, firstFrame: Int) -> Int? {
+        data.withUnsafeBytes { bytes in
+            // The last frame can be shorter than its longest possible header.
+            func byte(_ index: Int) -> UInt8 { index < bytes.count ? bytes[index] : 0 }
+            /// The number of the frame, or of its first sample when the frames have different lengths, and its samples.
+            func frame(at start: Int) -> (number: Int, samples: Int)? {
+                guard byte(start) == 0xFF, byte(start + 1) & 0xFE == 0xF8, byte(start + 3) & 1 == 0 else { return nil }
+                var position = start + 5
+                var number = Int(byte(start + 4))
+                if number >= 0x80 {
+                    let more = (~byte(start + 4)).leadingZeroBitCount - 1
+                    guard (1...6).contains(more) else { return nil }
+                    number &= 0x3F >> more
+                    for _ in 0..<more {
+                        guard byte(position) & 0xC0 == 0x80 else { return nil }
+                        number = number << 6 | Int(byte(position) & 0x3F)
+                        position += 1
+                    }
+                }
+                let samples: Int
+                switch byte(start + 2) >> 4 {
+                case 0: return nil
+                case 1: samples = 192
+                case let code where code <= 5: samples = 576 << Int(code - 2)
+                case 6: samples = Int(byte(position)) + 1; position += 1
+                case 7: samples = Int(byte(position)) << 8 + Int(byte(position + 1)) + 1; position += 2
+                case let code: samples = 256 << Int(code - 8)
+                }
+                switch byte(start + 2) & 0x0F {
+                case 12: position += 1
+                case 13, 14: position += 2
+                case 15: return nil
+                default: break
+                }
+                guard position < bytes.count else { return nil }
+                var checksum: UInt8 = 0
+                for index in start..<position {
+                    checksum ^= byte(index)
+                    for _ in 0..<8 { checksum = checksum & 0x80 != 0 ? checksum << 1 ^ 0x07 : checksum << 1 }
+                }
+                return checksum == byte(position) ? (number, samples) : nil
+            }
+            guard let first = frame(at: firstFrame) else { return nil }
+            var start = bytes.count - 8
+            while start >= firstFrame, start >= bytes.count - lastFrameSearch {
+                // The same kind of blocks, sample rate and bit depth as the first frame.
+                if bytes[start] == 0xFF, bytes[start + 1] == bytes[firstFrame + 1], bytes[start + 2] & 0x0F == bytes[firstFrame + 2] & 0x0F,
+                   bytes[start + 3] & 0x0E == bytes[firstFrame + 3] & 0x0E, let last = frame(at: start) {
+                    // Some songs are cut out of longer ones and do not begin at 0.
+                    let begin = last.number - first.number
+                    guard begin >= 0 else { return nil }
+                    return (bytes[start + 1] & 1 == 1 ? begin : begin * first.samples) + last.samples
+                }
+                start -= 1
+            }
+            return nil
+        }
+    }
+
     public static func readFLAC(data: Data, url: URL, sourceID: UUID? = nil) throws -> (track: Track, artworks: [EmbeddedArtwork]) {
         var track = Track(
             sourceID: sourceID,
@@ -759,6 +823,9 @@ public enum FLACVorbisCodec {
             track.isCorrupt = true
             track.corruptionReason = "FLAC missing STREAMINFO block"
         } else {
+            if track.durationSeconds <= 0, track.sampleRate > 0, let samples = samplesUpToLastFrame(in: data, firstFrame: reader.offset) {
+                track.durationSeconds = Double(samples) / Double(track.sampleRate)
+            }
             // Compute bitrate AFTER all metadata blocks so embedded cover art / padding never inflates audio bitrate.
             if track.durationSeconds > 0 {
                 let audioBytes = max(0, data.count - reader.offset)

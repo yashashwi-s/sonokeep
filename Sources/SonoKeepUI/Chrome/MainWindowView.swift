@@ -108,10 +108,11 @@ public struct MainWindowView: View {
             get: { (!appState.studioWorkspace.rightPanelSlots.isEmpty && !panelStillSlidesOut) || panelStillSlidesIn },
             set: { isPresented in
                 guard isPresented else {
+                    // Held back by the lines below, nobody can close it.
+                    guard !panelStillSlidesOut else { return }
                     guard Date().timeIntervalSince(panelOpenedAt) < 0.45 else { return appState.setStudioRightPanelVisible(false) }
                     // The other way round: this speaks of the panel that was closed a moment ago and still slid out when the
                     // next one was opened. That one must stay, and slides in right after.
-                    guard !panelStillSlidesOut else { return }
                     panelStillSlidesOut = true
                     Task { @MainActor in
                         try? await Task.sleep(for: .milliseconds(450))
@@ -190,11 +191,12 @@ public struct MainWindowView: View {
             .frame(minWidth: Self.narrowestPage)
             .navigationTitle(resolvedDestinationTitle)
             .navigationSubtitle(navigationSubtitleText)
-            .task(id: [appState.displayedTracksRevision, appState.virtualizedQueryRevision, appState.libraryDataRevision, showsPartOfLibrary ? 1 : 0]) {
-                if showsPartOfLibrary { shownTotals = await appState.shownTotals() }
+            .task(id: [appState.displayedTracksRevision, appState.virtualizedQueryRevision, appState.libraryDataRevision, showsPartOfLibrary ? 1 : 0, showsSubtitle ? 1 : 0, appState.isListReady ? 1 : 0]) {
+                guard showsSubtitle, appState.isListReady, showsPartOfLibrary else { return }
+                shownTotals = await appState.shownTotals()
             }
-            .task(id: [appState.selectionRevision, appState.resolvedSelectedTracksRevision, appState.displayedTracksRevision, destinationListsSongs ? 1 : 0]) {
-                guard destinationListsSongs, !appState.selectedTrackIDs.isEmpty,
+            .task(id: [appState.selectionRevision, appState.resolvedSelectedTracksRevision, appState.displayedTracksRevision, destinationListsSongs ? 1 : 0, showsSubtitle ? 1 : 0, appState.isListReady ? 1 : 0]) {
+                guard showsSubtitle, appState.isListReady, destinationListsSongs, !appState.selectedTrackIDs.isEmpty,
                       let totals = await appState.selectedTotals(), !Task.isCancelled else { return }
                 selectedTotals = totals
             }
@@ -829,10 +831,14 @@ public struct MainWindowView: View {
         }
     }
 
+    private var showsSubtitle: Bool {
+        !(appState.studioWorkspace.showStatusBar && appState.destination != .inbox)
+    }
+
     private var navigationSubtitleText: String {
         // A scan and other long work show themselves at the bottom of the page, so the counts stay readable here.
         // When the optional footer Status Bar is enabled, avoid duplicating track/album counts in the toolbar subtitle.
-        if appState.studioWorkspace.showStatusBar && appState.destination != .inbox {
+        if !showsSubtitle {
             return ""
         }
         guard appState.libraryStats.totalTracks > 0 else {

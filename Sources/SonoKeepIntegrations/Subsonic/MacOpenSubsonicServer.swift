@@ -660,12 +660,14 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
             if isSubmission {
                 let ids = (repeated["id"] ?? []).map(UUID.init(uuidString:))
                 // Songs played while the phone was away arrive later with the time they were played.
-                let times = (repeated["time"] ?? []).map { Double($0).map { Date(timeIntervalSince1970: $0 / 1000) } }
+                let times = (repeated["time"] ?? []).map { Double($0).flatMap { $0.isFinite ? Date(timeIntervalSince1970: $0 / 1000) : nil } }
                 for (index, id) in ids.enumerated() {
                     guard let id else { continue }
                     let playedAt = times.indices.contains(index) ? times[index] : nil
+                    // An app that got no answer sends its plays again, with the same times.
                     try? await database.recordPlay(
-                        trackID: id, completed: true, durationPlayed: 0, playedAt: min(playedAt ?? Date(), Date())
+                        trackID: id, completed: true, durationPlayed: 0, playedAt: min(playedAt ?? Date(), Date()),
+                        onlyOnce: playedAt != nil
                     )
                 }
                 reportChange(of: ids.compactMap { $0 })
@@ -678,9 +680,14 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
                 sendHTTPResponse(connection: connection, status: "404 Not Found", contentType: "text/plain", body: Data())
                 return
             }
-            // The type comes from a tag inside an audio file, so it must not be able to add header lines.
-            let mime = artwork.mimeType.contains(where: \.isNewline) ? "application/octet-stream" : artwork.mimeType
-            sendHTTPResponse(connection: connection, status: "200 OK", contentType: mime, body: artwork.data)
+            let mime = Self.normalizedCoverArtMIMEType(artwork.mimeType)
+            sendHTTPResponse(
+                connection: connection,
+                status: "200 OK",
+                contentType: mime,
+                body: artwork.data,
+                extraHeaders: Self.coverArtResponseHeaders
+            )
 
         case "stream", "download":
             guard let idStr = query["id"], let uuid = UUID(uuidString: idStr),
@@ -812,6 +819,31 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
         connection.send(content: packet, completion: .contentProcessed { _ in
             connection.cancel()
         })
+    }
+
+    private static let allowedCoverArtMIMETypes: Set<String> = [
+        "image/jpeg",
+        "image/png",
+        "image/gif",
+        "image/webp",
+        "image/bmp",
+        "image/tiff",
+        "image/heic",
+        "image/avif"
+    ]
+
+    static let coverArtResponseHeaders: [String: String] = [
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'"
+    ]
+
+    static func normalizedCoverArtMIMEType(_ raw: String) -> String {
+        guard !raw.contains(where: { $0.isNewline || $0 == "\0" }) else {
+            return "application/octet-stream"
+        }
+        let mediaType = raw.split(separator: ";", maxSplits: 1).first
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() } ?? ""
+        return allowedCoverArtMIMETypes.contains(mediaType) ? mediaType : "application/octet-stream"
     }
 
     private static func httpHeader(

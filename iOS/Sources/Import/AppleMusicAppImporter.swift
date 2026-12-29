@@ -289,15 +289,29 @@ public struct AppleMusicAppImporter: Sendable {
         )
     }
 
+    internal static func resolveAvailableVolumeBytes(important: Int64?, regular: Int64?) -> Int64? {
+        if let important, important > 0 { return important }
+        if let regular, regular >= 0 { return regular }
+        if let important, important == 0 { return 0 }
+        return nil
+    }
+
+    internal static func isStorageFull(freeBytes: Int64?, forBytes bytes: Int64) -> Bool {
+        guard let free = freeBytes else { return false }
+        let reserve: Int64 = 64 * 1024 * 1024
+        return free <= reserve || bytes > free - reserve
+    }
+
     /// The same reserve of 64 MB that every import leaves free.
     static func isStorageFull(at folder: URL, forBytes bytes: Int64) -> Bool {
         let values = try? folder.resourceValues(forKeys: [
             .volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey
         ])
-        let important: Int64 = values?.volumeAvailableCapacityForImportantUsage ?? 0
-        let free: Int64 = important > 0 ? important : Int64(values?.volumeAvailableCapacity ?? 0)
-        guard free > 0 else { return false }
-        return free < bytes + 64 * 1024 * 1024
+        let free = resolveAvailableVolumeBytes(
+            important: values?.volumeAvailableCapacityForImportantUsage,
+            regular: values?.volumeAvailableCapacity.map(Int64.init)
+        )
+        return isStorageFull(freeBytes: free, forBytes: bytes)
     }
 
     // MARK: - MediaPlayer & AVAssetExportSession Helpers

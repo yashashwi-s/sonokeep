@@ -539,6 +539,13 @@ private struct CategoryBrowser: View {
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.mobileLayoutMetrics) private var metrics
     @ScaledMetric(relativeTo: .headline) private var tileWidth: CGFloat = 260
+    @State private var opened: OpenedCategory?
+
+    private struct OpenedCategory: Hashable {
+        let group: MobileCategoryGroup
+        static func == (lhs: Self, rhs: Self) -> Bool { lhs.group.id == rhs.group.id }
+        func hash(into hasher: inout Hasher) { hasher.combine(group.id) }
+    }
 
     var body: some View {
         Group {
@@ -549,9 +556,7 @@ private struct CategoryBrowser: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: max(260, tileWidth)), spacing: 16, alignment: .top)],
                               spacing: 16) {
                         ForEach(groups) { group in
-                            NavigationLink {
-                                detail(for: group)
-                            } label: {
+                            OpeningRow(open: { opened = OpenedCategory(group: group) }) {
                                 row(for: group, artSize: 56)
                                     .padding(12)
                                     .background(palette.surfaceBackground,
@@ -567,9 +572,7 @@ private struct CategoryBrowser: View {
                 .background(palette.canvasBackground)
             } else {
                 List(groups) { group in
-                    NavigationLink {
-                        detail(for: group)
-                    } label: {
+                    OpeningRow(showsArrow: true, open: { opened = OpenedCategory(group: group) }) {
                         row(for: group, artSize: 44)
                     }
                     .listRowBackground(MobileRowSurface(palette.canvasBackground))
@@ -583,6 +586,7 @@ private struct CategoryBrowser: View {
         }
         .navigationTitle(LocalizedStringKey(title))
         .opensSongPages(store: store)
+        .navigationDestination(item: $opened) { detail(for: $0.group) }
     }
 
     private func detail(for group: MobileCategoryGroup) -> some View {
@@ -760,9 +764,7 @@ public struct MobileCategoryDetailView: View {
                             spacing: 18
                         ) {
                             ForEach(current.albums) { album in
-                                NavigationLink {
-                                    AlbumDetailView(albumID: album.id, store: store)
-                                } label: {
+                                SongPageLink(.album(album.id)) {
                                     VStack(alignment: .leading, spacing: 6) {
                                         MobileArtworkImage(
                                             artworkHash: album.artworkHash,
@@ -857,9 +859,7 @@ public struct MobileCategoryDetailView: View {
             if !current.albums.isEmpty {
                 Section("Albums") {
                     ForEach(current.albums) { album in
-                        NavigationLink {
-                            AlbumDetailView(albumID: album.id, store: store)
-                        } label: {
+                        SongPageLink(.album(album.id), showsArrow: true) {
                             AlbumListRow(album: album, store: store)
                         }
                         .mobilePointerHover(.highlight)
