@@ -60,7 +60,7 @@ public enum ID3TagCodec {
         // 1. Check trailing ID3v1 (last 128 bytes)
         if data.count >= 128 {
             let tailStart = data.count - 128
-            if data[tailStart] == 0x54 && data[tailStart + 1] == 0x41 && data[tailStart + 2] == 0x47 { // "TAG"
+            if APEv2Codec.endsWithID3v1(data, at: data.count) {
                 parseID3v1(data: Data(data[tailStart..<data.count]), into: &track)
                 track.tagTypes.append(.id3v1)
                 audioEnd = tailStart
@@ -165,7 +165,7 @@ public enum ID3TagCodec {
         var trailingStart = data.count
         if trailingStart >= leadingEnd + 128 {
             let v1Start = trailingStart - 128
-            if data[v1Start] == 0x54 && data[v1Start + 1] == 0x41 && data[v1Start + 2] == 0x47 {
+            if APEv2Codec.endsWithID3v1(data, at: trailingStart) {
                 trailingStart = v1Start
             }
         }
@@ -226,7 +226,7 @@ public enum ID3TagCodec {
         var trailingID3v1 = Data()
         if audioEnd >= audioStart + 128 {
             let v1Start = audioEnd - 128
-            if originalData[v1Start] == 0x54 && originalData[v1Start + 1] == 0x41 && originalData[v1Start + 2] == 0x47 {
+            if APEv2Codec.endsWithID3v1(originalData, at: audioEnd) {
                 audioEnd = v1Start
                 trailingID3v1 = updatedID3v1(
                     existing: Data(originalData[v1Start...]),
@@ -2462,7 +2462,7 @@ public enum ID3TagCodec {
         var v1Frames: [RawTagFrame] = []
         if data.count >= 128 {
             let tailStart = data.count - 128
-            if data[tailStart] == 0x54 && data[tailStart + 1] == 0x41 && data[tailStart + 2] == 0x47 {
+            if APEv2Codec.endsWithID3v1(data, at: data.count) {
                 v1Frames = inspectID3v1RawFrames(data: Data(data[tailStart..<data.count]))
                 audioEnd = tailStart
             }

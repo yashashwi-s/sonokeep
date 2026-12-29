@@ -147,10 +147,17 @@ public enum APEv2Codec {
     /// How much of the end `samplesUpToLastBlock` looks at.
     static let lastBlockSearch = 1024 * 1024
 
+    /// Whether an ID3v1 tag ends at `end`. Where an APEv2 tag ends there, the letters "TAG" 128 bytes before are a part of its
+    /// text, as in "VINTAGE".
+    static func endsWithID3v1(_ data: Data, at end: Int) -> Bool {
+        guard end >= 128, data[end - 128] == 0x54, data[end - 127] == 0x41, data[end - 126] == 0x47 else { return false }
+        return !data[(end - 32)..<(end - 24)].elementsEqual("APETAGEX".utf8)
+    }
+
     /// Where the tags at the end begin.
     static func soundEnd(in data: Data) -> Int {
         var end = data.count
-        if end >= 128, data[end - 128] == 0x54, data[end - 127] == 0x41, data[end - 126] == 0x47 { end -= 128 }
+        if endsWithID3v1(data, at: end) { end -= 128 }
         return findTagRange(in: data, searchEnd: end)?.lowerBound ?? end
     }
 
@@ -225,7 +232,7 @@ public enum APEv2Codec {
 
         // Check trailing ID3v1 or APEv2
         var searchEnd = data.count
-        if searchEnd >= 128 && data[searchEnd - 128] == 0x54 && data[searchEnd - 127] == 0x41 && data[searchEnd - 126] == 0x47 {
+        if endsWithID3v1(data, at: searchEnd) {
             ID3TagCodec.parseID3v1(data: Data(data[(searchEnd - 128)..<searchEnd]), into: &track)
             track.tagTypes.append(.id3v1)
             searchEnd -= 128
@@ -309,7 +316,7 @@ public enum APEv2Codec {
 
         // Trailing APEv2
         var searchEnd = data.count
-        if searchEnd >= 128 && data[searchEnd - 128] == 0x54 && data[searchEnd - 127] == 0x41 && data[searchEnd - 126] == 0x47 {
+        if endsWithID3v1(data, at: searchEnd) {
             ID3TagCodec.parseID3v1(data: Data(data[(searchEnd - 128)..<searchEnd]), into: &track)
             track.tagTypes.append(.id3v1)
             searchEnd -= 128
@@ -327,7 +334,7 @@ public enum APEv2Codec {
     /// Locates the start of trailing APEv2 and/or ID3v1 tags (for compact tag-region rollback).
     internal static func locateTrailingTagStart(in data: Data) -> Int {
         var end = data.count
-        if end >= 128 && data[end - 128] == 0x54 && data[end - 127] == 0x41 && data[end - 126] == 0x47 {
+        if endsWithID3v1(data, at: end) {
             end -= 128
         }
         if let span = findTagRange(in: data, searchEnd: end) {
@@ -347,7 +354,7 @@ public enum APEv2Codec {
         var audioEnd = originalData.count
         var trailingID3v1 = Data()
         var previous: (track: Track, artworks: [EmbeddedArtwork])? = nil
-        if audioEnd >= 128 && originalData[audioEnd - 128] == 0x54 && originalData[audioEnd - 127] == 0x41 && originalData[audioEnd - 126] == 0x47 {
+        if endsWithID3v1(originalData, at: audioEnd) {
             audioEnd -= 128
             let url = URL(fileURLWithPath: track.filePath)
             previous = (try? readWavPack(data: originalData, url: url)) ?? (try? readMonkeysAudio(data: originalData, url: url))
@@ -819,7 +826,7 @@ public enum APEv2Codec {
         var end = min(data.count, searchEnd ?? data.count)
 
         var v1Frames: [RawTagFrame] = []
-        if end >= 128 && data[end - 128] == 0x54 && data[end - 127] == 0x41 && data[end - 126] == 0x47 {
+        if endsWithID3v1(data, at: end) {
             v1Frames = ID3TagCodec.inspectID3v1RawFrames(data: Data(data[(end - 128)..<end]))
             end -= 128
         }

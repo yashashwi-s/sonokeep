@@ -1074,8 +1074,9 @@ public enum SyncMergeEngine {
     }
 
     /// Merges a song as the Mac sent it into the phone's own row, whose changes may not have been sent yet.
+    /// `hasUnsentTagEdit`: the Mac has not heard of the last edit made here, so its row cannot hold it.
     public static func mergePulledTrack(
-        local: Track, localPeerID: String, remote: Track, remoteOrigin: String
+        local: Track, localPeerID: String, remote: Track, remoteOrigin: String, hasUnsentTagEdit: Bool = false
     ) -> Track {
         var merged = local
 
@@ -1158,6 +1159,13 @@ public enum SyncMergeEngine {
             }
             merged.dateModified = max(local.dateModified, remote.dateModified)
             merged.userEditedFields = []
+            if hasUnsentTagEdit {
+                // The Mac's date belongs to another field. What was typed here stays and goes to the Mac with the next sync.
+                var mine = local
+                mine.userEditedFields.subtract(remote.userEditedFields)
+                merged.copyUserEdits(from: mine)
+                merged.userEditedFields = mine.userEditedFields
+            }
         } else {
             merged.copyDescriptiveTags(from: remote)
             merged.copyUserEdits(from: local)

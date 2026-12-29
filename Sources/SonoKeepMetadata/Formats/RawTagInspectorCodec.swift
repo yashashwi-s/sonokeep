@@ -1911,7 +1911,7 @@ public enum RawTagInspectorCodec {
 
     private static func locateAPEv2SearchEnd(in data: Data) -> Int {
         var searchEnd = data.count
-        if searchEnd >= 128 && data[searchEnd - 128] == 0x54 && data[searchEnd - 127] == 0x41 && data[searchEnd - 126] == 0x47 {
+        if APEv2Codec.endsWithID3v1(data, at: searchEnd) {
             searchEnd -= 128
         }
         return searchEnd
