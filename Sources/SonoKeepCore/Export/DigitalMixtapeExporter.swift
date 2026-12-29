@@ -166,6 +166,8 @@ public enum DigitalMixtapeExporter {
         } catch {
             throw DigitalMixtapeExportError.destinationCreationFailed(error.localizedDescription)
         }
+        var isFinished = false
+        defer { if !isFinished { try? fm.removeItem(at: exportFolderURL) } }
 
         let numberWidth = max(2, String(request.tracks.count).count)
         var usedLowerFilenames = Set<String>()
@@ -174,12 +176,7 @@ public enum DigitalMixtapeExporter {
         var totalBytes: Int64 = 0
 
         for (index, track) in request.tracks.enumerated() {
-            do {
-                try onProgress?(index)
-            } catch {
-                try? fm.removeItem(at: exportFolderURL)
-                throw error
-            }
+            try onProgress?(index)
             let sourceURL = URL(fileURLWithPath: track.filePath)
             let displayArtist = resolvedTrackArtist(for: track)
             let displayTitle = resolvedTrackTitle(for: track)
@@ -206,7 +203,7 @@ public enum DigitalMixtapeExporter {
             let fileExtension = rawExt.isEmpty ? track.format.defaultFileExtension : rawExt
 
             let filename = uniqueFilename(
-                stem: "\(numberPrefix) - \(safeArtist) - \(safeTitle)",
+                stem: shortEnough("\(numberPrefix) - \(safeArtist) - \(safeTitle)"),
                 fileExtension: fileExtension,
                 usedLowerNames: &usedLowerFilenames
             )
@@ -215,6 +212,9 @@ public enum DigitalMixtapeExporter {
             do {
                 try fm.copyItem(at: sourceURL, to: destinationURL)
             } catch {
+                try? fm.removeItem(at: destinationURL)
+                // The songs after it do not fit either. A folder with a part of them must not pass for the mixtape.
+                if isOutOfSpace(error) { throw DigitalMixtapeExportError.writeFailed(error.localizedDescription) }
                 skippedMissing.append(DigitalMixtapeSkippedTrack(
                     trackID: track.id,
                     displayTitle: displayTitle,
@@ -296,6 +296,7 @@ public enum DigitalMixtapeExporter {
             }
         }
 
+        isFinished = true
         return DigitalMixtapeResult(
             exportedFolderURL: exportFolderURL,
             copiedTrackCount: copiedTracks.count,
@@ -306,6 +307,20 @@ public enum DigitalMixtapeExporter {
             m3u8URL: m3u8URL,
             linerNotesURL: linerNotesURL
         )
+    }
+
+    private static func isOutOfSpace(_ error: any Error) -> Bool {
+        let error = error as NSError
+        if error.domain == NSCocoaErrorDomain, error.code == CocoaError.fileWriteOutOfSpace.rawValue { return true }
+        if error.domain == NSPOSIXErrorDomain, error.code == Int(ENOSPC) || error.code == Int(EDQUOT) { return true }
+        return (error.userInfo[NSUnderlyingErrorKey] as? any Error).map(isOutOfSpace) ?? false
+    }
+
+    /// A file name holds 255 bytes, and a Japanese letter takes three. The rest is for a number and the ending.
+    private static func shortEnough(_ stem: String) -> String {
+        var stem = stem
+        while stem.utf8.count > 230 { stem.removeLast() }
+        return stem.trimmingCharacters(in: .whitespaces)
     }
 
     // MARK: - Formatting & Filename Helpers
