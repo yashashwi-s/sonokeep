@@ -198,6 +198,8 @@ final class PlayerOutputChangeTests: XCTestCase {
         await player.listen(10_000)
         XCTAssertEqual(player.engine.status, .paused)
         let paused = player.left.count
+        // The app starts nothing after a song that was to be the last.
+        player.engine.onTrackFinished = nil
         player.engine.stopAfterCurrent = true
         try await Task.sleep(for: .milliseconds(700))
         await player.settle()
@@ -238,6 +240,8 @@ final class PlayerOutputChangeTests: XCTestCase {
         player.engine.crossfadeSeconds = 1
         await player.play(songs)
         await player.listen(30_000)
+        // The app starts nothing after the sleep timer.
+        player.engine.onTrackFinished = nil
         player.engine.setSleepTimerEndOfAlbum()
         let chosen = player.left.count
         await player.listen(90_000)
