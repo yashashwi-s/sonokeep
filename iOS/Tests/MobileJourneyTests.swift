@@ -367,6 +367,35 @@ final class MobileJourneyTests: XCTestCase {
         XCTAssertNil(MusicAppSongs.song(for: 7, defaults: defaults))
     }
 
+    /// The file of a song was gone, and the Music app still had the song. A second import skipped it as one the library
+    /// has already, so it stayed silent for good. The file iOS exports now is never the same as the first one.
+    @MainActor
+    func testASongOfTheMusicAppThatLostItsFileGetsItAgain() async throws {
+        let importer = makeImporter()
+        let exported = folder.appendingPathComponent("Exported", isDirectory: true)
+        func add(_ file: URL, to lost: Track? = nil) async throws -> Track? {
+            let outcome = await importer.importExportedAppleMusicFile(
+                exportedURL: file, suggestedFilename: "Song.wav", lostSong: lost, database: database
+            )
+            guard case .imported(let song) = outcome else { return nil }
+            try await database.upsertTrack(song)
+            return song
+        }
+        let first = try await add(writeTone("Song.wav", pitch: 440, in: exported))
+        let song = try XCTUnwrap(first)
+        try await database.changeMobileTracks([song.id]) { $0.isLoved = true; return true }
+        try FileManager.default.removeItem(atPath: song.filePath)
+
+        let second = try await add(writeTone("Song 2.wav", pitch: 550, in: exported), to: song)
+        XCTAssertEqual(second?.id, song.id)
+        let all = try await database.fetchAllTracks()
+        let kept = try XCTUnwrap(all.first)
+        XCTAssertEqual(all.count, 1)
+        XCTAssertTrue(kept.isLoved)
+        XCTAssertNotEqual(kept.contentSHA256, song.contentSHA256)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: kept.filePath))
+    }
+
     // MARK: - The same music in two places
 
     @MainActor
