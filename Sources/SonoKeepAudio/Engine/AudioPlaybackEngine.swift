@@ -583,7 +583,7 @@ internal final class StreamingStereoResampler: @unchecked Sendable {
         return try readStereoFramesCubicFallback(from: decoder, left: left, right: right, maxOutputFrames: maxOutputFrames)
     }
 
-    private func readStereoFramesCubicFallback(
+    internal func readStereoFramesCubicFallback(
         from decoder: any PCMStreamDecoder,
         left: UnsafeMutablePointer<Float>,
         right: UnsafeMutablePointer<Float>,
@@ -616,12 +616,15 @@ internal final class StreamingStereoResampler: @unchecked Sendable {
             produced += 1
             fracPos += step
 
-            let consume = Int(floor(fracPos)) - 2
-            if consume > 1024 {
-                srcLeft.removeFirst(consume)
-                srcRight.removeFirst(consume)
-                srcAvailable -= consume
-                fracPos -= Double(consume)
+            let rawConsume = Int(floor(fracPos)) - 2
+            if rawConsume > 1024 {
+                let consume = min(min(srcLeft.count, srcRight.count), rawConsume)
+                if consume > 0 {
+                    srcLeft.removeFirst(consume)
+                    srcRight.removeFirst(consume)
+                    srcAvailable = min(srcLeft.count, srcRight.count)
+                    fracPos -= Double(consume)
+                }
             }
         }
         return produced
@@ -1569,14 +1572,24 @@ internal final class AudioRenderState: @unchecked Sendable {
     private var currentFadeGain: Float = 0.0
     private var targetFadeGain: Float = 1.0
     private var fadeStepPerSample: Float = 0.0
+    private var fadeDurationFrames: Double = 1.0
     private var pendingFadeAction: FadeAction = .none
+    /// Incremented only when `currentFadeGain` is explicitly hard-set (new stream or 0 ms / DoP instant fade).
+    private var fadeGainResetRevision: UInt64 = 0
+    /// Incremented on any fade target/action mutation so superseded fade-out actions never fire.
+    private var fadeActionRevision: UInt64 = 0
 
     // Sleep timer fade multiplier (0.0...1.0) + DoP silence pad counter
     private var sleepFadeGain: Float = 1.0
     private var sleepTargetGain: Float = 1.0
     private var sleepFadeStepPerSample: Float = 0.0
+    private var sleepFadeDurationFrames: Double = 1.0
     private var sleepExpiryPending: Bool = false
     private var dopSleepSilenceFramesRemaining: Int = 0
+    /// Incremented only when `sleepFadeGain` is explicitly hard-set (new stream not preserving sleep fade).
+    private var sleepGainResetRevision: UInt64 = 0
+    /// Incremented on any sleep-fade target/expiry mutation so cancelled sleep expirations never fire.
+    private var sleepActionRevision: UInt64 = 0
 
     // Stream position & boundary tracking (all POD; consumed frames derived monotonically from ringBuffer.currentReadFrame)
     private var activeSegmentStartRingFrame: UInt64 = 0
@@ -1588,6 +1601,10 @@ internal final class AudioRenderState: @unchecked Sendable {
     private var activeIsDoP: Bool = false
     // Audio-thread-owned DoP v1.1 marker parity (false -> 0x05, true -> 0xFA)
     private var dopOutputMarkerParity: Bool = false
+    private let pendingDoPParityReset = CompatAtomicBool(false)
+
+    /// Internal test hook invoked between DSP processing and fade/sleep control writeback.
+    internal var onBeforeFadeWritebackForTesting: (() -> Void)?
 
     // Callbacks invoked on @MainActor via `drainEvents()` (tagged with stream generation)
     var onSegmentAdvanced: ((SegmentMarker) -> Void)?
@@ -1707,7 +1724,8 @@ internal final class AudioRenderState: @unchecked Sendable {
         generation: UInt64 = 0,
         preserveSleepFade: Bool = false,
         remainingSleepFadeSeconds: Double? = nil,
-        mediaSpeedRate: Double = 1.0
+        mediaSpeedRate: Double = 1.0,
+        outputIsRunning: Bool = false
     ) {
         metadataLock.lock()
         let isNewProgramme = lastStreamTrackID != track.id
@@ -1723,6 +1741,9 @@ internal final class AudioRenderState: @unchecked Sendable {
 
         let clampedRate = max(8000.0, sampleRate)
         os_unfair_lock_lock(&controlLock)
+        fadeGainResetRevision &+= 1
+        fadeActionRevision &+= 1
+        sleepActionRevision &+= 1
         self.sampleRate = clampedRate
         self.streamGeneration = generation
         self.activeSegmentStartRingFrame = startRingFrame
@@ -1732,8 +1753,8 @@ internal final class AudioRenderState: @unchecked Sendable {
         self.eofRingFrame = nil
         self.eofSignaled = false
         self.activeIsDoP = isDoP
-        if startRingFrame == 0 {
-            self.dopOutputMarkerParity = false
+        if startRingFrame == 0 && !outputIsRunning {
+            pendingDoPParityReset.store(true, ordering: .releasing)
         }
         self.pendingFadeAction = .none
         self.currentVolume = self.targetVolume
@@ -1747,12 +1768,15 @@ internal final class AudioRenderState: @unchecked Sendable {
                 let remSec = max(0.05, remainingSleepFadeSeconds ?? 0.5)
                 let frames = max(1.0, remSec * clampedRate)
                 self.sleepTargetGain = 0.0
+                self.sleepFadeDurationFrames = frames
                 self.sleepFadeStepPerSample = Float(Double(self.sleepFadeGain) / frames)
             }
         } else {
+            self.sleepGainResetRevision &+= 1
             self.sleepFadeGain = 1.0
             self.sleepTargetGain = 1.0
             self.sleepFadeStepPerSample = 0.0
+            self.sleepFadeDurationFrames = 1.0
             self.sleepExpiryPending = false
             self.dopSleepSilenceFramesRemaining = 0
         }
@@ -1761,10 +1785,12 @@ internal final class AudioRenderState: @unchecked Sendable {
             self.currentFadeGain = 1.0
             self.targetFadeGain = 1.0
             self.fadeStepPerSample = 0.0
+            self.fadeDurationFrames = 1.0
         } else {
             self.currentFadeGain = 0.0
             self.targetFadeGain = 1.0
             let frames = max(1.0, (fadeInMs / 1000.0) * clampedRate)
+            self.fadeDurationFrames = frames
             self.fadeStepPerSample = Float(1.0 / frames)
         }
 
@@ -1803,13 +1829,16 @@ internal final class AudioRenderState: @unchecked Sendable {
 
     func startFade(to target: Float, durationMs: Double, actionOnComplete: FadeAction = .none) {
         os_unfair_lock_lock(&controlLock)
+        fadeActionRevision &+= 1
         let clamped = max(0.0, min(1.0, target))
         let gen = streamGeneration
         targetFadeGain = clamped
         pendingFadeAction = actionOnComplete
         if activeIsDoP || durationMs <= 0.5 {
+            fadeGainResetRevision &+= 1
             currentFadeGain = clamped
             fadeStepPerSample = 0.0
+            fadeDurationFrames = 1.0
             atomicFadeGainBits.store(clamped.bitPattern, ordering: .releasing)
             if actionOnComplete != .none && clamped <= 0.0001 {
                 let act = actionOnComplete
@@ -1822,6 +1851,7 @@ internal final class AudioRenderState: @unchecked Sendable {
             }
         } else {
             let frames = max(1.0, (durationMs / 1000.0) * sampleRate)
+            fadeDurationFrames = frames
             fadeStepPerSample = Float(abs(Double(clamped - currentFadeGain)) / frames)
         }
         os_unfair_lock_unlock(&controlLock)
@@ -1829,14 +1859,17 @@ internal final class AudioRenderState: @unchecked Sendable {
 
     func startSleepFadeOut(durationSeconds: Double) {
         os_unfair_lock_lock(&controlLock)
+        sleepActionRevision &+= 1
         sleepTargetGain = 0.0
         sleepExpiryPending = true
         if activeIsDoP {
             // Pad ~30 ms of valid alternating DoP silence frames before stopping DoP cleanly
             dopSleepSilenceFramesRemaining = max(1, Int((0.030 * sampleRate).rounded()))
             sleepFadeStepPerSample = 0.0
+            sleepFadeDurationFrames = 1.0
         } else {
             let frames = max(1.0, max(0.05, durationSeconds) * sampleRate)
+            sleepFadeDurationFrames = frames
             sleepFadeStepPerSample = Float(Double(sleepFadeGain) / frames)
             dopSleepSilenceFramesRemaining = 0
         }
@@ -1851,10 +1884,12 @@ internal final class AudioRenderState: @unchecked Sendable {
 
     func cancelSleepFade() {
         os_unfair_lock_lock(&controlLock)
+        sleepActionRevision &+= 1
         sleepTargetGain = 1.0
         sleepExpiryPending = false
         dopSleepSilenceFramesRemaining = 0
         let frames = max(1.0, 0.05 * sampleRate)
+        sleepFadeDurationFrames = frames
         sleepFadeStepPerSample = Float(Double(1.0 - sleepFadeGain) / frames)
         os_unfair_lock_unlock(&controlLock)
     }
@@ -1964,6 +1999,9 @@ internal final class AudioRenderState: @unchecked Sendable {
     /// On mute, pause-silence, underrun, seek, or EOF padding, emits valid DoP digital silence (`marker + 0x69 0x69`)
     /// instead of `0x000000` zeros so the DAC never loses DoP lock or emits a pop.
     private func prepareDoPOutputBuffer(framesRead: Int, totalFrames: Int, forceSilence: Bool) {
+        if pendingDoPParityReset.exchange(false, ordering: .acquiringAndReleasing) {
+            dopOutputMarkerParity = false
+        }
         tempLeft.withUnsafeMutableBufferPointer { lBuf in
             tempRight.withUnsafeMutableBufferPointer { rBuf in
                 for i in 0..<totalFrames {
@@ -2325,6 +2363,10 @@ internal final class AudioRenderState: @unchecked Sendable {
                     let sStep = sleepFadeStepPerSample
                     let pAction = pendingFadeAction
                     let sPending = sleepExpiryPending
+                    let startFadeGainResetRevision = fadeGainResetRevision
+                    let startFadeActionRevision = fadeActionRevision
+                    let startSleepGainResetRevision = sleepGainResetRevision
+                    let startSleepActionRevision = sleepActionRevision
                     os_unfair_lock_unlock(&controlLock)
 
                     let isFading = abs(effectiveTargetVol - cVol) > 1e-5
@@ -2403,24 +2445,41 @@ internal final class AudioRenderState: @unchecked Sendable {
                         }
                     }
 
-                    // Always mirror latest ramp gains into atomics for busy-lock safety
+                    onBeforeFadeWritebackForTesting?()
+
+                    // Always mirror volume into atomics for busy-lock safety.
+                    // Timed fades started mid-block continue seamlessly from cFade/cSleep (preventing clicks),
+                    // while hard resets (new stream or 0 ms instant fade) discard stale block gains, and
+                    // superseded fade/sleep completion actions never fire.
                     atomicVolumeBits.store(cVol.bitPattern, ordering: .releasing)
-                    atomicFadeGainBits.store(cFade.bitPattern, ordering: .releasing)
-                    atomicSleepGainBits.store(cSleep.bitPattern, ordering: .releasing)
 
                     var completedAction: FadeAction = .none
                     var completedSleep = false
                     if os_unfair_lock_trylock(&controlLock) {
                         currentVolume = cVol
-                        currentFadeGain = cFade
-                        sleepFadeGain = cSleep
-                        if pAction != .none && cFade <= 0.0005 && tFade <= 0.0005 {
-                            completedAction = pAction
-                            pendingFadeAction = .none
+                        if fadeGainResetRevision == startFadeGainResetRevision {
+                            currentFadeGain = cFade
+                            atomicFadeGainBits.store(cFade.bitPattern, ordering: .releasing)
+                            if fadeActionRevision == startFadeActionRevision {
+                                if pAction != .none && cFade <= 0.0005 && tFade <= 0.0005 {
+                                    completedAction = pAction
+                                    pendingFadeAction = .none
+                                }
+                            } else {
+                                fadeStepPerSample = Float(abs(Double(targetFadeGain - cFade)) / max(1.0, fadeDurationFrames))
+                            }
                         }
-                        if sPending && cSleep <= 0.0005 && tSleep <= 0.0005 {
-                            completedSleep = true
-                            sleepExpiryPending = false
+                        if sleepGainResetRevision == startSleepGainResetRevision {
+                            sleepFadeGain = cSleep
+                            atomicSleepGainBits.store(cSleep.bitPattern, ordering: .releasing)
+                            if sleepActionRevision == startSleepActionRevision {
+                                if sPending && cSleep <= 0.0005 && tSleep <= 0.0005 {
+                                    completedSleep = true
+                                    sleepExpiryPending = false
+                                }
+                            } else if !activeIsDoP {
+                                sleepFadeStepPerSample = Float(abs(Double(sleepTargetGain - cSleep)) / max(1.0, sleepFadeDurationFrames))
+                            }
                         }
                         os_unfair_lock_unlock(&controlLock)
                     }
@@ -4259,6 +4318,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             if practiceController.session.active { return effectivePracticeRatios.effectiveMediaRate }
             return effectivePlaybackSpeedRate
         }()
+        let isOutputRunning = (halOutputStream?.isRunning ?? false) || (avEngine?.isRunning ?? false)
         ringBuffer.reset()
         renderState.resetForNewStream(
             track: track,
@@ -4273,7 +4333,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             generation: generation,
             preserveSleepFade: preserveCountdownFade,
             remainingSleepFadeSeconds: preserveCountdownFade ? sleepTimerRemainingSeconds : nil,
-            mediaSpeedRate: initialMediaRate
+            mediaSpeedRate: initialMediaRate,
+            outputIsRunning: isOutputRunning
         )
         renderState.setVolume(Self.perceptualVolumeToLinear(volume), muted: isMuted)
         benchProbe.reset(track: track.id, generation: generation)
@@ -4655,7 +4716,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             generation: generation,
             preserveSleepFade: preserveCountdownFade,
             remainingSleepFadeSeconds: preserveCountdownFade ? sleepTimerRemainingSeconds : nil,
-            mediaSpeedRate: seekMediaRate
+            mediaSpeedRate: seekMediaRate,
+            outputIsRunning: isOutputRunning
         )
         // Paused music is silent. Without this, Resume would begin at full level in the middle of a wave.
         if !isPlayingNow, !isDoPActive { renderState.startFade(to: 0.0, durationMs: 0.0) }

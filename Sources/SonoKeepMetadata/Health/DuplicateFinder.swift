@@ -150,31 +150,6 @@ public enum DuplicateFinder {
         return merged
     }
 
-    /// Moves duplicate audio files safely to the macOS Trash via `FileManager.default.trashItem`.
-    @discardableResult
-    public static func trashDuplicates(
-        filePaths: [String],
-        policy: TagWritePolicy = .canWriteTags
-    ) throws -> [URL] {
-        guard policy == .canWriteTags else {
-            throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Refused to trash \(filePaths.count) duplicate file(s) while in read-only mode"))
-        }
-        let fm = FileManager.default
-        var trashedLocations: [URL] = []
-        for path in filePaths {
-            let url = URL(fileURLWithPath: path)
-            guard fm.fileExists(atPath: url.path) else {
-                throw SonoKeepError.fileNotFound(path)
-            }
-            var resultingURL: NSURL?
-            try fm.trashItem(at: url, resultingItemURL: &resultingURL)
-            if let res = resultingURL as URL? {
-                trashedLocations.append(res)
-            }
-        }
-        return trashedLocations
-    }
-
     // MARK: - Matching Methods
 
     private struct ExactHashKey: Hashable {

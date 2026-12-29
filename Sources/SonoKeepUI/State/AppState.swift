@@ -1895,8 +1895,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             if let primary = primaryState {
                 if primary.shuffleMode != shuffleMode { primary.shuffleMode = shuffleMode }
             } else {
+                invalidateAlbumShuffleMetaFetch()
                 queueManager.setShuffleMode(shuffleMode, tracksByID: tracksByID)
                 syncQueueSnapshot()
+                ensureAlbumShuffleMetadataLoadedIfNeeded()
                 preloadNextInEngine()
             }
         }
@@ -1923,6 +1925,67 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
     internal private(set) var queueMutationRevision: UInt64 = 0
     private var cachedQueueTrackIDSet: Set<UUID>?
+    private var albumShuffleMetaTask: Task<Void, Never>?
+    private var albumShuffleMetaGeneration: UInt64 = 0
+
+    internal func invalidateAlbumShuffleMetaFetch() {
+        albumShuffleMetaGeneration &+= 1
+        albumShuffleMetaTask?.cancel()
+        albumShuffleMetaTask = nil
+    }
+
+    /// Ensures every track in the active queue has album-shuffle metadata when `.albums` shuffle is active.
+    /// Resolves any already-cached tracks synchronously, then loads remaining missing rows from SQLite asynchronously.
+    internal func ensureAlbumShuffleMetadataLoadedIfNeeded() {
+        guard primaryState == nil, shuffleMode == .albums else { return }
+        let missing = queueManager.missingAlbumMetaIDs()
+        guard !missing.isEmpty else { return }
+
+        var fromMemory: [UUID: PlayQueueManager.TrackAlbumMeta] = [:]
+        var stillMissing: [UUID] = []
+        for id in missing {
+            if let track = tracksByID[id] ?? queueTracksByID[id] ?? resolvedTrackCache[id] ?? scratchTracksByID[id] {
+                fromMemory[id] = PlayQueueManager.TrackAlbumMeta.make(
+                    id: track.id,
+                    album: track.album,
+                    albumArtistDisplay: track.albumArtistDisplay,
+                    discNumber: track.discNumber,
+                    trackNumber: track.trackNumber
+                )
+            } else {
+                stillMissing.append(id)
+            }
+        }
+        if !fromMemory.isEmpty {
+            if queueManager.reapplyAlbumShuffleIfNeeded(meta: fromMemory) {
+                syncQueueSnapshot()
+                preloadNextInEngine()
+            }
+        }
+        guard !stillMissing.isEmpty else { return }
+
+        invalidateAlbumShuffleMetaFetch()
+        let gen = albumShuffleMetaGeneration
+        let capturedQueueRevision = queueMutationRevision
+        let capturedLibraryGen = activeLibraryGeneration
+        let db = database
+        albumShuffleMetaTask = Task(priority: .userInitiated) { [weak self] in
+            guard let fetched = try? await db.fetchQueueAlbumMeta(ids: stillMissing) else { return }
+            guard !Task.isCancelled, let self else { return }
+            guard self.albumShuffleMetaGeneration == gen,
+                  self.queueMutationRevision == capturedQueueRevision,
+                  self.activeLibraryGeneration == capturedLibraryGen,
+                  self.shuffleMode == .albums else {
+                return
+            }
+            self.albumShuffleMetaTask = nil
+            guard !fetched.isEmpty else { return }
+            if self.queueManager.reapplyAlbumShuffleIfNeeded(meta: fetched) {
+                self.syncQueueSnapshot()
+                self.preloadNextInEngine()
+            }
+        }
+    }
 
     internal func queueTrackIDSet() -> Set<UUID> {
         if let cached = cachedQueueTrackIDSet {
@@ -4945,9 +5008,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let queueIDs = orderedIDs.isEmpty ? [id] : orderedIDs
         let startIndex = queueIDs.firstIndex(of: id) ?? 0
         let metaMap = tracksByID(including: [track])
+        invalidateAlbumShuffleMetaFetch()
         queueManager.replaceQueue(queueIDs, startAt: startIndex, tracksByID: metaMap)
         recordQueueReplacementUndoIfNeeded(previous: previousQueue, previousTime: previousTime, wasPlaying: wasPlaying)
         syncQueueSnapshot()
+        ensureAlbumShuffleMetadataLoadedIfNeeded()
         await startPlaybackOfCurrentQueueTrack()
     }
 
@@ -4991,6 +5056,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let previousTime = currentTimeSeconds
         let wasPlaying = (playbackStatus == .playing)
 
+        invalidateAlbumShuffleMetaFetch()
         if let pageIDs, let startIndex = pageIDs.firstIndex(of: track.id) {
             queueManager.replaceQueue(pageIDs, startAt: startIndex, tracksByID: tracksByID(including: [track]))
         } else {
@@ -5005,6 +5071,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         recordQueueReplacementUndoIfNeeded(previous: previousQueue, previousTime: previousTime, wasPlaying: wasPlaying)
         syncQueueSnapshot()
+        ensureAlbumShuffleMetadataLoadedIfNeeded()
         await startPlaybackOfCurrentQueueTrack()
     }
 
@@ -5051,9 +5118,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         // `index` counts the songs that are offline too.
         let start = min(tracks.prefix(max(0, index)).filter { !$0.isOffline }.count, online.count - 1)
         let metaMap = tracksByID(including: online)
+        invalidateAlbumShuffleMetaFetch()
         queueManager.replaceQueue(online.map(\.id), startAt: start, tracksByID: metaMap, preserveOrder: preserveOrder)
         recordQueueReplacementUndoIfNeeded(previous: previousQueue, previousTime: previousTime, wasPlaying: wasPlaying)
         syncQueueSnapshot()
+        if !preserveOrder {
+            ensureAlbumShuffleMetadataLoadedIfNeeded()
+        }
         await startPlaybackOfCurrentQueueTrack()
     }
 
@@ -5128,6 +5199,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         queue.shuffleMode = now.shuffleMode
         queue.stopAfterCurrent = now.stopAfterCurrent
         queue.history = now.history
+        invalidateAlbumShuffleMetaFetch()
         queueManager.restore(from: queue)
         syncQueueSnapshot()
         if let currentID = queueManager.currentTrackID,
@@ -5247,6 +5319,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     /// Makes the change of `entry` in the queue as it is now, and returns the way back.
     private func applyQueueEdit(_ entry: QueueMutationUndoEntry, isNewest: Bool) -> QueueMutationUndoEntry {
+        invalidateAlbumShuffleMetaFetch()
         let now = queueManager.snapshot()
         let target = entry.queueSnapshot
         let merged = Self.repeating(from: entry.queueBefore, to: target.queue, in: now.queue)
@@ -5384,6 +5457,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         // Songs that are gone or offline by now moved the others up. Without its own song, the session goes on with the next one.
         let clampedIndex = kept.firstIndex { $0 >= session.currentIndex } ?? orderedTracks.count - 1
         let hasItsSong = kept[clampedIndex] == session.currentIndex
+        invalidateAlbumShuffleMetaFetch()
         queueManager.replaceQueue(
             orderedTracks.map(\.id),
             startAt: clampedIndex,
@@ -5444,10 +5518,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             Task { @MainActor in
                 guard !target.isSwitchingLibrary, target.activeLibraryGeneration == expectedGen,
                       ObjectIdentifier(target.database) == expectedDBID else { return }
-                try? await targetDB.deleteSidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.savedQueue, entityID: id.uuidString)
                 // Newer than its deletion, otherwise the next sync with an iPhone deletes it again.
                 var back = removed
-                back.updatedAt = Date()
+                back.updatedAt = (try? await targetDB.takeBackDeletion(of: id.uuidString, entityKind: SidecarMergeEngine.EntityKind.savedQueue)) ?? Date()
                 try? await targetDB.upsertSavedQueue(back)
                 if wasActive { target.activeListeningSessionID = id }
                 await target.refreshSavedListeningSessions()
@@ -5539,6 +5612,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let total = queueManager.queue.count
         guard total > 0 else { return }
         let previous = queueManager.snapshot()
+        invalidateAlbumShuffleMetaFetch()
         if let cur = queueManager.currentIndex {
             let start = cur + 1
             guard start < total else { return }
@@ -5563,6 +5637,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             endAlbumSessionOnInterrupt()
         }
         let previous = queueManager.snapshot()
+        invalidateAlbumShuffleMetaFetch()
         invalidateContinuousAutoDJ(clearSelectedSource: true)
         autoDJPreviewTask?.cancel()
         bookmarkConfirmationDismissTask?.cancel()
@@ -7725,10 +7800,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         ))
         if registerUndo, let removed {
             registerLibraryUndo(String(localized: "Delete Loop")) { state in
-                try? await state.database.deleteSidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.practiceLoop, entityID: id.uuidString)
                 // Newer than its deletion, otherwise the next sync with an iPhone deletes it again.
                 var back = removed
-                back.updatedAt = Date()
+                back.updatedAt = (try? await state.database.takeBackDeletion(of: id.uuidString, entityKind: SidecarMergeEngine.EntityKind.practiceLoop)) ?? Date()
                 try? await state.database.upsertPracticeLoop(back)
                 await state.reloadPracticeLoopsOfCurrentTrack()
             } redo: { state in

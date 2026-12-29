@@ -862,33 +862,6 @@ public actor SyncParallelTCPPool {
     }
 }
 
-// MARK: - QUIC Transport Wrapper (`NWProtocolQUIC`)
-
-/// `NWProtocolQUIC` connection wrapper exposing the same SKS2 framed send/receive API for empirical
-/// QUIC vs multi-stream TCP throughput benchmarking.
-public final class SyncQUICTransport: @unchecked Sendable {
-    public let parameters: NWParameters
-    private var framedConnection: SyncFramedConnection?
-    private let queue = DispatchQueue(label: "audio.sonokeep.sync.quic", qos: .userInitiated)
-
-    public init(psk: Data, identity: String) {
-        self.parameters = SyncTLSConfiguration.makeQUICParameters(psk: psk, identity: identity, includeFramer: true)
-    }
-
-    public func connect(to endpoint: NWEndpoint, timeoutSeconds: TimeInterval = 15.0) async throws -> SyncFramedConnection {
-        let conn = NWConnection(to: endpoint, using: parameters)
-        let framed = SyncFramedConnection(connection: conn, queue: queue)
-        try await framed.start(timeoutSeconds: timeoutSeconds)
-        self.framedConnection = framed
-        return framed
-    }
-
-    public func close() {
-        framedConnection?.close()
-        framedConnection = nil
-    }
-}
-
 // MARK: - Loopback Throughput Benchmark Probe
 
 public struct SyncBenchmarkMeasurement: Sendable, Hashable {

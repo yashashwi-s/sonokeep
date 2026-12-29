@@ -386,10 +386,14 @@ public struct LyricsSyncStudioSheet: View {
         Task { @MainActor in
             defer { isSaving = false }
             do {
-                let dest = try await appState.saveSidecarAndLibraryLyrics(
+                let (dest, isInLibrary) = try await appState.saveSidecarAndLibraryLyrics(
                     LyricsData(plainText: plainToSave, syncedLRC: rendered),
                     for: targetTrack
                 )
+                guard isInLibrary else {
+                    statusMessage = String(localized: "Save Failed")
+                    return
+                }
                 if lines == savedLines {
                     hasUnsavedChanges = false
                 }

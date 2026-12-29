@@ -37,6 +37,7 @@ public struct PressingForensicsView: View {
 
     // Vault Ledger Filter
     @State private var ledgerStatusFilter: VaultVerificationStatus? = nil
+    @State private var isLoadingVaultLedger: Bool = true
 
     // Multi-Pressing Dossier State
     @State private var selectedAlbumBaseKey: String = ""
@@ -118,6 +119,12 @@ public struct PressingForensicsView: View {
         }
         .frame(minWidth: 820, minHeight: 560)
         .background(palette.background)
+        .task(id: "vault-ledger|\(appState.libraryDataRevision)") {
+            isLoadingVaultLedger = appState.vaultLedgerEntries.isEmpty
+            await appState.refreshVaultLedgerEntries()
+            guard !Task.isCancelled else { return }
+            isLoadingVaultLedger = false
+        }
         .task(id: appState.libraryDataRevision) {
             let library = (try? await appState.wholeLibraryTracks()) ?? []
             let tracks = await Task.detached(priority: .userInitiated) {
@@ -157,7 +164,6 @@ public struct PressingForensicsView: View {
     }
 
     private func bootstrapForensicsState() async {
-        await appState.refreshVaultLedgerEntries()
         loadedPhysicalEditions = (try? await appState.database.fetchAllPhysicalEditions()) ?? appState.physicalEditions
         if trackAID == nil {
             let selected = appState.selectedTracks.filter { !$0.isOffline }
@@ -474,13 +480,14 @@ public struct PressingForensicsView: View {
         let mismatchCount = entries.filter { $0.status == .mismatch }.count
         let missingCount = entries.filter { $0.status == .missing }.count
         let filtered = ledgerStatusFilter.map { st in entries.filter { $0.status == st } } ?? entries
+        let showLedgerLoading = isLoadingVaultLedger && entries.isEmpty
 
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
-                metricBox(String(localized: "DECODES OK"), "\(verifiedCount)")
-                metricBox(String(localized: "PROBLEMS"), "\(mismatchCount)", alert: mismatchCount > 0)
-                metricBox(String(localized: "MISSING"), "\(missingCount)", alert: missingCount > 0)
-                metricBox(String(localized: "TRACKS CHECKED"), "\(entries.count)")
+                metricBox(String(localized: "DECODES OK"), showLedgerLoading ? "—" : "\(verifiedCount)")
+                metricBox(String(localized: "PROBLEMS"), showLedgerLoading ? "—" : "\(mismatchCount)", alert: !showLedgerLoading && mismatchCount > 0)
+                metricBox(String(localized: "MISSING"), showLedgerLoading ? "—" : "\(missingCount)", alert: !showLedgerLoading && missingCount > 0)
+                metricBox(String(localized: "TRACKS CHECKED"), showLedgerLoading ? "—" : "\(entries.count)")
             }
 
             HStack(spacing: 10) {
@@ -521,7 +528,16 @@ public struct PressingForensicsView: View {
                 }
             }
 
-            if filtered.isEmpty {
+            if showLedgerLoading {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Loading…")
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                }
+                .frame(maxWidth: .infinity, minHeight: 160)
+                .background(palette.surface, in: RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous))
+            } else if filtered.isEmpty {
                 VStack(spacing: 6) {
                     Text(entries.isEmpty ? "No Tracks Checked Yet" : "No Tracks Match This Filter")
                         .font(SKTokens.bodyFont(textSize, weight: .medium))

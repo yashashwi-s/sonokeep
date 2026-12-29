@@ -517,6 +517,59 @@ final class LibrarySafetyRegressionTests: XCTestCase {
         XCTAssertEqual(stored?.comment, "Newer Comment")
     }
 
+    func testApplyPushedTagEditsRecordsOneLocalizedTransactionPerSync() async throws {
+        let database = try LibraryDatabase.inMemory()
+        let t1 = Date(timeIntervalSince1970: 1_750_000_000)
+        let t2 = t1.addingTimeInterval(60)
+        let t3 = t1.addingTimeInterval(120)
+
+        let first = Track(filePath: "/music/a.flac", format: .flac, title: "Alpha")
+        let second = Track(filePath: "/music/b.flac", format: .flac, title: "Beta")
+        let third = Track(filePath: "/music/c.flac", format: .flac, title: "Gamma")
+        try await database.upsertTracks([first, second, third])
+
+        let edits = [
+            SyncTrackTagEdit(
+                trackID: first.id, userEditedFields: [TrackMetadataField.title.rawValue],
+                updatedAt: t1, originDeviceID: "iphone", title: "Alpha Edited"
+            ),
+            SyncTrackTagEdit(
+                trackID: second.id, userEditedFields: [TrackMetadataField.title.rawValue],
+                updatedAt: t2, originDeviceID: "iphone", title: "Beta Edited"
+            ),
+            SyncTrackTagEdit(
+                trackID: third.id, userEditedFields: [TrackMetadataField.comment.rawValue],
+                updatedAt: t3, originDeviceID: "iphone", comment: "Synced Note"
+            ),
+        ]
+
+        try await database.applyPushedTagEdits(
+            edits, peerID: "iphone", localOriginDeviceID: "mac", writePolicy: .neverModifyFiles
+        )
+
+        let summaries = try await database.fetchTagTransactionSummaries(limit: 20)
+        XCTAssertEqual(summaries.count, 1, "One sync push must create one tag edit history row, not one per song")
+        let summary = try XCTUnwrap(summaries.first)
+        let expectedName = String(localized: "iPhone Sync Tag Edit")
+        XCTAssertEqual(summary.operationName, expectedName)
+        XCTAssertEqual(summary.createdAt.timeIntervalSince1970, t3.timeIntervalSince1970, accuracy: 0.001)
+        XCTAssertFalse(summary.modifiedFilesOnDisk)
+
+        let fetchedTx = try await database.fetchTagTransaction(id: summary.id)
+        let fullTx = try XCTUnwrap(fetchedTx)
+        XCTAssertEqual(fullTx.snapshots.count, 3)
+        XCTAssertEqual(Set(fullTx.snapshots.map(\.trackID)), Set([first.id, second.id, third.id]))
+        XCTAssertTrue(fullTx.snapshots.allSatisfy { $0.operationName == expectedName })
+
+        // Per-track timestamps must still be recorded accurately for LWW conflict checks.
+        let firstTimes = try await database.fetchTagEditTimes(trackID: first.id)
+        let secondTimes = try await database.fetchTagEditTimes(trackID: second.id)
+        let thirdTimes = try await database.fetchTagEditTimes(trackID: third.id)
+        XCTAssertEqual(firstTimes[TrackMetadataField.title.rawValue]?.timeIntervalSince1970 ?? 0, t1.timeIntervalSince1970, accuracy: 0.001)
+        XCTAssertEqual(secondTimes[TrackMetadataField.title.rawValue]?.timeIntervalSince1970 ?? 0, t2.timeIntervalSince1970, accuracy: 0.001)
+        XCTAssertEqual(thirdTimes[TrackMetadataField.comment.rawValue]?.timeIntervalSince1970 ?? 0, t3.timeIntervalSince1970, accuracy: 0.001)
+    }
+
     func testAScanKeepsResumePositionAutomationSkipSyncBaselineAndAnalysisWrittenMeanwhile() async throws {
         let db = try LibraryDatabase.inMemory()
         let stamp = Date(timeIntervalSince1970: 1_700_000_000)

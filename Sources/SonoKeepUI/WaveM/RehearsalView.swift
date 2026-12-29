@@ -89,13 +89,15 @@ struct RehearsalView: View {
     let page: MusicPage
     let ink: WaveKReferencePalette
     var deck: RehearsalDeck { page.deck }
-    var engine: AudioPlaybackEngine { workspace.state.playbackEngine }
+    var engine: AudioPlaybackEngine? { workspace.state?.playbackEngine }
     @State private var draggingEnd: Bool?
     @State private var driveApplyTask: Task<Void, Never>? = nil
 
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        if let state = workspace.state {
+            let engine = state.playbackEngine
+            VStack(alignment: .leading, spacing: 12) {
             if let track = page.track {
                 HStack {
                     Button(deck.showSleeve ? MusicSurface.rehearsal.musicTitle : musicText("deck.gatefold", "Gatefold")) {
@@ -110,7 +112,7 @@ struct RehearsalView: View {
                             }
                         }
                         Button(musicText("flight.compare", "Edition Compare")) {
-                            workspace.state.openEditionCompare(trackA: track)
+                            state.openEditionCompare(trackA: track)
                         }
                     } else {
                         Menu(musicText("deck.loops", "Saved loops")) {
@@ -141,7 +143,7 @@ struct RehearsalView: View {
             // Leaving the page stops the reading of the waveform, so it goes on when the page is shown again.
             if isSame, deck.waveform != nil { return }
             if !isSame { deck.load(track, selection: page.selection) }
-            let db = workspace.state.database
+            guard let db = workspace.state?.database else { return }
             deck.loops = (try? await db.fetchPracticeLoops(forTrackID: track.id)) ?? []
             if engine.armedPracticeLoop?.trackID == track.id {
                 deck.armed = true
@@ -176,14 +178,15 @@ struct RehearsalView: View {
                 scheduleReapplyRampIfArmed(track)
             }
         }
-        .onDisappear {
-            driveApplyTask?.cancel()
-            driveApplyTask = nil
+            .onDisappear {
+                driveApplyTask?.cancel()
+                driveApplyTask = nil
+            }
         }
     }
 
     private func scheduleReapplyDriveIfArmed(_ track: Track) {
-        guard deck.armed, engine.currentTrack?.id == track.id, !engine.isProtectedOutputBypassingDSP else { return }
+        guard let engine, deck.armed, engine.currentTrack?.id == track.id, !engine.isProtectedOutputBypassingDSP else { return }
         if deck.ramp {
             scheduleReapplyRampIfArmed(track)
             return
@@ -192,7 +195,7 @@ struct RehearsalView: View {
         driveApplyTask?.cancel()
         driveApplyTask = Task {
             try? await Task.sleep(nanoseconds: 40_000_000)
-            guard !Task.isCancelled, deck.armed, !deck.ramp, engine.currentTrack?.id == track.id else { return }
+            guard !Task.isCancelled, let engine, deck.armed, !deck.ramp, engine.currentTrack?.id == track.id else { return }
             do {
                 let applied = try await engine.applyDrive(requested)
                 if !Task.isCancelled {
@@ -208,11 +211,11 @@ struct RehearsalView: View {
     }
 
     private func scheduleReapplyRampIfArmed(_ track: Track) {
-        guard deck.armed, engine.currentTrack?.id == track.id, !engine.isProtectedOutputBypassingDSP else { return }
+        guard let engine, deck.armed, engine.currentTrack?.id == track.id, !engine.isProtectedOutputBypassingDSP else { return }
         driveApplyTask?.cancel()
         driveApplyTask = Task {
             try? await Task.sleep(nanoseconds: 40_000_000)
-            guard !Task.isCancelled, deck.armed, engine.currentTrack?.id == track.id else { return }
+            guard !Task.isCancelled, let engine, deck.armed, engine.currentTrack?.id == track.id else { return }
             do {
                 try await deck.rehearse(track, engine: engine)
                 if !Task.isCancelled && !deck.ramp {
@@ -254,14 +257,16 @@ struct RehearsalView: View {
                         c.draw(Text(end ? "B" : "A").bold(), at: .init(x: x + (end ? -11 : 11), y: size.height - 16))
                     }
                 }
-                RehearsalPlayheadOverlay(
-                    playbackProgress: workspace.state.playbackProgress,
-                    trackID: track.id,
-                    currentTrackID: workspace.state.currentTrack?.id,
-                    overridePosition: deck.position,
-                    duration: duration,
-                    ink: ink
-                )
+                if let state = workspace.state {
+                    RehearsalPlayheadOverlay(
+                        playbackProgress: state.playbackProgress,
+                        trackID: track.id,
+                        currentTrackID: state.currentTrack?.id,
+                        overridePosition: deck.position,
+                        duration: duration,
+                        ink: ink
+                    )
+                }
             }.contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { v in
                 let t = duration*v.location.x/width
@@ -283,7 +288,11 @@ struct RehearsalView: View {
         if deck.armed {
             deck.armed = false
             deck.pass = nil
-            Task { if engine.armedPracticeLoop?.trackID == track.id { await engine.disarm() } }
+            Task {
+                if let engine, engine.armedPracticeLoop?.trackID == track.id {
+                    await engine.disarm()
+                }
+            }
         }
         if deck.b > deck.a {
             page.selection = MusicSelection(libraryID: workspace.libraryID, trackID: track.id, mediaRange: deck.a..<deck.b,
@@ -326,11 +335,12 @@ struct RehearsalView: View {
                 TextField(musicText("deck.name", "Loop name"), text: $deck.name).frame(maxWidth: 230)
                 Button(musicText("save", "Save")) {
                     Task {
-                        let db = workspace.state.database
+                        guard let state = workspace.state else { return }
+                        let db = state.database
                         do {
                             try await db.upsertPracticeLoop(deck.loop(track))
                             deck.loops = try await db.fetchPracticeLoops(forTrackID: track.id)
-                            workspace.state.refreshPracticeLoopsForCurrentTrack()
+                            workspace.state?.refreshPracticeLoopsForCurrentTrack()
                         } catch { page.message = error.plainText }
                     }
                 }.disabled(deck.b-deck.a < TrackPracticeLoop.minimumLoopDurationSeconds)
@@ -407,7 +417,7 @@ struct RehearsalView: View {
             }
             Spacer()
             Button(musicText("deck.restore", "Restore playback")) {
-                guard !deck.loading else { return }
+                guard !deck.loading, let engine else { return }
                 deck.loading = true
                 Task {
                     defer { deck.loading = false }
@@ -417,17 +427,19 @@ struct RehearsalView: View {
             }
             .disabled(deck.loading)
             Button(musicText("deck.start", "Start loop")) {
-                guard !deck.loading, !workspace.state.blockedByBlindTest() else { return }
+                guard !deck.loading, let state = workspace.state, !state.blockedByBlindTest() else { return }
                 Task {
                     deck.loading = true
                     defer { deck.loading = false }
                     do {
+                        guard let state = workspace.state else { throw MusicWorkspaceError.unavailable }
+                        let engine = state.playbackEngine
                         let library = workspace.libraryID
                         if engine.isProtectedOutputBypassingDSP { throw MusicWorkspaceError.protectedOutput }
-                        workspace.lease.stop(resume: false)
+                        workspace.lease?.stop(resume: false)
                         // Keep the queue: the rehearsed track plays now and the rest stays behind it.
                         if engine.currentTrack?.id != track.id {
-                            guard await workspace.state.playTrackNowKeepingUpcoming(track) else {
+                            guard await state.playTrackNowKeepingUpcoming(track) else {
                                 throw MusicWorkspaceError.unavailable
                             }
                         }

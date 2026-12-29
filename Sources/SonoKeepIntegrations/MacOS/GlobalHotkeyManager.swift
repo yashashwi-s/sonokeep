@@ -298,7 +298,11 @@ public final class GlobalHotkeyManager {
     private var commandIDByNumericID: [UInt32: SonoKeepCommandID] = [:]
     private var eventHandlerRef: EventHandlerRef?
 
-    public init() {}
+    private let userDefaults: UserDefaults
+
+    public init(userDefaults: UserDefaults = .standard) {
+        self.userDefaults = userDefaults
+    }
 
     deinit {
         for ref in hotKeyRefs.values {
@@ -318,21 +322,23 @@ public final class GlobalHotkeyManager {
     }
 
     /// Persists the current `configuredBindings` as JSON in `UserDefaults` under `"sonokeep.customHotkeys"`.
-    public func saveBindingsToDefaults(userDefaults: UserDefaults = .standard) {
+    public func saveBindingsToDefaults(userDefaults: UserDefaults? = nil) {
+        let defaults = userDefaults ?? self.userDefaults
         let stringKeyed = Dictionary(configuredBindings.map { ($0.key.rawValue, $0.value) }, uniquingKeysWith: { first, _ in first })
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         if let data = try? encoder.encode(stringKeyed) {
-            userDefaults.set(data, forKey: Self.userDefaultsKey)
+            defaults.set(data, forKey: Self.userDefaultsKey)
         }
     }
 
     /// Loads custom `[GlobalHotkeyAction: KeyCombo]` bindings from `UserDefaults` (`"sonokeep.customHotkeys"`,
     /// falling back to legacy `"MusicBee.CustomHotkeys"`), or `KeyCombo.defaults` if none exist.
     @discardableResult
-    public func loadBindingsFromDefaults(userDefaults: UserDefaults = .standard) -> [GlobalHotkeyAction: KeyCombo] {
-        guard let data = userDefaults.data(forKey: Self.userDefaultsKey)
-            ?? userDefaults.data(forKey: Self.legacyUserDefaultsKey) else {
+    public func loadBindingsFromDefaults(userDefaults: UserDefaults? = nil) -> [GlobalHotkeyAction: KeyCombo] {
+        let defaults = userDefaults ?? self.userDefaults
+        guard let data = defaults.data(forKey: Self.userDefaultsKey)
+            ?? defaults.data(forKey: Self.legacyUserDefaultsKey) else {
             applyBindings(KeyCombo.defaults)
             return KeyCombo.defaults
         }
@@ -361,9 +367,10 @@ public final class GlobalHotkeyManager {
 
     /// Clears any custom bindings stored in `UserDefaults` and restores `KeyCombo.defaults`.
     @discardableResult
-    public func resetToDefaults(userDefaults: UserDefaults = .standard) -> [GlobalHotkeyAction: KeyCombo] {
-        userDefaults.removeObject(forKey: Self.userDefaultsKey)
-        userDefaults.removeObject(forKey: Self.legacyUserDefaultsKey)
+    public func resetToDefaults(userDefaults: UserDefaults? = nil) -> [GlobalHotkeyAction: KeyCombo] {
+        let defaults = userDefaults ?? self.userDefaults
+        defaults.removeObject(forKey: Self.userDefaultsKey)
+        defaults.removeObject(forKey: Self.legacyUserDefaultsKey)
         applyBindings(KeyCombo.defaults)
         return KeyCombo.defaults
     }
