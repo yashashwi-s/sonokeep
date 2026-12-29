@@ -6322,12 +6322,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// Loads plain and synced LRC lyrics on demand from SQLite (since bulk list queries omit lyrics blobs)
     /// and falls back to embedded audio tags and sidecar `.lrc`/`.txt` files off the main actor.
     public func loadLyrics(for track: Track) async -> LyricsData {
-        let dbLyrics = try? await database.fetchLyrics(trackID: track.id)
+        let row = try? await database.fetchTrack(id: track.id)
+        // Cleared in the library only: what still stands in the file or beside it must not come back. The iPhone does the same.
+        if let row, row.userEditedFields.contains(TrackMetadataField.lyrics.rawValue), !row.hasLyrics { return LyricsData() }
         var hydrated = track
-        if let plain = dbLyrics?.plain, !plain.isEmpty {
+        if let plain = row?.lyricsPlain, !plain.isEmpty {
             hydrated.lyricsPlain = plain
         }
-        if let synced = dbLyrics?.syncedLRC, !synced.isEmpty {
+        if let synced = row?.lyricsSyncedLRC, !synced.isEmpty {
             hydrated.lyricsSyncedLRC = synced
         }
         let target = hydrated

@@ -199,6 +199,47 @@ final class LyricsSyncReadOnlyPersistenceTests: XCTestCase {
         await state.database.close()
     }
 
+    /// "Erase Lyrics" with files that are never changed: the words came back from the file as soon as the song was shown again.
+    func testLyricsErasedInTheLibraryDoNotComeBackFromTheFile() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ErasedLyrics-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let state = AppState(
+            appDataDirectory: folder.appendingPathComponent("AppData", isDirectory: true),
+            inMemory: true,
+            launchOverrides: LaunchOverrides(suppressOnboarding: true)
+        )
+        await state.ensureBootstrapped()
+        state.preferences.tagWritePolicy = .neverModifyFiles
+        let url = folder.appendingPathComponent("erased.wav")
+        try Data("no lyrics in here".utf8).write(to: url)
+        try "From the file".write(to: folder.appendingPathComponent("erased.txt"), atomically: true, encoding: .utf8)
+        var song = Track(filePath: url.path, format: .wav, durationSeconds: 60, title: "erased")
+        song.lyricsPlain = "From the library"
+        try await state.database.upsertTrack(song)
+        await state.reloadTracksFromDatabase()
+        let before = await state.loadLyrics(for: song)
+        XCTAssertEqual(before.plainText, "From the library")
+
+        let row = try await state.database.fetchTrack(id: song.id)
+        var erased = try XCTUnwrap(row)
+        erased.lyricsPlain = nil
+        erased.lyricsSyncedLRC = nil
+        erased.hasLyricsFlag = false
+        let isSaved = await state.commitTagEdits(updatedTracks: [erased], operationName: "Erase")
+        XCTAssertTrue(isSaved)
+        let after = await state.loadLyrics(for: song)
+        XCTAssertTrue(after.isEmpty, "Came back: \(after.plainText ?? "")")
+
+        let transaction = try XCTUnwrap(state.tagTransactions.first { $0.operationName == "Erase" })
+        let isUndone = await state.restoreTagTransaction(transaction)
+        XCTAssertTrue(isUndone)
+        let undone = await state.loadLyrics(for: song)
+        XCTAssertEqual(undone.plainText, "From the library")
+        await state.database.close()
+    }
+
     func testNewTimesSavedBesideTheSongAreTheOnesShown() async throws {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("StudioSidecarSync-\(UUID().uuidString)", isDirectory: true)
