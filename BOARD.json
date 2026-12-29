@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-29T14:36:00Z",
-  "now": "The twentieth version, with everything found in the first reading of the whole app, goes to the Macs. Next, fresh eyes try to disprove those repairs.",
+  "updated": "2026-12-29T16:52:00Z",
+  "now": "The twenty-second version goes to the Macs. Fresh readers tried to disprove today's repairs and corrected what did not hold. The Mac app builds with everything together.",
   "limits": {
-    "at": "2026-12-29T14:32:02Z",
-    "window": 0,
+    "at": "2026-12-29T16:43:10Z",
+    "window": 60,
     "reset": "2026-12-29T19:30:00Z",
-    "week": 21
+    "week": 30
   },
   "cards": [
     {
@@ -478,6 +478,40 @@
       "media": [],
       "comments": [],
       "updated": "2026-12-29T13:46:00Z"
+    },
+    {
+      "id": "ALL-38",
+      "title": "Fresh eyes try to disprove today's repairs",
+      "type": "test",
+      "status": "testing",
+      "note": "Four readers who had not written them attacked all repairs of the day. Most held. Four did not and are corrected: two music folders that had swapped names were taken for one, a new song under a deleted song's name took its rating, the column browser could stay empty, and changes made during a crossfade on the iPhone were forgotten. They also found older faults, for example: undoing a tag edit could overwrite later edits, your own cover picture on a drive could be replaced, and a second window opened again at launch could overwrite the saved layout.",
+      "commits": [
+        "b472f845",
+        "97598573",
+        "b24f76f5",
+        "becb7aff",
+        "4940f79f",
+        "a0684030",
+        "ec717d05"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T16:52:00Z"
+    },
+    {
+      "id": "ALL-39",
+      "title": "Large libraries are as quick as in the store version or quicker",
+      "type": "speed",
+      "status": "testing",
+      "note": "Measured with 200,000 songs against the version in the store. Scanning new and changed songs is now quicker than there, before it was slower. The first click on Bitrate or Track no longer sorts the whole library: 3 thousandths of a second instead of 330. Removing many songs with the way back is more than twice as quick as this morning. Still a little slower than the store version: removing songs without undo.",
+      "commits": [
+        "7c2518c9",
+        "16207a20",
+        "b00d8532"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T16:52:00Z"
     }
   ],
   "replies": []
