@@ -2681,7 +2681,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
             guard let candidate else { return nil }
             let lastSynced = meta.lastSyncedStudioAppearanceAt
-            if let lastSynced, candidate.updatedAt <= lastSynced {
+            // The date loses its last digits when it is saved, and the look was sent again after every third start.
+            if let lastSynced, candidate.updatedAt.timeIntervalSince(lastSynced) < 0.001 {
                 return nil
             }
             return candidate
