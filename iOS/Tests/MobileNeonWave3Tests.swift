@@ -26,6 +26,7 @@ final class MobileNeonWave3Tests: XCTestCase {
     }
 
     private static func linearUpcomingDuration(in tracks: [Track], after currentIndex: Int) -> Double {
+        guard !tracks.isEmpty, currentIndex < tracks.count - 1 else { return 0 }
         let first = max(0, currentIndex) + 1
         guard first < tracks.count else { return 0 }
         var total = 0.0
