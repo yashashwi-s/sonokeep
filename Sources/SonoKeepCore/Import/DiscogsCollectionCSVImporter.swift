@@ -648,7 +648,8 @@ public enum PhysicalShelfExporter {
     }
 
     public static func importJSON(_ data: Data) throws -> PhysicalShelfArchive {
-        try JSONDecoder().decode(PhysicalShelfArchive.self, from: data)
+        try PortableSetupBundle.validateJSONTextBytes(data)
+        return try JSONDecoder().decode(PhysicalShelfArchive.self, from: data)
     }
 
     // MARK: Helpers

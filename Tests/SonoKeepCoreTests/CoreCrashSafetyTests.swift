@@ -136,4 +136,16 @@ final class CoreCrashSafetyTests: XCTestCase {
             XCTAssertThrowsError(try StudioLayoutDocument.decodeValidated(from: sample))
         }
     }
+
+    func testPhysicalShelfImportJSONRejectsMalformedJSON() {
+        let samples: [Data] = [
+            Data([0x7B, 0x22, 0xFF, 0xFE, 0x22, 0x3A, 0x31, 0x7D]),
+            Data("{\"ed\nitions\":[]}".utf8),
+            Data("{\"ed\u{0}itions\":[]}".utf8),
+            Data("{\"\\uZZZZ\":1}".utf8)
+        ]
+        for sample in samples {
+            XCTAssertThrowsError(try PhysicalShelfExporter.importJSON(sample))
+        }
+    }
 }
