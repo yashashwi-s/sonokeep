@@ -260,7 +260,7 @@ struct HybridAlbum: View {
             Text(track.displayTitle).font(SKTokens.bodyFont(text))
             Spacer()
             Text(track.artistDisplay).foregroundStyle(p.secondaryInk)
-            Text(SonoKeepFormatters.duration(track.effectiveDurationSeconds)).monospacedDigit().frame(width: 52, alignment: .trailing)
+            Text(SonoKeepFormatters.duration(track.effectiveDurationSeconds)).monospacedDigit().fixedSize().frame(minWidth: 52, alignment: .trailing)
         }
         .foregroundStyle(p.ink).lineLimit(1).padding(.horizontal, 10).frame(height: density.tableRowHeight(for: text))
         .background(selected ? p.selectionBackground : p.surface)

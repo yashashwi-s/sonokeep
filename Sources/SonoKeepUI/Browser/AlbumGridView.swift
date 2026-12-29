@@ -2296,7 +2296,8 @@ private struct AlbumInlineDetailPanel: View {
                 Text(SonoKeepFormatters.duration(track.effectiveDurationSeconds))
                     .font(SKTokens.bodyFont(textSize).monospacedDigit())
                     .foregroundStyle(palette.secondaryInk)
-                    .frame(width: 46, alignment: .trailing)
+                    .fixedSize()
+                    .frame(minWidth: 46, alignment: .trailing)
             }
             .opacity(track.isOffline ? 0.45 : 1.0)
             .padding(.horizontal, 8)

@@ -1719,7 +1719,8 @@ public struct NewMusicInboxView: View {
                         Text(WorkbenchFormatters.duration(item.track.effectiveDurationSeconds))
                             .font(SKTokens.monoCaption(textSize).monospacedDigit())
                             .foregroundStyle(palette.secondaryInk)
-                            .frame(width: 48, alignment: .trailing)
+                            .fixedSize()
+                            .frame(minWidth: 48, alignment: .trailing)
 
                         Button {
                             openSpectrogram(for: item.track)

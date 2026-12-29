@@ -661,7 +661,8 @@ public struct ClassicalBrowserView: View {
             Text(SonoKeepFormatters.duration(track.effectiveDurationSeconds))
                 .font(SKTokens.bodyFont(textSize).monospacedDigit())
                 .foregroundStyle(palette.secondaryInk)
-                .frame(width: 48, alignment: .trailing)
+                .fixedSize()
+                .frame(minWidth: 48, alignment: .trailing)
         }
     }
 
