@@ -521,7 +521,12 @@ final class ShareViewController: UIViewController {
         if cleaned.isEmpty || cleaned == "." || cleaned == ".." || cleaned == "/" || cleaned.contains("/") {
             return "shared-audio.audio"
         }
-        return cleaned
+        // A file name has room for 255 bytes, and a mark comes in front. 80 Japanese signs are 240 bytes.
+        let ending = URL(fileURLWithPath: cleaned).pathExtension
+        var stem = String(cleaned.dropLast(ending.isEmpty ? 0 : ending.count + 1))
+        guard cleaned.utf8.count > 240, ending.utf8.count <= 10 else { return cleaned }
+        while !stem.isEmpty, stem.utf8.count + ending.utf8.count + 1 > 240 { stem.removeLast() }
+        return ending.isEmpty ? stem : "\(stem).\(ending)"
     }
 
     // MARK: - Presentation

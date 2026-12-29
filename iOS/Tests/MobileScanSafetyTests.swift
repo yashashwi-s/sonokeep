@@ -33,8 +33,10 @@ final class MobileScanSafetyTests: XCTestCase {
         )
     }
 
-    /// A short tone. Every `pitch` is another song.
-    private func writeTone(_ name: String, pitch: Double, seconds: Double = 0.25, in directory: URL) throws {
+    /// A short tone. Every `pitch` is another song. `tags` are the title and the number of the song.
+    private func writeTone(
+        _ name: String, pitch: Double, seconds: Double = 0.25, tags: (title: String, number: Int)? = nil, in directory: URL
+    ) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let rate = 44_100
         var samples = Data()
@@ -45,11 +47,26 @@ final class MobileScanSafetyTests: XCTestCase {
         var file = Data()
         func text(_ value: String) { file.append(contentsOf: Array(value.utf8)) }
         func number<T: FixedWidthInteger>(_ value: T) { withUnsafeBytes(of: value.littleEndian) { file.append(contentsOf: $0) } }
-        text("RIFF"); number(UInt32(36 + samples.count)); text("WAVE")
+        var list = Data()
+        if let tags {
+            list.append(contentsOf: Array("INFO".utf8))
+            for (key, value) in [("INAM", tags.title), ("ITRK", String(tags.number))] {
+                var bytes = Array(value.utf8) + [0]
+                if bytes.count % 2 == 1 { bytes.append(0) }
+                list.append(contentsOf: Array(key.utf8))
+                withUnsafeBytes(of: UInt32(bytes.count).littleEndian) { list.append(contentsOf: $0) }
+                list.append(contentsOf: bytes)
+            }
+        }
+        text("RIFF"); number(UInt32(36 + samples.count + (list.isEmpty ? 0 : 8 + list.count))); text("WAVE")
         text("fmt "); number(UInt32(16)); number(UInt16(1)); number(UInt16(1))
         number(UInt32(rate)); number(UInt32(rate * 2)); number(UInt16(2)); number(UInt16(16))
         text("data"); number(UInt32(samples.count))
         file.append(samples)
+        if !list.isEmpty {
+            text("LIST"); number(UInt32(list.count))
+            file.append(list)
+        }
         try file.write(to: directory.appendingPathComponent(name))
     }
 
@@ -291,6 +308,133 @@ final class MobileScanSafetyTests: XCTestCase {
         let edited = try await database.fetchAllTracks().sorted { $0.filePath < $1.filePath }
         XCTAssertEqual(edited.map(\.id), songs.map(\.id))
         XCTAssertEqual(edited.map(\.rating), [0, 80, 80, 80])
+    }
+
+    /// The third song was deleted and a copy of the second one saved under its name. It was still listed, and played the
+    /// music of the second.
+    @MainActor
+    func testASongDoesNotPlayACopyOfAnotherOneThatHasItsName() async throws {
+        let importer = makeImporter()
+        let drive = folder.appendingPathComponent("Drive", isDirectory: true)
+        for index in 0..<3 { try writeTone("Song \(index).wav", pitch: 300, seconds: 0.25 + Double(index) * 0.25, in: drive) }
+        await importer.importFileURLs([drive], linkFolderIfPossible: true)
+        let all = try await database.fetchAllTracks()
+        XCTAssertEqual(all.count, 3)
+        let kept = Set(all.filter { !$0.filePath.hasSuffix("/Song 2.wav") }.map(\.id))
+        let third = drive.appendingPathComponent("Song 2.wav")
+        try FileManager.default.removeItem(at: third)
+        try FileManager.default.copyItem(at: drive.appendingPathComponent("Song 1.wav"), to: third)
+        for _ in 0..<2 {
+            await importer.rescanLinkedFolders()
+            let left = try await database.fetchAllTracks()
+            XCTAssertEqual(Set(left.map(\.id)), kept)
+        }
+    }
+
+    /// The first song was deleted on the Mac and the others were numbered anew, while iOS had removed all of them from the
+    /// iPhone. The name of the last song is gone then, and that song was removed with its stars.
+    @MainActor
+    func testRenumberedSongsThatAreAllInICloudKeepTheirStars() async throws {
+        let importer = makeImporter()
+        let drive = folder.appendingPathComponent("Drive", isDirectory: true)
+        func file(_ index: Int) -> URL { drive.appendingPathComponent("Song \(index).wav") }
+        func standIn(_ index: Int) -> URL { drive.appendingPathComponent(".Song \(index).wav.icloud") }
+        for index in 0..<3 { try writeTone("Song \(index).wav", pitch: 300, seconds: 0.25 + Double(index) * 0.25, in: drive) }
+        await importer.importFileURLs([drive], linkFolderIfPossible: true)
+        var ids: [UUID] = []
+        for var song in try await database.fetchAllTracks().sorted(by: { $0.filePath < $1.filePath }) {
+            song.rating = 80
+            try await database.upsertTrack(song)
+            ids.append(song.id)
+        }
+        let away = folder.appendingPathComponent("Away", isDirectory: true)
+        try FileManager.default.moveItem(at: drive, to: away)
+        try FileManager.default.createDirectory(at: drive, withIntermediateDirectories: true)
+        for index in 1..<3 {
+            let size = try XCTUnwrap(away.appendingPathComponent("Song \(index).wav").resourceValues(forKeys: [.fileSizeKey]).fileSize)
+            let facts: [String: Any] = ["NSURLNameKey": "Song \(index - 1).wav", "NSURLFileSizeKey": size]
+            try PropertyListSerialization.data(fromPropertyList: facts, format: .binary, options: 0).write(to: standIn(index - 1))
+        }
+        await importer.rescanLinkedFolders()
+        _ = try await assertSongs(Set(ids))
+
+        // The files arrive, and only the deleted song goes.
+        for index in 1..<3 {
+            try FileManager.default.removeItem(at: standIn(index - 1))
+            try FileManager.default.moveItem(at: away.appendingPathComponent("Song \(index).wav"), to: file(index - 1))
+        }
+        await importer.rescanLinkedFolders()
+        let songs = try await assertSongs([ids[1], ids[2]])
+        XCTAssertTrue(songs.allSatisfy { !$0.isOffline })
+        XCTAssertEqual(songs.first { $0.id == ids[2] }?.filePath.hasSuffix("/Song 1.wav"), true)
+    }
+
+    /// The first song was deleted, and the others got new file names and new numbers in their tags. The files are no longer
+    /// the same then, and every song got the stars of the one before it.
+    @MainActor
+    func testSongsWithNewNamesAndNewTagsKeepTheirStars() async throws {
+        let importer = makeImporter()
+        let drive = folder.appendingPathComponent("Drive", isDirectory: true)
+        func write(_ song: Int, number: Int) throws {
+            try writeTone(
+                "0\(number).wav", pitch: 300, seconds: 0.25 + Double(song) * 0.25, tags: ("Title \(song)", number), in: drive
+            )
+        }
+        for index in 0..<4 { try write(index, number: index + 1) }
+        await importer.importFileURLs([drive], linkFolderIfPossible: true)
+        let before = try await database.fetchAllTracks()
+        XCTAssertEqual(Set(before.map(\.title)), ["Title 0", "Title 1", "Title 2", "Title 3"])
+        for (index, song) in before.sorted(by: { $0.title < $1.title }).enumerated() {
+            var rated = song
+            rated.rating = (index + 1) * 20
+            try await database.upsertTrack(rated)
+        }
+        try FileManager.default.removeItem(at: drive.appendingPathComponent("04.wav"))
+        for index in 1..<4 { try write(index, number: index) }
+        for _ in 0..<2 {
+            await importer.rescanLinkedFolders()
+            let songs = try await database.fetchAllTracks().sorted { $0.title < $1.title }
+            XCTAssertEqual(songs.map(\.title), ["Title 1", "Title 2", "Title 3"])
+            XCTAssertEqual(songs.map(\.rating), [40, 60, 80])
+            XCTAssertEqual(songs.map(\.trackNumber), [1, 2, 3])
+            XCTAssertEqual(songs.map(\.id), before.sorted { $0.title < $1.title }.dropFirst().map(\.id))
+        }
+    }
+
+    /// Every start of the app looks at the folder. A song that is only in iCloud came back and went again each time, so the
+    /// whole library was loaded once more and the Mac was told of the song.
+    @MainActor
+    func testASongInICloudIsNoNewsWithEveryLook() async throws {
+        let importer = makeImporter()
+        let (drive, _) = try await linkNumberedSongs(3, with: importer)
+        let file = drive.appendingPathComponent("Song 1.wav"), away = folder.appendingPathComponent("Away.wav")
+        let standIn = drive.appendingPathComponent(".Song 1.wav.icloud")
+        var messages = 0
+        let observer = NotificationCenter.default.addObserver(
+            forName: .sonoKeepMobileLibraryDidChange, object: nil, queue: nil
+        ) { _ in MainActor.assumeIsolated { messages += 1 } }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        func offline() async throws -> [String] {
+            try await database.fetchAllTracks().filter(\.isOffline).map { URL(fileURLWithPath: $0.filePath).lastPathComponent }
+        }
+
+        try FileManager.default.moveItem(at: file, to: away)
+        try Data("stand-in".utf8).write(to: standIn)
+        await importer.rescanLinkedFolders()
+        var names = try await offline()
+        XCTAssertEqual(names, ["Song 1.wav"])
+        XCTAssertEqual(messages, 1)
+        for _ in 0..<3 { await importer.rescanLinkedFolders() }
+        names = try await offline()
+        XCTAssertEqual(names, ["Song 1.wav"])
+        XCTAssertEqual(messages, 1, "Nothing changed, so nothing is loaded again")
+
+        try FileManager.default.removeItem(at: standIn)
+        try FileManager.default.moveItem(at: away, to: file)
+        await importer.rescanLinkedFolders()
+        names = try await offline()
+        XCTAssertEqual(names, [])
+        XCTAssertEqual(messages, 2)
     }
 
     @MainActor
