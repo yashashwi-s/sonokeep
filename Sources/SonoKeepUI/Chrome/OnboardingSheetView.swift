@@ -481,6 +481,9 @@ public struct OnboardingSheetView: View {
             completeOnboarding()
         } catch {
             appleMusicError = error.plainText
+            // The first songs of the folder have closed this page already, and nobody would hear of it.
+            if case .onboarding = appState.activeSheet { return }
+            appState.showToast(OnboardingSetupChoice.appleMusic.title, detail: error.plainText, isError: true)
         }
     }
 
