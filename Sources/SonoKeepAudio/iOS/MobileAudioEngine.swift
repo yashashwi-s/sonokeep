@@ -3837,6 +3837,17 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     decodePractice.reset()
                 }
 
+                // Speed or pitch changed after the beginning of this song had been read. What the time-scaler still holds is
+                // heard first. It was dropped, which was a jump of 70 ms with a click.
+                let currentRate = Double(bitPattern: speedRateBits.load(ordering: .acquiring))
+                let currentPitch = speedPitchFlag.load(ordering: .acquiring)
+                if abs(currentRate - speedDSP.currentRate) > 0.001 || currentPitch != speedDSP.isPitchPreserved {
+                    if speedDSP.restarts(rate: currentRate, preservePitch: currentPitch, sampleRate: outRate) {
+                        Self.writeRest(of: speedDSP, to: context.ringBuffer)
+                    }
+                    speedDSP.configure(rate: currentRate, preservePitch: currentPitch, sampleRate: outRate)
+                }
+
                 let toDecode = min(chunkFrames, free)
                 let writeOriginFrame = context.ringBuffer.currentWriteFrame
 
@@ -3857,13 +3868,6 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
                     context.noteCrossfade(isRunning: stream.isCrossfading, blockStart: writeOriginFrame, blockFrames: result.frames)
                     context.noteEndOfSongFade(isRunning: stream.isFadingOutAtEnd, blockStart: writeOriginFrame, blockFrames: result.frames)
-
-                    let currentRate = Double(bitPattern: speedRateBits.load(ordering: .acquiring))
-                    let currentPitch = speedPitchFlag.load(ordering: .acquiring)
-                    if result.frames > 0,
-                       abs(currentRate - speedDSP.currentRate) > 0.001 || currentPitch != speedDSP.isPitchPreserved {
-                        speedDSP.configure(rate: currentRate, preservePitch: currentPitch, sampleRate: outRate)
-                    }
 
                     // Enqueue any sample-accurate gapless/crossfade segment markers BEFORE writing frames
                     Self.announce(
