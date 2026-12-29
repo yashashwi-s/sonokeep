@@ -35,6 +35,28 @@ final class InspectorEditTests: XCTestCase {
         XCTAssertEqual(InspectorDetailsAndQualityTab.gainText(-6.5, peak: 0.5), shownNumber("%+.2f dB (pk %.4f)", -6.5, 0.5))
     }
 
+    /// "abc" as the year was dropped, the old year came back, and the message said that the edit was saved.
+    func testTextThatIsNoNumberIsNotSavedWithoutAWord() {
+        var draft = InspectorTagsDraftSnapshot.empty(for: [Track(filePath: "/Music/1.flac", format: .flac, title: "Song")])
+        draft.year = "'99"
+        XCTAssertNil(draft.fieldWithoutValidNumber, "nobody typed there")
+        draft.dirtyFields = ["year"]
+        XCTAssertEqual(draft.fieldWithoutValidNumber, String(localized: "Year"))
+        for (text, isValid) in [("1999", true), ("1999-05-01", true), (" 1999 ", true), ("", true), ("  ", true), ("nineteen", false)] {
+            draft.year = text
+            XCTAssertEqual(draft.fieldWithoutValidNumber == nil, isValid, text)
+        }
+        draft.dirtyFields = ["trackNumber", "bpm"]
+        draft.trackNumber = "3/12"
+        draft.bpm = "120,5"
+        XCTAssertNil(draft.fieldWithoutValidNumber)
+        draft.bpm = "fast"
+        XCTAssertEqual(draft.fieldWithoutValidNumber, "BPM")
+        draft.trackNumber = "A1"
+        XCTAssertNotEqual(draft.fieldWithoutValidNumber, "BPM")
+        XCTAssertNotNil(draft.fieldWithoutValidNumber)
+    }
+
     // MARK: - While the files are written
 
     func testOnlyWhatWasTypedAfterSavingStaysUnsaved() throws {

@@ -71,11 +71,6 @@ internal struct InspectorTagsDraftSnapshot: Equatable {
             // Added and taken away again. `current` holds only what the songs share, so change nothing.
             return .add([])
         }
-        /// "3/12" is track 3 of 12.
-        func numberAndTotal(_ text: String) -> (number: Int?, total: Int?) {
-            let parts = text.split(separator: "/", maxSplits: 1).map { Int($0.trimmingCharacters(in: .whitespaces)) }
-            return (parts.first ?? nil, parts.count > 1 ? parts[1] : nil)
-        }
         var changes = BatchTagChange()
         if dirtyFields.contains("title") { changes.title = title }
         if dirtyFields.contains("album") { changes.album = album }
@@ -87,13 +82,13 @@ internal struct InspectorTagsDraftSnapshot: Equatable {
         if dirtyFields.contains("performers") { changes.performers = multiOp("performers", current: performers) }
         if dirtyFields.contains("moods") { changes.moods = multiOp("moods", current: moods) }
         if dirtyFields.contains("trackNumber") {
-            let typed = numberAndTotal(trackNumber)
+            let typed = Self.numberAndTotal(trackNumber)
             if let n = typed.number { changes.trackNumber = n }
             if let n = typed.total, !dirtyFields.contains("trackTotal") { changes.trackTotal = n }
         }
         if dirtyFields.contains("trackTotal"), let n = Int(trackTotal.trimmingCharacters(in: .whitespaces)) { changes.trackTotal = n }
         if dirtyFields.contains("discNumber") {
-            let typed = numberAndTotal(discNumber)
+            let typed = Self.numberAndTotal(discNumber)
             if let n = typed.number { changes.discNumber = n }
             if let n = typed.total, !dirtyFields.contains("discTotal") { changes.discTotal = n }
         }
@@ -102,8 +97,7 @@ internal struct InspectorTagsDraftSnapshot: Equatable {
         if dirtyFields.contains("originalYear"), let n = Int(originalYear.trimmingCharacters(in: .whitespaces).prefix(4)) { changes.originalYear = n }
         // Tempo programs write "120.5". Only whole numbers are kept, but the edit must not get lost without a word.
         if dirtyFields.contains("bpm"),
-           let typed = Double(bpm.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")),
-           let n = Int(exactly: typed.rounded()) {
+           let n = Self.tempo(bpm) {
             changes.bpm = n
         }
         if dirtyFields.contains("releaseDate") { changes.releaseDate = releaseDate }
@@ -179,6 +173,36 @@ internal struct InspectorTagsDraftSnapshot: Equatable {
         }
 
         return (updatedTracks, opName)
+    }
+
+    /// "3/12" is track 3 of 12.
+    private static func numberAndTotal(_ text: String) -> (number: Int?, total: Int?) {
+        let parts = text.split(separator: "/", maxSplits: 1).map { Int($0.trimmingCharacters(in: .whitespaces)) }
+        return (parts.first ?? nil, parts.count > 1 ? parts[1] : nil)
+    }
+
+    private static func tempo(_ text: String) -> Int? {
+        Double(text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")).flatMap { Int(exactly: $0.rounded()) }
+    }
+
+    /// The name of the first number field whose text is no number. It cannot be saved, and saving the rest would look as if it were.
+    var fieldWithoutValidNumber: String? {
+        func number(_ text: String) -> Int? { Int(text.trimmingCharacters(in: .whitespaces)) }
+        func yearNumber(_ text: String) -> Int? { Int(text.trimmingCharacters(in: .whitespaces).prefix(4)) }
+        let fields: [(key: String, name: String, text: String, value: Int?)] = [
+            ("trackNumber", String(localized: "Track #"), trackNumber, Self.numberAndTotal(trackNumber).number),
+            ("trackTotal", String(localized: "Track #"), trackTotal, number(trackTotal)),
+            ("discNumber", String(localized: "Disc #"), discNumber, Self.numberAndTotal(discNumber).number),
+            ("discTotal", String(localized: "Disc #"), discTotal, number(discTotal)),
+            ("year", String(localized: "Year"), year, yearNumber(year)),
+            ("originalYear", String(localized: "Orig"), originalYear, yearNumber(originalYear)),
+            ("bpm", "BPM", bpm, Self.tempo(bpm)),
+            ("movementNumber", String(localized: "Mvt #"), movementNumber, number(movementNumber)),
+            ("movementTotal", String(localized: "Mvt Total"), movementTotal, number(movementTotal))
+        ]
+        return fields.first {
+            dirtyFields.contains($0.key) && $0.value == nil && !$0.text.trimmingCharacters(in: .whitespaces).isEmpty
+        }?.name
     }
 
     func onlySongs(in rows: [UUID: Track]) -> InspectorTagsDraftSnapshot {
@@ -1844,9 +1868,17 @@ private struct InspectorTagsEditorTab: View {
             onComplete?(false)
             return .committed(false)
         }
+        let saving = captureDraftSnapshot()
+        if let field = saving.fieldWithoutValidNumber {
+            // The old number used to come back under the message that everything was saved.
+            appState.showToast(
+                String(localized: "Save Failed"), detail: String(localized: "Enter a valid number for \(field)."), isError: true
+            )
+            onComplete?(false)
+            return .committed(false)
+        }
         isApplying = true
         defer { isApplying = false }
-        let saving = captureDraftSnapshot()
         guard let payload = await appState.commitPayload(of: saving) else {
             appState.showSongIsGone(saving.heldTracks.first)
             onComplete?(false)
