@@ -435,6 +435,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private var activeSession: SyncClientSession?
     private var activeSyncPeerID: String?
     private var isBackgroundExpirationActive = false
+    /// A running sync is at the part in which it sends and takes over changes, before the songs arrive.
+    private var isExchangingChanges = false
     private var isAppInForeground = true
     private var isDiscoveryActive = false
     private var discoverySuspendedInBackground = false
@@ -1123,6 +1125,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         defer {
             activeSession = nil
             activeSyncPeerID = nil
+            isExchangingChanges = false
             if hasNewsForLibrary {
                 notificationCenter.post(name: .sonoKeepMobileLibraryDidChange, object: nil)
             }
@@ -1177,6 +1180,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             try Task.checkCancellation()
 
             // 3. Push mobile changes since lastOutSeq (paginated + exact-payload idempotent batchID)
+            isExchangingChanges = true
             let pushStats = try await pushOutboundMutations(
                 session: session,
                 peer: &peer
@@ -1204,6 +1208,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             // Playlists count too: often only a playlist changed on the Mac, and its songs are here already.
             hasNewsForLibrary = pullOutcome.metadataUpdatedCount > 0 || pullOutcome.playlistsChangedCount > 0
             try Task.checkCancellation()
+
+            isExchangingChanges = false
 
             // Songs that failed last time, unless the Mac just sent a newer version or removed them. A full pull lists
             // everything that still belongs on this device, so nothing is carried over.
@@ -1487,12 +1493,13 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     /// playlist on the Mac.
     func settlePlaylists(beforeRemoving ids: Set<UUID>) async {
         for (playlistID, known) in persistedState.playlistSnapshots {
-            // A running sync changes playlists and their snapshots one after the other, so they may not fit together.
-            guard activeSyncPeerID == nil else { return }
+            // A sync changes playlists and their snapshots one after the other, so they may not fit together at that moment.
+            // While the songs arrive, which can take hours, they do.
+            guard !isExchangingChanges else { return }
             guard !ids.isDisjoint(with: known.liveTrackIDs),
                   let playlist = (try? await database.fetchManualPlaylist(id: playlistID)) ?? nil,
                   let settled = try? await buildUpdatedPlaylistSnapshot(for: playlist),
-                  activeSyncPeerID == nil, persistedState.playlistSnapshots[playlistID] == known,
+                  !isExchangingChanges, persistedState.playlistSnapshots[playlistID] == known,
                   settled != known else { continue }
             persistedState.playlistSnapshots[playlistID] = settled
         }
@@ -1509,6 +1516,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             persistedState.peerMetadata[key]?.syncedTrackIDs.subtract(ids)
             persistedState.peerMetadata[key]?.tracksToRetry.removeAll { ids.contains($0.id) }
         }
+        // Plays of a deleted song go to the Macs that are left, as they always did.
+        for key in (persistedState.removedMacs ?? [:]).keys { persistedState.removedMacs?[key]?.trackIDs?.subtract(ids) }
         savePersistedStateInBackground()
     }
 
