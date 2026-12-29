@@ -1840,14 +1840,26 @@ public final class NewMusicInboxService: @unchecked Sendable {
             throw SonoKeepError.fileNotFound(String(localized: "Inbox filing transaction \(id.uuidString) not found or already undone"))
         }
 
-        if !tx.sidecarMoves.isEmpty {
-            _ = try FileOrganizer.undoMoves(tx.sidecarMoves, policy: policy)
-        }
-        if !tx.trackMoves.isEmpty {
-            _ = try FileOrganizer.undoMoves(tx.trackMoves, policy: policy)
-        }
+        let places = Self.restorePlaces(for: tx.sidecarMoves + tx.trackMoves, fileManager: .default)
+        let sidecars = Self.undoMovesResiliently(
+            tx.sidecarMoves, places: places, destinationRoot: tx.destinationRoot, policy: policy
+        )
+        let songs = Self.undoMovesResiliently(
+            tx.trackMoves, places: places, destinationRoot: tx.destinationRoot, policy: policy
+        )
+        let txErrors = sidecars.errors + songs.errors
 
         var updated = tx
+        updated.restoredUnderOtherNames = places.isEmpty ? nil : true
+
+        if let firstError = txErrors.first {
+            updated.filedTracks = tx.filedTracks.filter { songs.back.contains($0.filePath) }
+            if !updated.filedTracks.isEmpty {
+                throw PartialUndoError(undoneTransactions: [updated], underlyingError: firstError)
+            }
+            throw firstError
+        }
+
         updated.isUndone = true
 
         stateLock.withLock { state in
