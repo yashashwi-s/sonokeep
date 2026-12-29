@@ -123,6 +123,8 @@ public actor ScrobbleManager {
     private var autoRetryTask: Task<Void, Never>?
     /// Entries on their way to a service. A second flush started meanwhile must not send them again.
     private var sendingIDs: Set<UUID> = []
+    /// Entries a service has taken since launch. A library that was closed meanwhile still lists them.
+    private var submittedIDs: Set<UUID> = []
     private var autoRetryEnabled: Bool = false
     private var autoRetryPollIntervalSeconds: TimeInterval = 30.0
 
@@ -187,11 +189,20 @@ public actor ScrobbleManager {
         configuration
     }
 
-    /// Loads persisted offline scrobble queue items (typically called at app launch).
-    public func loadPersistedQueue() async throws {
+    /// Loads persisted offline scrobble queue items, at launch and when another library was opened. With
+    /// `insteadOfThoseHere` the items of the library before are let go. They wait there: once it is closed, it would not
+    /// hear that they were sent, and would send them again.
+    public func loadPersistedQueue(insteadOfThoseHere: Bool = false) async throws {
+        let before = Set(queue.map(\.id))
         let loaded = try await persistence.loadAll()
+        if insteadOfThoseHere {
+            let waiting = Set(loaded.map(\.id))
+            queue.removeAll { before.contains($0.id) && !waiting.contains($0.id) }
+        }
+        let alreadySent = loaded.map(\.id).filter { submittedIDs.contains($0) }
+        if !alreadySent.isEmpty { try? await persistence.delete(alreadySent) }
         var existingIDs = Set(queue.map(\.id))
-        for var item in loaded where !existingIDs.contains(item.id) {
+        for var item in loaded where !existingIDs.contains(item.id) && !submittedIDs.contains(item.id) {
             // A new launch gets a fresh set of attempts, so entries stopped by a long outage still go out.
             item.retryCount = 0
             queue.append(item)
@@ -447,6 +458,7 @@ public actor ScrobbleManager {
 
     private func markSubmitted(ids: [UUID]) async {
         let idSet = Set(ids)
+        submittedIDs.formUnion(idSet)
         queue.removeAll { idSet.contains($0.id) }
         for id in ids {
             nextRetryAt.removeValue(forKey: id)
