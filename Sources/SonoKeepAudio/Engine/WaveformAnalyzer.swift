@@ -508,8 +508,8 @@ public final class WaveformAnalyzer: Sendable {
         if binIndex + 1 >= binCount {
             return totalFrames
         }
-        let ratio = min(1.0, max(0.0, Double(binIndex + 1) / Double(binCount)))
-        let raw = ceil(ratio * Double(totalFrames))
+        // Multiplied first: the other way round is rounded differently, and a bar would end one frame too late.
+        let raw = ceil(Double(binIndex + 1) * Double(totalFrames) / Double(binCount))
         guard raw.isFinite, raw > 0 else { return 0 }
         if raw >= Double(Int64.max) {
             return totalFrames
