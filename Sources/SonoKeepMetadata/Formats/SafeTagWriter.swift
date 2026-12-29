@@ -919,7 +919,7 @@ public final class SafeTagWriter: Sendable {
     }
 
     private static func pictureMark(_ pictures: [EmbeddedArtwork]) -> Data {
-        digest(pictures.map(\.data))
+        digest(pictures.flatMap { [Data($0.kind.rawValue.utf8), $0.data] })
     }
 
     /// Writes into the backup what the edit makes of the file, so that undo can later leave alone what came after it.
