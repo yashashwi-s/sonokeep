@@ -870,8 +870,8 @@ extension AppState {
         // Each step has its own target, so that taking one out leaves all others. The closure keeps it alive.
         let mark = UndoMark()
         undoMarkByTransaction[binding.transaction.id] = mark
-        undoManager.registerUndo(withTarget: mark) { [mark, weak self] _ in
-            guard let target = self else { return }
+        undoManager.registerUndo(withTarget: mark) { [mark, weak self, weak undoManager] _ in
+            guard let target = self, let undoManager else { return }
             _ = mark
             let tx = binding.transaction
             let redoTracks = binding.redoTracks
@@ -896,8 +896,8 @@ extension AppState {
             }
 
             // An undo that could not be done, because the drive is away or files may not change, is offered again.
-            let offerAgain: @MainActor () -> Void = {
-                guard target.activeLibraryGeneration == expectedLibraryGen else { return }
+            let offerAgain: @MainActor () -> Void = { [weak undoManager] in
+                guard target.activeLibraryGeneration == expectedLibraryGen, let undoManager else { return }
                 target.registerTagCommitUndo(
                     transaction: binding.transaction, redoTracks: binding.redoTracks, operationName: operationName,
                     artworkEdits: artworkEdits, forceLibraryOnly: forceLibraryOnly, on: undoManager
@@ -926,11 +926,11 @@ extension AppState {
                 on: undoManager
             )
             let pendingRedo = binding.inFlightRedo
-            Task { @MainActor in
+            Task { @MainActor [weak undoManager] in
                 if let pendingRedo {
                     let redoSucceeded = await pendingRedo.value
                     guard redoSucceeded else {
-                        undoManager.removeAllActions(withTarget: redo)
+                        undoManager?.removeAllActions(withTarget: redo)
                         return
                     }
                 }
@@ -940,7 +940,7 @@ extension AppState {
                 if ok {
                     afterRestore?()
                 } else {
-                    undoManager.removeAllActions(withTarget: redo)
+                    undoManager?.removeAllActions(withTarget: redo)
                     offerAgain()
                 }
             }
@@ -977,14 +977,14 @@ extension AppState {
     ) -> UndoMark {
         trackRegisteredUndoManager(undoManager)
         let expectedLibraryGen = self.activeLibraryGeneration
+        let managerKey = ObjectIdentifier(undoManager)
         let mark = UndoMark()
-        undoManager.registerUndo(withTarget: mark) { [mark, weak self] _ in
-            guard let target = self else { return }
+        undoManager.registerUndo(withTarget: mark) { [mark, weak self, weak undoManager] _ in
+            guard let target = self, let undoManager else { return }
             _ = mark
             guard target.activeLibraryGeneration == expectedLibraryGen else { return }
             let transaction = binding.transaction
             let redoTracks = binding.redoTracks
-            let managerKey = ObjectIdentifier(undoManager)
             let requiresDiskWrite = (!forceLibraryOnly && transaction.modifiedFilesOnDisk) || !transaction.fileMoves.isEmpty
             if requiresDiskWrite && target.preferences.tagWritePolicy == .neverModifyFiles {
                 target.showToast(
@@ -998,10 +998,11 @@ extension AppState {
                 let reofferState = RedoReofferState()
                 let reofferToken = UUID()
                 target.undoTransactionStackByManager[managerKey, default: []].append(reofferToken)
-                undoManager.registerUndo(withTarget: reoffer) { [reoffer, weak self] _ in
+                undoManager.registerUndo(withTarget: reoffer) { [reoffer, weak self, weak undoManager] _ in
                     _ = reoffer
                     guard !reofferState.didReoffer,
                           let target = self,
+                          let undoManager,
                           target.activeLibraryGeneration == expectedLibraryGen else { return }
                     reofferState.didReoffer = true
                     if let place = target.undoTransactionStackByManager[managerKey]?.lastIndex(of: reofferToken) {
@@ -1017,9 +1018,10 @@ extension AppState {
                     )
                 }
                 undoManager.setActionName(operationName)
-                Task { @MainActor [weak self, weak reoffer] in
+                Task { @MainActor [weak self, weak reoffer, weak undoManager] in
                     guard let target = self,
                           let reoffer,
+                          let undoManager,
                           !reofferState.didReoffer,
                           target.activeLibraryGeneration == expectedLibraryGen else { return }
                     if undoManager.canUndo,
@@ -1044,7 +1046,7 @@ extension AppState {
                 forceLibraryOnly: forceLibraryOnly,
                 on: undoManager
             )
-            let redoTask = Task { @MainActor [weak self, weak undo] () -> Bool in
+            let redoTask = Task { @MainActor [weak self, weak undo, weak undoManager] () -> Bool in
                 guard let target = self else {
                     nextBinding.inFlightRedo = nil
                     return false
@@ -1052,7 +1054,8 @@ extension AppState {
                 let reofferAfterFailure: @MainActor () -> Void = {
                     nextBinding.inFlightRedo = nil
                     guard target.activeLibraryGeneration == expectedLibraryGen else { return }
-                    if undo != nil,
+                    if let undoManager,
+                       undo != nil,
                        undoManager.canUndo,
                        undoManager.undoActionName == operationName,
                        target.undoTransactionStackByManager[managerKey]?.last == transaction.id {
@@ -1060,7 +1063,7 @@ extension AppState {
                         undoManager.undo()
                     } else {
                         if let undo {
-                            undoManager.removeAllActions(withTarget: undo)
+                            undoManager?.removeAllActions(withTarget: undo)
                             if target.undoMarkByTransaction[transaction.id] === undo {
                                 target.undoMarkByTransaction.removeValue(forKey: transaction.id)
                             }
