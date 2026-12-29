@@ -4635,6 +4635,12 @@ public final class MobileLibraryStore: ObservableObject {
         return parts.isEmpty ? [cleaned] : parts
     }
 
+    /// Albums come out of a set, so two with the same title changed their places each time the library was read.
+    private nonisolated static func comesFirst(_ lhs: GroupedAlbum, _ rhs: GroupedAlbum) -> Bool {
+        let titles = lhs.title.localizedStandardCompare(rhs.title)
+        return titles == .orderedSame ? lhs.id < rhs.id : titles == .orderedAscending
+    }
+
     nonisolated static func buildAlbumTitleRanks(for albums: [GroupedAlbum]) -> [String: Int] {
         guard !albums.isEmpty else { return [:] }
         let ranks = TextOrder.ranks(of: albums.map(\.title))
@@ -4871,8 +4877,8 @@ public final class MobileLibraryStore: ObservableObject {
                     }
                     keys.sort { lhs, rhs in
                         if lhs.year != rhs.year { return lhs.year < rhs.year }
-                        if lhs.rank != Int.min && rhs.rank != Int.min { return lhs.rank < rhs.rank }
-                        return matchingAlbums[lhs.idx].title.localizedStandardCompare(matchingAlbums[rhs.idx].title) == .orderedAscending
+                        if lhs.rank != Int.min && rhs.rank != Int.min && lhs.rank != rhs.rank { return lhs.rank < rhs.rank }
+                        return Self.comesFirst(matchingAlbums[lhs.idx], matchingAlbums[rhs.idx])
                     }
                     matchingAlbums = keys.map { matchingAlbums[$0.idx] }
                 } else {
@@ -4883,7 +4889,7 @@ public final class MobileLibraryStore: ObservableObject {
                         let y1 = a.year ?? Int.max
                         let y2 = b.year ?? Int.max
                         if y1 != y2 { return y1 < y2 }
-                        return a.title.localizedStandardCompare(b.title) == .orderedAscending
+                        return Self.comesFirst(a, b)
                     }
                     matchingAlbums = order.map { matchingAlbums[$0] }
                 }
@@ -4964,10 +4970,10 @@ public final class MobileLibraryStore: ObservableObject {
                     rankedIndices.append((titleRanks[matchingAlbums[i].id] ?? Int.min, i))
                 }
                 rankedIndices.sort { lhs, rhs in
-                    if lhs.rank != Int.min && rhs.rank != Int.min {
+                    if lhs.rank != Int.min && rhs.rank != Int.min && lhs.rank != rhs.rank {
                         return lhs.rank < rhs.rank
                     }
-                    return matchingAlbums[lhs.idx].title.localizedStandardCompare(matchingAlbums[rhs.idx].title) == .orderedAscending
+                    return Self.comesFirst(matchingAlbums[lhs.idx], matchingAlbums[rhs.idx])
                 }
                 matchingAlbums = rankedIndices.map { matchingAlbums[$0.idx] }
             }
