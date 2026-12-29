@@ -109,6 +109,28 @@ final class NeonSyncCoreTests: XCTestCase {
         XCTAssertEqual(merged.tagsUpdatedAt, t2)
     }
 
+    /// The title was edited on the phone while a sync ran that had already sent its changes, and the phone's clock is behind
+    /// the Mac's. The Mac's later genre must not take the title back, which the Mac has never seen.
+    func testMergePulledTrackKeepsAnEditTheMacHasNotHeardOf() {
+        let id = UUID(), phoneTime = Date(timeIntervalSince1970: 1_700_000_000), macTime = phoneTime.addingTimeInterval(60)
+        let local = Track(
+            id: id, filePath: "/Mobile/song.flac", format: .flac, title: "Phone Title", genres: ["Phone Genre"],
+            userEditedFields: [TrackMetadataField.title.rawValue, TrackMetadataField.genres.rawValue], tagsUpdatedAt: phoneTime
+        )
+        let remote = Track(
+            id: id, filePath: "/Mac/song.flac", format: .flac, title: "Old Title", genres: ["Mac Genre"], comment: "From the Mac",
+            userEditedFields: [TrackMetadataField.genres.rawValue], tagsUpdatedAt: macTime
+        )
+        let merged = SyncMergeEngine.mergePulledTrack(
+            local: local, localPeerID: "phone", remote: remote, remoteOrigin: "mac", hasUnsentTagEdit: true
+        )
+        XCTAssertEqual(merged.title, "Phone Title")
+        XCTAssertEqual(merged.genres, ["Mac Genre"], "The Mac changed the same field later.")
+        XCTAssertEqual(merged.comment, "From the Mac")
+        XCTAssertEqual(merged.userEditedFields, [TrackMetadataField.title.rawValue], "The next sync sends it.")
+        XCTAssertEqual(merged.tagsUpdatedAt, macTime)
+    }
+
     func testUpsertPulledTracksPreservesBothRemoteAndConcurrentLocalDisjointEdits() async throws {
         let db = try LibraryDatabase.inMemory()
         let id1 = UUID()

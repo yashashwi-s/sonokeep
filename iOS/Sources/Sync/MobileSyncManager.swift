@@ -2874,6 +2874,12 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         }
         let localTracks = targetIDs.isEmpty ? [] : try await database.fetchTracks(ids: Array(targetIDs))
         var localTracksByID = SongTable(localTracks)
+        // Tags edited here after this sync sent its changes and before the songs were read. Asked after reading them, so that none is missed.
+        let unsentTagEditIDs = targetIDs.isEmpty ? [] : Set(
+            try await database.fetchChangeLog(afterSeq: peer.lastOutSeq)
+                .filter { $0.entityType == .track && $0.op == .tagEdit && ($0.originDeviceID == "local" || $0.originDeviceID == localPeerID) }
+                .compactMap { UUID(uuidString: $0.entityID) }
+        )
 
         var metadataUpdatesToUpsert: [Track] = []
         var tracksNeedingTransfer: [Track] = []
@@ -2914,7 +2920,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             // A song that was played on the Mac but has no room here only gets in when the Mac chooses it.
             removedHere: removedHere.union(leftOutByLimit),
             preferAAC256: peer.scope.saveSpaceTranscodeAAC256, remoteOrigin: peer.peerID, localPeerID: localPeerID,
-            sharedTrackIDs: sharedTrackIDs, peerPlayBaselines: peerPlayBaselines
+            sharedTrackIDs: sharedTrackIDs, peerPlayBaselines: peerPlayBaselines, unsentTagEditIDs: unsentTagEditIDs
         )
         let isMacPutBack = peer.lastInSeq == 0 && persistedState.peerMetadata[peer.peerID]?.lastChange != nil
         if isMacPutBack || !backOnMac.isEmpty {
@@ -3400,7 +3406,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     nonisolated private static func sortRemoteTracks(
         _ remoteTracks: [Track], localTracksByID: SongTable, removedHere: Set<UUID>,
         preferAAC256: Bool, remoteOrigin: String, localPeerID: String,
-        sharedTrackIDs: Set<UUID> = [], peerPlayBaselines: [UUID: Int] = [:]
+        sharedTrackIDs: Set<UUID> = [], peerPlayBaselines: [UUID: Int] = [:], unsentTagEditIDs: Set<UUID> = []
     ) async -> (metadataOnly: [Track], needingTransfer: [Track], updatedPeerPlayBaselines: [UUID: Int]) {
         let fm = FileManager.default
         var metadataOnly: [Track] = []
@@ -3421,7 +3427,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                     localForMerge.playCountSyncedBaseline = peerBase
                 }
                 var merged = SyncMergeEngine.mergePulledTrack(
-                    local: localForMerge, localPeerID: localPeerID, remote: remoteTrack, remoteOrigin: remoteOrigin
+                    local: localForMerge, localPeerID: localPeerID, remote: remoteTrack, remoteOrigin: remoteOrigin,
+                    hasUnsentTagEdit: unsentTagEditIDs.contains(local.id)
                 )
                 if isShared {
                     updatedPeerPlayBaselines[local.id] = max(peerBase, merged.playCountSyncedBaseline)
