@@ -85,13 +85,15 @@ extension AppState {
                     try? FileManager.default.removeItem(at: old.url)
                 }
             }.value
+            hasSaidFailedBackup = false
             if !silent { showToast(String(localized: "Backup Created"), detail: destination.lastPathComponent) }
             return true
         } catch {
             if error is LibraryFileDamagedError, activeLibraryGeneration == generation {
                 await offerLibraryBackup(.damaged)
-            } else if !silent {
-                showToast(String(localized: "Backup Failed"), detail: error.plainText, isError: true)
+            } else if !silent || (!hasSaidFailedBackup && activeLibraryGeneration == generation) {
+                hasSaidFailedBackup = true
+                showToast(String(localized: "Backup Failed"), detail: error.plainText, isError: true, durationSeconds: silent ? 12 : 3.5)
             }
             return false
         }
@@ -162,7 +164,10 @@ extension AppState {
                 try? fm.copyItem(atPath: backup.path + "-wal", toPath: library.path + "-wal")
                 try LibraryDatabase.prepareRestoredLibrary(at: library)
                 await Self.forgetPairedPhones(inCopy: library)
-                try? fm.copyItem(at: notes, to: folder.appendingPathComponent(LocalAlbumNotesStore.defaultFilename))
+                try LocalAlbumNotesStore.writeNotes(
+                    ofBackup: LibraryDatabase.takeAlbumNotes(outOf: library), andOf: notes,
+                    to: folder.appendingPathComponent(LocalAlbumNotesStore.defaultFilename)
+                )
             }.value
         } catch {
             try? FileManager.default.removeItem(at: folder)

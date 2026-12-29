@@ -1,6 +1,53 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Songs that are already in your library stay there when you change a filter.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titel, die schon in deiner Mediathek sind, bleiben dort, wenn du einen Filter änderst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Songs that are already in your library stay there when you change a filter."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las canciones que ya están en tu biblioteca se quedan en ella cuando cambias un filtro."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les morceaux déjà présents dans votre bibliothèque y restent lorsque vous modifiez un filtre."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すでにライブラリにある曲は、フィルタを変更してもそのまま残ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미 라이브러리에 있는 노래는 필터를 변경해도 그대로 남아 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更改筛选条件后，资料库中已有的歌曲会保留。"
+          }
+        }
+      }
+    },
     "\n…and %lld more": {
       "extractionState": "manual",
       "localizations": {

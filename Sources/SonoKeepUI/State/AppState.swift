@@ -2269,6 +2269,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     internal var savedLayoutsTask: Task<Void, Never>?
     internal var watcherTask: Task<Void, Never>?
     internal var backupTask: Task<Void, Never>?
+    /// A failed automatic backup is said once, and again only after one that worked.
+    internal var hasSaidFailedBackup = false
     var autoDJTopUpTask: Task<Void, Never>?
     var cancellables: Set<AnyCancellable> = []
     var activeSecurityScopedURLs: [UUID: URL] = [:]
@@ -8835,8 +8837,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             // H2: Re-check source reachability BEFORE saving `isOnline = true` or reporting "Scan Complete".
             if scanSummary.disconnectedMidScan || !FolderWatcher.isSourceOnline(source) {
                 // With another place by now, it is only gone from the old one.
+                let songsAreOffline = !updatedSource.isOnline
                 updatedSource.isOnline = updatedSource.rootPath != source.rootPath
                 try await database.upsertSource(updatedSource)
+                if songsAreOffline, !updatedSource.isOnline {
+                    // The message that the drive is gone came first, and the last songs read were saved after it.
+                    try await database.markSourceOffline(sourceID: source.id, isOffline: true)
+                    await reloadTracksFromDatabase()
+                }
                 self.sources = try await database.fetchSources()
                 self.libraryStats = try await database.fetchLibraryStats()
                 endScanStatus()
