@@ -300,4 +300,87 @@ final class NeonLongSessionMemoryTests: XCTestCase {
         XCTAssertLessThanOrEqual(state.placesInRecordings.count, 2_048)
         XCTAssertEqual(state.placesInRecordings[activeID] ?? nil, 600.0)
     }
+
+    // MARK: - Commit 4: Local NSEvent monitor deinit cleanup & TheaterWindow.Host idempotent restore
+
+    #if os(macOS)
+    func testAlbumDoubleClickKeeperDeinitRemovesMonitorsOver50Cycles() throws {
+        var activeMonitors = 0
+        var removedCount = 0
+        let click = try XCTUnwrap(NSEvent.mouseEvent(
+            with: .leftMouseUp,
+            location: NSPoint(x: 20, y: 20),
+            modifierFlags: [],
+            timestamp: 1,
+            windowNumber: 1,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 1,
+            pressure: 1
+        ))
+
+        for _ in 0..<50 {
+            autoreleasepool {
+                let keeper = AlbumDoubleClickKeeper(
+                    addMonitor: { _, _ in
+                        activeMonitors += 1
+                        return NSObject()
+                    },
+                    removeMonitor: { _ in
+                        activeMonitors -= 1
+                        removedCount += 1
+                    }
+                )
+                keeper.keep(after: click) {}
+                XCTAssertTrue(keeper.isWaiting)
+            }
+        }
+
+        XCTAssertEqual(activeMonitors, 0, "Every local monitor registered by AlbumDoubleClickKeeper must be removed in deinit")
+        XCTAssertEqual(removedCount, 50)
+    }
+
+    func testTheaterWindowHostDoubleRestoreIsIdempotentAndDeinitRemovesMonitorWithoutTouchingWindow() {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 320, height: 240),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: true
+        )
+        window.titleVisibility = .visible
+        window.titlebarAppearsTransparent = false
+
+        var removedCount = 0
+        let hostView = TheaterWindow.Host()
+        hostView.host = window
+        hostView.entered = false
+        hostView.title = .visible
+        hostView.transparent = false
+        hostView.monitor = NSObject()
+        hostView.removeMonitorForTesting = { _ in removedCount += 1 }
+
+        hostView.restore()
+        hostView.restore()
+
+        XCTAssertEqual(removedCount, 1, "Double restore() must only remove the monitor once")
+        XCTAssertNil(hostView.monitor)
+        XCTAssertNil(hostView.host)
+        XCTAssertFalse(hostView.entered)
+
+        var deinitRemovedCount = 0
+        autoreleasepool {
+            let unRestored = TheaterWindow.Host()
+            unRestored.host = window
+            unRestored.title = .hidden
+            unRestored.transparent = true
+            unRestored.entered = true
+            unRestored.monitor = NSObject()
+            unRestored.removeMonitorForTesting = { _ in deinitRemovedCount += 1 }
+        }
+
+        XCTAssertEqual(deinitRemovedCount, 1, "Host.deinit must remove leftover monitor")
+        XCTAssertEqual(window.titleVisibility, .visible, "Host.deinit must not mutate window chrome or fullscreen")
+        XCTAssertFalse(window.titlebarAppearsTransparent)
+    }
+    #endif
 }
