@@ -55,4 +55,29 @@ final class TrashUndoPerLibraryTests: XCTestCase {
         XCTAssertEqual(Set(state.allTracks.map(\.id)), Set(songs.map(\.id)))
         XCTAssertTrue(FileManager.default.fileExists(atPath: pairs[0].originalURL.path))
     }
+
+    /// The files lie in the Trash of a drive that is not connected. The undo used to bring back the entries without files
+    /// and was gone after that.
+    func testUndoWaitsForTheDriveOfTheFiles() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepTrash-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let state = AppState(appDataDirectory: folder, inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.ensureBootstrapped()
+        let drive = URL(fileURLWithPath: "/Volumes/SonoKeep Not Connected", isDirectory: true)
+        let store = DuplicateUndoSessionStore()
+        let undo = UndoManager()
+        store.add(TrashedDuplicateUndoBatch(
+            restoredFilePairs: [(drive.appendingPathComponent("song.wav"), drive.appendingPathComponent(".Trashes/501/song.wav"))],
+            removedTracks: MacRobot.songs(1), previousKeptTracks: [], previousGroups: [], library: state.openLibraryKey
+        ), appState: state, undoManager: undo)
+        try await Task.sleep(for: .milliseconds(50))
+        for _ in 1...2 {
+            undo.undo()
+            let isOffered = await eventually { undo.canUndo && state.toast?.isError == true }
+            XCTAssertTrue(isOffered)
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertTrue(store.canUndo(in: state))
+        XCTAssertTrue(state.allTracks.isEmpty, "The entries come back together with their files")
+    }
 }

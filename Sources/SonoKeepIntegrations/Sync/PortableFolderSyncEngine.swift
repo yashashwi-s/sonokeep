@@ -2928,7 +2928,9 @@ public final class PortableFolderSyncEngine: Sendable {
            let jpegData = Self.loadBaselineJPEGArtwork(from: sourceURL, maxDimensionPx: artworkPolicy.maxDimensionPx) {
             artworks = [EmbeddedArtwork(kind: .frontCover, mimeType: "image/jpeg", description: "Cover", data: jpegData)]
         }
-        let taggedM4A = try MP4TagCodec.writeMP4(originalData: rawM4A, track: track, artworks: artworks)
+        var tags = track
+        tags.moveReleaseDateToEditedYear()
+        let taggedM4A = try MP4TagCodec.writeMP4(originalData: rawM4A, track: tags, artworks: artworks)
         // Not `.atomic`: this is the unfinished file already. Another one beside it would need the space twice and would stay on
         // the drive when it is pulled out.
         try taggedM4A.write(to: destinationURL)

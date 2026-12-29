@@ -856,6 +856,36 @@ public enum FLACVorbisCodec {
         try parseFLACStructure(data).audioStartOffset
     }
 
+    /// The block that describes the music, with a checksum of it. Empty when there is none.
+    internal static func streamInfo(in data: Data) -> Data {
+        (try? parseFLACStructure(data).preservedBlocks.first { $0.type == 0 }?.payload) ?? Data()
+    }
+
+    /// Everything in front of the music as an edit will leave it, without padding.
+    internal static func headerAfterEdit(of originalData: Data, track: Track, artworks: [EmbeddedArtwork]) throws -> Data {
+        let parsed = try parseFLACStructure(originalData)
+        return try Data("fLaC".utf8) + buildMetadataSection(
+            existing: parsed, track: track, artworks: artworks, paddingBytes: nil,
+            vendor: parsed.existingVendor ?? VorbisCommentCodec.defaultVendor
+        )
+    }
+
+    /// The blocks of the header, each with its kind in front, and what stands before them.
+    internal static func blocksWithoutPadding(in data: Data) throws -> [Data] {
+        let start = try parseFLACStructure(data).flacMagicOffset
+        var blocks = [Data(data[data.startIndex..<(data.startIndex + start)])]
+        var reader = BinaryReader(data: data)
+        try reader.seek(to: start + 4)
+        var isLast = false
+        while !isLast, reader.remaining >= 4 {
+            let head = try reader.readUInt8()
+            isLast = head & 0x80 != 0
+            let payload = try reader.readBytes(Int(reader.readUInt24BE()))
+            if head & 0x7F != 1 { blocks.append(Data([head & 0x7F]) + payload) }
+        }
+        return blocks
+    }
+
     /// Serializes updated FLAC file bytes (used for atomic temp-file replacement).
     public static func writeFLACData(
         originalData: Data,
@@ -942,6 +972,7 @@ public enum FLACVorbisCodec {
             }
             // Clone to sibling temp file (instant APFS CoW), patch metadata region, then atomically replace
             try fm.copyItem(at: url, to: tmpURL)
+            SafeTagWriter.unlock(tmpURL)
             let handle = try FileHandle(forUpdating: tmpURL)
             do {
                 try handle.seek(toOffset: 4)

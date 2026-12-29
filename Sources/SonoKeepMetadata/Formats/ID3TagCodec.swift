@@ -412,6 +412,7 @@ public enum ID3TagCodec {
         var sawTitle = false
         var sawAlbum = false
         var sawComment = false
+        var sawDate = false
         var groupingFromTIT1: String? = nil
         var explicitWork: String? = nil
         var dayAndMonth: String? = nil // TDAT ("DDMM"), stored apart from TYER before ID3v2.4
@@ -537,9 +538,11 @@ public enum ID3TagCodec {
                 }
             case "TDRC", "TYER":
                 if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first, !raw.isEmpty {
-                    if track.releaseDate == nil || frameID == "TDRC" {
+                    // A date from the APEv2 tag of the same file stays only when it is the same one, just more exact.
+                    if frameID == "TDRC" || (!sawDate && track.releaseDate?.hasPrefix(raw) != true) {
                         track.releaseDate = raw
                     }
+                    sawDate = true
                     if let y = TagParseHelpers.parseYear(from: raw) {
                         track.year = y
                     }
@@ -1828,7 +1831,14 @@ public enum ID3TagCodec {
         return result
     }
 
+    /// Many programs close a comment or lyrics with a zero. It is not part of the text.
     private static func decodeSingleString(_ data: Data, encoding: UInt8) -> String {
+        var text = decodeWithZeros(data, encoding: encoding).unicodeScalars
+        while text.last == "\0" { text.removeLast() }
+        return String(text)
+    }
+
+    private static func decodeWithZeros(_ data: Data, encoding: UInt8) -> String {
         guard !data.isEmpty else { return "" }
         switch encoding {
         case 0: // ISO-8859-1

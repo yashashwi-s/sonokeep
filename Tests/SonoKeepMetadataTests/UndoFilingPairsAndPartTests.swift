@@ -79,4 +79,39 @@ final class UndoFilingPairsAndPartTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: moved.path))
         XCTAssertEqual(service.undoStackCount, 0)
     }
+
+    /// A whole album in one file is found by its CUE sheet through its name. Filing must not rename it.
+    func testAnAlbumInOneFileKeepsTheNameItsSheetLooksFor() throws {
+        let inbox = folder.appendingPathComponent("Inbox/Rip", isDirectory: true)
+        try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+        let song = inbox.appendingPathComponent("Artist - Album.wav")
+        try TestAudioFixtures.writeSineWAV(to: song, durationSeconds: 1)
+        var tags = try MetadataIO.readTrack(at: song).track
+        tags.title = "The Whole Album"
+        tags.artists = ["Artist"]
+        try MetadataIO.serializeUpdatedFile(originalData: Data(contentsOf: song), fileExtension: "wav", track: tags, artworks: []).write(to: song)
+        try Data("""
+        PERFORMER "Artist"
+        TITLE "Album"
+        FILE "Artist - Album.wav" WAVE
+          TRACK 01 AUDIO
+            TITLE "One"
+            INDEX 01 00:00:00
+          TRACK 02 AUDIO
+            TITLE "Two"
+            INDEX 01 00:00:30
+        """.utf8).write(to: inbox.appendingPathComponent("Artist - Album.cue"))
+
+        let service = NewMusicInboxService()
+        let music = folder.appendingPathComponent("Music", isDirectory: true)
+        try FileManager.default.createDirectory(at: music, withIntermediateDirectories: true)
+        let found = try service.scan(watchFolders: [inbox.deletingLastPathComponent()], libraryRoot: music)
+        XCTAssertEqual(found.albumGroups.first?.tracks.first?.proposedDestinationURL.lastPathComponent, "Artist - Album.wav")
+        let filed = try service.fileIntoLibrary(groups: found.albumGroups, libraryRoot: music)
+
+        let place = try XCTUnwrap(filed.first?.trackMoves.first?.destinationPath)
+        let sheetURL = URL(fileURLWithPath: place).deletingPathExtension().appendingPathExtension("cue")
+        let sheet = try CueSheetEngine.parse(url: sheetURL)
+        XCTAssertEqual(CueSheetEngine.existingAudioFiles(in: sheet, sheetURL: sheetURL).map(\.path), [place])
+    }
 }

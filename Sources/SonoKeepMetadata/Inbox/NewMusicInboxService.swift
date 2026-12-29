@@ -1261,6 +1261,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
                 ))
             }
 
+            let albumImages = Self.albumImages(ofSheetsIn: sortedExtras)
             for bucketKey in bucketOrder {
                 guard let records = buckets[bucketKey], !records.isEmpty else { continue }
                 let sortedRecords = records.sorted { lhs, rhs in
@@ -1278,7 +1279,8 @@ public final class NewMusicInboxService: @unchecked Sendable {
                     tracks: tracks,
                     rootDirectory: libraryRoot,
                     pattern: organizePattern,
-                    fat32Safe: fat32Safe
+                    fat32Safe: fat32Safe,
+                    albumImages: albumImages
                 )
 
                 var trackItems: [InboxTrackItem] = []
@@ -1456,7 +1458,8 @@ public final class NewMusicInboxService: @unchecked Sendable {
                 rootDirectory: libraryRoot,
                 pattern: organizePattern,
                 fat32Safe: fat32Safe,
-                takenLowerPaths: claimedPaths
+                takenLowerPaths: claimedPaths,
+                albumImages: Self.albumImages(ofSheetsIn: group.bookletAndLogURLs)
             )
             claimedPaths.formUnion(plan.map { $0.destinationPath.lowercased() })
             let ownSongs = Set(plan.map { $0.sourcePath.lowercased() })
@@ -1963,6 +1966,19 @@ public final class NewMusicInboxService: @unchecked Sendable {
             }
         }
         return false
+    }
+
+    /// The files that hold a whole album for one of the CUE sheets in `files`, as paths in small letters. The sheet finds
+    /// them by their name, so they keep it: with another name the album would stay one long song.
+    private static func albumImages(ofSheetsIn files: [URL]) -> Set<String> {
+        var images: Set<String> = []
+        for file in files where file.pathExtension.lowercased() == "cue" {
+            guard let sheet = try? CueSheetEngine.parse(url: file) else { continue }
+            let songs = CueSheetEngine.existingAudioFiles(in: sheet, sheetURL: file)
+            guard !CueSheetEngine.listsSeparateTrackFiles(sheet, audioFiles: songs) else { continue }
+            images.formUnion(songs.map { $0.standardizedFileURL.path.lowercased() })
+        }
+        return images
     }
 
     /// Lyrics in a text file belong to the song of the same name and move with it, not with the rest of the folder.

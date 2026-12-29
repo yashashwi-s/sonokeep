@@ -358,15 +358,23 @@ public final class DuplicateUndoSessionStore: ObservableObject {
     func add(_ batch: TrashedDuplicateUndoBatch, appState: AppState, undoManager: UndoManager?) {
         undoStack.append(batch)
         guard let undoManager else { return }
+        offerUndo(of: batch.id, appState: appState, on: undoManager)
+    }
+
+    private func offerUndo(of batch: UUID, appState: AppState, on undoManager: UndoManager) {
         // Opening another library empties these.
         appState.musicRoot.trackRegisteredUndoManager(undoManager)
-        let mark = BatchMark(batch.id)
+        let mark = BatchMark(batch)
         batchMarks.add(mark)
         // The undo manager does not keep its target alive; the closure does.
-        undoManager.registerUndo(withTarget: mark) { [mark, weak self, weak appState] _ in
+        undoManager.registerUndo(withTarget: mark) { [mark, weak self, weak appState, weak undoManager] _ in
             guard let self, let appState else { return }
             Task { @MainActor in
                 _ = await self.undoLastTrashBatch(appState: appState, id: mark.batch)
+                // The drive of the files may be away: then it is offered again.
+                if let undoManager, self.undoStack.contains(where: { $0.id == mark.batch && $0.library == appState.openLibraryKey }) {
+                    self.offerUndo(of: mark.batch, appState: appState, on: undoManager)
+                }
             }
         }
         undoManager.setActionName(String(localized: "Move Duplicates to Trash"))
@@ -381,6 +389,15 @@ public final class DuplicateUndoSessionStore: ObservableObject {
             return (nil, String(localized: "Cannot organize files while a library switch is in progress."))
         }
         defer { appState.endWriteOperation() }
+        // Every drive has its own Trash. While the drive is away its files cannot come back, so the batch waits for it.
+        if let away = undoStack[place].restoredFilePairs.first(where: {
+            !FileManager.default.fileExists(atPath: $0.trashedURL.path) && SafeTagWriter.isOnMissingDrive($0.originalURL)
+        }) {
+            let reason = String(localized: "The audio file couldn't be found. Check that its folder or drive is available.")
+            let message = String(localized: "Could not restore \(away.originalURL.lastPathComponent): \(reason)")
+            appState.showToast(String(localized: "Undo Move to Trash"), detail: message, isError: true)
+            return (nil, message)
+        }
         let batch = undoStack.remove(at: place)
         // Otherwise Command-Z would offer this batch again.
         for mark in batchMarks.allObjects where mark.batch == batch.id {

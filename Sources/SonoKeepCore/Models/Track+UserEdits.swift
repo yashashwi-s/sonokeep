@@ -1,6 +1,23 @@
 import Foundation
 
 public extension Track {
+    /// Song files keep the year as the first part of the release date, and a stored date wins over the year. So an edit
+    /// of the year alone also has to reach the date. Its month and day stay.
+    mutating func moveReleaseDateToYear() {
+        guard let date = releaseDate, !date.isEmpty else { return }
+        guard let year else { releaseDate = nil; return }
+        let prefix = date.prefix(4)
+        let startsWithYear = prefix.count == 4 && prefix.allSatisfy { $0.isASCII && $0.isNumber }
+        releaseDate = startsWithYear ? "\(year)" + date.dropFirst(4) : "\(year)"
+    }
+
+    /// The same for a library row whose year was edited before the date followed it.
+    mutating func moveReleaseDateToEditedYear() {
+        guard userEditedFields.contains(TrackMetadataField.year.rawValue),
+              !userEditedFields.contains(TrackMetadataField.releaseDate.rawValue) else { return }
+        moveReleaseDateToYear()
+    }
+
     /// Takes over every field the user edited in `source`. All other fields keep the values they have here.
     mutating func copyUserEdits(from source: Track) {
         for fieldName in source.userEditedFields {

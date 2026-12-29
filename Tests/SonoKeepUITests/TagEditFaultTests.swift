@@ -480,4 +480,102 @@ final class TagEditFaultTests: XCTestCase {
         let isDone = await eventually { state.activeWriteOperationCount == 0 }
         XCTAssertTrue(isDone)
     }
+
+    // MARK: - Undo after a song was deleted
+
+    /// One song of an album edit is deleted in the Finder. The undo of that edit came back for ever, and no older edit
+    /// could be undone any more.
+    func testADeletedSongDoesNotKeepOlderEditsFromBeingUndone() async throws {
+        let (state, songs, undo) = try await written(2)
+        var renamed = songs[0]
+        renamed.title = "New Title"
+        let isRenamed = await state.commitTagEdits(updatedTracks: [renamed], operationName: "Title")
+        XCTAssertTrue(isRenamed)
+        try? await Task.sleep(for: .milliseconds(150))
+        let rows = try await state.database.fetchTracks(ids: songs.map(\.id))
+        let isSaved = await state.commitTagEdits(updatedTracks: rows.map { row in
+            var row = row
+            row.album = "New Album"
+            return row
+        }, operationName: "Album")
+        XCTAssertTrue(isSaved)
+        try? await Task.sleep(for: .milliseconds(150))
+        try FileManager.default.removeItem(atPath: songs[1].filePath)
+
+        undo.undo()
+        let isFirstDone = await eventually {
+            try await self.row(state, songs[0])?.album == songs[0].album && state.activeWriteOperationCount == 0
+        }
+        XCTAssertTrue(isFirstDone)
+        try? await Task.sleep(for: .milliseconds(150))
+        XCTAssertEqual(undo.undoActionName, "Title")
+        undo.undo()
+        let isSecondDone = await eventually { try await self.row(state, songs[0])?.title == songs[0].title }
+        XCTAssertTrue(isSecondDone)
+        let inFile = try MetadataIO.readTrack(at: URL(fileURLWithPath: songs[0].filePath), sourceID: nil).track
+        XCTAssertEqual(inFile.title, "Old 0")
+    }
+
+    /// After a crash, and after resizing the pictures of many songs, only the old tags of the files are written down. Undo
+    /// took the rating, the heart and the plays from there too, where they were never written.
+    func testUndoOfAnEditFoundOnDiskLeavesAloneWhatOnlyTheLibraryKnows() async throws {
+        let (state, songs, _) = try await written()
+        var row = songs[0]
+        row.rating = 80
+        row.playCount = 7
+        row.isLoved = true
+        row.album = "Only In The Library"
+        row.userEditedFields = [TrackMetadataField.album.rawValue]
+        row.replayGainTrackDb = -6
+        try await state.database.upsertTracks([row])
+        await state.reloadTracksFromDatabase()
+
+        var edited = songs[0]
+        edited.title = "New"
+        let transaction = try state.safeTagWriter.writeTracks([edited], policy: .canWriteTags, operationName: "Title")
+        try await state.database.saveTagTransaction(transaction)
+        var saved = row
+        saved.title = "New"
+        try await state.database.upsertTracks([saved])
+        await state.reloadTracksFromDatabase()
+
+        let isBack = await state.restoreTagTransaction(transaction)
+        XCTAssertTrue(isBack)
+        let inFile = try MetadataIO.readTrack(at: URL(fileURLWithPath: songs[0].filePath), sourceID: nil).track
+        XCTAssertEqual(inFile.title, "Old 0")
+        let now = try await self.row(state, songs[0])
+        XCTAssertEqual(now?.title, "Old 0")
+        XCTAssertEqual(now?.rating, 80)
+        XCTAssertEqual(now?.playCount, 7)
+        XCTAssertEqual(now?.isLoved, true)
+        XCTAssertEqual(now?.album, "Only In The Library")
+        XCTAssertEqual(now?.userEditedFields, [TrackMetadataField.album.rawValue])
+        XCTAssertEqual(now?.replayGainTrackDb, -6)
+    }
+
+    /// The song was moved after the edit, and another one has its old name now. Undo belongs to the moved one.
+    func testUndoFollowsAMovedSongWhenAnotherOneHasItsOldName() async throws {
+        let (state, songs, _) = try await written()
+        let before = try Data(contentsOf: URL(fileURLWithPath: songs[0].filePath))
+        var edited = songs[0]
+        edited.title = "New"
+        let isSaved = await state.commitTagEdits(updatedTracks: [edited], operationName: "Title")
+        XCTAssertTrue(isSaved)
+        let transaction = try XCTUnwrap(state.tagTransactions.first)
+        let oldPlace = songs[0].filePath
+        let newPlace = oldPlace.replacingOccurrences(of: "song0", with: "moved")
+        let move = FileMoveRecord(trackID: songs[0].id, sourcePath: oldPlace, destinationPath: newPlace)
+        let count = try await state.executeFileOrganization(moves: [move], removeEmptySourceDirs: false)
+        XCTAssertEqual(count, 1)
+        try TestFixtures.writeTaggedWAV(to: URL(fileURLWithPath: oldPlace), title: "Another Song")
+        let other = try Data(contentsOf: URL(fileURLWithPath: oldPlace))
+
+        let isBack = await state.restoreTagTransaction(transaction)
+        XCTAssertTrue(isBack)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: newPlace)), before)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: oldPlace)), other)
+        let now = try await row(state, songs[0])
+        XCTAssertEqual(now?.filePath, newPlace)
+        XCTAssertEqual(now?.title, "Old 0")
+    }
 }

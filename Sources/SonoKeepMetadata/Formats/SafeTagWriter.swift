@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import SonoKeepCore
 
@@ -10,10 +11,13 @@ public enum TagBackupMode: String, Codable, CaseIterable, Sendable, Hashable {
 public struct RestoreTransactionResult: Sendable {
     public var restoredTracks: [Track]
     public var errors: [String]
+    /// Trying again cannot help: what is missing was deleted or replaced, and no drive is away.
+    public var isFinal: Bool
 
-    public init(restoredTracks: [Track] = [], errors: [String] = []) {
+    public init(restoredTracks: [Track] = [], errors: [String] = [], isFinal: Bool = false) {
         self.restoredTracks = restoredTracks
         self.errors = errors
+        self.isFinal = isFinal
     }
 }
 
@@ -38,6 +42,13 @@ internal struct TagRegionBackupPayload: Codable, Sendable {
     var trailingBytes: Data
     var hadUdta: Bool
     var nextAudioSequence: UInt32
+    /// Tells the sound these tags belong to. Nil in backups of earlier versions.
+    var sound: Data?
+    /// Tells the tags as this edit left them. Nil in backups of earlier versions and of edits of raw frames.
+    var after: Data?
+    /// The song as this edit left it, a `Track` as JSON, and what tells its pictures.
+    var edited: Data?
+    var picturesAfter: Data?
 
     init(
         version: Int = 1,
@@ -45,7 +56,8 @@ internal struct TagRegionBackupPayload: Codable, Sendable {
         leadingBytes: Data = Data(),
         trailingBytes: Data = Data(),
         hadUdta: Bool = false,
-        nextAudioSequence: UInt32 = 0
+        nextAudioSequence: UInt32 = 0,
+        sound: Data? = nil
     ) {
         self.version = version
         self.kind = kind
@@ -53,6 +65,7 @@ internal struct TagRegionBackupPayload: Codable, Sendable {
         self.trailingBytes = trailingBytes
         self.hadUdta = hadUdta
         self.nextAudioSequence = nextAudioSequence
+        self.sound = sound
     }
 }
 
@@ -343,8 +356,13 @@ public final class SafeTagWriter: Sendable {
         case .tagRegionOnly:
             let txDir = snapshotDirectory.appendingPathComponent(transactionID.uuidString, isDirectory: true)
             try fm.createDirectory(at: txDir, withIntermediateDirectories: true)
-            if let tagPayload = try Self.extractTagRegionBackup(from: originalData, fileExtension: url.pathExtension),
+            if var tagPayload = try Self.extractTagRegionBackup(from: originalData, fileExtension: url.pathExtension),
                updatedData.map({ Self.canRestore(originalData, from: tagPayload, after: $0) }) ?? true {
+                // Without this note the backup still works, only not when the tags change again before the undo.
+                try? Self.noteEdit(
+                    updatedData ?? FLACVorbisCodec.headerAfterEdit(of: originalData, track: track, artworks: finalArtworks),
+                    of: url, in: &tagPayload
+                )
                 let encoded = try Self.encodeTagRegionBackup(tagPayload)
                 let backupURL = txDir.appendingPathComponent("\(snapshotID.uuidString).sktagbak")
                 try encoded.write(to: backupURL, options: [.atomic])
@@ -652,6 +670,7 @@ public final class SafeTagWriter: Sendable {
 
         let fm = FileManager.default
         var collectedErrors: [String] = []
+        var mayWorkLater = false
 
         // 1. Reverse any file moves in reverse chronological order without ever deleting an unrelated file
         var remappedPaths: [String: String] = [:]
@@ -676,18 +695,22 @@ public final class SafeTagWriter: Sendable {
                     } else if fm.fileExists(atPath: originalURL.path) {
                         // Another file now occupies originalURL; restore to a non-colliding "(restored)" path.
                         let safeRestoreURL = Self.nonCollidingRestoredURL(for: originalURL, fileManager: fm)
-                        try fm.moveItem(at: currentURL, to: safeRestoreURL)
+                        try FileOrganizer.moveItemSafely(from: currentURL, to: safeRestoreURL, fileManager: fm)
                         remappedPaths[originalURL.path] = safeRestoreURL.path
                         remappedPaths[currentURL.path] = safeRestoreURL.path
                     } else {
-                        try fm.moveItem(at: currentURL, to: originalURL)
+                        // Back to another drive it is a copy, which must not stay there half done.
+                        try FileOrganizer.moveItemSafely(from: currentURL, to: originalURL, fileManager: fm)
                         remappedPaths[currentURL.path] = originalURL.path
                     }
                 } else if fm.fileExists(atPath: originalURL.path) {
                     // Already moved back by an earlier attempt.
                     remappedPaths[currentURL.path] = originalURL.path
+                } else if Self.isOnMissingDrive(currentURL) {
+                    mayWorkLater = true
                 }
             } catch {
+                mayWorkLater = true
                 collectedErrors.append(String(localized: "Move undo failed for \(currentURL.lastPathComponent): \(error.localizedDescription)"))
             }
         }
@@ -700,7 +723,9 @@ public final class SafeTagWriter: Sendable {
             let targetURL = URL(fileURLWithPath: resolvedPath)
             do {
                 guard fm.fileExists(atPath: targetURL.path) else {
-                    throw SonoKeepError.fileNotFound(targetURL.path)
+                    if Self.isOnMissingDrive(targetURL) { mayWorkLater = true }
+                    collectedErrors.append("\(targetURL.lastPathComponent): \(SonoKeepError.fileNotFound(targetURL.path).localizedDescription)")
+                    continue
                 }
 
                 if let backupPath = snapshot.rawTagBackupPath, fm.fileExists(atPath: backupPath) {
@@ -755,7 +780,10 @@ public final class SafeTagWriter: Sendable {
                     fallback.filePath = targetURL.path
                     restoredTracks.append(fallback)
                 }
+            } catch let error as HoldsAnotherRecording {
+                collectedErrors.append("\(targetURL.lastPathComponent): \(error.localizedDescription)")
             } catch {
+                mayWorkLater = true
                 collectedErrors.append("\(targetURL.lastPathComponent): \(error.localizedDescription)")
             }
         }
@@ -766,8 +794,16 @@ public final class SafeTagWriter: Sendable {
 
         return RestoreTransactionResult(
             restoredTracks: restoredTracks.reversed(),
-            errors: collectedErrors
+            errors: collectedErrors,
+            isFinal: !mayWorkLater
         )
+    }
+
+    /// Whether the file is on a drive or server that is not connected.
+    public static func isOnMissingDrive(_ url: URL) -> Bool {
+        let parts = url.standardizedFileURL.pathComponents
+        guard parts.count > 2, parts[1] == "Volumes" else { return false }
+        return !FileManager.default.fileExists(atPath: "/Volumes/" + parts[2])
     }
 
     /// Prunes oldest transaction snapshot directories so at most `keepingRecentTransactions`
@@ -826,6 +862,121 @@ public final class SafeTagWriter: Sendable {
     // MARK: - Tag-Region Backup Extraction & Splicing
 
     internal static func extractTagRegionBackup(from data: Data, fileExtension: String) throws -> TagRegionBackupPayload? {
+        var payload = try tagRegions(of: data, fileExtension: fileExtension)
+        if let kind = payload?.kind { payload?.sound = try soundMark(kind, in: data) }
+        return payload
+    }
+
+    /// What tells the sound of a file from any other, for the formats whose header describes the sound. The header of one
+    /// recording in front of another makes a song that cannot be played.
+    private static func soundMark(_ kind: TagRegionBackupPayload.Kind, in data: Data) throws -> Data? {
+        let sound: Data
+        switch kind {
+        case .flacHeader:
+            // Only the header is loaded. It holds a checksum of the music.
+            let start = try FLACVorbisCodec.locateAudioStartOffset(in: data)
+            return FLACVorbisCodec.streamInfo(in: data) + BinaryEncode.uint64LE(UInt64(data.count - start))
+        case .oggHeaderPages:
+            sound = try OggOpusCodec.soundPages(in: data)
+        case .mp4ContainerAroundMdat:
+            guard let parts = MP4TagCodec.extractContainerAroundMdat(from: data) else { return nil }
+            sound = data[parts.leading.count..<(data.count - parts.trailing.count)]
+            // Without a length of its own, up to the end of the file, the box may get one.
+            guard sound.prefix(4) != Data(count: 4) else { return nil }
+        case .wavAroundData:
+            guard let parts = RIFFAndDSDCodec.extractWAVContainerAroundData(from: data) else { return nil }
+            sound = data[parts.leading.count..<(data.count - parts.trailing.count)]
+        case .aiffAroundSSND:
+            guard let parts = RIFFAndDSDCodec.extractAIFFContainerAroundSSND(from: data) else { return nil }
+            sound = data[parts.leading.count..<(data.count - parts.trailing.count)]
+        case .dsfTrailingID3:
+            let parts = try RIFFAndDSDCodec.extractDSFAroundSound(from: data)
+            sound = data[parts.header.count..<(data.count - parts.trailing.count)]
+        case .mp3LeadingTrailing, .apeTrailing, .mp4Udta, .wavTagChunks, .aiffTagChunks:
+            return nil
+        }
+        // The beginning, the end and the length are enough, also for a file of a gigabyte.
+        var hash = SHA256()
+        hash.update(data: sound.prefix(64 * 1024))
+        hash.update(data: sound.suffix(64 * 1024))
+        return Data(hash.finalize()) + BinaryEncode.uint64LE(UInt64(sound.count))
+    }
+
+    private static func digest(_ parts: [Data]) -> Data {
+        var hash = SHA256()
+        for part in parts {
+            hash.update(data: BinaryEncode.uint64LE(UInt64(part.count)))
+            hash.update(data: part)
+        }
+        return Data(hash.finalize())
+    }
+
+    /// Tells whether the tags are still the ones an edit left. The padding of a FLAC does not count.
+    private static func tagMark(of data: Data, fileExtension: String) throws -> Data? {
+        guard let regions = try tagRegions(of: data, fileExtension: fileExtension) else { return nil }
+        if regions.kind == .flacHeader { return try digest(FLACVorbisCodec.blocksWithoutPadding(in: data)) }
+        return digest([regions.leadingBytes, regions.trailingBytes])
+    }
+
+    private static func pictureMark(_ pictures: [EmbeddedArtwork]) -> Data {
+        digest(pictures.flatMap { [Data($0.kind.rawValue.utf8), $0.data] })
+    }
+
+    /// Writes into the backup what the edit makes of the file, so that undo can later leave alone what came after it.
+    /// Of a FLAC `edited` only holds the header.
+    private static func noteEdit(_ edited: Data, of url: URL, in payload: inout TagRegionBackupPayload) throws {
+        var (track, pictures) = try MetadataIO.readTrack(data: edited, at: url)
+        track.waveformPeaks = []
+        payload.edited = try JSONEncoder().encode(track)
+        payload.picturesAfter = pictureMark(pictures)
+        payload.after = try tagMark(of: edited, fileExtension: url.pathExtension)
+    }
+
+    /// The tags were changed again after this edit, here or in another app. Then only what this edit changed goes back, and
+    /// only where it is still what the edit wrote. Returns false when the tags are as the edit left them.
+    private static func takeBackOnlyThisEdit(
+        _ payload: TagRegionBackupPayload, from currentData: Data, at url: URL, ifStill stamp: FileStamp?
+    ) throws -> Bool {
+        guard let after = payload.after, try tagMark(of: currentData, fileExtension: url.pathExtension) != after,
+              let edited = try payload.edited.map({ try JSONDecoder().decode(Track.self, from: $0) }) else { return false }
+        let fileBefore = try payload.kind == .flacHeader ? payload.leadingBytes : restoredFile(payload, from: currentData)
+        let (before, picturesBefore) = try MetadataIO.readTrack(data: fileBefore, at: url)
+        let (now, picturesNow) = try MetadataIO.readTrack(data: currentData, at: url)
+        let kept = overlayDiff(base: edited, updated: now, onto: before)
+        let target = overlayDiff(base: now, updated: kept, onto: now)
+        let pictures = pictureMark(picturesNow) == payload.picturesAfter ? picturesBefore : picturesNow
+        guard target != now || pictures != picturesNow else { return true }
+        if payload.kind == .flacHeader {
+            _ = try FLACVorbisCodec.writeFLACInPlaceIfPossible(at: url, track: target, artworks: pictures, ifStill: stamp)
+        } else {
+            try atomicReplace(at: url, with: MetadataIO.serializeUpdatedFile(
+                originalData: currentData, fileExtension: url.pathExtension, track: target, artworks: pictures
+            ), ifStill: stamp)
+        }
+        return true
+    }
+
+    private static func requireSameSound(_ payload: TagRegionBackupPayload, in currentData: Data, name: String) throws {
+        let isSame: Bool
+        if let sound = payload.sound {
+            isSame = try soundMark(payload.kind, in: currentData) == sound
+        } else if payload.kind == .flacHeader {
+            isSame = FLACVorbisCodec.streamInfo(in: payload.leadingBytes) == FLACVorbisCodec.streamInfo(in: currentData)
+        } else {
+            isSame = true
+        }
+        guard !isSame else { return }
+        throw HoldsAnotherRecording(name: name)
+    }
+
+    private struct HoldsAnotherRecording: LocalizedError {
+        let name: String
+        var errorDescription: String? {
+            String(localized: "“\(name)” holds another recording since this edit. The file was left as it is.")
+        }
+    }
+
+    private static func tagRegions(of data: Data, fileExtension: String) throws -> TagRegionBackupPayload? {
         let format = MetadataIO.detectFormat(data: data, fileExtension: fileExtension)
         switch format {
         case .flac:
@@ -918,6 +1069,8 @@ public final class SafeTagWriter: Sendable {
         let stamp = FileStamp(of: targetURL)
         // Of a FLAC only the header is looked at, the music is copied in pieces.
         let currentData = try payload.kind == .flacHeader ? SongFileBytes.load(targetURL) : SongFileBytes.whole(targetURL)
+        try requireSameSound(payload, in: currentData, name: targetURL.lastPathComponent)
+        if try takeBackOnlyThisEdit(payload, from: currentData, at: targetURL, ifStill: stamp) { return }
         switch payload.kind {
         case .flacHeader:
             let currentAudioStart = try FLACVorbisCodec.locateAudioStartOffset(in: currentData)
@@ -927,6 +1080,7 @@ public final class SafeTagWriter: Sendable {
                 let tmpURL = temporarySiblingURL(for: targetURL, marker: "sk-restore")
                 defer { try? fm.removeItem(at: tmpURL) }
                 try fm.copyItem(at: targetURL, to: tmpURL)
+                Self.unlock(tmpURL)
                 let handle = try FileHandle(forUpdating: tmpURL)
                 do {
                     try handle.seek(toOffset: 0)
@@ -1025,6 +1179,7 @@ public final class SafeTagWriter: Sendable {
     /// Whether undo would bring back exactly the file there is now. It may not when the headers of a file contradict each
     /// other; then a copy of the whole file is kept. Very large files are not checked, they would need too much memory.
     private static func canRestore(_ original: Data, from payload: TagRegionBackupPayload, after updated: Data) -> Bool {
+        guard (try? soundMark(payload.kind, in: updated)) == payload.sound else { return false }
         guard original.count < 256 * 1_048_576 else { return true }
         return (try? restoredFile(payload, from: updated)) == original
     }
@@ -1176,20 +1331,10 @@ public final class SafeTagWriter: Sendable {
     /// Readers fill `releaseDate` from DATE/TDRC/©day and every serializer writes `releaseDate` in preference
     /// to `year`. When only Year was edited, carry the new year into the stored date so the edit reaches disk
     /// (keeping any month/day suffix); when Year was cleared, drop the stale date.
-    internal static func reconcilingReleaseDateWithEditedYear(_ track: Track, previous: Track) -> Track {
-        guard track.year != previous.year,
-              track.releaseDate == previous.releaseDate,
-              let date = track.releaseDate, !date.isEmpty else {
-            return track
-        }
+    public static func reconcilingReleaseDateWithEditedYear(_ track: Track, previous: Track) -> Track {
+        guard track.year != previous.year, track.releaseDate == previous.releaseDate else { return track }
         var reconciled = track
-        if let year = track.year {
-            let prefix = date.prefix(4)
-            let hasYearPrefix = prefix.count == 4 && prefix.allSatisfy { $0.isASCII && $0.isNumber }
-            reconciled.releaseDate = hasYearPrefix ? "\(year)" + date.dropFirst(4) : "\(year)"
-        } else {
-            reconciled.releaseDate = nil
-        }
+        reconciled.moveReleaseDateToYear()
         return reconciled
     }
 
@@ -1328,6 +1473,12 @@ public final class SafeTagWriter: Sendable {
         let name = String(decoding: targetURL.lastPathComponent.utf8.prefix(180), as: UTF8.self)
         return targetURL.deletingLastPathComponent()
             .appendingPathComponent(".\(name).\(marker)-\(UUID().uuidString).sktmp")
+    }
+
+    /// The copy of a song that is locked in the Finder is locked too, and could not even be deleted again. The song itself
+    /// keeps its lock, so it is not replaced.
+    static func unlock(_ copy: URL) {
+        try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: copy.path)
     }
 
     /// Writes raw data atomically to an existing file path via a sibling temp file + `replaceItemAt`.

@@ -2794,7 +2794,17 @@ private struct InspectorArtworkTab: View {
                 }.value
 
                 let modifiedIDs = Set(result.transaction.snapshots.map(\.trackID))
-                let modifiedTracks = result.updatedTracks.filter { modifiedIDs.contains($0.id) }
+                let resizedByID = Dictionary(result.updatedTracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                // The rows as they are now: many files take a while, and a song can be rated or played meanwhile. A cover that
+                // only the library has stays.
+                let modifiedTracks = try await targetDB.fetchTracks(ids: Array(modifiedIDs), includeBlobs: true).map { row -> Track in
+                    var row = row
+                    if let resized = resizedByID[row.id], !row.userEditedFields.contains(TrackMetadataField.artwork.rawValue) {
+                        AppState.copyArtworkFields(from: resized, to: &row)
+                    }
+                    row.contentSHA256 = nil
+                    return row
+                }
 
                 if modifiedTracks.isEmpty {
                     statusText = String(localized: "All selected artworks are already within \(maxDim) px.")
