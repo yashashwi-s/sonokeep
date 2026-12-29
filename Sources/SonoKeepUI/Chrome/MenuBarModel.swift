@@ -20,6 +20,7 @@ public final class MenuBarModel: ObservableObject {
         var preventIdleSleepDuringPlayback: Bool
         var keepPlayingInMenuBarOnClose: Bool
         var sleepTimerMode: SleepTimerMode
+        var sleepTimerEnd: Date?
         var playbackSpeedBypassExplanation: String?
         var playbackSpeedRate: Double
         var preservePitchOnSpeedChange: Bool
@@ -195,6 +196,7 @@ extension MenuBarModel.Contents {
             preventIdleSleepDuringPlayback: state.preventIdleSleepDuringPlayback,
             keepPlayingInMenuBarOnClose: state.keepPlayingInMenuBarOnClose,
             sleepTimerMode: state.sleepTimer.mode,
+            sleepTimerEnd: state.sleepTimer.targetDate,
             playbackSpeedBypassExplanation: state.playbackSpeedBypassExplanation,
             playbackSpeedRate: state.playbackSpeedRate,
             preservePitchOnSpeedChange: state.preservePitchOnSpeedChange,

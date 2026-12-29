@@ -923,7 +923,8 @@ struct SonoKeepCommands: Commands {
     @FocusedObject private var focusedMenuBar: MenuBarModel?
     @FocusedValue(\.inboxActions) private var inboxActions: InboxFocusedActions?
     @AppStorage("sonokeep.sleepTimerFadeSeconds") private var sleepTimerFadeSeconds: Double = 5.0
-    @State private var lastSelectedSleepMinutes: Int? = nil
+    /// The countdown chosen here. The player can set another one, and then no line here is the right one.
+    @State private var chosenSleep: (minutes: Int, until: Date?)?
 
     private static let ratingCommands: [SonoKeepCommandID] = [
         .rateHalf, .rate1, .rate1Half, .rate2, .rate2Half, .rate3, .rate3Half, .rate4, .rate4Half, .rate5
@@ -1649,10 +1650,11 @@ struct SonoKeepCommands: Commands {
             Menu("Sleep Timer") {
                 let fade = max(0.0, min(60.0, sleepTimerFadeSeconds))
                 ForEach([15, 30, 45, 60], id: \.self) { minutes in
-                    let isSelected = appState.sleepTimer.mode == .countdown && lastSelectedSleepMinutes == minutes
+                    let isSelected = appState.sleepTimer.mode == .countdown && chosenSleep?.minutes == minutes
+                        && chosenSleep?.until == appState.sleepTimer.targetDate
                     Button {
-                        lastSelectedSleepMinutes = minutes
                         appState.playbackEngine.startSleepTimer(minutes: Double(minutes), fadeOutSeconds: fade)
+                        chosenSleep = (minutes, appState.playbackEngine.sleepTimer.targetDate)
                     } label: {
                         if isSelected {
                             Label("\(minutes) Minutes", systemImage: "checkmark")
@@ -1663,7 +1665,6 @@ struct SonoKeepCommands: Commands {
                 }
                 Divider()
                 Button {
-                    lastSelectedSleepMinutes = nil
                     appState.playbackEngine.setSleepTimerEndOfTrack(fadeOutSeconds: fade)
                 } label: {
                     if appState.sleepTimer.mode == .endOfTrack {
@@ -1674,7 +1675,6 @@ struct SonoKeepCommands: Commands {
                 }
                 .disabled(isRadioPlaying)
                 Button {
-                    lastSelectedSleepMinutes = nil
                     appState.playbackEngine.setSleepTimerEndOfAlbum(fadeOutSeconds: fade)
                 } label: {
                     if appState.sleepTimer.mode == .endOfAlbum {
@@ -1687,7 +1687,6 @@ struct SonoKeepCommands: Commands {
                 if appState.sleepTimer.isActive {
                     Divider()
                     Button("Cancel Sleep Timer") {
-                        lastSelectedSleepMinutes = nil
                         appState.playbackEngine.cancelSleepTimer()
                     }
                 }
