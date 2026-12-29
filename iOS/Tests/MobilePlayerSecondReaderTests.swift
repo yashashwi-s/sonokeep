@@ -223,6 +223,30 @@ final class MobilePlayerSecondReaderTests: XCTestCase {
         XCTAssertEqual(player.currentTrack?.title, "Two, corrected")
     }
 
+    /// Pause on the Lock Screen ends the time iOS gives the app. What Pause writes needs time of its own: iOS ends an app
+    /// that is suspended while it writes to the library, which lies in the folder shared with the widgets.
+    func testPausingWithTheScreenOffHasTimeToSaveThePlace() async throws {
+        let database = try LibraryDatabase(inMemory: true)
+        let song = try writeSong("Long")
+        try await database.upsertTracks([song])
+        let player = try makePlayer(database: database)
+        defer { player.stopPlayback() }
+        await player.play(tracks: [song], startingAt: 0, sourceLabel: nil, elapsedSeconds: 25)
+        XCTAssertTrue(player.isPlaying)
+        player.pausePlayback()
+        XCTAssertNil(player.lastSaveBeforeSleep, "On screen nothing has to be asked for")
+
+        player.resumePlayback()
+        player.handleEnterBackground()
+        let plays = await eventually { player.isPlaying }
+        XCTAssertTrue(plays)
+        player.pausePlayback()
+        let saving = try XCTUnwrap(player.lastSaveBeforeSleep)
+        await saving.value
+        let place = try await database.fetchTrack(id: song.id)?.resumePositionSeconds
+        XCTAssertEqual(try XCTUnwrap(place), 25, accuracy: 6)
+    }
+
     /// Songs are measured while others play. A song measured after it was handed to the player, or after the list it is
     /// started from was made, was played without its levelling until the app was started again.
     func testASongMeasuredMeanwhileIsPlayedWithItsLevelling() async throws {

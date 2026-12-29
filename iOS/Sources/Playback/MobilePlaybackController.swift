@@ -336,7 +336,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             }
         }
     }
-    @Published public private(set) var isPlaying: Bool = false
+    @Published public private(set) var isPlaying: Bool = false {
+        didSet { if oldValue, !isPlaying, isAppInBackground { saveBeforeSleep() } }
+    }
     @Published public private(set) var isMiniPlayerDismissed: Bool = false
     @Published public private(set) var activeEarMatchPreviewToken: UUID? = nil
     public var currentTime: Double {
@@ -817,6 +819,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     var songsKeptForUndo: Int { (undoStack + redoStack).reduce(0) { $0 + $1.leaving.count } }
     private var destinationUndoTask: Task<Void, Never>?
     private var resumeWriteTask: Task<Void, Never>?
+    private(set) var lastSaveBeforeSleep: Task<Void, Never>?
     private var playWriteTask: Task<Void, Never>?
     private var savedQueueWriteTask: Task<Void, Never>?
     private var restoreTask: Task<Void, Never>?
@@ -4501,6 +4504,20 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             await persistActiveSavedQueueSnapshotIfNeeded()
             await waitForPendingQueueWrites()
             await database?.waitForEarlierWork()
+            time.end()
+        }
+    }
+
+    /// With the screen off only the music keeps the app awake. When it stops, on the Lock Screen, with the headphones or at
+    /// the end of the queue, the place in the song is still being written, and iOS ends an app it suspends in the middle.
+    private func saveBeforeSleep() {
+        let time = MobileBackgroundTime("Music stopped")
+        lastSaveBeforeSleep = Task { @MainActor in
+            await persistActiveSavedQueueSnapshotIfNeeded()
+            await waitForPendingQueueWrites()
+            await hearingDoseFlushTask?.value
+            await database?.waitForEarlierWork()
+            await waitForSavedSession()
             time.end()
         }
     }
