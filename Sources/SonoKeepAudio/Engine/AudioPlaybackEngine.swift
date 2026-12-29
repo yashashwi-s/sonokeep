@@ -4645,6 +4645,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     /// - Parameter fadingOut: `false` where the music has already ended, so that the next song does not wait.
     private func stop(fadingOut: Bool) {
         let fadesOut = fadingOut && canFadeOutOnStop
+        // Stop a second time, before the output of the first has faded out and closed by itself: closing it now would click.
+        let keepsFade = fadingOut && fadingOutput != nil && halOutputStream == nil && avEngine == nil
         playbackGeneration &+= 1
         let wasActive = (status != .stopped)
         loadingRequest = nil
@@ -4659,7 +4661,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         disarmPracticeInternal(resetDrive: false)
         stopPositionTimer()
         stopRenderEventTimer()
-        stopReaderAndEngine(releaseHog: true, fadingOut: fadesOut)
+        stopReaderAndEngine(releaseHog: true, fadingOut: fadesOut, keepsFade: keepsFade)
         deviceManager.stopMonitoringNominalSampleRate()
         deviceManager.stopMonitoringDeviceAlive()
         currentTimeSeconds = 0.0
@@ -5254,8 +5256,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         self.sourceNode = node
     }
 
-    private func teardownOutputStreamsOnly(releaseHog: Bool, fadingOut: Bool = false) {
-        closeFadingOutput()
+    private func teardownOutputStreamsOnly(releaseHog: Bool, fadingOut: Bool = false, keepsFade: Bool = false) {
+        if !keepsFade { closeFadingOutput() }
         didTemporarilyResumeMainOutputForPrivateReplay = false
         isPrivateOnlyAVEngineRunning = false
         protectionReturnsOnResume = false
@@ -5380,11 +5382,11 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         }
     }
 
-    private func stopReaderAndEngine(releaseHog: Bool, fadingOut: Bool = false) {
+    private func stopReaderAndEngine(releaseHog: Bool, fadingOut: Bool = false, keepsFade: Bool = false) {
         activeReaderSession?.cancel()
         activeReaderSession = nil
 
-        teardownOutputStreamsOnly(releaseHog: releaseHog, fadingOut: fadingOut)
+        teardownOutputStreamsOnly(releaseHog: releaseHog, fadingOut: fadingOut, keepsFade: keepsFade)
 
         let oldFeeder: GaplessStreamFeeder? = feederLock.withLock {
             let existing = activeFeeder

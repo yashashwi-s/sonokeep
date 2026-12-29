@@ -84,6 +84,29 @@ final class PlayerStateMachineTests: XCTestCase {
         report(player, "after pause")
     }
 
+    /// The first press fades the music out and closes the output afterwards. The second one must not close it at once.
+    func testStopPressedTwiceDoesNotClick() async throws {
+        let songs = try songs([120_000, 120_000])
+        let player = OfflinePlayer(songs: songs, speed: 1)
+        defer { player.close() }
+        player.setBlock(1_024)
+        for milliseconds in [0, 0, 3, 9] {
+            await player.play(songs)
+            await player.listen(15_000)
+            let start = player.left.count
+            player.engine.stop()
+            if milliseconds > 0 { try await Task.sleep(for: .milliseconds(milliseconds)) }
+            player.engine.stop()
+            await player.settle()
+            // A closed output gives no samples at all, so the cut shows where the next song begins.
+            await player.play(songs)
+            await player.listen(2_000)
+            let step = player.biggestStep(from: start - 1)
+            XCTAssertLessThan(step.step, 0.02, "again after \(milliseconds) ms: \(step.at - start) frames later")
+        }
+        report(player, "stop twice")
+    }
+
     /// The second press comes while the song before is still fading out.
     func testPressingNextTwiceOrStopRightAfterItDoesNotClick() async throws {
         let songs = try songs([120_000, 120_000, 120_000])
