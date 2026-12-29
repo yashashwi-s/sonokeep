@@ -763,6 +763,8 @@ public struct MainWindowView: View {
         }
         .onChange(of: appState.isCommandPalettePresented) { _, isOpen in
             if !isOpen { PageKeyboard.giveBack(to: appState) }
+            // It opens over the library and would be hidden behind the theater, as the search field would.
+            if isOpen, appState.theaterPresented { appState.theaterPresented = false }
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("audio.sonokeep.showSearchSyntax"))) { note in
             if let stateID = note.userInfo?["stateID"] as? ObjectIdentifier,
