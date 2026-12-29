@@ -195,7 +195,7 @@ struct RehearsalView: View {
         driveApplyTask?.cancel()
         driveApplyTask = Task {
             try? await Task.sleep(nanoseconds: 40_000_000)
-            guard !Task.isCancelled, let engine, deck.armed, !deck.ramp, engine.currentTrack?.id == track.id else { return }
+            guard !Task.isCancelled, deck.armed, !deck.ramp, engine.currentTrack?.id == track.id else { return }
             do {
                 let applied = try await engine.applyDrive(requested)
                 if !Task.isCancelled {
@@ -215,7 +215,7 @@ struct RehearsalView: View {
         driveApplyTask?.cancel()
         driveApplyTask = Task {
             try? await Task.sleep(nanoseconds: 40_000_000)
-            guard !Task.isCancelled, let engine, deck.armed, engine.currentTrack?.id == track.id else { return }
+            guard !Task.isCancelled, deck.armed, engine.currentTrack?.id == track.id else { return }
             do {
                 try await deck.rehearse(track, engine: engine)
                 if !Task.isCancelled && !deck.ramp {

@@ -227,8 +227,8 @@ final class MobileLibraryCombinationsTests: XCTestCase {
         XCTAssertEqual(songs.first?.durationSeconds ?? 0, song.durationSeconds, accuracy: 0.5)
 
         // Another song that was put in the place of the old one is a new song.
-        let other = Track(filePath: "/a.mp3", title: "Other", album: "Album", durationSeconds: 20)
-        var stored = Track(filePath: "/a.mp3", title: "Song", album: "Album", durationSeconds: 57)
+        let other = Track(filePath: "/a.mp3", durationSeconds: 20, title: "Other", album: "Album")
+        var stored = Track(filePath: "/a.mp3", durationSeconds: 57, title: "Song", album: "Album")
         XCTAssertFalse(MobileImportManager.isEarlierVersion(stored, of: other))
         stored.durationSeconds = 0
         XCTAssertTrue(MobileImportManager.isEarlierVersion(stored, of: other))
