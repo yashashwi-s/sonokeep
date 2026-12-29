@@ -444,7 +444,11 @@ public enum ReplayGainScanner {
         if createBackup && url.standardizedFileURL == outputURL.standardizedFileURL {
             let backupURL = url.appendingPathExtension("pre-gain.bak")
             if !fm.fileExists(atPath: backupURL.path) {
-                try fm.copyItem(at: url, to: backupURL)
+                // Under its name only when it is complete: a copy that was cut off by a quit would pass for the backup.
+                let copy = SafeTagWriter.temporarySiblingURL(for: backupURL)
+                defer { try? fm.removeItem(at: copy) }
+                try fm.copyItem(at: url, to: copy)
+                try fm.moveItem(at: copy, to: backupURL)
             }
         }
 
