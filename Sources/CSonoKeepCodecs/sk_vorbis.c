@@ -366,6 +366,10 @@ typedef struct {
     bool has_page;
     bool stream_eos;
 
+    /* Damaged pages: which page number comes next (-1: unknown), and whether sound is missing before the current page */
+    int64_t next_sequence;
+    int64_t gap;                                /* 0, or the most packets that can be missing there */
+
     /* Reassembled packet buffer */
     uint8_t *pkt_buf;
     size_t pkt_cap;
@@ -446,12 +450,17 @@ struct SKVorbisDecoder {
     int64_t pcm_fifo_cap_frames;
     int64_t pcm_fifo_read;
     int64_t pcm_fifo_avail;
+    int64_t silence;                            /* frames of silence before the FIFO, for lost pages */
 
     /* Position tracking */
     int64_t current_frame;
     int64_t pending_discard;                    /* samples to discard (first page trim / seek) */
     bool first_page_trim_done;
     bool eof;
+    int64_t decoded_granule;                    /* granule position behind everything decoded so far */
+    int64_t gap_open;                           /* `gap` of the pages just lost, until their length is known */
+    int64_t damaged_places;
+    bool has_decoded;
 
     /* A chained file: songs one after another, each a stream of its own. NULL when there is only one. */
     SKVorbisPart *parts;
@@ -463,16 +472,18 @@ struct SKVorbisDecoder {
  * Ogg CRC-32 (RFC 3533, poly 0x04C11DB7, MSB-first, init 0, no final XOR)
  * ============================================================================ */
 
+static const uint32_t k_ogg_crc_nibble[16] = {
+    0x00000000U, 0x04C11DB7U, 0x09823B6EU, 0x0D4326D9U,
+    0x130476DCU, 0x17C56B6BU, 0x1A864DB2U, 0x1E475005U,
+    0x2608EDB8U, 0x22C9F00FU, 0x2F8AD6D6U, 0x2B4BCB61U,
+    0x350C9B64U, 0x31CD86D3U, 0x3C8EA00AU, 0x384FBDBDU
+};
+
 static uint32_t sk_ogg_crc_update(uint32_t crc, const uint8_t *data, size_t len) {
     for (size_t i = 0; i < len; i++) {
         crc ^= ((uint32_t)data[i] << 24);
-        for (int b = 0; b < 8; b++) {
-            if ((crc & 0x80000000U) != 0U) {
-                crc = (crc << 1) ^ 0x04C11DB7U;
-            } else {
-                crc <<= 1;
-            }
-        }
+        crc = (crc << 4) ^ k_ogg_crc_nibble[crc >> 28];
+        crc = (crc << 4) ^ k_ogg_crc_nibble[crc >> 28];
     }
     return crc;
 }
@@ -516,13 +527,38 @@ static bool sk_ogg_read_page_header_at(FILE *fp,
     return true;
 }
 
+/* Whether the page at `offset` is as it was written. */
+static bool sk_ogg_page_is_whole(FILE *fp, int64_t offset, int64_t file_size) {
+    uint8_t hdr[27];
+    uint8_t segs[255];
+    size_t left = 0;
+    int64_t next_off = 0;
+    if (!sk_ogg_read_page_header_at(fp, offset, hdr, segs, &left, &next_off) || next_off > file_size) {
+        return false;
+    }
+    uint32_t expected_crc = sk_read_u32_le(hdr + 22);
+    hdr[22] = hdr[23] = hdr[24] = hdr[25] = 0;
+    uint32_t crc = sk_ogg_crc_update(0, hdr, 27);
+    crc = sk_ogg_crc_update(crc, segs, hdr[26]);
+    uint8_t buf[4096];
+    while (left > 0) {
+        size_t chunk = left < sizeof(buf) ? left : sizeof(buf);
+        if (fread(buf, 1, chunk, fp) != chunk) {
+            return false;
+        }
+        crc = sk_ogg_crc_update(crc, buf, chunk);
+        left -= chunk;
+    }
+    return crc == expected_crc;
+}
+
 static bool sk_ogg_find_next_page(FILE *fp, int64_t file_size, int64_t start_offset, int64_t *found_offset) {
     uint8_t buf[4096];
     int64_t pos = start_offset;
-    int64_t limit = start_offset + 65536;
-    if (limit > file_size) {
-        limit = file_size;
-    }
+    const int64_t limit = file_size;
+    /* An unfinished download can have megabytes of zeros in the middle. Places that only look like a page are rare in real
+     * files, and checking them is limited. */
+    int candidates_left = 512;
     while (pos + 27 <= limit) {
         size_t to_read = (size_t)((limit - pos < (int64_t)sizeof(buf)) ? (limit - pos) : (int64_t)sizeof(buf));
         if (fseeko(fp, (off_t)pos, SEEK_SET) != 0) {
@@ -535,38 +571,12 @@ static bool sk_ogg_find_next_page(FILE *fp, int64_t file_size, int64_t start_off
         for (size_t i = 0; i + 4 <= got; i++) {
             if (buf[i] == 'O' && buf[i + 1] == 'g' && buf[i + 2] == 'g' && buf[i + 3] == 'S') {
                 int64_t cand = pos + (int64_t)i;
-                uint8_t hdr[27];
-                uint8_t segs[255];
-                size_t payload_len = 0;
-                int64_t next_off = 0;
-                if (sk_ogg_read_page_header_at(fp, cand, hdr, segs, &payload_len, &next_off) &&
-                    next_off <= file_size) {
-                    /* Verify CRC to confirm genuine Ogg page sync */
-                    uint32_t expected_crc = sk_read_u32_le(hdr + 22);
-                    hdr[22] = hdr[23] = hdr[24] = hdr[25] = 0;
-                    uint32_t crc = sk_ogg_crc_update(0, hdr, 27);
-                    crc = sk_ogg_crc_update(crc, segs, hdr[26]);
-                    if (payload_len > 0) {
-                        uint8_t pbuf[4096];
-                        size_t rem = payload_len;
-                        bool io_ok = true;
-                        while (rem > 0) {
-                            size_t chunk = rem < sizeof(pbuf) ? rem : sizeof(pbuf);
-                            if (fread(pbuf, 1, chunk, fp) != chunk) {
-                                io_ok = false;
-                                break;
-                            }
-                            crc = sk_ogg_crc_update(crc, pbuf, chunk);
-                            rem -= chunk;
-                        }
-                        if (!io_ok) {
-                            continue;
-                        }
-                    }
-                    if (crc == expected_crc) {
-                        *found_offset = cand;
-                        return true;
-                    }
+                if (sk_ogg_page_is_whole(fp, cand, file_size)) {
+                    *found_offset = cand;
+                    return true;
+                }
+                if (--candidates_left == 0) {
+                    return false;
                 }
             }
         }
@@ -588,11 +598,17 @@ static void sk_ogg_reset_stream_state(SKOggState *ogg) {
     ogg->page_header_type = 0;
     ogg->has_page = false;
     ogg->stream_eos = false;
+    ogg->next_sequence = -1;
+    ogg->gap = 0;
     ogg->pkt_len = 0;
     ogg->pkt_last_on_page = false;
     ogg->pkt_page_granule = -1;
     ogg->pkt_page_header_type = 0;
     ogg->pkt_page_offset = 0;
+}
+
+static void sk_ogg_note_gap(SKOggState *ogg, int64_t most_packets) {
+    ogg->gap += most_packets > 0 ? most_packets : 1;
 }
 
 static bool sk_ogg_load_next_page(SKVorbisDecoder *dec, bool match_serial) {
@@ -619,24 +635,44 @@ static bool sk_ogg_load_next_page(SKVorbisDecoder *dec, bool match_serial) {
                 ogg->stream_eos = true;
                 return false;
             }
+            sk_ogg_note_gap(ogg, resync_off - cur_off);
             cur_off = resync_off;
         }
-        if (next_off > dec->file_size || payload_len > sizeof(ogg->page_buf)) {
-            ogg->stream_eos = true;
-            return false;
-        }
+        const bool fits = next_off <= dec->file_size && payload_len <= sizeof(ogg->page_buf);
         uint32_t serial = sk_read_u32_le(hdr + 14);
-        if (match_serial && serial != dec->serial_number) {
+        if (fits && match_serial && serial != dec->serial_number) {
             if (fseeko(dec->fp, (off_t)next_off, SEEK_SET) != 0) {
                 ogg->stream_eos = true;
                 return false;
             }
             continue;
         }
-        if (payload_len > 0 && fread(ogg->page_buf, 1, payload_len, dec->fp) != payload_len) {
-            ogg->stream_eos = true;
-            return false;
+        bool is_whole = fits && (payload_len == 0 || fread(ogg->page_buf, 1, payload_len, dec->fp) == payload_len);
+        if (is_whole && dec->modes != NULL) {
+            uint32_t expected_crc = sk_read_u32_le(hdr + 22);
+            hdr[22] = hdr[23] = hdr[24] = hdr[25] = 0;
+            uint32_t crc = sk_ogg_crc_update(0, hdr, 27);
+            crc = sk_ogg_crc_update(crc, ogg->page_seg_table, hdr[26]);
+            is_whole = sk_ogg_crc_update(crc, ogg->page_buf, payload_len) == expected_crc;
         }
+        if (!is_whole) {
+            /* Damaged sound would be loud noise, and a damaged size would lose the pages behind it as well. */
+            int64_t resync_off = 0;
+            if (dec->modes == NULL ||
+                !sk_ogg_find_next_page(dec->fp, dec->file_size, cur_off + 1, &resync_off) ||
+                fseeko(dec->fp, (off_t)resync_off, SEEK_SET) != 0) {
+                ogg->stream_eos = true;
+                return false;
+            }
+            sk_ogg_note_gap(ogg, resync_off - cur_off);
+            continue;
+        }
+        int64_t sequence = (int64_t)sk_read_u32_le(hdr + 18);
+        int64_t missing_pages = ogg->next_sequence >= 0 ? sequence - ogg->next_sequence : 0;
+        if (dec->modes != NULL && missing_pages > 0 && missing_pages < 100000) {
+            sk_ogg_note_gap(ogg, missing_pages * 255);
+        }
+        ogg->next_sequence = sequence + 1;
         ogg->page_header_type = hdr[5];
         uint64_t gp_raw = sk_read_u64_le(hdr + 6);
         ogg->page_granule_pos = (gp_raw == 0xFFFFFFFFFFFFFFFFULL) ? -1 : (int64_t)gp_raw;
@@ -701,18 +737,25 @@ static int sk_ogg_next_packet(SKVorbisDecoder *dec, size_t max_pkt_size, bool sk
             if (!sk_ogg_load_next_page(dec, true)) {
                 return in_packet ? -1 : 0;
             }
+            if (ogg->gap > 0) {
+                /* Pages are missing before this one: what is left of a packet has no beginning or no end */
+                dec->gap_open += ogg->gap;
+                ogg->gap = 0;
+                ogg->pkt_len = 0;
+                in_packet = false;
+                skip_leading_continued = true;
+                dec->has_prev = false;
+                dec->damaged_places++;
+            }
             /* If we are starting a fresh packet on a page marked continued */
             if (!in_packet && (ogg->page_header_type & 0x01U) != 0U) {
                 if (skip_leading_continued) {
                     /* Discard the continued packet fragment at the start of this page */
-                    while (ogg->page_seg_idx < ogg->page_seg_count) {
+                    while (skip_leading_continued && ogg->page_seg_idx < ogg->page_seg_count) {
                         uint8_t lacing = ogg->page_seg_table[ogg->page_seg_idx++];
                         ogg->page_data_pos += lacing;
-                        if (lacing < 255) {
-                            break;
-                        }
+                        skip_leading_continued = lacing == 255;
                     }
-                    skip_leading_continued = false;
                     continue;
                 }
             }
@@ -2333,6 +2376,79 @@ static bool sk_decode_audio_packet(SKVorbisDecoder *dec, const uint8_t *pkt, siz
     return true;
 }
 
+/* The block size of an audio packet by its first bytes, 0 if it is none. */
+static int32_t sk_packet_blocksize(const SKVorbisDecoder *dec, const uint8_t *pkt, size_t len) {
+    SKBitReader br;
+    sk_br_init(&br, pkt, len);
+    uint32_t type = sk_br_read(&br, 1);
+    uint32_t mode = sk_br_read(&br, sk_ilog(dec->mode_count - 1));
+    return (br.eof || type != 0U || (int)mode >= dec->mode_count) ? 0 : dec->blocksize[dec->modes[mode].blockflag];
+}
+
+/*
+ * After lost pages, with the first whole packet behind them in the buffer: how long the missing sound was. The page says
+ * where its last packet ends, and its packets say how long they are.
+ */
+static int64_t sk_missing_frames(SKVorbisDecoder *dec) {
+    const SKOggState *ogg = &dec->ogg;
+    int32_t previous = sk_packet_blocksize(dec, ogg->pkt_buf, ogg->pkt_len);
+    if (previous == 0 || ogg->page_granule_pos < 0) {
+        return -1;
+    }
+    int64_t frames = 0;
+    size_t start = ogg->page_data_pos;
+    size_t len = 0;
+    for (unsigned int i = ogg->page_seg_idx; i < ogg->page_seg_count; i++) {
+        len += ogg->page_seg_table[i];
+        if (ogg->page_seg_table[i] < 255) {
+            int32_t size = sk_packet_blocksize(dec, ogg->page_buf + start, len);
+            if (size > 0) {
+                frames += (previous + size) / 4;
+                previous = size;
+            }
+            start += len;
+            len = 0;
+        }
+    }
+    int64_t position = ogg->page_granule_pos - frames;
+    int64_t missing = position > dec->decoded_granule ? position - dec->decoded_granule : 0;
+    int64_t most = dec->gap_open * (int64_t)dec->blocksize[1];
+    return missing < most ? missing : most;
+}
+
+/* Decodes the next packet into the FIFO. Returns 1, 0 at the end, or -1 when the file ends in a packet. */
+static int sk_decode_next(SKVorbisDecoder *dec) {
+    int result = sk_ogg_next_packet(dec, SK_VORBIS_MAX_AUDIO_PACKET, false);
+    if (result != 1) {
+        return result;
+    }
+    if (dec->gap_open > 0) {
+        int64_t missing = sk_missing_frames(dec);
+        if (missing >= 0) {
+            dec->silence = missing;
+            dec->decoded_granule += missing;
+            dec->gap_open = 0;
+        }
+    }
+    int64_t produced = 0;
+    if (sk_decode_audio_packet(dec, dec->ogg.pkt_buf, dec->ogg.pkt_len, &produced)) {
+        dec->decoded_granule += produced;
+        dec->has_decoded = true;
+    }
+    /* A packet that is no sound is passed over, as other players do. */
+    return 1;
+}
+
+/* Lets go of up to `count` decoded frames. Returns how many there were. */
+static int64_t sk_drop_frames(SKVorbisDecoder *dec, int64_t count) {
+    int64_t quiet = dec->silence < count ? dec->silence : count;
+    dec->silence -= quiet;
+    int64_t heard = dec->pcm_fifo_avail < count - quiet ? dec->pcm_fifo_avail : count - quiet;
+    dec->pcm_fifo_read += heard;
+    dec->pcm_fifo_avail -= heard;
+    return quiet + heard;
+}
+
 /* ============================================================================
  * Page Index Builder & Initial Granule Calibration
  * ============================================================================ */
@@ -2362,6 +2478,7 @@ static bool sk_append_page_index(SKVorbisDecoder *dec, int64_t offset, int64_t g
 
 static bool sk_build_page_index(SKVorbisDecoder *dec, int64_t start_offset) {
     int64_t off = start_offset;
+    int64_t last_off = start_offset;
     uint8_t hdr[27];
     uint8_t segs[255];
     bool past_first_pages = false;
@@ -2370,21 +2487,20 @@ static bool sk_build_page_index(SKVorbisDecoder *dec, int64_t start_offset) {
     while (off + 27 <= dec->file_size) {
         size_t payload_len = 0;
         int64_t next_off = 0;
-        if (!sk_ogg_read_page_header_at(dec->fp, off, hdr, segs, &payload_len, &next_off)) {
-            int64_t resync = 0;
-            if (!sk_ogg_find_next_page(dec->fp, dec->file_size, off + 1, &resync)) {
-                break;
-            }
-            off = resync;
-            if (!sk_ogg_read_page_header_at(dec->fp, off, hdr, segs, &payload_len, &next_off)) {
+        if (!sk_ogg_read_page_header_at(dec->fp, off, hdr, segs, &payload_len, &next_off) || next_off > dec->file_size) {
+            /* This page or the one before says a wrong size, or the file was cut off here. The next whole page is
+             * searched right behind the beginning of the last one. */
+            if (!sk_ogg_find_next_page(dec->fp, dec->file_size, last_off + 1, &off) ||
+                !sk_ogg_read_page_header_at(dec->fp, off, hdr, segs, &payload_len, &next_off)) {
                 break;
             }
         }
-        if (next_off > dec->file_size) {
-            break;
-        }
+        last_off = off;
         uint32_t serial = sk_read_u32_le(hdr + 14);
         uint8_t htype = hdr[5];
+        if ((htype & 0x06U) != 0U && past_first_pages && !sk_ogg_page_is_whole(dec->fp, off, dec->file_size)) {
+            htype &= 0x01U; /* A damaged page is no beginning and no end. */
+        }
         if ((htype & 0x02U) == 0U) {
             past_first_pages = true;
         } else if (past_first_pages) {
@@ -2412,6 +2528,7 @@ static bool sk_build_page_index(SKVorbisDecoder *dec, int64_t start_offset) {
 static void sk_calibrate_initial_granule(SKVorbisDecoder *dec) {
     dec->start_granule = 0;
     dec->first_page_trim = 0;
+    dec->gap_open = 0;
 
     if (dec->first_audio_page_idx >= dec->page_count) {
         return;
@@ -2454,7 +2571,9 @@ static void sk_calibrate_initial_granule(SKVorbisDecoder *dec) {
     /* Non-EOS first audio page: if granule_pos < produced, trim (produced - first_gp)
      * leading samples; if granule_pos > produced, stream has a non-zero start granule. */
     if (first_gp >= 0 && (first_htype & 0x04U) == 0U) {
-        if (first_gp < produced) {
+        if (dec->gap_open > 0 && first_gp > produced && (first_gp - produced) / dec->blocksize[1] < dec->gap_open) {
+            /* The song begins with damaged pages: what they held is played as silence. */
+        } else if (first_gp < produced) {
             dec->first_page_trim = produced - first_gp;
         } else if (first_gp > produced) {
             dec->start_granule = first_gp - produced;
@@ -2464,6 +2583,8 @@ static void sk_calibrate_initial_granule(SKVorbisDecoder *dec) {
     /* Rewind back to the start of audio */
     (void)fseeko(dec->fp, (off_t)audio_start_off, SEEK_SET);
     sk_ogg_reset_stream_state(&dec->ogg);
+    dec->gap_open = 0;
+    dec->damaged_places = 0;
 }
 
 /* ============================================================================
@@ -2709,8 +2830,14 @@ static SKVorbisDecoder *sk_vorbis_open_part(FILE *fp, int64_t start_offset, int6
     int64_t final_granule = -1;
     for (size_t i = dec->page_count; i > dec->first_audio_page_idx; i--) {
         if (dec->pages[i - 1].granule_pos >= 0) {
-            final_granule = dec->pages[i - 1].granule_pos;
-            break;
+            if (final_granule < 0) {
+                final_granule = dec->pages[i - 1].granule_pos;
+            }
+            /* A damaged page can name any time. */
+            if (sk_ogg_page_is_whole(fp, dec->pages[i - 1].file_offset, end_offset)) {
+                final_granule = dec->pages[i - 1].granule_pos;
+                break;
+            }
         }
     }
     if (final_granule >= dec->start_granule) {
@@ -2726,6 +2853,7 @@ static SKVorbisDecoder *sk_vorbis_open_part(FILE *fp, int64_t start_offset, int6
     dec->pcm_fifo_avail = 0;
     dec->current_frame = 0;
     dec->pending_discard = dec->first_page_trim;
+    dec->decoded_granule = dec->start_granule - dec->first_page_trim;
     dec->first_page_trim_done = true;
     dec->eof = (dec->first_audio_page_idx >= dec->page_count || dec->total_frames == 0);
 
@@ -2757,17 +2885,19 @@ static int64_t sk_ogg_end_of_song(FILE *fp, int64_t file_size, int64_t offset) {
     uint8_t hdr[27];
     uint8_t segs[255];
     bool past_first_pages = false;
+    int64_t last_off = offset;
     while (offset + 27 <= file_size) {
         int64_t next_off = 0;
-        if (!sk_ogg_read_page_header_at(fp, offset, hdr, segs, NULL, &next_off)) {
-            if (!sk_ogg_find_next_page(fp, file_size, offset + 1, &offset)) {
+        if (!sk_ogg_read_page_header_at(fp, offset, hdr, segs, NULL, &next_off) || next_off > file_size) {
+            if (!sk_ogg_find_next_page(fp, file_size, last_off + 1, &offset) ||
+                !sk_ogg_read_page_header_at(fp, offset, hdr, segs, NULL, &next_off)) {
                 break;
             }
-            continue;
         }
+        last_off = offset;
         if ((hdr[5] & 0x02U) == 0U) {
             past_first_pages = true;
-        } else if (past_first_pages) {
+        } else if (past_first_pages && sk_ogg_page_is_whole(fp, offset, file_size)) {
             return offset;
         }
         offset = next_off;
@@ -2825,6 +2955,7 @@ static bool sk_vorbis_enter_part(SKVorbisDecoder *dec, size_t index) {
     part->parts = dec->parts;
     part->part_count = dec->part_count;
     part->part_index = index;
+    part->damaged_places = dec->damaged_places;
     sk_vorbis_free_contents(dec);
     *dec = *part;
     free(part);
@@ -2908,68 +3039,109 @@ static int64_t sk_vorbis_read_part(SKVorbisDecoder *dec, float *interleaved_out,
         }
 
         /* Drain pending discard samples from FIFO first */
-        if (dec->pcm_fifo_avail > 0 && dec->pending_discard > 0) {
-            int64_t skip = (dec->pcm_fifo_avail < dec->pending_discard)
-                               ? dec->pcm_fifo_avail
-                               : dec->pending_discard;
-            dec->pcm_fifo_read += skip;
-            dec->pcm_fifo_avail -= skip;
-            dec->pending_discard -= skip;
+        if (dec->pending_discard > 0) {
+            dec->pending_discard -= sk_drop_frames(dec, dec->pending_discard);
         }
 
         /* Copy available PCM from FIFO to caller */
-        if (dec->pcm_fifo_avail > 0) {
-            int64_t want = max_frames - frames_written;
-            if (dec->total_frames > 0) {
-                int64_t rem_track = dec->total_frames - dec->current_frame;
-                if (want > rem_track) {
-                    want = rem_track;
-                }
-            }
-            int64_t take = (dec->pcm_fifo_avail < want) ? dec->pcm_fifo_avail : want;
-            if (take > 0) {
-                memcpy(interleaved_out + (size_t)frames_written * (size_t)channels,
-                       dec->pcm_fifo + (size_t)dec->pcm_fifo_read * (size_t)channels,
-                       (size_t)take * (size_t)channels * sizeof(float));
-                dec->pcm_fifo_read += take;
-                dec->pcm_fifo_avail -= take;
-                dec->current_frame += take;
-                frames_written += take;
-                continue;
-            }
+        int64_t want = max_frames - frames_written;
+        if (dec->total_frames > 0 && want > dec->total_frames - dec->current_frame) {
+            want = dec->total_frames - dec->current_frame;
+        }
+        float *out = interleaved_out + (size_t)frames_written * (size_t)channels;
+        int64_t take = 0;
+        if (dec->silence > 0) {
+            take = (dec->silence < want) ? dec->silence : want;
+            memset(out, 0, (size_t)take * (size_t)channels * sizeof(float));
+        } else if (dec->pcm_fifo_avail > 0) {
+            take = (dec->pcm_fifo_avail < want) ? dec->pcm_fifo_avail : want;
+            memcpy(out, dec->pcm_fifo + (size_t)dec->pcm_fifo_read * (size_t)channels,
+                   (size_t)take * (size_t)channels * sizeof(float));
+        }
+        if (take > 0) {
+            (void)sk_drop_frames(dec, take);
+            dec->current_frame += take;
+            frames_written += take;
+            continue;
         }
 
         /* Decode next audio packet */
-        int pkt_res = sk_ogg_next_packet(dec, SK_VORBIS_MAX_AUDIO_PACKET, false);
-        if (pkt_res == 0) {
+        int pkt_res = sk_decode_next(dec);
+        if (pkt_res <= 0) {
             dec->eof = true;
+            if (frames_written == 0 && (pkt_res < 0 || !dec->has_decoded)) {
+                if (out_err != NULL) {
+                    *out_err = SK_CODEC_ERR_CORRUPT;
+                }
+                return -1;
+            }
             break;
-        }
-        if (pkt_res < 0) {
-            dec->eof = true;
-            if (frames_written > 0) {
-                break;
-            }
-            if (out_err != NULL) {
-                *out_err = SK_CODEC_ERR_CORRUPT;
-            }
-            return -1;
-        }
-
-        int64_t produced = 0;
-        if (!sk_decode_audio_packet(dec, dec->ogg.pkt_buf, dec->ogg.pkt_len, &produced)) {
-            dec->eof = true;
-            if (frames_written > 0) {
-                break;
-            }
-            if (out_err != NULL) {
-                *out_err = SK_CODEC_ERR_CORRUPT;
-            }
-            return -1;
         }
     }
 
     return frames_written;
+}
+
+/* Puts the decoder at the beginning of a page, with nothing decoded. */
+static bool sk_vorbis_go_to_page(SKVorbisDecoder *dec, size_t index) {
+    if (fseeko(dec->fp, (off_t)dec->pages[index].file_offset, SEEK_SET) != 0) {
+        return false;
+    }
+    sk_ogg_reset_stream_state(&dec->ogg);
+    dec->has_prev = false;
+    dec->prev_blocksize = 0;
+    dec->pcm_fifo_read = 0;
+    dec->pcm_fifo_avail = 0;
+    dec->silence = 0;
+    dec->gap_open = 0;
+    dec->pending_discard = 0;
+    dec->eof = false;
+    return true;
+}
+
+static SKCodecError sk_vorbis_rewind(SKVorbisDecoder *dec) {
+    if (!sk_vorbis_go_to_page(dec, dec->first_audio_page_idx)) {
+        return SK_CODEC_ERR_IO;
+    }
+    dec->decoded_granule = dec->start_granule - dec->first_page_trim;
+    return SK_CODEC_OK;
+}
+
+/* Decodes the packets up to the end of a page, so that the next frame is the one at its granule position. */
+static SKCodecError sk_vorbis_enter_page(SKVorbisDecoder *dec, size_t anchor_idx) {
+    int64_t anchor_offset = dec->pages[anchor_idx].file_offset;
+    if (!sk_ogg_page_is_whole(dec->fp, anchor_offset, dec->file_size)) {
+        return SK_CODEC_ERR_SEEK;
+    }
+    /* Walk back while header_type has continued flag (0x01) so we start on a page that begins with a fresh packet. */
+    size_t start_idx = anchor_idx;
+    while (start_idx > dec->first_audio_page_idx &&
+           (dec->pages[start_idx].header_type & 0x01U) != 0U) {
+        start_idx--;
+    }
+    if (!sk_vorbis_go_to_page(dec, start_idx)) {
+        return SK_CODEC_ERR_IO;
+    }
+    bool skip_continued = (start_idx > dec->first_audio_page_idx) &&
+                          ((dec->pages[start_idx].header_type & 0x01U) != 0U);
+    for (;;) {
+        if (sk_ogg_next_packet(dec, SK_VORBIS_MAX_AUDIO_PACKET, skip_continued) <= 0 ||
+            dec->ogg.pkt_page_offset > anchor_offset) {
+            return SK_CODEC_ERR_SEEK;
+        }
+        skip_continued = false;
+        int64_t produced = 0;
+        dec->has_decoded |= sk_decode_audio_packet(dec, dec->ogg.pkt_buf, dec->ogg.pkt_len, &produced);
+        if (dec->ogg.pkt_page_offset == anchor_offset && dec->ogg.pkt_last_on_page) {
+            break;
+        }
+    }
+    /* What these packets gave is before the page's end */
+    dec->pcm_fifo_read = 0;
+    dec->pcm_fifo_avail = 0;
+    dec->gap_open = 0;
+    dec->decoded_granule = dec->pages[anchor_idx].granule_pos;
+    return dec->has_prev ? SK_CODEC_OK : SK_CODEC_ERR_SEEK;
 }
 
 static SKCodecError sk_vorbis_seek_part(SKVorbisDecoder *dec, int64_t target_frame) {
@@ -2989,140 +3161,60 @@ static SKCodecError sk_vorbis_seek_part(SKVorbisDecoder *dec, int64_t target_fra
         dec->current_frame = dec->total_frames;
         dec->pcm_fifo_read = 0;
         dec->pcm_fifo_avail = 0;
+        dec->silence = 0;
         dec->pending_discard = 0;
         return SK_CODEC_OK;
     }
 
     int64_t target_granule = target_frame + dec->start_granule;
 
-    /* Find the last non-EOS audio page Q whose granule_pos is valid and <= target_granule */
+    /* The last non-EOS audio page whose granule_pos is valid and <= target_granule. The decoder's overlap state behind it
+     * is the same as in one pass. If that page or the one it continues is damaged, one before it does. */
     size_t anchor_idx = dec->page_count; /* sentinel: none found */
-    for (size_t i = dec->first_audio_page_idx; i < dec->page_count; i++) {
-        if ((dec->pages[i].header_type & 0x04U) != 0U) {
-            break; /* Do not anchor on EOS page (its granule may be trimmed) */
+    if (target_frame > 0) {
+        for (size_t i = dec->first_audio_page_idx; i < dec->page_count; i++) {
+            if ((dec->pages[i].header_type & 0x04U) != 0U || dec->pages[i].granule_pos > target_granule) {
+                break; /* Do not anchor on EOS page (its granule may be trimmed) */
+            }
+            if (dec->pages[i].granule_pos >= 0) {
+                anchor_idx = i;
+            }
         }
-        if (dec->pages[i].granule_pos >= 0 && dec->pages[i].granule_pos <= target_granule) {
-            anchor_idx = i;
-        } else if (dec->pages[i].granule_pos > target_granule) {
+    }
+    SKCodecError err = SK_CODEC_ERR_SEEK;
+    int64_t rem_discard = 0;
+    while (anchor_idx < dec->page_count && err != SK_CODEC_OK) {
+        err = sk_vorbis_enter_page(dec, anchor_idx);
+        rem_discard = target_granule - dec->pages[anchor_idx].granule_pos;
+        if (err == SK_CODEC_OK) {
+            break;
+        }
+        while (anchor_idx > dec->first_audio_page_idx && dec->pages[--anchor_idx].granule_pos < 0) {
+        }
+        if (dec->pages[anchor_idx].granule_pos < 0 || anchor_idx == dec->first_audio_page_idx) {
             break;
         }
     }
-
-    /* Case 1: target_frame is before the end of the first audio page -> restart cleanly from frame 0 */
-    if (anchor_idx == dec->page_count || target_frame == 0) {
-        if (fseeko(dec->fp, (off_t)dec->pages[dec->first_audio_page_idx].file_offset, SEEK_SET) != 0) {
-            return SK_CODEC_ERR_IO;
+    if (err != SK_CODEC_OK) {
+        /* Restart cleanly from frame 0 */
+        err = sk_vorbis_rewind(dec);
+        if (err != SK_CODEC_OK) {
+            return err;
         }
-        sk_ogg_reset_stream_state(&dec->ogg);
-        dec->has_prev = false;
-        dec->prev_blocksize = 0;
-        dec->pcm_fifo_read = 0;
-        dec->pcm_fifo_avail = 0;
-        dec->current_frame = 0;
-        dec->pending_discard = dec->first_page_trim + target_frame;
-        dec->eof = false;
-
-        /* Advance immediately so current_frame equals target_frame and FIFO is ready */
-        while (dec->pending_discard > 0 && !dec->eof) {
-            if (dec->pcm_fifo_avail > 0) {
-                int64_t skip = (dec->pcm_fifo_avail < dec->pending_discard)
-                                   ? dec->pcm_fifo_avail
-                                   : dec->pending_discard;
-                dec->pcm_fifo_read += skip;
-                dec->pcm_fifo_avail -= skip;
-                dec->pending_discard -= skip;
-                continue;
-            }
-            int pkt_res = sk_ogg_next_packet(dec, SK_VORBIS_MAX_AUDIO_PACKET, false);
-            if (pkt_res <= 0) {
-                dec->eof = true;
-                break;
-            }
-            int64_t produced = 0;
-            if (!sk_decode_audio_packet(dec, dec->ogg.pkt_buf, dec->ogg.pkt_len, &produced)) {
-                return SK_CODEC_ERR_CORRUPT;
-            }
-        }
-        dec->current_frame = target_frame;
-        return SK_CODEC_OK;
+        rem_discard = dec->first_page_trim + target_frame;
     }
 
-    /* Case 2: Walk back from anchor_idx while header_type has continued flag (0x01)
-     * so we start on a page that begins cleanly with a fresh packet. */
-    size_t start_idx = anchor_idx;
-    while (start_idx > dec->first_audio_page_idx &&
-           (dec->pages[start_idx].header_type & 0x01U) != 0U) {
-        start_idx--;
-    }
-
-    if (fseeko(dec->fp, (off_t)dec->pages[start_idx].file_offset, SEEK_SET) != 0) {
-        return SK_CODEC_ERR_IO;
-    }
-    sk_ogg_reset_stream_state(&dec->ogg);
-    dec->has_prev = false;
-    dec->prev_blocksize = 0;
-    dec->pcm_fifo_read = 0;
-    dec->pcm_fifo_avail = 0;
-    dec->pending_discard = 0;
-    dec->eof = false;
-
-    int64_t anchor_offset = dec->pages[anchor_idx].file_offset;
-    int64_t anchor_granule = dec->pages[anchor_idx].granule_pos;
-    bool skip_continued = (start_idx > dec->first_audio_page_idx) &&
-                          ((dec->pages[start_idx].header_type & 0x01U) != 0U);
-
-    /* Decode all packets through the end of anchor_idx to prime overlap state
-     * identically at exact granule position `anchor_granule`. */
-    bool reached_anchor = false;
-    while (!reached_anchor) {
-        int pkt_res = sk_ogg_next_packet(dec, SK_VORBIS_MAX_AUDIO_PACKET, skip_continued);
-        skip_continued = false;
-        if (pkt_res <= 0) {
-            return SK_CODEC_ERR_SEEK;
-        }
-        int64_t produced = 0;
-        if (!sk_decode_audio_packet(dec, dec->ogg.pkt_buf, dec->ogg.pkt_len, &produced)) {
-            return SK_CODEC_ERR_CORRUPT;
-        }
-        /* Discard PCM produced on pages <= anchor_idx */
-        dec->pcm_fifo_read = 0;
-        dec->pcm_fifo_avail = 0;
-
-        if (dec->ogg.pkt_page_offset == anchor_offset && dec->ogg.pkt_last_on_page) {
-            reached_anchor = true;
-        } else if (dec->ogg.pkt_page_offset > anchor_offset) {
-            return SK_CODEC_ERR_SEEK;
-        }
-    }
-
-    if (!dec->has_prev) {
-        return SK_CODEC_ERR_SEEK;
-    }
-
-    /* Now decoder overlap state is bit-exact at frame `anchor_granule - start_granule`.
-     * Decode and discard the remaining `(target_granule - anchor_granule)` samples. */
-    int64_t rem_discard = target_granule - anchor_granule;
+    /* Advance immediately so current_frame equals target_frame and the FIFO is ready */
     while (rem_discard > 0) {
-        if (dec->pcm_fifo_avail > 0) {
-            int64_t skip = (dec->pcm_fifo_avail < rem_discard) ? dec->pcm_fifo_avail : rem_discard;
-            dec->pcm_fifo_read += skip;
-            dec->pcm_fifo_avail -= skip;
-            rem_discard -= skip;
-            continue;
-        }
-        int pkt_res = sk_ogg_next_packet(dec, SK_VORBIS_MAX_AUDIO_PACKET, false);
-        if (pkt_res <= 0) {
+        int64_t dropped = sk_drop_frames(dec, rem_discard);
+        rem_discard -= dropped;
+        if (dropped == 0 && sk_decode_next(dec) <= 0) {
             dec->eof = true;
             break;
-        }
-        int64_t produced = 0;
-        if (!sk_decode_audio_packet(dec, dec->ogg.pkt_buf, dec->ogg.pkt_len, &produced)) {
-            return SK_CODEC_ERR_CORRUPT;
         }
     }
 
     dec->current_frame = target_frame;
-    dec->pending_discard = 0;
     return SK_CODEC_OK;
 }
 
@@ -3162,4 +3254,8 @@ SKCodecError sk_vorbis_seek(SKVorbisDecoder *dec, int64_t target_frame) {
         return SK_CODEC_ERR_CORRUPT;
     }
     return sk_vorbis_seek_part(dec, target_frame - dec->parts[index].first_frame);
+}
+
+int64_t sk_vorbis_damaged_places(const SKVorbisDecoder *dec) {
+    return dec == NULL ? 0 : dec->damaged_places;
 }

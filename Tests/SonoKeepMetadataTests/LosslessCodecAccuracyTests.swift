@@ -32,6 +32,73 @@ final class LosslessCodecAccuracyTests: XCTestCase {
         try assertDecodes(Self.monkeys24, "loud.ape", frames: 128, channels: 1, fingerprint: 0x8a3e_6cc3_fb44_9b25)
     }
 
+    /// The table of places in the file has 32 bits and starts again at 0 every 4 GB. Such a file was called damaged. Most of
+    /// this one is a hole that takes no space on the drive.
+    func testMonkeysAudioAboveFourGigabytesPlaysToTheEnd() throws {
+        let small = try XCTUnwrap(Data(base64Encoded: Self.monkeys24, options: .ignoreUnknownCharacters))
+        func little<T: FixedWidthInteger>(_ value: T) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
+        let silent = 75, spacing = 60 * 1_024 * 1_024, blocks = 73_728
+        let tableEnd = 76 + 4 * (silent + 1), sound = small[(small.startIndex + 124)...]
+        let places = (0...silent).map { tableEnd + $0 * spacing }
+        var head = Data(small.prefix(76))
+        head.replaceSubrange(16..<24, with: little(UInt32(4 * (silent + 1))) + little(UInt32(0)))
+        head.replaceSubrange(24..<32, with: little(UInt64(silent * spacing + sound.count)))
+        head.replaceSubrange(64..<68, with: little(UInt32(silent + 1)))
+        for place in places { head += little(UInt32(truncatingIfNeeded: place)) }
+        let url = try write(head, "large.ape")
+        let handle = try FileHandle(forWritingTo: url)
+        defer { try? handle.close() }
+        for place in places.dropLast() {
+            try handle.seek(toOffset: UInt64(place))
+            try handle.write(contentsOf: little(UInt32(0x8000_0000)) + little(UInt32(1)))
+        }
+        try handle.seek(toOffset: UInt64(places[silent]))
+        try handle.write(contentsOf: sound)
+        XCTAssertGreaterThan(places[silent], 1 << 32)
+
+        func end(of url: URL, from frame: Int) throws -> [Float] {
+            let reader = try NativeSandboxAudioReader(url: url)
+            defer { reader.close() }
+            XCTAssertEqual(reader.format.totalFrames, Int64(frame + 128))
+            try reader.seek(toFrame: Int64(frame))
+            var samples = [Float](repeating: 0, count: 200)
+            let read = try samples.withUnsafeMutableBufferPointer { try reader.readFrames(into: $0.baseAddress!, maxFrames: 200) }
+            return Array(samples.prefix(read))
+        }
+        let expected = try end(of: write(small, "small.ape"), from: 0)
+        XCTAssertEqual(expected.count, 128)
+        XCTAssertEqual(try end(of: url, from: silent * blocks), expected)
+        XCTAssertEqual(try MetadataIO.readTrack(at: url).track.durationSeconds, Double(silent * blocks + 128) / 44_100, accuracy: 0.001)
+    }
+
+    /// Some programs put the tag of an MP3 in front. Such a song was missing in the library and did not play.
+    func testATagInFrontOfMonkeysAudioOrWavPackIsPassedOver() throws {
+        let picture = EmbeddedArtwork(mimeType: "image/jpeg", width: 1, height: 1, data: Data([0xFF, 0xD8, 0xFF, 0xE0]) + Data(count: 200_000))
+        var tags = Track(filePath: "", title: "In front", artists: ["Artist"])
+        for (text, name, format, frames) in [(Self.monkeys24, "a.ape", AudioFormat.ape, 128), (Self.loud16, "a.wv", .wavpack, 3_000)] {
+            let plain = try XCTUnwrap(Data(base64Encoded: text, options: .ignoreUnknownCharacters))
+            for artworks in [[], [picture]] {
+                let data = ID3TagCodec.buildID3v2(from: tags, artworks: artworks) + plain
+                let url = try write(data, name)
+                XCTAssertEqual(MetadataIO.detectMagicFormat(at: url), format)
+                XCTAssertEqual(MetadataIO.detectMagicFormat(data: data), format)
+                let (track, found) = try MetadataIO.readTrack(at: url)
+                XCTAssertEqual(track.format, format)
+                XCTAssertEqual(track.title, "In front")
+                XCTAssertEqual(found.count, artworks.count)
+                XCTAssertEqual(track.durationSeconds, try readTrack(text, "plain-\(name)").durationSeconds)
+                XCTAssertEqual(try decode(url).frames, frames)
+                // The file's own tag counts more, and writing it leaves the sound alone.
+                tags.title = "Own"
+                let edited = try MetadataIO.serializeUpdatedFile(originalData: data, fileExtension: url.pathExtension, track: tags, artworks: [])
+                tags.title = "In front"
+                let editedURL = try write(edited, "edited-\(name)")
+                XCTAssertEqual(try MetadataIO.readTrack(at: editedURL).track.title, "Own")
+                XCTAssertEqual(try decode(editedURL).fingerprint, try decode(url).fingerprint)
+            }
+        }
+    }
+
     func testWavPackShowsItsRealSampleRateChannelsAndQuality() throws {
         let rate = try readTrack(Self.rate176, "rate.wv")
         XCTAssertEqual(rate.sampleRate, 176_400)

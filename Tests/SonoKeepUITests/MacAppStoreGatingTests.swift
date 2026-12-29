@@ -10,9 +10,13 @@ import XCTest
 final class MacAppStoreGatingTests: XCTestCase {
     func testDistributionFlagAndSupportedAudioExtensions() {
         let masExtensions: Set<String> = [
-            "flac", "alac", "mp3", "aac", "m4a", "wav", "aiff", "aif",
-            "dsf", "dff", "ogg", "opus", "wv", "ape"
+            "flac", "alac", "mp3", "aac", "m4a", "wav", "wave", "aiff", "aif", "aifc",
+            "dsf", "dff", "ogg", "oga", "opus", "wv", "ape"
         ]
+        // Other endings of formats that play in both builds: songs with them were left out here without a word.
+        for ext in ["wave", "aifc", "oga"] {
+            XCTAssertTrue(AudioFormat.isSupportedInCurrentBuild(fileExtension: ext, isMacAppStore: true), ext)
+        }
 
         #if MAC_APP_STORE
         XCTAssertTrue(AppDistribution.isMacAppStore)

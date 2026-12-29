@@ -105,8 +105,8 @@ public enum AudioFormat: String, Codable, CaseIterable, Sendable, Hashable {
     public static let macAppStoreUnsupportedExtensions: Set<String> = ["wma"]
 
     public static let macAppStoreSupportedExtensions: Set<String> = [
-        "flac", "alac", "mp3", "aac", "m4a", "wav", "aiff", "aif",
-        "dsf", "dff", "ogg", "opus", "wv", "ape"
+        "flac", "alac", "mp3", "aac", "m4a", "wav", "wave", "aiff", "aif", "aifc",
+        "dsf", "dff", "ogg", "oga", "opus", "wv", "ape"
     ]
 
     public static let directDistributionSupportedExtensions: Set<String> = [

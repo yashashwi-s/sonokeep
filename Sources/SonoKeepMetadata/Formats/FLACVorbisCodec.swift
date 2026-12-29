@@ -35,8 +35,8 @@ public enum VorbisCommentCodec {
         var styles: [String] = []
 
         for _ in 0..<count {
-            let itemLen = Int(try reader.readUInt32LE())
-            guard itemLen <= reader.remaining else { break }
+            // A damaged list can name more comments than it holds. The ones in front of that are still read.
+            guard let itemLen = try? Int(reader.readUInt32LE()), itemLen <= reader.remaining else { break }
             let rawBytes = try reader.readBytes(itemLen)
             let entry = String(decoding: rawBytes, as: UTF8.self)
             guard let eqIdx = entry.firstIndex(of: "=") else { continue }
@@ -809,7 +809,13 @@ public enum FLACVorbisCodec {
                     track.corruptionReason = "Invalid FLAC STREAMINFO length (\(payload.count))"
                 }
             case 4: // VORBIS_COMMENT
-                try VorbisCommentCodec.parse(data: payload, into: &track, artworks: &artworks)
+                // The sound is all there without its tags, so the song still belongs into the library.
+                do {
+                    try VorbisCommentCodec.parse(data: payload, into: &track, artworks: &artworks)
+                } catch {
+                    track.isCorrupt = true
+                    track.corruptionReason = "FLAC tags are damaged: \(error.localizedDescription)"
+                }
             case 6: // PICTURE
                 if let art = try? VorbisCommentCodec.parseFLACPictureBlock(payload) {
                     artworks.append(art)

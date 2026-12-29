@@ -46,6 +46,7 @@ public final class NativeSandboxAudioReader: @unchecked Sendable {
     /// The songs of a chained Opus file, and which of them the decoder is for. The other decoders do this themselves.
     private var opusParts: [NativeOpusDecoder.Part] = []
     private var opusPart = 0
+    private var leftOpusDamage = 0
     private var _currentFrame: Int64 = 0
     private var reachedEOF: Bool = false
     private var closed: Bool = false
@@ -131,6 +132,23 @@ public final class NativeSandboxAudioReader: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return closed || reachedEOF
+    }
+
+    /// How many damaged places of an Ogg Vorbis or Opus file have been read so far. They are played as silence, so that the
+    /// rest of the song is still heard. Damage in the other formats ends the reading with an error.
+    var damagedPlaces: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        switch backend {
+        case .opus(let dec): return leftOpusDamage + dec.damagedPlaces
+        case .vorbis(let ptr): return Int(sk_vorbis_damaged_places(ptr))
+        default: return 0
+        }
+    }
+
+    /// The error for a file with such places.
+    var damageError: SonoKeepError {
+        Self.mapCError(SK_CODEC_ERR_CORRUPT, codec: audioFormat.displayName, fileName: url.lastPathComponent)
     }
 
     /// Reads up to `maxFrames` interleaved Float32 frames into `interleavedBuffer`.
@@ -475,6 +493,7 @@ public final class NativeSandboxAudioReader: @unchecked Sendable {
 
     private func enterOpusPart(_ index: Int, leaving decoder: NativeOpusDecoder) throws -> NativeOpusDecoder {
         let next = try decoder.decoder(for: opusParts[index])
+        leftOpusDamage += decoder.damagedPlaces
         decoder.close()
         backend = .opus(next)
         opusPart = index

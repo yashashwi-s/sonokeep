@@ -560,7 +560,35 @@ final class FormatCodecTests: XCTestCase {
         XCTAssertEqual(track.codecName, "DSD128 (DFF)")
         XCTAssertEqual(track.durationSeconds, 16384 * 8 / 2 / 5_644_800, accuracy: 0.0001)
         // Bytes missing inside are something else
-        XCTAssertThrowsError(try RIFFAndDSDCodec.readDFF(data: whole.dropLast(40), url: url))
+        XCTAssertTrue(try RIFFAndDSDCodec.readDFF(data: whole.dropLast(40), url: url).track.isCorrupt)
+    }
+
+    /// An unfinished download of a .dff was not shown at all, while the same .dsf was, with its mark.
+    func testHalfADFFIsASongThatIsMarkedAsDamaged() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).dff")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try TestAudioFixtures.writeSyntheticDFF(to: url, title: "Title", artist: "Artist")
+        let whole = try Data(contentsOf: url)
+        XCTAssertFalse(try RIFFAndDSDCodec.readDFF(data: whole, url: url).track.isCorrupt)
+        let sound = try XCTUnwrap(whole.range(of: Data("DSD ".utf8), in: 16..<whole.count)).upperBound + 8
+        let track = try RIFFAndDSDCodec.readDFF(data: Data(whole.prefix(sound + 8_192)), url: url).track
+        XCTAssertTrue(track.isCorrupt)
+        XCTAssertEqual(track.title, "Title")
+        XCTAssertEqual(track.durationSeconds, 8_192 * 8 / 2 / 5_644_800, accuracy: 0.0001)
+    }
+
+    /// Some programs write 0 or the bits for the bytes in a second. The song was then eight times too short.
+    func testLengthOfAWAVWithAWrongByteRate() throws {
+        func little(_ value: Int, _ bytes: Int) -> Data { Data((0..<bytes).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) }) }
+        for wrong in [0, 1, 1_411_200, 0xFFFF_FFFF] {
+            let format = little(1, 2) + little(2, 2) + little(44_100, 4) + little(wrong, 4) + little(4, 2) + little(16, 2)
+            let sound = Data("data".utf8) + little(88_200, 4) + Data(count: 88_200)
+            let body = Data("WAVEfmt ".utf8) + little(16, 4) + format + sound
+            let file = Data("RIFF".utf8) + little(body.count, 4) + body
+            let track = try RIFFAndDSDCodec.readWAV(data: file, url: URL(fileURLWithPath: "/a.wav")).track
+            XCTAssertEqual(track.durationSeconds, 0.5, accuracy: 0.0001, "\(wrong)")
+            XCTAssertEqual(track.bitrateKbps, 1_411, "\(wrong)")
+        }
     }
 
     func testCompressedDFFKnowsItsLength() throws {

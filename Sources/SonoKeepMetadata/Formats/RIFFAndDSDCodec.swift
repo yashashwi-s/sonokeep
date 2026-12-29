@@ -91,6 +91,10 @@ public enum RIFFAndDSDCodec {
                     track.isLossless = (audioFormat == 1 || audioFormat == 3 || audioFormat == 0xFFFE)
                     // Neither samples as they are nor A-law and µ-law, which take one byte each.
                     isPacked = !track.isLossless && audioFormat != 6 && audioFormat != 7
+                    // The bytes in a second are only a hint, and some programs write 0 or the bits. The size of one sample
+                    // for all channels is what the sound is read by.
+                    let frameBytes = Int(readUInt16LE(payload, at: 12))
+                    if !isPacked, frameBytes > 0, sampleRate > 0 { byteRate = frameBytes * sampleRate }
                 }
             case "fact":
                 if payload.count >= 4 { compressedSamples = Int(readUInt32LE(payload, at: 0)) }
@@ -1171,11 +1175,11 @@ public enum RIFFAndDSDCodec {
             throw SonoKeepError.corruptFile("Invalid DSDIFF (DFF) file: missing FRM8/DSD header")
         }
         let frm8Size = readUInt64BE(data, at: 4)
-        guard frm8Size >= 4,
-              let declaredEnd = Int(exactly: frm8Size).flatMap({ checkedAdd(12, $0) }),
-              declaredEnd <= data.count else {
-            throw SonoKeepError.corruptFile("Invalid or truncated DSDIFF (DFF) file: FRM8 chunk extends past EOF")
+        guard frm8Size >= 4 else {
+            throw SonoKeepError.corruptFile("Invalid DSDIFF (DFF) file: FRM8 chunk too small")
         }
+        // An unfinished download is a song that is marked as damaged, as with the other formats. The player plays what is there.
+        let declaredEnd = Int(exactly: frm8Size).flatMap { checkedAdd(12, $0) } ?? .max
 
         var track = Track(
             sourceID: sourceID,
@@ -1190,6 +1194,10 @@ public enum RIFFAndDSDCodec {
             isLossless: true,
             isHiRes: true
         )
+        if declaredEnd > data.count {
+            track.isCorrupt = true
+            track.corruptionReason = "DSDIFF (DFF) file declares \(declaredEnd) bytes but file has \(data.count) bytes"
+        }
         var artworks: [EmbeddedArtwork] = []
 
         var dsdAudioBytes: UInt64 = 0
@@ -1204,7 +1212,10 @@ public enum RIFFAndDSDCodec {
                   payloadEnd <= data.count else {
                 // Some taggers leave a few bytes behind the last chunk. The song itself is complete by then.
                 if offset >= declaredEnd { break }
-                throw SonoKeepError.corruptFile("Invalid DFF file: chunk '\(chunkID)' extends past EOF")
+                track.isCorrupt = true
+                track.corruptionReason = "DFF chunk '\(chunkID)' extends past EOF"
+                if chunkID == "DSD " { dsdAudioBytes = UInt64(data.count - payloadStart) }
+                break
             }
 
             switch chunkID {

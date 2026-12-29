@@ -576,9 +576,12 @@ AUDIO_DOC_EXTENSIONS="$(cat <<'EXTS'
                 <string>aac</string>
                 <string>m4a</string>
                 <string>wav</string>
+                <string>wave</string>
                 <string>aiff</string>
                 <string>aif</string>
+                <string>aifc</string>
                 <string>ogg</string>
+                <string>oga</string>
                 <string>opus</string>
                 <string>wv</string>
                 <string>ape</string>

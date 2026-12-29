@@ -145,7 +145,7 @@ final class UnusualOggTests: XCTestCase {
     }
 
     /// Three seconds of a rising tone, one channel, in pages of 0.2 seconds.
-    private static let opusTone = """
+    static let opusTone = """
         T2dnUwACAAAAAAAAAAAAAAAAAAAAAAIotXIBE09wdXNIZWFkAQE4AYC7AAAAAABPZ2dTAAAAAAAAAAAAAAAAAAABAAAASZW+VAEuT3B1c1RhZ3MGAAAAZmZtcGVnAQAAABQAAABlbmNvZGVyPUxhdm
         MgbGlib3B1c09nZ1MAAIAlAAAAAAAAAAAAAAIAAACt2MgKChsVEg8QERMTEBAIg25R1OB3aU5v7Oqcdd6PRgnfTayci4cQfFcIsUmW/ta6xey6jDqxIgI4g3ZZPFAIpQb2DS0I7Aqea5I4Vjbnh+gI
         pRAgTlks9YU/5J78HYQIpRAgTlkRx8iuBPKZbNVwCKQDcS9MixTGLXDrkB9bMoAIpRAgTljoNhChW84u2OgBxrXACKUW+TsRBejAgkhCPfoQPAD5gAilFvk7EPus5ve+k6zblEIIpQbBlENInVKfH/

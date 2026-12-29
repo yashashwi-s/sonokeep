@@ -20,11 +20,15 @@ public enum MetadataIO {
 
         if head4 == "OggS" {
             guard data.count >= 28 else { return nil }
-            let segCount = Int(data[base + 26])
-            let payloadStart = 27 + segCount
-            if payloadStart + 8 <= data.count {
-                let sig = String(decoding: data[(base + payloadStart)..<(base + payloadStart + 8)], as: UTF8.self)
-                if sig == "OpusHead" { return .opus }
+            // The first pages of all streams stand together at the beginning. A video can come before the music.
+            var page = 0
+            while page + 27 <= data.count, data[base + page + 5] & 0x02 != 0 {
+                let payloadStart = page + 27 + Int(data[base + page + 26])
+                guard payloadStart + 8 <= data.count else { break }
+                let signature = data[(base + payloadStart)..<(base + payloadStart + 8)]
+                if signature.elementsEqual("OpusHead".utf8) { return .opus }
+                if signature.dropFirst().starts(with: "vorbis".utf8) { break }
+                page = payloadStart + data[(base + page + 27)..<(base + payloadStart)].reduce(0) { $0 + Int($1) }
             }
             return .ogg
         }
@@ -76,6 +80,8 @@ public enum MetadataIO {
                 if postMagic == "fLaC" {
                     return .flac
                 }
+                if postMagic == "MAC " { return .ape }
+                if postMagic == "wvpk" { return .wavpack }
             }
             if leadEnd > 0 && leadEnd < trailStart {
                 let mpeg = ID3TagCodec.inspectMPEGStream(data: data, audioStart: leadEnd, audioEnd: trailStart, countsFrames: false)
@@ -157,8 +163,11 @@ public enum MetadataIO {
                   audioSlice.count >= 4 else {
                 return nil
             }
-            if String(decoding: audioSlice[0..<4], as: UTF8.self) == "fLaC" {
-                return .flac
+            switch String(decoding: audioSlice[0..<4], as: UTF8.self) {
+            case "fLaC": return .flac
+            case "MAC ": return .ape
+            case "wvpk": return .wavpack
+            default: break
             }
             var audioEnd = audioSlice.count
             // If we read to EOF, strip trailing ID3v1/APEv2 from the slice before checking MPEG frames
@@ -243,6 +252,20 @@ public enum MetadataIO {
         }
 
         let format = detectFormat(data: data, fileExtension: url.pathExtension)
+        if format == .ape || format == .wavpack, data.starts(with: "ID3".utf8) {
+            // Some programs put the tag of an MP3 in front of these. It counts where the file's own tag says nothing.
+            let start = data.startIndex, end = start + ID3TagCodec.locateMP3TagRegions(in: data).leadingEnd
+            let sound = data.subdata(in: end..<data.endIndex)
+            guard !sound.starts(with: "ID3".utf8) else {
+                throw SonoKeepError.corruptFile(String(localized: "Unrecognized or corrupt audio header in \(url.lastPathComponent)"))
+            }
+            var (track, artworks) = try readTrack(data: sound, at: url, sourceID: sourceID)
+            if !track.tagTypes.contains(.apev2) {
+                try? ID3TagCodec.parseID3v2(data: data.subdata(in: start..<end), into: &track, artworks: &artworks)
+                ImageInspectHelper.applyArtworkSummary(artworks: artworks, to: &track)
+            }
+            return (track, artworks)
+        }
         var (track, artworks): (Track, [EmbeddedArtwork])
 
         switch format {

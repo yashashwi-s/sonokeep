@@ -1627,12 +1627,13 @@ public enum ID3TagCodec {
         let (_, entriesData) = splitFirstNullTerminated(afterHeader, encoding: encoding)
 
         var lines: [String] = []
-        var cursor = entriesData
-        while !cursor.isEmpty {
-            let (text, remainder) = splitFirstNullTerminated(cursor, encoding: encoding)
-            guard remainder.count >= 4 else { break }
-            let ts = readUInt32BE(remainder, at: 0)
-            cursor = Data(remainder.dropFirst(4))
+        var cursor = 0
+        while cursor < entriesData.count, lines.count < 100_000 {
+            let (end, next) = firstTerminator(in: entriesData, from: cursor, encoding: encoding)
+            guard entriesData.count - next >= 4 else { break }
+            let text = decodeSingleString(Data(entriesData[cursor..<end]), encoding: encoding)
+            let ts = readUInt32BE(entriesData, at: next)
+            cursor = next + 4
 
             let seconds: Double = (timestampFormat == 2) ? (Double(ts) / 1000.0) : (Double(ts) * 0.026122)
             let mins = Int(seconds) / 60
@@ -1803,26 +1804,38 @@ public enum ID3TagCodec {
         }
     }
 
+    /// Where the string that begins at `start` ends, and where the next one begins.
+    private static func firstTerminator(in data: Data, from start: Int, encoding: UInt8) -> (end: Int, next: Int) {
+        let wide = isUTF16Encoding(encoding)
+        let found = data[start...].withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> Int? in
+            guard wide else { return bytes.firstIndex(of: 0) }
+            return stride(from: 0, to: bytes.count - 1, by: 2).first { bytes[$0] == 0 && bytes[$0 + 1] == 0 }
+        }
+        guard let found else { return (data.endIndex, data.endIndex) }
+        return (start + found, start + found + (wide ? 2 : 1))
+    }
+
     private static func decodeNullSeparatedStrings(_ data: Data, encoding: UInt8) -> [String] {
         var result: [String] = []
-        var remaining = data
         // Many taggers write one byte-order mark for the whole list, so later strings follow the first one.
         let listByteOrder: Data? = {
             guard encoding == 1, data.count >= 2 else { return nil }
             let mark = Data(data.prefix(2))
             return mark == Data([0xFF, 0xFE]) || mark == Data([0xFE, 0xFF]) ? mark : nil
         }()
-        while !remaining.isEmpty {
-            if let listByteOrder, remaining.count >= 2, !(remaining[0] == 0 && remaining[1] == 0) {
-                let mark = Data(remaining.prefix(2))
+        // Without copying what is left for every string: a damaged frame can be megabytes of zeros. No field has this many values.
+        var start = data.startIndex
+        while start < data.endIndex, result.count < 10_000 {
+            let (end, next) = firstTerminator(in: data, from: start, encoding: encoding)
+            var piece = Data(data[start..<end])
+            if let listByteOrder, data.endIndex - start >= 2, !(data[start] == 0 && data[start + 1] == 0) {
+                let mark = Data(data[start..<(start + 2)])
                 if mark != Data([0xFF, 0xFE]) && mark != Data([0xFE, 0xFF]) {
-                    remaining = listByteOrder + remaining
+                    piece = listByteOrder + piece
                 }
             }
-            let (s, rest) = splitFirstNullTerminated(remaining, encoding: encoding)
-            result.append(s)
-            if rest.count == remaining.count { break }
-            remaining = rest
+            result.append(decodeSingleString(piece, encoding: encoding))
+            start = next
         }
         // Strip trailing empty element caused by a single trailing NUL terminator
         while result.last == "" && result.count > 1 {
