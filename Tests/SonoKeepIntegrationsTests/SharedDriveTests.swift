@@ -2,6 +2,7 @@ import Foundation
 import XCTest
 @testable import SonoKeepCore
 @testable import SonoKeepIntegrations
+@testable import SonoKeepMetadata
 
 /// Several sync targets, several Macs and the version before this one share the folder of a drive.
 final class SharedDriveTests: XCTestCase {
@@ -28,6 +29,25 @@ final class SharedDriveTests: XCTestCase {
         )
     }
 
+    /// One second of a tone. A song that is converted has to be real: Apple's converter refuses anything else.
+    private func realSong(_ title: String, number: Int) throws -> Track {
+        func little(_ value: Int, _ bytes: Int) -> Data { Data((0..<bytes).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) }) }
+        var sound = Data()
+        for frame in 0..<44_100 {
+            let sample = little(Int(8_000 * sin(Double(frame) * 0.0627)), 2)
+            sound += sample + sample
+        }
+        var data = Data("RIFF".utf8) + little(36 + sound.count, 4) + Data("WAVEfmt ".utf8) + little(16, 4)
+        data += little(1, 2) + little(2, 2) + little(44_100, 4) + little(176_400, 4) + little(4, 2) + little(16, 2)
+        data += Data("data".utf8) + little(sound.count, 4) + sound
+        let file = folder.appendingPathComponent("\(title).wav")
+        try data.write(to: file)
+        return Track(
+            filePath: file.path, format: .wav, sampleRate: 44_100, bitDepth: 16, durationSeconds: 1, isLossless: true,
+            title: title, artists: ["Artist"], album: "Album", albumArtists: ["Artist"], trackNumber: number
+        )
+    }
+
     private func profile(_ rule: PortableTranscodeRule = .keepOriginal, removing: Bool = false) -> PortableSyncProfile {
         var profile = PortableSyncProfile.defaultProfile(for: .usbDrive, destinationURL: drive)
         profile.transcodeRule = rule
@@ -49,7 +69,7 @@ final class SharedDriveTests: XCTestCase {
 
     private func songsThere() throws -> [String] {
         try FileManager.default.subpathsOfDirectory(atPath: drive.path)
-            .filter { ["flac", "m4a"].contains(($0 as NSString).pathExtension) }
+            .filter { ["flac", "m4a", "wav"].contains(($0 as NSString).pathExtension) }
             .map { ($0 as NSString).lastPathComponent }.sorted()
     }
 
@@ -131,7 +151,7 @@ final class SharedDriveTests: XCTestCase {
 
     /// The first target changes its format. The second still gets the one it asked for.
     func testAnotherFormatForASharedFileIsNoticedByTheOtherTarget() async throws {
-        let one = try song("One", number: 1)
+        let one = try realSong("One", number: 1)
         var first = profile(.transcodeLosslessToAAC(bitrateKbps: 256))
         let second = profile(.transcodeLosslessToAAC(bitrateKbps: 256))
         try await sync(first, [one], list: "A")
@@ -144,6 +164,13 @@ final class SharedDriveTests: XCTestCase {
         XCTAssertEqual(try songsThere(), ["01 One (2).m4a", "01 One.m4a"])
         let last = try await sync(second, [one], list: "B")
         XCTAssertEqual(last.transcodedCount, 0)
+        #if canImport(AudioToolbox)
+        for name in try songsThere() {
+            let copy = try MetadataIO.readTrack(at: drive.appendingPathComponent("Music/Artist/Album/\(name)")).track
+            XCTAssertEqual(copy.format, .aac, name)
+            XCTAssertEqual(copy.durationSeconds, 1, accuracy: 0.2, name)
+        }
+        #endif
     }
 
     /// Two Macs have different songs under the same names. The first one is replaced once and then gets a place of its own.
@@ -180,7 +207,7 @@ final class SharedDriveTests: XCTestCase {
 
     /// The target was removed from the list of devices and added again, so it has another number.
     func testATargetAddedAgainGoesOnWhereItWas() async throws {
-        let one = try song("One", number: 1), two = try song("Two", number: 2)
+        let one = try realSong("One", number: 1), two = try song("Two", number: 2)
         let old = profile(), other = profile()
         try await sync(old, [one, two], list: "Mix")
         try await sync(other, [two], list: "Other")
