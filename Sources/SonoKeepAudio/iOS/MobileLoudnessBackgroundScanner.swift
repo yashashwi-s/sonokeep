@@ -49,6 +49,66 @@ public actor MobileLoudnessBackgroundScanner {
 
     public static let backgroundTaskIdentifier = "audio.sonokeep.mac.loudness"
 
+    private static let defaultSubmitScheduledProcessing: @Sendable (Bool) -> Void = { requiresExternalPower in
+        #if os(iOS)
+        let request = BGProcessingTaskRequest(identifier: MobileLoudnessBackgroundScanner.backgroundTaskIdentifier)
+        request.requiresNetworkConnectivity = false
+        request.requiresExternalPower = requiresExternalPower
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 60)
+        try? BGTaskScheduler.shared.submit(request)
+        #else
+        _ = requiresExternalPower
+        #endif
+    }
+
+    private static let defaultCancelScheduledProcessing: @Sendable () -> Void = {
+        #if os(iOS)
+        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: MobileLoudnessBackgroundScanner.backgroundTaskIdentifier)
+        #endif
+    }
+
+    private final class SchedulerControlBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var enabledCheck: @Sendable () -> Bool = { true }
+        private var submitHandler: @Sendable (Bool) -> Void = MobileLoudnessBackgroundScanner.defaultSubmitScheduledProcessing
+        private var cancelHandler: @Sendable () -> Void = MobileLoudnessBackgroundScanner.defaultCancelScheduledProcessing
+
+        var isLoudnessLevelingEnabled: @Sendable () -> Bool {
+            get { lock.withLock { enabledCheck } }
+            set { lock.withLock { enabledCheck = newValue } }
+        }
+
+        var submitScheduledProcessing: @Sendable (Bool) -> Void {
+            get { lock.withLock { submitHandler } }
+            set { lock.withLock { submitHandler = newValue } }
+        }
+
+        var cancelScheduledProcessing: @Sendable () -> Void {
+            get { lock.withLock { cancelHandler } }
+            set { lock.withLock { cancelHandler = newValue } }
+        }
+    }
+    private static let schedulerControl = SchedulerControlBox()
+
+    /// Reports whether background loudness scanning and rescheduling are allowed
+    /// (loudness levelling is enabled and not stopped by the user). Defaults to `{ true }`.
+    public static var isLoudnessLevelingEnabled: @Sendable () -> Bool {
+        get { schedulerControl.isLoudnessLevelingEnabled }
+        set { schedulerControl.isLoudnessLevelingEnabled = newValue }
+    }
+
+    /// Submits a scheduled background processing request. Defaults to `BGTaskScheduler.shared.submit` on iOS.
+    public static var submitScheduledProcessing: @Sendable (Bool) -> Void {
+        get { schedulerControl.submitScheduledProcessing }
+        set { schedulerControl.submitScheduledProcessing = newValue }
+    }
+
+    /// Cancels any pending background processing request. Defaults to `BGTaskScheduler.shared.cancel` on iOS.
+    public static var cancelScheduledProcessing: @Sendable () -> Void {
+        get { schedulerControl.cancelScheduledProcessing }
+        set { schedulerControl.cancelScheduledProcessing = newValue }
+    }
+
     private let database: LibraryDatabase
     private var scanTask: Task<Int, Never>?
     private var isScanning: Bool = false
@@ -56,6 +116,11 @@ public actor MobileLoudnessBackgroundScanner {
     private var scanNumber = 0
 
     #if os(iOS)
+    private final class BGTaskBox: @unchecked Sendable {
+        let task: BGProcessingTask
+        init(_ task: BGProcessingTask) { self.task = task }
+    }
+
     private final class BGRegistrationState: @unchecked Sendable {
         let lock = NSLock()
         var hasRegistered = false
@@ -106,33 +171,169 @@ public actor MobileLoudnessBackgroundScanner {
                 task.setTaskCompleted(success: false)
                 return
             }
-            guard let db = Self.sharedDatabaseProvider?() else {
+            guard let db = Self.sharedDatabaseProvider?(),
+                  Self.isLoudnessLevelingEnabled() else {
                 processingTask.setTaskCompleted(success: true)
                 return
             }
 
             let scanner = MobileLoudnessBackgroundScanner(database: db)
-            let work = Task(priority: .background) {
-                let scanned = await scanner.scanMissingTracks(maxTracks: 150)
-                processingTask.setTaskCompleted(success: scanned >= 0)
-            }
-            processingTask.expirationHandler = {
-                work.cancel()
-                Task { await scanner.cancel() }
-            }
+            let taskBox = BGTaskBox(processingTask)
+            let (_, expire) = Self.runBackgroundProcessingBatch(
+                maxTracks: 150,
+                isEnabled: { Self.isLoudnessLevelingEnabled() },
+                scan: { limit in
+                    await scanner.scanMissingTracks(maxTracks: limit, stopWhenDisabled: true)
+                },
+                cancelScan: {
+                    await scanner.cancel()
+                },
+                hasMoreTracks: {
+                    let remaining = (try? await db.fetchTracksMissingReplayGain(limit: 1)) ?? []
+                    return !remaining.isEmpty
+                },
+                scheduleNext: {
+                    Self.scheduleBackgroundProcessingIfNeeded()
+                },
+                complete: { success in
+                    taskBox.task.setTaskCompleted(success: success)
+                }
+            )
+            processingTask.expirationHandler = expire
         }
     }
+    #endif
 
     /// Schedules an opportunistic `BGProcessingTaskRequest` for background loudness scanning
     /// while charging (preserving battery on mobile devices).
+    /// Does nothing when loudness levelling is disabled or stopped.
     public static func scheduleBackgroundProcessingIfNeeded(requiresExternalPower: Bool = true) {
-        let request = BGProcessingTaskRequest(identifier: backgroundTaskIdentifier)
-        request.requiresNetworkConnectivity = false
-        request.requiresExternalPower = requiresExternalPower
-        request.earliestBeginDate = Date(timeIntervalSinceNow: 60)
-        try? BGTaskScheduler.shared.submit(request)
+        guard isLoudnessLevelingEnabled() else { return }
+        submitScheduledProcessing(requiresExternalPower)
     }
-    #endif
+
+    /// Cancels any pending `BGProcessingTaskRequest` for background loudness scanning.
+    public static func cancelScheduledBackgroundProcessing() {
+        cancelScheduledProcessing()
+    }
+
+    /// Coordinates a single background loudness batch with one-shot completion safety,
+    /// unwind-safe expiration reporting (waiting for `work` to finish any in-flight SQLite save
+    /// up to `expirationUnwindLimit` before calling `complete(false)`), and progress-guarded
+    /// rescheduling (never reschedules when `scanned == 0` so corrupt or evicted files cannot loop).
+    @discardableResult
+    public static func runBackgroundProcessingBatch(
+        maxTracks: Int = 150,
+        expirationUnwindLimit: Duration = .seconds(2),
+        isEnabled: @escaping @Sendable () -> Bool = { MobileLoudnessBackgroundScanner.isLoudnessLevelingEnabled() },
+        scan: @escaping @Sendable (Int) async -> Int,
+        cancelScan: @escaping @Sendable () async -> Void,
+        hasMoreTracks: @escaping @Sendable () async -> Bool,
+        scheduleNext: @escaping @Sendable () -> Void,
+        complete: @escaping @Sendable (Bool) -> Void
+    ) -> (work: Task<Void, Never>, expire: @Sendable () -> Void) {
+        final class OnceState: @unchecked Sendable {
+            private let lock = NSLock()
+            private var completed = false
+            private var expired = false
+            private var rescheduled = false
+            private var fallbackTask: Task<Void, Never>?
+
+            func markExpired() -> Bool {
+                lock.withLock {
+                    guard !completed, !expired else { return false }
+                    expired = true
+                    return true
+                }
+            }
+
+            func claimReschedule() -> Bool {
+                lock.withLock {
+                    guard !rescheduled else { return false }
+                    rescheduled = true
+                    return true
+                }
+            }
+
+            func setFallbackTask(_ task: Task<Void, Never>) {
+                let shouldCancel: Bool = lock.withLock {
+                    if completed {
+                        return true
+                    }
+                    fallbackTask = task
+                    return false
+                }
+                if shouldCancel {
+                    task.cancel()
+                }
+            }
+
+            func claimCompletion() -> (claimed: Bool, wasExpired: Bool) {
+                let (result, taskToCancel): ((Bool, Bool), Task<Void, Never>?) = lock.withLock {
+                    guard !completed else { return ((false, expired), nil) }
+                    completed = true
+                    let task = fallbackTask
+                    fallbackTask = nil
+                    return ((true, expired), task)
+                }
+                taskToCancel?.cancel()
+                return result
+            }
+        }
+
+        let state = OnceState()
+        let work = Task(priority: .background) {
+            guard isEnabled() else {
+                let (claimed, _) = state.claimCompletion()
+                if claimed {
+                    complete(true)
+                }
+                return
+            }
+            let scanned = await scan(maxTracks)
+            if Task.isCancelled {
+                if isEnabled(), state.claimReschedule() {
+                    scheduleNext()
+                }
+                let (claimed, _) = state.claimCompletion()
+                if claimed {
+                    complete(false)
+                }
+                return
+            }
+            if scanned > 0, isEnabled(), await hasMoreTracks() {
+                if state.claimReschedule() {
+                    scheduleNext()
+                }
+            }
+            let (claimed, wasExpired) = state.claimCompletion()
+            if claimed {
+                complete(!wasExpired)
+            }
+        }
+        let expire: @Sendable () -> Void = {
+            let shouldHandle = state.markExpired()
+            work.cancel()
+            guard shouldHandle else { return }
+            if isEnabled(), state.claimReschedule() {
+                scheduleNext()
+            }
+            Task(priority: .userInitiated) {
+                await cancelScan()
+            }
+            // Give `work` a short bounded window to unwind any in-flight SQLite save before
+            // calling `complete(false)` (which tells iOS it may suspend the process immediately).
+            let fallback = Task(priority: .userInitiated) {
+                try? await Task.sleep(for: expirationUnwindLimit)
+                let (claimed, _) = state.claimCompletion()
+                if claimed {
+                    complete(false)
+                }
+            }
+            state.setFallbackTask(fallback)
+        }
+        return (work, expire)
+    }
 
     /// Returns whether an active scan is currently running.
     public func isCurrentlyScanning() -> Bool {
@@ -173,6 +374,7 @@ public actor MobileLoudnessBackgroundScanner {
     @discardableResult
     public func scanMissingTracks(
         maxTracks: Int? = nil,
+        stopWhenDisabled: Bool = false,
         onProgress: (@Sendable (MobileLoudnessScanProgress) -> Void)? = nil,
         onTrackScanned: (@Sendable (UUID, ReplayGainResult) -> Void)? = nil
     ) async -> Int {
@@ -183,6 +385,7 @@ public actor MobileLoudnessBackgroundScanner {
         defer { isScanning = false }
         return await performScan(
             maxTracks: maxTracks,
+            stopWhenDisabled: stopWhenDisabled,
             onProgress: onProgress,
             onTrackScanned: onTrackScanned
         )
@@ -218,10 +421,11 @@ public actor MobileLoudnessBackgroundScanner {
 
     private func performScan(
         maxTracks: Int?,
+        stopWhenDisabled: Bool = false,
         onProgress: (@Sendable (MobileLoudnessScanProgress) -> Void)?,
         onTrackScanned: (@Sendable (UUID, ReplayGainResult) -> Void)?
     ) async -> Int {
-        if Self.shouldDeferForPowerOrThermalState() {
+        if Self.shouldDeferForPowerOrThermalState() || (stopWhenDisabled && !Self.isLoudnessLevelingEnabled()) {
             onProgress?(MobileLoudnessScanProgress(completed: 0, total: 0, isRunning: false))
             return 0
         }
@@ -255,7 +459,7 @@ public actor MobileLoudnessBackgroundScanner {
         var processedCount = 0
 
         for candidate in candidates {
-            if Task.isCancelled || Self.shouldDeferForPowerOrThermalState() { break }
+            if Task.isCancelled || Self.shouldDeferForPowerOrThermalState() || (stopWhenDisabled && !Self.isLoudnessLevelingEnabled()) { break }
 
             let fileURL = URL(fileURLWithPath: candidate.filePath)
             let lease = resolver?(candidate.filePath)
@@ -285,9 +489,13 @@ public actor MobileLoudnessBackgroundScanner {
                     if latest.replayGainTrackDb == nil {
                         latest.replayGainTrackDb = result.trackGainDb
                         latest.replayGainTrackPeak = result.trackPeak
-                        try? await database.upsertTrack(latest)
-                        scannedCount += 1
-                        onTrackScanned?(latest.id, result)
+                        do {
+                            try await database.upsertTrack(latest)
+                            scannedCount += 1
+                            onTrackScanned?(latest.id, result)
+                        } catch {
+                            // Do not count or emit unsaved tracks (e.g. full disk) so background batches stop rescheduling.
+                        }
                     }
                 }
             }

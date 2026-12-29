@@ -112,6 +112,7 @@ public struct MobileYearsAndFormatsView: View {
     @State private var trackIDsToAddToPlaylist: [UUID]?
     @State private var tracksToEditTags: [Track]?
     @State private var removal: SongRemoval?
+    @State private var presence = PagePresence()
     @Environment(\.mobileThemePalette) private var palette
 
     public init(store: MobileLibraryStore) { self.store = store }
@@ -179,6 +180,7 @@ public struct MobileYearsAndFormatsView: View {
             if !Task.isCancelled { results = next }
         }
         .onChange(of: filter) { _, _ in message = nil }
+        .keepsTrack(in: presence)
         .alert("Save Filter as Smart Playlist", isPresented: $namingPlaylist) {
             TextField("Playlist name", text: $name)
             Button("Cancel", role: .cancel) {}
@@ -191,7 +193,8 @@ public struct MobileYearsAndFormatsView: View {
                         try await store.upsertSmartPlaylist(playlist)
                         message = String(localized: "Saved “\(playlist.name)” in Playlists.")
                     } catch {
-                        message = String(localized: "Couldn’t save the playlist. \(error.plainText)")
+                        let problem = String(localized: "Couldn’t save the playlist. \(error.plainText)")
+                        presence.say(problem, title: String(localized: "Save Filter as Smart Playlist")) { message = $0 }
                     }
                 }
             }

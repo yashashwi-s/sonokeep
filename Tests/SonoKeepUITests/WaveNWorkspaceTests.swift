@@ -963,12 +963,26 @@ final class WaveNWorkspaceTests: XCTestCase {
 
         // M11 + P0 #6: AppleScript selected track uses identity-preserving NSUniqueIDSpecifier on sonoKeepTracks
         let scriptSelectionTrack = SonoKeepScriptTrack(track: tracks[1])
-        if let specifier = scriptSelectionTrack.objectSpecifier {
-            let uniqueSpec = specifier as? NSUniqueIDSpecifier
-            XCTAssertNotNil(uniqueSpec, "Selected AppleScript track must use NSUniqueIDSpecifier, never currentTrack NSPropertySpecifier")
-            XCTAssertEqual(uniqueSpec?.key, "sonoKeepTracks")
-            XCTAssertEqual(uniqueSpec?.uniqueID as? String, tracks[1].id.uuidString)
-        }
+        let appDesc = try XCTUnwrap(
+            (NSApplication.shared.classDescription as? NSScriptClassDescription)
+                ?? NSScriptClassDescription(for: NSApplication.self)
+                ?? NSScriptClassDescription(
+                    suiteName: "SonoKeepTestSuite",
+                    className: "SonoKeepTestApplication",
+                    dictionary: ["AppleEventCode": "capp"]
+                )
+        )
+        let specifier = try XCTUnwrap(
+            scriptSelectionTrack.objectSpecifier
+                ?? scriptSelectionTrack.makeObjectSpecifier(containerClassDescription: appDesc),
+            "Selected AppleScript track must produce an objectSpecifier"
+        )
+        let uniqueSpec = try XCTUnwrap(
+            specifier as? NSUniqueIDSpecifier,
+            "Selected AppleScript track must use NSUniqueIDSpecifier, never currentTrack NSPropertySpecifier"
+        )
+        XCTAssertEqual(uniqueSpec.key, "sonoKeepTracks")
+        XCTAssertEqual(uniqueSpec.uniqueID as? String, tracks[1].id.uuidString)
         let foreignTrack = Track(filePath: "/Music/OtherLib/Foreign.flac", format: .flac, title: "Foreign", rating: 20)
         let foreignScriptTrack = SonoKeepScriptTrack(track: foreignTrack)
         foreignScriptTrack.rating = 100

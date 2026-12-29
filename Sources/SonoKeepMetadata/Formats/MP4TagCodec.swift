@@ -222,7 +222,7 @@ public enum MP4TagCodec {
 
         func validateContainerBox(_ span: AtomSpan, depth: Int = 0) throws {
             guard depth < maxContainerNestingDepth else {
-                throw SonoKeepError.tagWriteFailure("MP4 container nesting exceeds safe depth limit (\(maxContainerNestingDepth))")
+                throw SonoKeepError.unsupportedFormat("MP4 container nesting exceeds safe depth limit (\(maxContainerNestingDepth))")
             }
             let children = try parseChildAtomsStrict(in: data, range: span.payloadStart..<span.end)
             let containerTypes: Set<String> = ["trak", "mdia", "minf", "stbl"]
@@ -1121,7 +1121,7 @@ public enum MP4TagCodec {
     /// preserving exact 16-byte extended-size (`size == 1`) headers so container sizes never drift.
     private static func shiftChunkOffsetsInBox(_ boxData: Data, threshold: UInt64, delta: Int64, depth: Int = 0) throws -> Data {
         guard depth < maxContainerNestingDepth else {
-            throw SonoKeepError.tagWriteFailure("MP4 container nesting exceeds safe depth limit (\(maxContainerNestingDepth))")
+            throw SonoKeepError.unsupportedFormat("MP4 container nesting exceeds safe depth limit (\(maxContainerNestingDepth))")
         }
         guard boxData.count >= 8 else { return boxData }
         let size32 = readUInt32BE(boxData, at: 0)

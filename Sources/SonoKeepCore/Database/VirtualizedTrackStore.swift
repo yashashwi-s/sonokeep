@@ -838,27 +838,12 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
         virtualTags: [VirtualTagDefinition] = VirtualTagDefinition.builtIns
     ) async throws -> IndexSet {
         guard !targetIDs.isEmpty else { return IndexSet() }
-        let ordered = try await orderedTrackIDs(
-            query: query,
-            sourceID: sourceID,
-            sort: sort,
-            // The list shows offline songs too, so they count as rows here.
-            onlineOnly: false,
-            virtualTags: virtualTags,
-            limit: nil
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        keepOnlyLists(with: virtualTags, for: trimmed, sort: sort)
+        return try await database.rowIndexes(
+            request(query: trimmed, sourceID: sourceID, sort: sort, virtualTags: virtualTags),
+            forTrackIDs: targetIDs
         )
-        var indexes = IndexSet()
-        var remaining = targetIDs.count
-        for (idx, id) in ordered.enumerated() {
-            if targetIDs.contains(id) {
-                indexes.insert(idx)
-                remaining -= 1
-                if remaining == 0 {
-                    break
-                }
-            }
-        }
-        return indexes
     }
 
     /// Resolves an arbitrary `IndexSet` of 0-based on-screen row indices into track IDs in ascending

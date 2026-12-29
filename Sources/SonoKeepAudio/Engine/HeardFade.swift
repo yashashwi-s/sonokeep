@@ -18,8 +18,9 @@ final class HeardFade: Sendable {
         }
     }
 
+    /// `heard` counts the frames already played: when it is exactly where the fade begins, nothing of the fade was heard yet.
     func isAudible(at heard: UInt64) -> Bool {
-        heard >= from.load(ordering: .acquiring) && heard < to.load(ordering: .acquiring)
+        heard > from.load(ordering: .acquiring) && heard < to.load(ordering: .acquiring)
     }
 
     /// Whether any of the `frames` frames that end at `end` belongs to the fade.

@@ -934,7 +934,7 @@ public final class InboxSessionStore: ObservableObject {
             await finalizeUndoneTransactions(partial.undoneTransactions, appState: appState)
             let message = UserFacingErrorFormatter.format(partial.underlyingError, fallback: String(localized: "Could not undo the last filing."))
             appState.showToast(String(localized: "Undo Failed"), detail: message, isError: true)
-            return (partial.undoneTransactions.count, message)
+            return (partial.undoneTransactions.filter(\.isUndone).count, message)
         } catch {
             let message = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not undo the last filing."))
             appState.showToast(String(localized: "Undo Failed"), detail: message, isError: true)
@@ -944,8 +944,10 @@ public final class InboxSessionStore: ObservableObject {
 
     private func finalizeUndoneTransactions(_ undone: [InboxFilingTransaction], appState: AppState) async {
         guard !undone.isEmpty else { return }
+        // An album that is only partly back can be undone again, so its Command-Z stays.
+        let complete = undone.filter(\.isUndone)
         // Otherwise Command-Z would offer this filing again.
-        for mark in filingMarks.allObjects where undone.contains(where: { $0.id == mark.filing }) {
+        for mark in filingMarks.allObjects where complete.contains(where: { $0.id == mark.filing }) {
             for manager in appState.musicRoot.registeredUndoManagers.allObjects { manager.removeAllActions(withTarget: mark) }
         }
         let filedTracks = undone.flatMap(\.filedTracks)
@@ -970,8 +972,10 @@ public final class InboxSessionStore: ObservableObject {
                 await appState.removeTracksFromLibrary(removableTrackIDs, undoable: false)
             }
         }
-        if !lastFiledGroupsBackup.isEmpty, undone.contains(where: { $0.id == lastFiledGroupsFiling }) {
-            restoredGroupsFromUndo = lastFiledGroupsBackup
+        if !lastFiledGroupsBackup.isEmpty, complete.contains(where: { $0.id == lastFiledGroupsFiling }) {
+            // Files with a new name are not where these groups say; the page then reads the Inbox again.
+            let otherNames = undone.contains { $0.restoredUnderOtherNames == true }
+            restoredGroupsFromUndo = otherNames ? [] : lastFiledGroupsBackup
             lastFiledGroupsBackup = []
         } else {
             restoredGroupsFromUndo = []

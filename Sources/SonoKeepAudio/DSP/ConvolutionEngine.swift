@@ -377,6 +377,8 @@ public final class ConvolutionEngine: @unchecked Sendable {
     private var isProtectedBypassed: Bool = false
     /// Counts the filters asked for. Converting takes a while, and only the latest one asked for may be put to use.
     private var newestBuild: UInt64 = 0
+    /// The one the filter in use came from. Two threads may convert for the same one, and the second result is not needed.
+    private var installedBuild: UInt64 = 0
 
     // Fast lock-free atomic flag for SignalPath / limiter checks
     private let activeFlag = CompatAtomicBool(false)
@@ -485,17 +487,22 @@ public final class ConvolutionEngine: @unchecked Sendable {
     public func updateSampleRate(_ newRate: Double) {
         let clamped = max(8_000, newRate)
         os_unfair_lock_lock(&lock)
-        guard abs(clamped - currentSampleRate) > 1.0 else {
+        // Asked again for a rate whose conversion still runs elsewhere, this one does it too: the caller starts a song next.
+        let isNewRate = abs(clamped - currentSampleRate) > 1.0
+        guard isNewRate || (kernel != nil && kernelSampleRate != currentSampleRate) else {
             os_unfair_lock_unlock(&lock)
             return
         }
-        currentSampleRate = clamped
-        newestBuild &+= 1
+        if isNewRate {
+            currentSampleRate = clamped
+            newestBuild &+= 1
+        }
         let build = newestBuild
         let srcL = sourceLeftIR
         let srcR = sourceRightIR
         let srcSR = sourceSampleRate
         let autoNorm = settings.autoNormalizeGain
+        let rate = currentSampleRate
         os_unfair_lock_unlock(&lock)
 
         if !srcL.isEmpty {
@@ -503,7 +510,7 @@ public final class ConvolutionEngine: @unchecked Sendable {
                 sourceLeft: srcL,
                 sourceRight: srcR,
                 sourceSampleRate: srcSR,
-                targetSampleRate: clamped,
+                targetSampleRate: rate,
                 autoNormalize: autoNorm,
                 build: build
             )
@@ -512,9 +519,16 @@ public final class ConvolutionEngine: @unchecked Sendable {
 
     public func reset() {
         os_unfair_lock_lock(&lock)
+        // A new stream has nothing left to fade out, so a filter chosen meanwhile is in use from its first sample.
+        let previous = kernel
+        if let next = nextKernel {
+            kernel = next
+            nextKernel = nil
+        }
         // Switched off, it stays ready to fade in: at full strength it would begin with the silence of an empty filter.
         kernel?.resetState(engaged: activeFlag.load(ordering: .acquiring))
         os_unfair_lock_unlock(&lock)
+        withExtendedLifetime(previous) {}
     }
 
     /// Loads an impulse response `.wav` / `.aiff` / `.caf` file from disk, resamples to active stream rate,
@@ -682,10 +696,11 @@ public final class ConvolutionEngine: @unchecked Sendable {
             startsEngaged: false
         )
         os_unfair_lock_lock(&lock)
-        guard build == newestBuild else {
+        guard build == newestBuild, build != installedBuild else {
             os_unfair_lock_unlock(&lock)
             return normGain
         }
+        installedBuild = build
         // Keep the old kernel alive past the unlock, so its buffers are never freed while the audio thread waits.
         let previous = (kernel, nextKernel, finishedKernel)
         finishedKernel = nil

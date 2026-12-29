@@ -166,8 +166,12 @@ public enum MobileTrackPathResolver {
     ) async -> Int {
         let fm = FileManager.default
         let currentMusicPrefix = trimmedDirectoryPath(musicDirectoryURL.path) + "/"
+        // Linked-folder tracks are never relocated into the managed Music directory (`resolveFileURL` returns nil for them);
+        // skipping them here avoids 50k+ stat/SMB probes on launch.
+        let linkedIDs = Set(linkedFolders.allRecords().map(\.id))
         var newPlaces: [UUID: (old: String, path: String)] = [:]
         for track in allTracks {
+            if let sourceID = track.sourceID, linkedIDs.contains(sourceID) { continue }
             guard !track.filePath.isEmpty, !track.filePath.hasPrefix(currentMusicPrefix) else { continue }
             let looksLikeOldContainerPath = track.filePath.contains("/Containers/Data/Application/")
                 || track.filePath.contains("/Containers/Shared/AppGroup/")

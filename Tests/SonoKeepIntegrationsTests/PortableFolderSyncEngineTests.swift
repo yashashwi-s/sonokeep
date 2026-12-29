@@ -715,8 +715,10 @@ final class PortableFolderSyncEngineTests: XCTestCase {
         XCTAssertFalse(PortableFolderSyncEngine.isSafeRelativePath("../do-not-delete.flac", inside: dstDir))
         XCTAssertFalse(PortableFolderSyncEngine.isSafeRelativePath("/etc/passwd", inside: dstDir))
         XCTAssertFalse(PortableFolderSyncEngine.isSafeRelativePath("Artist/../../do-not-delete.flac", inside: dstDir))
-        XCTAssertFalse(PortableFolderSyncEngine.isSafeRelativePath("..\\do-not-delete.flac", inside: dstDir))
+        XCTAssertFalse(PortableFolderSyncEngine.isSafeRelativePath("Artist/./do-not-delete.flac", inside: dstDir))
+        XCTAssertFalse(PortableFolderSyncEngine.isSafeRelativePath("Artist/bad\0name.flac", inside: dstDir))
         XCTAssertTrue(PortableFolderSyncEngine.isSafeRelativePath("Artist/Album/01 Track.flac", inside: dstDir))
+        XCTAssertTrue(PortableFolderSyncEngine.isSafeRelativePath("~Nois/Album/01 Back\\slash.flac", inside: dstDir))
 
         // Plant a tampered manifest on the portable drive attempting to delete ../do-not-delete.flac
         let evilTrackID = UUID()
@@ -749,5 +751,440 @@ final class PortableFolderSyncEngineTests: XCTestCase {
         XCTAssertEqual(plan.removeCount, 0, "Tampered traversal paths must be filtered out of the manifest")
         _ = try await engine.executeSync(plan: plan, profile: profile, destinationURL: dstDir)
         XCTAssertTrue(FileManager.default.fileExists(atPath: outsideSecret.path), "Path traversal in manifest must never delete files outside destination")
+    }
+
+    func testRelativePathCheckRejectsSymlinksOutsideDestination() throws {
+        let fm = FileManager.default
+        let parentDir = try makeTempDir("symlink-check")
+        defer { try? fm.removeItem(at: parentDir) }
+        let dstDir = parentDir.appendingPathComponent("DAP", isDirectory: true)
+        let outsideDir = parentDir.appendingPathComponent("Outside", isDirectory: true)
+        try fm.createDirectory(at: dstDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: outsideDir, withIntermediateDirectories: true)
+
+        // Live symlink directory pointing outside destination
+        try fm.createSymbolicLink(
+            atPath: dstDir.appendingPathComponent("LinkedArtist").path,
+            withDestinationPath: outsideDir.path
+        )
+        XCTAssertFalse(PortableFolderSyncEngine.isSafeRelativePath("LinkedArtist/Album/01.flac", inside: dstDir))
+
+        // Dangling symlink pointing outside destination
+        try fm.createSymbolicLink(
+            atPath: dstDir.appendingPathComponent("BrokenLink").path,
+            withDestinationPath: outsideDir.appendingPathComponent("NonExistent").path
+        )
+        XCTAssertFalse(PortableFolderSyncEngine.isSafeRelativePath("BrokenLink/01.flac", inside: dstDir))
+
+        // Relative symlink pointing outside destination
+        try fm.createSymbolicLink(
+            atPath: dstDir.appendingPathComponent("RelLink").path,
+            withDestinationPath: "../Outside"
+        )
+        XCTAssertFalse(PortableFolderSyncEngine.isSafeRelativePath("RelLink/01.flac", inside: dstDir))
+
+        // Symlink loop
+        try fm.createSymbolicLink(
+            atPath: dstDir.appendingPathComponent("LoopA").path,
+            withDestinationPath: "LoopB"
+        )
+        try fm.createSymbolicLink(
+            atPath: dstDir.appendingPathComponent("LoopB").path,
+            withDestinationPath: "LoopA"
+        )
+        XCTAssertFalse(PortableFolderSyncEngine.isSafeRelativePath("LoopA/01.flac", inside: dstDir))
+
+        // Regular relative path inside destination still passes
+        XCTAssertTrue(PortableFolderSyncEngine.isSafeRelativePath("RealArtist/Album/01.flac", inside: dstDir))
+    }
+
+    func testInvalidPlaylistDirectoryFallsBackToDriveRoot() async throws {
+        let fm = FileManager.default
+        let parentDir = try makeTempDir("playlist-dir")
+        defer { try? fm.removeItem(at: parentDir) }
+        let srcDir = parentDir.appendingPathComponent("Src", isDirectory: true)
+        let dstDir = parentDir.appendingPathComponent("DAP", isDirectory: true)
+        let outsideDir = parentDir.appendingPathComponent("Outside", isDirectory: true)
+        try fm.createDirectory(at: srcDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: dstDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: outsideDir, withIntermediateDirectories: true)
+
+        try fm.createSymbolicLink(
+            atPath: dstDir.appendingPathComponent("LinkedPL").path,
+            withDestinationPath: outsideDir.path
+        )
+
+        XCTAssertTrue(PortableFolderSyncEngine.resolvedPlaylistDirectory("../Outside", inside: dstDir).fellBack)
+        XCTAssertTrue(PortableFolderSyncEngine.resolvedPlaylistDirectory("/etc", inside: dstDir).fellBack)
+        XCTAssertTrue(PortableFolderSyncEngine.resolvedPlaylistDirectory("LinkedPL", inside: dstDir).fellBack)
+
+        let normal = PortableFolderSyncEngine.resolvedPlaylistDirectory("Playlists/", inside: dstDir)
+        XCTAssertFalse(normal.fellBack)
+        XCTAssertEqual(normal.relativeDirectory, "Playlists")
+
+        let rootChoice = PortableFolderSyncEngine.resolvedPlaylistDirectory("", inside: dstDir)
+        XCTAssertFalse(rootChoice.fellBack)
+        XCTAssertEqual(rootChoice.relativeDirectory, "")
+
+        let wavURL = srcDir.appendingPathComponent("song.wav")
+        try writeSineWAV(to: wavURL)
+        let track = Track(
+            filePath: wavURL.path,
+            format: .wav,
+            sampleRate: 44_100,
+            bitDepth: 16,
+            durationSeconds: 0.5,
+            isLossless: true,
+            title: "Song",
+            artists: ["Artist"],
+            album: "Album",
+            trackNumber: 1
+        )
+        var profile = PortableSyncProfile.defaultProfile(for: .portablePlayer, destinationURL: dstDir)
+        profile.playlistDirectory = "../Outside"
+
+        let engine = PortableFolderSyncEngine()
+        let plan = engine.planSync(
+            profile: profile,
+            tracks: [track],
+            playlists: [PortablePlaylistExportSpec(name: "RoadTrip", trackIDs: [track.id])],
+            destinationURL: dstDir
+        )
+        let report = try await engine.executeSync(plan: plan, profile: profile, destinationURL: dstDir)
+        XCTAssertEqual(report.failedCount, 0)
+        XCTAssertFalse(fm.fileExists(atPath: outsideDir.appendingPathComponent("RoadTrip.m3u8").path))
+        XCTAssertTrue(fm.fileExists(atPath: dstDir.appendingPathComponent("RoadTrip.m3u8").path))
+    }
+
+    func testSanitizePathComponentGuardsDotSegmentsForBothModes() {
+        for fat32Safe in [true, false] {
+            XCTAssertEqual(PortableFolderSyncEngine.sanitizePathComponent(".", fat32Safe: fat32Safe), "Unknown")
+            XCTAssertEqual(PortableFolderSyncEngine.sanitizePathComponent("..", fat32Safe: fat32Safe), "Unknown")
+            XCTAssertEqual(PortableFolderSyncEngine.sanitizePathComponent("  ..  ", fat32Safe: fat32Safe), "Unknown")
+            XCTAssertEqual(PortableFolderSyncEngine.sanitizePathComponent("", fat32Safe: fat32Safe), "Unknown")
+        }
+        // UTF-8 byte truncation that leaves only dots/spaces still produces a valid component name.
+        let longLeadingDots = String(repeating: ".", count: 80) + String(repeating: "音", count: 80)
+        let truncated = PortableFolderSyncEngine.sanitizePathComponent(longLeadingDots, fat32Safe: false, maxLength: 200)
+        XCTAssertFalse(truncated.isEmpty)
+        XCTAssertNotEqual(truncated, ".")
+        XCTAssertNotEqual(truncated, "..")
+    }
+
+    func testSweepStaleTempFilesRemovesTempPrefixesAndTwinsOnly() throws {
+        let fm = FileManager.default
+        let parentDir = try makeTempDir("sweep-temp")
+        defer { try? fm.removeItem(at: parentDir) }
+        let dstDir = parentDir.appendingPathComponent("DAP", isDirectory: true)
+        let subDir = dstDir.appendingPathComponent("Music", isDirectory: true)
+        let outsideDir = parentDir.appendingPathComponent("Outside", isDirectory: true)
+        try fm.createDirectory(at: subDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: outsideDir, withIntermediateDirectories: true)
+
+        let shouldRemove = [
+            dstDir.appendingPathComponent(".sksync.tmp.1"),
+            dstDir.appendingPathComponent("._.sksync.tmp.1"),
+            dstDir.appendingPathComponent(".skmanifest.tmp.2"),
+            dstDir.appendingPathComponent("._.skmanifest.tmp.2"),
+            subDir.appendingPathComponent(".skpl.tmp.3"),
+            subDir.appendingPathComponent("._.skpl.tmp.3")
+        ]
+        for file in shouldRemove {
+            try Data("tmp".utf8).write(to: file)
+        }
+
+        let keepAudio = subDir.appendingPathComponent("01 Track.flac")
+        let keepTwin = subDir.appendingPathComponent("._01 Track.flac")
+        let outsideVictim = outsideDir.appendingPathComponent(".sksync.tmp.victim")
+        try Data("audio".utf8).write(to: keepAudio)
+        try Data("twin".utf8).write(to: keepTwin)
+        try Data("keep".utf8).write(to: outsideVictim)
+
+        let symlinkTempFile = dstDir.appendingPathComponent(".sksync.tmp.link")
+        try fm.createSymbolicLink(atPath: symlinkTempFile.path, withDestinationPath: outsideVictim.path)
+
+        let symlinkOutsideDir = dstDir.appendingPathComponent("LinkedDir")
+        try fm.createSymbolicLink(atPath: symlinkOutsideDir.path, withDestinationPath: outsideDir.path)
+
+        let engine = PortableFolderSyncEngine()
+        let removed = engine.sweepStaleTempFiles(in: dstDir)
+        XCTAssertEqual(removed, shouldRemove.count)
+
+        for file in shouldRemove {
+            XCTAssertFalse(fm.fileExists(atPath: file.path), "Expected removal of \(file.lastPathComponent)")
+        }
+        XCTAssertTrue(fm.fileExists(atPath: keepAudio.path))
+        XCTAssertTrue(fm.fileExists(atPath: keepTwin.path))
+        XCTAssertTrue(fm.fileExists(atPath: outsideVictim.path))
+        XCTAssertNotNil(try? fm.destinationOfSymbolicLink(atPath: symlinkTempFile.path))
+        XCTAssertNotNil(try? fm.destinationOfSymbolicLink(atPath: symlinkOutsideDir.path))
+    }
+
+    func testALinkedArtistFolderIsLeftOutAtEverySyncAndNothingIsDoubled() async throws {
+        let fm = FileManager.default
+        let folder = try makeTempDir("drive-links")
+        defer { try? fm.removeItem(at: folder) }
+        let drive = folder.appendingPathComponent("DAP", isDirectory: true)
+        let outside = folder.appendingPathComponent("Outside", isDirectory: true)
+        let kindOfBlue = outside.appendingPathComponent("Kind of Blue", isDirectory: true)
+        try fm.createDirectory(at: drive, withIntermediateDirectories: true)
+        try fm.createDirectory(at: kindOfBlue, withIntermediateDirectories: true)
+
+        let existing = kindOfBlue.appendingPathComponent("01 - So What.wav")
+        try Data("EXISTING".utf8).write(to: existing)
+        try fm.createSymbolicLink(
+            atPath: drive.appendingPathComponent("Miles Davis").path,
+            withDestinationPath: outside.path
+        )
+
+        let srcMiles = folder.appendingPathComponent("So What.wav")
+        let srcBill = folder.appendingPathComponent("Waltz for Debby.wav")
+        try writeSineWAV(to: srcMiles, durationSeconds: 0.1)
+        try writeSineWAV(to: srcBill, durationSeconds: 0.1)
+
+        let miles = Track(
+            filePath: srcMiles.path, format: .wav, sampleRate: 44_100, bitDepth: 16, durationSeconds: 0.1, isLossless: true,
+            title: "So What", artists: ["Miles Davis"], album: "Kind of Blue", albumArtists: ["Miles Davis"], trackNumber: 1
+        )
+        let bill = Track(
+            filePath: srcBill.path, format: .wav, sampleRate: 44_100, bitDepth: 16, durationSeconds: 0.1, isLossless: true,
+            title: "Waltz for Debby", artists: ["Bill Evans"], album: "Village Vanguard", albumArtists: ["Bill Evans"], trackNumber: 1
+        )
+
+        var profile = PortableSyncProfile.defaultProfile(for: .portablePlayer, destinationURL: drive)
+        profile.transcodeRule = .keepOriginal
+        profile.folderTemplate = "{albumartist}/{album}/{track:02} - {title}"
+        let engine = PortableFolderSyncEngine()
+        for run in 1...3 {
+            let plan = engine.planSync(profile: profile, tracks: [miles, bill], playlists: [], destinationURL: drive)
+            let report = try await engine.executeSync(plan: plan, profile: profile, destinationURL: drive)
+            XCTAssertEqual(report.failedCount, 1, "Sync \(run)")
+            XCTAssertEqual(report.copiedCount, run == 1 ? 1 : 0, "Sync \(run)")
+            XCTAssertFalse(report.warnings.isEmpty, "Sync \(run)")
+        }
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: kindOfBlue.path), ["01 - So What.wav"])
+        XCTAssertEqual(try Data(contentsOf: existing), Data("EXISTING".utf8))
+        let copied = drive.appendingPathComponent("Bill Evans/Village Vanguard/01 - Waltz for Debby.wav")
+        XCTAssertTrue(fm.fileExists(atPath: copied.path))
+    }
+
+    func testSongsBehindALinkDoNotCountAsSpaceNeeded() throws {
+        let fm = FileManager.default
+        let folder = try makeTempDir("symlink-space-estimate")
+        defer { try? fm.removeItem(at: folder) }
+        let drive = folder.appendingPathComponent("DAP", isDirectory: true)
+        let outside = folder.appendingPathComponent("Outside", isDirectory: true)
+        try fm.createDirectory(at: drive, withIntermediateDirectories: true)
+        try fm.createDirectory(at: outside, withIntermediateDirectories: true)
+
+        try fm.createSymbolicLink(
+            atPath: drive.appendingPathComponent("Miles Davis").path,
+            withDestinationPath: outside.path
+        )
+
+        let srcMiles = folder.appendingPathComponent("So What.wav")
+        try writeSineWAV(to: srcMiles, durationSeconds: 0.1)
+        let miles = Track(
+            filePath: srcMiles.path, format: .wav, sampleRate: 44_100, bitDepth: 16, durationSeconds: 0.1, isLossless: true,
+            title: "So What", artists: ["Miles Davis"], album: "Kind of Blue", albumArtists: ["Miles Davis"], trackNumber: 1
+        )
+
+        var profile = PortableSyncProfile.defaultProfile(for: .portablePlayer, destinationURL: drive)
+        profile.folderTemplate = "{albumartist}/{album}/{track:02} - {title}"
+        let plan = PortableFolderSyncEngine().planSync(profile: profile, tracks: [miles], playlists: [], destinationURL: drive)
+        XCTAssertEqual(plan.estimatedBytesToWrite, 0)
+        XCTAssertEqual(plan.items.count, 1, "The song has to stay in the plan, or nobody is told that it was left out")
+        XCTAssertEqual(plan.items[0].estimatedBytes, 0)
+    }
+
+    func testASongByAnArtistWithATildeIsCopiedToACarDriveOnce() async throws {
+        let fm = FileManager.default
+        let folder = try makeTempDir("drive-tilde-artist")
+        defer { try? fm.removeItem(at: folder) }
+        let drive = folder.appendingPathComponent("Drive", isDirectory: true)
+        try fm.createDirectory(at: drive, withIntermediateDirectories: true)
+
+        let file = folder.appendingPathComponent("\(UUID().uuidString).wav")
+        let bytes = Data("sound of One".utf8)
+        try bytes.write(to: file)
+        let track = Track(
+            filePath: file.path, fileSize: Int64(bytes.count), format: .wav, durationSeconds: 1, isLossless: true,
+            title: "One", artists: ["~Nois"], album: "Album", albumArtists: ["~Nois"], trackNumber: 1
+        )
+        var profile = PortableSyncProfile.defaultProfile(for: .carDrive, destinationURL: drive)
+        profile.transcodeRule = .keepOriginal
+
+        let engine = PortableFolderSyncEngine()
+        let first = try await engine.executeSync(
+            plan: engine.planSync(profile: profile, tracks: [track], playlists: [], destinationURL: drive),
+            profile: profile, destinationURL: drive
+        )
+        XCTAssertEqual(first.copiedCount, 1, "\(first.warnings)")
+        XCTAssertEqual(first.failedCount, 0, "\(first.warnings)")
+        let second = try await engine.executeSync(
+            plan: engine.planSync(profile: profile, tracks: [track], playlists: [], destinationURL: drive),
+            profile: profile, destinationURL: drive
+        )
+        XCTAssertEqual(second.skippedCount, 1, "\(second.warnings)")
+        XCTAssertEqual(second.failedCount, 0, "\(second.warnings)")
+        let wavs = try fm.subpathsOfDirectory(atPath: drive.path).filter { $0.hasSuffix(".wav") }
+        XCTAssertEqual(wavs.count, 1)
+    }
+
+    func testAPlaylistWithATildeIsWrittenOnce() async throws {
+        let fm = FileManager.default
+        let folder = try makeTempDir("drive-tilde-playlist")
+        defer { try? fm.removeItem(at: folder) }
+        let drive = folder.appendingPathComponent("Drive", isDirectory: true)
+        try fm.createDirectory(at: drive, withIntermediateDirectories: true)
+
+        let file = folder.appendingPathComponent("\(UUID().uuidString).wav")
+        let bytes = Data("sound of One".utf8)
+        try bytes.write(to: file)
+        let track = Track(
+            filePath: file.path, fileSize: Int64(bytes.count), format: .wav, durationSeconds: 1, isLossless: true,
+            title: "One", artists: ["Artist"], album: "Album", albumArtists: ["Artist"], trackNumber: 1
+        )
+        var profile = PortableSyncProfile.defaultProfile(for: .carDrive, destinationURL: drive)
+        profile.transcodeRule = .keepOriginal
+        let list = PortablePlaylistExportSpec(name: "~ Favourites", trackIDs: [track.id])
+
+        let engine = PortableFolderSyncEngine()
+        let first = try await engine.executeSync(
+            plan: engine.planSync(profile: profile, tracks: [track], playlists: [list], destinationURL: drive),
+            profile: profile, destinationURL: drive
+        )
+        XCTAssertEqual(first.copiedCount, 1, "\(first.warnings)")
+        XCTAssertEqual(first.failedCount, 0, "\(first.warnings)")
+        let second = try await engine.executeSync(
+            plan: engine.planSync(profile: profile, tracks: [track], playlists: [list], destinationURL: drive),
+            profile: profile, destinationURL: drive
+        )
+        XCTAssertEqual(second.skippedCount, 1, "\(second.warnings)")
+        XCTAssertEqual(second.failedCount, 0, "\(second.warnings)")
+        let playlists = try fm.subpathsOfDirectory(atPath: drive.path).filter { $0.hasSuffix(".m3u8") }
+        XCTAssertEqual(playlists.count, 1)
+    }
+
+    func testASongWithABackslashIsCopiedOnce() async throws {
+        let fm = FileManager.default
+        let folder = try makeTempDir("drive-backslash-song")
+        defer { try? fm.removeItem(at: folder) }
+        let drive = folder.appendingPathComponent("Drive", isDirectory: true)
+        try fm.createDirectory(at: drive, withIntermediateDirectories: true)
+
+        let file = folder.appendingPathComponent("\(UUID().uuidString).wav")
+        let bytes = Data("sound of Back\\slash".utf8)
+        try bytes.write(to: file)
+        let track = Track(
+            filePath: file.path, fileSize: Int64(bytes.count), format: .wav, durationSeconds: 1, isLossless: true,
+            title: "Back\\slash", artists: ["Artist"], album: "Album", albumArtists: ["Artist"], trackNumber: 1
+        )
+        var profile = PortableSyncProfile.defaultProfile(for: .usbDrive, destinationURL: drive)
+        profile.fat32SafeFilenames = false
+        profile.artworkPolicy.writeFolderCoverJPG = false
+
+        let engine = PortableFolderSyncEngine()
+        let first = try await engine.executeSync(
+            plan: engine.planSync(profile: profile, tracks: [track], playlists: [], destinationURL: drive),
+            profile: profile, destinationURL: drive
+        )
+        XCTAssertEqual(first.copiedCount, 1, "\(first.warnings)")
+        XCTAssertEqual(first.failedCount, 0, "\(first.warnings)")
+        let second = try await engine.executeSync(
+            plan: engine.planSync(profile: profile, tracks: [track], playlists: [], destinationURL: drive),
+            profile: profile, destinationURL: drive
+        )
+        XCTAssertEqual(second.skippedCount, 1, "\(second.warnings)")
+        XCTAssertEqual(second.failedCount, 0, "\(second.warnings)")
+        let wavs = try fm.subpathsOfDirectory(atPath: drive.path).filter { $0.hasSuffix(".wav") }
+        XCTAssertEqual(wavs.count, 1)
+    }
+
+    func testAPlaylistKeepsSongsInAFolderThatBecameALink() async throws {
+        let fm = FileManager.default
+        let folder = try makeTempDir("drive-linked-playlist")
+        defer { try? fm.removeItem(at: folder) }
+        let drive = folder.appendingPathComponent("Drive", isDirectory: true)
+        try fm.createDirectory(at: drive, withIntermediateDirectories: true)
+
+        let file = folder.appendingPathComponent("\(UUID().uuidString).wav")
+        let bytes = Data("sound of One".utf8)
+        try bytes.write(to: file)
+        let track = Track(
+            filePath: file.path, fileSize: Int64(bytes.count), format: .wav, durationSeconds: 1, isLossless: true,
+            title: "One", artists: ["Artist"], album: "Album", albumArtists: ["Artist"], trackNumber: 1
+        )
+        var profile = PortableSyncProfile.defaultProfile(for: .usbDrive, destinationURL: drive)
+        profile.artworkPolicy.writeFolderCoverJPG = false
+        let list = PortablePlaylistExportSpec(name: "Mix", trackIDs: [track.id])
+        let engine = PortableFolderSyncEngine()
+
+        _ = try await engine.executeSync(
+            plan: engine.planSync(profile: profile, tracks: [track], playlists: [list], destinationURL: drive),
+            profile: profile, destinationURL: drive
+        )
+
+        let artist = drive.appendingPathComponent("Music/Artist", isDirectory: true)
+        let elsewhere = folder.appendingPathComponent("Elsewhere", isDirectory: true)
+        try fm.moveItem(at: artist, to: elsewhere)
+        try fm.createSymbolicLink(atPath: artist.path, withDestinationPath: elsewhere.path)
+
+        _ = try await engine.executeSync(
+            plan: engine.planSync(profile: profile, tracks: [track], playlists: [list], destinationURL: drive),
+            profile: profile, destinationURL: drive
+        )
+
+        let text = try String(contentsOf: drive.appendingPathComponent("Playlists/Mix.m3u8"), encoding: .utf8)
+        XCTAssertTrue(text.contains("../Music/Artist/Album/01 One.wav"), text)
+
+        // Even if the source file changes so sync attempts to rewrite it, the linked folder is skipped without writing outside
+        // and the playlist keeps referencing the existing file.
+        try Data("sound of One updated".utf8).write(to: file)
+        let updatedPlan = engine.planSync(profile: profile, tracks: [track], playlists: [list], destinationURL: drive)
+        XCTAssertEqual(updatedPlan.estimatedBytesToWrite, 0)
+        let updatedReport = try await engine.executeSync(plan: updatedPlan, profile: profile, destinationURL: drive)
+        XCTAssertEqual(updatedReport.failedCount, 1)
+        XCTAssertEqual(
+            try Data(contentsOf: elsewhere.appendingPathComponent("Album/01 One.wav")),
+            bytes,
+            "Must never overwrite a file through a linked folder"
+        )
+        let textAfterUpdate = try String(contentsOf: drive.appendingPathComponent("Playlists/Mix.m3u8"), encoding: .utf8)
+        XCTAssertTrue(textAfterUpdate.contains("../Music/Artist/Album/01 One.wav"), textAfterUpdate)
+    }
+
+    func testPathContainmentCacheMatchesDirectChecks() throws {
+        let fm = FileManager.default
+        let parentDir = try makeTempDir("path-cache")
+        defer { try? fm.removeItem(at: parentDir) }
+        let dstDir = parentDir.appendingPathComponent("DAP", isDirectory: true)
+        let outsideDir = parentDir.appendingPathComponent("Outside", isDirectory: true)
+        try fm.createDirectory(at: dstDir.appendingPathComponent("ArtistA/Album1", isDirectory: true), withIntermediateDirectories: true)
+        try fm.createDirectory(at: outsideDir, withIntermediateDirectories: true)
+
+        try fm.createSymbolicLink(
+            atPath: dstDir.appendingPathComponent("LinkedArtist").path,
+            withDestinationPath: outsideDir.path
+        )
+        let outsideFile = outsideDir.appendingPathComponent("outside.flac")
+        try Data("x".utf8).write(to: outsideFile)
+        try fm.createSymbolicLink(
+            atPath: dstDir.appendingPathComponent("ArtistA/Album1/linked-leaf.flac").path,
+            withDestinationPath: outsideFile.path
+        )
+
+        var cache = PortableFolderSyncEngine.PathContainmentCache(destinationURL: dstDir)
+        XCTAssertTrue(cache.isSafeRelativePath("ArtistA/Album1/01.flac", checkLeafSymlink: false))
+        XCTAssertTrue(cache.isSafeRelativePath("ArtistA/Album1/02.flac", checkLeafSymlink: true))
+        XCTAssertTrue(cache.isSafeRelativePath("~Nois/Album/01 Back\\slash.flac", checkLeafSymlink: true))
+        XCTAssertTrue(cache.isSafeRelativePath("~ Favourites.m3u8", checkLeafSymlink: true))
+        XCTAssertFalse(cache.isSafeRelativePath("LinkedArtist/Album1/01.flac", checkLeafSymlink: false))
+        XCTAssertFalse(cache.isSafeRelativePath("LinkedArtist/Album1/02.flac", checkLeafSymlink: true))
+        XCTAssertFalse(cache.isSafeRelativePath("ArtistA/Album1/linked-leaf.flac", checkLeafSymlink: true))
+        XCTAssertFalse(cache.isSafeRelativePath("../Outside/outside.flac", checkLeafSymlink: false))
+        XCTAssertFalse(cache.isSafeRelativePath("/etc/hosts", checkLeafSymlink: false))
+        XCTAssertTrue(PortableFolderSyncEngine.isSyntacticallySafeRelativePath("LinkedArtist/Album1/01.flac"))
+        XCTAssertFalse(PortableFolderSyncEngine.isSyntacticallySafeRelativePath("../Outside/outside.flac"))
     }
 }

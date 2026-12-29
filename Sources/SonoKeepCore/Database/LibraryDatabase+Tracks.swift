@@ -2545,7 +2545,8 @@ extension LibraryDatabase {
         for rangePrefix in rootRanges {
             var cursor = rangePrefix
             let upper = rangePrefix + "\u{10FFFF}"
-            while cursor <= upper {
+            // The query keeps to `upper`. Swift orders letters with a second spelling differently from SQLite, so nothing is compared here.
+            while true {
                 steps += 1
                 if steps > maxSkipSteps { return nil }
                 sqlite3_reset(stmt)
@@ -2749,6 +2750,8 @@ extension LibraryDatabase {
             let updFtsStmt = try prepare("UPDATE tracks_fts SET file_path = ? WHERE rowid = ?;")
             defer { sqlite3_finalize(updFtsStmt) }
 
+            // With at most one letter of a second spelling, `oldForms` already holds every way to write the folder.
+            let mixedSpellings = Self.mayHaveMixedUnicodeNormalization(oldCanonical)
             func rewritePath(_ original: String) -> String {
                 for form in oldForms {
                     if let suffix = Self.stripUTF8DirectoryPrefix(original, directory: form) {
@@ -2756,6 +2759,7 @@ extension LibraryDatabase {
                         return newDir == "/" ? suffix : newDir + suffix
                     }
                 }
+                guard mixedSpellings else { return original }
                 let origCanonical = CanonicalPath.spelling(original)
                 if let suffix = Self.stripUTF8DirectoryPrefix(origCanonical, directory: oldCanonical) {
                     if suffix.isEmpty { return newDir }

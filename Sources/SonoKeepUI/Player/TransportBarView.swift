@@ -1944,19 +1944,71 @@ private struct QueuePopoverContent: View {
 
 // MARK: - Sleep Timer Labels (Zero Idle Timers When Off)
 
+/// Anchored to the sleep timer's `targetDate` so the transport badge only wakes at minute
+/// transitions while > 60 s remain (60x fewer wakeups than 1 Hz polling) and steps at 1 s
+/// boundaries during the final minute (`2m -> 60s -> 59s -> ... -> 0s`).
+internal struct SleepTimerTickSchedule: TimelineSchedule, Sendable {
+    let targetDate: Date
+    static let boundarySettleSeconds: TimeInterval = 0.05
+
+    func entries(from startDate: Date, mode: TimelineScheduleMode) -> Entries {
+        Entries(current: startDate, targetDate: targetDate, lowFrequency: mode == .lowFrequency)
+    }
+
+    struct Entries: Sequence, IteratorProtocol {
+        var current: Date?
+        let targetDate: Date
+        let lowFrequency: Bool
+
+        mutating func next() -> Date? {
+            guard let date = current else { return nil }
+            current = SleepTimerTickSchedule.nextTick(after: date, targetDate: targetDate, lowFrequency: lowFrequency)
+            return date
+        }
+    }
+
+    internal static func nextTick(after date: Date, targetDate: Date, lowFrequency: Bool = false) -> Date? {
+        let rem = targetDate.timeIntervalSince(date)
+        guard rem > 0 else { return nil }
+        if lowFrequency || rem > 60.0 {
+            let minutes = max(1, Int(ceil(rem / 60.0)))
+            let nextBoundary = Double(minutes - 1) * 60.0
+            if nextBoundary <= 0 {
+                return targetDate
+            }
+            let nextRem = nextBoundary - boundarySettleSeconds
+            return targetDate.addingTimeInterval(-nextRem)
+        }
+        let nextRem = max(0.0, floor(rem + boundarySettleSeconds - 1e-6) - boundarySettleSeconds)
+        return targetDate.addingTimeInterval(-nextRem)
+    }
+}
+
 private struct SleepTimerButtonLabel: View {
     @Environment(\.skPalette) private var palette
+    @State private var windowVisible: Bool = true
     let sleepTimer: SleepTimerState
     let remainingSecondsProvider: () -> Double?
 
     var body: some View {
-        if sleepTimer.mode == .countdown {
-            TimelineView(.periodic(from: .now, by: 1.0)) { _ in
+        Group {
+            if sleepTimer.mode == .countdown, windowVisible {
+                if let targetDate = sleepTimer.targetDate {
+                    TimelineView(SleepTimerTickSchedule(targetDate: targetDate)) { _ in
+                        labelContent(countdownText: formattedCountdown(remainingSecondsProvider()))
+                    }
+                } else {
+                    TimelineView(.periodic(from: .now, by: 1.0)) { _ in
+                        labelContent(countdownText: formattedCountdown(remainingSecondsProvider()))
+                    }
+                }
+            } else if sleepTimer.mode == .countdown {
                 labelContent(countdownText: formattedCountdown(remainingSecondsProvider()))
+            } else {
+                labelContent(countdownText: staticModeLabel)
             }
-        } else {
-            labelContent(countdownText: staticModeLabel)
         }
+        .background(ListeningWindowVisibility(visible: $windowVisible).allowsHitTesting(false))
     }
 
     private func labelContent(countdownText: String?) -> some View {

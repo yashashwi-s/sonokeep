@@ -115,8 +115,8 @@ public actor CoverArtArchiveClient {
     /// Returns an empty manifest if Cover Art Archive responds with HTTP 404 (no artwork uploaded yet).
     public func fetchManifest(releaseMBID: String) async throws -> CoverArtManifest {
         let trimmed = releaseMBID.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            throw SonoKeepError.invalidQuery("Release MBID cannot be empty")
+        guard Self.isValidReleaseMBID(trimmed) else {
+            throw SonoKeepError.invalidQuery("Invalid release MBID: \(trimmed)")
         }
 
         let url = baseURL.appendingPathComponent("release").appendingPathComponent(trimmed)
@@ -243,16 +243,58 @@ public actor CoverArtArchiveClient {
         return .other
     }
 
+    public static func isValidReleaseMBID(_ raw: String) -> Bool {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count == 36, UUID(uuidString: trimmed) != nil else {
+            return false
+        }
+        for (idx, scalar) in trimmed.unicodeScalars.enumerated() {
+            if idx == 8 || idx == 13 || idx == 18 || idx == 23 {
+                guard scalar == "-" else { return false }
+            } else {
+                let isHex = (scalar.value >= 0x30 && scalar.value <= 0x39)
+                    || (scalar.value >= 0x41 && scalar.value <= 0x46)
+                    || (scalar.value >= 0x61 && scalar.value <= 0x66)
+                guard isHex else { return false }
+            }
+        }
+        return true
+    }
+
     internal static func normalizedHTTPSURL(from raw: String?) -> URL? {
-        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty,
+              var components = URLComponents(string: trimmed),
+              let scheme = components.scheme?.lowercased(),
+              let host = components.host?.lowercased(),
+              !host.isEmpty else {
             return nil
         }
-        if trimmed.hasPrefix("http://coverartarchive.org") || trimmed.hasPrefix("http://archive.org") {
-            let upgraded = "https://" + trimmed.dropFirst("http://".count)
-            return URL(string: upgraded)
+        if scheme == "https" {
+            components.scheme = "https"
+            return components.url
         }
-        return URL(string: trimmed)
+        if scheme == "http" {
+            let isUpgradeableHost = host == "coverartarchive.org"
+                || host == "archive.org"
+                || (host.hasSuffix(".archive.org") && !host.hasPrefix("."))
+            guard isUpgradeableHost else { return nil }
+            components.scheme = "https"
+            return components.url
+        }
+        return nil
     }
+
+    private static let allowedRasterMimeTypes: Set<String> = [
+        "image/jpeg",
+        "image/png",
+        "image/gif",
+        "image/webp",
+        "image/bmp",
+        "image/tiff",
+        "image/heic",
+        "image/avif"
+    ]
 
     public static func detectMimeType(data: Data, contentTypeHeader: String? = nil) -> String {
         let bytes = [UInt8](data.prefix(12))
@@ -271,7 +313,7 @@ public actor CoverArtArchiveClient {
             return "image/gif"
         }
         if let header = contentTypeHeader?.split(separator: ";").first?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-           header.hasPrefix("image/") {
+           allowedRasterMimeTypes.contains(header) {
             return header
         }
         return "image/jpeg"

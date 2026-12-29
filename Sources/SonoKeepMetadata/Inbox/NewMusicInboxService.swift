@@ -211,6 +211,11 @@ public enum PureSwiftZipExtractor {
             let normalizedRel = rawName.replacingOccurrences(of: "\\", with: "/")
             guard !normalizedRel.isEmpty else { continue }
 
+            // Skip harmless archive root directory entry ("./") while still rejecting file entries named "."
+            if normalizedRel == "./" {
+                continue
+            }
+
             // Skip macOS archive clutter cleanly
             if isMacOSJunkEntry(normalizedRel) {
                 skippedMacOSCount += 1
@@ -257,7 +262,8 @@ public enum PureSwiftZipExtractor {
             guard uncompressedSize <= maxEntryBytes else {
                 throw SonoKeepError.corruptFile(String(localized: "ZIP entry '\(normalizedRel)' exceeds 4 GB safety limit"))
             }
-            if compressedSize >= 1024 && uncompressedSize > compressedSize &* 1000 {
+            let maxSafeExpanded = Self.maxSafeUncompressedBytes(forCompressedSize: compressedSize)
+            if uncompressedSize > maxSafeExpanded {
                 throw SonoKeepError.corruptFile(String(localized: "ZIP entry '\(normalizedRel)' exceeds safe compression ratio (possible zip bomb)"))
             }
 
@@ -268,7 +274,7 @@ public enum PureSwiftZipExtractor {
             case 8: // DEFLATE (RFC 1951 raw deflate via Apple Compression framework)
                 let inflateLimit = min(
                     maxEntryBytes,
-                    max(uncompressedSize > 0 ? uncompressedSize + 65_536 : 256 * 1024 * 1024, UInt64(compressedSlice.count) &* 1000)
+                    Self.maxSafeUncompressedBytes(forCompressedSize: UInt64(compressedSlice.count))
                 )
                 uncompressedData = try inflateRawDeflate(
                     compressedSlice,
@@ -423,7 +429,8 @@ public enum PureSwiftZipExtractor {
         defer { outBuffer.deallocate() }
 
         var output = Data(capacity: min(max(expectedSizeHint, 1024), maxOutputBytes))
-        let ratioCeiling = compressed.count >= 1024 ? min(maxOutputBytes, compressed.count &* 1000) : maxOutputBytes
+        let ratioCeilingU64 = Self.maxSafeUncompressedBytes(forCompressedSize: UInt64(compressed.count))
+        let ratioCeiling = min(maxOutputBytes, Int(min(ratioCeilingU64, UInt64(Int.max))))
 
         try compressed.withUnsafeBytes { rawSrc in
             guard let srcBase = rawSrc.bindMemory(to: UInt8.self).baseAddress else { return }
@@ -569,7 +576,70 @@ public enum PureSwiftZipExtractor {
         return false
     }
 
-    private static func validatedDestinationURL(
+    internal static func maxSafeUncompressedBytes(forCompressedSize compressedSize: UInt64) -> UInt64 {
+        let floorBytes: UInt64 = 128 * 1024 * 1024 // 128 MiB floor + 1100:1 ceiling allows legitimate silent uncompressed WAV/BMP tracks (DEFLATE max ~1032:1)
+        let (product, overflow) = compressedSize.multipliedReportingOverflow(by: 1100)
+        let scaled = overflow ? UInt64.max : product
+        return max(floorBytes, scaled)
+    }
+
+    /// Resolves symlinks on the deepest existing ancestor (or dangling symlink chain) of `url`,
+    /// expanding up to 16 hops and returning `nil` if a cycle or excessive hop count is encountered.
+    private static func resolvedPathViaDeepestExistingAncestor(for url: URL) -> String? {
+        let fm = FileManager.default
+        let maxSymlinkHops = 16
+        var candidate = url.standardizedFileURL
+        var visited: Set<String> = []
+
+        for _ in 0...maxSymlinkHops {
+            var current = candidate.standardizedFileURL
+            var trailing: [String] = []
+            var hitDanglingSymlink = false
+
+            while !fm.fileExists(atPath: current.path) {
+                if let linkDest = try? fm.destinationOfSymbolicLink(atPath: current.path) {
+                    guard visited.insert(current.path).inserted else {
+                        return nil
+                    }
+                    let target = linkDest.hasPrefix("/")
+                        ? URL(fileURLWithPath: linkDest)
+                        : current.deletingLastPathComponent().appendingPathComponent(linkDest)
+                    var nextURL = target.standardizedFileURL
+                    for comp in trailing.reversed() {
+                        nextURL.appendPathComponent(comp)
+                    }
+                    candidate = nextURL.standardizedFileURL
+                    hitDanglingSymlink = true
+                    break
+                }
+                let parent = current.deletingLastPathComponent()
+                if parent.path == current.path { break }
+                trailing.append(current.lastPathComponent)
+                current = parent
+            }
+
+            if hitDanglingSymlink {
+                continue
+            }
+
+            var resolved = current.resolvingSymlinksInPath().standardizedFileURL
+            for comp in trailing.reversed() {
+                resolved.appendPathComponent(comp)
+            }
+            let finalURL = resolved.standardizedFileURL
+            if finalURL.path == candidate.path {
+                return finalURL.path
+            }
+            guard visited.insert(candidate.path).inserted else {
+                return nil
+            }
+            candidate = finalURL
+        }
+
+        return nil
+    }
+
+    internal static func validatedDestinationURL(
         relativePath: String,
         destRoot: URL,
         destRootPath: String
@@ -581,12 +651,19 @@ public enum PureSwiftZipExtractor {
         if components.contains("..") {
             throw SonoKeepError.corruptFile(String(localized: "ZIP entry attempts directory traversal (Zip-Slip): '\(relativePath)'"))
         }
-        let candidate = destRoot.appendingPathComponent(relativePath).standardizedFileURL
-        let candidatePath = candidate.path
-        guard candidatePath == destRoot.path || candidatePath.hasPrefix(destRootPath) else {
+        guard let resolvedRootPath = resolvedPathViaDeepestExistingAncestor(for: destRoot) else {
             throw SonoKeepError.corruptFile(String(localized: "ZIP entry escapes destination directory: '\(relativePath)'"))
         }
-        return candidate
+        let resolvedRoot = URL(fileURLWithPath: resolvedRootPath)
+        let resolvedRootPrefix = resolvedRootPath.hasSuffix("/") ? resolvedRootPath : (resolvedRootPath + "/")
+
+        let candidate = resolvedRoot.appendingPathComponent(relativePath).standardizedFileURL
+        guard let candidatePath = resolvedPathViaDeepestExistingAncestor(for: candidate),
+              candidatePath != resolvedRootPath,
+              candidatePath.hasPrefix(resolvedRootPrefix) else {
+            throw SonoKeepError.corruptFile(String(localized: "ZIP entry escapes destination directory: '\(relativePath)'"))
+        }
+        return URL(fileURLWithPath: candidatePath)
     }
 }
 
@@ -802,6 +879,8 @@ public struct InboxFilingTransaction: Codable, Sendable, Hashable, Identifiable 
     /// Destination library root folder used when filing this album, so Undo can tell whether the
     /// drive or library folder itself is away vs. a single file deleted by the user. Nil in older journals.
     public var destinationRoot: String?
+    /// Set by Undo when a file came back under another name, because its old one was taken again.
+    public var restoredUnderOtherNames: Bool?
 
     public init(
         id: UUID = UUID(),
@@ -1576,6 +1655,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
 
     /// Thrown by `undoLastFiling` when one or more albums in a multi-album batch were restored
     /// before another album failed, so callers can still clean up the restored albums from the library.
+    /// An album that is only partly back is in the list too, with `isUndone` false and only the songs that are back.
     public struct PartialUndoError: LocalizedError, Sendable {
         public let undoneTransactions: [InboxFilingTransaction]
         public let underlyingError: Error
@@ -1590,37 +1670,65 @@ public final class NewMusicInboxService: @unchecked Sendable {
         }
     }
 
-    private static func uniqueRestoreDestinationURL(for originalURL: URL, fileManager: FileManager) -> URL {
-        let directory = originalURL.deletingLastPathComponent()
-        let ext = originalURL.pathExtension
-        let stem = originalURL.deletingPathExtension().lastPathComponent
-        var counter = 2
-        while true {
-            let fileName = ext.isEmpty ? "\(stem) (\(counter))" : "\(stem) (\(counter)).\(ext)"
-            let candidate = directory.appendingPathComponent(fileName)
-            if !fileManager.fileExists(atPath: candidate.path) {
-                return candidate
+    /// The song's place without its ending: a song and the lyrics of the same name share it.
+    private static func pairKey(_ path: String) -> String {
+        URL(fileURLWithPath: path).deletingPathExtension().path.precomposedStringWithCanonicalMapping.lowercased()
+    }
+
+    private static func numbered(_ path: String, _ number: Int) -> String {
+        let url = URL(fileURLWithPath: path)
+        let ext = url.pathExtension
+        let stem = url.deletingPathExtension().lastPathComponent
+        return url.deletingLastPathComponent()
+            .appendingPathComponent(ext.isEmpty ? "\(stem) (\(number))" : "\(stem) (\(number)).\(ext)").path
+    }
+
+    /// The new places for files whose old name in the Inbox is taken again, by old place. Files that share a name
+    /// (a song and its lyrics) get the same number, so that lyrics never end up beside another song.
+    private static func restorePlaces(for moves: [FileMoveRecord], fileManager fm: FileManager) -> [String: String] {
+        let coming = moves.filter { $0.destinationPath != $0.sourcePath && fm.fileExists(atPath: $0.destinationPath) }
+        // Where capitals make no difference, a file whose name changed only in them is found under both names.
+        let taken = Set(coming.filter {
+            fm.fileExists(atPath: $0.sourcePath) && $0.sourcePath.lowercased() != $0.destinationPath.lowercased()
+        }.map { pairKey($0.sourcePath) })
+        guard !taken.isEmpty else { return [:] }
+        var reserved = Set(coming.map { pairKey($0.sourcePath) })
+        var places: [String: String] = [:]
+        for (key, files) in Dictionary(grouping: coming, by: { pairKey($0.sourcePath) }).sorted(by: { $0.key < $1.key }) where taken.contains(key) {
+            var number = 2
+            while files.contains(where: {
+                let candidate = numbered($0.sourcePath, number)
+                return fm.fileExists(atPath: candidate) || reserved.contains(pairKey(candidate))
+            }) { number += 1 }
+            for file in files {
+                let place = numbered(file.sourcePath, number)
+                places[file.sourcePath] = place
+                reserved.insert(pairKey(place))
             }
-            counter += 1
         }
+        return places
     }
 
     /// P1-A: Undoes a list of file moves resiliently, skipping entries already reverted on disk,
     /// restoring beside colliding files that arrived in the Inbox again, and collecting any
     /// remaining per-file failures instead of wedging the undo stack on the first error.
+    /// `back` holds the library places of the files that are in the Inbox again.
     private static func undoMovesResiliently(
         _ moves: [FileMoveRecord],
+        places: [String: String],
         destinationRoot: String?,
         policy: TagWritePolicy
-    ) -> [Error] {
+    ) -> (errors: [Error], back: Set<String>) {
         let fm = FileManager.default
         var errors: [Error] = []
+        var back = Set<String>()
         for move in moves.reversed() {
             if move.destinationPath == move.sourcePath { continue }
             let dstExists = fm.fileExists(atPath: move.destinationPath)
             let srcExists = fm.fileExists(atPath: move.sourcePath)
             if !dstExists && srcExists {
                 // Already reverted on disk during an earlier partial undo attempt.
+                back.insert(move.destinationPath)
                 continue
             }
             if !dstExists && !srcExists {
@@ -1635,28 +1743,19 @@ public final class NewMusicInboxService: @unchecked Sendable {
                 }
                 continue
             }
-            let effectiveMove: FileMoveRecord
-            if dstExists && srcExists {
-                // Same song arrived in Inbox again: restore beside it without overwriting or wedging.
-                let fallbackURL = uniqueRestoreDestinationURL(
-                    for: URL(fileURLWithPath: move.sourcePath),
-                    fileManager: fm
-                )
-                effectiveMove = FileMoveRecord(
-                    trackID: move.trackID,
-                    sourcePath: fallbackURL.path,
-                    destinationPath: move.destinationPath
-                )
-            } else {
-                effectiveMove = move
-            }
+            let effectiveMove = FileMoveRecord(
+                trackID: move.trackID,
+                sourcePath: places[move.sourcePath] ?? move.sourcePath,
+                destinationPath: move.destinationPath
+            )
             do {
                 _ = try FileOrganizer.undoMoves([effectiveMove], policy: policy)
+                back.insert(move.destinationPath)
             } catch {
                 errors.append(error)
             }
         }
-        return errors
+        return (errors, back)
     }
 
     /// Undoes the most recent "File into Library" batch in this session, moving every track and sidecar
@@ -1681,28 +1780,28 @@ public final class NewMusicInboxService: @unchecked Sendable {
         }
 
         var undoneBatch: [InboxFilingTransaction] = []
+        var partlyUndone: [InboxFilingTransaction] = []
         var collectedErrors: [Error] = []
         for tx in batch.reversed() {
-            var txErrors: [Error] = []
-            if !tx.sidecarMoves.isEmpty {
-                txErrors.append(contentsOf: Self.undoMovesResiliently(
-                    tx.sidecarMoves,
-                    destinationRoot: tx.destinationRoot,
-                    policy: policy
-                ))
-            }
-            if !tx.trackMoves.isEmpty {
-                txErrors.append(contentsOf: Self.undoMovesResiliently(
-                    tx.trackMoves,
-                    destinationRoot: tx.destinationRoot,
-                    policy: policy
-                ))
-            }
+            // Looked up once for the whole album, before the first file moves.
+            let places = Self.restorePlaces(for: tx.sidecarMoves + tx.trackMoves, fileManager: .default)
+            let sidecars = Self.undoMovesResiliently(
+                tx.sidecarMoves, places: places, destinationRoot: tx.destinationRoot, policy: policy
+            )
+            let songs = Self.undoMovesResiliently(
+                tx.trackMoves, places: places, destinationRoot: tx.destinationRoot, policy: policy
+            )
+            let txErrors = sidecars.errors + songs.errors
             collectedErrors.append(contentsOf: txErrors)
+            var marked = tx
+            marked.restoredUnderOtherNames = places.isEmpty ? nil : true
             if txErrors.isEmpty {
-                var marked = tx
                 marked.isUndone = true
                 undoneBatch.append(marked)
+            } else {
+                // The songs that are back have to leave the library, or it keeps them at a place without a file.
+                marked.filedTracks = tx.filedTracks.filter { songs.back.contains($0.filePath) }
+                if !marked.filedTracks.isEmpty { partlyUndone.append(marked) }
             }
         }
 
@@ -1719,8 +1818,8 @@ public final class NewMusicInboxService: @unchecked Sendable {
         }
 
         if let firstError = collectedErrors.first {
-            if !undoneBatch.isEmpty {
-                throw PartialUndoError(undoneTransactions: undoneBatch.reversed(), underlyingError: firstError)
+            if !undoneBatch.isEmpty || !partlyUndone.isEmpty {
+                throw PartialUndoError(undoneTransactions: (partlyUndone + undoneBatch).reversed(), underlyingError: firstError)
             }
             throw firstError
         }
