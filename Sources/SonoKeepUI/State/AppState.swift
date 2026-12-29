@@ -3507,6 +3507,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 guard let self else { return }
                 if status == .stopped, self.playbackStatus != .stopped { self.selectionWhenStopped = self.selectedTrackIDs }
                 if status == .playing, self.playbackEngine.status == .playing, self.internetRadioPlayer.systemStation != nil { self.internetRadioPlayer.stop() }
+                #if !MAC_APP_STORE
+                let changesPause = status == .paused || (status == .playing && self.playbackStatus == .paused)
+                #endif
                 self.playbackStatus = status
                 self.updateIdleSleepAssertionForCurrentPlaybackState()
                 self.handleHearingDoseStatusChanged(status)
@@ -3517,6 +3520,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 #if !MAC_APP_STORE
                 if status == .stopped && self.preferences.discordPresenceEnabled {
                     Task { await self.discordPresence.clearPresence() }
+                } else if changesPause, self.preferences.discordPresenceEnabled, let track = self.currentTrack {
+                    // Without it the time on Discord goes on through the pause, and is wrong after it.
+                    let elapsed = self.playbackEngine.currentTimeSeconds
+                    Task { await self.discordPresence.updatePresence(track: track, elapsedSeconds: elapsed, isPlaying: status == .playing) }
                 }
                 #endif
             }
@@ -6168,7 +6175,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             preloadNextInEngine()
             updateExternalNowPlaying()
-            await scrobbleManager.notifyNowPlaying(track: track)
+            // Not awaited: without an answer from the network it takes half a minute, and the song is on already.
+            let startedTrack = track
+            Task { await scrobbleManager.notifyNowPlaying(track: startedTrack) }
             #if !MAC_APP_STORE
             if preferences.discordPresenceEnabled {
                 await discordPresence.updatePresence(track: track, elapsedSeconds: start, isPlaying: true)
@@ -6462,7 +6471,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             self.accumulatedListenSeconds = 0
             preloadNextInEngine()
             updateExternalNowPlaying()
-            await scrobbleManager.notifyNowPlaying(track: freshNext)
+            Task { await scrobbleManager.notifyNowPlaying(track: freshNext) }
             #if !MAC_APP_STORE
             if preferences.discordPresenceEnabled {
                 await discordPresence.updatePresence(track: freshNext, elapsedSeconds: 0, isPlaying: playbackStatus == .playing)

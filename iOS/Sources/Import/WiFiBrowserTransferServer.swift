@@ -461,14 +461,15 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
             guard let expected = _sessionPIN, !expected.isEmpty else {
                 return .unauthorized
             }
-            if let existing = _ipFailures[clientIP], let lockedUntil = existing.lockedUntil, lockedUntil > now {
-                let retryAfter = max(1, Int(ceil(lockedUntil.timeIntervalSince(now))))
-                return .lockedOut(retryAfterSeconds: retryAfter)
-            }
-            // Accept a previously issued HttpOnly session cookie without resending the PIN.
+            // Accept a previously issued HttpOnly session cookie without resending the PIN. It comes first: devices on one
+            // network can count as one client, and wrong PINs typed on another one must not stop an upload that goes on.
             if let cookieToken = Self.extractSessionCookie(from: head),
                _sessionTokens.contains(where: { Self.constantTimeEqual($0, cookieToken) }) {
                 return .authorized(setCookie: nil)
+            }
+            if let existing = _ipFailures[clientIP], let lockedUntil = existing.lockedUntil, lockedUntil > now {
+                let retryAfter = max(1, Int(ceil(lockedUntil.timeIntervalSince(now))))
+                return .lockedOut(retryAfterSeconds: retryAfter)
             }
             // Only accept the PIN in the `X-SonoKeep-PIN` header (never in URL query strings).
             let provided = (head.headers["x-sonokeep-pin"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)

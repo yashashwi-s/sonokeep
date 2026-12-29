@@ -94,6 +94,29 @@ public enum SonoKeepUserAgent {
     }
 }
 
+/// Follows redirects as usual, but a request with a sign-in or a body stays with the server it was meant for.
+final class SignedRequestRedirectPolicy: NSObject, URLSessionTaskDelegate, Sendable {
+    static func mayFollow(from original: URLRequest, to target: URL) -> Bool {
+        let isSigned = original.value(forHTTPHeaderField: "Authorization") != nil
+            || !["GET", "HEAD"].contains(original.httpMethod?.uppercased() ?? "GET")
+        guard isSigned else { return true }
+        return target.scheme?.lowercased() == "https" && target.host?.lowercased() == original.url?.host?.lowercased()
+    }
+
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+        completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        guard let original = task.originalRequest, let target = request.url,
+              Self.mayFollow(from: original, to: target) else {
+            completionHandler(nil)
+            return
+        }
+        completionHandler(request)
+    }
+}
+
 /// Production `HTTPClientProtocol` backed by an ephemeral, cookieless `URLSession`.
 public final class URLSessionHTTPClient: HTTPClientProtocol, @unchecked Sendable {
     private static let sharedEphemeralSession: URLSession = {
@@ -103,7 +126,7 @@ public final class URLSessionHTTPClient: HTTPClientProtocol, @unchecked Sendable
         config.urlCache = nil
         config.httpCookieStorage = nil
         config.httpShouldSetCookies = false
-        return URLSession(configuration: config)
+        return URLSession(configuration: config, delegate: SignedRequestRedirectPolicy(), delegateQueue: nil)
     }()
 
     private let customSession: URLSession?

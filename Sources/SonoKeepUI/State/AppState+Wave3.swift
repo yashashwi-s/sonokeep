@@ -1530,6 +1530,8 @@ extension AppState {
                 scheduleQueueTracksHydration()
             }
             await applyPreferencesToEngines()
+            // Plays that still wait for Last.fm or ListenBrainz in this library.
+            try? await scrobbleManager.loadPersistedQueue()
             await refreshWaveNDatabaseState()
 
             startFolderWatchers()

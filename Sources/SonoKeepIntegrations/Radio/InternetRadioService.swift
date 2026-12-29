@@ -329,6 +329,8 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
     private var endedObserver: NSObjectProtocol?
     private var playbackGeneration: UInt64 = 0
     private var fadeTask: Task<Void, Never>?
+    /// The fade that runs now ends in Stop. A station that drops out meanwhile must not be connected again.
+    private var stopsAfterFade = false
     private var stoppedBySystemAt: Date?
 
     /// How long to wait before each new attempt, in seconds, when a station that was playing goes away.
@@ -393,6 +395,7 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
             if stopping { stop() }
             return
         }
+        stopsAfterFade = stopping
         let start = fading.volume
         let steps = max(1, Int(max(0.1, seconds) * 20))
         fadeTask = Task { [weak self] in
@@ -407,6 +410,7 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
 
     public func cancelFadeOut() {
         guard fadeTask != nil else { return }
+        stopsAfterFade = false
         fadeTask?.cancel()
         fadeTask = nil
         player?.volume = loudness
@@ -595,6 +599,10 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
     }
 
     func handleStreamFailure(_ message: String) {
+        if stopsAfterFade {
+            stop()
+            return
+        }
         if reconnect() { return }
         tearDownPlayerOnly()
         isPlaying = false
@@ -606,6 +614,7 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
     }
 
     private func tearDownPlayerOnly() {
+        stopsAfterFade = false
         fadeTask?.cancel()
         fadeTask = nil
         stallTask?.cancel()

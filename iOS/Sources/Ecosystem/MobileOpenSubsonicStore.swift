@@ -1234,9 +1234,14 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     ) async throws -> Track? {
         let end = Date().addingTimeInterval(30 * 60)
         var pause = prefetchRetryPause
+        var refusals = 0
         while isWanted() {
             do {
                 return try await downloadSongForOffline(song)
+            } catch OpenSubsonicError.httpStatus(let status) where Self.isPassingTrouble(status) && refusals < 5 {
+                refusals += 1
+                try await Task.sleep(for: pause)
+                pause = min(pause * 2, .seconds(60))
             } catch let error as URLError where Self.isLostConnection(error) {
                 if later.contains(where: { isSongCachedOffline($0.id) }) { return nil }
                 repeat {
@@ -1249,6 +1254,11 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             }
         }
         return nil
+    }
+
+    /// The login page of a Wi-Fi network answers with a redirect, a busy server with 429, and one that starts again with 502 to 504.
+    nonisolated private static func isPassingTrouble(_ status: Int) -> Bool {
+        [302, 303, 307, 429, 502, 503, 504, 511].contains(status)
     }
 
     nonisolated private static func isLostConnection(_ error: URLError) -> Bool {
@@ -1594,6 +1604,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         try Task.checkCancellation()
         guard activeProfile?.id == profileID else { throw CancellationError() }
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        Self.keepOutOfBackups(directory)
         let freeBytes = availableBytesProviderForTesting?(directory) ?? Self.availableVolumeBytes(for: directory)
         let sameVolume = Self.areOnSameVolume(tempURL, directory)
         if !Self.hasEnoughFreeSpaceForMove(freeBytes: freeBytes, fileSize: downloadedSize, sameVolume: sameVolume) {
@@ -1611,12 +1622,21 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         return targetURL
     }
 
+    /// Music from a server can be fetched again, so it needs no room in somebody's iCloud backup.
+    private nonisolated static func keepOutOfBackups(_ directory: URL) {
+        var folder = directory
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? folder.setResourceValues(values)
+    }
+
     private func promoteFileToPinnedIfNeeded(existingURL: URL, songID: String) -> URL {
         if existingURL.path.hasPrefix(pinnedCacheDirectory.path) {
             return existingURL
         }
         let fm = FileManager.default
         try? fm.createDirectory(at: pinnedCacheDirectory, withIntermediateDirectories: true)
+        Self.keepOutOfBackups(pinnedCacheDirectory)
         let dest = pinnedCacheDirectory.appendingPathComponent(existingURL.lastPathComponent)
         if fm.fileExists(atPath: dest.path) {
             try? fm.removeItem(at: dest)

@@ -917,11 +917,15 @@ public enum LivingRoomDisplayPage {
 
         async function pollState() {
           if (authStopped) return;
+          // After the Mac slept or changed its network, a request can hang for minutes and hold up all the next ones.
+          const stopper = typeof AbortController === 'function' ? new AbortController() : null;
+          const patience = setTimeout(() => { if (stopper) stopper.abort(); }, 8000);
           try {
             const resp = await fetch('/display/state', {
               method: 'GET',
               credentials: 'same-origin',
-              cache: 'no-store'
+              cache: 'no-store',
+              signal: stopper ? stopper.signal : undefined
             });
             if (resp.status === 401 || resp.status === 403) {
               authStopped = true;
@@ -938,6 +942,7 @@ public enum LivingRoomDisplayPage {
           } catch (_) {
             el.connBadge.classList.add('visible');
           } finally {
+            clearTimeout(patience);
             if (!authStopped) {
               pollTimerId = setTimeout(pollState, 1000);
             }
