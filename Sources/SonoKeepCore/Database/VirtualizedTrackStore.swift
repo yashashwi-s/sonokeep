@@ -890,41 +890,47 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
         let cKey = CountKey(query: queryKey.query, sourceID: queryKey.sourceID)
         keepOnlyLists(with: virtualTags, for: queryKey.query, sort: queryKey.sort)
 
-        let lookup = lock.withLock { state -> (rows: [TrackRowSummary]?, generation: UInt64) in
-            guard let hit = state.pages[pKey] else { return (nil, state.generation) }
-            if state.lastHitPageKey != pKey {
+        // A rating or a play saved while the page is read makes it old before it is kept. Nobody asks for it again then, and
+        // its rows would stay empty on screen.
+        var attemptsLeft = 3
+        while true {
+            attemptsLeft -= 1
+            let lookup = lock.withLock { state -> (rows: [TrackRowSummary]?, generation: UInt64) in
+                guard let hit = state.pages[pKey] else { return (nil, state.generation) }
+                if state.lastHitPageKey != pKey {
+                    state.tick &+= 1
+                    hit.accessTick = state.tick
+                    state.lastHitPageKey = pKey
+                    state.lastHitPage = hit
+                }
+                return (hit.rows, state.generation)
+            }
+            if let hitRows = lookup.rows { return hitRows }
+
+            let fetched = try await database.trackRows(
+                request(query: queryKey.query, sourceID: queryKey.sourceID, sort: queryKey.sort, virtualTags: virtualTags),
+                offset: pageIndex * pageSize,
+                limit: pageSize
+            )
+
+            let isKept = lock.withLock { state -> Bool in
+                guard state.generation == lookup.generation else { return false }
+                state.fetchedPageCounter += 1
                 state.tick &+= 1
-                hit.accessTick = state.tick
-                state.lastHitPageKey = pKey
-                state.lastHitPage = hit
+                state.pages[pKey] = CachedPage(rows: fetched.rows, accessTick: state.tick)
+                evictLRUPagesIfNeeded(&state)
+
+                if !queryKey.query.isEmpty {
+                    var meta = state.metadata[cKey] ?? QueryMetadata(totalCount: nil, accessTick: state.tick)
+                    if let total = fetched.total, meta.totalCount == nil { meta.totalCount = total }
+                    meta.accessTick = state.tick
+                    state.metadata[cKey] = meta
+                    trimMetadataIfNeeded(&state)
+                }
+                return true
             }
-            return (hit.rows, state.generation)
+            if isKept || attemptsLeft == 0 || Task.isCancelled { return fetched.rows }
         }
-        if let hitRows = lookup.rows { return hitRows }
-
-        let fetched = try await database.trackRows(
-            request(query: queryKey.query, sourceID: queryKey.sourceID, sort: queryKey.sort, virtualTags: virtualTags),
-            offset: pageIndex * pageSize,
-            limit: pageSize
-        )
-
-        lock.withLock { state in
-            guard state.generation == lookup.generation else { return }
-            state.fetchedPageCounter += 1
-            state.tick &+= 1
-            state.pages[pKey] = CachedPage(rows: fetched.rows, accessTick: state.tick)
-            evictLRUPagesIfNeeded(&state)
-
-            if !queryKey.query.isEmpty {
-                var meta = state.metadata[cKey] ?? QueryMetadata(totalCount: nil, accessTick: state.tick)
-                if let total = fetched.total, meta.totalCount == nil { meta.totalCount = total }
-                meta.accessTick = state.tick
-                state.metadata[cKey] = meta
-                trimMetadataIfNeeded(&state)
-            }
-        }
-
-        return fetched.rows
     }
 
     private func evictLRUPagesIfNeeded(_ state: inout CacheState) {

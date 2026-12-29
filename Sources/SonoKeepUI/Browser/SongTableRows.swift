@@ -89,6 +89,22 @@ struct SongTableRows: RandomAccessCollection, Sendable {
         self.field == field && LongLists.isSame(tracks, list)
     }
 
+    /// What a double-click on `row` plays: the songs in the order of the rows, which with groups can be another one than
+    /// that of the list, and the place of the clicked one. A playlist can hold a song twice, so its id does not tell.
+    func songs(playingFrom row: Int) -> (songs: [Track], place: Int)? {
+        guard indices.contains(row), !isHeader(row) else { return nil }
+        guard let places else { return (tracks, row) }
+        var order: [Int] = []
+        order.reserveCapacity(tracks.count)
+        var place = 0
+        for line in places.indices {
+            guard case .song(let index, _) = places[line] else { continue }
+            if line == row { place = order.count }
+            order.append(index)
+        }
+        return (order.elementsEqual(tracks.indices) ? tracks : order.map { tracks[$0] }, place)
+    }
+
     func rowByTrackID() -> [UUID: Int] {
         var map: [UUID: Int] = [:]
         map.reserveCapacity(count)
