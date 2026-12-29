@@ -4017,6 +4017,10 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
             guard generation == playbackGeneration else { return }
 
+            // It is only opened to wait at its place, so nothing of it may be heard yet.
+            let startsSilent = isPauseRequestedWhileLoading
+            if startsSilent { renderState.startFade(to: 0.0, durationMs: 0.0) }
+
             // Start hardware output stream
             if decFormat.isDoP {
                 guard let devID = outputDev?.deviceID else {
@@ -4124,7 +4128,12 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             let shouldPause = isPauseRequestedWhileLoading
             pendingLoadSeekSeconds = nil
             isPauseRequestedWhileLoading = false
-            if shouldPause { pause() }
+            if shouldPause {
+                pause()
+                currentTimeSeconds = max(0.0, effectiveStartSeconds)
+            } else if startsSilent {
+                renderState.startFade(to: 1.0, durationMs: min(25.0, pauseFadeMilliseconds))
+            }
             if let pendingSeek { try? await seek(to: pendingSeek) }
         } catch {
             // Another song was chosen or the music was stopped meanwhile. A caller told of this error would stop that song.
@@ -4420,8 +4429,12 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             return
         }
         guard status == .playing else { return }
+        // The clock is up to a quarter of a second behind. Resuming on another output would play that much again.
+        let place = positionForRestart
         setStatus(.paused)
         stopPositionTimer()
+        currentTimeSeconds = place
+        notifyPositionUpdated(place, durationSeconds)
         renderState.startFade(to: 0.0, durationMs: pauseFadeMilliseconds, actionOnComplete: .pauseWhenSilent)
     }
 
@@ -6217,7 +6230,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     /// The reader works seconds ahead, so the next song may already be buffered or mixed in when the listener asks to
     /// stop after this one. Reading the current song again from here leaves the next one out.
     public func dropBufferedTransition() {
-        guard status == .playing, let track = currentTrack, let feeder = currentActiveFeeder() else { return }
+        guard status == .playing || status == .paused, let track = currentTrack, let feeder = currentActiveFeeder() else { return }
         let generation = playbackGeneration
         feederControlQueue.async { [weak self] in
             guard feeder.isCrossfading || feeder.currentTrack.id != track.id else { return }
