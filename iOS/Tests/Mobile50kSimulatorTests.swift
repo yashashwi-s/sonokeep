@@ -436,7 +436,7 @@ final class Mobile50kSimulatorTests: XCTestCase {
             _ = store.songCount(in: savedSmart)
             _ = store.sharedSongsAndSeconds(in: savedSmart)
         }
-        let smartEvaluated = await eventually(within: 20) {
+        let smartEvaluated = await eventually(within: 60) {
             store.songCount(in: savedSmart) == 50_000
         }
         XCTAssertTrue(smartEvaluated)

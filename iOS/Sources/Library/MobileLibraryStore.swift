@@ -4060,7 +4060,9 @@ public final class MobileLibraryStore: ObservableObject {
             backgroundSmartRefreshTask?.cancel()
             backgroundSmartRefreshGeneration &+= 1
             let generation = backgroundSmartRefreshGeneration
-            backgroundSmartRefreshTask = Task.detached(priority: .utility) { [weak self] in
+            // Someone looks at the playlist that was just saved. At the lowest priority a busy phone left it empty for long.
+            let priority: TaskPriority = changedSmartID == nil ? .utility : .userInitiated
+            backgroundSmartRefreshTask = Task.detached(priority: priority) { [weak self] in
                 let evaluator = SmartPlaylistEvaluator()
                 if let changedSmartID, let target = affectedSmart.first(where: { $0.id == changedSmartID }) {
                     guard !Task.isCancelled else { return }
