@@ -892,7 +892,7 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
     private var crossfadeFramesElapsed: Int64 = 0
     private var crossfadeNextFramesEmitted: Int64 = 0
     /// `ReplayGainProcessor.crossfadeScale` for the two songs. Set by the engine before the first read.
-    var crossfadeScaleProvider: (@Sendable (_ current: Track, _ next: Track) -> Float)?
+    var crossfadeScaleProvider: (@Sendable (_ current: Track, _ next: Track, _ channels: (from: Int, to: Int)) -> Float)?
     private var crossfadeNextScale: Float = 1.0
 
     /// Queue change that arrived while a crossfade was audible. Applying it at once would cut the incoming track dead.
@@ -1329,7 +1329,9 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
                         crossfadeFramesTotal = max(1, Int64(clamped: (min(effectiveXfadeSec, remainingPrimarySec) * outputSampleRate).rounded()))
                         crossfadeFramesElapsed = 0
                         crossfadeNextFramesEmitted = 0
-                        crossfadeNextScale = crossfadeScaleProvider?(primaryTrack, queuedTrack) ?? 1.0
+                        crossfadeNextScale = crossfadeScaleProvider?(
+                            primaryTrack, queuedTrack, (primaryDecoder.format.channels, queuedDecoder.format.channels)
+                        ) ?? 1.0
                     }
                 }
             }
@@ -4314,7 +4316,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         let rg = ReplayGainProcessor.compute(
             track: track,
             settings: replayGainSettings,
-            isSequentialAlbumPlayback: isSequentialAlbumPlayback
+            isSequentialAlbumPlayback: isSequentialAlbumPlayback,
+            channels: decFormat.channels
         )
         currentReplayGain = rg
         replayGainProcessor.configure(
@@ -4339,10 +4342,10 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             protectedOutputBypass: isProtectedOutputBypassingDSP
         )
         let gainSettings = liveReplayGainConfig
-        feeder.crossfadeScaleProvider = { current, next in
+        feeder.crossfadeScaleProvider = { current, next, channels in
             let (settings, isSequentialAlbum) = gainSettings.snapshot()
             return ReplayGainProcessor.crossfadeScale(
-                from: current, to: next, settings: settings, isSequentialAlbumPlayback: isSequentialAlbum
+                from: current, to: next, settings: settings, isSequentialAlbumPlayback: isSequentialAlbum, channels: channels
             )
         }
         feeder.setAllowTransition(!stopAfterCurrent && sleepTimer.mode != .endOfTrack && !abLoop.isActive && armedPracticeLoop == nil)
@@ -5708,7 +5711,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                         let nextRG = ReplayGainProcessor.compute(
                             track: ev.nextTrack,
                             settings: liveRGSettings,
-                            isSequentialAlbumPlayback: liveSeqAlbum
+                            isSequentialAlbumPlayback: liveSeqAlbum,
+                            channels: ev.nextFormat.channels
                         )
                         let marker = AudioRenderState.SegmentMarker(
                             ringFrame: ringWriteBefore &+ UInt64(songOffset),
@@ -6394,7 +6398,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         let rg = ReplayGainProcessor.compute(
             track: track,
             settings: replayGainSettings,
-            isSequentialAlbumPlayback: isSequentialAlbumPlayback
+            isSequentialAlbumPlayback: isSequentialAlbumPlayback,
+            channels: activeDecoderFormat?.channels ?? 2
         )
         currentReplayGain = rg
         replayGainProcessor.configure(

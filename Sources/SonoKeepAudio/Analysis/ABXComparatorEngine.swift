@@ -257,7 +257,8 @@ public final class ABXComparatorEngine: @unchecked Sendable {
             return 0.0
         }
         // If Track A needs -4 dB to hit target and Track B needs -7 dB, Track B is 3 dB louder than A -> trim B by -3 dB.
-        return rgB - rgA
+        return rgB + SurroundMixLevel.quieterDb(channels: config.trackB.channels)
+            - rgA - SurroundMixLevel.quieterDb(channels: config.trackA.channels)
     }
 
     /// The gains actually applied while auditioning. Neither is ever above 0 dB.

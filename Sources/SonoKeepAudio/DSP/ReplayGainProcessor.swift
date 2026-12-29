@@ -125,10 +125,12 @@ public final class ReplayGainProcessor: @unchecked Sendable {
     }
 
     /// Computes effective ReplayGain linear multiplier, dB value, and peak-based clipping clamp.
+    /// - Parameter channels: of the file being played, for surround that is mixed to stereo.
     public static func compute(
         track: Track,
         settings: ReplayGainSettings,
-        isSequentialAlbumPlayback: Bool
+        isSequentialAlbumPlayback: Bool,
+        channels: Int = 2
     ) -> ReplayGainComputation {
         guard settings.mode != .off else {
             return .unity
@@ -208,6 +210,13 @@ public final class ReplayGainProcessor: @unchecked Sendable {
             }
         }
 
+        let quieterDb = SurroundMixLevel.quieterDb(channels: channels)
+        if !usedNonRG, quieterDb > 0 {
+            // The limiter catches the few places where all channels are loud together. Without it, only as far as nothing clips.
+            effectiveDb = settings.preventClipping ? effectiveDb + quieterDb : max(effectiveDb, min(effectiveDb + quieterDb, 0))
+            linear = pow(10.0, effectiveDb / 20.0)
+        }
+
         let clampedLinear = Float(max(0.0, linear))
         // Unity 0 dB with preventClipping alone must NOT defeat bit-perfect mode or squash peaks.
         let isActive = abs(effectiveDb) > 1e-4
@@ -229,15 +238,18 @@ public final class ReplayGainProcessor: @unchecked Sendable {
         from current: Track,
         to next: Track,
         settings: ReplayGainSettings,
-        isSequentialAlbumPlayback: Bool
+        isSequentialAlbumPlayback: Bool,
+        channels: (from: Int, to: Int) = (2, 2)
     ) -> Float {
-        func gain(_ track: Track) -> Float {
-            let result = compute(track: track, settings: settings, isSequentialAlbumPlayback: isSequentialAlbumPlayback)
+        func gain(_ track: Track, _ channels: Int) -> Float {
+            let result = compute(
+                track: track, settings: settings, isSequentialAlbumPlayback: isSequentialAlbumPlayback, channels: channels
+            )
             return result.isActive ? result.linearGain : 1.0
         }
-        let outgoing = gain(current)
+        let outgoing = gain(current, channels.from)
         guard outgoing > 1e-6 else { return 1.0 }
-        let ratio = gain(next) / outgoing
+        let ratio = gain(next, channels.to) / outgoing
         return ratio.isFinite ? max(0.05, min(20.0, ratio)) : 1.0
     }
 

@@ -114,7 +114,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
     private var crossfadeFramesTotal: Int64 = 0
     private var crossfadeFramesElapsed: Int64 = 0
     /// `ReplayGainProcessor.crossfadeScale` for the two songs. Set by the engine before the first read.
-    var crossfadeScaleProvider: (@Sendable (_ current: Track, _ next: Track) -> Float)?
+    var crossfadeScaleProvider: (@Sendable (_ current: Track, _ next: Track, _ channels: (from: Int, to: Int)) -> Float)?
     private var crossfadeNextScale: Float = 1.0
 
     private var stopAtEndOfCurrentTrack: Bool = false
@@ -532,7 +532,9 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                         crossfadeActive = true
                         crossfadeFramesTotal = max(1, Int64(clamped: (min(effectiveXfadeSec, remainingSec) * outputSampleRate).rounded()))
                         crossfadeFramesElapsed = 0
-                        crossfadeNextScale = crossfadeScaleProvider?(primaryTrack, nTrack) ?? 1.0
+                        crossfadeNextScale = crossfadeScaleProvider?(
+                            primaryTrack, nTrack, (primaryDecoder.format.channels, nextDecoder?.format.channels ?? 2)
+                        ) ?? 1.0
                     }
                 }
             }
@@ -2310,10 +2312,10 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                             crossfadeDurationSeconds: xfadeDuration,
                             primaryAccessRelease: primaryAccessLease
                         )
-                        stream.crossfadeScaleProvider = { current, next in
+                        stream.crossfadeScaleProvider = { current, next, channels in
                             let (settings, isSequentialAlbum) = gainSettings.snapshot()
                             return ReplayGainProcessor.crossfadeScale(
-                                from: current, to: next, settings: settings, isSequentialAlbumPlayback: isSequentialAlbum
+                                from: current, to: next, settings: settings, isSequentialAlbumPlayback: isSequentialAlbum, channels: channels
                             )
                         }
                         leaseTransferredToStream = true
@@ -2338,7 +2340,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                         let (rgSettings, isSequentialAlbum) = gainSettings.snapshot()
                         ctx.setNewStreamGain(
                             privateAudition ? .unity : ReplayGainProcessor.compute(
-                                track: track, settings: rgSettings, isSequentialAlbumPlayback: isSequentialAlbum
+                                track: track, settings: rgSettings, isSequentialAlbumPlayback: isSequentialAlbum,
+                                channels: decoder.format.channels
                             ),
                             preventClipping: rgSettings.preventClipping,
                             generation: gen,
@@ -2502,7 +2505,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             : ReplayGainProcessor.compute(
                 track: track,
                 settings: replayGainSettings,
-                isSequentialAlbumPlayback: isSequentialAlbumPlayback
+                isSequentialAlbumPlayback: isSequentialAlbumPlayback,
+                channels: opened.format.channels
             )
         replayGainProcessor.configure(
             computation: rg,
@@ -3601,7 +3605,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             let rg = ReplayGainProcessor.compute(
                 track: transition.nextTrack,
                 settings: rgSettings,
-                isSequentialAlbumPlayback: isSeqAlbum
+                isSequentialAlbumPlayback: isSeqAlbum,
+                channels: transition.nextFormat.channels
             )
             let isDSD = (transition.nextTrack.format == .dsf || transition.nextTrack.format == .dff)
             let dsdLabel = isDSD ? dsdRateLabel(for: transition.nextTrack) : nil
@@ -4638,7 +4643,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         let rg = ReplayGainProcessor.compute(
             track: track,
             settings: replayGainSettings,
-            isSequentialAlbumPlayback: isSequentialAlbumPlayback
+            isSequentialAlbumPlayback: isSequentialAlbumPlayback,
+            channels: currentFormatSnapshot.channels
         )
         replayGainProcessor.configure(
             computation: rg,

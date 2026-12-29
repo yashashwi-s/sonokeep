@@ -282,6 +282,8 @@ public struct EditionDiff: Codable, Sendable, Equatable {
     public var spectralTiltDBPerOctave: Double
     public var alignment: EditionAlignmentResult?
     public var verdicts: [EditionVerdict]
+    /// By how much more B is turned down than A when surround is mixed to stereo; nil when neither is surround.
+    public var surroundMixDeltaDB: Double?
 
     public init(
         deltaIntegratedLU: Double,
@@ -305,8 +307,8 @@ public struct EditionDiff: Codable, Sendable, Equatable {
         self.verdicts = verdicts
     }
 
-    /// Gain to apply to B for a loudness-matched A/B (`I_A − I_B`), never taken from tags.
-    public var loudnessMatchGainDbForB: Double { -deltaIntegratedLU }
+    /// Gain to apply to B for a loudness-matched A/B (`I_A − I_B`, as heard in stereo), never taken from tags.
+    public var loudnessMatchGainDbForB: Double { (surroundMixDeltaDB ?? 0) - deltaIntegratedLU }
 
     /// Largest absolute normalized band delta in the "same master" range.
     public var maxAbsAudibleDeltaDB: Double {
@@ -348,6 +350,9 @@ public struct EditionDiff: Codable, Sendable, Equatable {
             alignment: alignment,
             verdicts: []
         )
+        if a.channels > 2 || b.channels > 2 {
+            diff.surroundMixDeltaDB = SurroundMixLevel.quieterDb(channels: b.channels) - SurroundMixLevel.quieterDb(channels: a.channels)
+        }
         diff.verdicts = verdicts(for: diff, editionA: a, editionB: b)
         return diff
     }
