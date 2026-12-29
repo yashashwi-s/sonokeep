@@ -175,7 +175,10 @@ extension LibraryDatabase {
             guard sqlite3_step(logStmt) == SQLITE_DONE else { throw SonoKeepError.databaseError(Self.errorMessage(handle)) }
 
             let rescanned = try rescannedTwins(of: n)
-            if !rescanned.isEmpty { try replaceTracks(rescanned, originDeviceID: originDeviceID) }
+            if !rescanned.isEmpty {
+                try adoptRescannedPaths(rescanned)
+                try replaceTracks(rescanned, originDeviceID: originDeviceID)
+            }
 
             let restoredIDs = Set(record.trackIDs)
             for (playlistID, before) in record.playlists {
@@ -439,6 +442,70 @@ extension LibraryDatabase {
             }
         }
         return twins
+    }
+
+    /// Updates a restored track's stored path bytes when a rescanned twin found the same file under newer letter case or Unicode spelling.
+    private func adoptRescannedPaths(_ replacements: [UUID: UUID]) throws {
+        let handle = try requireHandle()
+        let readStmt = try prepare("SELECT rowid, file_path, relative_path, cue_sheet_path FROM main.tracks WHERE id = ? LIMIT 1;")
+        defer { sqlite3_finalize(readStmt) }
+        let updTrackStmt = try prepare("UPDATE main.tracks SET file_path = ?, relative_path = COALESCE(?, relative_path), cue_sheet_path = ? WHERE id = ?;")
+        defer { sqlite3_finalize(updTrackStmt) }
+        let updFtsStmt = try prepare("UPDATE main.tracks_fts SET file_path = ? WHERE rowid = ?;")
+        defer { sqlite3_finalize(updFtsStmt) }
+
+        func fetchPathRow(_ id: UUID) -> (rowID: Int64, path: String, rel: String?, sheet: String?)? {
+            sqlite3_reset(readStmt)
+            sqlite3_clear_bindings(readStmt)
+            Self.bindText(readStmt, 1, id.uuidString)
+            guard sqlite3_step(readStmt) == SQLITE_ROW else { return nil }
+            return (
+                Self.columnInt64(readStmt, 0),
+                Self.columnString(readStmt, 1),
+                Self.columnOptionalString(readStmt, 2),
+                Self.columnOptionalString(readStmt, 3)
+            )
+        }
+
+        var moves: [MovedMarks] = []
+        for (newID, restoredID) in replacements {
+            guard let twin = fetchPathRow(newID), let restored = fetchPathRow(restoredID) else { continue }
+            let pathDiffers = !twin.path.utf8.elementsEqual(restored.path.utf8)
+            let sheetDiffers: Bool
+            switch (twin.sheet, restored.sheet) {
+            case (nil, nil): sheetDiffers = false
+            case (let a?, let b?): sheetDiffers = !a.utf8.elementsEqual(b.utf8)
+            default: sheetDiffers = true
+            }
+            guard pathDiffers || sheetDiffers else { continue }
+
+            sqlite3_reset(updTrackStmt)
+            sqlite3_clear_bindings(updTrackStmt)
+            Self.bindText(updTrackStmt, 1, twin.path)
+            Self.bindOptionalText(updTrackStmt, 2, twin.rel)
+            Self.bindOptionalText(updTrackStmt, 3, twin.sheet)
+            Self.bindText(updTrackStmt, 4, restoredID.uuidString)
+            guard sqlite3_step(updTrackStmt) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(Self.errorMessage(handle))
+            }
+
+            sqlite3_reset(updFtsStmt)
+            sqlite3_clear_bindings(updFtsStmt)
+            Self.bindText(updFtsStmt, 1, twin.path)
+            sqlite3_bind_int64(updFtsStmt, 2, restored.rowID)
+            guard sqlite3_step(updFtsStmt) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(Self.errorMessage(handle))
+            }
+
+            moves.append(MovedMarks(
+                trackID: restoredID.uuidString,
+                oldPath: restored.path,
+                oldSheet: restored.sheet,
+                newPath: twin.path,
+                newSheet: twin.sheet
+            ))
+        }
+        try moveMarks(moves)
     }
 
     private func columnNames(of table: String, in schema: String = "main") throws -> [String] {

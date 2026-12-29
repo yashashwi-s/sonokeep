@@ -127,6 +127,19 @@ final class TrackRemovalUndoTests: XCTestCase {
         XCTAssertEqual(all.first { $0.id == nfdTrack.id }?.rating, 80)
         XCTAssertEqual(all.first { $0.id == caseTrack.id }?.rating, 100)
         XCTAssertEqual(all.first { $0.id == hangulTrack.id }?.rating, 60)
+        // Restored tracks adopt the current on-disk spelling from the rescanned twin so case-sensitive volumes and FTS stay in sync.
+        XCTAssertTrue(
+            all.first { $0.id == nfdTrack.id }?.filePath.utf8.elementsEqual(rescannedNFD.filePath.utf8) == true,
+            "Expected restored track to adopt rescanned NFC path bytes"
+        )
+        XCTAssertTrue(
+            all.first { $0.id == caseTrack.id }?.filePath.utf8.elementsEqual(rescannedCase.filePath.utf8) == true,
+            "Expected restored track to adopt rescanned case path bytes"
+        )
+        XCTAssertTrue(
+            all.first { $0.id == hangulTrack.id }?.filePath.utf8.elementsEqual(rescannedHangul.filePath.utf8) == true,
+            "Expected restored track to adopt rescanned Hangul NFD path bytes"
+        )
     }
 
     /// Directory rename changing only NFC/NFD or compatibility spelling (or `/private` prefix) must also update removed tracks waiting for undo.

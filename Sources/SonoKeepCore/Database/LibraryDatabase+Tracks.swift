@@ -545,7 +545,7 @@ extension LibraryDatabase {
 
     /// Bookmarks and practice loops know their song by its ID and by its file, so they go along when the file has a new place.
     /// Otherwise the next song in the old place would show them, and a song that is scanned in anew would not.
-    private func moveMarks(_ moves: [MovedMarks]) throws {
+    internal func moveMarks(_ moves: [MovedMarks]) throws {
         guard !moves.isEmpty else { return }
         let handle = try requireHandle()
         for table in ["track_bookmarks", "track_practice_loops"] {
@@ -567,7 +567,7 @@ extension LibraryDatabase {
         }
     }
 
-    private struct MovedMarks {
+    internal struct MovedMarks {
         let trackID: String, oldPath: String, oldSheet: String?, newPath: String, newSheet: String?
     }
 
