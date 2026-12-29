@@ -1,10 +1,10 @@
 {
   "area": "all",
-  "updated": "2026-12-29T13:35:00Z",
-  "now": "The nineteenth version goes to the Macs: repairs for playback on the Mac, copying to players, the measured sound numbers, menus and shortcuts, and what Apple's review asks for. Six parts of the app are still being read in depth.",
+  "updated": "2026-12-29T13:46:00Z",
+  "now": "All twelve parts of the app have been read once. The nineteenth version is with the Macs. The twentieth follows with tags and Undo, damaged files, sync and steadier tests. Work pauses until the new window at 20:00.",
   "limits": {
-    "at": "2026-12-29T13:30:00Z",
-    "window": 87,
+    "at": "2026-12-29T13:42:17Z",
+    "window": 93,
     "reset": "2026-12-29T14:30:00Z",
     "week": 20
   },
@@ -402,6 +402,82 @@
       "media": [],
       "comments": [],
       "updated": "2026-12-29T13:35:00Z"
+    },
+    {
+      "id": "ALL-33",
+      "title": "Undo of a tag edit never damages a song and takes back only its own change",
+      "type": "bug",
+      "status": "testing",
+      "note": "About 5,000 music files were changed and read again with other programs: the sound always stayed exactly the same. One serious fault was found: Undo after Permanent Gain, or after a song was replaced by a new copy, put the old beginning of the file before the new sound and broke it. That is repaired. Undoing an older edit from the list no longer takes back newer ones. The Mac check is still to come.",
+      "commits": [
+        "a069873d",
+        "6d3a3c7d",
+        "47ecb227",
+        "3bd725bf",
+        "ef68c3b9"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T13:46:00Z"
+    },
+    {
+      "id": "ALL-34",
+      "title": "Songs that are moved, renamed or come back keep rating and playlists",
+      "type": "bug",
+      "status": "testing",
+      "note": "The real scan ran on a real folder tree in 600 random rounds. Repaired: a song moved to another music folder lost its rating and playlists, some songs were listed twice, files renamed right after a download were not found, and different Thai and Hindi titles were taken for duplicates.",
+      "commits": [
+        "819b3351",
+        "84d35d6f",
+        "dbe8fdba",
+        "a94d2b04"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T13:46:00Z"
+    },
+    {
+      "id": "ALL-35",
+      "title": "Sync with several libraries or two Macs loses nothing",
+      "type": "bug",
+      "status": "testing",
+      "note": "The real sync of phone and Mac ran against each other with cuts at any moment. With one Mac nothing was ever lost. Repaired: with two libraries on one Mac, or with two Macs, plays, ratings and edits from the phone could get lost. Still open: after an older backup is restored on the Mac, some play counts stay lower there than on the phone.",
+      "commits": [
+        "1f093f87",
+        "c39911eb",
+        "c3be3b2e"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T13:46:00Z"
+    },
+    {
+      "id": "ALL-36",
+      "title": "Damaged music files play as far as they can",
+      "type": "bug",
+      "status": "testing",
+      "note": "A damaged place in an Ogg or Opus file gave loud noise or ended the song, now it is silent and the rest keeps its place. A strange tag could hold up the scan for minutes, now half a second. The decoders for WavPack, Monkey's Audio and Vorbis were compared with other programs and give the same sound.",
+      "commits": [
+        "b1f5df0d",
+        "ba0cb1b8",
+        "8897c1ed"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T13:46:00Z"
+    },
+    {
+      "id": "ALL-37",
+      "title": "The first start after the update shows what it is doing",
+      "type": "speed",
+      "status": "testing",
+      "note": "With a very large library the first start after the update takes some seconds. Until now nothing was to be seen in that time. Now a small window says that the library is being opened, and it is quicker. For you to look at on 2 January: the first start with a copy of a large library from the version in the store.",
+      "commits": [
+        "5e813337"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T13:46:00Z"
     }
   ],
   "replies": []
