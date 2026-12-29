@@ -1520,10 +1520,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         if albumSessionController.isSessionActive {
             _ = albumSessionController.endSessionSynchronouslyAndPersist(playback: self)
         }
-        activeAuditionSnapshot = nil
-        activeAuditionTokens.removeAll()
-        engine.lockedPrivateAuditionSampleRateHz = nil
-        privateListen.cancel()
+        leavePrivateAudition()
         if engine.isEngineLoopArmed || engine.practiceDrive != .unity { await restorePractice() }
         finalizePlaySessionDurationIfNeeded()
         storeSavedQueuePlaceBeforeLeaving()
@@ -1547,6 +1544,14 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         await startPlayingCurrentQueueIndex(startAtSeconds: elapsedSeconds, startPaused: startPaused)
     }
 
+    /// Music that the listener starts ends a preview or a blind test. Its page must not bring back the old queue afterwards.
+    private func leavePrivateAudition() {
+        activeAuditionSnapshot = nil
+        activeAuditionTokens.removeAll()
+        engine.lockedPrivateAuditionSampleRateHz = nil
+        privateListen.cancel()
+    }
+
     public func playQueueIndex(_ index: Int) async {
         await playQueueIndex(index, from: 0.0)
     }
@@ -1556,6 +1561,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         beginMusicRequest()
         isMiniPlayerDismissed = false
         stopEarMatchPreview()
+        leavePrivateAudition()
         finalizePlaySessionDurationIfNeeded()
         guard queue.indices.contains(index) else { return }
         saveResumePosition()
@@ -2090,10 +2096,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         beginMusicRequest()
         isMiniPlayerDismissed = false
         stopEarMatchPreview()
-        activeAuditionSnapshot = nil
-        activeAuditionTokens.removeAll()
-        engine.lockedPrivateAuditionSampleRateHz = nil
-        privateListen.cancel()
+        leavePrivateAudition()
         if engine.isEngineLoopArmed || engine.practiceDrive != .unity { await restorePractice() }
         finalizePlaySessionDurationIfNeeded()
         storeSavedQueuePlaceBeforeLeaving()
@@ -2563,6 +2566,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             queueError = String(localized: "None of the songs in this queue are in your library.")
             return
         }
+        leavePrivateAudition()
         finalizePlaySessionDurationIfNeeded()
         guard generation == savedQueueSwitchGeneration else { return }
         let available = Set(resolvedTracks.map(\.id))

@@ -142,4 +142,44 @@ final class MobilePlayerReadTests: XCTestCase {
             XCTAssertEqual(kept.name, "Book \(way)")
         }
     }
+
+    // MARK: - Previews and blind tests
+
+    /// A song tapped in the queue, or a saved queue started in the car, while a preview or a blind test was open: when that
+    /// ended, the old queue came back and the music stopped. Pause did nothing until then.
+    func testMusicStartedDuringAPreviewStaysWhenThePreviewEnds() async throws {
+        let songs = try await writeSongs("A", "B", "C", "D")
+        for hasPreview in [true, false] {
+            for tapsInQueue in [true, false] {
+                let player = try makePlayer()
+                defer { player.stopPlayback() }
+                await player.play(tracks: Array(songs[..<2]), startingAt: 0)
+                await player.saveCurrentQueue(named: "Drive")
+                let id = try XCTUnwrap(player.activeSavedQueueID)
+                await player.play(tracks: Array(songs[2...]), startingAt: 0)
+
+                var token: UUID?
+                var lease: MobilePrivateListenCoordinator.Lease?
+                if hasPreview {
+                    lease = try await player.privateListen.acquire()
+                } else {
+                    token = player.beginPrivateAudition()
+                }
+                XCTAssertFalse(player.isPlaying)
+                if tapsInQueue { await player.playQueueIndex(1) } else { await player.resumeSavedQueue(id) }
+                let wanted = tapsInQueue ? "D" : "A"
+                XCTAssertEqual(player.currentTrack?.title, wanted)
+                XCTAssertTrue(player.isPlaying)
+
+                if let token { await player.endPrivateAudition(token: token) }
+                if let lease { player.privateListen.release(lease) }
+                await player.privateListen.waitForRestoration()
+                XCTAssertEqual(player.currentTrack?.title, wanted)
+                XCTAssertEqual(titles(player), tapsInQueue ? ["C", "D"] : ["A", "B"])
+                XCTAssertTrue(player.isPlaying)
+                player.pausePlayback()
+                XCTAssertFalse(player.isPlaying)
+            }
+        }
+    }
 }
