@@ -1415,11 +1415,11 @@ extension AppState {
             resetWaveNStateForLibrarySwitch()
             let savingPlace = stopAndSavePlace()
             hasUnsavedInspectorChanges = false
-            hasUnsavedWorkbenchDrafts = false
+            forgetUnsavedPages()
             discardPendingDeferredEditPrompts()
             for secondary in secondaryWindowStates.allObjects {
                 secondary.hasUnsavedInspectorChanges = false
-                secondary.hasUnsavedWorkbenchDrafts = false
+                secondary.forgetUnsavedPages()
                 secondary.discardPendingDeferredEditPrompts()
             }
             invalidateAllRegisteredUndoManagers()

@@ -484,6 +484,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
     @Published public var activeAlbumSessionPauseAtSideBreak: Bool = false
     @Published public var heardInFullSessions: [AlbumSessionRecord] = []
+    /// What was typed on a tool page of this window and not saved when the page was left.
+    var cueSheetDraft: CueSheetDraft?
+    var virtualTagDraft: VirtualTagDraft?
+    /// The open pages with such changes. Emptied when the user gives them up.
+    var pagesWithUnsavedInput: Set<SidebarDestination> = []
+    /// The year `heardInFullSessions` was asked for last, nil for this one.
+    var heardInFullYear: Int?
     @Published public var physicalEditions: [PhysicalEdition] = []
     @Published public var physicalEditionLinksByEditionID: [UUID: [PhysicalEditionLink]] = [:]
     @Published public var isDiscogsImportSheetPresented: Bool = false
@@ -630,18 +637,33 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     /// Tags or lyrics typed in this window and not saved, or an edit that waits for an answer.
     private var hasUnsavedEditsHere: Bool {
-        hasUnsavedInspectorChanges || hasUnsavedWorkbenchDrafts || pendingFirstTagEditPrompt != nil
+        hasUnsavedInspectorChanges || hasUnsavedPages || pendingFirstTagEditPrompt != nil
             || inspectorLyricsDraft?.libraryGeneration == activeLibraryGeneration
+    }
+
+    private var hasUnsavedPages: Bool {
+        hasUnsavedWorkbenchDrafts || !pagesWithUnsavedInput.isEmpty || cueSheetDraft != nil || virtualTagDraft != nil
+    }
+
+    func setUnsavedInput(_ isUnsaved: Bool, on page: SidebarDestination) {
+        if isUnsaved { pagesWithUnsavedInput.insert(page) } else { pagesWithUnsavedInput.remove(page) }
+    }
+
+    func forgetUnsavedPages() {
+        if hasUnsavedWorkbenchDrafts { hasUnsavedWorkbenchDrafts = false }
+        pagesWithUnsavedInput = []
+        cueSheetDraft = nil
+        virtualTagDraft = nil
     }
 
     /// The first window keeps what was typed in the inspector while it is closed. Every other window forgets it.
     public var losesEditsWhenClosed: Bool {
-        isSecondaryWindow ? hasUnsavedEditsHere : hasUnsavedWorkbenchDrafts
+        isSecondaryWindow ? hasUnsavedEditsHere : hasUnsavedPages
     }
 
     /// The question before closing the window was answered with yes.
     public func discardEditsOfClosingWindow() {
-        hasUnsavedWorkbenchDrafts = false
+        forgetUnsavedPages()
         guard isSecondaryWindow else { return }
         hasUnsavedInspectorChanges = false
         inspectorLyricsDraft = nil
@@ -1094,6 +1116,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return true
         default:
             return false
+        }
+    }
+
+    /// Whether the open page shows nothing in a large library until every song is in memory.
+    var pageNeedsEverySong: Bool {
+        guard isVirtualizedLibraryMode, !studioPagesAlbums, !supportsVirtualizedTableForCurrentDestination else { return false }
+        switch destination {
+        case .albums, .manualPlaylist, .inbox: return false
+        default: return true
         }
     }
 
@@ -3199,7 +3230,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.isUsingInMemoryDatabase = primary.isUsingInMemoryDatabase
                 self.forgetSelectionAndFilters()
                 self.hasUnsavedInspectorChanges = false
-                self.hasUnsavedWorkbenchDrafts = false
+                self.forgetUnsavedPages()
                 self.discardPendingDeferredEditPrompts()
                 self.invalidateAllRegisteredUndoManagers()
                 self.resetWaveLStateForLibrarySwitch()
@@ -3903,10 +3934,16 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 largeLibraryHydrationTask?.cancel()
                 largeLibraryHydrationTask = nil
                 self.isHydratingLargeLibrary = false
+                // Without the songs an open page is taken down, and with it what was typed and chosen there. It keeps
+                // the old ones until the new ones are read.
+                let keepsSongs = !allTracks.isEmpty && !isSwitchingLibrary
+                    && ([self] + secondaryWindowStates.allObjects).contains { $0.pageNeedsEverySong }
                 self.isVirtualizedLibraryMode = true
-                if !self.allTracks.isEmpty { self.allTracks = [] }
-                if !self.tracksByID.isEmpty { self.tracksByID = [:] }
-                if !self.displayedTracks.isEmpty { self.displayedTracks = [] }
+                if !keepsSongs {
+                    if !self.allTracks.isEmpty { self.allTracks = [] }
+                    if !self.tracksByID.isEmpty { self.tracksByID = [:] }
+                    if !self.displayedTracks.isEmpty { self.displayedTracks = [] }
+                }
                 // Audit #1: Retain resolvedTrackCache entries for active playback, queue, and selection across reloads.
                 let retainIDs = Set(queueTrackIDs)
                     .union(selectedTrackIDs)
@@ -3916,6 +3953,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 await readKeptRowsAgain()
                 self.libraryDataRevision &+= 1
                 await syncSkippedInAutomationCacheFromDB()
+                if keepsSongs { await startLargeLibraryHydrationIfNeeded(again: true)?.value }
                 recomputeDisplayedTracks()
                 readSidebarFacts()
                 refreshResolvedSelectedTracksIfNeeded()
@@ -10603,11 +10641,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// Starts or returns the in-flight full-library hydration task so concurrent callers join the same DB read
     /// instead of cancelling/duplicating work, while explicit cancellation (e.g. `switchLibrary`, `reloadTracksFromDatabase`) still aborts it.
     @discardableResult
-    private func startLargeLibraryHydrationIfNeeded() -> Task<Void, Never>? {
+    private func startLargeLibraryHydrationIfNeeded(again: Bool = false) -> Task<Void, Never>? {
         if let primary = primaryState {
-            return primary.startLargeLibraryHydrationIfNeeded()
+            return primary.startLargeLibraryHydrationIfNeeded(again: again)
         }
-        guard isVirtualizedLibraryMode, allTracks.isEmpty, libraryStats.totalTracks > 0 else {
+        guard isVirtualizedLibraryMode, allTracks.isEmpty || again, libraryStats.totalTracks > 0 else {
             largeLibraryHydrationTask = nil
             isHydratingLargeLibrary = false
             return nil
