@@ -30551,7 +30551,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L’actualisation en arrière-plan est désactivée : la synchronisation de nuit ne peut pas se faire. Activez-la pour SonoKeep dans l’app Réglages."
+            "value": "L’actualisation en arrière-plan est désactivée : la synchronisation de nuit ne peut pas se faire. Activez-la pour SonoKeep dans l’app Réglages."
           }
         },
         "ja": {
@@ -189494,7 +189494,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tippe beim Durchlauf auf „Markierung setzen“, sobald ein Ton stechend klingt (bei In-Ears oft 6–8 kHz). SonoKeep legt dort eine Absenkung an, deren Gain und Q du fein einstellen kannst."
+            "value": "Tippe beim Durchlauf auf „Markieren“, sobald ein Ton stechend klingt (bei In-Ears oft 6–8 kHz). SonoKeep legt dort eine Absenkung an, deren Gain und Q du fein einstellen kannst."
           }
         },
         "en": {
@@ -232527,7 +232527,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Titel von einem Server werden ausgelassen. Nur Titel in deiner Mediathek lassen sich sichern."
+            "value": "Titel von einem Server werden ausgelassen. Nur Titel in deiner Mediathek lassen sich speichern."
           }
         },
         "en": {
@@ -232551,7 +232551,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "サーバの曲は含まれません。保存できるのはライブラリにある曲だけです。"
+            "value": "サーバーの曲は含まれません。保存できるのはライブラリにある曲だけです。"
           }
         },
         "ko": {
@@ -232563,7 +232563,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "来自服务器的歌曲不会包含在内。只能存储你资料库中的歌曲。"
+            "value": "来自服务器的歌曲不会包含在内。只能保存你资料库中的歌曲。"
           }
         }
       }
@@ -232573,7 +232573,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Titel kommen von einem Server. Nur Titel in deiner Mediathek lassen sich sichern."
+            "value": "Diese Titel kommen von einem Server. Nur Titel in deiner Mediathek lassen sich speichern."
           }
         },
         "en": {
@@ -232597,19 +232597,19 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "これらの曲はサーバのものです。保存できるのはライブラリにある曲だけです。"
+            "value": "これらの曲はサーバーのものです。保存できるのはライブラリにある曲だけです。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "서버에 있는 노래입니다. 라이브러리에 있는 노래만 저장할 수 있습니다."
+            "value": "이 노래들은 서버에서 온 것입니다. 라이브러리에 있는 노래만 저장할 수 있습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这些歌曲来自服务器。只能存储你资料库中的歌曲。"
+            "value": "这些歌曲来自服务器。只能保存你资料库中的歌曲。"
           }
         }
       }
@@ -232643,7 +232643,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "この曲はサーバから再生されていて、ライブラリにはありません。"
+            "value": "この曲はサーバーから再生されていて、ライブラリにはありません。"
           }
         },
         "ko": {
