@@ -361,6 +361,8 @@ public struct SignalPathInfo: Codable, Sendable, Hashable {
     public var isExclusiveMode: Bool
     public var isDoPActive: Bool
     public var nodes: [SignalPathNode]
+    /// Only the volume slider stands between this output and `.bitPerfect`, or nothing does.
+    public var isBitPerfectAtFullVolume: Bool?
 
     public init(
         badge: SignalQualityBadge = .lossless,
@@ -369,7 +371,8 @@ public struct SignalPathInfo: Codable, Sendable, Hashable {
         isResampling: Bool = false,
         isExclusiveMode: Bool = false,
         isDoPActive: Bool = false,
-        nodes: [SignalPathNode] = []
+        nodes: [SignalPathNode] = [],
+        isBitPerfectAtFullVolume: Bool? = nil
     ) {
         self.badge = badge
         self.sourceSummary = sourceSummary
@@ -378,6 +381,7 @@ public struct SignalPathInfo: Codable, Sendable, Hashable {
         self.isExclusiveMode = isExclusiveMode
         self.isDoPActive = isDoPActive
         self.nodes = nodes
+        self.isBitPerfectAtFullVolume = isBitPerfectAtFullVolume
     }
 }
 
