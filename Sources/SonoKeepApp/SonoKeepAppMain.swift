@@ -140,6 +140,15 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
     @objc private func handleBrowserWindowWillClose(_ notification: Notification) {
         guard let closingWindow = notification.object as? NSWindow,
               let appState else { return }
+        if let closingState = windowStateMap.object(forKey: closingWindow),
+           closingState.isSecondaryWindow {
+            closingState.releaseWindowViewClosures()
+            // The main window comes back with everything it had, also what stops the music when it is closed again.
+            trackedBrowserWindows.remove(closingWindow)
+            windowStateMap.removeObject(forKey: closingWindow)
+            closeButtons.removeObject(forKey: closingWindow)
+            NotificationCenter.default.removeObserver(self, name: NSWindow.willCloseNotification, object: closingWindow)
+        }
         let otherVisibleBrowser = NSApp.windows.contains { win in
             win !== closingWindow && win.isVisible && isBrowserWindow(win)
         }

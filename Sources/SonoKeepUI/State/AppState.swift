@@ -572,6 +572,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// Where recordings were left, or nil for "at the beginning", since the app was started. Pages of a large library hold
     /// their own copies of songs, and those still have the place from before.
     var placesInRecordings: [UUID: Double?] = [:]
+    internal var placesInRecordingsClearedOrder: [UUID] = []
     /// The song that could not be read to its end, until it finishes.
     private var unreadableTrackID: UUID?
     /// Where that song was when its file could not be read any further.
@@ -642,7 +643,20 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         guard isSecondaryWindow else { return }
         hasUnsavedInspectorChanges = false
         inspectorLyricsDraft = nil
+        inspectorTagsDraftCoordinator.detachHandlers()
         discardPendingDeferredEditPrompts()
+    }
+
+    /// Releases view-owned closures when a window closes so secondary window states cannot be retained in cycles.
+    public func releaseWindowViewClosures() {
+        inspectorUnsavedTransitionHandler = nil
+        pendingInspectorGuardedAction = nil
+        inspectorTagsDraftCoordinator.detachHandlers()
+        if isSecondaryWindow {
+            inspectorTagsDraftCoordinator.savedSnapshot = nil
+        }
+        activeCoverPreviewOnApplied = nil
+        toastActionHandler = nil
     }
 
     /// The same for Close All, asked of every window.
@@ -756,12 +770,36 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         guard let manager else { return }
         if !registeredUndoManagers.contains(manager) {
             // A new manager can get the address of one that is gone, and must not take over its steps.
-            undoTransactionStackByManager[ObjectIdentifier(manager)] = nil
+            if let staleIDs = undoTransactionStackByManager.removeValue(forKey: ObjectIdentifier(manager)) {
+                pruneDeadUndoTransactions(staleIDs)
+            }
             registeredUndoManagers.add(manager)
         }
         if !undoTransactionStackByManager.isEmpty {
             let liveIDs = Set(registeredUndoManagers.allObjects.map(ObjectIdentifier.init))
-            undoTransactionStackByManager = undoTransactionStackByManager.filter { liveIDs.contains($0.key) }
+            var removedTransactions: [UUID] = []
+            for (key, txIDs) in undoTransactionStackByManager where !liveIDs.contains(key) {
+                removedTransactions.append(contentsOf: txIDs)
+                undoTransactionStackByManager.removeValue(forKey: key)
+            }
+            if !removedTransactions.isEmpty {
+                pruneDeadUndoTransactions(removedTransactions)
+            }
+        }
+        if !undoMarkByTransaction.isEmpty {
+            undoMarkByTransaction = undoMarkByTransaction.filter { $0.value.value != nil }
+        }
+    }
+
+    private func pruneDeadUndoTransactions(_ candidateIDs: [UUID]) {
+        guard !candidateIDs.isEmpty else { return }
+        var liveTransactions: Set<UUID> = []
+        for stack in undoTransactionStackByManager.values {
+            liveTransactions.formUnion(stack)
+        }
+        for txID in candidateIDs where !liveTransactions.contains(txID) {
+            undoMarkByTransaction.removeValue(forKey: txID)
+            pendingAfterRestoreCallbacks.removeValue(forKey: txID)
         }
     }
 
@@ -777,6 +815,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         pendingAfterRestoreCallbacks.removeAll()
         // A restored copy of a library has songs with the same ids.
         placesInRecordings.removeAll()
+        placesInRecordingsClearedOrder.removeAll()
         clearQueueUndoHistory()
     }
 
@@ -797,8 +836,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public var onBeforeSwitchTeardownForTesting: (@MainActor () async -> Void)? = nil
     /// Optional deterministic test hook invoked inside `handleFileWatchEvent` after off-main disk parsing and before DB write/UI publish.
     internal var onBeforeFileWatchPublishForTesting: (@MainActor () async -> Void)? = nil
+    internal struct WeakUndoMark {
+        weak var value: UndoMark?
+    }
     /// The undo step of a tag edit, as long as it can be undone.
-    internal var undoMarkByTransaction: [UUID: UndoMark] = [:]
+    internal var undoMarkByTransaction: [UUID: WeakUndoMark] = [:]
     /// Optional test hook, called when tags were written, restored or read, before the rows are saved.
     internal var onBeforeSavingTagsForTesting: (@MainActor () async -> Void)? = nil
     /// Runs when an edit of very many songs was worked out away from the main thread and is about to be used.
@@ -2231,6 +2273,24 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         needleDropTask?.cancel()
         fadeOutStopTask?.cancel()
         vaultIntegrityScanTask?.cancel()
+        selectionResolutionTask?.cancel()
+        pendingSelectionResolutionTask?.cancel()
+        statusBarStatsTask?.cancel()
+        largeLibraryHydrationTask?.cancel()
+        queueHydrationTask?.cancel()
+        for entry in inFlightQueueHydrationBatchByID.values {
+            entry.task.cancel()
+        }
+        artworkSeedTask?.cancel()
+        audioDeviceRefreshTask?.cancel()
+        albumShuffleMetaTask?.cancel()
+        silentOutputWarningTask?.cancel()
+        integrityScanTask?.cancel()
+        sonicAnalysisTask?.cancel()
+        editionCompareTask?.cancel()
+        masteringAtlasMeasureTask?.cancel()
+        harmonicAnalysisTask?.cancel()
+        harmonicFlowPlanTask?.cancel()
         studioLinkTelemetryIdleTask?.cancel()
         studioLinkTelemetryIdleTask = nil
         if let token = studioLinkTelemetryToken, let distributor = studioLinkTelemetryDistributor {
@@ -5126,8 +5186,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     ) {
         let current = queueManager.snapshot()
         guard previous.queue.count > 1, previous.queue != current.queue else { return }
+        var strippedPrevious = previous
+        strippedPrevious.history = []
         let snapshot = QueueReplacementUndoSnapshot(
-            queueSnapshot: previous,
+            queueSnapshot: strippedPrevious,
             playbackTimeSeconds: previousTime,
             wasPlaying: wasPlaying,
             mark: QueueEditMark()
@@ -5153,8 +5215,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         undoManager.registerUndo(withTarget: saved.mark) { [saved, weak self, weak undoManager] _ in
             guard let self else { return }
             if self.lastReplacedQueueSnapshot?.mark === saved.mark { self.lastReplacedQueueSnapshot = nil }
+            var currentSnapshot = self.queueManager.snapshot()
+            currentSnapshot.history = []
             let now = QueueReplacementUndoSnapshot(
-                queueSnapshot: self.queueManager.snapshot(),
+                queueSnapshot: currentSnapshot,
                 playbackTimeSeconds: self.currentTimeSeconds,
                 wasPlaying: self.playbackStatus == .playing,
                 mark: saved.mark
@@ -6192,7 +6256,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             if let resume = rememberResumePosition(for: finished, elapsedSeconds: brokeOffAt, durationSeconds: finished.effectiveDurationSeconds) {
                 Task { [database] in try? await database.updateResumePosition(trackID: resume.trackID, seconds: resume.seconds) }
             }
-        } else {
+        } else if finished.resumePositionSeconds != nil
+            || (currentTrack?.id == finished.id && currentTrack?.resumePositionSeconds != nil)
+            || (placesInRecordings[finished.id] ?? nil) != nil
+            || tracksByID[finished.id]?.resumePositionSeconds != nil
+        {
             updateInMemoryResumePosition(trackID: finished.id, seconds: nil)
             Task { [weak self] in await self?.clearResumePosition(for: finished.id) }
         }

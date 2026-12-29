@@ -822,7 +822,7 @@ private struct TheaterMeters: View {
 }
 
 /// Scope keyboard handling and visibility to the presenting window, including secondary library windows.
-private struct TheaterWindow: NSViewRepresentable {
+internal struct TheaterWindow: NSViewRepresentable {
     let native: Bool
     @Binding var visible: Bool
     let input: (NSEvent) -> Bool
@@ -842,7 +842,20 @@ private struct TheaterWindow: NSViewRepresentable {
         var title = NSWindow.TitleVisibility.visible
         var transparent = false
         var entered = false
-        var monitor: Any?
+        nonisolated(unsafe) var monitor: Any?
+        nonisolated(unsafe) var removeMonitorForTesting: ((Any) -> Void)?
+
+        deinit {
+            NotificationCenter.default.removeObserver(self)
+            if let monitor {
+                if let removeMonitorForTesting {
+                    removeMonitorForTesting(monitor)
+                } else {
+                    NSEvent.removeMonitor(monitor)
+                }
+            }
+        }
+
         override func viewDidMoveToWindow() {
             guard let window, host == nil else { return }
             host = window
@@ -866,13 +879,27 @@ private struct TheaterWindow: NSViewRepresentable {
         @objc func checkVisibility() { owner.visible = host?.occlusionState.contains(.visible) == true }
         func restore() {
             NotificationCenter.default.removeObserver(self)
-            if let monitor { NSEvent.removeMonitor(monitor) }
-            guard let host else { return }
-            if entered && host.styleMask.contains(.fullScreen) { host.toggleFullScreen(nil) }
+            if let monitor {
+                if let removeMonitorForTesting {
+                    removeMonitorForTesting(monitor)
+                } else {
+                    NSEvent.removeMonitor(monitor)
+                }
+                self.monitor = nil
+            }
+            guard let host else {
+                entered = false
+                return
+            }
+            self.host = nil
+            let shouldExitFullScreen = entered
+            entered = false
+            if shouldExitFullScreen && host.styleMask.contains(.fullScreen) { host.toggleFullScreen(nil) }
             host.titleVisibility = title
             host.titlebarAppearsTransparent = transparent
             host.toolbar?.isVisible = toolbar
             if let responder { host.makeFirstResponder(responder) }
+            self.responder = nil
         }
     }
 }

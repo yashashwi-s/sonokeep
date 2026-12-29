@@ -803,7 +803,7 @@ extension AppState {
         Task { @MainActor in
             let ok = await self.restoreTagTransaction(transaction)
             if ok {
-                if let mark = self.undoMarkByTransaction.removeValue(forKey: transaction.id) {
+                if let mark = self.undoMarkByTransaction.removeValue(forKey: transaction.id)?.value {
                     for manager in self.registeredUndoManagers.allObjects {
                         manager.removeAllActions(withTarget: mark)
                         self.undoTransactionStackByManager[ObjectIdentifier(manager)]?.removeAll { $0 == transaction.id }
@@ -873,14 +873,17 @@ extension AppState {
 
         // Each step has its own target, so that taking one out leaves all others. The closure keeps it alive.
         let mark = UndoMark()
-        undoMarkByTransaction[binding.transaction.id] = mark
+        undoMarkByTransaction[binding.transaction.id] = WeakUndoMark(value: mark)
         undoManager.registerUndo(withTarget: mark) { [mark, weak self, weak undoManager] _ in
             guard let target = self, let undoManager else { return }
             _ = mark
             let tx = binding.transaction
             let redoTracks = binding.redoTracks
             target.undoMarkByTransaction.removeValue(forKey: tx.id)
-            guard target.activeLibraryGeneration == expectedLibraryGen else { return }
+            guard target.activeLibraryGeneration == expectedLibraryGen else {
+                target.pendingAfterRestoreCallbacks.removeValue(forKey: tx.id)
+                return
+            }
             if var stack = target.undoTransactionStackByManager[managerKey], stack.last == tx.id {
                 stack.removeLast()
                 target.undoTransactionStackByManager[managerKey] = stack
@@ -888,6 +891,7 @@ extension AppState {
 
             // When an async Redo failed, popping this placeholder undo re-offers Redo on the redo stack.
             if binding.reofferRedoOnUndo {
+                target.pendingAfterRestoreCallbacks.removeValue(forKey: tx.id)
                 target.registerTagCommitRedo(
                     transaction: tx,
                     redoTracks: redoTracks,
@@ -934,6 +938,7 @@ extension AppState {
                 if let pendingRedo {
                     let redoSucceeded = await pendingRedo.value
                     guard redoSucceeded else {
+                        target.pendingAfterRestoreCallbacks.removeValue(forKey: tx.id)
                         undoManager.removeAllActions(withTarget: redo)
                         return
                     }
@@ -1065,7 +1070,7 @@ extension AppState {
                     } else {
                         if let undo {
                             undoManager.removeAllActions(withTarget: undo)
-                            if target.undoMarkByTransaction[transaction.id] === undo {
+                            if target.undoMarkByTransaction[transaction.id]?.value === undo {
                                 target.undoMarkByTransaction.removeValue(forKey: transaction.id)
                             }
                         }
@@ -1173,10 +1178,10 @@ extension AppState {
                     nextBinding.redoTracks = result.finalTracks
                     nextBinding.inFlightRedo = nil
                     if let undo {
-                        if target.undoMarkByTransaction[transaction.id] === undo {
+                        if target.undoMarkByTransaction[transaction.id]?.value === undo {
                             target.undoMarkByTransaction.removeValue(forKey: transaction.id)
                         }
-                        target.undoMarkByTransaction[newTransaction.id] = undo
+                        target.undoMarkByTransaction[newTransaction.id] = WeakUndoMark(value: undo)
                     }
                     if let place = target.undoTransactionStackByManager[managerKey]?.lastIndex(of: transaction.id) {
                         target.undoTransactionStackByManager[managerKey]?[place] = newTransaction.id

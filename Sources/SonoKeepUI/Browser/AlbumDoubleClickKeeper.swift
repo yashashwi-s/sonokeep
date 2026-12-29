@@ -4,10 +4,28 @@ import AppKit
 /// a row above and the album is no longer under the pointer.
 @MainActor
 final class AlbumDoubleClickKeeper {
-    private var monitor: Any?
+    nonisolated(unsafe) private var monitor: Any?
+    private let addMonitor: (NSEvent.EventTypeMask, @escaping (NSEvent) -> NSEvent?) -> Any?
+    nonisolated(unsafe) private let removeMonitor: (Any) -> Void
     private var windowNumber = 0
     private var play: (() -> Void)?
     private var tookMouseDown = false
+
+    init(
+        addMonitor: @escaping (NSEvent.EventTypeMask, @escaping (NSEvent) -> NSEvent?) -> Any? = { mask, handler in
+            NSEvent.addLocalMonitorForEvents(matching: mask, handler: handler)
+        },
+        removeMonitor: @escaping (Any) -> Void = { NSEvent.removeMonitor($0) }
+    ) {
+        self.addMonitor = addMonitor
+        self.removeMonitor = removeMonitor
+    }
+
+    deinit {
+        if let monitor {
+            removeMonitor(monitor)
+        }
+    }
 
     var isWaiting: Bool { play != nil }
 
@@ -17,7 +35,7 @@ final class AlbumDoubleClickKeeper {
         guard let click, click.type == .leftMouseUp else { return }
         windowNumber = click.windowNumber
         self.play = play
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [weak self] event in
+        monitor = addMonitor([.leftMouseDown, .leftMouseUp]) { [weak self] event in
             guard let self else { return event }
             return self.handle(event)
         }
@@ -42,7 +60,7 @@ final class AlbumDoubleClickKeeper {
     }
 
     func release() {
-        if let monitor { NSEvent.removeMonitor(monitor) }
+        if let monitor { removeMonitor(monitor) }
         monitor = nil
         play = nil
         tookMouseDown = false

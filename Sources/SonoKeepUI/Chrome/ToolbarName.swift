@@ -10,7 +10,7 @@ final class ToolbarName: ObservableObject {
     private static var windows = 0
 
     let value: String
-    private let defaults: UserDefaults
+    nonisolated(unsafe) private let defaults: UserDefaults
     private var given: NSDictionary?
     nonisolated(unsafe) private var quitting: NSObjectProtocol?
 
@@ -30,6 +30,9 @@ final class ToolbarName: ObservableObject {
 
     deinit {
         if let quitting { NotificationCenter.default.removeObserver(quitting) }
+        if value != Self.main {
+            for key in Self.keys(of: value, in: defaults) { defaults.removeObject(forKey: key) }
+        }
     }
 
     /// Buttons moved in this window stay that way for the next one.
@@ -43,7 +46,7 @@ final class ToolbarName: ObservableObject {
         Self.keys(of: value, in: defaults).first.flatMap { defaults.dictionary(forKey: $0) as NSDictionary? }
     }
 
-    private static func keys(of name: String, in defaults: UserDefaults) -> [String] {
+    nonisolated private static func keys(of name: String, in defaults: UserDefaults) -> [String] {
         defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix("NSToolbar Configuration") && $0.hasSuffix(name) }
     }
 
