@@ -151,4 +151,26 @@ final class HeardSignalPathTests: XCTestCase {
         engine.volume = 0.2 // Let go where it began.
         XCTAssertEqual(bass(), quiet, accuracy: 0.01)
     }
+
+    /// Dragged up from -24 dB, the trim kept the bass boost of the quiet level until the slider was let go.
+    func testNightContourFollowsATrimSliderThatIsStillMoving() {
+        let player = OfflinePlayer(songs: [])
+        defer { player.close() }
+        let engine = player.engine
+        engine.nightContourSettings.isEnabled = true
+        func bass() -> Double { engine.nightContourDSP.magnitudeResponseDb(atFrequencyHz: 40) }
+        engine.volume = 1
+        let loud = bass()
+        engine.fineDigitalTrimDb = -24
+        let quiet = bass()
+        XCTAssertGreaterThan(quiet, loud + 3)
+        engine.fineDigitalTrimDb = 0
+        XCTAssertEqual(bass(), loud, accuracy: 0.01)
+        // The volume slider with the same loss leads to the same sound.
+        engine.fineDigitalTrimDb = -12
+        let trimmed = bass()
+        engine.fineDigitalTrimDb = 0
+        engine.nightContourSettings.listeningVolumeLinear = pow(10, -12.0 / 20)
+        XCTAssertEqual(trimmed, bass(), accuracy: 0.01)
+    }
 }

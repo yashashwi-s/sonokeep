@@ -2811,6 +2811,12 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                 fineDigitalTrimDb = clamped
                 return
             }
+            if nightContourSettings.isEnabled, !isDoPActive {
+                // Like the volume in `previewVolume`: the slider reports every step, the settings only its end.
+                var settings = nightContourSettings
+                settings.listeningVolumeLinear = listeningVolume(Self.perceptualVolumeToLinear(volume))
+                nightContourDSP.configure(settings)
+            }
             renderState.setFineDigitalTrimDb(isDoPActive ? 0.0 : clamped)
             refreshBitPerfectAndSignalPath()
         }
