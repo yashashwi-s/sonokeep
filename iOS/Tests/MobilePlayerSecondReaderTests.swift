@@ -347,6 +347,25 @@ final class MobilePlayerSecondReaderTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(place), 25, accuracy: 6)
     }
 
+    /// The end of the queue is noted after the music has fallen silent, so the time asked for at that moment ended too early.
+    func testTheEndOfTheQueueWithTheScreenOffHasTimeToBeSaved() async throws {
+        let stored = folder.appendingPathComponent("session.json")
+        let player = MobilePlaybackController(
+            database: try LibraryDatabase(inMemory: true), engine: MobileAudioEngine(enableAudioSession: false),
+            musicDirectoryURL: folder, userDefaults: try newDefaults(), enableSystemIntegration: false, sessionStorageURL: stored
+        )
+        defer { player.stopPlayback() }
+        await player.play(tracks: [try writeSong("Short")], startingAt: 0, sourceLabel: nil, elapsedSeconds: 58)
+        player.handleEnterBackground()
+        await player.backgroundSaveTask?.value
+        await player.handleStreamCompleted()
+        XCTAssertEqual(player.playbackStatus, .stopped)
+        let saving = try XCTUnwrap(player.lastSaveBeforeSleep)
+        await saving.value
+        let session = MobilePlaybackController.loadImplicitSessionSnapshot(fileURL: stored, defaultsData: nil)
+        XCTAssertEqual(try XCTUnwrap(session).elapsedSeconds, 0, "Play would begin in the song that has ended")
+    }
+
     /// Songs are measured while others play. A song measured after it was handed to the player, or after the list it is
     /// started from was made, was played without its levelling until the app was started again.
     func testASongMeasuredMeanwhileIsPlayedWithItsLevelling() async throws {

@@ -5205,6 +5205,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     func handleStreamCompleted() async {
         let generation = playbackGeneration
+        // What the end of the music writes comes after the save that its silence began.
+        defer {
+            if isAppInBackground, !isPlaying {
+                persistImplicitSession(immediate: true)
+                saveBeforeSleep()
+            }
+        }
         let finishedTrack = currentTrack
         let brokeOff = engine.brokeOffBeforeTheEnd && duration - currentTime >= 15
         // The place shown on the page is where Play goes on, so a song that broke off keeps it there too.
