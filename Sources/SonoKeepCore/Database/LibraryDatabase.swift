@@ -2093,7 +2093,10 @@ public actor LibraryDatabase {
         return prepared
     }
 
-    internal func withTransaction<T>(_ body: () throws -> T) throws -> T {
+    /// - Parameter undoesAlone: inside another transaction, a failure takes back only what `body` has done, for a caller
+    ///   that goes on after it. SQLite then looks through all of that again after every row it writes, so 20,000 songs took
+    ///   minutes instead of seconds. With `false` the failure has to end the whole transaction.
+    internal func withTransaction<T>(undoesAlone: Bool = true, _ body: () throws -> T) throws -> T {
         let handle = try requireHandle()
         if transactionDepth == 0 {
             try Self.executeRaw(handle, sql: "BEGIN IMMEDIATE;")
@@ -2108,6 +2111,8 @@ public actor LibraryDatabase {
                 transactionDepth = 0
                 throw error
             }
+        } else if !undoesAlone {
+            return try body()
         } else {
             let savepoint = "sk_sp_\(transactionDepth)"
             try Self.executeRaw(handle, sql: "SAVEPOINT \(savepoint);")

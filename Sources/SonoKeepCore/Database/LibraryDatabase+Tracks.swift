@@ -217,7 +217,7 @@ extension LibraryDatabase {
         guard !tracks.isEmpty else { return }
         let handle = try requireHandle()
 
-        try withTransaction {
+        try withTransaction(undoesAlone: false) {
             let findRowStmt = try prepare("""
             SELECT rowid, duration_seconds, cue_start_seconds, cue_end_seconds, file_size,
                    is_hires, is_lossless, format, sample_rate, bit_depth, is_offline, is_corrupt,
