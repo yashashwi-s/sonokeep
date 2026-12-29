@@ -224,6 +224,20 @@ final class MobilePlayerSecondReaderTests: XCTestCase {
         XCTAssertEqual(merged.lyricsPlain, "Words")
     }
 
+    /// Words without times, typed in the tag editor under "Synced", showed as "No Lyrics".
+    func testWordsWithoutTimesUnderSyncedAreShown() async throws {
+        let database = try LibraryDatabase(inMemory: true)
+        var song = try writeSong("Untimed")
+        song.lyricsSyncedLRC = "First line\nSecond line"
+        song.userEditedFields = [TrackMetadataField.lyrics.rawValue]
+        try await database.upsertTracks([song])
+        let player = try makePlayer(database: database)
+        defer { player.stopPlayback() }
+        await player.play(tracks: [song], startingAt: 0)
+        let isShown = await eventually { player.currentLyrics.plainText == "First line\nSecond line" }
+        XCTAssertTrue(isShown, player.currentLyrics.plainText ?? "nothing")
+    }
+
     /// The songs of a CUE album are one file on the phone. The words of one were shown with all the others.
     func testTimesOfASongInACueAlbumStayWithThatSong() async throws {
         let database = try LibraryDatabase(inMemory: true)

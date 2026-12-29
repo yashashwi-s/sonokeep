@@ -6032,7 +6032,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 song.lyricsPlain = plain
                 song.lyricsSyncedLRC = synced
                 if track.userEditedFields.contains(TrackMetadataField.lyrics.rawValue) {
-                    return LyricsData(plainText: plain, syncedLRC: synced)
+                    return LyricsManager.untimedAsPlain(LyricsData(plainText: plain, syncedLRC: synced))
                 }
             } else if track.userEditedFields.contains(TrackMetadataField.lyrics.rawValue) || track.hasLegacyMetadataGuard,
                       !track.hasLyrics { // Cleared here or on the Mac.

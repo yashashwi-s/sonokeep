@@ -121,6 +121,13 @@ final class MediaToolsAndWatcherTests: XCTestCase {
         XCTAssertEqual(extractedURL.lastPathComponent, "cover.png")
         XCTAssertTrue(FileManager.default.fileExists(atPath: extractedURL.path))
 
+        // The inspector saves the page that is on the screen.
+        let page = EmbeddedArtwork(kind: .booklet, mimeType: "image/jpeg", width: 300, height: 200, data: resized.data)
+        let pageURL = try ArtworkManager.saveArtworkToFolder(page, beside: flacURL, filenameStem: "booklet")
+        XCTAssertEqual(pageURL.lastPathComponent, "booklet.jpg")
+        XCTAssertEqual(try Data(contentsOf: pageURL), resized.data)
+        XCTAssertThrowsError(try ArtworkManager.saveArtworkToFolder(page, beside: flacURL, policy: .neverModifyFiles))
+
         let (resizedTracks, tx) = try ArtworkManager.bulkResizeEmbeddedArtwork(
             tracks: [embeddedTrack],
             maxDimension: 400,
