@@ -484,19 +484,10 @@ public actor MobileLoudnessBackgroundScanner {
             if Task.isCancelled { break }
 
             if let result = scanResult {
-                // Re-fetch latest row so user rating/love/tag edits made during scan are never overwritten
-                if var latest = try? await database.fetchTrack(id: candidate.id) {
-                    if latest.replayGainTrackDb == nil {
-                        latest.replayGainTrackDb = result.trackGainDb
-                        latest.replayGainTrackPeak = result.trackPeak
-                        do {
-                            try await database.upsertTrack(latest)
-                            scannedCount += 1
-                            onTrackScanned?(latest.id, result)
-                        } catch {
-                            // Do not count or emit unsaved tracks (e.g. full disk) so background batches stop rescheduling.
-                        }
-                    }
+                // An error (e.g. a full disk) counts as unsaved, so background batches stop rescheduling.
+                if (try? await database.saveLoudness(result, of: candidate.id)) == true {
+                    scannedCount += 1
+                    onTrackScanned?(candidate.id, result)
                 }
             }
 
@@ -525,5 +516,17 @@ public actor MobileLoudnessBackgroundScanner {
             )
         )
         return scannedCount
+    }
+}
+
+extension LibraryDatabase {
+    /// Reads the song and saves it in one step. A heart, a rating or a play that arrived in between was lost.
+    /// - Returns: false when the song is gone or already has a level.
+    func saveLoudness(_ result: ReplayGainResult, of id: UUID) throws -> Bool {
+        guard var song = try fetchTrack(id: id), song.replayGainTrackDb == nil else { return false }
+        song.replayGainTrackDb = result.trackGainDb
+        song.replayGainTrackPeak = result.trackPeak
+        try upsertTrack(song)
+        return true
     }
 }

@@ -80,4 +80,24 @@ final class LoudnessBackgroundScannerTests: XCTestCase {
         XCTAssertEqual(measured, 0)
         XCTAssertLessThan(ContinuousClock.now - stopped, .seconds(1))
     }
+
+    /// The scan read a song and saved it a moment later. What was played in between was not counted.
+    func testPlaysDuringTheScanAreKept() async throws {
+        for index in 0..<12 { try await addTone("Song \(index)", pitch: 300 + Double(index) * 40) }
+        let ids = try await database.fetchAllTracks().map(\.id)
+        let scanner = MobileLoudnessBackgroundScanner(database: database)
+        await scanner.startScanningIfNeeded()
+        var played: [UUID: Int] = [:]
+        while await scanner.isCurrentlyScanning() {
+            for id in ids {
+                try await database.recordPlay(trackID: id, durationPlayed: 1)
+                played[id, default: 0] += 1
+            }
+        }
+        var counted: [UUID: Int] = [:]
+        for song in try await database.fetchAllTracks() { counted[song.id] = song.playCount }
+        XCTAssertEqual(counted.filter { $0.value > 0 }, played)
+        let missing = try await database.fetchTracksMissingReplayGain(limit: nil)
+        XCTAssertEqual(missing.map(\.title), [])
+    }
 }
