@@ -2320,6 +2320,8 @@ public extension AppState {
                 continue
             }
             for existingNote in existingList {
+                // What was written here since the notes were read is newer, and goes to the phone at its next sync.
+                guard await capturedNotesStore.note(forKey: existingNote.albumKey) == existingNote else { continue }
                 try verifyActiveLibraryUnchanged()
                 try await capturedNotesStore.delete(forKey: existingNote.albumKey)
             }
@@ -2334,7 +2336,7 @@ public extension AppState {
             let shouldSave = existing == nil
                 || (existing != note && note.updatedAt >= (existing?.updatedAt ?? .distantPast))
                 || !staleVariants.isEmpty
-            if shouldSave {
+            if shouldSave, await capturedNotesStore.note(forKey: existing?.albumKey ?? note.albumKey) == existing {
                 for variant in staleVariants {
                     try verifyActiveLibraryUnchanged()
                     try await capturedNotesStore.delete(forKey: variant.albumKey)

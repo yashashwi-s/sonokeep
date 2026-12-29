@@ -18,6 +18,9 @@ private actor SmallMac: SyncServerHandler {
     private var removed: [UUID: Track] = [:]
     private var backup: (songs: [UUID: Track], changes: [ChangeLogEntry]) = ([:], [])
     private(set) var pushes = 0
+    /// Plays and notes. A test puts an older backup in its place.
+    private var history: LibraryDatabase?
+    private(set) var playsSent: [Int] = []
 
     init(name: String, folder: URL) {
         serverPeerID = "mac-\(name)-\(UUID().uuidString)"
@@ -28,6 +31,18 @@ private actor SmallMac: SyncServerHandler {
     func plays(_ id: UUID) -> Int { songs[id]?.playCount ?? -1 }
     func loseNextAnswer() { losesNextAnswer = true }
     func rating(_ id: UUID) -> Int { songs[id]?.rating ?? -1 }
+    func setHistory(_ new: LibraryDatabase?) { history = new }
+    func handleSidecarSync(_ bundle: SKS3SidecarBundle, fromPeerID: String) async throws -> SKS3SidecarBundle {
+        guard let history, let known = bundle.knownMark else { return SKS3SidecarBundle(originDeviceID: serverPeerID) }
+        let before = try await history.sidecarMark(albumNotes: []), last = try await history.lastPlay(ofMark: known)
+        if bundle.isQuestion { return SKS3SidecarBundle(originDeviceID: serverPeerID, mark: last == nil ? "" : before) }
+        playsSent.append(bundle.playEvents.count)
+        var all = SidecarMergeEngine.merge(local: try await history.fetchLocalSidecarBundle(playsAfter: last), incoming: bundle)
+        try await history.applyMergedSidecarBundle(all)
+        let after = try await history.sidecarMark(albumNotes: [])
+        all.mark = last == nil && !known.isEmpty ? "" : after == before ? after : nil
+        return all
+    }
     func makeBackup() { backup = (songs, changes) }
     func putBackupBack() { (songs, changes) = backup }
     /// Takes a song out of the library, and brings it back as it was, like Undo.
@@ -328,6 +343,35 @@ final class MobileTwoMacsSyncTests: XCTestCase {
         for _ in 0..<2 { for mac in [home, work] { try await sync(mac, listenerOf[mac.serverPeerID]!) } }
         let counts = [await home.plays(song), await work.plays(song), try await database.fetchTrack(id: song)?.playCount ?? -1]
         XCTAssertEqual(counts, [6, 6, 6])
+    }
+
+    /// Only new plays are sent. The phone believed that the Mac still had the others, when it had nothing else to send.
+    func testTheListeningHistoryReachesTheMacAgainAfterAnOlderBackupWasPutBackThere() async throws {
+        let home = SmallMac(name: "Home", folder: folder), song = UUID()
+        try await home.put(song, file: "a", plays: 0)
+        let newer = try LibraryDatabase.inMemory(), older = try LibraryDatabase.inMemory()
+        await home.setHistory(newer)
+        let listener = try await start(home)
+        try await pair(home, listener)
+        try await sync(home, listener)
+        let start = Date(timeIntervalSince1970: 1_780_000_000)
+        for number in 0..<3 {
+            try await database.recordPlay(trackID: song, durationPlayed: 30, playedAt: start.addingTimeInterval(Double(number) * 500))
+        }
+        for _ in 0..<3 { try await sync(home, listener) }
+        try await database.recordPlay(trackID: song, durationPlayed: 30, playedAt: start.addingTimeInterval(9_000))
+        for _ in 0..<3 { try await sync(home, listener) }
+        let sent = await home.playsSent
+        XCTAssertEqual(sent.last, 1, "Only the new play is sent")
+
+        await home.setHistory(older)
+        for _ in 0..<2 { try await sync(home, listener) }
+        let there = try await older.fetchPlayEvents().map(\.playedAt)
+        let here = try await database.fetchPlayEvents().map(\.playedAt)
+        XCTAssertEqual(there, here)
+        XCTAssertEqual(there.count, 4)
+        await newer.close()
+        await older.close()
     }
 
     /// A Mac does not take changes to a song that it has just removed. After Undo there, the phone had told it already.

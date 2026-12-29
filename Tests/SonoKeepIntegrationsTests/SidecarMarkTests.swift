@@ -34,12 +34,9 @@ final class SidecarMarkTests: XCTestCase {
         try await server.handleSidecarSync(SKS3SidecarBundle(originDeviceID: phone, knownMark: mark), fromPeerID: phone)
     }
 
-    /// As `ask`, from a phone that has something to tell: a record without a song.
+    /// As `ask`, from a phone that sends all it has: nothing. Then its own mark comes along.
     private func tell(_ mark: String?) async throws -> SKS3SidecarBundle {
-        let known = SidecarTombstone(entityKind: "bookmark", entityID: "gone", deletedAt: Date(timeIntervalSince1970: 1))
-        return try await server.handleSidecarSync(
-            SKS3SidecarBundle(originDeviceID: phone, tombstones: [known], knownMark: mark), fromPeerID: phone
-        )
+        try await server.handleSidecarSync(SKS3SidecarBundle(originDeviceID: phone, mark: "phone", knownMark: mark), fromPeerID: phone)
     }
 
     func testEveryChangeIsNoticedAndNothingElseIsSent() async throws {
@@ -62,30 +59,51 @@ final class SidecarMarkTests: XCTestCase {
             ("a new name", 0, { [changed] in try await $0.upsertPracticeLoop(changed) }),
             ("a bookmark", 0, { try await $0.upsertBookmark(bookmark) }),
             ("a queue", 0, { try await $0.upsertSavedQueue(queue) }),
-            ("a loop that is gone", 0, { try await $0.deletePracticeLoop(id: loop.id, now: start.addingTimeInterval(20)) })
+            ("a loop that is gone", 0, { try await $0.deletePracticeLoop(id: loop.id, now: start.addingTimeInterval(20)) }),
+            ("a song that was here twice", 2, { try await $0.replaceTracks([song: UUID()]) })
         ]
-        _ = try await tell("")
         let first = try await tell("")
         var mark = try XCTUnwrap(first.mark)
         for (name, plays, change) in steps {
             let quiet = try await ask(mark)
             XCTAssertEqual(quiet, SKS3SidecarBundle(originDeviceID: "mac", mark: mark), "before \(name)")
             try await change(database)
+            let isOldPlay = ["a longer play", "a song that was here twice"].contains(name)
             let asked = try await ask(mark)
-            let next = try XCTUnwrap(asked.mark, name)
-            XCTAssertNotEqual(next, mark, name)
-            let news = try await tell(mark)
+            XCTAssertNotEqual(try XCTUnwrap(asked.mark, name), mark, name)
             // An old play that has changed cannot be named, so everything comes, and the phone has to send everything too.
-            XCTAssertEqual(news.mark, name == "a longer play" ? "" : next, name)
+            XCTAssertEqual(asked.mark?.isEmpty, isOldPlay, name)
+            let news = try await tell(mark)
+            XCTAssertEqual(news.mark, asked.mark, name)
             // Plays that the phone has already are not sent again, unless an old one has changed.
             XCTAssertEqual(news.playEvents.count, plays, name)
-            mark = next
+            let again = try await isOldPlay ? tell("") : news
+            mark = try XCTUnwrap(again.mark, name)
         }
         // A phone of an older version asks without a mark and always gets everything.
         let old = try await ask(nil)
         XCTAssertNil(old.mark)
         XCTAssertEqual(old.playEvents.count, 2)
         XCTAssertEqual(old.savedQueues.map(\.id), [queue.id])
+    }
+
+    /// The phone has only some songs. Their album gets the name of one that has a note, so the phone gets the note too.
+    func testAnotherAlbumNameIsNoticed() async throws {
+        let list = ManualPlaylist(name: "Some songs", trackIDs: [song])
+        try await database.upsertManualPlaylist(list)
+        try await database.upsertSyncPeer(SyncPeerRecord(
+            peerID: phone, displayName: phone, scope: SyncScopeConfiguration(syncEntireLibrary: false, manualPlaylistIDs: [list.id])
+        ))
+        let first = try await tell("")
+        let mark = try XCTUnwrap(first.mark)
+        let quiet = try await ask(mark)
+        XCTAssertEqual(quiet.mark, mark)
+        let stored = try await database.fetchTrack(id: song)
+        var renamed = try XCTUnwrap(stored)
+        renamed.album = "Another album"
+        try await database.upsertTracks([renamed])
+        let after = try await ask(mark)
+        XCTAssertNotEqual(after.mark, mark)
     }
 
     /// What the phone brings changes this Mac. Something else can change it at the same time, so the mark comes next time.

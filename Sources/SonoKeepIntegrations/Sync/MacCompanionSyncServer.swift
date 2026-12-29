@@ -1500,10 +1500,12 @@ public actor MacCompanionSyncServer: SyncServerHandler {
                     includeLibraryWideRecords: includeLibraryWideRecords
                 )
             }
-            let before = try await database.sidecarMark(albumNotes: await albumNotesProvider?() ?? [], trackIDs: allowedTrackIDs)
-            if !known.isEmpty, bundle.isEmpty { return SKS3SidecarBundle(originDeviceID: serverPeerID, mark: before) }
+            let before = try await database.sidecarMark(
+                albumNotes: await albumNotesProvider?() ?? [], trackIDs: allowedTrackIDs, albumKeys: allowedAlbumKeys
+            )
             // A phone that was here before knows all plays up to then.
             let last = try await database.lastPlay(ofMark: known, trackIDs: allowedTrackIDs)
+            if bundle.isQuestion { return SKS3SidecarBundle(originDeviceID: serverPeerID, mark: last == nil ? "" : before) }
             var bundle = bundle
             if last == nil { bundle.knownMark = nil }
             var answer = try await mergeSidecar(
@@ -1511,7 +1513,9 @@ public actor MacCompanionSyncServer: SyncServerHandler {
                 includeLibraryWideRecords: includeLibraryWideRecords, playsAfter: last
             )
             // Only when nothing has changed meanwhile, the mark stands for exactly what is in the answer.
-            let after = try await database.sidecarMark(albumNotes: await albumNotesProvider?() ?? [], trackIDs: allowedTrackIDs)
+            let after = try await database.sidecarMark(
+                albumNotes: await albumNotesProvider?() ?? [], trackIDs: allowedTrackIDs, albumKeys: allowedAlbumKeys
+            )
             answer.mark = last == nil && !known.isEmpty ? "" : after == before ? after : nil
             return answer
         }

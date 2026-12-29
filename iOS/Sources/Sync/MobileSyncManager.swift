@@ -292,7 +292,8 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
     var syncedPlayBaselineByTrackID: [UUID: Int] = [:]
     /// `play_stat_changes` row IDs already acknowledged by this peer while another paired Mac still needs them.
     var acknowledgedStatChangeIDs: Set<UUID> = []
-    /// `LibraryDatabase.sidecarMark` here and on the Mac when both had the same notes, plays and queues.
+    /// `LibraryDatabase.sidecarMark` here and on the Mac when both had the same notes, plays and queues, and the day on which
+    /// they compared all of them.
     var sidecarMarks: [String]?
     /// How far the Mac had counted its changes, also when a sync was cut before those were fetched.
     var latestNumberOnMac: Int64?
@@ -3867,15 +3868,20 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         let before = try await sidecarMark(of: resolved)
         let mac = await session.serverPeerID
         let marks = persistedState.peerMetadata[mac]?.sidecarMarks ?? []
-        let last = marks.count == 2 ? (here: marks[0], mac: marks[1]) : nil
-        if let last, last.here == before {
-            let answer = try await session.syncSidecarBundle(SKS3SidecarBundle(originDeviceID: localPeerID, knownMark: last.mac))
-            if answer.mark == last.mac { return answer }
+        let today = Date().timeIntervalSince1970 / 86_400
+        // Once a week everything is compared, in case the marks were wrong about something.
+        var last = marks.count == 3 && abs(today - (Double(marks[2]) ?? 0)) < 7 ? (here: marks[0], mac: marks[1]) : nil
+        if let marks = last {
+            let answer = try await session.syncSidecarBundle(SKS3SidecarBundle(originDeviceID: localPeerID, knownMark: marks.mac))
+            if marks.here == before, answer.mark == marks.mac { return answer }
+            // An older backup is on the Mac, or plays were deleted there, or it has an older version that knows no marks.
+            if answer.mark?.isEmpty != false { last = nil }
             try Task.checkCancellation()
         }
         let lastPlay = try await database.lastPlay(ofMark: last?.here, trackIDs: resolved.allowedTrackIDs)
         var scopedLocal = try await buildLocalSidecarBundle(forScope: scope, playsAfter: lastPlay)
-        scopedLocal.knownMark = lastPlay == nil || scopedLocal.isEmpty ? "" : last?.mac
+        scopedLocal.knownMark = lastPlay == nil ? "" : last?.mac
+        scopedLocal.mark = before
         try Task.checkCancellation()
         let accumulatedRemote = try await session.syncSidecarBundlePaginated(scopedLocal)
         try Task.checkCancellation()
@@ -3885,18 +3891,18 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             playsAfter: accumulatedRemote.playEvents.count < 1_000 ? lastPlay : nil
         )
         if accumulatedRemote.mark?.isEmpty == true {
-            // An older backup is on the Mac, or plays were deleted there. The next sync sends it everything once more.
+            // That happened after the question. The next sync sends it everything once more.
             persistedState.peerMetadata[mac]?.sidecarMarks = nil
         } else if let mark = accumulatedRemote.mark, try await sidecarMark(of: resolved) == before {
             // Something played or written meanwhile was not in the exchange, and then the next sync makes another one.
-            persistedState.peerMetadata[mac]?.sidecarMarks = [before, mark]
+            persistedState.peerMetadata[mac]?.sidecarMarks = [before, mark, lastPlay == nil ? "\(today)" : marks[2]]
         }
         return result.scopedRemote
     }
 
     private func sidecarMark(of scope: ResolvedSidecarScope) async throws -> String {
         let notes = await albumNotesStore?.allNotes() ?? []
-        return try await database.sidecarMark(albumNotes: notes, trackIDs: scope.allowedTrackIDs)
+        return try await database.sidecarMark(albumNotes: notes, trackIDs: scope.allowedTrackIDs, albumKeys: scope.allowedAlbumKeys)
     }
 
     /// Connects to a paired Mac on demand and executes an SKS3 collector sidecar bundle exchange.
