@@ -173,6 +173,7 @@ public struct MobileSettingsActions {
 public struct MobileSettingsView: View {
     private static let githubURL = URL(string: "https://github.com/yashashwi-s/sonokeep")
     static let privacyPolicyURL = URL(string: "https://sonokeep.com/privacy")
+    static let supportURL = URL(string: "https://sonokeep.com/support")
 
     @Binding public var cosmetics: CosmeticPreferences
     @Binding public var loudnessLevellingEnabled: Bool
@@ -268,7 +269,7 @@ public struct MobileSettingsView: View {
             || (playback != nil && matchesSearch(["lock screen", "widgets", "privacy", "hide", "track title", "dynamic island"]))
             || matchesSearch(Self.studioPassWords)
             || matchesSearch(["charter", "principles", "free", "privacy", "offline"])
-            || matchesSearch(["about", "version", "github", "source", "sonokeep"])
+            || matchesSearch(["about", "version", "github", "source", "sonokeep", "support", "contact", "help", "license"])
     }
 
     public var body: some View {
@@ -315,7 +316,7 @@ public struct MobileSettingsView: View {
                     charterSection
                         .listRowBackground(customRowBackground)
                 }
-                if matchesSearch(["about", "version", "github", "source", "sonokeep"]) {
+                if matchesSearch(["about", "version", "github", "source", "sonokeep", "support", "contact", "help", "license"]) {
                     aboutSection
                         .listRowBackground(customRowBackground)
                 }
@@ -766,6 +767,21 @@ public struct MobileSettingsView: View {
                 .mobilePointerHover(.highlight)
             }
 
+            if let supportURL = Self.supportURL {
+                Link(destination: supportURL) {
+                    HStack {
+                        Label("Contact Support…", systemImage: "envelope")
+                            .foregroundStyle(palette.primaryInk)
+                        Spacer()
+                        Image(systemName: "arrow.up.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(palette.tertiaryInk)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .mobilePointerHover(.highlight)
+            }
+
             if let privacyURL = Self.privacyPolicyURL {
                 Link(destination: privacyURL) {
                     HStack {
@@ -780,6 +796,23 @@ public struct MobileSettingsView: View {
                 }
                 .mobilePointerHover(.highlight)
             }
+
+            NavigationLink {
+                ScrollView {
+                    Text(verbatim: ThirdPartyNotices.autoEq)
+                        .font(.footnote)
+                        .foregroundStyle(palette.primaryInk)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                }
+                .background(palette.canvasBackground)
+                .navigationTitle("Open Source")
+            } label: {
+                Label("Open Source", systemImage: "doc.text")
+                    .foregroundStyle(palette.primaryInk)
+            }
+            .mobilePointerHover(.highlight)
 
             LabeledContent {
                 Text(state.appVersion)
