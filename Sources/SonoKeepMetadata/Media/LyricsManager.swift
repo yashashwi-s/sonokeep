@@ -6,6 +6,11 @@ public enum LyricsManager {
     /// Parses an LRC string into sorted `SyncedLyricLine` items and header metadata tags (`[ar:]`, `[ti:]`, `[al:]`, `[offset:]`).
     /// Honors the standard LRC `[offset:ms]` tag when computing timestamps.
     public static func parseLRC(_ text: String) -> (lines: [SyncedLyricLine], metadata: [String: String]) {
+        parse(text, keepsUntimed: false)
+    }
+
+    /// With `keepsUntimed`, a line without a time stands behind the line it follows in the text.
+    private static func parse(_ text: String, keepsUntimed: Bool) -> (lines: [SyncedLyricLine], metadata: [String: String]) {
         var metadata: [String: String] = [:]
 
         let metaRegex = try? NSRegularExpression(pattern: #"^\[([a-zA-Z]+):(.*)\]$"#)
@@ -37,12 +42,16 @@ public enum LyricsManager {
 
         // Second pass: collect timestamped lyric lines with explicit insertion index for guaranteed stable sort
         var indexedLines: [(index: Int, line: SyncedLyricLine)] = []
+        var timeBefore = 0.0
         for rawLine in rawLines {
             let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
             guard !trimmed.isEmpty else { continue }
             let ns = trimmed as NSString
             let fullRange = NSRange(location: 0, length: ns.length)
             guard let tMatches = timeRegex?.matches(in: trimmed, range: fullRange), !tMatches.isEmpty else {
+                if keepsUntimed, !isHeader(trimmed) {
+                    indexedLines.append((indexedLines.count, SyncedLyricLine(timestampSeconds: timeBefore, text: trimmed)))
+                }
                 continue
             }
             let lastMatch = tMatches.last!
@@ -65,6 +74,7 @@ public enum LyricsManager {
                     frac = (Double(fStr) ?? 0) / divisor
                 }
                 let ts = max(0.0, mins * 60.0 + secs + frac + offsetSec)
+                if match === tMatches[0] { timeBefore = ts }
                 let enhanced = textOnly.map { (plainText: $0, words: [SyncedLyricWord]()) }
                     ?? SyncedLyricLine.parseEnhancedWords(from: lyricText, lineTimestamp: ts, offsetSeconds: offsetSec)
                 indexedLines.append((indexedLines.count, SyncedLyricLine(timestampSeconds: ts, text: enhanced.plainText, words: enhanced.words)))
@@ -135,6 +145,7 @@ public enum LyricsManager {
 
     /// Shifts every timestamp in an LRC string by `offsetSeconds` (positive delays lyrics, negative advances them; clamped >= 0).
     /// Preserves and shifts Enhanced LRC inline word timestamps (including trailing end-of-word markers) alongside line timestamps.
+    /// A line without a time stays behind the line it follows; a text without any time stays as it is.
     public static func shiftLRC(_ lrcText: String, offsetSeconds: Double) -> String {
         let delta = offsetSeconds.isFinite ? offsetSeconds : 0.0
         var metadata: [String: String] = [:]
@@ -164,7 +175,8 @@ public enum LyricsManager {
             }
         }
 
-        var indexedLines: [(index: Int, timestampSeconds: Double, body: String)] = []
+        var indexedLines: [(index: Int, timestampSeconds: Double, body: String, isTimed: Bool)] = []
+        var timeBefore = 0.0
 
         for rawLine in rawLines {
             let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
@@ -172,6 +184,9 @@ public enum LyricsManager {
             let ns = trimmed as NSString
             let fullRange = NSRange(location: 0, length: ns.length)
             guard let tMatches = timeRegex?.matches(in: trimmed, range: fullRange), !tMatches.isEmpty else {
+                if metaRegex?.firstMatch(in: trimmed, range: fullRange) == nil {
+                    indexedLines.append((indexedLines.count, timeBefore, trimmed, false))
+                }
                 continue
             }
             let lastMatch = tMatches.last!
@@ -201,9 +216,11 @@ public enum LyricsManager {
                 }
                 let baseTS = max(0.0, mins * 60.0 + secs + frac + offsetSec)
                 let shiftedTS = max(0.0, baseTS + delta)
-                indexedLines.append((indexedLines.count, shiftedTS, shiftedBody))
+                if match === tMatches[0] { timeBefore = shiftedTS }
+                indexedLines.append((indexedLines.count, shiftedTS, shiftedBody, true))
             }
         }
+        guard indexedLines.contains(where: \.isTimed) else { return lrcText }
 
         var out: [String] = []
         let orderedKeys = ["ti", "ar", "al", "au", "by", "re", "ve"]
@@ -224,15 +241,51 @@ public enum LyricsManager {
             return lhs.index < rhs.index
         }
         for line in sortedLines {
-            out.append("\(formatLineTimestamp(line.timestampSeconds))\(line.body)")
+            out.append(line.isTimed ? "\(formatLineTimestamp(line.timestampSeconds))\(line.body)" : line.body)
         }
         return out.joined(separator: "\n")
     }
 
-    /// Converts synced LRC text to clean plain-text lyrics without timestamps or LRC header tags.
+    /// The same lyrics, to be shown `seconds` earlier. Only the `[offset:]` line changes, so this is quick enough for every second.
+    public static func addingOffset(_ seconds: Double, to lrcText: String) -> String {
+        guard seconds != 0, seconds.isFinite else { return lrcText }
+        let own = lrcText.components(separatedBy: .newlines).compactMap { line -> Double? in
+            let line = line.trimmingCharacters(in: .whitespaces).lowercased()
+            guard line.hasPrefix("[offset:"), line.hasSuffix("]"),
+                  let ms = Double(line.dropFirst(8).dropLast().trimmingCharacters(in: .whitespaces)), ms.isFinite else { return nil }
+            return ms
+        }.last ?? 0
+        return lrcText + "\n[offset:\(Int(clamped: (own + seconds * 1000).rounded()))]"
+    }
+
+    /// Converts synced LRC text to clean plain-text lyrics without timestamps or LRC header tags. Lines without a time are kept.
     public static func stripTimestamps(from lrcText: String) -> String {
-        let (lines, _) = parseLRC(lrcText)
-        return lines.map(\.text).joined(separator: "\n")
+        guard parseLRC(lrcText).lines.isEmpty else {
+            return parse(lrcText, keepsUntimed: true).lines.map(\.text).joined(separator: "\n")
+        }
+        return lrcText.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !isHeader($0) }
+            .joined(separator: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// "[ar:Artist]", but not "[Chorus: both]".
+    private static func isHeader(_ line: String) -> Bool {
+        line.range(of: #"^\[(ti|ar|al|au|by|re|ve|la|id|lr|tool|offset|length|encoding):.*\]$"#, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    /// Words without a single time that stand where the timed ones belong, as in an `.lrc` file that is only text, or text pasted
+    /// into the editor for timed lyrics. They would be shown nowhere, so they count as plain lyrics when there are no others.
+    public static func untimedAsPlain(_ lyrics: LyricsData) -> LyricsData {
+        func isBlank(_ text: String?) -> Bool { text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true }
+        guard let synced = lyrics.syncedLRC, !isBlank(synced), isBlank(lyrics.plainText), parseLRC(synced).lines.isEmpty else { return lyrics }
+        let text = stripTimestamps(from: synced)
+        guard !isBlank(text) else { return lyrics }
+        var result = lyrics
+        result.plainText = text
+        result.syncedLRC = nil
+        return result
     }
 
     /// Looks for `.lrc` and/or `.txt` sidecar files next to `audioURL`.
@@ -257,11 +310,13 @@ public enum LyricsManager {
         }
 
         if synced == nil && plain == nil { return nil }
+        let source = synced != nil ? lrcURL.lastPathComponent : txtURL.lastPathComponent
+        let lyrics = untimedAsPlain(LyricsData(plainText: plain, syncedLRC: synced, language: "eng", source: source))
         return LyricsData(
-            plainText: plain ?? synced.map { stripTimestamps(from: $0) },
-            syncedLRC: synced,
+            plainText: lyrics.plainText ?? synced.map { stripTimestamps(from: $0) },
+            syncedLRC: lyrics.syncedLRC,
             language: "eng",
-            source: synced != nil ? lrcURL.lastPathComponent : txtURL.lastPathComponent
+            source: source
         )
     }
 
@@ -312,7 +367,7 @@ public enum LyricsManager {
             }
         }
 
-        return LyricsData(plainText: plain, syncedLRC: synced, language: "eng", source: source)
+        return untimedAsPlain(LyricsData(plainText: plain, syncedLRC: synced, language: "eng", source: source))
     }
 
     /// Embeds plain and/or synced lyrics directly into the audio file's tags via `SafeTagWriter`.

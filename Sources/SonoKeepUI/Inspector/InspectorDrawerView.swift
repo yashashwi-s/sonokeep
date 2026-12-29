@@ -71,11 +71,6 @@ internal struct InspectorTagsDraftSnapshot: Equatable {
             // Added and taken away again. `current` holds only what the songs share, so change nothing.
             return .add([])
         }
-        /// "3/12" is track 3 of 12.
-        func numberAndTotal(_ text: String) -> (number: Int?, total: Int?) {
-            let parts = text.split(separator: "/", maxSplits: 1).map { Int($0.trimmingCharacters(in: .whitespaces)) }
-            return (parts.first ?? nil, parts.count > 1 ? parts[1] : nil)
-        }
         var changes = BatchTagChange()
         if dirtyFields.contains("title") { changes.title = title }
         if dirtyFields.contains("album") { changes.album = album }
@@ -87,13 +82,13 @@ internal struct InspectorTagsDraftSnapshot: Equatable {
         if dirtyFields.contains("performers") { changes.performers = multiOp("performers", current: performers) }
         if dirtyFields.contains("moods") { changes.moods = multiOp("moods", current: moods) }
         if dirtyFields.contains("trackNumber") {
-            let typed = numberAndTotal(trackNumber)
+            let typed = Self.numberAndTotal(trackNumber)
             if let n = typed.number { changes.trackNumber = n }
             if let n = typed.total, !dirtyFields.contains("trackTotal") { changes.trackTotal = n }
         }
         if dirtyFields.contains("trackTotal"), let n = Int(trackTotal.trimmingCharacters(in: .whitespaces)) { changes.trackTotal = n }
         if dirtyFields.contains("discNumber") {
-            let typed = numberAndTotal(discNumber)
+            let typed = Self.numberAndTotal(discNumber)
             if let n = typed.number { changes.discNumber = n }
             if let n = typed.total, !dirtyFields.contains("discTotal") { changes.discTotal = n }
         }
@@ -102,8 +97,7 @@ internal struct InspectorTagsDraftSnapshot: Equatable {
         if dirtyFields.contains("originalYear"), let n = Int(originalYear.trimmingCharacters(in: .whitespaces).prefix(4)) { changes.originalYear = n }
         // Tempo programs write "120.5". Only whole numbers are kept, but the edit must not get lost without a word.
         if dirtyFields.contains("bpm"),
-           let typed = Double(bpm.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")),
-           let n = Int(exactly: typed.rounded()) {
+           let n = Self.tempo(bpm) {
             changes.bpm = n
         }
         if dirtyFields.contains("releaseDate") { changes.releaseDate = releaseDate }
@@ -179,6 +173,36 @@ internal struct InspectorTagsDraftSnapshot: Equatable {
         }
 
         return (updatedTracks, opName)
+    }
+
+    /// "3/12" is track 3 of 12.
+    private static func numberAndTotal(_ text: String) -> (number: Int?, total: Int?) {
+        let parts = text.split(separator: "/", maxSplits: 1).map { Int($0.trimmingCharacters(in: .whitespaces)) }
+        return (parts.first ?? nil, parts.count > 1 ? parts[1] : nil)
+    }
+
+    private static func tempo(_ text: String) -> Int? {
+        Double(text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")).flatMap { Int(exactly: $0.rounded()) }
+    }
+
+    /// The name of the first number field whose text is no number. It cannot be saved, and saving the rest would look as if it were.
+    var fieldWithoutValidNumber: String? {
+        func number(_ text: String) -> Int? { Int(text.trimmingCharacters(in: .whitespaces)) }
+        func yearNumber(_ text: String) -> Int? { Int(text.trimmingCharacters(in: .whitespaces).prefix(4)) }
+        let fields: [(key: String, name: String, text: String, value: Int?)] = [
+            ("trackNumber", String(localized: "Track #"), trackNumber, Self.numberAndTotal(trackNumber).number),
+            ("trackTotal", String(localized: "Track #"), trackTotal, number(trackTotal)),
+            ("discNumber", String(localized: "Disc #"), discNumber, Self.numberAndTotal(discNumber).number),
+            ("discTotal", String(localized: "Disc #"), discTotal, number(discTotal)),
+            ("year", String(localized: "Year"), year, yearNumber(year)),
+            ("originalYear", String(localized: "Orig"), originalYear, yearNumber(originalYear)),
+            ("bpm", "BPM", bpm, Self.tempo(bpm)),
+            ("movementNumber", String(localized: "Mvt #"), movementNumber, number(movementNumber)),
+            ("movementTotal", String(localized: "Mvt Total"), movementTotal, number(movementTotal))
+        ]
+        return fields.first {
+            dirtyFields.contains($0.key) && $0.value == nil && !$0.text.trimmingCharacters(in: .whitespaces).isEmpty
+        }?.name
     }
 
     func onlySongs(in rows: [UUID: Track]) -> InspectorTagsDraftSnapshot {
@@ -1844,9 +1868,17 @@ private struct InspectorTagsEditorTab: View {
             onComplete?(false)
             return .committed(false)
         }
+        let saving = captureDraftSnapshot()
+        if let field = saving.fieldWithoutValidNumber {
+            // The old number used to come back under the message that everything was saved.
+            appState.showToast(
+                String(localized: "Save Failed"), detail: String(localized: "Enter a valid number for \(field)."), isError: true
+            )
+            onComplete?(false)
+            return .committed(false)
+        }
         isApplying = true
         defer { isApplying = false }
-        let saving = captureDraftSnapshot()
         guard let payload = await appState.commitPayload(of: saving) else {
             appState.showSongIsGone(saving.heldTracks.first)
             onComplete?(false)
@@ -2740,12 +2772,14 @@ private struct InspectorArtworkTab: View {
             appState.showToast(String(localized: "Library Only Mode"), detail: msg, isError: true)
             return
         }
+        // The picture on screen: another page of the booklet or a cover that only the library has is not the first one in the file.
+        guard let shown = activeArtwork else { return }
         let audioURL = URL(fileURLWithPath: primaryTrack.filePath)
         let stem = selectedKind == .frontCover ? "cover" : selectedKind.rawValue
         do {
-            let extracted = try ArtworkManager.extractArtworkToFolder(
-                from: audioURL,
-                preferredKind: selectedKind,
+            let extracted = try ArtworkManager.saveArtworkToFolder(
+                shown,
+                beside: audioURL,
                 filenameStem: stem,
                 policy: appState.preferences.tagWritePolicy
             )
@@ -3114,9 +3148,9 @@ internal struct InspectorLyricsTab: View {
                             }
                         )
                     }
-                } else if !session.plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                } else if let plain = session.lyrics.plainText {
                     ScrollView {
-                        Text(session.plainText)
+                        Text(plain)
                             .font(.callout)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -3225,6 +3259,9 @@ internal struct InspectorLyricsTab: View {
         .onChange(of: appState.openLyricsSyncStudioNonce) { _, _ in
             openSyncStudioIfRequested()
         }
+        .onChange(of: appState.libraryDataRevision) { _, _ in
+            Task { await reloadChangedLyrics() }
+        }
         .onChange(of: session.syncedLRC) { _, newValue in
             parsedLines = LyricsManager.parseLRC(newValue).lines
         }
@@ -3235,19 +3272,12 @@ internal struct InspectorLyricsTab: View {
             ) { renderedLRC in
                 guard session.isReady, session.trackID == target.track.id else { return }
                 session.syncedLRC = renderedLRC
-                if appState.preferences.tagWritePolicy == .canWriteTags {
-                    if appState.inspectorLyricsDraft != nil {
-                        keepDraft()
-                    }
-                    statusText = String(localized: "Saved synced .lrc sidecar")
-                } else {
-                    if session.plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        session.plainText = LyricsManager.stripTimestamps(from: renderedLRC)
-                    }
-                    if appState.inspectorLyricsDraft != nil {
-                        keepDraft()
-                    }
-                    statusText = String(localized: "Saved Synced Lyrics")
+                keepDraftOrMarkSaved()
+                statusText = appState.preferences.tagWritePolicy == .canWriteTags
+                    ? String(localized: "Saved synced .lrc sidecar") : String(localized: "Saved Synced Lyrics")
+                Task {
+                    let saved = await appState.loadLyrics(for: target.track)
+                    if session.applyPlainText(savedByStudio: saved, for: target.track.id) { keepDraftOrMarkSaved() }
                 }
             }
             .environmentObject(appState)
@@ -3368,6 +3398,11 @@ internal struct InspectorLyricsTab: View {
         )
     }
 
+    /// After the Sync Studio saved: text typed before that is still not saved.
+    private func keepDraftOrMarkSaved() {
+        if appState.inspectorLyricsDraft != nil { keepDraft() } else { session.markSaved() }
+    }
+
     private func clearDraft(for trackID: UUID) {
         guard !liveOnly, appState.inspectorLyricsDraft?.track.id == trackID else { return }
         appState.inspectorLyricsDraft = nil
@@ -3421,6 +3456,15 @@ internal struct InspectorLyricsTab: View {
         let loaded = await appState.loadLyrics(for: track)
         guard !Task.isCancelled, session.applyLoaded(loaded, for: targetID) else { return }
         parsedLines = LyricsManager.parseLRC(session.syncedLRC).lines
+    }
+
+    /// Undo, a sync or another window changed the library: the old words must not stay here and be saved over the new ones.
+    private func reloadChangedLyrics() async {
+        guard let targetID = session.trackID, targetID == track.id, session.isReady, !isSaving, syncStudioTarget == nil else { return }
+        let revision = appState.libraryDataRevision
+        let loaded = await appState.loadLyrics(for: track)
+        guard revision == appState.libraryDataRevision, !isSaving, syncStudioTarget == nil else { return }
+        session.applyChangeInLibrary(loaded, for: targetID)
     }
 
     private func fetchFromLRCLIB() async {
@@ -3501,6 +3545,7 @@ internal struct InspectorLyricsTab: View {
                 }
                 appState.showToast(String(localized: "Lyrics Sidecar Saved"), detail: writtenURL.lastPathComponent)
                 if session.trackID != target.id || session.lyrics == lyrics {
+                    if session.trackID == target.id { session.markSaved() }
                     clearDraft(for: target.id)
                 }
             } catch {
@@ -3547,6 +3592,7 @@ internal struct InspectorLyricsTab: View {
             }
             // Keep holding if more was typed while the save ran.
             if session.trackID != saved.id || session.lyrics == lyrics {
+                if session.trackID == saved.id { session.markSaved() }
                 clearDraft(for: saved.id)
             }
         }
@@ -3689,7 +3735,7 @@ private struct SyncedLyricsPlaybackView: View {
 
 // MARK: - 4. Inspector Details & Quality Tab (Opus Spec §0.3 & §9)
 
-private struct InspectorDetailsAndQualityTab: View {
+struct InspectorDetailsAndQualityTab: View {
     @EnvironmentObject var appState: AppState
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
@@ -3827,11 +3873,11 @@ private struct InspectorDetailsAndQualityTab: View {
                 Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 3) {
                     techRow(
                         String(localized: "Track Gain"),
-                        track.replayGainTrackDb.map { shownNumber("%+.2f dB (pk %.4f)", $0, track.replayGainTrackPeak ?? 0) } ?? String(localized: "Not scanned")
+                        Self.gainText(track.replayGainTrackDb, peak: track.replayGainTrackPeak)
                     )
                     techRow(
                         String(localized: "Album Gain"),
-                        track.replayGainAlbumDb.map { shownNumber("%+.2f dB (pk %.4f)", $0, track.replayGainAlbumPeak ?? 0) } ?? String(localized: "Not scanned")
+                        Self.gainText(track.replayGainAlbumDb, peak: track.replayGainAlbumPeak)
                     )
                 }
 
@@ -3904,6 +3950,13 @@ private struct InspectorDetailsAndQualityTab: View {
                 InspectorRawTagsDisclosureView(track: track)
             }
         }
+    }
+
+    /// Many files hold a gain without a peak. "pk 0.0000" would say that the song is silent.
+    static func gainText(_ gain: Double?, peak: Double?) -> String {
+        guard let gain else { return String(localized: "Not scanned") }
+        guard let peak else { return shownNumber("%+.2f dB", gain) }
+        return shownNumber("%+.2f dB (pk %.4f)", gain, peak)
     }
 
     private func dynamicRangeSummary(for track: Track) -> String {

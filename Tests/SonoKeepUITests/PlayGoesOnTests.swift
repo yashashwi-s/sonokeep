@@ -558,6 +558,9 @@ final class PlayGoesOnTests: XCTestCase {
         let shown = await state.lyricsOfShownSong()
         XCTAssertEqual(shown.syncedLRC, songs[0].lyricsSyncedLRC)
         XCTAssertEqual(MacRemoteControlCoordinator.snapshot(from: state).lyricsSyncedLRC, songs[0].lyricsSyncedLRC)
+        state.nudgeLyricsSyncOffset(byMilliseconds: 100)
+        XCTAssertEqual(MacRemoteControlCoordinator.snapshot(from: state).lyricsSyncedLRC, "[00:01.00]One\n[00:02.00]Two\n[offset:100]")
+        state.resetLyricsSyncOffset()
 
         state.currentTrack = state.tracksByID[songs[1].id]
         // The remote does not wait for them. It has them when it asks again.

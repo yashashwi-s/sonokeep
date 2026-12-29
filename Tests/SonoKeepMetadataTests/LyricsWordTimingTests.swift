@@ -126,4 +126,54 @@ final class LyricsWordTimingTests: XCTestCase {
         XCTAssertEqual(there, "[00:11.00]<00:11.00>Hello <00:11.50>world <00:12.00>")
         XCTAssertEqual(LyricsManager.shiftLRC(there, offsetSeconds: -1), line)
     }
+
+    /// "Shift +0.1s" and "→ Plain" in the inspector threw every line without a time away.
+    func testLinesWithoutATimeStayWhenLyricsAreShiftedOrMadePlain() {
+        let half = "[ti:Song]\n[00:10.00]One\nTwo\n[00:20.00]Three\n[00:15.00]Between\n[Chorus]\n"
+        XCTAssertEqual(
+            LyricsManager.shiftLRC(half, offsetSeconds: 0.5),
+            "[ti:Song]\n[00:10.50]One\nTwo\n[00:15.50]Between\n[Chorus]\n[00:20.50]Three"
+        )
+        XCTAssertEqual(LyricsManager.stripTimestamps(from: half), "One\nTwo\nBetween\n[Chorus]\nThree")
+        XCTAssertEqual(LyricsManager.parseLRC(half).lines.map(\.text), ["One", "Between", "Three"])
+
+        // The Sync Studio took these for sung lines and kept them in the plain lyrics.
+        XCTAssertEqual(LRCBuilderEngine.parseLines(from: "[au:Writer]\n[la:en]\n[tool:App]\n[00:01.00]One").map(\.text), ["One"])
+
+        let plain = "First\nSecond\n\n[Chorus: both]\nThird"
+        XCTAssertEqual(LyricsManager.shiftLRC(plain, offsetSeconds: -0.5), plain)
+        XCTAssertEqual(LyricsManager.stripTimestamps(from: plain), plain)
+    }
+
+    /// An `.lrc` file that is only text showed "No Lyrics".
+    func testAnLRCFileWithoutTimesShowsItsWords() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("UntimedLRC-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let song = folder.appendingPathComponent("song.wav")
+        try "[ar:Someone]\r\nFirst line\r\n\r\nSecond line\r\n".write(
+            to: folder.appendingPathComponent("song.lrc"), atomically: true, encoding: .utf8
+        )
+        let shown = LyricsManager.loadLyrics(for: song)
+        XCTAssertEqual(shown.plainText, "First line\n\nSecond line")
+        XCTAssertNil(shown.syncedLRC)
+
+        // Words with times, and words beside plain ones, stay where they are.
+        let timed = LyricsData(syncedLRC: "[00:01.00]One")
+        XCTAssertEqual(LyricsManager.untimedAsPlain(timed), timed)
+        let both = LyricsData(plainText: "Plain", syncedLRC: "No time")
+        XCTAssertEqual(LyricsManager.untimedAsPlain(both), both)
+    }
+
+    /// Lyrics moved with "+100 ms" on the Mac stayed where they were on the living room display.
+    func testAnOffsetGoesAlongWithTheLyrics() {
+        let lrc = "[offset:200]\n[00:10.00]One <00:10.50>two"
+        XCTAssertEqual(LyricsManager.addingOffset(0, to: lrc), lrc)
+        let moved = LyricsManager.parseLRC(LyricsManager.addingOffset(0.3, to: lrc)).lines
+        XCTAssertEqual(moved.count, 1)
+        XCTAssertEqual(moved[0].timestampSeconds, 9.5, accuracy: 0.001)
+        XCTAssertEqual(moved[0].words.last?.timestampSeconds ?? 0, 10, accuracy: 0.001)
+        let later = LyricsManager.parseLRC(LyricsManager.addingOffset(-0.1, to: "[00:10.00]One")).lines
+        XCTAssertEqual(later.first?.timestampSeconds ?? 0, 10.1, accuracy: 0.001)
+    }
 }
