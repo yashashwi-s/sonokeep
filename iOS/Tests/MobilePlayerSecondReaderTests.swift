@@ -214,6 +214,27 @@ final class MobilePlayerSecondReaderTests: XCTestCase {
         XCTAssertTrue(LyricsManager.loadLyrics(for: URL(fileURLWithPath: second.filePath), track: second).isEmpty)
     }
 
+    /// A list in the car keeps its songs while it is on the screen. A song loved in the player and started again there had an
+    /// empty heart, and the next tap loved it once more instead of taking the heart away.
+    func testASongStartedAgainFromAListInTheCarHasItsHeart() async throws {
+        let database = try LibraryDatabase(inMemory: true)
+        let songs = [try writeSong("Loved in the car"), try writeSong("Not in the library")]
+        try await database.upsertTracks([songs[0]])
+        let player = try makePlayer(database: database)
+        defer { player.stopPlayback() }
+        let router = MobileIntentRouter(database: database, registerSystemObservers: false)
+        router.attach(playbackController: player, database: database)
+        var known = songs[0]
+        known.isLoved = true
+        player.songsInLibrary = { [known] ids in ids.contains(known.id) ? [known] : [] }
+
+        await router.play(tracks: songs, startingAt: 0)
+        XCTAssertEqual(player.queue.map(\.id), songs.map(\.id), "A song the library does not know plays as well")
+        XCTAssertTrue(player.isCurrentTrackLoved)
+        XCTAssertTrue(router.enqueueNext([songs[0]]))
+        XCTAssertEqual(player.queue.map(\.isLoved), [true, true, false])
+    }
+
     // MARK: - The radio
 
     /// Heart, bookmark and Play/Pause in Control Center, widgets and CarPlay meant the song paused before the radio.
