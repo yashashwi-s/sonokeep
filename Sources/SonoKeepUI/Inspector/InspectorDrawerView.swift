@@ -3453,7 +3453,14 @@ internal struct InspectorLyricsTab: View {
         Task { @MainActor in
             defer { isSaving = false }
             do {
-                let writtenURL = try await appState.saveSidecarAndLibraryLyrics(lyrics, for: target)
+                let (writtenURL, isInLibrary) = try await appState.saveSidecarAndLibraryLyrics(
+                    lyrics, for: target, replacingPlainText: true
+                )
+                guard isInLibrary else {
+                    // Without the draft the corrected text would be gone: the page shows what the library has.
+                    if session.trackID == target.id { statusText = String(localized: "Save Failed") }
+                    return
+                }
                 if session.trackID == target.id {
                     statusText = String(localized: "Saved \(writtenURL.lastPathComponent).")
                 }

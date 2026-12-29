@@ -1,4 +1,5 @@
 import AppKit
+import Observation
 import SwiftUI
 import SonoKeepCore
 import SonoKeepAudio
@@ -91,19 +92,25 @@ final class MusicPage {
 
 @MainActor @Observable
 final class MusicWorkspace: MusicRouting {
-    unowned let state: AppState
+    @ObservationIgnored weak var state: AppState?
     let owner = UUID()
+    private let detachedLibraryID = UUID()
     private(set) var stack: [MusicPage] = []
     var page: MusicPage? { stack.last }
-    var libraryID: UUID { state.musicRoot.musicLibraryID }
-    var lease: PrivateListenCoordinator { state.musicRoot.privateListen }
-    var preview: Task<Void, Never>?
+    var libraryID: UUID { state?.musicRoot.musicLibraryID ?? detachedLibraryID }
+    var lease: PrivateListenCoordinator? { state?.musicRoot.privateListen }
+    @ObservationIgnored var preview: Task<Void, Never>?
 
     init(state: AppState) { self.state = state }
+
+    deinit {
+        preview?.cancel()
+    }
 
     func show(_ route: WorkspaceRoute) { show(route, credit: nil, gatefold: false) }
 
     func show(_ route: WorkspaceRoute, credit: CreditID?, gatefold: Bool) {
+        guard let state else { return }
         guard route.selection == nil || route.selection?.libraryID == libraryID else {
             page?.message = MusicWorkspaceError.unavailable.localizedDescription
             return
@@ -120,6 +127,7 @@ final class MusicWorkspace: MusicRouting {
     }
 
     func navigate(_ surface: MusicSurface) {
+        guard let state else { return }
         guard surface != page?.surface else { return }
         let currentSelection = page?.selection
         if let existingIndex = stack.lastIndex(where: { $0.surface == surface && $0.selection == currentSelection }) {
@@ -133,6 +141,7 @@ final class MusicWorkspace: MusicRouting {
     }
 
     func select(_ id: UUID) {
+        guard state != nil else { return }
         if page?.selection?.trackID != id {
             page?.selection = MusicSelection(libraryID: libraryID, trackID: id)
         }
@@ -147,25 +156,28 @@ final class MusicWorkspace: MusicRouting {
 
     func close() {
         stopPreview()
-        let engine = state.playbackEngine
-        if engine.armedPracticeLoop != nil || engine.armedTrainingPlan != nil || !engine.effectivePracticeRatios.isUnity || engine.practiceDrive != .unity {
-            Task { @MainActor in
-                await engine.restorePracticePlayback()
+        if let state {
+            let engine = state.playbackEngine
+            if engine.armedPracticeLoop != nil || engine.armedTrainingPlan != nil || !engine.effectivePracticeRatios.isUnity || engine.practiceDrive != .unity {
+                Task { @MainActor in
+                    await engine.restorePracticePlayback()
+                }
             }
+            state.showsMusicWorkspace = false
         }
         stack.removeAll()
-        state.showsMusicWorkspace = false
     }
 
     func stopPreview() {
         preview?.cancel()
         preview = nil
-        lease.stop(owner: owner)
+        lease?.stop(owner: owner)
     }
 
     func audition(_ selection: MusicSelection) async throws {
-        guard selection.libraryID == libraryID,
-              let item = try await state.database.fetchTrack(id: selection.trackID),
+        guard let db = state?.database,
+              selection.libraryID == libraryID,
+              let item = try await db.fetchTrack(id: selection.trackID),
               selection.libraryID == libraryID, !item.isOffline, !item.isCorrupt else {
             throw MusicWorkspaceError.unavailable
         }
@@ -174,15 +186,21 @@ final class MusicWorkspace: MusicRouting {
         let start = selection.mediaRange?.lowerBound ?? duration * 0.25
         let end = min(duration, start + 6, selection.mediaRange?.upperBound ?? duration)
         guard start >= 0, start < end else { throw MusicWorkspaceError.unavailable }
-        try await lease.replay(state: state.musicRoot, owner: owner, duration: end - start) {
-            try await self.state.playbackEngine.preview(track: item, range: start..<end)
+        guard let root = state?.musicRoot, let lease else {
+            throw MusicWorkspaceError.unavailable
+        }
+        try await lease.replay(state: root, owner: owner, duration: end - start) { [weak self] in
+            guard let engine = self?.state?.playbackEngine else {
+                throw MusicWorkspaceError.unavailable
+            }
+            try await engine.preview(track: item, range: start..<end)
         }
         try await Task.sleep(for: .seconds(end - start))
     }
 
     func commit(_ draft: RouteDraft, action: RouteCommit) async throws {
         let origin = page
-        let root = state.musicRoot
+        guard let root = state?.musicRoot else { throw MusicWorkspaceError.unavailable }
         let library = libraryID
         guard !root.isSwitchingLibrary, !draft.orderedIDs.isEmpty else { throw MusicWorkspaceError.unavailable }
         if let origin, origin.surface == .map {
@@ -197,7 +215,7 @@ final class MusicWorkspace: MusicRouting {
             return track
         }
         try Task.checkCancellation()
-        guard library == libraryID, !root.isSwitchingLibrary, page === origin,
+        guard self.state != nil, library == libraryID, !root.isSwitchingLibrary, page === origin,
               origin?.surface != .map || (origin?.drawing.draft == draft && origin?.drawing.canCommit == true)
         else { throw CancellationError() }
         switch action {
@@ -262,7 +280,11 @@ struct MusicWorkspaceView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .id(ObjectIdentifier(page))
-                .task(id: page.selection?.trackID) { await page.hydrate(workspace.state.database) }
+                .task(id: page.selection?.trackID) {
+                    if let db = workspace.state?.database {
+                        await page.hydrate(db)
+                    }
+                }
             }
             .padding(24)
             .font(.system(size: 13))
