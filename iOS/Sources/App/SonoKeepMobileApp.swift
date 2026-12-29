@@ -472,10 +472,9 @@ final class MobileAppContainer: ObservableObject {
                 self?.playbackController.seek(to: seconds)
             },
             onSeekRelative: { [weak self] delta in
-                guard let self else { return }
-                let duration = max(self.playbackController.duration, 0)
-                let target = min(duration, max(0, self.playbackController.currentTime + delta))
-                self.playbackController.seek(to: target)
+                guard let player = self?.playbackController else { return }
+                // These also work while the length of a song is not known. The start of the song was the answer to both.
+                if delta < 0 { player.skipBackward(seconds: -delta) } else { player.skipForward(seconds: delta) }
             },
             onToggleLove: { [weak self] track in
                 guard let self else { return }
