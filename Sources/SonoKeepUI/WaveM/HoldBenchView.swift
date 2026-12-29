@@ -76,7 +76,7 @@ struct HoldBenchView: View {
     let page: MusicPage
     let ink: WaveKReferencePalette
     var model: HoldInstrument { page.bench }
-    var engine: AudioPlaybackEngine { workspace.state.playbackEngine }
+    var engine: AudioPlaybackEngine? { workspace.state?.playbackEngine }
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @State private var holdTask: Task<Void, Never>? = nil
     @State private var inWindow: Bool = false
@@ -87,6 +87,10 @@ struct HoldBenchView: View {
     @State private var cachedResponse: CrossfeedResponse? = nil
 
     var body: some View {
+        if let state = workspace.state { benchPage(state) }
+    }
+
+    @ViewBuilder private func benchPage(_ state: AppState) -> some View {
         @Bindable var model = model
         let sourceControls = HStack(spacing: 10) {
             HStack(spacing: 0) {
@@ -154,12 +158,12 @@ struct HoldBenchView: View {
                 pins(frame)
             } else {
                 Spacer()
-                Text(workspace.state.isBlindTestRunning
+                Text(workspace.state?.isBlindTestRunning == true
                     ? musicText("bench.blind", "Hidden during a blind test")
                     : musicText("bench.wait", "Play a track from this Mac to see its sound here"))
                     .frame(maxWidth: .infinity)
                 if let track = page.track {
-                    Button(musicText("play", "Play")) { Task { await workspace.state.playTracks([track]) } }
+                    Button(musicText("play", "Play")) { Task { await workspace.state?.playTracks([track]) } }
                         .frame(maxWidth: .infinity)
                 }
                 Spacer()
@@ -172,9 +176,9 @@ struct HoldBenchView: View {
         .onAppear { if reduceMotion { model.isFlat = true }; subscribe(); syncObserverLiveState() }
         .onChange(of: inWindow) { _, visible in syncObserverLiveState(inWindow: visible) }
         .onChange(of: model.held != nil) { _, held in syncObserverLiveState(isHeld: held) }
-        .onReceive(workspace.state.$playbackStatus) { status in syncObserverLiveState(playbackStatus: status) }
-        .onReceive(workspace.state.musicRoot.$isABXBlindSessionActive) { active in syncObserverLiveState(abxActive: active) }
-        .onReceive(workspace.state.musicRoot.$editionCompareState) { compare in syncObserverLiveState(editionAuditioning: compare.isAuditioning) }
+        .onReceive(state.$playbackStatus) { status in syncObserverLiveState(playbackStatus: status) }
+        .onReceive(state.musicRoot.$isABXBlindSessionActive) { active in syncObserverLiveState(abxActive: active) }
+        .onReceive(state.musicRoot.$editionCompareState) { compare in syncObserverLiveState(editionAuditioning: compare.isAuditioning) }
         .onChange(of: model.settings) { restart() }
         .onDisappear { unsubscribe() }
     }
@@ -317,7 +321,7 @@ struct HoldBenchView: View {
                     lever(.wet, musicText("bench.crossfed", "Crossfed"))
                     lever(.difference, musicText("bench.difference", "Difference"))
                 }.overlay(Rectangle().stroke(ink.primaryInk.color))
-                .disabled(model.held == nil || engine.isProtectedOutputBypassingDSP)
+                .disabled(model.held == nil || engine?.isProtectedOutputBypassingDSP == true)
                 Button(musicText("stop", "Stop")) { workspace.stopPreview(); model.lever = nil }
             }
         }
@@ -344,8 +348,11 @@ struct HoldBenchView: View {
         workspace.stopPreview()
         workspace.preview = Task {
             do {
+                guard let root = workspace.state?.musicRoot, let lease = workspace.lease, let engine else {
+                    throw MusicWorkspaceError.unavailable
+                }
                 model.lever = output
-                try await workspace.lease.replay(state: workspace.state.musicRoot, owner: workspace.owner, duration: slice.durationSeconds) {
+                try await lease.replay(state: root, owner: workspace.owner, duration: slice.durationSeconds) {
                     try await engine.listen(slice, preset: model.preset, output: output)
                 }
                 try await Task.sleep(for: .seconds(slice.durationSeconds))
@@ -361,9 +368,10 @@ struct HoldBenchView: View {
         editionAuditioning: Bool? = nil,
         isHeld: Bool? = nil
     ) -> Bool {
-        let root = workspace.state.musicRoot
+        guard let state = workspace.state else { return false }
+        let root = state.musicRoot
         let visible = inWindow ?? self.inWindow
-        let status = playbackStatus ?? workspace.state.playbackStatus
+        let status = playbackStatus ?? state.playbackStatus
         let blind = (abxActive ?? root.isABXBlindSessionActive) && !(editionAuditioning ?? root.editionCompareState.isAuditioning)
         let held = isHeld ?? (model.held != nil)
         return visible && status == .playing && !blind && !held
@@ -376,7 +384,8 @@ struct HoldBenchView: View {
         editionAuditioning: Bool? = nil,
         isHeld: Bool? = nil
     ) {
-        let root = workspace.state.musicRoot
+        guard let state = workspace.state else { return }
+        let root = state.musicRoot
         let blind = (abxActive ?? root.isABXBlindSessionActive) && !(editionAuditioning ?? root.editionCompareState.isAuditioning)
         if blind && model.frame != nil {
             model.reset()
@@ -389,14 +398,14 @@ struct HoldBenchView: View {
             editionAuditioning: editionAuditioning,
             isHeld: isHeld
         )
-        engine.setBenchObserverLive(token, live: live)
+        state.playbackEngine.setBenchObserverLive(token, live: live)
     }
 
     private func subscribe() {
-        guard model.observer == nil else { return }
+        guard model.observer == nil, let state = workspace.state else { return }
         let bench = model
         let pageRef = page
-        let state = workspace.state
+        let engine = state.playbackEngine
         bench.observer = engine.observeBench(bench.settings, live: isLivePollingAllowed()) { [weak bench, weak pageRef, weak state] frame in
             guard let bench else { return }
             if state?.isBlindTestRunning == true {
@@ -415,7 +424,7 @@ struct HoldBenchView: View {
     private func unsubscribe() {
         holdTask?.cancel()
         holdTask = nil
-        if let token = model.observer { engine.removeBenchObserver(token) }
+        if let token = model.observer { engine?.removeBenchObserver(token) }
         model.observer = nil
         workspace.stopPreview()
     }
@@ -426,7 +435,7 @@ struct HoldBenchView: View {
     }
 
     private func hold(at row: Int) {
-        guard let frame = model.frame, frame.ridgeTimestamps.indices.contains(row) else { return }
+        guard let frame = model.frame, frame.ridgeTimestamps.indices.contains(row), let engine else { return }
         holdTask?.cancel()
         model.revision += 1
         let revision = model.revision

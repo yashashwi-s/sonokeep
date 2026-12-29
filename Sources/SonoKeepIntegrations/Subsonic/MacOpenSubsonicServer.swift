@@ -70,10 +70,19 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
     /// Apps ask for hundreds of albums in a row, so the library is not read again for each one.
     private static let trackCacheSeconds = 10.0
 
+    private var _onTracksChanged: (@Sendable ([UUID]) -> Void)?
+    private var _onUnexpectedStop: (@Sendable (Error) -> Void)?
+
     /// Called with the changed songs after an app on the network loves, rates or plays them.
-    public var onTracksChanged: (@Sendable ([UUID]) -> Void)?
+    public var onTracksChanged: (@Sendable ([UUID]) -> Void)? {
+        get { lock.withLock { _onTracksChanged } }
+        set { lock.withLock { _onTracksChanged = newValue } }
+    }
     /// Called when macOS ends a running server, for example because the network went away.
-    public var onUnexpectedStop: (@Sendable (Error) -> Void)?
+    public var onUnexpectedStop: (@Sendable (Error) -> Void)? {
+        get { lock.withLock { _onUnexpectedStop } }
+        set { lock.withLock { _onUnexpectedStop = newValue } }
+    }
 
     public var isRunning: Bool {
         lock.lock()
@@ -124,12 +133,6 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
             nwListener = try NWListener(using: params)
         }
 
-        lock.withLock {
-            configuredUsername = username
-            configuredPassword = password
-            listener = nwListener
-        }
-
         final class ResumeGate: @unchecked Sendable {
             private let lock = NSLock()
             private var resumed = false
@@ -159,7 +162,12 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
                     if resumeGate.claim() {
                         continuation.resume(throwing: error)
                     } else {
-                        self?.onUnexpectedStop?(error)
+                        let callback = self?.onUnexpectedStop
+                        callback?(error)
+                    }
+                case .cancelled:
+                    if resumeGate.claim() {
+                        continuation.resume(throwing: CancellationError())
                     }
                 default:
                     break
@@ -168,6 +176,12 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
 
             nwListener.newConnectionHandler = { [weak self] connection in
                 self?.handleNewConnection(connection)
+            }
+
+            lock.withLock {
+                configuredUsername = username
+                configuredPassword = password
+                listener = nwListener
             }
 
             nwListener.start(queue: queue)
@@ -338,8 +352,11 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
 
     private func reportChange(of ids: [UUID]) {
         guard !ids.isEmpty else { return }
-        lock.withLock { cachedTracks = nil }
-        onTracksChanged?(ids)
+        let callback = lock.withLock { () -> (@Sendable ([UUID]) -> Void)? in
+            cachedTracks = nil
+            return _onTracksChanged
+        }
+        callback?(ids)
     }
 
     // MARK: - OpenSubsonic Endpoint Router
