@@ -21,6 +21,8 @@ struct MobileSessionLines: View {
     @State private var picking = false
     @State private var pickingTarget = false
     @State private var search = ""
+    /// The names that match, once they are found.
+    @State private var matches: [CreditID]?
     @State private var result: ThreadResult?
     @State private var tracing = false
     @State private var expanded: Int?
@@ -231,7 +233,7 @@ struct MobileSessionLines: View {
     private var picker: some View {
         NavigationStack {
             let words = search.trimmingCharacters(in: .whitespacesAndNewlines)
-            let shown = names.filter { words.isEmpty || $0.displayName.localizedStandardContains(words) }
+            let shown = words.isEmpty ? names : (matches ?? names)
             MobileList {
                 ForEach(shown, id: \.self) { name in
                     Button {
@@ -248,6 +250,15 @@ struct MobileSessionLines: View {
             .mobileGroupedListSurface()
             .overlay { if shown.isEmpty, !search.isEmpty { ContentUnavailableView.search(text: search) } }
             .searchable(text: $search)
+            .task(id: words) {
+                // A large library has thousands of names. Looked through in the page itself, every letter waited for them.
+                guard !words.isEmpty else { matches = nil; return }
+                let all = names
+                let found = await Task.detached(priority: .userInitiated) {
+                    all.filter { $0.displayName.localizedStandardContains(words) }
+                }.value
+                if !Task.isCancelled { matches = found }
+            }
             .navigationTitle(wm("lines.title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button(wm("done")) { picking = false } }
