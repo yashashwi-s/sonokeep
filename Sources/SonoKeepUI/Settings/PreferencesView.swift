@@ -1561,7 +1561,10 @@ private struct SourcesSettingsPane: View {
                     }
                 }
 
-                SettingsSectionCard(title: String(localized: "Scan Filters")) {
+                SettingsSectionCard(
+                    title: String(localized: "Scan Filters"),
+                    footer: String(localized: "Songs that are already in your library stay there when you change a filter.")
+                ) {
                     SettingsRow(label: String(localized: "File Patterns")) {
                         TextField("File Patterns", text: editing($includePatternsText, immediate: false), prompt: Text("Blank = all audio files"))
                             .textFieldStyle(.roundedBorder)

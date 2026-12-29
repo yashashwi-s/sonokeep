@@ -218,7 +218,7 @@ public struct ClassicalBrowserView: View {
                     .contextMenu {
                         Button("Play Composer") {
                             let ids = composerTrackIDs(for: comp.name)
-                            runTracksAction(ids: ids) { await appState.playTracks($0) }
+                            runTracksAction(ids: ids, plays: true) { await appState.playTracks($0) }
                         }
                         Button("Play Next") {
                             let ids = composerTrackIDs(for: comp.name)
@@ -264,10 +264,10 @@ public struct ClassicalBrowserView: View {
         return resolved.isEmpty ? cached : resolved
     }
 
-    private func runTracksAction(ids: [UUID], perform: @escaping @MainActor ([Track]) async -> Void) {
+    private func runTracksAction(ids: [UUID], plays: Bool = false, perform: @escaping @MainActor ([Track]) async -> Void) {
         actionTask?.cancel()
         actionTask = Task { @MainActor in
-            let tracks = await resolveTracks(ids: ids)
+            let tracks = plays ? await appState.songsUnlessStopped { await resolveTracks(ids: ids) } : await resolveTracks(ids: ids)
             guard !Task.isCancelled, !tracks.isEmpty else { return }
             await perform(tracks)
         }
@@ -361,12 +361,12 @@ public struct ClassicalBrowserView: View {
             selectedRecordingID = row.id
             refreshActiveRecording()
             if NSApp.currentEvent?.clickCount == 2 {
-                runTracksAction(ids: rec.trackIDs) { await appState.playTracks($0) }
+                runTracksAction(ids: rec.trackIDs, plays: true) { await appState.playTracks($0) }
             }
         }
         .contextMenu {
             Button("Play Recording") {
-                runTracksAction(ids: rec.trackIDs) { await appState.playTracks($0) }
+                runTracksAction(ids: rec.trackIDs, plays: true) { await appState.playTracks($0) }
             }
             Button("Play Next") {
                 runTracksAction(ids: rec.trackIDs) { appState.playNext($0) }
@@ -387,13 +387,13 @@ public struct ClassicalBrowserView: View {
             refreshActiveRecording()
         }
         .accessibilityAction(named: "Play Recording") {
-            runTracksAction(ids: rec.trackIDs) { await appState.playTracks($0) }
+            runTracksAction(ids: rec.trackIDs, plays: true) { await appState.playTracks($0) }
         }
         .focusable()
         .onKeyPressIfAvailable(.return) {
             selectedRecordingID = row.id
             refreshActiveRecording()
-            runTracksAction(ids: rec.trackIDs) { await appState.playTracks($0) }
+            runTracksAction(ids: rec.trackIDs, plays: true) { await appState.playTracks($0) }
             return .handled
         }
         .onKeyPressIfAvailable(.space) {
@@ -402,10 +402,9 @@ public struct ClassicalBrowserView: View {
             }
             selectedRecordingID = row.id
             refreshActiveRecording()
-            if let currentID = appState.currentTrack?.id, rec.trackIDs.contains(currentID) {
-                appState.togglePlayPause()
-            } else {
-                runTracksAction(ids: rec.trackIDs) { await appState.playTracks($0) }
+            let isLoaded = appState.currentTrack.map { rec.trackIDs.contains($0.id) } ?? false
+            if !(isLoaded && appState.togglesPlayPauseOfLoadedAlbum()) {
+                runTracksAction(ids: rec.trackIDs, plays: true) { await appState.playTracks($0) }
             }
             return .handled
         }
@@ -497,7 +496,7 @@ public struct ClassicalBrowserView: View {
                     let snapshot = activeMovements
                     actionTask = Task { await appState.playTracks(snapshot) }
                 } else {
-                    runTracksAction(ids: summary.trackIDs) { await appState.playTracks($0) }
+                    runTracksAction(ids: summary.trackIDs, plays: true) { await appState.playTracks($0) }
                 }
             } label: {
                 Label("Play Work", systemImage: "play.fill")

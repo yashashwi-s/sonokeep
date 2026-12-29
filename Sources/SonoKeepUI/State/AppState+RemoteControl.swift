@@ -236,6 +236,7 @@ public final class MacRemoteControlCoordinator: ObservableObject {
             fetchCurrentArtwork: {
                 let target: (hash: String, filePath: String, database: LibraryDatabase, cache: ArtworkImageCache)? = await MainActor.run {
                     guard let appState = appStateBox.value,
+                          !appState.isRadioPlayingInMenuBar,
                           let track = appState.currentTrack,
                           let hash = Self.nonEmptyOrNil(track.artworkHash) else { return nil }
                     return (hash, track.filePath, appState.database, appState.artworkCache)
@@ -345,10 +346,14 @@ public final class MacRemoteControlCoordinator: ObservableObject {
         return matches.map(toQueueItem)
     }
 
-    private static func snapshot(from appState: AppState) -> RemoteNowPlayingSnapshot {
-        let track = appState.currentTrack
+    static func snapshot(from appState: AppState) -> RemoteNowPlayingSnapshot {
+        // The radio is heard instead of the song that was paused for it. That song was shown as paused, and its Play button
+        // ended the radio.
+        let isRadio = appState.isRadioPlayingInMenuBar
+        let radio = appState.internetRadioPlayer
+        let track = isRadio ? nil : appState.currentTrack
         let queueItems = appState.queueTrackIDs.prefix(25).compactMap { appState.queuedTrack(for: $0).map(toQueueItem) }
-        let upNextTrack = appState.upcomingQueueItems(limit: 1).first?.track
+        let upNextTrack = isRadio ? nil : appState.upcomingQueueItems(limit: 1).first?.track
 
         let signalPathSummary: String? = {
             guard let track else { return nil }
@@ -361,6 +366,7 @@ public final class MacRemoteControlCoordinator: ObservableObject {
             return nonEmptyOrNil(track.formatBadge)
         }()
 
+        let lyrics = appState.lyricsOfShownSongIfLoaded()
         let telemetry = appState.playbackEngine.telemetryTap.distributor.latestSnapshot
         let hasLiveTelemetry = (track != nil && appState.playbackStatus != .stopped && telemetry.isAvailable && !appState.isBlindTestRunning)
         let shortTermLUFS: Double? = (hasLiveTelemetry && telemetry.shortTermLUFS > -69.5)
@@ -373,14 +379,14 @@ public final class MacRemoteControlCoordinator: ObservableObject {
         return RemoteNowPlayingSnapshot(
             hostName: Host.current().localizedName ?? "SonoKeep Mac",
             trackID: track?.id,
-            title: track?.displayTitle ?? String(localized: "Not Playing"),
-            artist: track?.artistDisplay ?? "",
+            title: track?.displayTitle ?? (isRadio ? radio.shownTitle : nil) ?? String(localized: "Not Playing"),
+            artist: track?.artistDisplay ?? (isRadio ? radio.shownArtist : ""),
             album: track?.album ?? "",
             formatBadge: track?.formatBadge ?? "",
             signalPathBadge: appState.signalPath.badge.rawValue,
-            isPlaying: appState.playbackStatus == .playing,
-            elapsedSeconds: appState.playbackProgress.currentTimeSeconds,
-            durationSeconds: appState.playbackProgress.durationSeconds,
+            isPlaying: isRadio || appState.playbackStatus == .playing,
+            elapsedSeconds: isRadio ? 0 : appState.playbackProgress.currentTimeSeconds,
+            durationSeconds: isRadio ? 0 : appState.playbackProgress.durationSeconds,
             volume: appState.volume,
             isMuted: appState.isMuted,
             shuffleEnabled: appState.shuffleMode != .off,
@@ -392,8 +398,8 @@ public final class MacRemoteControlCoordinator: ObservableObject {
             shortTermLUFS: shortTermLUFS,
             phaseCorrelation: phaseCorrelation,
             dynamicRangeDR: track?.dynamicRangeDR.map(Double.init),
-            lyricsSyncedLRC: nonEmptyOrNil(track?.lyricsSyncedLRC),
-            lyricsPlain: nonEmptyOrNil(track?.lyricsPlain),
+            lyricsSyncedLRC: nonEmptyOrNil(lyrics?.syncedLRC ?? track?.lyricsSyncedLRC),
+            lyricsPlain: nonEmptyOrNil(lyrics?.plainText ?? track?.lyricsPlain),
             upNextTitle: upNextTrack?.displayTitle,
             upNextArtist: nonEmptyOrNil(upNextTrack?.artistDisplay),
             artworkHash: nonEmptyOrNil(track?.artworkHash)
@@ -480,4 +486,10 @@ public final class MacRemoteControlCoordinator: ObservableObject {
             formatBadge: t.formatBadge
         )
     }
+}
+
+extension InternetRadioPlayer {
+    /// What a remote control shows: the song that is announced, or the station.
+    var shownTitle: String? { liveTitle.isEmpty ? activeStation?.name : liveTitle }
+    var shownArtist: String { liveArtist.isEmpty ? String(localized: "Live Radio") : liveArtist }
 }

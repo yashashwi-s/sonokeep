@@ -572,6 +572,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     internal var fadeOutStopTask: Task<Void, Never>? = nil
     /// Counts every time something other than the end of a song starts or stops playback.
     internal var playbackCommandCount: UInt64 = 0
+    private var loadedLyrics: (key: [String?], lyrics: LyricsData)?
+    private var lyricsBeingLoaded: [String?]?
+    /// Counts Stop alone: a song that ends meanwhile must not cancel what was asked for.
+    internal var stopCount: UInt64 = 0
     /// What was selected when the music last stopped; see `selectionChangedSinceStop`.
     private var selectionWhenStopped: Set<UUID> = []
     /// True when the current queue entry was played to its end, so Play goes on with the one after it.
@@ -1532,12 +1536,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         query: String? = nil,
         sourceID: UUID? = nil
     ) async {
-        let ordered = await resolveOrderedTracks(
-            matching: ids,
-            sort: sort,
-            query: query,
-            sourceID: sourceID
-        )
+        let ordered = await songsUnlessStopped {
+            await resolveOrderedTracks(matching: ids, sort: sort, query: query, sourceID: sourceID)
+        }
         guard !ordered.isEmpty else { return }
         await playTracks(ordered)
     }
@@ -2269,6 +2270,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     internal var savedLayoutsTask: Task<Void, Never>?
     internal var watcherTask: Task<Void, Never>?
     internal var backupTask: Task<Void, Never>?
+    /// A failed automatic backup is said once, and again only after one that worked.
+    internal var hasSaidFailedBackup = false
     var autoDJTopUpTask: Task<Void, Never>?
     var cancellables: Set<AnyCancellable> = []
     var activeSecurityScopedURLs: [UUID: URL] = [:]
@@ -5979,6 +5982,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         player.togglePlayPause()
     }
 
+    /// Space on an album or a recording whose song is in the player. False when that has ended and nothing follows: then it
+    /// begins again. The button in the player goes on with the selection or the first song of the library instead.
+    func togglesPlayPauseOfLoadedAlbum() -> Bool {
+        let player = primaryState ?? self
+        guard player.playbackStatus == .stopped, player.internetRadioPlayer.activeStation == nil else {
+            togglePlayPause()
+            return true
+        }
+        return blockedByBlindTest() || player.continueStoppedQueue()
+    }
+
     public func togglePlayPause() {
         if (primaryState ?? self).playbackStatus == .stopped, blockedByBlindTest() { return }
         if let primary = primaryState {
@@ -6303,6 +6317,41 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }.value
     }
 
+    /// The song whose words the theater and the remote control show: none while the radio is heard instead.
+    var songWithShownLyrics: Track? { isRadioPlayingInMenuBar ? nil : currentTrack }
+
+    /// Changes with that song and when something in the library was edited.
+    var shownLyricsKey: [String?] {
+        let song = songWithShownLyrics
+        return [song?.id.uuidString, "\(libraryDataRevision)", song?.lyricsSyncedLRC, song?.lyricsPlain]
+    }
+
+    /// The words of the song in the player. It comes from a list, and the rows of the lists have no lyrics, only the note that
+    /// there are some.
+    func lyricsOfShownSong() async -> LyricsData {
+        guard let song = songWithShownLyrics else { return LyricsData() }
+        let key = shownLyricsKey
+        if let loadedLyrics, loadedLyrics.key == key { return loadedLyrics.lyrics }
+        let lyrics = await loadLyrics(for: song)
+        if key == shownLyricsKey, !Task.isCancelled { loadedLyrics = (key, lyrics) }
+        return lyrics
+    }
+
+    /// The same for the remote control, which asks every second and must not wait: nil until they are read.
+    func lyricsOfShownSongIfLoaded() -> LyricsData? {
+        let key = shownLyricsKey
+        if let loadedLyrics, loadedLyrics.key == key { return loadedLyrics.lyrics }
+        if songWithShownLyrics != nil, lyricsBeingLoaded != key {
+            lyricsBeingLoaded = key
+            Task { [weak self] in
+                _ = await self?.lyricsOfShownSong()
+                if self?.lyricsBeingLoaded == key { self?.lyricsBeingLoaded = nil }
+            }
+        }
+        // During a scan the library changes all the time. The words of the same song stay until they are read again.
+        return loadedLyrics?.key.first == key.first ? loadedLyrics?.lyrics : nil
+    }
+
     func isSampleLibrarySource(_ source: LibrarySource) -> Bool {
         let lowerName = source.name.lowercased()
         if lowerName == "sample library" || lowerName == "demo library" {
@@ -6529,7 +6578,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 await startPlaybackOfCurrentQueueTrack()
                 return
             }
-            let freshNext = tracksByID[engineTrack.id] ?? engineTrack
+            // The engine was given its copy when the song before began. In a large library only the queue knows of a heart since.
+            let freshNext = queuedTrack(for: engineTrack.id) ?? engineTrack
             stoppedBecauseSongEnded = false
             self.currentTrack = freshNext
             self.scrobbleTrackedTrackID = freshNext.id
@@ -8834,8 +8884,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             // H2: Re-check source reachability BEFORE saving `isOnline = true` or reporting "Scan Complete".
             if scanSummary.disconnectedMidScan || !FolderWatcher.isSourceOnline(source) {
                 // With another place by now, it is only gone from the old one.
+                let songsAreOffline = !updatedSource.isOnline
                 updatedSource.isOnline = updatedSource.rootPath != source.rootPath
                 try await database.upsertSource(updatedSource)
+                if songsAreOffline, !updatedSource.isOnline {
+                    // The message that the drive is gone came first, and the last songs read were saved after it.
+                    try await database.markSourceOffline(sourceID: source.id, isOffline: true)
+                    await reloadTracksFromDatabase()
+                }
                 self.sources = try await database.fetchSources()
                 self.libraryStats = try await database.fetchLibraryStats()
                 endScanStatus()
@@ -8927,10 +8983,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             stoppedSourceIDs.insert(source.id)
             showToast(String(localized: "Scan Stopped"), detail: String(localized: "Nothing in your library was changed."))
         } catch {
+            // As above: a folder that was removed meanwhile must not come back, and one with another place stays there.
+            let known = (try? await database.fetchSources()) ?? sources
+            guard var current = known.first(where: { $0.id == source.id }) else {
+                self.sources = known
+                endScanStatus()
+                await reloadTracksFromDatabase()
+                return
+            }
             if !FolderWatcher.isSourceOnline(source) {
-                var offlineSource = source
-                offlineSource.isOnline = false
-                try? await database.upsertSource(offlineSource)
+                current.isOnline = current.rootPath != source.rootPath
+                try? await database.upsertSource(current)
                 self.sources = (try? await database.fetchSources()) ?? self.sources
                 if let stats = try? await database.fetchLibraryStats() {
                     self.libraryStats = stats
@@ -9964,7 +10027,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         case .directoryRenamed(let oldURL, let newURL, let sourceID):
             guard var folder = sources.first(where: { $0.id == sourceID }) else { return }
             guard beginWriteOperation() else { return }
-            defer { endWriteOperation() }
+            var isWriting = true
+            defer { if isWriting { endWriteOperation() } }
             // The songs in it can belong to a music folder inside this one, which only hears that they are gone.
             var updatedCount = 0
             // The music folder inside has the new name itself. Its watcher only finds nothing at the old place.
@@ -10004,7 +10068,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 let hasSongs = await Task.detached(priority: .utility) {
                     (try? await FolderWatcher.scanSource(renamed))?.isEmpty == false
                 }.value
-                if hasSongs, isStillBoundLibrary() { await scanSource(source) }
+                guard hasSongs, isStillBoundLibrary() else { return }
+                // Reading a folder can take minutes. Quit would wait for it as for an edit.
+                isWriting = false
+                endWriteOperation()
+                await scanSource(source)
                 return
             }
             // Rows of songs that were deleted earlier from a folder of this name, before anything here is found again.

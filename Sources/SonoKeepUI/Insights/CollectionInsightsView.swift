@@ -434,7 +434,7 @@ public enum CollectionInsightsAggregator {
         guard let values = try? directoryURL.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey]) else {
             return nil
         }
-        if let important = values.volumeAvailableCapacityForImportantUsage {
+        if let important = values.volumeAvailableCapacityForImportantUsage, important > 0 {
             return important
         }
         if let available = values.volumeAvailableCapacity {

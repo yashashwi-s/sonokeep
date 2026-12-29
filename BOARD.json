@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-29T18:55:00Z",
-  "now": "The twenty-fourth version passed every test on the Mac and on the iPhone. It is the new safe version. The twenty-fifth adds the walk as a first-time user and a second reading of the sync.",
+  "updated": "2026-12-29T21:15:00Z",
+  "now": "The iPhone passed all tests with the twenty-sixth version. On the Mac one random sound test heard a click; it was a real small fault and is repaired. The twenty-seventh version is being tested on both.",
   "limits": {
-    "at": "2026-12-29T18:43:00Z",
-    "window": 82,
-    "reset": "2026-12-29T19:30:00Z",
-    "week": 33
+    "at": "2026-12-29T21:03:00Z",
+    "window": 15,
+    "reset": "2026-12-30T00:30:00Z",
+    "week": 35
   },
   "cards": [
     {
@@ -584,16 +584,48 @@
       "title": "What a first-time user would have stumbled over",
       "type": "bug",
       "status": "testing",
-      "note": "Both apps were followed in the order a new person touches things. Repaired: Resume on Home could play another song, removing a music folder left the player empty while its song played on, a rule for ratings between two values could not be saved, and a radio station went on after the last window was closed.",
+      "note": "Both apps were followed twice in the order a new person touches things. Repaired: Resume on Home could play another song, removing a music folder left the player empty while its song played on, a rule for ratings between two values could not be saved, a radio station went on after the last window was closed, and opening a CUE sheet from the Finder reset the ratings of songs already in the library.",
       "commits": [
         "f46ed394",
         "ca8de750",
         "d308e7d9",
-        "76fa64dc"
+        "76fa64dc",
+        "d0ed5554"
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-29T18:55:00Z"
+      "updated": "2026-12-29T19:55:00Z"
+    },
+    {
+      "id": "ALL-45",
+      "title": "Surround, damaged songs and jumps sound as they should",
+      "type": "bug",
+      "status": "testing",
+      "note": "With loudness levelling on, surround music was up to 7.7 dB quieter than stereo, now it is as loud. A damaged place in a WavPack or Monkey's Audio song is silent and the song goes on, before it ended there. After a jump the first thousandth of a second no longer belongs to the old place, which could tick. An output with one speaker gets both sides also in the bit-perfect mode; that one was not tried on a real device.",
+      "commits": [
+        "588530f4",
+        "18162819",
+        "50d15a6d",
+        "9e6bb92c",
+        "afcefca6"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T21:15:00Z"
+    },
+    {
+      "id": "ALL-46",
+      "title": "Backups take the album notes along",
+      "type": "bug",
+      "status": "testing",
+      "note": "Album notes were missing in library backups. They are in now, and when a backup is opened, of two notes for one album the newer one wins. An automatic backup that fails is mentioned once, before nobody heard of it.",
+      "commits": [
+        "32a91562",
+        "b562c6e4"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T21:15:00Z"
     }
   ],
   "replies": []

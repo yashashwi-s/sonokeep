@@ -36,15 +36,49 @@ extension AppState {
         return songs
     }
 
+    /// Plays files opened in Finder as one queue, in the order Finder listed them. They are read like dropped ones: new
+    /// songs with their covers, and a file with a whole album brings all its songs.
+    public func openFiles(_ files: [URL]) async {
+        let root = musicRoot
+        guard root.beginWriteOperation() else { return }
+        let database = root.database
+        let (read, missing) = await Task.detached(priority: .userInitiated) {
+            let dropped = DroppedFiles(files, isMacAppStore: AppDistribution.isMacAppStore)
+            let read = await dropped.readSongs(database: database, work: WorkCounter(total: dropped.songFileCount))
+            return (read, files.filter { !FileManager.default.fileExists(atPath: $0.path) }.count)
+        }.value
+        if !read.newTracks.isEmpty {
+            try? await database.upsertTracks(read.newTracks)
+            await root.reloadTracksFromDatabase()
+        }
+        root.endWriteOperation()
+        let new = Dictionary(read.newTracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let known = await root.resolveFullTracks(ids: read.trackIDs.filter { new[$0] == nil })
+        let knownByID = Dictionary(known.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let songs = read.trackIDs.compactMap { new[$0] ?? knownByID[$0] }
+        if songs.count == 1 {
+            await playTrack(songs[0])
+        } else if !songs.isEmpty {
+            await playTracks(songs)
+        }
+        if read.unreadableCount + missing > 0 { sayOpenedFilesNotRead(read.unreadableCount + missing) }
+    }
+
     /// Plays a CUE sheet that was opened in Finder, or says why it cannot be played.
     public func openCueSheet(at url: URL) async {
         let root = musicRoot
         do {
-            let (sheet, files) = try await Task.detached(priority: .userInitiated) {
+            let (sheet, files, isBesideSongs) = try await Task.detached(priority: .userInitiated) {
                 let sheet = try CueSheetEngine.parse(url: url)
-                return (sheet, CueSheetEngine.existingAudioFiles(in: sheet, sheetURL: url))
+                let files = CueSheetEngine.existingAudioFiles(in: sheet, sheetURL: url)
+                return (sheet, files, CueSheetEngine.listsSeparateTrackFiles(sheet, audioFiles: files))
             }.value
             guard let first = files.first else { throw SonoKeepError.fileNotFound(sheet.audioFileName) }
+            if isBesideSongs {
+                // Its songs have a file each and are ordinary ones. As songs of the sheet they would be there twice.
+                await openFiles(files)
+                return
+            }
             // Songs the library has already are played as they are, with everything the user gave them.
             var songs: [Track] = []
             let sheetKey = CanonicalPath.key(url.path)
@@ -53,7 +87,13 @@ extension AppState {
                     !song.isOffline && song.cueSheetPath.map { CanonicalPath.key($0) } == sheetKey
                 }
             }
-            if songs.count < sheet.tracks.count {
+            // A sheet whose times were corrected since is read again, or the old cuts would be played.
+            let starts = Dictionary(sheet.tracks.map { ($0.number, $0.index01Seconds) }, uniquingKeysWith: { first, _ in first })
+            let isAsKnown = songs.allSatisfy { song in
+                guard let start = song.cueStartSeconds, let now = starts[song.cueTrackNumber ?? 0] else { return false }
+                return abs(start - now) < 0.001
+            }
+            if songs.count < sheet.tracks.count || !isAsKnown {
                 let place = files.count > 1 ? url.deletingLastPathComponent() : first
                 songs = try await root.addSongs(of: sheet, audioURL: place, sourceID: nil)
             }

@@ -377,7 +377,8 @@ public struct ArtistsView: View {
         actionTask?.cancel()
         actionTask = Task {
             let cached = album.trackIDs.compactMap { appState.tracksByID[$0] }
-            let tracks = cached.isEmpty ? await appState.resolveFullTracks(ids: album.trackIDs) : cached
+            let tracks = cached.isEmpty
+                ? await appState.songsUnlessStopped { await appState.resolveFullTracks(ids: album.trackIDs) } : cached
             guard !Task.isCancelled, !tracks.isEmpty else { return }
             await appState.playTracks(tracks)
         }
@@ -1262,7 +1263,8 @@ public struct GenresView: View {
         actionTask?.cancel()
         actionTask = Task {
             let cached = album.trackIDs.compactMap { appState.tracksByID[$0] }
-            let tracks = cached.isEmpty ? await appState.resolveFullTracks(ids: album.trackIDs) : cached
+            let tracks = cached.isEmpty
+                ? await appState.songsUnlessStopped { await appState.resolveFullTracks(ids: album.trackIDs) } : cached
             guard !Task.isCancelled, !tracks.isEmpty else { return }
             await appState.playTracks(tracks)
         }

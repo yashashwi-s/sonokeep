@@ -906,7 +906,9 @@ public struct AlbumGridView: View {
             isFocusedAlbumCurrent: isCurrent
         ) {
         case .togglePlayPause:
-            appState.togglePlayPause()
+            if !appState.togglesPlayPauseOfLoadedAlbum(), let focusedAlbum {
+                runGuardedAction { await viewModel.playAlbum(focusedAlbum, appState: appState) }
+            }
             return .handled
         case .playFocusedAlbum(let index):
             let album = albums[index]
@@ -1344,7 +1346,7 @@ public struct AlbumGridView: View {
 
     private func playOnThisDayItem(_ item: OnThisDayAnniversary) {
         runGuardedAction {
-            let resolved = await appState.resolveFullTracks(ids: item.trackIDs)
+            let resolved = await appState.songsUnlessStopped { await appState.resolveFullTracks(ids: item.trackIDs) }
             guard !Task.isCancelled else { return }
             if !resolved.isEmpty {
                 await appState.playTracks(resolved)

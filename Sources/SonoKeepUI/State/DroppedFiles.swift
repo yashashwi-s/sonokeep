@@ -120,6 +120,10 @@ struct DroppedFiles: Sendable {
         var songs = Songs()
         var cueBackingPaths = Set<String>()
         var done = 0
+        // A sheet beside finished songs, one file for each, as rippers write it. They are ordinary songs, as in a scan: as
+        // songs of the sheet they would be in the library twice. Files that were dropped with their sheet count once.
+        var filesOfSheets: [(sheet: URL, files: [URL])] = []
+        var paths = Set(audio.map { $0.path.lowercased() })
 
         for cueURL in cueSheets {
             if work.stopRequested { return songs }
@@ -129,28 +133,38 @@ struct DroppedFiles: Sendable {
                 songs.unreadableCount += 1
                 continue
             }
-            let audioURL = cueURL.deletingLastPathComponent()
-                .appendingPathComponent(sheet.audioFileName)
-                .standardizedFileURL
-            guard FileManager.default.fileExists(atPath: audioURL.path) else {
+            let files = CueSheetEngine.existingAudioFiles(in: sheet, sheetURL: cueURL)
+            guard let first = files.first else {
                 songs.unreadableCount += 1
                 continue
             }
-            cueBackingPaths.insert(audioURL.path.lowercased())
-            let existing = ((try? await database.fetchTracks(filePath: audioURL.path)) ?? [])
-                .filter { $0.cueSheetPath != nil }
+            if CueSheetEngine.listsSeparateTrackFiles(sheet, audioFiles: files) {
+                filesOfSheets.append((cueURL, files.filter { paths.insert($0.path.lowercased()).inserted }))
+                continue
+            }
+            cueBackingPaths.formUnion(files.map { $0.path.lowercased() })
+            var existing: [Track] = []
+            for file in files {
+                existing += ((try? await database.fetchTracks(filePath: file.path)) ?? []).filter { $0.cueSheetPath != nil }
+            }
+            let place = files.count > 1 ? cueURL.deletingLastPathComponent() : first
             if !existing.isEmpty {
                 songs.idsByPath[cueURL.path] = existing.map(\.id)
-            } else if let cueTracks = try? CueSheetEngine.expandToVirtualTracks(sheet, audioURL: audioURL, sourceID: nil) {
+            } else if let cueTracks = try? CueSheetEngine.expandToVirtualTracks(sheet, audioURL: place, sourceID: nil) {
                 songs.newTracks.append(contentsOf: cueTracks)
                 songs.idsByPath[cueURL.path] = cueTracks.map(\.id)
             }
         }
 
-        for fileURL in audio {
-            if work.stopRequested { return songs }
+        func withSongsOfSheets() -> Songs {
+            var all = songs
+            for (sheet, files) in filesOfSheets { all.idsByPath[sheet.path] = files.flatMap { songs.idsByPath[$0.path] ?? [] } }
+            return all
+        }
+        for fileURL in audio + filesOfSheets.flatMap(\.files) {
+            if work.stopRequested { return withSongsOfSheets() }
             done += 1
-            work.set(done: done)
+            work.set(done: min(done, songFileCount))
             if cueBackingPaths.contains(fileURL.path.lowercased()) { continue }
             let existing = (try? await database.fetchTracks(canonicalFilePath: fileURL.path)) ?? []
             if !existing.isEmpty {
@@ -181,6 +195,6 @@ struct DroppedFiles: Sendable {
             songs.newTracks.append(t)
             songs.idsByPath[fileURL.path] = [t.id]
         }
-        return songs
+        return withSongsOfSheets()
     }
 }

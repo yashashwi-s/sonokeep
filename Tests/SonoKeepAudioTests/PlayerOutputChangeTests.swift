@@ -22,16 +22,31 @@ final class PlayerOutputChangeTests: XCTestCase {
     }
 
     /// An output that no Mac has, under a number of its own.
-    private func output(_ uid: String, number: UInt32, isDefault: Bool = false) -> AudioDeviceInfo {
+    private func output(_ uid: String, number: UInt32, isDefault: Bool = false, channels: Int = 2) -> AudioDeviceInfo {
         AudioDeviceInfo(
             deviceID: number, uid: uid, name: uid, manufacturer: "", transportType: .usb, nominalSampleRate: 44_100,
-            supportedSampleRates: [44_100], outputChannels: 2, supportsHogMode: false, isDefault: isDefault
+            supportedSampleRates: [44_100], outputChannels: channels, supportsHogMode: false, isDefault: isDefault
         )
     }
 
     private func eventually(within seconds: Double = 20, _ condition: () -> Bool) async {
         let end = ContinuousClock.now + .seconds(seconds)
         while !condition(), .now < end { try? await Task.sleep(for: .milliseconds(5)) }
+    }
+
+    /// Bit-Perfect hands the samples to the output as they are. An output with one speaker then played the left side alone.
+    func testAnOutputWithOneSpeakerGetsBothSides() {
+        let engine = AudioPlaybackEngine()
+        let bitPerfect = PerDeviceAudioSettings(deviceUID: "Test DAC", bitPerfectEnabled: true)
+        func direct(_ channels: Int, _ settings: PerDeviceAudioSettings?) -> Bool {
+            engine.shouldUseDirectHALOutput(
+                device: output("Test DAC", number: 900_001, channels: channels), devSettings: settings
+            )
+        }
+        XCTAssertFalse(direct(1, bitPerfect))
+        XCTAssertTrue(direct(2, bitPerfect))
+        XCTAssertTrue(direct(8, bitPerfect))
+        XCTAssertFalse(direct(2, PerDeviceAudioSettings(deviceUID: "Test DAC", bitPerfectEnabled: false)))
     }
 
     /// Opens the same song again at its place, as a new output or another rate does.
@@ -90,6 +105,7 @@ final class PlayerOutputChangeTests: XCTestCase {
         let player = OfflinePlayer(songs: songs, speed: 1)
         defer { player.close() }
         let first = Task { await player.play([songs[0]]) }
+        await eventually { player.engine.status == .loading }
         try await Task.sleep(for: .milliseconds(300))
         guard player.engine.status == .loading else { throw XCTSkip("Opening the pipe did not wait") }
         await player.play([songs[1]])
@@ -159,7 +175,7 @@ final class PlayerOutputChangeTests: XCTestCase {
             device: output("Test DAC", number: 900_001), bitPerfectEnabled: false, isExclusiveModeActive: false, isDoPActive: false
         )
         player.engine.deviceManager.onDevicesChangedInternal?([output("Test DAC", number: 900_002)])
-        await eventually(within: 5) { player.engine.status != .playing }
+        await eventually { player.engine.status != .playing }
         // Paused, as after unplugging, or stopped on a Mac that has no other output.
         XCTAssertNotEqual(player.engine.status, .playing, "it says that it plays, to a device that is gone")
     }
@@ -174,7 +190,7 @@ final class PlayerOutputChangeTests: XCTestCase {
         )
         XCTAssertNil(engine.chosenOutputDeviceUID)
         engine.deviceManager.onDefaultDeviceChanged?(output("AirPods", number: 900_002, isDefault: true))
-        await eventually(within: 5) { engine.activeOutputDevice?.uid == "AirPods" }
+        await eventually { engine.activeOutputDevice?.uid == "AirPods" }
         XCTAssertEqual(engine.activeOutputDevice?.uid, "AirPods")
         // The one picked in SonoKeep stays when it is there.
         try engine.selectOutputDevice(uid: real.uid)

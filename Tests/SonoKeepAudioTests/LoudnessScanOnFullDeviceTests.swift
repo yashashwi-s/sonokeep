@@ -4,7 +4,7 @@ import XCTest
 import SonoKeepAudio
 import SonoKeepCore
 
-/// Target: SonoKeepAudioTests. Verifies Fault #56: background loudness scanning does not loop
+/// Background loudness scanning does not loop
 /// when storage is full (tracks are counted only after SQLite save succeeds), does not schedule
 /// or reschedule when loudness levelling is off or stopped, and cancels pending background requests.
 final class LoudnessScanOnFullDeviceTests: XCTestCase {

@@ -3,7 +3,7 @@ import XCTest
 @testable import SonoKeepCore
 @testable import SonoKeepUI
 
-/// Target: SonoKeepUITests. For fe2ef049 on `claude/neon-speed-wip-clicks`: after a rating or a play the second window
+/// After a rating or a play the second window
 /// of a large library took every later change for a rating too, and did not read its list again.
 @MainActor
 final class NeonSecondWindowTests: XCTestCase {

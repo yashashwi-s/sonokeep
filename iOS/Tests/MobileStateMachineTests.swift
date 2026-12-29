@@ -239,15 +239,41 @@ final class MobileStateMachineTests: XCTestCase {
         report(player, "speed")
     }
 
+    /// The first piece of a song was read at one setting and the rest at another. What the time-scaler still held of the first
+    /// piece was dropped, and the music jumped by 70 ms with a click.
+    func testSpeedChangedWhileASongOpensLosesNothing() async throws {
+        let player = try await OfflinePhone(songs: try songs([100_000, 130_000]), in: folder)
+        defer { player.close() }
+        let controller = player.controller, engine = controller.engine
+        controller.playbackRate = 0.8
+        await player.listen(20_000)
+        await player.letReaderCatchUp()
+        let ring = try XCTUnwrap(engine.renderContext?.ringBuffer)
+        engine.securityScopedAccessResolver = { _ in
+            if !Thread.isMainThread { Thread.sleep(forTimeInterval: 0.03) }
+            return nil
+        }
+        player.press("tap 1") { await controller.playQueueIndex(1) }
+        for _ in 0..<2_000 where engine.status != .loading { try await Task.sleep(for: .milliseconds(1)) }
+        for _ in 0..<500 where !ring.isFlushPending { holdTheMainThread(0.001) }
+        holdTheMainThread(0.1)
+        controller.preservePitch = false
+        await player.settle()
+        await player.listen(30_000)
+        player.checkSteps(below: 0.09)
+        report(player, "pitch")
+    }
+
     /// The two songs are mixed already when another one is put next, when the next one is taken out or when Repeat One is
     /// switched on. After a jump back that counts. With Repeat One the repeat may be in the buffer already, and it follows
     /// again after the jump.
     func testAJumpBackOutOfACrossfadeFollowsTheQueue() async throws {
-        for change in ["another song next", "the next song taken out", "repeat one", "repeat one read ahead"] {
+        for change in ["another song next", "another song that opens slowly", "the next song taken out", "repeat one", "repeat one read ahead"] {
             let songs = try songs([125_000, 90_000, 80_000])
             let player = try await OfflinePhone(songs: songs, in: folder)
             defer { player.close() }
             let controller = player.controller, engine = controller.engine
+            let isJumpDone = DispatchSemaphore(value: 0)
             if change == "repeat one read ahead" {
                 for _ in 0..<2 { controller.cycleRepeatMode() } // off, all, one
                 for _ in 0..<2_000 where engine.decoderStream?.preloadedNextTrack?.id != songs[0].track.id {
@@ -269,17 +295,26 @@ final class MobileStateMachineTests: XCTestCase {
             }
             switch change {
             case "another song next": controller.enqueueNext([songs[2].track])
+            case "another song that opens slowly":
+                // It is open only after crossfade was switched off and the jump is done. It must not switch crossfade on again.
+                engine.securityScopedAccessResolver = { _ in
+                    _ = isJumpDone.wait(timeout: .now() + 10)
+                    return nil
+                }
+                controller.enqueueNext([songs[2].track])
             case "the next song taken out": controller.removeQueueItem(at: [1])
             case "repeat one": for _ in 0..<2 { controller.cycleRepeatMode() }
             default: break
             }
             try await Task.sleep(for: .milliseconds(30))
             controller.crossfadeEnabled = false
+            engine.securityScopedAccessResolver = nil
             let from = player.left.count
             controller.seek(to: 0.5)
             await player.settle()
+            isJumpDone.signal()
             let expected = songs[change.hasPrefix("repeat one") ? 0 : 2]
-            for _ in 0..<300 where engine.decoderStream?.preloadedNextTrack?.id != expected.track.id {
+            for _ in 0..<2_000 where engine.decoderStream?.preloadedNextTrack?.id != expected.track.id {
                 try await Task.sleep(for: .milliseconds(1))
             }
             await player.listen(125_000)

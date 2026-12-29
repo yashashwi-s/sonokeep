@@ -45,12 +45,14 @@ void sk_vorbis_close(SKVorbisDecoder *dec);
 SKWavPackDecoder *sk_wavpack_open_file(const char *path, SKCodecInfo *out_info, SKCodecError *out_err);
 int64_t sk_wavpack_read_f32(SKWavPackDecoder *dec, float *interleaved_out, int64_t max_frames, SKCodecError *out_err);
 SKCodecError sk_wavpack_seek(SKWavPackDecoder *dec, int64_t target_frame);
+int64_t sk_wavpack_damaged_places(const SKWavPackDecoder *dec);
 void sk_wavpack_close(SKWavPackDecoder *dec);
 
 /* Monkey's Audio (.ape v3.97-v3.99+) */
 SKAPEDecoder *sk_ape_open_file(const char *path, SKCodecInfo *out_info, SKCodecError *out_err);
 int64_t sk_ape_read_f32(SKAPEDecoder *dec, float *interleaved_out, int64_t max_frames, SKCodecError *out_err);
 SKCodecError sk_ape_seek(SKAPEDecoder *dec, int64_t target_frame);
+int64_t sk_ape_damaged_places(const SKAPEDecoder *dec);
 void sk_ape_close(SKAPEDecoder *dec);
 
 #ifdef __cplusplus

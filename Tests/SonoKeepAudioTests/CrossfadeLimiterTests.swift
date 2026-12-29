@@ -45,6 +45,61 @@ final class CrossfadeLimiterTests: XCTestCase {
         XCTAssertEqual(Array(out[21_000...]), Array(music[21_000...]))
     }
 
+    /// The limiter holds the last millisecond back. After a jump it was heard while the music at the new place faded in, and
+    /// where the two met there was a click.
+    func testAJumpBringsNothingOfThePlaceBefore() {
+        let rate = 48_000.0, block = 512
+        let ring = StereoPCMRingBuffer(capacityPowerOfTwo: 65_536)
+        let gain = ReplayGainProcessor(sampleRate: rate)
+        let louder = ReplayGainComputation(
+            appliedGainDb: 0.1, linearGain: 1.0116, sourceModeUsed: .track, peakValue: nil, wasClippingPrevented: false,
+            usedNonReplayGainPreamp: false, isActive: true
+        )
+        gain.configure(computation: louder, preventClipping: true, sampleRate: rate, immediate: true)
+        let state = AudioRenderState(
+            ringBuffer: ring, equalizer: EqualizerDSP(sampleRate: rate), crossfeed: CrossfeedDSP(), replayGainProcessor: gain
+        )
+        let song = Track(filePath: "/a.flac", format: .flac)
+        state.setVolume(1, muted: false)
+        state.resetForNewStream(track: song, startSeconds: 0, sampleRate: rate, isDoP: false, fadeInMs: 0)
+
+        var out: [Float] = []
+        let list = AudioBufferList.allocate(maximumBuffers: 2)
+        defer { free(list.unsafeMutablePointer) }
+        var left = [Float](repeating: 0, count: block), right = left
+        func render(_ blocks: Int) {
+            for _ in 0..<blocks {
+                left.withUnsafeMutableBytes { l in
+                    right.withUnsafeMutableBytes { r in
+                        list[0] = AudioBuffer(mNumberChannels: 1, mDataByteSize: UInt32(block * 4), mData: l.baseAddress)
+                        list[1] = AudioBuffer(mNumberChannels: 1, mDataByteSize: UInt32(block * 4), mData: r.baseAddress)
+                        state.render(into: list.unsafeMutablePointer, frameCount: block)
+                    }
+                }
+                out += left
+            }
+        }
+        // The steps of `AudioPlaybackEngine.seek`. A level instead of a tone, so that a click cannot hide at a zero.
+        let before = [Float](repeating: 0.7, count: 24_000), after = [Float](repeating: -0.7, count: 24_000)
+        XCTAssertEqual(ring.write(left: before, right: before, frameCount: before.count), before.count)
+        render(8)
+        state.startFade(to: 0, durationMs: 12)
+        render(4)
+        let place = out.count
+        XCTAssertEqual(out.last ?? 1, 0, accuracy: 0.001)
+        let start = ring.requestFlush()
+        gain.forgetHeldAudio()
+        state.resetForNewStream(
+            track: song, startSeconds: 1, sampleRate: rate, isDoP: false, fadeInMs: 15, startRingFrame: start, outputIsRunning: true
+        )
+        XCTAssertEqual(ring.write(left: after, right: after, frameCount: after.count), after.count)
+        render(8)
+        let heard = out[place...]
+        XCTAssertLessThanOrEqual(heard.max() ?? 1, 0.001, "The place before is heard again")
+        XCTAssertLessThan(zip(heard, heard.dropFirst()).map { abs($1 - $0) }.max() ?? 1, 0.01)
+        XCTAssertEqual(out.last ?? 0, -0.7 * 1.0116, accuracy: 0.001)
+    }
+
     /// The reader begins a fade at the start of a block, so the device often stops exactly there, with none of it played yet.
     func testAFadeIsNotHeardBeforeItsFirstFrameWasPlayed() {
         let fade = HeardFade()

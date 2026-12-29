@@ -94,6 +94,18 @@ final class PageKeyboardTests: XCTestCase {
         XCTAssertTrue(robot.isTyping, robot.focus)
     }
 
+    /// It opened behind the theater, where nobody saw it, and Space did nothing until it was closed again.
+    func testTheCommandPaletteLeavesTheTheater() async throws {
+        let robot = try await open()
+        defer { robot.close() }
+        robot.state.theaterPresented = true
+        await robot.settle(0.5)
+        robot.state.isCommandPalettePresented = true
+        await robot.settle(0.5)
+        XCTAssertFalse(robot.state.theaterPresented)
+        XCTAssertTrue(robot.state.isCommandPalettePresented)
+    }
+
     func testClosingThePaletteGivesTheKeyboardBack() async throws {
         let robot = try await open()
         defer { robot.close() }

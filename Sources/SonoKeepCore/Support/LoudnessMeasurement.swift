@@ -20,6 +20,24 @@ public enum LoudnessChannelWeights {
     }
 }
 
+/// Surround is turned down before it is mixed to stereo, so that the sum of its channels never clips. Its loudness is
+/// measured on the channels as they are in the file, so whoever levels loudness has to give this back.
+public enum SurroundMixLevel {
+    /// By how many dB the stereo mix is quieter; 0 for mono and stereo.
+    public static func quieterDb(channels: Int) -> Double {
+        let side = 0.5.squareRoot()
+        let sum: Double
+        switch channels {
+        case ...2: return 0
+        case 3, 4: sum = 1 + side
+        case 5, 6: sum = 1 + 2 * side
+        case 7: sum = 1.5 + 2 * side
+        default: sum = 1 + Double(3 + (channels - 8) / 2) * side + (channels % 2 == 1 ? 0.5 : 0)
+        }
+        return 20 * log10(sum)
+    }
+}
+
 /// How an A/B comparison brings two versions to the same loudness.
 public struct LevelMatch: Sendable, Equatable {
     public let trimADb: Double

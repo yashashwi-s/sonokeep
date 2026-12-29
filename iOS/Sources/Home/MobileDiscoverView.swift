@@ -323,11 +323,11 @@ public struct MobileDiscoverView: View {
                             play(allTracks, at: index, from: result)
                         }
                         Button("Play Next", systemImage: "text.insert") {
-                            store.playNext([item.track])
+                            store.playNext(asTheyAreNow([item.track]))
                             status = String(localized: "Playing next · \(item.track.displayTitle)")
                         }
                         Button("Add to Queue", systemImage: "text.append") {
-                            store.addToQueue([item.track])
+                            store.addToQueue(asTheyAreNow([item.track]))
                             status = String(localized: "Added \(item.track.displayTitle) to the queue")
                         }
                     }
@@ -348,19 +348,20 @@ public struct MobileDiscoverView: View {
     /// a loved song had an empty heart in Now Playing, and the next tap loved it once more.
     private func play(_ tracks: [Track], at index: Int, from result: DiscoveryPreview) {
         guard let playback else { return store.play(tracks: tracks, startingAt: index) }
-        let songs = tracks.map { store.track(by: $0.id) ?? $0 }
-        Task { await playback.play(tracks: songs, startingAt: index, sourceLabel: result.name) }
+        Task { await playback.play(tracks: asTheyAreNow(tracks), startingAt: index, sourceLabel: result.name) }
     }
+
+    private func asTheyAreNow(_ tracks: [Track]) -> [Track] { tracks.map { store.track(by: $0.id) ?? $0 } }
 
     @ViewBuilder private func queueButtons(_ tracks: [Track]) -> some View {
         Button {
-            store.playNext(tracks)
+            store.playNext(asTheyAreNow(tracks))
             status = String(localized: "Playing next · \(countText(tracks.count, "track"))")
         } label: {
             Label("Play Next", systemImage: "text.insert").mobileButtonLabel().frame(minHeight: 44)
         }
         Button {
-            store.addToQueue(tracks)
+            store.addToQueue(asTheyAreNow(tracks))
             status = String(localized: "Added \(countText(tracks.count, "track")) to the queue")
         } label: {
             Label("Add to Queue", systemImage: "text.append").mobileButtonLabel().frame(minHeight: 44)

@@ -2970,6 +2970,9 @@ public final class PortableFolderSyncEngine: Sendable {
         }
         var tags = track
         tags.moveReleaseDateToEditedYear()
+        let quieterDb = SurroundMixLevel.quieterDb(channels: fileChannels)
+        tags.replayGainTrackDb = tags.replayGainTrackDb.map { $0 + quieterDb }
+        tags.replayGainAlbumDb = tags.replayGainAlbumDb.map { $0 + quieterDb }
         let taggedM4A = try MP4TagCodec.writeMP4(originalData: rawM4A, track: tags, artworks: artworks)
         // Not `.atomic`: this is the unfinished file already. Another one beside it would need the space twice and would stay on
         // the drive when it is pulled out.

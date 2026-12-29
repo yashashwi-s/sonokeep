@@ -109,6 +109,10 @@ public final class NativeCodecStreamDecoder: PCMStreamDecoder, @unchecked Sendab
             reachedEOF = true
             return 0
         }
+        // A WavPack file can hold samples that are infinite. The limiter would turn the music down for a moment at each of them.
+        if format.isFloatingPoint {
+            for index in 0..<(read * format.channels) where !interleavedBuffer[index].isFinite { interleavedBuffer[index] = 0 }
+        }
 
         absoluteFrame += Int64(read)
         if let end = cueEndFrame, absoluteFrame >= end {

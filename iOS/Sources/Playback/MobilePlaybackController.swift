@@ -3836,7 +3836,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         defer { lease?() }
         let trackURL = URL(fileURLWithPath: track.filePath)
         let lrcURL = trackURL.deletingPathExtension().appendingPathExtension("lrc")
-        try lrcText.write(to: lrcURL, atomically: true, encoding: .utf8)
+        // The songs of a CUE album share one file. Beside it, the words of one would show with all the others.
+        if track.cueSheetPath == nil, track.cueTrackNumber == nil {
+            try lrcText.write(to: lrcURL, atomically: true, encoding: .utf8)
+        }
         // The lyrics in the library go before the file, so the old times there must not come back.
         if let database, let row = try await database.fetchTrack(id: track.id) {
             try await database.updateLyrics(trackID: row.id, plain: row.lyricsPlain, syncedLRC: lrcText)
@@ -5552,7 +5555,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     /// As on the Mac: the reference level stands for a song at -14 LUFS, and every dB more or less arrives at the ear.
     static func levelAboveTypicalSongDb(track: Track?, replayGainDb: Double?) -> Double {
         let songLUFS = track?.replayGainTrackDb.map { max(-36.0, min(0.0, -18.0 - $0)) } ?? -14.0
-        return songLUFS + 14.0 + (replayGainDb ?? 0.0)
+        // The loudness was measured on all channels, and the mix to stereo is quieter. ReplayGain gives that back.
+        return songLUFS + 14.0 + (replayGainDb ?? 0.0) - SurroundMixLevel.quieterDb(channels: track?.channels ?? 2)
     }
 
     public func estimatedCurrentSPLdB() -> Double {

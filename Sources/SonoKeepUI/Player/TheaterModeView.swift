@@ -740,10 +740,16 @@ private struct CinemaLyrics: View {
     @ObservedObject var progress: PlaybackProgressState
     @Binding var paused: Bool
     @State private var lines: [SyncedLyricLine] = []
+    @State private var plain: String?
     @State private var autoResumeTask: Task<Void, Never>?
 
     private var adjustedTime: Double {
         max(0.0, progress.currentTimeSeconds + state.lyricsSyncOffsetSeconds)
+    }
+
+    private func show(_ lyrics: LyricsData) {
+        plain = lyrics.plainText
+        lines = NowPlayingLyricsEngine.parseSyncedLRC(lyrics.syncedLRC ?? "")
     }
 
     private func renderedLineText(_ line: SyncedLyricLine, isActive: Bool) -> Text {
@@ -767,9 +773,9 @@ private struct CinemaLyrics: View {
         ScrollViewReader { proxy in
             VStack(alignment: .leading) {
                 if lines.isEmpty {
-                    if let plain = state.currentTrack?.lyricsPlain, !plain.isEmpty {
+                    if let plain, !plain.isEmpty {
                         ScrollView { Text(plain).font(.title).lineSpacing(9).textSelection(.enabled) }
-                    } else {
+                    } else if state.songWithShownLyrics?.hasLyrics != true { // Otherwise they are being read.
                         Text("No lyrics for this track").font(.title)
                         Button("Album Stage") { state.listeningBinding(\.theaterStage, theater: true).wrappedValue = .albumStage }
                     }
@@ -815,13 +821,15 @@ private struct CinemaLyrics: View {
                 }
             }.frame(maxWidth: 770, alignment: .leading)
         }
-        .task(id: state.currentTrack?.id) {
+        .onChange(of: state.songWithShownLyrics?.id, initial: true) { _, _ in
             paused = false
             autoResumeTask?.cancel()
-            lines = NowPlayingLyricsEngine.parseSyncedLRC(state.currentTrack?.lyricsSyncedLRC ?? "")
+            let song = state.songWithShownLyrics
+            show(LyricsData(plainText: song?.lyricsPlain, syncedLRC: song?.lyricsSyncedLRC))
         }
-        .onChange(of: state.currentTrack?.lyricsSyncedLRC) { _, newValue in
-            lines = NowPlayingLyricsEngine.parseSyncedLRC(newValue ?? "")
+        .task(id: state.shownLyricsKey) {
+            let lyrics = await state.lyricsOfShownSong()
+            if !Task.isCancelled { show(lyrics) }
         }
         .onDisappear {
             autoResumeTask?.cancel()

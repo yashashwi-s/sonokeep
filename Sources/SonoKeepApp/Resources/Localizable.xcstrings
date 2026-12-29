@@ -1,6 +1,53 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Songs that are already in your library stay there when you change a filter.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titel, die schon in deiner Mediathek sind, bleiben dort, wenn du einen Filter änderst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Songs that are already in your library stay there when you change a filter."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las canciones que ya están en tu biblioteca se quedan en ella cuando cambias un filtro."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les morceaux déjà présents dans votre bibliothèque y restent lorsque vous modifiez un filtre."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すでにライブラリにある曲は、フィルタを変更してもそのまま残ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미 라이브러리에 있는 노래는 필터를 변경해도 그대로 남아 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更改筛选条件后，资料库中已有的歌曲会保留。"
+          }
+        }
+      }
+    },
     "\n…and %lld more": {
       "extractionState": "manual",
       "localizations": {
@@ -211972,53 +212019,6 @@
         }
       }
     },
-    "Organization Rule Applied": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Regel zum Ordnen angewendet"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Organization Rule Applied"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Regla de organización aplicada"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Règle d’organisation appliquée"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "整理ルールを適用しました"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "정리 규칙 적용됨"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "整理规则已应用"
-          }
-        }
-      }
-    },
     "Organization mode": {
       "extractionState": "manual",
       "localizations": {
@@ -242256,101 +242256,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "未为“%@”准备快照（%@）"
-          }
-        }
-      }
-    },
-    "Refused to trash %lld duplicate file(s) while in read-only mode": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Im Modus „Nur Mediathek“ wurde %lld doppelte Datei nicht in den Papierkorb gelegt"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Im Modus „Nur Mediathek“ wurden %lld doppelte Dateien nicht in den Papierkorb gelegt"
-                }
-              }
-            }
-          }
-        },
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Refused to trash %lld duplicate file while in read-only mode"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Refused to trash %lld duplicate files while in read-only mode"
-                }
-              }
-            }
-          }
-        },
-        "es": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "No se ha trasladado %lld archivo duplicado a la papelera porque el modo Solo biblioteca está activado"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "No se han trasladado %lld archivos duplicados a la papelera porque el modo Solo biblioteca está activado"
-                }
-              }
-            }
-          }
-        },
-        "fr": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld fichier en double n’a pas été placé dans la corbeille, car le mode Bibliothèque uniquement est activé"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld fichiers en double n’ont pas été placés dans la corbeille, car le mode Bibliothèque uniquement est activé"
-                }
-              }
-            }
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「ライブラリのみ」モードがオンのため、%lld個の重複ファイルをゴミ箱に入れませんでした"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "라이브러리 전용 모드에서는 중복 파일 %lld개를 휴지통으로 이동할 수 없습니다"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“仅限资料库”模式下无法将 %lld 个重复文件移到废纸篓"
           }
         }
       }

@@ -142,7 +142,7 @@ public struct MobileStorageUsage: Sendable, Equatable {
         guard let values = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey]) else {
             return nil
         }
-        if let important = values.volumeAvailableCapacityForImportantUsage {
+        if let important = values.volumeAvailableCapacityForImportantUsage, important > 0 {
             return important
         }
         if let standard = values.volumeAvailableCapacity {

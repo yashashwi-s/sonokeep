@@ -108,11 +108,13 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
 
     private var crossfadeEnabled: Bool
     private var crossfadeDurationSeconds: Double
+    /// What the switch and the slider of the app say. A planned fade between two songs may differ from it.
+    private var chosenCrossfade: (enabled: Bool, seconds: Double)
     private var crossfadeActive: Bool = false
     private var crossfadeFramesTotal: Int64 = 0
     private var crossfadeFramesElapsed: Int64 = 0
     /// `ReplayGainProcessor.crossfadeScale` for the two songs. Set by the engine before the first read.
-    var crossfadeScaleProvider: (@Sendable (_ current: Track, _ next: Track) -> Float)?
+    var crossfadeScaleProvider: (@Sendable (_ current: Track, _ next: Track, _ channels: (from: Int, to: Int)) -> Float)?
     private var crossfadeNextScale: Float = 1.0
 
     private var stopAtEndOfCurrentTrack: Bool = false
@@ -151,6 +153,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
         )
         self.crossfadeEnabled = crossfadeEnabled
         self.crossfadeDurationSeconds = max(0.0, min(12.0, crossfadeDurationSeconds))
+        self.chosenCrossfade = (crossfadeEnabled, crossfadeDurationSeconds)
         // A song that goes on from its middle is opened there. The fade at its end is measured from its beginning.
         self.primaryOutputFramesProduced = outputFrames(of: decoder.currentFrame, in: decoder)
     }
@@ -213,8 +216,26 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
 
     public func updateCrossfade(enabled: Bool, durationSeconds: Double) {
         lock.lock()
+        chosenCrossfade = (enabled, durationSeconds)
         crossfadeEnabled = enabled
         crossfadeDurationSeconds = max(0.0, min(12.0, durationSeconds))
+        lock.unlock()
+    }
+
+    /// For the next song: what was chosen, used as soon as that song is open.
+    func chooseCrossfade(enabled: Bool, durationSeconds: Double) {
+        lock.lock()
+        chosenCrossfade = (enabled, durationSeconds)
+        lock.unlock()
+    }
+
+    /// The next song is open. Without a fade planned for these two songs, what is chosen now counts and not what was chosen
+    /// when it began to open: crossfade may have been switched off meanwhile.
+    func applyCrossfade(planned: (enabled: Bool, seconds: Double)? = nil) {
+        lock.lock()
+        let fade = planned ?? chosenCrossfade
+        crossfadeEnabled = fade.enabled
+        crossfadeDurationSeconds = max(0.0, min(12.0, fade.seconds))
         lock.unlock()
     }
 
@@ -511,7 +532,9 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                         crossfadeActive = true
                         crossfadeFramesTotal = max(1, Int64(clamped: (min(effectiveXfadeSec, remainingSec) * outputSampleRate).rounded()))
                         crossfadeFramesElapsed = 0
-                        crossfadeNextScale = crossfadeScaleProvider?(primaryTrack, nTrack) ?? 1.0
+                        crossfadeNextScale = crossfadeScaleProvider?(
+                            primaryTrack, nTrack, (primaryDecoder.format.channels, nextDecoder?.format.channels ?? 2)
+                        ) ?? 1.0
                     }
                 }
             }
@@ -2241,6 +2264,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                         continuation.resume(returning: nil)
                         return
                     }
+                    // The song before is heard until this one is open, and no more of it is read.
+                    ctx.ringBuffer.fadeOutAtTheEnd()
                     let primaryAccessLease = accessResolver?(track.filePath)
                     var leaseTransferredToStream = false
                     defer {
@@ -2289,10 +2314,10 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                             crossfadeDurationSeconds: xfadeDuration,
                             primaryAccessRelease: primaryAccessLease
                         )
-                        stream.crossfadeScaleProvider = { current, next in
+                        stream.crossfadeScaleProvider = { current, next, channels in
                             let (settings, isSequentialAlbum) = gainSettings.snapshot()
                             return ReplayGainProcessor.crossfadeScale(
-                                from: current, to: next, settings: settings, isSequentialAlbumPlayback: isSequentialAlbum
+                                from: current, to: next, settings: settings, isSequentialAlbumPlayback: isSequentialAlbum, channels: channels
                             )
                         }
                         leaseTransferredToStream = true
@@ -2317,7 +2342,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                         let (rgSettings, isSequentialAlbum) = gainSettings.snapshot()
                         ctx.setNewStreamGain(
                             privateAudition ? .unity : ReplayGainProcessor.compute(
-                                track: track, settings: rgSettings, isSequentialAlbumPlayback: isSequentialAlbum
+                                track: track, settings: rgSettings, isSequentialAlbumPlayback: isSequentialAlbum,
+                                channels: decoder.format.channels
                             ),
                             preventClipping: rgSettings.preventClipping,
                             generation: gen,
@@ -2481,7 +2507,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             : ReplayGainProcessor.compute(
                 track: track,
                 settings: replayGainSettings,
-                isSequentialAlbumPlayback: isSequentialAlbumPlayback
+                isSequentialAlbumPlayback: isSequentialAlbumPlayback,
+                channels: opened.format.channels
             )
         replayGainProcessor.configure(
             computation: rg,
@@ -3029,8 +3056,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         let wakeCondition = self.decodeWakeCondition
         let currentTrackForTransition = self.currentTrack
         let transitionConfig = self.transitionIntelligenceSettings
-        let fallbackCrossfadeEnabled = self.crossfadeEnabled
-        let fallbackCrossfadeSeconds = self.crossfadeDurationSeconds
+        stream.chooseCrossfade(enabled: crossfadeEnabled, durationSeconds: crossfadeDurationSeconds)
         let accessResolver = self.securityScopedAccessResolver
         preloadQueue.async {
             guard wantedNextSong.load(ordering: .acquiring) == request else { return }
@@ -3091,12 +3117,12 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                         return
                     }
                     if transitionConfig.sweetFadesEnabled {
-                        stream.updateCrossfade(enabled: plan.shouldCrossfade, durationSeconds: plan.overlapSeconds)
+                        stream.applyCrossfade(planned: (plan.shouldCrossfade, plan.overlapSeconds))
                     } else {
-                        stream.updateCrossfade(enabled: fallbackCrossfadeEnabled, durationSeconds: fallbackCrossfadeSeconds)
+                        stream.applyCrossfade()
                     }
                 } else {
-                    stream.updateCrossfade(enabled: fallbackCrossfadeEnabled, durationSeconds: fallbackCrossfadeSeconds)
+                    stream.applyCrossfade()
                 }
                 stream.setPreloadedNext(
                     track: track,
@@ -3581,7 +3607,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             let rg = ReplayGainProcessor.compute(
                 track: transition.nextTrack,
                 settings: rgSettings,
-                isSequentialAlbumPlayback: isSeqAlbum
+                isSequentialAlbumPlayback: isSeqAlbum,
+                channels: transition.nextFormat.channels
             )
             let isDSD = (transition.nextTrack.format == .dsf || transition.nextTrack.format == .dff)
             let dsdLabel = isDSD ? dsdRateLabel(for: transition.nextTrack) : nil
@@ -3810,6 +3837,17 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     decodePractice.reset()
                 }
 
+                // Speed or pitch changed after the beginning of this song had been read. What the time-scaler still holds is
+                // heard first. It was dropped, which was a jump of 70 ms with a click.
+                let currentRate = Double(bitPattern: speedRateBits.load(ordering: .acquiring))
+                let currentPitch = speedPitchFlag.load(ordering: .acquiring)
+                if abs(currentRate - speedDSP.currentRate) > 0.001 || currentPitch != speedDSP.isPitchPreserved {
+                    if speedDSP.restarts(rate: currentRate, preservePitch: currentPitch, sampleRate: outRate) {
+                        Self.writeRest(of: speedDSP, to: context.ringBuffer)
+                    }
+                    speedDSP.configure(rate: currentRate, preservePitch: currentPitch, sampleRate: outRate)
+                }
+
                 let toDecode = min(chunkFrames, free)
                 let writeOriginFrame = context.ringBuffer.currentWriteFrame
 
@@ -3830,13 +3868,6 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
                     context.noteCrossfade(isRunning: stream.isCrossfading, blockStart: writeOriginFrame, blockFrames: result.frames)
                     context.noteEndOfSongFade(isRunning: stream.isFadingOutAtEnd, blockStart: writeOriginFrame, blockFrames: result.frames)
-
-                    let currentRate = Double(bitPattern: speedRateBits.load(ordering: .acquiring))
-                    let currentPitch = speedPitchFlag.load(ordering: .acquiring)
-                    if result.frames > 0,
-                       abs(currentRate - speedDSP.currentRate) > 0.001 || currentPitch != speedDSP.isPitchPreserved {
-                        speedDSP.configure(rate: currentRate, preservePitch: currentPitch, sampleRate: outRate)
-                    }
 
                     // Enqueue any sample-accurate gapless/crossfade segment markers BEFORE writing frames
                     Self.announce(
@@ -4618,7 +4649,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         let rg = ReplayGainProcessor.compute(
             track: track,
             settings: replayGainSettings,
-            isSequentialAlbumPlayback: isSequentialAlbumPlayback
+            isSequentialAlbumPlayback: isSequentialAlbumPlayback,
+            channels: currentFormatSnapshot.channels
         )
         replayGainProcessor.configure(
             computation: rg,

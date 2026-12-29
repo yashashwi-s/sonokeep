@@ -81,6 +81,45 @@ final class LibraryBackupAndRelinkTests: XCTestCase {
         XCTAssertTrue(backups.isEmpty)
     }
 
+    /// Someone who believes in backups that are not made loses everything one day. Said every hour it would be in the way.
+    func testAFailedAutomaticBackupIsSaidOnce() async throws {
+        try await addSongs(2)
+        // A file where the folder has to be.
+        try Data("x".utf8).write(to: state.libraryBackupsFolder)
+        state.toast = nil
+        let first = await state.createDatabaseBackup(silent: true)
+        XCTAssertFalse(first)
+        XCTAssertEqual(state.toast?.title, String(localized: "Backup Failed"))
+        XCTAssertEqual(state.toast?.isError, true)
+        state.toast = nil
+        await state.createDatabaseBackup(silent: true)
+        XCTAssertNil(state.toast)
+
+        try FileManager.default.removeItem(at: state.libraryBackupsFolder)
+        let third = await state.createDatabaseBackup(silent: true)
+        XCTAssertTrue(third)
+        XCTAssertNil(state.toast, "A backup that works stays silent")
+        try FileManager.default.removeItem(at: state.libraryBackupsFolder)
+        try Data("x".utf8).write(to: state.libraryBackupsFolder)
+        await state.createDatabaseBackup(silent: true)
+        XCTAssertNotNil(state.toast)
+    }
+
+    func testOpeningABackupBringsItsAlbumNotes() async throws {
+        try await addSongs(1)
+        try await state.albumNotesStore.save(albumKey: "artist|album", albumTitle: "Album", albumArtist: "Artist", note: "From Lisbon")
+        let isSaved = await state.createDatabaseBackup()
+        XCTAssertTrue(isSaved)
+        let backups = await state.libraryBackups()
+        let backup = try XCTUnwrap(backups.first)
+        try await state.albumNotesStore.delete(forKey: "artist|album")
+
+        let outcome = await state.restoreLibraryBackup(from: backup.url)
+        XCTAssertTrue(outcome.succeeded, outcome.errorMessage ?? "")
+        let note = await state.albumNotesStore.note(forKey: "artist|album")
+        XCTAssertEqual(note?.note, "From Lisbon")
+    }
+
     // MARK: - Damage
 
     func testDamagedLibraryIsNeverKeptAsABackup() async throws {

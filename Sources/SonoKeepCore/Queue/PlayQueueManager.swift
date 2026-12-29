@@ -241,16 +241,6 @@ public final class PlayQueueManager: @unchecked Sendable {
         return missing
     }
 
-    /// Merges pre-computed album metadata (e.g., fetched from SQLite for the active queue) into `_albumMeta`,
-    /// always keeping active-queue metadata even when `_albumMeta` has reached `maxRetainedAlbumMetaCount`.
-    public func mergeAlbumMeta(_ meta: [UUID: TrackAlbumMeta]) {
-        guard !meta.isEmpty else { return }
-        lock.lock()
-        defer { lock.unlock() }
-        mergeAlbumMetaLocked(meta)
-        pruneAlbumMetaToOriginalOrderLocked()
-    }
-
     /// Merges newly loaded album metadata and, if `.albums` shuffle is still active, re-groups the queue
     /// while keeping the currently playing track anchored. Returns `true` if the queue order was refreshed.
     @discardableResult

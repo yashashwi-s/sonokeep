@@ -907,6 +907,40 @@ final class DataSafetyRegressionTests: XCTestCase {
         XCTAssertEqual(state.toast?.title, "Drive Disconnected")
     }
 
+    /// macOS says that the drive is gone, and then the scan still saves the songs it has read already.
+    func testADrivePulledDuringAScanLeavesNoSongMarkedAsAvailable() async throws {
+        for number in 1...80 { try writeSong("\(number).wav", title: "Song \(number)") }
+        @MainActor final class Drive {
+            var marking: Task<Void, Never>?, isMarked = false, isGone = false
+        }
+        let drive = Drive()
+        let database = state.database, id = source.id
+        let watching = state.$libraryDataRevision.dropFirst().sink { [self] _ in
+            if drive.marking == nil {
+                drive.marking = Task { @MainActor in
+                    try? await database.markSourceOffline(sourceID: id, isOffline: true)
+                    drive.isMarked = true
+                }
+            } else if drive.isMarked, !drive.isGone {
+                // At least one more batch was saved after the message.
+                drive.isGone = true
+                try? FileManager.default.removeItem(at: musicDir)
+            }
+        }
+        await state.scanSource(
+            source, isMacAppStore: AppDistribution.isMacAppStore,
+            streamingConfig: ScanStreamingConfiguration(firstBatchSize: 1, subsequentBatchSize: 1, uiRefreshThrottleSeconds: 0)
+        )
+        watching.cancel()
+        await drive.marking?.value
+        XCTAssertTrue(drive.isGone)
+        XCTAssertEqual(state.toast?.title, "Drive Disconnected")
+        let songs = try await database.fetchAllTracks()
+        XCTAssertFalse(songs.isEmpty)
+        XCTAssertEqual(songs.filter { !$0.isOffline }.map(\.title), [])
+        XCTAssertEqual(state.allTracks.filter { !$0.isOffline }.map(\.title), [])
+    }
+
     func testPlaylistWithoutAnyOfItsSongsIsNotCreated() async throws {
         try writeSong("1.wav", title: "One")
         await state.scanSource(source)

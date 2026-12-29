@@ -1423,8 +1423,13 @@ public struct ImportExportView: View {
         )
 
         do {
-            let result = try await Task.detached(priority: .userInitiated) {
-                try DigitalMixtapeExporter.export(request, into: destinationParent) { try work.startItem($0) }
+            let result = try await Task.detached(priority: .userInitiated) { () -> DigitalMixtapeResult in
+                // The song of a CUE album would else be the whole album.
+                let cut = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeep-Mixtape-\(UUID().uuidString)", isDirectory: true)
+                defer { try? FileManager.default.removeItem(at: cut) }
+                var request = request
+                request.tracks = try await CueSongCopies.ownFiles(for: request.tracks, in: cut) { _ in try work.throwIfStopped() }
+                return try DigitalMixtapeExporter.export(request, into: destinationParent) { try work.startItem($0) }
             }.value
 
             lastMixtapeResult = result

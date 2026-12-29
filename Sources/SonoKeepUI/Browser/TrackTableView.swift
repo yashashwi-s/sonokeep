@@ -5466,7 +5466,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                         guard let self else { return }
                         Task {
                             if context.targetCount > 1 {
-                                let tracks = await resolver.resolveTargetTracks()
+                                let tracks = await self.appState.songsUnlessStopped { await resolver.resolveTargetTracks() }
                                 if !tracks.isEmpty {
                                     await self.appState.playTracks(tracks)
                                 }

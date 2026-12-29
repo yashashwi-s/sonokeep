@@ -74,4 +74,17 @@ final class MobileStagesTests: XCTestCase {
         XCTAssertFalse(screens.isExternalDisplayConnected)
         XCTAssertEqual(awake.isKeepingAwake, before)
     }
+
+    /// While the radio played, the second screen showed the song that was paused for it, with its cover and lyrics.
+    @MainActor
+    func testTheSecondScreenNamesTheStationThatIsHeard() {
+        func words(_ title: String, _ artist: String) -> [String] {
+            let words = ExternalDisplayStation.words(title: title, artist: artist, station: "Night Radio")
+            return [words.title, words.below]
+        }
+        XCTAssertEqual(words("Night Radio", ""), ["Night Radio", ""], "The station has announced nothing yet")
+        XCTAssertEqual(words("", ""), ["Night Radio", ""])
+        XCTAssertEqual(words("Blue", ""), ["Blue", "Night Radio"])
+        XCTAssertEqual(words("Blue", "Miles"), ["Blue", "Miles"])
+    }
 }

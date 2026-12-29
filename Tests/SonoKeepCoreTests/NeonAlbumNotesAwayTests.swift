@@ -1,7 +1,6 @@
 import XCTest
 @testable import SonoKeepCore
 
-/// Target: SonoKeepCoreTests. For ba1281ce on `claude/neon-speed-wip-launch-lists`.
 final class NeonAlbumNotesAwayTests: XCTestCase {
     /// The notes are read at the first question now, no longer at the start. A folder that is away in that moment
     /// (a drive that was pulled out) must not count as "no notes", or the next saved note replaces all others.

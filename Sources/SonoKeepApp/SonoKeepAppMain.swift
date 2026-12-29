@@ -404,7 +404,10 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
         }
         if !audioURLs.isEmpty {
             let files = audioURLs
-            Task { @MainActor in await self.playOpenedFiles(files, appState: appState) }
+            Task { @MainActor in
+                await appState.ensureBootstrapped()
+                await appState.openFiles(files)
+            }
         }
         if skippedWMACount > 0 {
             let count = skippedWMACount
@@ -418,33 +421,6 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
                 )
             }
         }
-    }
-
-    /// Plays everything opened together as one queue, in the order Finder listed it.
-    private func playOpenedFiles(_ files: [URL], appState: AppState) async {
-        await appState.ensureBootstrapped()
-        var tracks: [Track] = []
-        var added: [Track] = []
-        for url in files {
-            if let existing = try? await appState.database.fetchTrack(filePath: url.path) {
-                tracks.append(existing)
-            } else if let track = await Task.detached(operation: {
-                try? MetadataIO.readTrack(at: url, sourceID: nil).track
-            }).value {
-                tracks.append(track)
-                added.append(track)
-            }
-        }
-        if !added.isEmpty {
-            try? await appState.database.upsertTracks(added)
-            await appState.reloadTracksFromDatabase()
-        }
-        if tracks.count == 1 {
-            await appState.playTrack(tracks[0])
-        } else if !tracks.isEmpty {
-            await appState.playTracks(tracks)
-        }
-        if tracks.count < files.count { appState.sayOpenedFilesNotRead(files.count - tracks.count) }
     }
 
     private func installGetURLEventHandler() {
