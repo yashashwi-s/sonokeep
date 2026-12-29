@@ -169,10 +169,54 @@ private struct ExternalDisplayLivingRoomContent: View {
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+
+            if let radio = playback.liveRadio {
+                ExternalDisplayStation(radio: radio)
+            }
         }
         .mobileTheme(cosmetics: libraryStore.cosmetics, entitlement: supporter.entitlement)
         .environment(\.mobilePlaybackController, playback)
         .environment(\.nowPlayingLibrary, libraryStore)
+    }
+}
+
+/// While the radio plays, the other screen shows the station and not the song that was paused for it.
+struct ExternalDisplayStation: View {
+    @ObservedObject var radio: MobileRadioStore
+
+    /// The song the station announces and who plays it, or only the station.
+    static func words(title: String, artist: String, station: String) -> (title: String, below: String) {
+        if title.isEmpty || title == station { return (station, artist) }
+        return (title, artist.isEmpty ? station : artist)
+    }
+
+    var body: some View {
+        if radio.isOn, let station = radio.activeStation {
+            let words = Self.words(title: radio.liveTitle, artist: radio.liveArtist, station: station.name)
+            ZStack(alignment: .topTrailing) {
+                Color.black.ignoresSafeArea()
+                VStack(spacing: 16) {
+                    Image(systemName: "dot.radiowaves.left.and.right")
+                        .font(.system(size: 64, weight: .light))
+                        .foregroundStyle(.white.opacity(0.7))
+                    Text(words.title)
+                        .font(.system(size: 48, weight: .bold))
+                        .foregroundStyle(.white)
+                    Text(words.below)
+                        .font(.title)
+                        .foregroundStyle(.white.opacity(0.7))
+                }
+                .multilineTextAlignment(.center)
+                .padding(60)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                ExternalDisplayClockPill()
+                    .environment(\.colorScheme, .dark)
+                    .padding(.top, 24)
+                    .padding(.horizontal, 36)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
     }
 }
 
