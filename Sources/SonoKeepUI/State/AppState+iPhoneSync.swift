@@ -947,6 +947,17 @@ struct PhoneSyncIdentity: Equatable {
     let keychainService: String
     /// `nil` for the name of the Mac.
     let displayName: String?
+
+    /// More than 63 bytes do not fit into the name of a network service. The library stays readable beside a Mac with a
+    /// long name, because it is what tells the two apart on the phone.
+    static func displayName(mac: String, library: String) -> String? {
+        guard !library.isEmpty else { return nil }
+        let room = 63 - " ()".utf8.count
+        var mac = mac, library = library
+        while !mac.isEmpty, mac.utf8.count > max(room / 2, room - library.utf8.count) { mac.removeLast() }
+        while !library.isEmpty, mac.utf8.count + library.utf8.count > room { library.removeLast() }
+        return "\(mac) (\(library))"
+    }
 }
 
 extension AppState {
@@ -958,14 +969,10 @@ extension AppState {
               let library = activeLibraryEntry else {
             return PhoneSyncIdentity(stateDirectory: folder, keychainService: SyncKeychainStore.defaultService, displayName: nil)
         }
-        // More than 63 bytes do not fit into the name of a network service.
-        let mac = Host.current().localizedName ?? "SonoKeep Mac"
-        var name = library.name
-        while !name.isEmpty, "\(mac) (\(name))".utf8.count > 63 { name.removeLast() }
         return PhoneSyncIdentity(
             stateDirectory: folder.appendingPathComponent("Libraries/\(library.id.uuidString)", isDirectory: true),
             keychainService: "\(SyncKeychainStore.defaultService).\(library.id.uuidString)",
-            displayName: name.isEmpty ? nil : "\(mac) (\(name))"
+            displayName: PhoneSyncIdentity.displayName(mac: Host.current().localizedName ?? "SonoKeep Mac", library: library.name)
         )
     }
 }

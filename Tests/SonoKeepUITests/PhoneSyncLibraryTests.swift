@@ -29,7 +29,8 @@ final class PhoneSyncLibraryTests: XCTestCase {
         let ofOther = state.phoneSyncIdentity
         XCTAssertNotEqual(ofOther.keychainService, ofMain.keychainService)
         XCTAssertNotEqual(state.iPhoneSyncController.server.serverPeerID, macOfMain)
-        XCTAssertTrue(state.iPhoneSyncController.server.serverDisplayName.contains("(Vinyl)"))
+        let shown = state.iPhoneSyncController.server.serverDisplayName
+        XCTAssertTrue(shown.contains("(Vinyl)"), shown)
         XCTAssertTrue(state.renameLibrary(other, to: String(repeating: "é", count: 200)))
         XCTAssertLessThanOrEqual(state.phoneSyncIdentity.displayName?.utf8.count ?? 0, 63)
         XCTAssertEqual(state.phoneSyncIdentity.stateDirectory, ofOther.stateDirectory)
@@ -48,5 +49,15 @@ final class PhoneSyncLibraryTests: XCTestCase {
         let kept = try await state.database.fetchSyncPeers().map(\.peerID)
         XCTAssertEqual(kept, ["phone"])
         await state.teardownIPhoneSyncServer(for: state.database)
+    }
+
+    /// Beside a Mac with a long name the library was cut away, and all libraries had one name on the phone.
+    func testTheLibraryIsReadableBesideAMacWithALongName() {
+        let long = String(repeating: "Mac", count: 30)
+        XCTAssertEqual(PhoneSyncIdentity.displayName(mac: "Mac mini", library: "Vinyl"), "Mac mini (Vinyl)")
+        XCTAssertEqual(PhoneSyncIdentity.displayName(mac: long, library: "Vinyl"), "\(long.prefix(55)) (Vinyl)")
+        XCTAssertEqual(PhoneSyncIdentity.displayName(mac: "Mac mini", library: long), "Mac mini (\(long.prefix(52)))")
+        XCTAssertEqual(PhoneSyncIdentity.displayName(mac: long, library: long), "\(long.prefix(30)) (\(long.prefix(30)))")
+        XCTAssertNil(PhoneSyncIdentity.displayName(mac: long, library: ""))
     }
 }
