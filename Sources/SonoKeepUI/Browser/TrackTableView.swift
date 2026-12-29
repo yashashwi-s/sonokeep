@@ -4698,15 +4698,21 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         func playSelectedRow() {
             if isVirtualizedMode, let tableView {
                 let row = tableView.selectedRow
-                guard row >= 0,
-                      let summary = songShown(at: row) else { return }
-                let targetID = summary.id
+                guard row >= 0 else { return }
+                let shownID = songShown(at: row)?.id
                 let sort = virtualizedSortSpec
                 let query = virtualizedQuery
                 let sourceID = virtualizedSourceID
                 pendingPlayTask?.cancel()
                 pendingPlayTask = Task { [weak self] in
                     guard let self, !Task.isCancelled else { return }
+                    var targetID = shownID
+                    if targetID == nil {
+                        // The list was scrolled far away from the selected song, or its rows are still being read.
+                        let selected = await self.appState.awaitResolvedSelectedTrackIDs()
+                        targetID = await self.appState.resolveOrderedTrackIDs(matching: selected).first
+                    }
+                    guard let targetID, !Task.isCancelled else { return }
                     await self.appState.playTrackFromVirtualizedTable(
                         id: targetID,
                         sort: sort,

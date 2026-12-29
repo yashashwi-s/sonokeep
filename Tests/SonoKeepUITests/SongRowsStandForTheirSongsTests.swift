@@ -105,6 +105,20 @@ final class SongRowsStandForTheirSongsTests: XCTestCase {
         XCTAssertEqual(bench.state.selectedTrackIDs, [songs[2].id, songs[4].id])
     }
 
+    /// Of a large library only the rows around the visible ones are in memory. Return did nothing after scrolling far away.
+    func testReturnPlaysTheSelectedSongWhenItsRowIsNoLongerInMemory() async throws {
+        let (bench, songs) = try await largeLibrary()
+        defer { bench.window.close() }
+        bench.table.selectRowIndexes(IndexSet(integer: 2), byExtendingSelection: false)
+        bench.table.onReload?()
+        bench.state.virtualizedTrackStore.invalidate()
+
+        bench.coordinator.playSelectedRow()
+        await bench.coordinator.pendingPlayTask?.value
+        XCTAssertEqual(bench.state.queueTrackIDs, songs.map(\.id))
+        XCTAssertEqual(bench.state.queueManager.currentTrackID, songs[2].id)
+    }
+
     /// Dragging the first row makes the table look at it last. Its heart was then missing until the list was scrolled.
     func testAHeartShowsInTheRowLookedAtLast() async throws {
         let (bench, songs) = try await largeLibrary()
