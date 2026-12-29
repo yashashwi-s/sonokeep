@@ -3351,7 +3351,9 @@ public final class MobileLibraryStore: ObservableObject {
         if statsChanged { trackStatsVersion &+= 1 }
 
         // Patch only the affected album(s) instead of re-grouping all 5,000 albums
+        // Writing to a published list copies all of it and tells every page, so many songs at once change a list of their own.
         if !touchedAlbumIDs.isEmpty {
+            var nextAlbums = groupedAlbums
             for albumID in touchedAlbumIDs {
                 guard let existing = albumsByID[albumID] else { continue }
                 let updatedAlbumTracks = replacing(touchedTrackIDSet, in: existing.tracks)
@@ -3372,15 +3374,16 @@ public final class MobileLibraryStore: ObservableObject {
                     tracks: updatedAlbumTracks
                 )
                 albumsByID[albumID] = rebuilt
-                if let gIdx = albumIndexByID[albumID], groupedAlbums.indices.contains(gIdx), groupedAlbums[gIdx].id == albumID {
-                    groupedAlbums[gIdx] = rebuilt
-                } else if let gIdx = groupedAlbums.firstIndex(where: { $0.id == albumID }) {
-                    groupedAlbums[gIdx] = rebuilt
+                if let gIdx = albumIndexByID[albumID], nextAlbums.indices.contains(gIdx), nextAlbums[gIdx].id == albumID {
+                    nextAlbums[gIdx] = rebuilt
+                } else if let gIdx = nextAlbums.firstIndex(where: { $0.id == albumID }) {
+                    nextAlbums[gIdx] = rebuilt
                 }
                 if let rIdx = cachedRecentlyAddedAlbums.firstIndex(where: { $0.id == albumID }) {
                     cachedRecentlyAddedAlbums[rIdx] = rebuilt
                 }
             }
+            groupedAlbums = nextAlbums
             // Keep the sorted Albums grid cache alive across surgical patches, updating touched albums in place
             // so context menus, drag-and-drop, and tag editing always read live Track values.
             if let cached = cachedAlbumGridResult {
@@ -3393,9 +3396,10 @@ public final class MobileLibraryStore: ObservableObject {
         }
 
         // Surgically patch affected artists, genres, composers, and folders so no browser group holds stale Track snapshots.
+        var nextArtists = touchedArtistIDs.isEmpty ? [] : artists
         for artistID in touchedArtistIDs {
-            guard let idx = artistIndexByID[artistID], artists.indices.contains(idx) else { continue }
-            let existing = artists[idx]
+            guard let idx = artistIndexByID[artistID], nextArtists.indices.contains(idx) else { continue }
+            let existing = nextArtists[idx]
             let patchedSongs = replacing(touchedTrackIDSet, in: existing.songs)
             let patchedAlbums = replacing(touchedAlbumIDs, in: existing.albums)
             let rebuilt = MobileArtistGroup(
@@ -3405,14 +3409,16 @@ public final class MobileLibraryStore: ObservableObject {
                 songs: patchedSongs,
                 artworkHash: existing.artworkHash
             )
-            artists[idx] = rebuilt
+            nextArtists[idx] = rebuilt
             artistsByID[artistID] = rebuilt
             artistsByFuzzyName[FuzzySearchMatcher.normalize(rebuilt.name)] = rebuilt
         }
+        if !touchedArtistIDs.isEmpty { artists = nextArtists }
 
+        var nextGenres = touchedGenreIDs.isEmpty ? [] : genres
         for genreID in touchedGenreIDs {
-            guard let idx = genreIndexByID[genreID], genres.indices.contains(idx) else { continue }
-            let existing = genres[idx]
+            guard let idx = genreIndexByID[genreID], nextGenres.indices.contains(idx) else { continue }
+            let existing = nextGenres[idx]
             let patchedSongs = replacing(touchedTrackIDSet, in: existing.songs)
             let patchedAlbums = replacing(touchedAlbumIDs, in: existing.albums)
             let rebuilt = MobileCategoryGroup(
@@ -3422,14 +3428,16 @@ public final class MobileLibraryStore: ObservableObject {
                 songs: patchedSongs,
                 artworkHash: existing.artworkHash
             )
-            genres[idx] = rebuilt
+            nextGenres[idx] = rebuilt
             genresByID[genreID] = rebuilt
             genresByFuzzyName[FuzzySearchMatcher.normalize(rebuilt.name)] = rebuilt
         }
+        if !touchedGenreIDs.isEmpty { genres = nextGenres }
 
+        var nextComposers = touchedComposerIDs.isEmpty ? [] : composers
         for composerID in touchedComposerIDs {
-            guard let idx = composerIndexByID[composerID], composers.indices.contains(idx) else { continue }
-            let existing = composers[idx]
+            guard let idx = composerIndexByID[composerID], nextComposers.indices.contains(idx) else { continue }
+            let existing = nextComposers[idx]
             let patchedSongs = replacing(touchedTrackIDSet, in: existing.songs)
             let patchedAlbums = replacing(touchedAlbumIDs, in: existing.albums)
             let rebuilt = MobileCategoryGroup(
@@ -3439,10 +3447,11 @@ public final class MobileLibraryStore: ObservableObject {
                 songs: patchedSongs,
                 artworkHash: existing.artworkHash
             )
-            composers[idx] = rebuilt
+            nextComposers[idx] = rebuilt
             composersByID[composerID] = rebuilt
             composersByFuzzyName[FuzzySearchMatcher.normalize(rebuilt.name)] = rebuilt
         }
+        if !touchedComposerIDs.isEmpty { composers = nextComposers }
 
         if !folders.isEmpty && !touchedTrackIDSet.isEmpty {
             var targetFolderPaths = Set<String>()
