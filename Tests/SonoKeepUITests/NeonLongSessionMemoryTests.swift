@@ -383,4 +383,116 @@ final class NeonLongSessionMemoryTests: XCTestCase {
         XCTAssertFalse(window.titlebarAppearsTransparent)
     }
     #endif
+
+    // MARK: - Commit 5: ArtworkImageCache version cap & AppState/TrackTableView task cancellation
+
+    func testArtworkImageCacheInvalidateBoundsEdgeInkVersionDictionary() {
+        let cache = ArtworkImageCache()
+        let initialGlobalVersion = cache.globalEdgeInkVersionForTesting
+
+        for i in 0..<2_500 {
+            cache.invalidate(hash: "neon-artwork-hash-\(i)")
+        }
+
+        XCTAssertLessThan(
+            cache.edgeInkVersionByHashCountForTesting,
+            1_024,
+            "edgeInkVersionByHash must stay bounded below 1,024 entries"
+        )
+        XCTAssertGreaterThan(
+            cache.globalEdgeInkVersionForTesting,
+            initialGlobalVersion,
+            "globalEdgeInkVersion must bump when edgeInkVersionByHash resets"
+        )
+    }
+
+    func testAppStateDeinitCancelsRemainingComputeAndHydrationTasks() async throws {
+        let primary = try await makePrimaryState()
+        var tasks: [Task<Void, Never>] = []
+
+        func makeSleepingTask() -> Task<Void, Never> {
+            let task = Task {
+                try? await Task.sleep(for: .seconds(60))
+            }
+            tasks.append(task)
+            return task
+        }
+
+        autoreleasepool {
+            let secondary = primary.makeSecondaryBrowserState()
+            secondary.selectionResolutionTask = makeSleepingTask()
+            secondary.pendingSelectionResolutionTask = makeSleepingTask()
+            secondary.statusBarStatsTask = makeSleepingTask()
+            secondary.largeLibraryHydrationTask = makeSleepingTask()
+            secondary.queueHydrationTask = makeSleepingTask()
+            secondary.inFlightQueueHydrationBatchByID[UUID()] = (token: 1, task: makeSleepingTask())
+            secondary.artworkSeedTask = makeSleepingTask()
+            secondary.integrityScanTask = makeSleepingTask()
+            secondary.sonicAnalysisTask = makeSleepingTask()
+            secondary.editionCompareTask = makeSleepingTask()
+            secondary.masteringAtlasMeasureTask = makeSleepingTask()
+            secondary.harmonicAnalysisTask = makeSleepingTask()
+            secondary.harmonicFlowPlanTask = makeSleepingTask()
+            secondary.releaseWindowViewClosures()
+        }
+
+        XCTAssertEqual(tasks.count, 13)
+        XCTAssertEqual(
+            tasks.filter { !$0.isCancelled }.count,
+            0,
+            "AppState.deinit must cancel all pending read/compute/hydration/scan tasks"
+        )
+    }
+
+    #if os(macOS)
+    func testTrackTableCoordinatorTeardownCancelsPendingTasks() async throws {
+        let state = try await makePrimaryState()
+
+        func makeSleepingTask() -> Task<Void, Never> {
+            Task { try? await Task.sleep(for: .seconds(60)) }
+        }
+
+        // 1. Verify dismantleNSView cancels all pending Coordinator tasks.
+        let dismantleTasks: [Task<Void, Never>]
+        do {
+            let coordinator = AppKitTrackTableRepresentable.Coordinator(appState: state)
+            let prefetch = makeSleepingTask()
+            let selSync = makeSleepingTask()
+            let reveal = makeSleepingTask()
+            let play = makeSleepingTask()
+            coordinator.virtualizedPrefetchTasks[0] = prefetch
+            coordinator.virtualizedSelectionSyncTask = selSync
+            coordinator.virtualizedRevealTask = reveal
+            coordinator.pendingPlayTask = play
+            dismantleTasks = [prefetch, selSync, reveal, play]
+
+            AppKitTrackTableRepresentable.dismantleNSView(NSScrollView(), coordinator: coordinator)
+        }
+        XCTAssertEqual(
+            dismantleTasks.filter { !$0.isCancelled }.count,
+            0,
+            "dismantleNSView must cancel all pending Coordinator tasks"
+        )
+
+        // 2. Verify Coordinator.deinit cancels pending tasks even if dismantleNSView was not called.
+        var deinitTasks: [Task<Void, Never>] = []
+        autoreleasepool {
+            let coordinator = AppKitTrackTableRepresentable.Coordinator(appState: state)
+            let prefetch = makeSleepingTask()
+            let selSync = makeSleepingTask()
+            let reveal = makeSleepingTask()
+            let play = makeSleepingTask()
+            coordinator.virtualizedPrefetchTasks[1] = prefetch
+            coordinator.virtualizedSelectionSyncTask = selSync
+            coordinator.virtualizedRevealTask = reveal
+            coordinator.pendingPlayTask = play
+            deinitTasks = [prefetch, selSync, reveal, play]
+        }
+        XCTAssertEqual(
+            deinitTasks.filter { !$0.isCancelled }.count,
+            0,
+            "Coordinator.deinit must cancel all pending tasks"
+        )
+    }
+    #endif
 }

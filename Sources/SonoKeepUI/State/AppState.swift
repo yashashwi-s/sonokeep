@@ -2273,6 +2273,24 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         needleDropTask?.cancel()
         fadeOutStopTask?.cancel()
         vaultIntegrityScanTask?.cancel()
+        selectionResolutionTask?.cancel()
+        pendingSelectionResolutionTask?.cancel()
+        statusBarStatsTask?.cancel()
+        largeLibraryHydrationTask?.cancel()
+        queueHydrationTask?.cancel()
+        for entry in inFlightQueueHydrationBatchByID.values {
+            entry.task.cancel()
+        }
+        artworkSeedTask?.cancel()
+        audioDeviceRefreshTask?.cancel()
+        albumShuffleMetaTask?.cancel()
+        silentOutputWarningTask?.cancel()
+        integrityScanTask?.cancel()
+        sonicAnalysisTask?.cancel()
+        editionCompareTask?.cancel()
+        masteringAtlasMeasureTask?.cancel()
+        harmonicAnalysisTask?.cancel()
+        harmonicFlowPlanTask?.cancel()
         studioLinkTelemetryIdleTask?.cancel()
         studioLinkTelemetryIdleTask = nil
         if let token = studioLinkTelemetryToken, let distributor = studioLinkTelemetryDistributor {

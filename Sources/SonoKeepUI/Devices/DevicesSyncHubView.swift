@@ -1790,6 +1790,9 @@ public struct DevicesSyncHubView: View {
             isError: isError
         )
         activityLog.insert(entry, at: 0)
+        if activityLog.count > 100 {
+            activityLog.removeLast(activityLog.count - 100)
+        }
     }
 }
 

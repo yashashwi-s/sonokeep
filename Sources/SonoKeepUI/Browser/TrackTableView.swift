@@ -2592,6 +2592,10 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         )
     }
 
+    static func dismantleNSView(_ nsView: NSScrollView, coordinator: Coordinator) {
+        coordinator.cancelPendingTasks()
+    }
+
     // MARK: - AppKit Coordinator
 
     @MainActor
@@ -2630,10 +2634,10 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         private var virtualizedSourceID: UUID? = nil
         private var virtualizedSortSpec: TrackSortSpec = TrackSortSpec()
         private var inFlightVirtualizedPages: Set<Int> = []
-        private var virtualizedPrefetchTasks: [Int: Task<Void, Never>] = [:]
-        private var virtualizedSelectionSyncTask: Task<Void, Never>?
-        private var virtualizedRevealTask: Task<Void, Never>?
-        private var pendingPlayTask: Task<Void, Never>?
+        internal var virtualizedPrefetchTasks: [Int: Task<Void, Never>] = [:]
+        internal var virtualizedSelectionSyncTask: Task<Void, Never>?
+        internal var virtualizedRevealTask: Task<Void, Never>?
+        internal var pendingPlayTask: Task<Void, Never>?
         private var lastSyncedVirtualizedSelectionIDs: Set<UUID> = []
         private var lastSyncedSelectionRevision: Int? = nil
         private var lastSyncedSelectionAppStateID: ObjectIdentifier? = nil
@@ -2744,6 +2748,41 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 }
             }
             self.revealObserverToken = NotificationObserverToken(token)
+        }
+
+        deinit {
+            for task in virtualizedPrefetchTasks.values {
+                task.cancel()
+            }
+            virtualizedSelectionSyncTask?.cancel()
+            virtualizedRevealTask?.cancel()
+            pendingPlayTask?.cancel()
+            columnResizePersistTask?.cancel()
+            typedNameTask?.cancel()
+            groupingTask?.cancel()
+            alphabetThrottleWorkItem?.cancel()
+        }
+
+        internal func cancelPendingTasks() {
+            for task in virtualizedPrefetchTasks.values {
+                task.cancel()
+            }
+            virtualizedPrefetchTasks.removeAll()
+            inFlightVirtualizedPages.removeAll()
+            virtualizedSelectionSyncTask?.cancel()
+            virtualizedSelectionSyncTask = nil
+            virtualizedRevealTask?.cancel()
+            virtualizedRevealTask = nil
+            pendingPlayTask?.cancel()
+            pendingPlayTask = nil
+            columnResizePersistTask?.cancel()
+            columnResizePersistTask = nil
+            typedNameTask?.cancel()
+            typedNameTask = nil
+            groupingTask?.cancel()
+            groupingTask = nil
+            alphabetThrottleWorkItem?.cancel()
+            alphabetThrottleWorkItem = nil
         }
 
         private func rebuildRenderCaches() {
