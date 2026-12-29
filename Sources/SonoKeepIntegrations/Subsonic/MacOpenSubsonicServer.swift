@@ -47,7 +47,7 @@ private actor CueSongCutter {
 
 /// Opt-in local LAN OpenSubsonic 1.16.1 HTTP server exposing SonoKeep's Mac library to third-party
 /// clients (Symfonium on Android, Tempo, Feishin, Amperfy, etc.) with zero cloud relays.
-/// Strictly disabled by default; requires explicit username + password salted MD5 authentication on every endpoint.
+/// Strictly disabled by default; requires explicit username + password authentication (salted MD5 `t`+`s` token or legacy `p`/`enc:` password) on every endpoint.
 public final class MacOpenSubsonicServer: @unchecked Sendable {
     public static let defaultPort: UInt16 = 4533
 

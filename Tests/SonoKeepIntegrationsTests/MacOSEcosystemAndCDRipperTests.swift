@@ -330,27 +330,13 @@ final class MacOSEcosystemAndCDRipperTests: XCTestCase {
         XCTAssertNil(KeyCombo.from(keyCode: UInt16(kVK_ANSI_A), modifiers: []))
         XCTAssertNil(KeyCombo.from(keyCode: UInt16(kVK_Escape), modifiers: []))
 
-        // 3. UserDefaults.standard JSON persistence roundtrip under "sonokeep.customHotkeys" + legacy fallback
+        // 3. Isolated UserDefaults JSON persistence roundtrip under "sonokeep.customHotkeys" + legacy fallback
         XCTAssertEqual(GlobalHotkeyManager.userDefaultsKey, "sonokeep.customHotkeys")
-        let defaults = UserDefaults.standard
-        let previousSavedData = defaults.data(forKey: GlobalHotkeyManager.userDefaultsKey)
-        let previousLegacyData = defaults.data(forKey: GlobalHotkeyManager.legacyUserDefaultsKey)
-        defer {
-            if let previousSavedData {
-                defaults.set(previousSavedData, forKey: GlobalHotkeyManager.userDefaultsKey)
-            } else {
-                defaults.removeObject(forKey: GlobalHotkeyManager.userDefaultsKey)
-            }
-            if let previousLegacyData {
-                defaults.set(previousLegacyData, forKey: GlobalHotkeyManager.legacyUserDefaultsKey)
-            } else {
-                defaults.removeObject(forKey: GlobalHotkeyManager.legacyUserDefaultsKey)
-            }
-        }
-        defaults.removeObject(forKey: GlobalHotkeyManager.userDefaultsKey)
-        defaults.removeObject(forKey: GlobalHotkeyManager.legacyUserDefaultsKey)
+        let suiteName = "com.sonokeep.tests.hotkeys.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
 
-        let managerA = GlobalHotkeyManager()
+        let managerA = GlobalHotkeyManager(userDefaults: defaults)
         managerA.isEnabled = false // Keep Carbon global hooks untouched during unit tests
         let customPlayPause = KeyCombo(keyCode: UInt32(kVK_ANSI_P), modifiers: [.command, .shift])
         let customLove = KeyCombo(keyCode: UInt32(kVK_ANSI_H), modifiers: [.control, .option])
@@ -365,7 +351,7 @@ final class MacOSEcosystemAndCDRipperTests: XCTestCase {
         XCTAssertNotNil(decodedJSON["playPause"])
         XCTAssertNotNil(decodedJSON["loveTrack"])
 
-        let managerB = GlobalHotkeyManager()
+        let managerB = GlobalHotkeyManager(userDefaults: defaults)
         managerB.isEnabled = false
         let loaded = managerB.loadBindingsFromDefaults()
         XCTAssertEqual(loaded[.playPause], customPlayPause)
@@ -380,7 +366,7 @@ final class MacOSEcosystemAndCDRipperTests: XCTestCase {
 
         // Legacy fallback read from "MusicBee.CustomHotkeys" still migrates cleanly
         defaults.set(persistedData, forKey: GlobalHotkeyManager.legacyUserDefaultsKey)
-        let managerLegacy = GlobalHotkeyManager()
+        let managerLegacy = GlobalHotkeyManager(userDefaults: defaults)
         managerLegacy.isEnabled = false
         let legacyLoaded = managerLegacy.loadBindingsFromDefaults()
         XCTAssertEqual(legacyLoaded[.playPause], customPlayPause)
