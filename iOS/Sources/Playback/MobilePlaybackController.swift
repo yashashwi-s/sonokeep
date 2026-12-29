@@ -5102,22 +5102,25 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             }
         }
 
-        currentTrack = newTrack
+        // The player was given this song when the one before it began. A heart, stars or new tags since then are in the queue.
+        let song = queue.indices.contains(currentQueueIndex) && queue[currentQueueIndex].id == newTrack.id
+            ? queue[currentQueueIndex] : newTrack
+        currentTrack = song
         isMiniPlayerDismissed = false
-        isCurrentTrackLoved = newTrack.isLoved
+        isCurrentTrackLoved = song.isLoved
         // After a crossfade the song has been heard for some seconds, and the Lock Screen counts on from here.
-        let heard = engine.currentTrack?.id == newTrack.id ? engine.currentPlaybackTimeSeconds : 0.0
-        currentTime = heard.isFinite ? max(0.0, min(heard, max(0.0, newTrack.effectiveDurationSeconds))) : 0.0
-        duration = newTrack.effectiveDurationSeconds
+        let heard = engine.currentTrack?.id == song.id ? engine.currentPlaybackTimeSeconds : 0.0
+        currentTime = heard.isFinite ? max(0.0, min(heard, max(0.0, song.effectiveDurationSeconds))) : 0.0
+        duration = song.effectiveDurationSeconds
         clearABLoop()
-        restoreLyricsOffset(for: newTrack)
-        applyFormatSnapshotToTelemetry(formatSnapshot, fallbackTrack: newTrack)
+        restoreLyricsOffset(for: song)
+        applyFormatSnapshotToTelemetry(formatSnapshot, fallbackTrack: song)
         syncEngineDSPStagesToTelemetry()
-        resetPlaySession(for: newTrack)
+        resetPlaySession(for: song)
         playSessionLastTickWallTime = Date()
 
         if albumSessionController.isSessionActive {
-            albumSessionController.handleTrackStarted(newTrack, telemetry: telemetry)
+            albumSessionController.handleTrackStarted(song, telemetry: telemetry)
             if let finishedID = finishedTrack?.id,
                let breakLabel = albumSessionController.upcomingSideBreakLabel(fromTrackID: finishedID, toTrackID: newTrack.id) {
                 engine.pause()
@@ -5129,7 +5132,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             }
         }
 
-        loadArtworkAndLyricsAsync(for: newTrack)
+        loadArtworkAndLyricsAsync(for: song)
         Task { @MainActor [weak self] in
             await self?.refreshBookmarksForCurrentTrack()
             await self?.refreshPracticeLoopsForCurrentTrack()

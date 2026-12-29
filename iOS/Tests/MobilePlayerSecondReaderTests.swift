@@ -201,6 +201,27 @@ final class MobilePlayerSecondReaderTests: XCTestCase {
         XCTAssertEqual(player.queue.map(\.title), ["One", "First", "Second", "Two"])
     }
 
+    /// The player gets the next song when the one before it begins. A heart or a new title given since then was gone from
+    /// the player and the Lock Screen as soon as that song began, and the next tap there loved it "again".
+    func testAHeartGivenToTheNextSongIsStillThereWhenItBegins() async throws {
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        let one = try writeSong("One"), two = try writeSong("Two")
+        await player.play(tracks: [one, two], startingAt: 0)
+        var edited = two
+        edited.isLoved = true
+        edited.rating = 80
+        edited.title = "Two, corrected"
+        player.syncUpdatedTrack(edited)
+        player.engine.onGaplessTrackAdvanced?(two, player.engine.currentFormatSnapshot)
+        let isShown = await eventually { player.currentTrack?.id == two.id }
+        XCTAssertTrue(isShown)
+        XCTAssertTrue(player.isCurrentTrackLoved)
+        XCTAssertEqual(player.currentTrack?.isLoved, true)
+        XCTAssertEqual(player.currentTrack?.rating, 80)
+        XCTAssertEqual(player.currentTrack?.title, "Two, corrected")
+    }
+
     /// Every "Play Next" kept a whole copy of the queue. Now a step keeps only the songs it took out.
     func testUndoAndRedoGoThroughEveryStepWithoutCopiesOfTheQueue() async throws {
         let a = try writeSong("A"), b = try writeSong("B"), c = try writeSong("C"), d = try writeSong("D")
