@@ -637,6 +637,73 @@ extension LibraryDatabase {
         }
     }
 
+    /// Like `replaceTracks`, for two rows that both stood for the same song: what the user did with either of them counts.
+    public func mergeTracks(_ replacements: [UUID: UUID]) throws {
+        let replacements = replacements.filter { $0.key != $0.value }
+        guard !replacements.isEmpty else { return }
+        try withTransaction {
+            var kept: [UUID: Track] = [:]
+            for (goneID, keptID) in replacements {
+                guard let gone = try fetchTrack(id: goneID), var track = try kept[keptID] ?? fetchTrack(id: keptID) else { continue }
+                track.dateAdded = min(track.dateAdded, gone.dateAdded)
+                track.playCount += gone.playCount
+                track.playCountSyncedBaseline += gone.playCountSyncedBaseline
+                track.skipCount += gone.skipCount
+                track.lastPlayed = [track.lastPlayed, gone.lastPlayed].compactMap { $0 }.max()
+                let ratingDate = track.ratingUpdatedAt ?? .distantPast, goneRatingDate = gone.ratingUpdatedAt ?? .distantPast
+                if goneRatingDate > ratingDate || (track.rating == 0 && track.ratingUpdatedAt == nil) {
+                    (track.rating, track.ratingUpdatedAt) = (gone.rating, gone.ratingUpdatedAt)
+                }
+                let heartDate = track.lovedUpdatedAt ?? .distantPast, goneHeartDate = gone.lovedUpdatedAt ?? .distantPast
+                if goneHeartDate > heartDate || (!track.isLoved && track.lovedUpdatedAt == nil) {
+                    (track.isLoved, track.lovedUpdatedAt) = (gone.isLoved, gone.lovedUpdatedAt)
+                }
+                track.isSkippedInAutomation = track.isSkippedInAutomation || gone.isSkippedInAutomation
+                track.resumePositionSeconds = track.resumePositionSeconds ?? gone.resumePositionSeconds
+                if track.userEditedFields.isEmpty, !gone.userEditedFields.isEmpty {
+                    track.copyUserEdits(from: gone)
+                    track.userEditedFields = gone.userEditedFields
+                }
+                kept[keptID] = track
+            }
+            try upsertTracks(Array(kept.values))
+            try replaceTracks(replacements.filter { kept[$0.value] != nil })
+        }
+    }
+
+    /// After a folder got a new name or place: a row that stood for the same file before, such as the one of a song deleted
+    /// there earlier, goes into the row of the song that is there now. Returns the rows that are gone.
+    @discardableResult
+    public func mergeRowsOfSameSongs(in folder: String, sourceID: UUID, keepingOldest: Bool = false) throws -> Set<UUID> {
+        let dir = Self.normalizeDirectoryPrefix(folder)
+        let isOlder = "(t.date_added < o.date_added OR (t.date_added = o.date_added AND t.id < o.id))"
+        let stays = keepingOldest ? isOlder : "(t.is_offline < o.is_offline OR (t.is_offline = o.is_offline AND \(isOlder)))"
+        let stmt = try prepare("""
+        SELECT o.id, t.id
+        FROM tracks t JOIN tracks o ON o.file_path = t.file_path AND o.id != t.id
+            AND o.cue_track_number IS t.cue_track_number AND o.cue_sheet_path IS t.cue_sheet_path
+        WHERE t.source_id = ? AND t.file_path >= ? AND t.file_path < ?
+            AND \(stays);
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, sourceID.uuidString)
+        Self.bindText(stmt, 2, dir == "/" ? "/" : dir + "/")
+        Self.bindText(stmt, 3, dir == "/" ? "0" : dir + "0")
+        var replacements: [UUID: UUID] = [:]
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            guard let gone = UUID(uuidString: Self.columnString(stmt, 0)), let kept = UUID(uuidString: Self.columnString(stmt, 1)) else { continue }
+            replacements[gone] = kept
+        }
+        // Three rows for one file: each goes to the one that stays in the end.
+        for (gone, kept) in replacements {
+            var last = kept, steps = 0
+            while let next = replacements[last], next != gone, steps < 100 { (last, steps) = (next, steps + 1) }
+            replacements[gone] = last
+        }
+        try mergeTracks(replacements)
+        return Set(replacements.keys)
+    }
+
     // MARK: - Track Queries
 
     public func fetchTrack(id: UUID) throws -> Track? {
@@ -767,6 +834,52 @@ extension LibraryDatabase {
             results.append(Self.readTrack(from: stmt))
         }
         return results
+    }
+
+    /// Songs marked as away in a folder, whose path is written the way the library has it.
+    public func fetchOfflineTracks(in folder: String) throws -> [Track] {
+        let dir = Self.normalizeDirectoryPrefix(folder)
+        let stmt = try prepare("SELECT id FROM tracks WHERE file_path >= ? AND file_path < ? AND is_offline = 1;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, dir == "/" ? "/" : dir + "/")
+        Self.bindText(stmt, 2, dir == "/" ? "0" : dir + "0")
+        var ids: [UUID] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            if let id = UUID(uuidString: Self.columnString(stmt, 0)) { ids.append(id) }
+        }
+        return try fetchTracks(ids: ids, includeBlobs: true)
+    }
+
+    /// Songs added since `date` that nobody has rated, loved or played yet, with files of one of these sizes.
+    public func fetchUntouchedTracks(addedSince date: Date, fileSizes: Set<Int64>) throws -> [Track] {
+        let stmt = try prepare("""
+        SELECT id, file_size FROM tracks
+        WHERE date_added >= ? AND is_offline = 0 AND play_count = 0 AND rating = 0 AND is_loved = 0;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_double(stmt, 1, date.timeIntervalSince1970)
+        var ids: [UUID] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            if fileSizes.contains(Self.columnInt64(stmt, 1)), let id = UUID(uuidString: Self.columnString(stmt, 0)) { ids.append(id) }
+        }
+        return try fetchTracks(ids: ids)
+    }
+
+    /// Songs whose file had this size and time when it was last read. A file that is moved keeps both.
+    public func fetchTracks(fileSize: Int64, modified: Date) throws -> [Track] {
+        guard fileSize > 0 else { return [] }
+        let stmt = try prepare("""
+        SELECT id FROM tracks
+        WHERE rowid IN (SELECT rowid FROM tracks WHERE file_size = ?) AND ABS(date_modified - ?) < 1;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_int64(stmt, 1, fileSize)
+        sqlite3_bind_double(stmt, 2, modified.timeIntervalSince1970)
+        var ids: [UUID] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            if let id = UUID(uuidString: Self.columnString(stmt, 0)) { ids.append(id) }
+        }
+        return try fetchTracks(ids: ids, includeBlobs: true)
     }
 
     /// Like `fetchTracks(filePath:)`, but also finds rows that stored the file name with other letter case
@@ -911,6 +1024,15 @@ extension LibraryDatabase {
 
     /// Single-query scan manifest for a source, keyed by `file_path`, for fast incremental rescans.
     public func fetchScanManifest(sourceID: UUID) throws -> [String: [TrackScanFingerprint]] {
+        try fetchScanManifest(sourceID: sourceID, comparison: "=")
+    }
+
+    /// The same for the songs of all other music folders and those of none.
+    public func fetchScanManifest(outside sourceID: UUID) throws -> [String: [TrackScanFingerprint]] {
+        try fetchScanManifest(sourceID: sourceID, comparison: "IS NOT")
+    }
+
+    private func fetchScanManifest(sourceID: UUID, comparison: String) throws -> [String: [TrackScanFingerprint]] {
         let stmt = try prepare("""
         SELECT id, file_path, file_size, date_modified, cue_sheet_path, cue_track_number, is_offline, source_id, legacy_metadata_guard,
                duration_seconds <= 0 AND is_corrupt = 0,
@@ -918,7 +1040,7 @@ extension LibraryDatabase {
                     THEN title || char(10) || album ELSE NULL END,
                artists_json
         FROM tracks
-        WHERE source_id = ?;
+        WHERE source_id \(comparison) ?;
         """)
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, sourceID.uuidString)
@@ -943,7 +1065,7 @@ extension LibraryDatabase {
                 cueSheetPath: Self.columnOptionalString(stmt, 4),
                 cueTrackNumber: Self.columnOptionalInt(stmt, 5),
                 isOffline: Self.columnBool(stmt, 6),
-                sourceID: sourceID,
+                sourceID: UUID(uuidString: Self.columnString(stmt, 7)),
                 hasLegacyMetadataGuard: Self.columnBool(stmt, 8),
                 hasNoLength: Self.columnBool(stmt, 9),
                 unusualText: unusualText
