@@ -35,7 +35,7 @@ print(f"{at(now)}  5-hour window: {used:.0f} % used, new one at {at(reset)} (in 
 iso = lambda t: D.datetime.fromtimestamp(t, D.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 print('For BOARD.json: "limits": ' + json.dumps({'at': iso(now), 'window': round(used), 'reset': iso(reset), 'week': round(week)}))
 look = 20
-BREAK, GOAL, MOST = now >= 1798207200, 8, 10      # after 25 December 19:30: at least 8 % of the week every day
+BREAK, TOP = now >= 1798207200, 80      # the owner on 29 December: use up to 80 % of the week, which ends on 1 January 19:30
 def git(*a, text=None):
     r = subprocess.run(['git', '-C', os.environ['REPO'], '-c', 'user.name=Claude', '-c', 'user.email=noreply@anthropic.com', *a], input=text, text=True, capture_output=True, timeout=60)
     return r.stdout.strip() if r.returncode == 0 else ''
@@ -57,18 +57,19 @@ if BREAK and at(now, '%Y-%m-%d') == '2026-12-25' or now >= 1798810200:      # un
 if BREAK:
     day = {'week_at_start': round(week), 'started': at(now)}
     alive('The daily run is working [skip ci]'); today = round(week) - day['week_at_start']
-    print(f"Today: {today} % of the week since {day['started']}. Goal: at least {GOAL} %.")
-    if today >= MOST or week >= 75:
-        print('ENOUGH FOR TODAY. Save and push everything, answer the comments, bring the board up to date, end the run.'); raise SystemExit
-    if today >= GOAL:
-        print('GOAL REACHED. Finish and prove what is begun, start nothing new, push, answer the comments, end the run.'); raise SystemExit
+    print(f"This week: {week:.0f} % used, the owner allows {TOP} %. Today: {today} % since {day['started']}.")
+    if week >= TOP - 1:
+        print(f'ENOUGH: {TOP} % of the week are reached. Every subagent saves and ends now. Push everything, bring the board up to date, end the run.'); raise SystemExit
+    if week >= TOP - 5:
+        print('GOAL NEARLY REACHED. Start nothing new, no new subagents. Finish and prove what is begun, push, answer the comments, bring CLOUD-REPORT.md up to date, end the run.'); raise SystemExit
 if used + pace * 4 >= 96 and left > 3:
     s = int(min(left * 60 + 120, 7000)); go = now + left * 60 + 120
     if BREAK: alive(f'The daily run waits for the new window [waits until {at(go)}] [skip ci]')
     print(f'WAIT: the window is nearly used up. Let every subagent save its work and stop, push everything now, start nothing new.\n'
           f'Last commit message: "docs: waiting for the new window [waits until {at(go)}] [skip ci]". Then run `sleep {s}` with run_in_background and timeout 7200000, end the turn, and go on in this session when it wakes you (this script first).'); raise SystemExit
-if used + pace * 15 >= 94 and left > 15: print('SLOW: start no new subagents, let the running ones finish their point, push finished work.')
-elif BREAK: print(f'GO ON: {GOAL - today} % are still to be used today. ' + ('Start more subagents for independent parts, up to six at a time.' if pace < .25 else 'The pace is right.'))
+if BREAK and used >= 88: print('ONLY NEON: the last part of the window belongs to the check of what Neon pushed. All other subagents save their work and stop.')
+elif used + pace * 15 >= 94 and left > 15: print('SLOW: start no new subagents, let the running ones finish their point, push finished work.')
+elif BREAK: print(f'GO ON: {TOP - week:.0f} % of the week may still be used. ' + ('Start more subagents for independent parts, up to eight at a time.' if end < 88 and left > 10 else 'The pace is right.'))
 elif end < 90 and left > 10: print(f'MORE: there is room. Start {1 if end > 70 else 2} more subagent{"" if end > 70 else "s"} if independent work is open (all runs read the same number, so not more at once).')
 else: print('KEEP: the pace is right.')
 if pace: look = max(4, min(20, int((93 - used) / pace / 2) or 4))
