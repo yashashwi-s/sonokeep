@@ -5434,10 +5434,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             Task { @MainActor in
                 guard !target.isSwitchingLibrary, target.activeLibraryGeneration == expectedGen,
                       ObjectIdentifier(target.database) == expectedDBID else { return }
-                try? await targetDB.deleteSidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.savedQueue, entityID: id.uuidString)
                 // Newer than its deletion, otherwise the next sync with an iPhone deletes it again.
                 var back = removed
-                back.updatedAt = Date()
+                back.updatedAt = (try? await targetDB.takeBackDeletion(of: id.uuidString, entityKind: SidecarMergeEngine.EntityKind.savedQueue)) ?? Date()
                 try? await targetDB.upsertSavedQueue(back)
                 if wasActive { target.activeListeningSessionID = id }
                 await target.refreshSavedListeningSessions()
@@ -7700,10 +7699,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         ))
         if registerUndo, let removed {
             registerLibraryUndo(String(localized: "Delete Loop")) { state in
-                try? await state.database.deleteSidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.practiceLoop, entityID: id.uuidString)
                 // Newer than its deletion, otherwise the next sync with an iPhone deletes it again.
                 var back = removed
-                back.updatedAt = Date()
+                back.updatedAt = (try? await state.database.takeBackDeletion(of: id.uuidString, entityKind: SidecarMergeEngine.EntityKind.practiceLoop)) ?? Date()
                 try? await state.database.upsertPracticeLoop(back)
                 await state.reloadPracticeLoopsOfCurrentTrack()
             } redo: { state in

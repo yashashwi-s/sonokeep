@@ -516,6 +516,14 @@ extension LibraryDatabase {
         return SyncMergeEngine.nextMonotonicTimestamp(after: Self.columnDate(stmt, 0), now: date)
     }
 
+    /// For Undo of a deletion: forgets the deletion and returns the date for what comes back. It is later than the
+    /// deletion, also when that was dated by a device whose clock runs ahead. Otherwise the next sync deletes it again.
+    public func takeBackDeletion(of entityID: String, entityKind: String, now: Date = Date()) throws -> Date {
+        let date = try editTime(afterDeletionOf: entityID, entityKind: entityKind, date: now)
+        try deleteSidecarTombstone(entityKind: entityKind, entityID: entityID)
+        return date
+    }
+
     public func upsertSidecarTombstone(_ tombstone: SidecarTombstone) throws {
         try upsertSidecarTombstones([tombstone])
     }

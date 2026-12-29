@@ -1370,13 +1370,11 @@ extension AppState {
                           target.activeLibraryGeneration == expectedGen,
                           ObjectIdentifier(target.database) == expectedDBID else { return }
                     let db = target.database
-                    try? await db.deleteSidecarTombstone(
-                        entityKind: SidecarMergeEngine.EntityKind.bookmark,
-                        entityID: removed.id.uuidString
-                    )
                     // Newer than its deletion, otherwise the next sync with an iPhone deletes it again. It has no other date.
                     var back = removed
-                    back.createdAt = Date()
+                    back.createdAt = (try? await db.takeBackDeletion(
+                        of: removed.id.uuidString, entityKind: SidecarMergeEngine.EntityKind.bookmark
+                    )) ?? Date()
                     try? await db.upsertBookmark(back)
                     await target.reloadBookmarksCaches()
                 }
