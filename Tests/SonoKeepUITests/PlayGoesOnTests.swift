@@ -511,6 +511,7 @@ final class PlayGoesOnTests: XCTestCase {
         state.currentTrack = state.tracksByID[songs[1].id]
         // The remote does not wait for them. It has them when it asks again.
         XCTAssertNil(MacRemoteControlCoordinator.snapshot(from: state).lyricsSyncedLRC)
+        _ = await state.lyricsOfShownSong()
         state.currentTrack = state.tracksByID[songs[0].id]
         XCTAssertNil(MacRemoteControlCoordinator.snapshot(from: state).lyricsSyncedLRC)
         await eventually { MacRemoteControlCoordinator.snapshot(from: self.state).lyricsSyncedLRC != nil }

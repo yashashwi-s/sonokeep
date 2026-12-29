@@ -6333,7 +6333,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let key = shownLyricsKey
         if let loadedLyrics, loadedLyrics.key == key { return loadedLyrics.lyrics }
         let lyrics = await loadLyrics(for: song)
-        if key == shownLyricsKey { loadedLyrics = (key, lyrics) }
+        if key == shownLyricsKey, !Task.isCancelled { loadedLyrics = (key, lyrics) }
         return lyrics
     }
 
@@ -6348,7 +6348,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 if self?.lyricsBeingLoaded == key { self?.lyricsBeingLoaded = nil }
             }
         }
-        return nil
+        // During a scan the library changes all the time. The words of the same song stay until they are read again.
+        return loadedLyrics?.key.first == key.first ? loadedLyrics?.lyrics : nil
     }
 
     func isSampleLibrarySource(_ source: LibrarySource) -> Bool {
