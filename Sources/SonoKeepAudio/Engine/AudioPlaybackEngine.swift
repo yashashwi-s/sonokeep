@@ -3319,7 +3319,11 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     /// to drop stale async continuations, reader events, and render callbacks.
     internal private(set) var playbackGeneration: UInt64 = 0
 
-    private let readerQueue = DispatchQueue(label: "audio.sonokeep.audio.reader", qos: .userInteractive)
+    /// Replaced when a read never comes back from a drive that is gone, see `waitForReaderQueueDrainAsync`.
+    internal private(set) var readerQueue = AudioPlaybackEngine.makeReaderQueue()
+    private static func makeReaderQueue() -> DispatchQueue {
+        DispatchQueue(label: "audio.sonokeep.audio.reader", qos: .userInteractive)
+    }
     private var activeReaderSession: ReaderSession?
     private let feederLock = NSLock()
     private var activeFeeder: GaplessStreamFeeder?
@@ -3412,7 +3416,10 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     private var externalRateRestartTask: Task<Void, Never>?
     /// End of stream reached while paused with the last samples still in the output latency window.
     private var pendingStreamCompletion: (track: Track?, generation: UInt64)?
-    private let feederControlQueue = DispatchQueue(label: "audio.sonokeep.audio.feeder-control", qos: .userInitiated)
+    private var feederControlQueue = AudioPlaybackEngine.makeFeederControlQueue()
+    private static func makeFeederControlQueue() -> DispatchQueue {
+        DispatchQueue(label: "audio.sonokeep.audio.feeder-control", qos: .userInitiated)
+    }
     #if os(macOS)
     private var wakeObserver: NSObjectProtocol?
     #endif
@@ -4577,12 +4584,12 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         // Stop current reader asynchronously (never blocking @MainActor with readerQueue.sync)
         activeReaderSession?.cancel()
         activeReaderSession = nil
-        await waitForReaderQueueDrainAsync()
+        let isReaderFree = await waitForReaderQueueDrainAsync()
         guard generation == playbackGeneration else { return }
 
         // If the reader already promoted to the next track near track end (or feeder is absent),
         // fall back to full play(track:startAt:) instead of seeking inside the next track's decoder!
-        guard let feeder = currentActiveFeeder(), feeder.currentTrack.id == track.id else {
+        guard isReaderFree, let feeder = currentActiveFeeder(), feeder.currentTrack.id == track.id else {
             // The status is read now, not before the waits above: Pause or Play may have been pressed in between.
             try await playInternal(
                 track: track, startAt: clamped, isPrivateAudition: isPrivateABXAuditionActive, pauseWhenReady: status != .playing,
@@ -5193,7 +5200,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     }
 
     private func closeFeederOffMainActor(_ feeder: GaplessStreamFeeder) {
-        readerQueue.async {
+        // Not on the reader's queue: this waits for a read that may never come back.
+        DispatchQueue.global(qos: .utility).async {
             feeder.closeAll()
         }
     }
@@ -5204,13 +5212,29 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         }
     }
 
-    private func waitForReaderQueueDrainAsync() async {
+    /// Waits until the reader that was cancelled has left its queue. A read from a network drive that is gone can hang for
+    /// minutes, and no other song would play until then. After two seconds the queue is left to it: once the read comes
+    /// back, the reader sees that it was cancelled and touches nothing any more. Returns `false` in that case.
+    @discardableResult
+    private func waitForReaderQueueDrainAsync() async -> Bool {
         let queue = readerQueue
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            queue.async {
-                continuation.resume()
+        let isAnswered = OSAllocatedUnfairLock(initialState: false)
+        let drained = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            @Sendable func answer(_ drained: Bool) {
+                let isFirst = isAnswered.withLock { answered in
+                    defer { answered = true }
+                    return !answered
+                }
+                if isFirst { continuation.resume(returning: drained) }
             }
+            queue.async { answer(true) }
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 2) { answer(false) }
         }
+        if !drained, queue === readerQueue {
+            readerQueue = Self.makeReaderQueue()
+            feederControlQueue = Self.makeFeederControlQueue()
+        }
+        return drained
     }
 
     private func seekFeederOffMainActor(feeder: GaplessStreamFeeder, toSeconds seconds: Double) async throws {
