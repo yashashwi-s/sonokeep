@@ -638,13 +638,20 @@ extension LibraryDatabase {
     }
 
     /// Like `replaceTracks`, for two rows that both stood for the same song: what the user did with either of them counts.
+    /// A song that was rated or played itself does not get the rating, plays and edits of another one that only had the same
+    /// file name.
     public func mergeTracks(_ replacements: [UUID: UUID]) throws {
         let replacements = replacements.filter { $0.key != $0.value }
         guard !replacements.isEmpty else { return }
         try withTransaction {
             var kept: [UUID: Track] = [:]
             for (goneID, keptID) in replacements {
-                guard let gone = try fetchTrack(id: goneID), var track = try kept[keptID] ?? fetchTrack(id: keptID) else { continue }
+                guard let gone = try fetchTrack(id: goneID), let stored = try fetchTrack(id: keptID) else { continue }
+                var track = kept[keptID] ?? stored
+                if stored.isUsedAndAnotherSong(than: gone) {
+                    kept[keptID] = track
+                    continue
+                }
                 track.dateAdded = min(track.dateAdded, gone.dateAdded)
                 track.playCount += gone.playCount
                 track.playCountSyncedBaseline += gone.playCountSyncedBaseline

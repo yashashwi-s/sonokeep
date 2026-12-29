@@ -9781,18 +9781,21 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             guard isStillBoundLibrary() else { return }
             if existingTracks.isEmpty || !known.isEmpty {
-                // Written under a passing name, or in place of another song. The song known under the new name stays it.
+                // Written under a passing name, or in place of another song. The song known under the new name stays it,
+                // unless the renamed one is clearly another song with a rating or plays of its own.
                 var merged: [UUID: UUID] = [:]
                 for old in existingTracks {
                     let same = known.first { $0.cueTrackNumber == old.cueTrackNumber && ($0.cueSheetPath == nil) == (old.cueSheetPath == nil) }
-                    if let same { merged[old.id] = same.id }
+                    guard let same else { continue }
+                    if old.isUsedAndAnotherSong(than: same) { merged[same.id] = old.id } else { merged[old.id] = same.id }
                 }
                 if !merged.isEmpty {
                     guard beginWriteOperation() else { return }
                     defer { endWriteOperation() }
                     guard (try? await db.mergeTracks(merged)) != nil, isStillBoundLibrary() else { return }
                     // Another file by now, also when it has the size and the time of the one before.
-                    let unread = merged.values.map { ($0, (fileSize: Int64(0), dateModified: Date.distantPast)) }
+                    let renamed = Set(existingTracks.map(\.id))
+                    let unread = merged.values.filter { !renamed.contains($0) }.map { ($0, (fileSize: Int64(0), dateModified: Date.distantPast)) }
                     try? await db.updateFileStamps(Dictionary(unread, uniquingKeysWith: { first, _ in first }))
                     if spotlightEnabled { try? await spotlight.deleteTracks(ids: Array(merged.keys)) }
                     let stats = try? await db.fetchLibraryStats()
@@ -9852,6 +9855,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 if hasSongs, isStillBoundLibrary() { await scanSource(source) }
                 return
             }
+            // Rows of songs that were deleted earlier from a folder of this name, before anything here is found again.
+            let merged = (try? await db.mergeRowsOfSameSongs(in: newURL.path, sourceID: sourceID)) ?? []
+            guard isStillBoundLibrary() else { return }
             // The music folder inside may have reported them as gone a moment earlier.
             let away = (try? await db.fetchOfflineTracks(in: newURL.path)) ?? []
             let there = away.isEmpty ? [] : await Task.detached(priority: .utility) {
@@ -9864,9 +9870,6 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             guard isStillBoundLibrary() else { return }
             if !there.isEmpty { _ = try? await db.upsertScannedTracks(there) }
             let returned = Set(there.map(\.id))
-            guard isStillBoundLibrary() else { return }
-            // Rows of songs that were deleted earlier from a folder of this name.
-            let merged = (try? await db.mergeRowsOfSameSongs(in: newURL.path, sourceID: sourceID)) ?? []
             guard isStillBoundLibrary() else { return }
             if !merged.isEmpty {
                 if spotlightEnabled { try? await spotlight.deleteTracks(ids: Array(merged)) }
