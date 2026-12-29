@@ -186,14 +186,8 @@ public enum StreamingPlaylistMatcher {
     /// Reads and parses a CSV, M3U/M3U8, or plain text playlist file from disk.
     public static func parse(url: URL) throws -> (sourceName: String, entries: [StreamingPlaylistEntry]) {
         let rawData = try Data(contentsOf: url)
-        let text: String
-        if let utf8 = String(data: rawData, encoding: .utf8) {
-            text = utf8
-        } else if let latin1 = String(data: rawData, encoding: .isoLatin1) {
-            text = latin1
-        } else {
-            text = String(decoding: rawData, as: UTF8.self)
-        }
+        // Excel and Music write UTF-16 when they save text.
+        let text = (try? RFC4180CSV.decode(rawData)) ?? String(decoding: rawData, as: UTF8.self)
         let name = url.deletingPathExtension().lastPathComponent
         let ext = url.pathExtension.lowercased()
         let entries = parse(contents: text, fileExtension: ext)
