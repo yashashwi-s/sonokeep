@@ -227,11 +227,18 @@ extension LibraryDatabase {
         case "integrity":
             let ranks = SpectralVerdict.allCases.map { "WHEN '\($0.rawValue)' THEN \($0.severityRank)" }.joined(separator: " ")
             return ("CASE t.spectral_verdict \(ranks) ELSE \(SpectralVerdict.unscanned.severityRank) END \(dir), t.rowid ASC", .sorting)
-        case "movement", "conductor", "trackNumber", "track_number", "bitrate", "sampleRate", "sample_rate", "bitDepth", "bit_depth",
+        case "bitrate", "trackNumber", "track_number": return (orderByClause(for: sort), groups)
+        case "movement", "conductor", "sampleRate", "sample_rate", "bitDepth", "bit_depth",
              "skipCount", "skip_count", "dateModified", "date_modified", "replayGain", "replaygain", "peakToLoudnessRatio", "plr":
             return (orderByClause(for: sort), .sorting)
         default: return text("t.effective_sort_album", then: "t.disc_number ASC, t.track_number ASC, ")
         }
+    }
+
+    /// The rows of one page, read along the index. Newer versions of SQLite look at a small limit and then rather sort the whole
+    /// library, in album order going down for example. They do not work out a sum, so "+ 0" keeps them on the index.
+    static func pageSQL(for sort: TrackSortSpec) -> String {
+        "SELECT t.rowid FROM tracks t ORDER BY \(rowOrder(for: sort).sql) LIMIT ? + 0 OFFSET ?;"
     }
 
     // MARK: What the list needs
@@ -244,7 +251,7 @@ extension LibraryDatabase {
         // Near the top of the whole library an index gives the page at once.
         let isQuick = order.source == .index || order.source == .indexedGroups && start < 5_000
         if isQuick, !request.sort.field.hasPrefix("virtual:"), knownOrder(request) == nil, try matchingRows(request) == nil {
-            let page = try rowNumbers("SELECT t.rowid FROM tracks t ORDER BY \(order.sql) LIMIT ? OFFSET ?;") { stmt in
+            let page = try rowNumbers(Self.pageSQL(for: request.sort)) { stmt in
                 sqlite3_bind_int64(stmt, 1, Int64(limit))
                 sqlite3_bind_int64(stmt, 2, Int64(start))
             }
