@@ -122,4 +122,18 @@ final class CoreCrashSafetyTests: XCTestCase {
         )
         XCTAssertEqual(bounds.count, 4)
     }
+
+    func testStudioThemeAndLayoutDecodeValidatedRejectsMalformedJSON() {
+        let samples: [Data] = [
+            Data([0x7B, 0x22, 0xFF, 0xFE, 0x22, 0x3A, 0x31, 0x7D]),
+            Data("{\"ki\nnd\":\"sonokeeptheme\"}".utf8),
+            Data("{\"ki\u{0}nd\":\"sonokeeplayout\"}".utf8),
+            Data("{\"\\uZZis\":1,\"kind\":\"sonokeeplayout\"}".utf8),
+            Data("{\"\\x\":1}".utf8)
+        ]
+        for sample in samples {
+            XCTAssertThrowsError(try StudioThemeDocument.decodeValidated(from: sample))
+            XCTAssertThrowsError(try StudioLayoutDocument.decodeValidated(from: sample))
+        }
+    }
 }
