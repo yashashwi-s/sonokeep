@@ -243,4 +243,27 @@ final class MobilePlayerReadTests: XCTestCase {
         let counted = try await database.fetchTrack(id: one.id)
         XCTAssertEqual(counted?.playCount, 2)
     }
+
+    // MARK: - Radio
+
+    /// Getting into the car with the radio on: the song paused long before started and silenced the station.
+    func testTheCarDoesNotReplaceTheStationWithAPausedSong() async throws {
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        let radio = MobileRadioStore(userDefaults: try XCTUnwrap(UserDefaults(suiteName: "audio.sonokeep.tests.\(UUID().uuidString)")))
+        radio.attach(playback: player)
+        await player.play(tracks: try await writeSongs("A"), startingAt: 0)
+        player.pausePlayback()
+        player.setBluetoothAutoResume(true, forDeviceName: "Car")
+        radio.player.play(station: InternetRadioStation(name: "Night Radio", streamURL: "https://radio.invalid/live.mp3"))
+        player.handleRouteChange(kind: .carPlay, name: "Car", reason: .newDeviceAvailable)
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertTrue(radio.isOn)
+
+        // Without the radio the song goes on by itself, as before.
+        radio.stop()
+        player.handleRouteChange(kind: .speaker, name: "iPhone", reason: .oldDeviceUnavailable)
+        player.handleRouteChange(kind: .carPlay, name: "Car", reason: .newDeviceAvailable)
+        XCTAssertTrue(player.isPlaying)
+    }
 }

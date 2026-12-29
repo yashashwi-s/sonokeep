@@ -3907,6 +3907,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             && isBluetoothAutoResumeEnabled(forDeviceName: name)
             && !engine.isInterrupted
             && !isPlaying
+            && liveRadio?.isOn != true
             && currentTrack != nil
             && playbackStatus == .paused {
             resumePlayback()
