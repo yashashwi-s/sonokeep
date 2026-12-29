@@ -291,11 +291,7 @@ public struct MobileDiscoverView: View {
                 let allTracks = result.items.map(\.track)
                 ForEach(Array(result.items.enumerated()), id: \.element.id) { index, item in
                     Button {
-                        if let playback {
-                            Task { await playback.play(tracks: allTracks, startingAt: index, sourceLabel: result.name) }
-                        } else {
-                            store.play(tracks: allTracks, startingAt: index)
-                        }
+                        play(allTracks, at: index, from: result)
                     } label: {
                         HStack(spacing: 10) {
                             Text("\(index + 1)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
@@ -324,11 +320,7 @@ public struct MobileDiscoverView: View {
                     .mobilePointerHover(.highlight)
                     .contextMenu {
                         Button("Play", systemImage: "play.fill") {
-                            if let playback {
-                                Task { await playback.play(tracks: allTracks, startingAt: index, sourceLabel: result.name) }
-                            } else {
-                                store.play(tracks: allTracks, startingAt: index)
-                            }
+                            play(allTracks, at: index, from: result)
                         }
                         Button("Play Next", systemImage: "text.insert") {
                             store.playNext([item.track])
@@ -352,6 +344,14 @@ public struct MobileDiscoverView: View {
         }
     }
 
+    /// The list keeps its songs while hearts, plays and places change. The player gets them as they are now: with an old copy
+    /// a loved song had an empty heart in Now Playing, and the next tap loved it once more.
+    private func play(_ tracks: [Track], at index: Int, from result: DiscoveryPreview) {
+        guard let playback else { return store.play(tracks: tracks, startingAt: index) }
+        let songs = tracks.map { store.track(by: $0.id) ?? $0 }
+        Task { await playback.play(tracks: songs, startingAt: index, sourceLabel: result.name) }
+    }
+
     @ViewBuilder private func queueButtons(_ tracks: [Track]) -> some View {
         Button {
             store.playNext(tracks)
@@ -371,11 +371,7 @@ public struct MobileDiscoverView: View {
         let tracks = result.items.map(\.track)
         return VStack(spacing: 6) {
             Button {
-                if let playback {
-                    Task { await playback.play(tracks: tracks, startingAt: 0, sourceLabel: result.name) }
-                } else {
-                    store.play(tracks: tracks)
-                }
+                play(tracks, at: 0, from: result)
             } label: {
                 Label(tab == .journey ? "Play Journey" : "Play", systemImage: "play.fill")
                     .mobileButtonLabel()
