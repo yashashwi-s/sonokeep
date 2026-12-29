@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-29T17:30:00Z",
-  "now": "The Mac passed every test with all repairs up to the evening. The twenty-third version adds import and backup, network, the tool pages and the iPad, and is being tested on both.",
+  "updated": "2026-12-29T18:20:00Z",
+  "now": "The twenty-fourth version is being tested on the Mac and the iPhone. It has the quicker sync. A fresh reader tries to disprove that sync at the same time.",
   "limits": {
-    "at": "2026-12-29T17:23:20Z",
-    "window": 72,
+    "at": "2026-12-29T18:03:41Z",
+    "window": 79,
     "reset": "2026-12-29T19:30:00Z",
-    "week": 31
+    "week": 32
   },
   "cards": [
     {
@@ -560,6 +560,23 @@
       "media": [],
       "comments": [],
       "updated": "2026-12-29T17:30:00Z"
+    },
+    {
+      "id": "ALL-43",
+      "title": "Sync with nothing new takes no time, and a restored Mac gets its plays back",
+      "type": "speed",
+      "status": "testing",
+      "note": "With 50,000 songs and 100,000 plays a sync with nothing new took 12 seconds and sent 25 MB. Now it takes a fifth of a second and sends 3 KB. When an older backup is restored on the Mac, plays the phone still knows go back to it. A heart given while the phone measures loudness is no longer lost.",
+      "commits": [
+        "a7844c62",
+        "c22fa7bf",
+        "5f132e81",
+        "ebae2861",
+        "d4edf894"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T18:20:00Z"
     }
   ],
   "replies": []

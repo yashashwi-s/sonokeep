@@ -123,8 +123,11 @@ final class EndOfTrackTests: XCTestCase {
         state.fadeOutAndStop(seconds: 1)
         await pause(0.2)
         state.togglePlayPause()
+        await eventually { self.state.playbackEngine.status == .paused }
         await pause(0.2)
         state.togglePlayPause()
+        // On a busy Mac the output needs a moment to start again.
+        await eventually { self.state.playbackEngine.status == .playing }
         await pause(1.2)
         XCTAssertEqual(state.playbackEngine.status, .playing)
     }
