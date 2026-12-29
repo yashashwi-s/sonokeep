@@ -858,10 +858,11 @@ extension LibraryDatabase {
     }
 
     /// Songs added since `date` that nobody has rated, loved or played yet, with files of one of these sizes.
+    /// The plus signs keep SQLite with the index of the date. It took the one of the hearts, which is nearly the whole library.
     public func fetchUntouchedTracks(addedSince date: Date, fileSizes: Set<Int64>) throws -> [Track] {
         let stmt = try prepare("""
         SELECT id, file_size FROM tracks
-        WHERE date_added >= ? AND is_offline = 0 AND play_count = 0 AND rating = 0 AND is_loved = 0;
+        WHERE date_added >= ? AND +is_offline = 0 AND +play_count = 0 AND +rating = 0 AND +is_loved = 0;
         """)
         defer { sqlite3_finalize(stmt) }
         sqlite3_bind_double(stmt, 1, date.timeIntervalSince1970)
