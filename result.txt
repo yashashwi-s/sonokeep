@@ -1,0 +1,6 @@
+mac: build failure, tests skipped
+    |                                  `- error: call can throw but is not marked with 'try'
+    |                                 `- error: call can throw but is not marked with 'try'
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepUITests/TagEditFaultTests.swift:506:33: error: call can throw but is not marked with 'try'
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepUITests/TagEditFaultTests.swift:513:34: error: call can throw but is not marked with 'try'
+No crash report was written: the tests failed without a crash.
