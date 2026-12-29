@@ -4098,17 +4098,16 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             if shouldPause { pause() }
             if let pendingSeek { try? await seek(to: pendingSeek) }
         } catch {
-            // Reset status from .loading to .stopped on failure if still the active generation
-            if generation == playbackGeneration {
-                loadingRequest = nil
-                pendingLoadSeekSeconds = nil
-                isPauseRequestedWhileLoading = false
-                stopReaderAndEngine(releaseHog: true)
-                isDoPActive = false
-                isCurrentlyCrossfading = false
-                setStatus(.stopped)
-                refreshBitPerfectAndSignalPath()
-            }
+            // Another song was chosen or the music was stopped meanwhile. A caller told of this error would stop that song.
+            guard generation == playbackGeneration else { return }
+            loadingRequest = nil
+            pendingLoadSeekSeconds = nil
+            isPauseRequestedWhileLoading = false
+            stopReaderAndEngine(releaseHog: true)
+            isDoPActive = false
+            isCurrentlyCrossfading = false
+            setStatus(.stopped)
+            refreshBitPerfectAndSignalPath()
             throw error
         }
     }
