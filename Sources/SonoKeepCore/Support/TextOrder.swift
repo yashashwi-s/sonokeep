@@ -62,10 +62,17 @@ public enum TrackListSorter {
     ) -> [Track] {
         guard tracks.count > 1 else { return tracks }
         let names = text(for: field, virtualTags: virtualTags).map { TextOrder.ranks(of: tracks.map($0)) }
+        // Songs with the same value keep this order in both directions, as in a large library (`LibraryDatabase.rowOrder`).
+        let groups = innerText(for: field).map { TextOrder.ranks(of: tracks.map($0)) }
+        let keepsAlbums = names != nil && playsAlbums(field)
         let order = tracks.indices.sorted { left, right in
-            var result = names.map { compare($0[left], $0[right]) } ?? .orderedSame
-            if result == .orderedSame { result = compareNumbers(tracks[left], tracks[right], by: field) }
-            if result != .orderedSame { return result == (ascending ? .orderedAscending : .orderedDescending) }
+            var result = names.map { compare($0[left], $0[right], ascending) } ?? compareNumbers(tracks[left], tracks[right], by: field, ascending)
+            if result == .orderedSame, let groups { result = compare(groups[left], groups[right]) }
+            if result == .orderedSame, keepsAlbums {
+                result = compare(tracks[left].discNumber ?? 1, tracks[right].discNumber ?? 1)
+                if result == .orderedSame { result = compare(tracks[left].trackNumber ?? 0, tracks[right].trackNumber ?? 0) }
+            }
+            if result != .orderedSame { return result == .orderedAscending }
             // Titles hardly ever repeat, so giving them places first would take longer.
             return tracks[left].displayTitle.localizedStandardCompare(tracks[right].displayTitle) == .orderedAscending
         }
@@ -79,54 +86,72 @@ public enum TrackListSorter {
             return { VirtualTagEngine.shared.evaluate(definition: tag, for: $0) }
         }
         switch field {
-        case "title": return { $0.sortTitle ?? $0.displayTitle }
-        case "artist": return { $0.sortArtist ?? $0.artistDisplay }
-        case "albumArtist": return { $0.sortAlbumArtist ?? $0.albumArtistDisplay }
+        case "title": return { filled($0.sortTitle) ?? $0.displayTitle }
+        case "artist": return { filled($0.sortArtist) ?? $0.artistDisplay }
+        case "albumArtist": return { filled($0.sortAlbumArtist) ?? $0.albumArtistDisplay }
         case "genre": return { $0.genreDisplay }
-        case "composer": return { $0.sortComposer ?? $0.composerDisplay }
+        case "composer": return { filled($0.sortComposer) ?? $0.composerDisplay }
         case "work": return { $0.work ?? "" }
         case "movement": return { $0.movement ?? "" }
         case "conductor": return { $0.conductorDisplay }
         case "format": return { $0.format.displayName }
         case "trackNumber", "year", "duration", "rating", "playCount", "bitrate", "sampleRate", "dynamicRange", "replayGain",
              "integrity", "dateAdded": return nil
-        default: return { $0.sortAlbum ?? $0.album }
+        default: return albumName
         }
     }
 
-    private static func compareNumbers(_ a: Track, _ b: Track, by field: String) -> ComparisonResult {
+    /// An empty sort name counts as none.
+    private static func filled(_ name: String?) -> String? { name?.isEmpty == false ? name : nil }
+
+    private static func albumName(_ track: Track) -> String { filled(track.sortAlbum) ?? track.album }
+
+    /// Whether the songs of an album follow each other below one value of the column.
+    private static func playsAlbums(_ field: String) -> Bool {
+        !["title", "artist", "genre", "composer", "work", "movement", "conductor", "format"].contains(field)
+    }
+
+    /// What songs with the same value are sorted by next.
+    private static func innerText(for field: String) -> ((Track) -> String)? {
+        if field == "composer" { return { $0.work ?? "" } }
+        return field == "albumArtist" || field.hasPrefix("virtual:") ? albumName : nil
+    }
+
+    private static func compareNumbers(_ a: Track, _ b: Track, by field: String, _ ascending: Bool) -> ComparisonResult {
         switch field {
-        case "year": return compareOptional(a.year, b.year)
-        case "duration": return compare(a.effectiveDurationSeconds, b.effectiveDurationSeconds)
-        case "rating": return compare(a.rating, b.rating)
-        case "playCount": return compare(a.playCount, b.playCount)
-        case "bitrate": return compare(a.bitrateKbps, b.bitrateKbps)
-        case "sampleRate": return compare(a.sampleRate, b.sampleRate)
-        case "dynamicRange": return compareOptional(a.dynamicRangeDR, b.dynamicRangeDR)
-        case "replayGain": return compareOptional(a.replayGainTrackDb, b.replayGainTrackDb)
+        case "year": return compareOptional(a.year, b.year, ascending)
+        case "duration": return compare(a.effectiveDurationSeconds, b.effectiveDurationSeconds, ascending)
+        case "rating": return compare(a.rating, b.rating, ascending)
+        case "playCount": return compare(a.playCount, b.playCount, ascending)
+        case "bitrate": return compare(a.bitrateKbps, b.bitrateKbps, ascending)
+        case "sampleRate":
+            let rate = compare(a.sampleRate, b.sampleRate, ascending)
+            return rate != .orderedSame ? rate : compare(a.bitDepth, b.bitDepth, ascending)
+        case "dynamicRange": return compareOptional(a.dynamicRangeDR, b.dynamicRangeDR, ascending)
+        case "replayGain":
+            return compareOptional(a.replayGainTrackDb ?? a.replayGainAlbumDb, b.replayGainTrackDb ?? b.replayGainAlbumDb, ascending)
         case "integrity":
             return compare(SpectralVerdict.resolved(from: a.spectralVerdict).severityRank,
-                           SpectralVerdict.resolved(from: b.spectralVerdict).severityRank)
-        case "dateAdded": return compare(a.dateAdded, b.dateAdded)
-        case "title", "artist", "albumArtist", "genre", "composer", "work", "movement", "conductor", "format": return .orderedSame
-        case _ where field.hasPrefix("virtual:"): return .orderedSame
-        default: // The songs of an album, and the track number column.
-            let disc = compare(a.discNumber ?? 1, b.discNumber ?? 1)
-            return disc != .orderedSame ? disc : compare(a.trackNumber ?? 0, b.trackNumber ?? 0)
+                           SpectralVerdict.resolved(from: b.spectralVerdict).severityRank, ascending)
+        case "dateAdded": return compare(a.dateAdded, b.dateAdded, ascending)
+        default: // The track number column.
+            let disc = compare(a.discNumber ?? 1, b.discNumber ?? 1, ascending)
+            return disc != .orderedSame ? disc : compare(a.trackNumber ?? 999_999, b.trackNumber ?? 999_999, ascending)
         }
     }
 
-    private static func compare<T: Comparable>(_ a: T, _ b: T) -> ComparisonResult {
-        a < b ? .orderedAscending : a > b ? .orderedDescending : .orderedSame
+    /// `.orderedAscending`: `a` stands above `b`.
+    private static func compare<T: Comparable>(_ a: T, _ b: T, _ ascending: Bool = true) -> ComparisonResult {
+        a == b ? .orderedSame : (a < b) == ascending ? .orderedAscending : .orderedDescending
     }
 
-    /// Songs without a value come last.
-    private static func compareOptional<T: Comparable>(_ a: T?, _ b: T?) -> ComparisonResult {
+    /// Songs without a value come last, in both directions.
+    private static func compareOptional<T: Comparable>(_ a: T?, _ b: T?, _ ascending: Bool) -> ComparisonResult {
         switch (a, b) {
         case (nil, nil): .orderedSame
         case (nil, _): .orderedDescending
         case (_, nil): .orderedAscending
-        case (let a?, let b?): compare(a, b)
+        case (let a?, let b?): compare(a, b, ascending)
         }
     }
 }
