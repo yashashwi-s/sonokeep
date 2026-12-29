@@ -32,7 +32,7 @@ public enum LRCBuilderEngine {
 
         var result: [LRCSyncLine] = []
         let tagPattern = try? NSRegularExpression(pattern: #"^\[(\d{1,3}):(\d{2})(?:[\.:](\d{1,3}))?\]"#)
-        let metaPattern = try? NSRegularExpression(pattern: #"^\[(ti|ar|al|by|offset|length|re|ve):(.*)\]$"#, options: [.caseInsensitive])
+        let metaPattern = try? NSRegularExpression(pattern: #"^\[(ti|ar|al|au|by|re|ve|la|id|lr|tool|offset|length|encoding):(.*)\]$"#, options: [.caseInsensitive])
 
         // First pass: collect [offset:ms] header tag (positive offset shifts lyrics earlier).
         var offsetSec = 0.0
