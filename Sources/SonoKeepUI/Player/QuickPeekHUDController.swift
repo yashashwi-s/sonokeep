@@ -191,7 +191,8 @@ private struct QuickPeekHUDView: View {
                         Text("Press Space in SonoKeep to start listening")
                             .font(SKTokens.captionFont(textSize))
                             .foregroundStyle(palette.secondaryInk)
-                            .lineLimit(1)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

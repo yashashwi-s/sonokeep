@@ -188,7 +188,8 @@ public struct LibraryHealthView: View {
                         HStack(spacing: 6) {
                             Text(kind.displayName)
                                 .font(.caption)
-                                .lineLimit(1)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
                             Spacer()
                             Text("\(Self.songCount(kindIssues))")
                                 .font(.caption.monospacedDigit())
@@ -206,7 +207,8 @@ public struct LibraryHealthView: View {
                     HStack(spacing: 6) {
                         Text("Moved-File Relinker")
                             .font(.caption)
-                            .lineLimit(1)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                         Spacer()
                         Text("\(missingTracksForRelink.count)")
                             .font(.caption.monospacedDigit())
@@ -221,7 +223,8 @@ public struct LibraryHealthView: View {
                     HStack(spacing: 6) {
                         Text("Rip Verification")
                             .font(.caption)
-                            .lineLimit(1)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                         Spacer()
                         Text(appState.preferences.ripVerificationEnabled ? "On" : "Off")
                             .font(.caption2.monospaced())
@@ -234,7 +237,8 @@ public struct LibraryHealthView: View {
                     HStack(spacing: 6) {
                         Text("Audio Integrity Verifier")
                             .font(.caption)
-                            .lineLimit(1)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                         Spacer()
                     }
                     .chosenListRow(selection == .integrityVerifier)

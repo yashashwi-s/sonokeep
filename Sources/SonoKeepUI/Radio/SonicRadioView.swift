@@ -289,7 +289,8 @@ public struct SonicRadioView: View {
                     Text(isDropTargeted ? "Drop track to seed station" : "Drop a track here or pick one")
                         .font(SKTokens.bodyFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
-                        .lineLimit(1)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 

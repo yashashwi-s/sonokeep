@@ -815,7 +815,8 @@ public struct DuplicateQualityMatrixView: View {
             Text("Keys: ↑↓ clusters · ←→ copies · K keep · ⌘⌫ trash cluster")
                 .font(SKTokens.captionFont(textSize))
                 .foregroundStyle(palette.tertiaryInk)
-                .lineLimit(1)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
 
             Spacer()
 

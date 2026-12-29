@@ -737,7 +737,8 @@ public struct InspectorDrawerView: View {
                             Text("Mixed fields preserved unless edited")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
-                                .lineLimit(1)
+                                .lineLimit(3)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }

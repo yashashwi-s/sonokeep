@@ -1300,7 +1300,8 @@ public struct MainWindowView: View {
                     Text("Verify tags, artwork, and loudness before promoting into your main library.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 Spacer(minLength: 8)
