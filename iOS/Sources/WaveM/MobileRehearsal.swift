@@ -277,15 +277,18 @@ struct MobileRehearsal: View {
 
     private var saveLoopButton: some View {
         Button(wm("save")) {
+            guard !busy else { return }
             focusedField = nil
+            busy = true // a second tap would keep the same loop twice
             workspace.perform {
+                defer { busy = false }
                 try await ensureTrack()
                 player.abLoopStartSeconds = a
                 player.abLoopEndSeconds = b
                 guard await player.saveCurrentPracticeLoop() == nil else { return }
                 workspace.error = player.markProblem ?? MobileMusicError.invalid.plainText
             }
-        }.disabled(!valid).buttonStyle(MobileTextButtonStyle())
+        }.disabled(!valid || busy).buttonStyle(MobileTextButtonStyle())
     }
 
     private func timeField(_ label: String, field: TimeField, bound: Binding<Double>) -> some View {
