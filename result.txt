@@ -1,0 +1,5 @@
+mac: build failure, tests skipped
+    |                                      `- error: initializer for conditional binding must have Optional type, not 'AudioPlaybackEngine'
+/Users/runner/work/sonokeep/sonokeep/Sources/SonoKeepUI/WaveM/RehearsalView.swift:198:38: error: initializer for conditional binding must have Optional type, not 'AudioPlaybackEngine'
+/Users/runner/work/sonokeep/sonokeep/Sources/SonoKeepUI/WaveM/RehearsalView.swift:218:38: error: initializer for conditional binding must have Optional type, not 'AudioPlaybackEngine'
+No crash report was written: the tests failed without a crash.
