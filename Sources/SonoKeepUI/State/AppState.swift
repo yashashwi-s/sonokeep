@@ -10011,7 +10011,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 let hasSongs = await Task.detached(priority: .utility) {
                     (try? await FolderWatcher.scanSource(renamed))?.isEmpty == false
                 }.value
-                if hasSongs, isStillBoundLibrary() { await scanSource(source) }
+                guard hasSongs, isStillBoundLibrary() else { return }
+                // Reading a folder can take minutes. Quit would wait for it as for an edit.
+                isWriting = false
+                endWriteOperation()
+                await scanSource(source)
                 return
             }
             // Rows of songs that were deleted earlier from a folder of this name, before anything here is found again.

@@ -351,6 +351,26 @@ final class MovedAndRenamedSongsTests: XCTestCase {
         XCTAssertEqual(songs.map(\.isOffline), [false])
     }
 
+    /// Quit waits for edits, up to half a minute. Reading a folder is none.
+    func testReadingARenamedFolderDoesNotCountAsAnEdit() async throws {
+        let music = try await folder("Music")
+        try write("Music/Album/a.wav", "A")
+        let state = try XCTUnwrap(self.state)
+        var edits: Set<Int> = []
+        let watch = Task { @MainActor in
+            while !Task.isCancelled {
+                if state.isScanning { edits.insert(state.activeWriteOperationCount) }
+                await Task.yield()
+            }
+        }
+        await state.handleFileWatchEvent(.directoryRenamed(from: place("Music/untitled folder"), to: place("Music/Album"), sourceID: music.id))
+        watch.cancel()
+        XCTAssertEqual(edits, [0])
+        XCTAssertEqual(state.activeWriteOperationCount, 0)
+        let songs = try await rows()
+        XCTAssertEqual(songs.map(\.title), ["A"])
+    }
+
     func testAFolderAddedAgainThroughALinkIsTheSameFolder() async throws {
         let music = try await folder("Music")
         try write("Music/a.wav", "A")
