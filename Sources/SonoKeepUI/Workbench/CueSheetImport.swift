@@ -36,28 +36,32 @@ extension AppState {
         return songs
     }
 
-    /// The songs of these files. Those the library does not have yet are added.
-    private func songs(ofFiles files: [URL]) async throws -> [Track] {
-        guard beginWriteOperation() else { throw SonoKeepError.databaseError(String(localized: "Library switch in progress.")) }
-        defer { endWriteOperation() }
-        var songs: [Track] = [], new: [Track] = []
-        for file in files {
-            if let known = try await database.fetchTracks(canonicalFilePath: file.path).first(where: {
-                $0.cueSheetPath == nil && !$0.isOffline
-            }) {
-                songs.append(known)
-            } else if let song = await Task.detached(priority: .userInitiated, operation: {
-                try? MetadataIO.readTrack(at: file, sourceID: nil).track
-            }).value {
-                songs.append(song)
-                new.append(song)
-            }
+    /// Plays files opened in Finder as one queue, in the order Finder listed them. They are read like dropped ones: new
+    /// songs with their covers, and a file with a whole album brings all its songs.
+    public func openFiles(_ files: [URL]) async {
+        let root = musicRoot
+        guard root.beginWriteOperation() else { return }
+        let database = root.database
+        let (read, missing) = await Task.detached(priority: .userInitiated) {
+            let dropped = DroppedFiles(files, isMacAppStore: AppDistribution.isMacAppStore)
+            let read = await dropped.readSongs(database: database, work: WorkCounter(total: dropped.songFileCount))
+            return (read, files.filter { !FileManager.default.fileExists(atPath: $0.path) }.count)
+        }.value
+        if !read.newTracks.isEmpty {
+            try? await database.upsertTracks(read.newTracks)
+            await root.reloadTracksFromDatabase()
         }
-        if !new.isEmpty {
-            try await database.upsertTracks(new)
-            await reloadTracksFromDatabase()
+        root.endWriteOperation()
+        let new = Dictionary(read.newTracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let known = await root.resolveFullTracks(ids: read.trackIDs.filter { new[$0] == nil })
+        let knownByID = Dictionary(known.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let songs = read.trackIDs.compactMap { new[$0] ?? knownByID[$0] }
+        if songs.count == 1 {
+            await playTrack(songs[0])
+        } else if !songs.isEmpty {
+            await playTracks(songs)
         }
-        return songs
+        if read.unreadableCount + missing > 0 { sayOpenedFilesNotRead(read.unreadableCount + missing) }
     }
 
     /// Plays a CUE sheet that was opened in Finder, or says why it cannot be played.
@@ -72,7 +76,7 @@ extension AppState {
             guard let first = files.first else { throw SonoKeepError.fileNotFound(sheet.audioFileName) }
             if isBesideSongs {
                 // Its songs have a file each and are ordinary ones. As songs of the sheet they would be there twice.
-                await root.playTracks(try await root.songs(ofFiles: files), startAt: 0)
+                await openFiles(files)
                 return
             }
             // Songs the library has already are played as they are, with everything the user gave them.

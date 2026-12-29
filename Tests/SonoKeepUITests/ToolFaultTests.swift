@@ -196,6 +196,29 @@ final class ToolFaultTests: XCTestCase {
         XCTAssertEqual(state.queueTrackIDs.compactMap { state.tracksByID[$0]?.title }, ["Song 0", "Song 1", "Song 2"])
     }
 
+    /// A file with a whole album, opened in Finder, played one of its songs, and a new song came without its cover.
+    func testAFileOpenedInFinderBringsAllItsSongsAndItsCover() async throws {
+        let folder = try makeFolder()
+        let state = AppState(inMemory: true)
+        await state.ensureBootstrapped()
+        let album = folder.appendingPathComponent("album.wav"), single = folder.appendingPathComponent("single.wav")
+        try TestFixtures.writeTaggedWAV(to: album, title: "", durationSeconds: 4)
+        let picture = try TestFixtures.makeSolidPNG(width: 40, height: 40, r: 20, g: 90, b: 160)
+        try TestFixtures.writeTaggedWAV(
+            to: single, title: "Single", artworks: [EmbeddedArtwork(kind: .frontCover, mimeType: "image/png", data: picture)]
+        )
+        let sheet = CueSheet(
+            sheetPath: folder.appendingPathComponent("album.cue").path, audioFileName: "album.wav",
+            tracks: [CueTrack(number: 1, title: "One", index01Seconds: 0), CueTrack(number: 2, title: "Two", index01Seconds: 2)]
+        )
+        _ = try await state.importCueSheet(sheet, audioURL: album, sourceID: nil)
+
+        await state.openFiles([album, single, folder.appendingPathComponent("gone.wav")])
+        XCTAssertEqual(state.queueTrackIDs.compactMap { state.tracksByID[$0]?.title }, ["One", "Two", "Single"])
+        XCTAssertNotNil(state.allTracks.first { $0.title == "Single" }?.artworkHash)
+        XCTAssertEqual(state.toast?.isError, true)
+    }
+
     /// An album with a file for each side: only the songs of the first side came into the playlist.
     func testADroppedSheetWithTwoFilesBringsTheSongsOfBoth() async throws {
         let folder = try makeFolder()
