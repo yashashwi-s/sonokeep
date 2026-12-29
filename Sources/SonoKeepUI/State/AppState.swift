@@ -6112,6 +6112,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
               var track = await resolveFullTrack(id: tid),
               // In a large library a song may come from the database. Next was pressed again meanwhile, and that song has started.
               queueManager.currentTrackID == tid else { return .failed }
+        // Stop was pressed meanwhile, or the same song was started again.
+        guard playbackCommandCount == commandCount else { return .overtaken }
         // In a smaller library the song itself knows it, also a newer place that came from the phone.
         if tracksByID[tid] == nil, let place = placesInRecordings[tid] { track.resumePositionSeconds = place }
         self.currentTrack = track
