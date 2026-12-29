@@ -67,6 +67,8 @@ struct TagEditRows: Sendable {
             let prev = previousTracksByID[track.id]
             // Removed from the library meanwhile: saving it would bring it back, without its playlists.
             if rowsNow != nil, prev != nil, rowsNowByID[track.id] == nil { return nil }
+            // The file gets the new year in its release date, and so does the row.
+            if let prev { track = SafeTagWriter.reconcilingReleaseDateWithEditedYear(track, previous: prev) }
             // Rows in memory do not carry the time of the latest rating.
             track.ratingUpdatedAt = [track.ratingUpdatedAt, prev?.ratingUpdatedAt].compactMap { $0 }.max()
             track.lovedUpdatedAt = [track.lovedUpdatedAt, prev?.lovedUpdatedAt].compactMap { $0 }.max()

@@ -2175,7 +2175,9 @@ public final class PortableFolderSyncEngine: Sendable {
                let jpegData = Self.loadBaselineJPEGArtwork(from: sourceURL, maxDimensionPx: artworkPolicy.maxDimensionPx) {
                 artworks = [EmbeddedArtwork(kind: .frontCover, mimeType: "image/jpeg", description: "Cover", data: jpegData)]
             }
-            if let taggedM4A = try? MP4TagCodec.writeMP4(originalData: rawM4A, track: track, artworks: artworks) {
+            var tags = track
+            tags.moveReleaseDateToEditedYear()
+            if let taggedM4A = try? MP4TagCodec.writeMP4(originalData: rawM4A, track: tags, artworks: artworks) {
                 try? taggedM4A.write(to: destinationURL, options: .atomic)
             }
         }

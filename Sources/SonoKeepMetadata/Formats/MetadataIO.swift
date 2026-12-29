@@ -395,6 +395,7 @@ public enum MetadataIO {
             updated.lyricsPlain = onDisk.lyricsPlain
             updated.lyricsSyncedLRC = onDisk.lyricsSyncedLRC
         }
+        updated = SafeTagWriter.reconcilingReleaseDateWithEditedYear(updated, previous: onDisk)
         let original = try SongFileBytes.whole(url)
         let edited = try serializeUpdatedFile(
             originalData: original, fileExtension: url.pathExtension, track: updated, artworks: artworks

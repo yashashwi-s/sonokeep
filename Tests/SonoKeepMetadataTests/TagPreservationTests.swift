@@ -297,6 +297,51 @@ final class TagPreservationTests: XCTestCase {
         XCTAssertNotNil(try Data(contentsOf: url).range(of: block))
     }
 
+    // MARK: - Year and release date
+
+    func testAnEditNeverTakesTheYearOfTheOtherTagInAnMP3() throws {
+        // Another program changed the year in the ID3v2 tag only. The APEv2 tag at the end still has the old one.
+        let url = tempDir.appendingPathComponent("years.mp3")
+        try writeMP3(version: 3, frames: [id3Frame("TIT2", Data("\0Song".utf8)), id3Frame("TYER", Data("\u{0}1995".utf8))], to: url)
+        try appendAPETag([apeItem("Year", Data("1999-02-03".utf8))], to: url)
+        XCTAssertEqual(try MetadataIO.readTrack(at: url).track.year, 1995)
+
+        var track = try MetadataIO.readTrack(at: url).track
+        track.album = "Album"
+        _ = try makeWriter().writeTrack(track, policy: .canWriteTags, operationName: "Edit Album", id3Version: .v24)
+
+        let edited = try MetadataIO.readTrack(at: url).track
+        XCTAssertEqual(edited.album, "Album")
+        XCTAssertEqual(edited.year, 1995)
+        XCTAssertEqual(edited.releaseDate, "1995")
+    }
+
+    func testAYearEditedInTheLibraryReachesACopyOfTheSong() throws {
+        for year in [2001, nil] {
+            let url = tempDir.appendingPathComponent("copy.flac")
+            try writeFLAC(comments: ["TITLE=Song", "DATE=1999-05-01"], to: url)
+            var row = try MetadataIO.readTrack(at: url).track
+            row.year = year
+            row.userEditedFields = [TrackMetadataField.year.rawValue]
+            try MetadataIO.writeUserEdits(of: row, intoCopyAt: url)
+            XCTAssertEqual(try storedComments(in: url), ["TITLE=Song"] + (year == nil ? [] : ["DATE=2001-05-01"]))
+        }
+    }
+
+    func testAZeroAtTheEndOfACommentOrLyricsIsNotPartOfThem() throws {
+        // Written this way by Picard, beets and many others.
+        let url = tempDir.appendingPathComponent("zero.mp3")
+        let frames: [(String, UInt8, String.Encoding)] = [("COMM", 1, .utf16LittleEndian), ("USLT", 3, .utf8)]
+        try writeMP3(version: 4, frames: try frames.map { id, encoding, text in
+            let mark = encoding == 1 ? Data([0xFF, 0xFE]) : Data()
+            let words = try mark + XCTUnwrap("\0".data(using: text)) + mark + XCTUnwrap("Words\0".data(using: text))
+            return id3Frame(id, Data([encoding]) + Data("eng".utf8) + words)
+        }, to: url)
+        let track = try MetadataIO.readTrack(at: url).track
+        XCTAssertEqual(track.comment, "Words")
+        XCTAssertEqual(track.lyricsPlain, "Words")
+    }
+
     // MARK: - APEv2
 
     func testEditingATitleKeepsEveryOtherAPEItem() throws {

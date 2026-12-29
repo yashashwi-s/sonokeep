@@ -162,6 +162,7 @@ public enum FormatConverter {
             var tagTrack = preset.preserveTags ? track : Track(filePath: tempOut.path)
             tagTrack.filePath = tempOut.path
             tagTrack.format = preset.targetFormat
+            tagTrack.moveReleaseDateToEditedYear()
             // Standalone output files are never virtual CUE sub-tracks
             tagTrack.cueSheetPath = nil
             tagTrack.cueTrackNumber = nil
