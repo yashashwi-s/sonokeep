@@ -70,12 +70,9 @@ extension LibraryDatabase {
             let removedPathRows = try removedTrackIdentities(table: "tracks_\(n)")
             let removedPathKeys = Set(removedPathRows.map { CanonicalPath.key($0.filePath) })
             let removedIDStrings = Set(removedIDs.map(\.uuidString))
-            let canonicalOtherIDs = try canonicalMainTrackCandidates(forFoldersOf: removedPathRows.map(\.filePath))
-                .compactMap { row -> String? in
-                    guard !removedIDStrings.contains(row.idString),
-                          removedPathKeys.contains(CanonicalPath.key(row.filePath)) else { return nil }
-                    return row.idString
-                }
+            let canonicalOtherIDs = try canonicalMainTrackCandidates(
+                forFoldersOf: removedPathRows.map(\.filePath), pathKeys: removedPathKeys
+            ).map(\.idString).filter { !removedIDStrings.contains($0) }
             if !canonicalOtherIDs.isEmpty {
                 try forEachRow("INSERT OR IGNORE INTO removed.others_\(n) (id) VALUES (?);", canonicalOtherIDs)
             }
@@ -93,7 +90,7 @@ extension LibraryDatabase {
                 try upsertManualPlaylist(playlist, originDeviceID: originDeviceID)
             }
 
-            try deleteTracks(ids: ids, originDeviceID: originDeviceID)
+            try deleteTracks(ids: ids, originDeviceID: originDeviceID, joinsTransaction: true)
             return RemovedTracksRecord(number: n, playlists: playlistsBefore, trackIDs: removedIDs)
         }
     }
@@ -323,26 +320,40 @@ extension LibraryDatabase {
         return rows
     }
 
-    private func canonicalMainTrackCandidates(forFoldersOf filePaths: [String]) throws -> [RemovalTrackRow] {
+    /// Songs in the library whose path has one of `pathKeys`, which are the keys of songs in the folders of `filePaths`.
+    private func canonicalMainTrackCandidates(forFoldersOf filePaths: [String], pathKeys: Set<String>) throws -> [RemovalTrackRow] {
         guard !filePaths.isEmpty else { return [] }
         let folders = Set(filePaths.map { ($0 as NSString).deletingLastPathComponent })
         var results: [RemovalTrackRow] = []
         var seenIDs = Set<String>()
         func appendRow(_ stmt: OpaquePointer) {
+            let filePath = Self.columnString(stmt, 1)
+            guard pathKeys.contains(CanonicalPath.key(filePath)) else { return }
             let idStr = Self.columnString(stmt, 0)
             guard seenIDs.insert(idStr).inserted else { return }
             results.append(RemovalTrackRow(
                 idString: idStr,
-                filePath: Self.columnString(stmt, 1),
+                filePath: filePath,
                 cueSheetPath: Self.columnOptionalString(stmt, 2),
                 cueTrackNumber: Self.columnOptionalInt(stmt, 3)
             ))
         }
 
         if folders.count > 128 {
-            let stmt = try prepare("SELECT id, file_path, cue_sheet_path, cue_track_number FROM main.tracks;")
+            // The index on the path has all paths side by side, a tenth of the size of the songs.
+            let paths = try prepare("SELECT rowid, file_path FROM main.tracks;")
+            defer { sqlite3_finalize(paths) }
+            var rows: [Int64] = []
+            while sqlite3_step(paths) == SQLITE_ROW {
+                if pathKeys.contains(CanonicalPath.key(Self.columnString(paths, 1))) { rows.append(sqlite3_column_int64(paths, 0)) }
+            }
+            let stmt = try prepare("SELECT id, file_path, cue_sheet_path, cue_track_number FROM main.tracks WHERE rowid = ?;")
             defer { sqlite3_finalize(stmt) }
-            while sqlite3_step(stmt) == SQLITE_ROW { appendRow(stmt) }
+            for row in rows.sorted() {
+                sqlite3_reset(stmt)
+                sqlite3_bind_int64(stmt, 1, row)
+                if sqlite3_step(stmt) == SQLITE_ROW { appendRow(stmt) }
+            }
             return results
         }
 
@@ -428,7 +439,9 @@ extension LibraryDatabase {
             }
         }
 
-        for candidate in try canonicalMainTrackCandidates(forFoldersOf: restoredPaths) {
+        for candidate in try canonicalMainTrackCandidates(
+            forFoldersOf: restoredPaths, pathKeys: Set(restoredByIdentity.keys.map(\.pathKey))
+        ) {
             guard !excludedIDs.contains(candidate.idString),
                   let candidateID = UUID(uuidString: candidate.idString),
                   twins[candidateID] == nil else { continue }
