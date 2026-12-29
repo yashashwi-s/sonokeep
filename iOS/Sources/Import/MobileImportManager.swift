@@ -1888,6 +1888,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         // Files with other music than the song that had their name, until it is known whether that song has another name now.
         var newMusic: [(track: Track, url: URL, prior: TrackScanFingerprint)] = []
         var duplicatePaths: [UUID: String] = [:]
+        // Songs whose name belongs to another file, and only the next scan can say whether theirs is gone.
+        var unclear: [TrackScanFingerprint] = []
         var unreadableNames = Set<String>()
         var unreadableSizes = Set<Int64>()
         var failedDownloads = 0
@@ -1965,6 +1967,16 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             if inPlace, priorEntries.isEmpty, case .imported(let fromFile) = outcome {
                 priorEntries = await earlierVersions(of: fromFile, path: standardizedPath, database: database)
             }
+            // A song whose own file is awaited can still have this name. The title and the length tell whose file it is.
+            if inPlace, case .imported(let fromFile) = outcome, priorEntries.count > 1,
+               priorEntries.allSatisfy({ $0.cueTrackNumber == nil }) {
+                let songs = (try? await database.fetchTracks(ids: priorEntries.map(\.id))) ?? []
+                if let owner = songs.first(where: { Self.isSameSong($0, as: fromFile) }) {
+                    priorEntries.removeAll { $0.id != owner.id }
+                } else {
+                    unclear += priorEntries
+                }
+            }
             if inPlace, case .imported(let fromFile) = outcome, priorEntries.count == 1, let prior = priorEntries.first,
                prior.cueTrackNumber == nil, existingManifest[standardizedPath] != nil,
                let song = try? await database.fetchTrack(id: prior.id),
@@ -1995,6 +2007,20 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             switch outcome {
             case .duplicate(let match) where match.cueTrackNumber == nil:
                 duplicatePaths[match.id] = standardizedPath
+                // A copy of another song has the name of this one now. It played the music of the other for good.
+                if inPlace {
+                    for known in existingManifest[standardizedPath] ?? [] where known.id != match.id && known.cueTrackNumber == nil {
+                        guard match.contentSHA256 != nil else {
+                            unclear.append(known)
+                            continue
+                        }
+                        // With the same title or length it is the same song from another album: then it plays the right music.
+                        guard let song = try? await database.fetchTrack(id: known.id),
+                              song.title.lowercased() != match.title.lowercased(),
+                              abs(song.durationSeconds - match.durationSeconds) > 0.1 else { continue }
+                        displacedSongs.append(known)
+                    }
+                }
             case .failed:
                 unreadableNames.insert(fileURL.lastPathComponent)
                 let size = LinkedFoldersStore.withSecurityScopedAccess(to: rootURL) { _ in
@@ -2018,11 +2044,90 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             }
         }
 
-        // A renamed song that is only in iCloud looks like a new one until it was downloaded. Under the name of a song that
-        // was found elsewhere it looks like that one.
+        // Songs whose own file was not seen under its name, or has the name of another one now.
+        var lost: [UUID: TrackScanFingerprint] = [:]
+        for (path, known) in existingManifest where !presentPaths.contains(path) {
+            for song in known where song.cueTrackNumber == nil { lost[song.id] = song }
+        }
+        for song in displacedSongs + unclear + newMusic.map(\.prior) { lost[song.id] = song }
+        for id in refreshedTrackIDs { lost[id] = nil }
+
+        // Who numbers an album anew often changes its tags too, and then no checksum fits any more. The title and the
+        // length still tell whose file it is.
+        if inPlace, !lost.isEmpty, !newMusic.isEmpty || !tracks.isEmpty {
+            var lostByTitle: [String: [Track]] = [:]
+            for song in (try? await database.fetchTracks(ids: Array(lost.keys))) ?? [] {
+                lostByTitle[song.title.lowercased(), default: []].append(song)
+            }
+            /// The lost song that has this file now. Two with one title are told apart by their album.
+            func owner(of file: Track) -> TrackScanFingerprint? {
+                let found = (lostByTitle[file.title.lowercased()] ?? []).filter {
+                    lost[$0.id] != nil && Self.isSameSong($0, as: file)
+                }
+                let sameAlbum = found.filter { $0.album == file.album }
+                guard let song = sameAlbum.first ?? (found.count == 1 ? found.first : nil) else { return nil }
+                return lost[song.id]
+            }
+            func give(_ file: Track, to song: TrackScanFingerprint) async -> Bool {
+                guard let id = await refreshKnownTrack(
+                    for: .imported(file), at: URL(fileURLWithPath: file.filePath), path: file.filePath, sourceID: sourceID,
+                    linkedRootURL: linkedRootURL, priorEntries: [song], knownIDs: knownIDs, presentPaths: presentPaths,
+                    database: database
+                ) else { return false }
+                lost[id] = nil
+                refreshedTrackIDs.insert(id)
+                return true
+            }
+            var others: [(track: Track, url: URL, prior: TrackScanFingerprint)] = []
+            for file in newMusic {
+                if let song = owner(of: file.track), await give(file.track, to: song) {
+                    displacedSongs.append(file.prior)
+                } else {
+                    others.append(file)
+                }
+            }
+            newMusic = others
+            var left: [Track] = []
+            for file in tracks {
+                var whole = file
+                let isSaved = savedTrackIDs.contains(file.id)
+                guard let song = owner(of: file) else {
+                    left.append(file)
+                    continue
+                }
+                // Saved on the way: its lyrics are only there.
+                if isSaved, let saved = try? await database.fetchTracks(ids: [file.id], includeBlobs: true).first { whole = saved }
+                guard await give(whole, to: song) else {
+                    left.append(file)
+                    continue
+                }
+                report.importedCount -= 1
+                if isSaved {
+                    try? await database.deleteTracks(ids: [file.id])
+                    savedTrackIDs.remove(file.id)
+                }
+            }
+            if left.count != tracks.count {
+                tracks = left
+                flushCursor = 0
+            }
+        }
+
+        // A renamed song that is only in iCloud looks like a new one until it was downloaded. Under the name of another song
+        // it looks like that one, but then its size is not the same.
+        let unread = evictedPaths
+        let sizesInCloud: [String: Int64] = lost.isEmpty || unread.isEmpty ? [:] : await Task.detached(priority: .utility) {
+            LinkedFoldersStore.withSecurityScopedAccess(to: rootURL) { _ in
+                Dictionary(uniqueKeysWithValues: unread.compactMap { path in Self.sizeInCloud(path).map { (path, $0) } })
+            }
+        }.value
+        let lostSizes = Set(lost.values.map(\.fileSize))
         let hasUnreadCloudFiles = evictedPaths.contains { path in
-            guard let known = existingManifest[path] else { return !removedPaths.contains(path) }
-            return known.allSatisfy { refreshedTrackIDs.contains($0.id) }
+            let size = sizesInCloud[path]
+            guard let known = existingManifest[path] else {
+                return !removedPaths.contains(path) || size.map(lostSizes.contains) == true
+            }
+            return !known.contains { !refreshedTrackIDs.contains($0.id) && (size == nil || size == $0.fileSize) }
         }
         for (fromFile, fileURL, prior) in newMusic {
             let isFoundElsewhere = refreshedTrackIDs.contains(prior.id)
@@ -2084,6 +2189,11 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         if abs(song.durationSeconds - fromFile.durationSeconds) < 2 { return true }
         guard song.cueTrackNumber == nil else { return false }
         return song.durationSeconds <= 0 || (song.title == fromFile.title && song.album == fromFile.album)
+    }
+
+    /// The same song in a file whose tags were changed.
+    private nonisolated static func isSameSong(_ song: Track, as file: Track) -> Bool {
+        song.title.lowercased() == file.title.lowercased() && abs(song.durationSeconds - file.durationSeconds) < 0.1
     }
 
     /// The song of the library with the same music as a file that did not change since it was read.
@@ -2727,6 +2837,17 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             let standIn = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).icloud")
             return !FileManager.default.fileExists(atPath: url.path) && FileManager.default.fileExists(atPath: standIn.path)
         }
+    }
+
+    /// The size of a song that is only in iCloud. The stand-in is a small list of what iOS knows about the file.
+    private nonisolated static func sizeInCloud(_ path: String) -> Int64? {
+        let url = URL(fileURLWithPath: path)
+        if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 0 { return Int64(size) }
+        let standIn = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).icloud")
+        guard let data = try? Data(contentsOf: standIn),
+              let facts = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              let size = facts["NSURLFileSizeKey"] as? NSNumber, size.int64Value > 0 else { return nil }
+        return size.int64Value
     }
 
     /// Waits for one song from iCloud. Leaving the app interrupts the wait, not the import.
