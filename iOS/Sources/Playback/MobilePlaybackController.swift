@@ -933,6 +933,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private let loudnessScanner: MobileLoudnessBackgroundScanner?
     private let loudnessBackgroundPolicy: LoudnessBackgroundPolicyBox
     private var loudnessScanStart: Task<Void, Never>?
+    /// What was measured since the app started. The lists on screen keep the copies of the songs they were made with.
+    private var measuredLoudness: [UUID: (gain: Double, peak: Double, at: Date)] = [:]
     private let enableSystemIntegration: Bool
     private let logger = Logger(subsystem: "audio.sonokeep.mac", category: "MobilePlayback")
 
@@ -4638,7 +4640,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             guard generation == playbackGeneration, queue.indices.contains(currentQueueIndex) else { return }
         }
         let resolution = resolvePlayableTrack(queue[currentQueueIndex], queueIndex: currentQueueIndex)
-        let track = resolution.track
+        let track = withMeasuredLoudness(resolution.track)
         let limit = track.effectiveDurationSeconds
         let position = max(0, min(startAtSeconds, limit > 0 ? limit : startAtSeconds))
         currentTime = position
@@ -4700,7 +4702,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             }
             return nil
         }()
-        let next: Track? = rawNext.map { resolvePlayableTrack($0, queueIndex: nextIndex).track }
+        let next: Track? = rawNext.map { withMeasuredLoudness(resolvePlayableTrack($0, queueIndex: nextIndex).track) }
         let skipPreloadForSideBreak: Bool = {
             guard let next else { return false }
             return albumSessionController.upcomingSideBreakLabel(fromTrackID: track.id, toTrackID: next.id) != nil
@@ -4828,7 +4830,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         } ?? false
         applyStopAtEnd(next: next)
         engine.isSequentialAlbumPlayback = isSequentialAlbumContext(current: currentTrack, next: next)
-        engine.preloadNextTrack(crossesSideBreak || isABLoopActive ? nil : next)
+        engine.preloadNextTrack(crossesSideBreak || isABLoopActive ? nil : next.map { withMeasuredLoudness($0) })
     }
 
     /// Whether the song fades out and the music stops with it, or the next one follows.
@@ -5104,7 +5106,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
         // The player was given this song when the one before it began. A heart, stars or new tags since then are in the queue.
         let song = queue.indices.contains(currentQueueIndex) && queue[currentQueueIndex].id == newTrack.id
-            ? queue[currentQueueIndex] : newTrack
+            ? withMeasuredLoudness(queue[currentQueueIndex]) : newTrack
         currentTrack = song
         isMiniPlayerDismissed = false
         isCurrentTrackLoved = song.isLoved
@@ -5920,7 +5922,18 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
     }
 
-    private func applyComputedLoudness(trackID: UUID, result: ReplayGainResult) {
+    /// A song from a list on screen does not know that it was measured meanwhile, and was played without levelling.
+    private func withMeasuredLoudness(_ track: Track) -> Track {
+        guard track.replayGainTrackDb == nil, let measured = measuredLoudness[track.id],
+              track.dateModified <= measured.at else { return track }
+        var levelled = track
+        levelled.replayGainTrackDb = measured.gain
+        levelled.replayGainTrackPeak = measured.peak
+        return levelled
+    }
+
+    func applyComputedLoudness(trackID: UUID, result: ReplayGainResult) {
+        measuredLoudness[trackID] = (result.trackGainDb, result.trackPeak, Date())
         if var track = currentTrack, track.id == trackID {
             track.replayGainTrackDb = result.trackGainDb
             track.replayGainTrackPeak = result.trackPeak
@@ -5931,6 +5944,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             queue[i].replayGainTrackDb = result.trackGainDb
             queue[i].replayGainTrackPeak = result.trackPeak
         }
+        // The player has its own copy of the song that follows.
+        if currentTrack?.id != trackID, nextTrackCandidate()?.id == trackID { refreshPreloadedNextTrack() }
     }
 
     // MARK: - Artwork Downscaling, Subtle Color Tint & Local Lyrics

@@ -1,6 +1,7 @@
 import XCTest
 @testable import SonoKeepAudio
 import SonoKeepCore
+import SonoKeepMetadata
 @testable import SonoKeepIntegrations
 @testable import SonoKeep
 
@@ -220,6 +221,27 @@ final class MobilePlayerSecondReaderTests: XCTestCase {
         XCTAssertEqual(player.currentTrack?.isLoved, true)
         XCTAssertEqual(player.currentTrack?.rating, 80)
         XCTAssertEqual(player.currentTrack?.title, "Two, corrected")
+    }
+
+    /// Songs are measured while others play. A song measured after it was handed to the player, or after the list it is
+    /// started from was made, was played without its levelling until the app was started again.
+    func testASongMeasuredMeanwhileIsPlayedWithItsLevelling() async throws {
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        let one = try writeSong("One"), two = try writeSong("Two")
+        await player.play(tracks: [one, two], startingAt: 0)
+        let isReady = await eventually { player.engine.decoderStream?.preloadedNextTrack?.id == two.id }
+        XCTAssertTrue(isReady)
+        player.applyComputedLoudness(trackID: two.id, result: ReplayGainResult(
+            trackGainDb: -9.0, trackPeak: 0.5, integratedLUFS: -9.0, truePeak: 0.5
+        ))
+        let isTold = await eventually { player.engine.decoderStream?.preloadedNextTrack?.replayGainTrackDb == -9.0 }
+        XCTAssertTrue(isTold, "The player goes on with the measured loudness")
+
+        // `two` is the copy an album page still has.
+        await player.play(tracks: [two], startingAt: 0)
+        let gain = try XCTUnwrap(player.engine.currentFormatSnapshot.replayGainDB)
+        XCTAssertEqual(gain, -9.0, accuracy: 0.01)
     }
 
     /// Every "Play Next" kept a whole copy of the queue. Now a step keeps only the songs it took out.
