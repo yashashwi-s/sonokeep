@@ -117,6 +117,33 @@ final class MobileRenderSoundTests: XCTestCase {
         return 20 * log10(Double(max(top, 1e-9)) / 6)
     }
 
+    /// The next song is still being opened when the old one has faded out. What the equalizer and the room correction still
+    /// held was cut off, in the middle of a wave.
+    func testEffectsFadeOutWhenTheNextSongIsNotReadyYet() throws {
+        for effect in ["equalizer", "room correction"] {
+            let player = Player()
+            if effect == "equalizer" {
+                var settings = EQSettings()
+                settings.parametricBands = [EQBand(frequencyHz: 60, gainDb: 9, q: 4)]
+                settings.preampDb = -9
+                player.setEqualizer(settings)
+            } else {
+                _ = try player.room.loadRawImpulse(left: [0, 0, 1, 0.2], sampleRate: Self.rate)
+                var settings = player.room.currentSettings
+                settings.isEnabled = true
+                player.room.updateSettings(settings)
+            }
+            let tone = (0..<48_000).map { Float(0.5 * sin(2 * .pi * 60 * Double($0) / Self.rate)) }
+            player.write(tone, tone)
+            var heard = player.play(24_200, block: 512).left
+            player.ring.requestFlush()
+            heard += player.play(48_000, block: 512).left
+            let step = zip(heard.dropFirst(12_000), heard.dropFirst(12_001)).map { abs($1 - $0) }.max() ?? 1
+            XCTAssertLessThan(step, 0.02, effect)
+            XCTAssertLessThan(heard.suffix(4_800).map(abs).max() ?? 1, 0.001, effect)
+        }
+    }
+
     func testChangesWhileMusicPlaysNeverClick() {
         let boost = EQSettings(isEnabled: true, preampDb: -3, graphicGainsDb: [Double](repeating: 0, count: 10))
         let cases: [(name: String, before: (Player) -> Void, change: (Player) -> Void)] = [

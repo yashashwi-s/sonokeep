@@ -1271,6 +1271,8 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
                 let tail = frameCount - produced
                 dstL.update(repeating: 0.0, count: tail)
                 dstR.update(repeating: 0.0, count: tail)
+                // What the equalizer and the room correction still hold fades out by itself. Cut off, it would click.
+                applyDSPChainOnAudioThread(left: dstL, right: dstR, frameCount: tail)
                 produced = frameCount
 
                 if isCutDuringPause {
