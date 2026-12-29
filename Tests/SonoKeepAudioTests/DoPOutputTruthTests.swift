@@ -147,11 +147,15 @@ final class DoPOutputTruthTests: XCTestCase {
                     state.markEOF(atRingFrame: ring.currentReadFrame + UInt64(ring.availableToRead), generation: generation)
                 }
             }
-            switch random.below(12) {
-            case 0:
+            // Sound comes back sooner than it goes away, so that most of every song is heard, whatever the random numbers are.
+            let action = random.below(12)
+            switch action {
+            case 0, 3, 4:
+                guard action == 0 || muted else { break }
                 muted.toggle()
                 state.setVolume(0.3, muted: muted)
-            case 1:
+            case 1, 5, 6:
+                guard action == 1 || paused else { break }
                 paused.toggle()
                 state.startFade(to: paused ? 0 : 1, durationMs: 30, actionOnComplete: paused ? .pauseWhenSilent : .none)
             case 2 where !joined && !ended && random.chance(40):
