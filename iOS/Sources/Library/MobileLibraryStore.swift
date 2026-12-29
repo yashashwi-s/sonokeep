@@ -459,6 +459,54 @@ public struct MobileM3UImportResult: Sendable, Equatable {
     }
 }
 
+private struct BoundedTopK<Key> {
+    let limit: Int
+    private(set) var heap: [Key] = []
+
+    init(limit: Int, estimatedCount: Int = 0) {
+        self.limit = max(0, limit)
+        if self.limit > 0 {
+            self.heap.reserveCapacity(min(self.limit, max(1, estimatedCount)))
+        }
+    }
+
+    @inline(__always)
+    mutating func push(_ candidate: Key, precedes: (Key, Key) -> Bool) {
+        guard limit > 0 else { return }
+        if heap.count < limit {
+            heap.append(candidate)
+            var child = heap.count - 1
+            while child > 0 {
+                let parent = (child - 1) >> 1
+                if precedes(heap[parent], heap[child]) {
+                    heap.swapAt(parent, child)
+                    child = parent
+                } else { break }
+            }
+        } else if precedes(candidate, heap[0]) {
+            heap[0] = candidate
+            var parent = 0
+            let n = heap.count
+            while true {
+                let left = (parent << 1) + 1
+                if left >= n { break }
+                var worst = parent
+                if precedes(heap[worst], heap[left]) { worst = left }
+                let right = left + 1
+                if right < n && precedes(heap[worst], heap[right]) { worst = right }
+                if worst == parent { break }
+                heap.swapAt(parent, worst)
+                parent = worst
+            }
+        }
+    }
+
+    mutating func sorted(by precedes: (Key, Key) -> Bool) -> [Key] {
+        heap.sort(by: precedes)
+        return heap
+    }
+}
+
 // MARK: - MobileLibraryStore
 
 @MainActor
@@ -598,6 +646,8 @@ public final class MobileLibraryStore: ObservableObject {
     private(set) var songsVersion = 0
     private var trackIndexByID: [UUID: Int] = [:]
     private var albumsByID: [String: GroupedAlbum] = [:]
+    private var albumIndexByID: [String: Int] = [:]
+    private var albumTitleRanks: [String: Int] = [:]
     private var albumIDByTrackID: [UUID: String] = [:]
     private var artistsByID: [String: MobileArtistGroup] = [:]
     private var artistsByFuzzyName: [String: MobileArtistGroup] = [:]
@@ -663,6 +713,7 @@ public final class MobileLibraryStore: ObservableObject {
     private var smartPlaylistsAwaitRefresh = false
     private var lovedCacheAwaitsRefresh = false
     private var playCachesAwaitRefresh = false
+    private var favoriteArtistsAwaitRefresh = false
     private var backgroundSmartRefreshTask: Task<Void, Never>?
     private var backgroundSmartRefreshGeneration: UInt64 = 0
 
@@ -680,6 +731,8 @@ public final class MobileLibraryStore: ObservableObject {
     private var cachedRecentlyPlayedTracks: [Track] = []
     private var cachedMostPlayedTracks: [Track] = []
     private var cachedLovedTracks: [Track] = []
+    private var cachedContinueListeningTracks: [Track] = []
+    private var cachedFavoriteArtists: [MobileArtistGroup] = []
     private var fuzzyIndex: FuzzyLibrarySearchIndex = FuzzyLibrarySearchIndex(tracks: [], playlists: [])
     private let smartEvaluator = SmartPlaylistEvaluator()
     private var notificationCancellable: AnyCancellable?
@@ -922,6 +975,8 @@ public final class MobileLibraryStore: ObservableObject {
         let hasHiResTracks: Bool
         let groupedAlbums: [GroupedAlbum]
         let albumsByID: [String: GroupedAlbum]
+        let albumIndexByID: [String: Int]
+        let albumTitleRanks: [String: Int]
         let albumIDByTrackID: [UUID: String]
         let artistIndex: ArtistGroupIndex
         let genreIndex: CategoryGroupIndex
@@ -942,6 +997,8 @@ public final class MobileLibraryStore: ObservableObject {
         let recentlyPlayedTracks: [Track]
         let mostPlayedTracks: [Track]
         let lovedTracks: [Track]
+        let continueListeningTracks: [Track]
+        let favoriteArtists: [MobileArtistGroup]
         let fuzzyIndex: FuzzyLibrarySearchIndex
     }
 
@@ -1043,21 +1100,31 @@ public final class MobileLibraryStore: ObservableObject {
             var indexByID: [UUID: Int] = [:]
             indexByID.reserveCapacity(allTracks.count)
             var hasHiRes = false
+            var continueListening: [Track] = []
             for (idx, t) in allTracks.enumerated() {
                 indexByID[t.id] = idx
                 if !hasHiRes && Self.isEffectiveHiRes(t) {
                     hasHiRes = true
                 }
+                if Self.isUnfinishedTrack(t) {
+                    continueListening.append(t)
+                }
+            }
+            if continueListening.count > 1 {
+                continueListening.sort { ($0.lastPlayed ?? .distantPast) > ($1.lastPlayed ?? .distantPast) }
             }
 
             let grouped = AlbumGrouper.group(tracks: allTracks)
             try Task.checkCancellation()
             var albumMap: [String: GroupedAlbum] = [:]
             albumMap.reserveCapacity(grouped.count)
+            var albumIdxMap: [String: Int] = [:]
+            albumIdxMap.reserveCapacity(grouped.count)
             var albumIDs: [UUID: String] = [:]
             albumIDs.reserveCapacity(allTracks.count)
-            for album in grouped {
+            for (idx, album) in grouped.enumerated() {
                 albumMap[album.id] = album
+                albumIdxMap[album.id] = idx
                 for track in album.tracks { albumIDs[track.id] = album.id }
             }
 
@@ -1168,6 +1235,7 @@ public final class MobileLibraryStore: ObservableObject {
             let recentPlayed = Self.computeRecentlyPlayedTracks(from: allTracks, limit: 128)
             let mostPlayed = Self.computeMostPlayedTracks(from: allTracks, limit: 64)
             let loved = Self.computeLovedTracks(from: allTracks, limit: 128)
+            let favoriteArtists = Self.computeFavoriteArtists(from: artistIndex.groups, limit: 64)
 
             return ReloadSnapshot(
                 tracks: allTracks,
@@ -1176,6 +1244,8 @@ public final class MobileLibraryStore: ObservableObject {
                 hasHiResTracks: hasHiRes,
                 groupedAlbums: grouped,
                 albumsByID: albumMap,
+                albumIndexByID: albumIdxMap,
+                albumTitleRanks: albumTitleRanks,
                 albumIDByTrackID: albumIDs,
                 artistIndex: artistIndex,
                 genreIndex: genreIndex,
@@ -1196,6 +1266,8 @@ public final class MobileLibraryStore: ObservableObject {
                 recentlyPlayedTracks: recentPlayed,
                 mostPlayedTracks: mostPlayed,
                 lovedTracks: loved,
+                continueListeningTracks: continueListening,
+                favoriteArtists: favoriteArtists,
                 fuzzyIndex: index
             )
         }
@@ -1235,6 +1307,7 @@ public final class MobileLibraryStore: ObservableObject {
             self.smartPlaylistsAwaitRefresh = false
             self.lovedCacheAwaitsRefresh = false
             self.playCachesAwaitRefresh = false
+            self.favoriteArtistsAwaitRefresh = false
             self.backgroundSmartRefreshTask?.cancel()
             self.backgroundSmartRefreshGeneration &+= 1
             self.flightReceipt = intact ? receipt : nil
@@ -1248,7 +1321,8 @@ public final class MobileLibraryStore: ObservableObject {
             self.replayGainDbPatchedDuringReload.removeAll()
             self.replayGainPeakPatchedDuringReload.removeAll()
             let replaced = ReplacedLibrary([
-                self.allTracks, self.tracksByID, self.trackIndexByID, self.groupedAlbums, self.albumsByID, self.albumIDByTrackID,
+                self.allTracks, self.tracksByID, self.trackIndexByID, self.groupedAlbums, self.albumsByID,
+                self.albumIndexByID, self.albumTitleRanks, self.albumIDByTrackID,
                 self.artists, self.artistsByID, self.artistsByFuzzyName, self.artistKeysByTrackID,
                 self.genres, self.genresByID, self.genresByFuzzyName, self.genreKeysByTrackID,
                 self.composers, self.composersByID, self.composersByFuzzyName, self.composerKeysByTrackID,
@@ -1263,6 +1337,8 @@ public final class MobileLibraryStore: ObservableObject {
             self.hasHiResTracks = snapshot.hasHiResTracks
             self.groupedAlbums = snapshot.groupedAlbums
             self.albumsByID = snapshot.albumsByID
+            self.albumIndexByID = snapshot.albumIndexByID
+            self.albumTitleRanks = snapshot.albumTitleRanks
             self.albumIDByTrackID = snapshot.albumIDByTrackID
             self.artists = snapshot.artistIndex.groups
             self.artistsByID = snapshot.artistIndex.byID
@@ -1296,6 +1372,8 @@ public final class MobileLibraryStore: ObservableObject {
             self.cachedRecentlyPlayedTracks = snapshot.recentlyPlayedTracks
             self.cachedMostPlayedTracks = snapshot.mostPlayedTracks
             self.cachedLovedTracks = snapshot.lovedTracks
+            self.cachedContinueListeningTracks = snapshot.continueListeningTracks
+            self.cachedFavoriteArtists = snapshot.favoriteArtists
             self.fuzzyIndex = snapshot.fuzzyIndex
             self.searchIndexVersion &+= 1
             self.artistsVersion &+= 1
@@ -1468,9 +1546,13 @@ public final class MobileLibraryStore: ObservableObject {
         updateHomeConfig(HomeSectionConfig.preset(preset))
     }
 
-    private func isUnfinished(_ track: Track) -> Bool {
+    private nonisolated static func isUnfinishedTrack(_ track: Track) -> Bool {
         guard let position = track.resumePositionSeconds, position > 15 else { return false }
         return track.effectiveDurationSeconds - position >= 15 && !track.isOffline
+    }
+
+    private func isUnfinished(_ track: Track) -> Bool {
+        Self.isUnfinishedTrack(track)
     }
 
     private func currentHomeShelfCacheKey(now: Date = Date()) -> HomeShelfCacheKey {
@@ -1528,10 +1610,11 @@ public final class MobileLibraryStore: ObservableObject {
 
         let rule = item.rule
         let hasPostFilter = rule.losslessOnly || rule.hiResOnly || rule.lovedOnly || rule.excludePlayedWithinDays != nil
-        var candidates: [GroupedAlbum]
+        let result: [GroupedAlbum]
 
         switch item.kind {
         case .recentlyAdded:
+            let candidates: [GroupedAlbum]
             if (!hasPostFilter && rule.limit <= cachedRecentlyAddedAlbums.count)
                 || cachedRecentlyAddedAlbums.count == groupedAlbums.count {
                 candidates = cachedRecentlyAddedAlbums
@@ -1539,64 +1622,59 @@ public final class MobileLibraryStore: ObservableObject {
                 let quickFiltered = applyAlbumFilterRule(cachedRecentlyAddedAlbums, rule: rule, now: now)
                 if quickFiltered.count >= rule.limit {
                     let sorted = applyAlbumSortRule(quickFiltered, sort: rule.sort)
-                    let result = Array(sorted.prefix(rule.limit))
-                    cachedHomeAlbumShelves[item] = result
-                    return result
+                    let quickResult = Array(sorted.prefix(rule.limit))
+                    cachedHomeAlbumShelves[item] = quickResult
+                    return quickResult
                 }
                 candidates = Self.computeRecentlyAddedAlbums(from: groupedAlbums, limit: max(rule.limit * 3, 64))
             } else {
                 candidates = Self.computeRecentlyAddedAlbums(from: groupedAlbums, limit: max(rule.limit * 3, 64))
             }
+            let effectiveRule = (rule.sort == .default || rule.sort == .recentlyAdded)
+                ? HomeSectionFilterRule(
+                    limit: rule.limit,
+                    sort: .default,
+                    excludePlayedWithinDays: rule.excludePlayedWithinDays,
+                    losslessOnly: rule.losslessOnly,
+                    hiResOnly: rule.hiResOnly,
+                    lovedOnly: rule.lovedOnly,
+                    hideIfEmpty: rule.hideIfEmpty
+                )
+                : rule
+            result = selectHomeAlbums(from: candidates, rule: effectiveRule, now: now, scope: .any)
         case .albums:
-            candidates = groupedAlbums
+            result = selectHomeAlbums(from: groupedAlbums, rule: rule, now: now, scope: .any)
         case .unplayedAlbums:
-            candidates = groupedAlbums.filter { album in
-                album.tracks.allSatisfy { $0.playCount == 0 }
-            }
+            result = selectHomeAlbums(from: groupedAlbums, rule: rule, now: now, scope: .unplayed)
         case .rediscover:
             let cutoff = now.addingTimeInterval(-Double(rule.excludePlayedWithinDays ?? 45) * 86_400)
-            candidates = groupedAlbums.filter { album in
-                var totalPlays = 0
-                var latestPlay: Date?
-                for track in album.tracks {
-                    totalPlays += track.playCount
-                    if let lp = track.lastPlayed, latestPlay == nil || lp > latestPlay! {
-                        latestPlay = lp
-                    }
-                }
-                return totalPlays > 0 && (latestPlay == nil || latestPlay! < cutoff)
-            }
+            result = selectHomeAlbums(from: groupedAlbums, rule: rule, now: now, scope: .rediscover(cutoff: cutoff))
         case .hiResAudio:
-            candidates = groupedAlbums.filter { album in
-                album.tracks.contains { $0.isHiRes || $0.format == .dsf || $0.format == .dff || $0.sampleRate > 48_000 || $0.bitDepth > 16 }
-            }
+            result = selectHomeAlbums(from: groupedAlbums, rule: rule, now: now, scope: .hiRes)
         case .availableOffline:
-            candidates = groupedAlbums.filter { album in
-                album.tracks.contains { !$0.isOffline }
-            }
+            result = selectHomeAlbums(from: groupedAlbums, rule: rule, now: now, scope: .availableOffline)
         case .continueListening:
-            var unfinished: [(date: Date, album: GroupedAlbum)] = []
-            for album in groupedAlbums where album.tracks.contains(where: isUnfinished) {
+            var seenAlbumIDs = Set<String>()
+            var unfinished: [(date: Date, order: Int, album: GroupedAlbum)] = []
+            for track in cachedContinueListeningTracks {
+                guard let albumID = albumIDByTrackID[track.id],
+                      seenAlbumIDs.insert(albumID).inserted,
+                      let album = albumsByID[albumID] else { continue }
                 var latest = Date.distantPast
-                for track in album.tracks {
-                    if let lp = track.lastPlayed, lp > latest { latest = lp }
+                for t in album.tracks {
+                    if let lp = t.lastPlayed, lp > latest { latest = lp }
                 }
-                unfinished.append((latest, album))
+                unfinished.append((latest, albumIndexByID[albumID] ?? Int.max, album))
             }
-            unfinished.sort { $0.date > $1.date }
-            candidates = unfinished.map(\.album)
+            unfinished.sort { lhs, rhs in
+                if lhs.date != rhs.date { return lhs.date > rhs.date }
+                return lhs.order < rhs.order
+            }
+            result = selectHomeAlbums(from: unfinished.map(\.album), rule: rule, now: now, scope: .any)
         default:
-            candidates = groupedAlbums
+            result = selectHomeAlbums(from: groupedAlbums, rule: rule, now: now, scope: .any)
         }
 
-        if hasPostFilter {
-            candidates = applyAlbumFilterRule(candidates, rule: rule, now: now)
-        }
-        // Preserve already-sorted recentlyAdded order without re-sorting when sort is default or recentlyAdded
-        if !(item.kind == .recentlyAdded && (rule.sort == .default || rule.sort == .recentlyAdded)) {
-            candidates = applyAlbumSortRule(candidates, sort: rule.sort)
-        }
-        let result = Array(candidates.prefix(rule.limit))
         cachedHomeAlbumShelves[item] = result
         return result
     }
@@ -1611,51 +1689,49 @@ public final class MobileLibraryStore: ObservableObject {
         }
 
         let rule = item.rule
-        var candidates: [Track]
+        let result: [Track]
 
         switch item.kind {
         case .recentlyAdded:
-            candidates = recentlyAddedTracks(limit: max(rule.limit * 3, 64))
+            let candidates = recentlyAddedTracks(limit: max(rule.limit * 3, 64))
+            result = selectHomeTracks(from: candidates, rule: rule, now: now, scope: .any)
         case .recentlyPlayed:
+            let candidates: [Track]
             if rule.limit * 3 <= cachedRecentlyPlayedTracks.count || cachedRecentlyPlayedTracks.count < 128 {
                 candidates = cachedRecentlyPlayedTracks
             } else {
                 candidates = Self.computeRecentlyPlayedTracks(from: tracks, limit: max(rule.limit * 3, 128))
             }
+            result = selectHomeTracks(from: candidates, rule: rule, now: now, scope: .any)
         case .mostPlayed:
-            candidates = mostPlayedTracks(limit: max(rule.limit * 3, 64))
+            let candidates = mostPlayedTracks(limit: max(rule.limit * 3, 64))
+            result = selectHomeTracks(from: candidates, rule: rule, now: now, scope: .any)
         case .loved:
-            candidates = lovedTracks(limit: max(rule.limit * 3, 128))
+            let candidates = lovedTracks(limit: max(rule.limit * 3, 128))
+            result = selectHomeTracks(from: candidates, rule: rule, now: now, scope: .any)
         case .rediscover:
             let cutoff = now.addingTimeInterval(-Double(rule.excludePlayedWithinDays ?? 45) * 86_400)
-            candidates = tracks.filter { t in
-                t.playCount > 0 && (t.lastPlayed == nil || t.lastPlayed! < cutoff)
-            }
+            result = selectHomeTracks(from: allTracks, rule: rule, now: now, scope: .rediscover(cutoff: cutoff))
         case .hiResAudio:
-            candidates = tracks.filter { $0.isHiRes || $0.format == .dsf || $0.format == .dff || $0.sampleRate > 48_000 || $0.bitDepth > 16 }
+            result = selectHomeTracks(from: allTracks, rule: rule, now: now, scope: .hiResAudio)
         case .availableOffline:
-            candidates = tracks.filter { !$0.isOffline }
+            result = selectHomeTracks(from: allTracks, rule: rule, now: now, scope: .availableOffline)
         case .continueListening:
-            candidates = tracks.filter(isUnfinished).sorted {
-                ($0.lastPlayed ?? .distantPast) > ($1.lastPlayed ?? .distantPast)
-            }
+            result = selectHomeTracks(from: cachedContinueListeningTracks, rule: rule, now: now, scope: .any)
         case .thisTimeLastYear:
-            candidates = thisTimeLastYearTracks
+            result = selectHomeTracks(from: thisTimeLastYearTracks, rule: rule, now: now, scope: .any)
         case .smartPlaylist(let id):
             if let sp = smartPlaylist(by: id) {
-                candidates = tracks(for: sp)
+                result = selectHomeTracks(from: tracks(for: sp), rule: rule, now: now, scope: .any)
             } else {
-                candidates = []
+                result = []
             }
         case .genre(let genreName):
-            candidates = tracks(inGenre: genreName)
+            result = selectHomeTracks(from: tracks(inGenre: genreName), rule: rule, now: now, scope: .any)
         default:
-            candidates = []
+            result = []
         }
 
-        candidates = applyTrackFilterRule(candidates, rule: rule, now: now)
-        candidates = applyTrackSortRule(candidates, sort: rule.sort)
-        let result = Array(candidates.prefix(rule.limit))
         cachedHomeTrackShelves[item] = result
         return result
     }
@@ -1666,22 +1742,12 @@ public final class MobileLibraryStore: ObservableObject {
         if let cached = cachedFavoriteArtistsByLimit[clamped] {
             return cached
         }
-        var keyed: [(score: Int, artist: MobileArtistGroup)] = []
-        keyed.reserveCapacity(artists.count)
-        for artist in artists {
-            var score = 0
-            for snapshot in artist.songs {
-                let live = tracksByID.shared(snapshot.id) ?? snapshot
-                score += live.song.playCount + (live.song.isLoved ? 5 : 0)
-            }
-            keyed.append((score, artist))
+        let result: [MobileArtistGroup]
+        if clamped <= cachedFavoriteArtists.count || cachedFavoriteArtists.count == artists.count {
+            result = Array(cachedFavoriteArtists.prefix(clamped))
+        } else {
+            result = Self.computeFavoriteArtists(from: artists, limit: clamped)
         }
-        keyed.sort { lhs, rhs in
-            if lhs.score != rhs.score { return lhs.score > rhs.score }
-            if lhs.artist.songs.count != rhs.artist.songs.count { return lhs.artist.songs.count > rhs.artist.songs.count }
-            return lhs.artist.name.localizedStandardCompare(rhs.artist.name) == .orderedAscending
-        }
-        let result = keyed.prefix(clamped).map(\.artist)
         cachedFavoriteArtistsByLimit[clamped] = result
         return result
     }
@@ -1836,17 +1902,320 @@ public final class MobileLibraryStore: ObservableObject {
         SonicJourneyEngine.buildSonicJourney(from: start, to: end, in: tracks, maxIntermediateHops: maxIntermediateHops)
     }
 
+    private enum HomeTrackSectionScope {
+        case any
+        case availableOffline
+        case hiResAudio
+        case rediscover(cutoff: Date)
+
+        @inline(__always)
+        func accepts(_ p: UnsafePointer<Track>) -> Bool {
+            switch self {
+            case .any: return true
+            case .availableOffline: return !p.pointee.isOffline
+            case .hiResAudio: return MobileLibraryStore.isHomeHiResPointer(p)
+            case .rediscover(let cutoff):
+                return p.pointee.playCount > 0 && (p.pointee.lastPlayed == nil || p.pointee.lastPlayed! < cutoff)
+            }
+        }
+    }
+
+    private enum HomeAlbumSectionScope {
+        case any
+        case unplayed
+        case rediscover(cutoff: Date)
+        case hiRes
+        case availableOffline
+
+        @inline(__always)
+        func accepts(_ album: GroupedAlbum) -> Bool {
+            switch self {
+            case .any: return true
+            case .unplayed:
+                return album.tracks.allSatisfy { $0.playCount == 0 }
+            case .rediscover(let cutoff):
+                var totalPlays = 0
+                var latestPlay: Date?
+                for track in album.tracks {
+                    totalPlays += track.playCount
+                    if let lp = track.lastPlayed, latestPlay == nil || lp > latestPlay! {
+                        latestPlay = lp
+                    }
+                }
+                return totalPlays > 0 && (latestPlay == nil || latestPlay! < cutoff)
+            case .hiRes:
+                return album.tracks.contains {
+                    $0.isHiRes || $0.format == .dsf || $0.format == .dff || $0.sampleRate > 48_000 || $0.bitDepth > 16
+                }
+            case .availableOffline:
+                return album.tracks.contains { !$0.isOffline }
+            }
+        }
+    }
+
+    @inline(__always)
+    private nonisolated static func isHomeHiResPointer(_ p: UnsafePointer<Track>) -> Bool {
+        p.pointee.isHiRes || p.pointee.format == .dsf || p.pointee.format == .dff
+            || p.pointee.sampleRate > 48_000 || p.pointee.bitDepth > 16
+    }
+
+    @inline(__always)
+    private nonisolated static func matchesTrackFilterPointer(
+        _ p: UnsafePointer<Track>, rule: HomeSectionFilterRule, cutoff: Date?
+    ) -> Bool {
+        if rule.losslessOnly && !p.pointee.isLossless { return false }
+        if rule.hiResOnly && !isHomeHiResPointer(p) { return false }
+        if rule.lovedOnly && !p.pointee.isLoved { return false }
+        if let cutoff, let last = p.pointee.lastPlayed, last >= cutoff { return false }
+        return true
+    }
+
+    @inline(__always)
+    private func matchesAlbumFilter(_ album: GroupedAlbum, rule: HomeSectionFilterRule, cutoff: Date?) -> Bool {
+        if rule.losslessOnly && !album.tracks.contains(where: \.isLossless) { return false }
+        if rule.hiResOnly && !album.tracks.contains(where: { $0.isHiRes || $0.format == .dsf || $0.format == .dff || $0.sampleRate > 48_000 || $0.bitDepth > 16 }) { return false }
+        if rule.lovedOnly && !album.tracks.contains(where: \.isLoved) { return false }
+        if let cutoff {
+            for track in album.tracks {
+                if let lp = track.lastPlayed, lp >= cutoff { return false }
+            }
+        }
+        return true
+    }
+
+    private func selectHomeTracks(
+        from source: [Track],
+        rule: HomeSectionFilterRule,
+        now: Date,
+        scope: HomeTrackSectionScope
+    ) -> [Track] {
+        let limit = max(0, rule.limit)
+        guard limit > 0, !source.isEmpty else { return [] }
+        let cutoff = rule.excludePlayedWithinDays.map { now.addingTimeInterval(-Double($0) * 86_400) }
+
+        if rule.sort == .default {
+            var result: [Track] = []
+            result.reserveCapacity(min(limit, source.count))
+            source.withUnsafeBufferPointer { buf in
+                guard let base = buf.baseAddress else { return }
+                for i in 0..<buf.count {
+                    let p = base.advanced(by: i)
+                    guard scope.accepts(p), Self.matchesTrackFilterPointer(p, rule: rule, cutoff: cutoff) else { continue }
+                    result.append(p.pointee)
+                    if result.count >= limit { break }
+                }
+            }
+            return result
+        }
+
+        switch rule.sort {
+        case .default:
+            return []
+        case .recentlyAdded:
+            var top = BoundedTopK<(date: Date, index: Int)>(limit: limit, estimatedCount: source.count)
+            let cmp: ((date: Date, index: Int), (date: Date, index: Int)) -> Bool = { lhs, rhs in
+                lhs.date != rhs.date ? lhs.date > rhs.date : lhs.index < rhs.index
+            }
+            source.withUnsafeBufferPointer { buf in
+                guard let base = buf.baseAddress else { return }
+                for i in 0..<buf.count {
+                    let p = base.advanced(by: i)
+                    guard scope.accepts(p), Self.matchesTrackFilterPointer(p, rule: rule, cutoff: cutoff) else { continue }
+                    top.push((p.pointee.dateAdded, i), precedes: cmp)
+                }
+            }
+            return top.sorted(by: cmp).map { source[$0.index] }
+        case .recentlyPlayed:
+            var top = BoundedTopK<(date: Date, index: Int)>(limit: limit, estimatedCount: source.count)
+            let cmp: ((date: Date, index: Int), (date: Date, index: Int)) -> Bool = { lhs, rhs in
+                lhs.date != rhs.date ? lhs.date > rhs.date : lhs.index < rhs.index
+            }
+            source.withUnsafeBufferPointer { buf in
+                guard let base = buf.baseAddress else { return }
+                for i in 0..<buf.count {
+                    let p = base.advanced(by: i)
+                    guard scope.accepts(p), Self.matchesTrackFilterPointer(p, rule: rule, cutoff: cutoff) else { continue }
+                    top.push((p.pointee.lastPlayed ?? .distantPast, i), precedes: cmp)
+                }
+            }
+            return top.sorted(by: cmp).map { source[$0.index] }
+        case .mostPlayed, .leastPlayed:
+            let desc = rule.sort == .mostPlayed
+            var top = BoundedTopK<(plays: Int, index: Int)>(limit: limit, estimatedCount: source.count)
+            let cmp: ((plays: Int, index: Int), (plays: Int, index: Int)) -> Bool = { lhs, rhs in
+                if lhs.plays != rhs.plays { return desc ? (lhs.plays > rhs.plays) : (lhs.plays < rhs.plays) }
+                return lhs.index < rhs.index
+            }
+            source.withUnsafeBufferPointer { buf in
+                guard let base = buf.baseAddress else { return }
+                for i in 0..<buf.count {
+                    let p = base.advanced(by: i)
+                    guard scope.accepts(p), Self.matchesTrackFilterPointer(p, rule: rule, cutoff: cutoff) else { continue }
+                    top.push((p.pointee.playCount, i), precedes: cmp)
+                }
+            }
+            return top.sorted(by: cmp).map { source[$0.index] }
+        case .yearDescending:
+            var top = BoundedTopK<(year: Int, index: Int)>(limit: limit, estimatedCount: source.count)
+            let cmp: ((year: Int, index: Int), (year: Int, index: Int)) -> Bool = { lhs, rhs in
+                lhs.year != rhs.year ? lhs.year > rhs.year : lhs.index < rhs.index
+            }
+            source.withUnsafeBufferPointer { buf in
+                guard let base = buf.baseAddress else { return }
+                for i in 0..<buf.count {
+                    let p = base.advanced(by: i)
+                    guard scope.accepts(p), Self.matchesTrackFilterPointer(p, rule: rule, cutoff: cutoff) else { continue }
+                    top.push((p.pointee.year ?? 0, i), precedes: cmp)
+                }
+            }
+            return top.sorted(by: cmp).map { source[$0.index] }
+        case .titleAscending:
+            var top = BoundedTopK<Int>(limit: limit, estimatedCount: source.count)
+            let cmp: (Int, Int) -> Bool = { lhs, rhs in
+                let c = source[lhs].displayTitle.localizedStandardCompare(source[rhs].displayTitle)
+                return c != .orderedSame ? c == .orderedAscending : lhs < rhs
+            }
+            source.withUnsafeBufferPointer { buf in
+                guard let base = buf.baseAddress else { return }
+                for i in 0..<buf.count {
+                    let p = base.advanced(by: i)
+                    guard scope.accepts(p), Self.matchesTrackFilterPointer(p, rule: rule, cutoff: cutoff) else { continue }
+                    top.push(i, precedes: cmp)
+                }
+            }
+            return top.sorted(by: cmp).map { source[$0] }
+        }
+    }
+
+    private func selectHomeAlbums(
+        from source: [GroupedAlbum],
+        rule: HomeSectionFilterRule,
+        now: Date,
+        scope: HomeAlbumSectionScope
+    ) -> [GroupedAlbum] {
+        let limit = max(0, rule.limit)
+        guard limit > 0, !source.isEmpty else { return [] }
+        let cutoff = rule.excludePlayedWithinDays.map { now.addingTimeInterval(-Double($0) * 86_400) }
+        let hasFilter = rule.losslessOnly || rule.hiResOnly || rule.lovedOnly || cutoff != nil
+
+        if rule.sort == .default {
+            var result: [GroupedAlbum] = []
+            result.reserveCapacity(min(limit, source.count))
+            for album in source {
+                guard scope.accepts(album), (!hasFilter || matchesAlbumFilter(album, rule: rule, cutoff: cutoff)) else { continue }
+                result.append(album)
+                if result.count >= limit { break }
+            }
+            return result
+        }
+
+        switch rule.sort {
+        case .default:
+            return []
+        case .titleAscending:
+            let ranks = albumTitleRanks
+            var top = BoundedTopK<(rank: Int, index: Int)>(limit: limit, estimatedCount: source.count)
+            let cmp: ((rank: Int, index: Int), (rank: Int, index: Int)) -> Bool = { lhs, rhs in
+                if lhs.rank != Int.min && rhs.rank != Int.min && lhs.rank != rhs.rank {
+                    return lhs.rank < rhs.rank
+                }
+                let c = source[lhs.index].title.localizedStandardCompare(source[rhs.index].title)
+                return c != .orderedSame ? c == .orderedAscending : lhs.index < rhs.index
+            }
+            for i in source.indices {
+                let a = source[i]
+                guard scope.accepts(a), (!hasFilter || matchesAlbumFilter(a, rule: rule, cutoff: cutoff)) else { continue }
+                top.push((ranks[a.id] ?? Int.min, i), precedes: cmp)
+            }
+            return top.sorted(by: cmp).map { source[$0.index] }
+        case .yearDescending:
+            var top = BoundedTopK<(year: Int, index: Int)>(limit: limit, estimatedCount: source.count)
+            let cmp: ((year: Int, index: Int), (year: Int, index: Int)) -> Bool = { lhs, rhs in
+                lhs.year != rhs.year ? lhs.year > rhs.year : lhs.index < rhs.index
+            }
+            for i in source.indices {
+                let a = source[i]
+                guard scope.accepts(a), (!hasFilter || matchesAlbumFilter(a, rule: rule, cutoff: cutoff)) else { continue }
+                top.push((a.year ?? 0, i), precedes: cmp)
+            }
+            return top.sorted(by: cmp).map { source[$0.index] }
+        case .recentlyAdded:
+            var top = BoundedTopK<(date: Date, index: Int)>(limit: limit, estimatedCount: source.count)
+            let cmp: ((date: Date, index: Int), (date: Date, index: Int)) -> Bool = { lhs, rhs in
+                lhs.date != rhs.date ? lhs.date > rhs.date : lhs.index < rhs.index
+            }
+            for i in source.indices {
+                let a = source[i]
+                guard scope.accepts(a), (!hasFilter || matchesAlbumFilter(a, rule: rule, cutoff: cutoff)) else { continue }
+                var latest = Date.distantPast
+                for t in a.tracks where t.dateAdded > latest { latest = t.dateAdded }
+                top.push((latest, i), precedes: cmp)
+            }
+            return top.sorted(by: cmp).map { source[$0.index] }
+        case .recentlyPlayed:
+            var top = BoundedTopK<(date: Date, index: Int)>(limit: limit, estimatedCount: source.count)
+            let cmp: ((date: Date, index: Int), (date: Date, index: Int)) -> Bool = { lhs, rhs in
+                lhs.date != rhs.date ? lhs.date > rhs.date : lhs.index < rhs.index
+            }
+            for i in source.indices {
+                let a = source[i]
+                guard scope.accepts(a), (!hasFilter || matchesAlbumFilter(a, rule: rule, cutoff: cutoff)) else { continue }
+                var latest = Date.distantPast
+                for t in a.tracks { if let lp = t.lastPlayed, lp > latest { latest = lp } }
+                top.push((latest, i), precedes: cmp)
+            }
+            return top.sorted(by: cmp).map { source[$0.index] }
+        case .mostPlayed, .leastPlayed:
+            let desc = rule.sort == .mostPlayed
+            var top = BoundedTopK<(plays: Int, index: Int)>(limit: limit, estimatedCount: source.count)
+            let cmp: ((plays: Int, index: Int), (plays: Int, index: Int)) -> Bool = { lhs, rhs in
+                if lhs.plays != rhs.plays { return desc ? (lhs.plays > rhs.plays) : (lhs.plays < rhs.plays) }
+                return lhs.index < rhs.index
+            }
+            for i in source.indices {
+                let a = source[i]
+                guard scope.accepts(a), (!hasFilter || matchesAlbumFilter(a, rule: rule, cutoff: cutoff)) else { continue }
+                var plays = 0
+                for t in a.tracks { plays += t.playCount }
+                top.push((plays, i), precedes: cmp)
+            }
+            return top.sorted(by: cmp).map { source[$0.index] }
+        }
+    }
+
+    nonisolated static func computeFavoriteArtists(from artists: [MobileArtistGroup], limit: Int) -> [MobileArtistGroup] {
+        let cap = max(1, limit)
+        guard !artists.isEmpty else { return [] }
+        struct ArtistKey { let score: Int; let songCount: Int; let index: Int }
+        let cmp: (ArtistKey, ArtistKey) -> Bool = { lhs, rhs in
+            if lhs.score != rhs.score { return lhs.score > rhs.score }
+            if lhs.songCount != rhs.songCount { return lhs.songCount > rhs.songCount }
+            let c = artists[lhs.index].name.localizedStandardCompare(artists[rhs.index].name)
+            return c != .orderedSame ? c == .orderedAscending : lhs.index < rhs.index
+        }
+        if cap >= artists.count {
+            var keys: [ArtistKey] = []
+            keys.reserveCapacity(artists.count)
+            for i in artists.indices {
+                var score = 0
+                for s in artists[i].songs { score += s.song.playCount + (s.song.isLoved ? 5 : 0) }
+                keys.append(ArtistKey(score: score, songCount: artists[i].songs.count, index: i))
+            }
+            keys.sort(by: cmp)
+            return keys.map { artists[$0.index] }
+        }
+        var top = BoundedTopK<ArtistKey>(limit: cap, estimatedCount: artists.count)
+        for i in artists.indices {
+            var score = 0
+            for s in artists[i].songs { score += s.song.playCount + (s.song.isLoved ? 5 : 0) }
+            top.push(ArtistKey(score: score, songCount: artists[i].songs.count, index: i), precedes: cmp)
+        }
+        return top.sorted(by: cmp).map { artists[$0.index] }
+    }
+
     private func applyAlbumFilterRule(_ input: [GroupedAlbum], rule: HomeSectionFilterRule, now: Date) -> [GroupedAlbum] {
         let cutoff: Date? = rule.excludePlayedWithinDays.map { now.addingTimeInterval(-Double($0) * 86_400) }
-        return input.filter { album in
-            if rule.losslessOnly && !album.tracks.contains(where: \.isLossless) { return false }
-            if rule.hiResOnly && !album.tracks.contains(where: { $0.isHiRes || $0.format == .dsf || $0.format == .dff || $0.sampleRate > 48_000 || $0.bitDepth > 16 }) { return false }
-            if rule.lovedOnly && !album.tracks.contains(where: \.isLoved) { return false }
-            if let cutoff, let latest = album.tracks.compactMap(\.lastPlayed).max(), latest >= cutoff {
-                return false
-            }
-            return true
-        }
+        return input.filter { matchesAlbumFilter($0, rule: rule, cutoff: cutoff) }
     }
 
     private func applyAlbumSortRule(_ input: [GroupedAlbum], sort: HomeSectionSortMode) -> [GroupedAlbum] {
@@ -1896,37 +2265,13 @@ public final class MobileLibraryStore: ObservableObject {
             keyed.sort { $0.plays < $1.plays }
             return keyed.map(\.album)
         case .titleAscending:
-            return input.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-        case .yearDescending:
-            return input.sorted { ($0.year ?? 0) > ($1.year ?? 0) }
-        }
-    }
-
-    private func applyTrackFilterRule(_ input: [Track], rule: HomeSectionFilterRule, now: Date) -> [Track] {
-        let cutoff: Date? = rule.excludePlayedWithinDays.map { now.addingTimeInterval(-Double($0) * 86_400) }
-        return input.filter { t in
-            if rule.losslessOnly && !t.isLossless { return false }
-            if rule.hiResOnly && !(t.isHiRes || t.format == .dsf || t.format == .dff || t.sampleRate > 48_000 || t.bitDepth > 16) { return false }
-            if rule.lovedOnly && !t.isLoved { return false }
-            if let cutoff, let last = t.lastPlayed, last >= cutoff { return false }
-            return true
-        }
-    }
-
-    private func applyTrackSortRule(_ input: [Track], sort: HomeSectionSortMode) -> [Track] {
-        switch sort {
-        case .default:
-            return input
-        case .recentlyAdded:
-            return input.sorted { $0.dateAdded > $1.dateAdded }
-        case .recentlyPlayed:
-            return input.sorted { ($0.lastPlayed ?? .distantPast) > ($1.lastPlayed ?? .distantPast) }
-        case .mostPlayed:
-            return input.sorted { $0.playCount > $1.playCount }
-        case .leastPlayed:
-            return input.sorted { $0.playCount < $1.playCount }
-        case .titleAscending:
-            return input.sorted { $0.displayTitle.localizedStandardCompare($1.displayTitle) == .orderedAscending }
+            let ranks = albumTitleRanks
+            return input.sorted { lhs, rhs in
+                if let r1 = ranks[lhs.id], let r2 = ranks[rhs.id], r1 != r2 {
+                    return r1 < r2
+                }
+                return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+            }
         case .yearDescending:
             return input.sorted { ($0.year ?? 0) > ($1.year ?? 0) }
         }
@@ -2922,7 +3267,9 @@ public final class MobileLibraryStore: ObservableObject {
                     tracks: updatedAlbumTracks
                 )
                 albumsByID[albumID] = rebuilt
-                if let gIdx = groupedAlbums.firstIndex(where: { $0.id == albumID }) {
+                if let gIdx = albumIndexByID[albumID], groupedAlbums.indices.contains(gIdx), groupedAlbums[gIdx].id == albumID {
+                    groupedAlbums[gIdx] = rebuilt
+                } else if let gIdx = groupedAlbums.firstIndex(where: { $0.id == albumID }) {
                     groupedAlbums[gIdx] = rebuilt
                 }
                 if let rIdx = cachedRecentlyAddedAlbums.firstIndex(where: { $0.id == albumID }) {
@@ -3048,6 +3395,48 @@ public final class MobileLibraryStore: ObservableObject {
         if !thisTimeLastYearTracks.isEmpty && thisTimeLastYearTracks.contains(where: { touchedTrackIDSet.contains($0.id) }) {
             thisTimeLastYearTracks = replacing(touchedTrackIDSet, in: thisTimeLastYearTracks)
         }
+        // Maintain cachedContinueListeningTracks incrementally in O(k) so Home never scans 50k tracks on @MainActor.
+        var continueNeedsSort = false
+        var existingContinueIDs = Set<UUID>()
+        if !cachedContinueListeningTracks.isEmpty {
+            var nextContinue: [Track] = []
+            nextContinue.reserveCapacity(cachedContinueListeningTracks.count)
+            for track in cachedContinueListeningTracks {
+                if touchedTrackIDSet.contains(track.id), let live = tracksByID[track.id] {
+                    if Self.isUnfinishedTrack(live) {
+                        nextContinue.append(live)
+                        existingContinueIDs.insert(live.id)
+                        if playStatsChanged { continueNeedsSort = true }
+                    }
+                } else {
+                    nextContinue.append(track)
+                    existingContinueIDs.insert(track.id)
+                }
+            }
+            cachedContinueListeningTracks = nextContinue
+        }
+        for id in touchedTrackIDSet where !existingContinueIDs.contains(id) {
+            if let live = tracksByID[id], Self.isUnfinishedTrack(live) {
+                cachedContinueListeningTracks.append(live)
+                continueNeedsSort = true
+            }
+        }
+        if continueNeedsSort && cachedContinueListeningTracks.count > 1 {
+            let idxMap = trackIndexByID
+            cachedContinueListeningTracks.sort { lhs, rhs in
+                let d1 = lhs.lastPlayed ?? .distantPast
+                let d2 = rhs.lastPlayed ?? .distantPast
+                if d1 != d2 { return d1 > d2 }
+                return (idxMap[lhs.id] ?? Int.max) < (idxMap[rhs.id] ?? Int.max)
+            }
+        }
+        if !touchedArtistIDs.isEmpty && !cachedFavoriteArtists.isEmpty {
+            for i in cachedFavoriteArtists.indices where touchedArtistIDs.contains(cachedFavoriteArtists[i].id) {
+                if let live = artistsByID[cachedFavoriteArtists[i].id] {
+                    cachedFavoriteArtists[i] = live
+                }
+            }
+        }
 
         // Refresh lightweight Home top-N caches incrementally on background priority if large,
         // or immediately for small libraries.
@@ -3058,6 +3447,9 @@ public final class MobileLibraryStore: ObservableObject {
             }
             if loveChanged {
                 cachedLovedTracks = Self.computeLovedTracks(from: tracks, limit: 128)
+            }
+            if playStatsChanged || loveChanged {
+                cachedFavoriteArtists = Self.computeFavoriteArtists(from: artists, limit: 64)
             }
             if needsSmartRefresh {
                 var nextSmart: [UUID: [SharedSong]] = [:]
@@ -3076,16 +3468,19 @@ public final class MobileLibraryStore: ObservableObject {
             }
         } else {
             // Skip spawning (and do NOT cancel any in-flight recompute from an earlier heart/play) when this
-            // patch only touched fields that cannot affect play caches, loved cache, or smart playlists.
+            // patch only touched fields that cannot affect play caches, loved cache, favorite artists, or smart playlists.
             guard loveChanged || playStatsChanged || needsSmartRefresh else { return }
             if loveChanged { lovedCacheAwaitsRefresh = true }
             if playStatsChanged { playCachesAwaitRefresh = true }
+            if loveChanged || playStatsChanged { favoriteArtistsAwaitRefresh = true }
             if needsSmartRefresh { smartPlaylistsAwaitRefresh = true }
 
             let trackSnapshot = tracks
+            let artistSnapshot = favoriteArtistsAwaitRefresh ? artists : []
             let shared = tracksByID
             let recomputePlay = playCachesAwaitRefresh
             let recomputeLoved = lovedCacheAwaitsRefresh
+            let recomputeFavArtists = favoriteArtistsAwaitRefresh
             let smartList = smartPlaylistsAwaitRefresh ? smartPlaylists : []
             let manualList = manualPlaylists
             let names = sourceNamesByID
@@ -3097,6 +3492,7 @@ public final class MobileLibraryStore: ObservableObject {
                 let rp = recomputePlay ? Self.computeRecentlyPlayedTracks(from: trackSnapshot, limit: 128) : nil
                 let mp = recomputePlay ? Self.computeMostPlayedTracks(from: trackSnapshot, limit: 64) : nil
                 let lv = recomputeLoved ? Self.computeLovedTracks(from: trackSnapshot, limit: 128) : nil
+                let fa = recomputeFavArtists ? Self.computeFavoriteArtists(from: artistSnapshot, limit: 64) : nil
                 var nextSmart: [UUID: [SharedSong]]?
                 if !smartList.isEmpty {
                     let evaluator = SmartPlaylistEvaluator()
@@ -3124,6 +3520,10 @@ public final class MobileLibraryStore: ObservableObject {
                     if let lv {
                         self.lovedCacheAwaitsRefresh = false
                         self.cachedLovedTracks = lv.map { self.tracksByID[$0.id] ?? $0 }
+                    }
+                    if let fa {
+                        self.favoriteArtistsAwaitRefresh = false
+                        self.cachedFavoriteArtists = fa.map { self.artistsByID[$0.id] ?? $0 }
                     }
                     // Not when a playlist changed meanwhile: that worked them out again with the new rules.
                     if let nextSmart, self.smartPlaylistsAwaitRefresh {
@@ -3994,6 +4394,7 @@ public final class MobileLibraryStore: ObservableObject {
                 splitMultiValue: splitMulti
             )
             let indexed = Self.indexArtistGroups(built)
+            let favoriteArtists = Self.computeFavoriteArtists(from: indexed.groups, limit: 64)
             guard !Task.isCancelled else { return }
             await MainActor.run { [weak self] in
                 guard let self, self.rebuildArtistsGeneration == generation else { return }
@@ -4007,6 +4408,7 @@ public final class MobileLibraryStore: ObservableObject {
                 self.artistsByFuzzyName = indexed.byFuzzyName
                 self.artistIndexByID = indexed.indexByID
                 self.artistKeysByTrackID = indexed.keysByTrackID
+                self.cachedFavoriteArtists = favoriteArtists
                 self.artistsVersion &+= 1
                 self.homeShelfMutationRevision &+= 1
                 self.invalidateHomeShelfCache()
