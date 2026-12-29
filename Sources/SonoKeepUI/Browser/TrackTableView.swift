@@ -1000,6 +1000,19 @@ internal final class SonoKeepNSTableView: NSTableView {
         }
     }
     private let headerEnd = SongTableHeaderEnd()
+    /// Called before every row is asked for again.
+    var onReload: (() -> Void)?
+
+    override func reloadData() {
+        onReload?()
+        super.reloadData()
+    }
+
+    /// A left click ends the edit by itself, the other buttons do not. Rows that came or went meanwhile are only shown
+    /// after it, so without this the click would reach another song than the one under the pointer.
+    private func endEditBeforeClick() {
+        if currentlyEditing { window?.makeFirstResponder(self) }
+    }
 
     override func tile() {
         super.tile()
@@ -1087,6 +1100,7 @@ internal final class SonoKeepNSTableView: NSTableView {
 
     override func otherMouseUp(with event: NSEvent) {
         if event.buttonNumber == 2 {
+            endEditBeforeClick()
             let pt = convert(event.locationInWindow, from: nil)
             let clickedRow = row(at: pt)
             let clickedCol = column(at: pt)
@@ -1169,6 +1183,7 @@ internal final class SonoKeepNSTableView: NSTableView {
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
+        endEditBeforeClick()
         let point = convert(event.locationInWindow, from: nil)
         let row = row(at: point)
         guard row >= 0 else { return nil }
@@ -2604,7 +2619,14 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         typealias TableRows = SongTableRows
 
         var appState: AppState
-        weak var tableView: SonoKeepNSTableView?
+        weak var tableView: SonoKeepNSTableView? {
+            didSet {
+                tableView?.onReload = { [weak self] in
+                    self?.shownRows.removeAll(keepingCapacity: true)
+                    self?.invalidateVirtualizedRowCache()
+                }
+            }
+        }
         var lastAppliedBackgroundPalette: SKTokens.Palette?
         weak var alphabetState: TrackTableAlphabetState?
 
@@ -2684,6 +2706,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         private var cachedVirtualizedRowIndex: Int = -1
         private var cachedVirtualizedRowRevision: Int = -1
         private var cachedVirtualizedRowSummary: TrackRowSummary?
+        /// What the drawn rows of a large library show. After a change the store holds the new list at once, the table still
+        /// the old one until the new one is read, and a scan changes the list every few seconds.
+        private var shownRows: [Int: TrackRowSummary] = [:]
         private var virtualizedDragSelection: (rows: IndexSet, revision: Int, resolvedCount: Int, ids: [Int: UUID]?)?
 
         private var isSyncingSelection = false
@@ -2826,6 +2851,18 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             cachedVirtualizedRowRevision = lastVirtualizedRevision
             cachedVirtualizedRowSummary = summary
             return summary
+        }
+
+        /// The song a click on `row` means: the one that is drawn there.
+        private func songShown(at row: Int) -> TrackRowSummary? {
+            let read = cachedVirtualizedSummary(at: row)
+            guard let shown = shownRows[row], shown.id != read?.id else { return read }
+            return shown
+        }
+
+        private func rememberShown(_ summary: TrackRowSummary, at row: Int) {
+            if shownRows.count > 2_000 { shownRows = shownRows.filter { abs($0.key - row) < 500 } }
+            shownRows[row] = summary
         }
 
         func jumpToRowImmediately(_ row: Int) {
@@ -3246,6 +3283,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 } else if (oldCurrentTrackID != newCurrentTrackID || statusChanged || marksChanged) && !editingNow && tableView.numberOfColumns > 0 {
                     if marksChanged {
                         virtualizedVisibleMarksReloadCountForTesting += 1
+                        // It still holds the old rating of the row looked at last.
+                        invalidateVirtualizedRowCache()
                     }
                     let visibleRange = tableView.rows(in: tableView.visibleRect)
                     if visibleRange.length > 0 {
@@ -3817,13 +3856,13 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             if selected.count > 1, selected.contains(row) {
                 trackID = virtualizedDragIDs(for: selected)?[row]
             } else {
-                trackID = cachedVirtualizedSummary(at: row)?.id
+                trackID = songShown(at: row)?.id
             }
             guard let trackID else { return nil }
             if let track = appState.tracksByID[trackID] ?? appState.resolvedTrackCache[trackID] {
                 return TrackPasteboardWriter(track: track)
             }
-            let summary = cachedVirtualizedSummary(at: row)
+            let summary = songShown(at: row)
             return TrackPasteboardWriter(trackID: trackID, row: summary?.id == trackID ? summary : nil)
         }
 
@@ -3844,13 +3883,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 var found: [Int: UUID] = [:]
                 found.reserveCapacity(selected.count)
                 for (offset, row) in selected.enumerated() {
-                    let summary = appState.virtualizedTrackStore.cachedRow(
-                        at: row,
-                        sort: virtualizedSortSpec,
-                        query: virtualizedQuery,
-                        sourceID: virtualizedSourceID
-                    )
-                    guard let id = summary?.id ?? (isAligned ? resolved[offset].id : nil) else { break }
+                    guard let id = songShown(at: row)?.id ?? (isAligned ? resolved[offset].id : nil) else { break }
                     found[row] = id
                 }
                 // Two rows with the same id means the resolved list no longer matches the table.
@@ -4273,6 +4306,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             let colID = tableColumn.identifier.rawValue
             let store = appState.virtualizedTrackStore
             guard let summary = cachedVirtualizedSummary(at: row) else {
+                shownRows[row] = nil
                 scheduleVirtualizedPageFetch(forRow: row)
                 let cellID = NSUserInterfaceItemIdentifier("TrackTextCell")
                 let cell = (tableView.makeView(withIdentifier: cellID, owner: self) as? TrackTextCellView) ?? {
@@ -4286,6 +4320,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 cell.setIcon(nil, tint: nil, reserveSlot: colID == "title")
                 return cell
             }
+
+            if tableColumn === tableView.tableColumns.first || !shownRows.keys.contains(row) { rememberShown(summary, at: row) }
 
             // Opportunistically prefetch next page when nearing the end of the current page
             if (row % store.pageSize) >= (store.pageSize - 40) {
@@ -4489,8 +4525,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 if !hasUncachedRows {
                     ids.reserveCapacity(selectedIndexes.count)
                     for row in selectedIndexes {
-                        if let summary = store.cachedRow(at: row, sort: capturedSort, query: capturedQuery, sourceID: capturedSource) {
-                            ids.insert(summary.id)
+                        if let song = songShown(at: row) {
+                            ids.insert(song.id)
                         } else {
                             hasUncachedRows = true
                             break
@@ -4665,7 +4701,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             if isVirtualizedMode, let tableView {
                 let row = tableView.selectedRow
                 guard row >= 0,
-                      let summary = cachedVirtualizedSummary(at: row) else { return }
+                      let summary = songShown(at: row) else { return }
                 let targetID = summary.id
                 let sort = virtualizedSortSpec
                 let query = virtualizedQuery
@@ -4695,7 +4731,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         func handleMiddleClickCell(row: Int, columnID: String) {
             if isVirtualizedMode {
                 guard row >= 0,
-                      let summary = cachedVirtualizedSummary(at: row) else { return }
+                      let summary = songShown(at: row) else { return }
                 let targetID = summary.id
                 Task { @MainActor in
                     if let full = await self.appState.resolveFullTrack(id: targetID) {
@@ -4715,7 +4751,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             let row = tableView.clickedRow
             if isVirtualizedMode {
                 guard row >= 0,
-                      let summary = cachedVirtualizedSummary(at: row) else { return }
+                      let summary = songShown(at: row) else { return }
                 let targetID = summary.id
                 let sort = virtualizedSortSpec
                 let query = virtualizedQuery
@@ -4858,7 +4894,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             guard let tableView, let last = tableView.selectedRowIndexes.last else { return nil }
             let selected = tableView.selectedRowIndexes
             func song(_ row: Int) -> UUID? {
-                if isVirtualizedMode { return cachedVirtualizedSummary(at: row)?.id }
+                if isVirtualizedMode { return songShown(at: row)?.id }
                 guard rows.indices.contains(row), case .track(let track, _) = rows[row] else { return nil }
                 return track.id
             }
@@ -4960,18 +4996,11 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             guard row >= 0 else { return }
 
             if isVirtualizedMode {
-                guard let summary = appState.virtualizedTrackStore.cachedRow(
-                    at: row,
-                    sort: virtualizedSortSpec,
-                    query: virtualizedQuery,
-                    sourceID: virtualizedSourceID
-                ) else { return }
+                guard let summary = songShown(at: row) else { return }
                 Task { [weak self] in
                     guard let self, let full = await self.appState.resolveFullTrack(id: summary.id),
                           self.tableView?.selectedRow == row, self.isVirtualizedMode,
-                          self.appState.virtualizedTrackStore.cachedRow(
-                              at: row, sort: self.virtualizedSortSpec, query: self.virtualizedQuery, sourceID: self.virtualizedSourceID
-                          )?.id == summary.id else { return }
+                          self.songShown(at: row)?.id == summary.id else { return }
                     self.startInlineEdit(row: row, track: full, preferredColumnID: preferredColumnID)
                 }
                 return
@@ -5078,11 +5107,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
 
             if canceled || newText == original || trackID == nil || colID == nil {
                 if shouldReloadAll, let tableView {
-                    invalidateSelectionSyncTracking()
-                    tableView.reloadData()
-                    if !isVirtualizedMode {
-                        syncSelection(appState.selectedTrackIDs, on: tableView)
-                    }
+                    reloadAfterEdit(tableView)
                 } else if let tableView, tableView.numberOfColumns > 0,
                           let row = (trackID.flatMap { trackRowIndexByID[$0] }) ?? editedRow,
                           row >= 0, row < tableView.numberOfRows {
@@ -5099,11 +5124,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
 
             guard let trackID, let colID, var updated = appState.tracksByID[trackID] ?? snapshotTrack else {
                 if shouldReloadAll, let tableView {
-                    invalidateSelectionSyncTracking()
-                    tableView.reloadData()
-                    if !isVirtualizedMode {
-                        syncSelection(appState.selectedTrackIDs, on: tableView)
-                    }
+                    reloadAfterEdit(tableView)
                 }
                 if let tableView { tableView.window?.makeFirstResponder(tableView) }
                 return
@@ -5135,11 +5156,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 } else {
                     NSSound.beep()
                     if shouldReloadAll, let tableView {
-                        invalidateSelectionSyncTracking()
-                        tableView.reloadData()
-                        if !isVirtualizedMode {
-                            syncSelection(appState.selectedTrackIDs, on: tableView)
-                        }
+                        reloadAfterEdit(tableView)
                     } else if let tableView, tableView.numberOfColumns > 0,
                               let row = trackRowIndexByID[trackID] ?? editedRow,
                               row >= 0, row < tableView.numberOfRows {
@@ -5166,22 +5183,14 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 opLabel = String(localized: "Edit Conductor")
             default:
                 if shouldReloadAll, let tableView {
-                    invalidateSelectionSyncTracking()
-                    tableView.reloadData()
-                    if !isVirtualizedMode {
-                        syncSelection(appState.selectedTrackIDs, on: tableView)
-                    }
+                    reloadAfterEdit(tableView)
                 }
                 if let tableView { tableView.window?.makeFirstResponder(tableView) }
                 return
             }
 
             if shouldReloadAll, let tableView {
-                invalidateSelectionSyncTracking()
-                tableView.reloadData()
-                if !isVirtualizedMode {
-                    syncSelection(appState.selectedTrackIDs, on: tableView)
-                }
+                reloadAfterEdit(tableView)
             }
 
             if let tableView {
@@ -5193,19 +5202,35 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 // song that was removed since does not come back.
                 guard let now = await appState.rowToEdit(before) else {
                     appState.showSongIsGone(before)
-                    invalidateSelectionSyncTracking()
-                    tableView?.reloadData()
+                    if let tableView { reloadAfterEdit(tableView) }
                     return
                 }
                 _ = await appState.requestTagEditCommit(
                     updatedTracks: [AppState.applyingTagChange(from: before, to: updated, onto: now)],
                     operationName: opLabel
                 ) { [weak self] ok in
-                    if !ok {
-                        self?.invalidateSelectionSyncTracking()
-                        self?.tableView?.reloadData()
-                    }
+                    if !ok, let self, let tableView = self.tableView { self.reloadAfterEdit(tableView) }
                 }
+            }
+        }
+
+        /// Draws the rows that waited for the end of an edit, and highlights the selected songs where they are now.
+        private func reloadAfterEdit(_ tableView: NSTableView) {
+            // Somebody types in the next title already.
+            guard !isInlineEditing else {
+                pendingReloadAfterEdit = true
+                return
+            }
+            invalidateSelectionSyncTracking()
+            isSyncingSelection = true
+            tableView.reloadData()
+            isSyncingSelection = false
+            if isVirtualizedMode {
+                syncVirtualizedSelection(
+                    appState.selectedTrackIDs, selectionRevision: appState.selectionRevision, on: tableView, forceRemap: true
+                )
+            } else {
+                syncSelection(appState.selectedTrackIDs, on: tableView)
             }
         }
 
@@ -5305,13 +5330,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             let visibleColumnIDs = Set(tableView?.tableColumns.map { $0.identifier.rawValue } ?? [])
 
             if isVirtualizedMode {
-                guard clickedRow >= 0,
-                      let clickedSummary = appState.virtualizedTrackStore.cachedRow(
-                        at: clickedRow,
-                        sort: virtualizedSortSpec,
-                        query: virtualizedQuery,
-                        sourceID: virtualizedSourceID
-                      ) else { return nil }
+                guard clickedRow >= 0, let clickedSummary = songShown(at: clickedRow) else { return nil }
 
                 let selectedRows = tableView?.selectedRowIndexes ?? IndexSet()
                 let targetRowIndexes = TrackTableView.virtualizedContextMenuTargetRowIndexes(
@@ -5327,15 +5346,25 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
 
                 // Read now, from tableView.selectedRowIndexes via store.trackIDs(atRowIndexes:), in exact screen order and
                 // immune to Shift-click races. A scan can move the rows while the menu is open; the menu keeps its songs.
-                let chosenIDs: Task<[UUID], Never>? = useSelectedRows && targetRowIndexes.count > 1 ? Task {
-                    (try? await store.trackIDs(
-                        atRowIndexes: targetRowIndexes,
-                        sort: sort,
-                        query: query,
-                        sourceID: sourceID,
-                        virtualTags: vTags
-                    )) ?? []
-                } : nil
+                let chosenIDs: Task<[UUID], Never>?
+                if useSelectedRows, targetRowIndexes.count > 1 {
+                    chosenIDs = Task<[UUID], Never> { [appState] () async -> [UUID] in
+                        let ids = (try? await store.trackIDs(
+                            atRowIndexes: targetRowIndexes,
+                            sort: sort,
+                            query: query,
+                            sourceID: sourceID,
+                            virtualTags: vTags
+                        )) ?? []
+                        // The list has changed and the table does not show it yet: then these are the neighbours of the
+                        // selected songs, and the menu could remove them.
+                        let selected = await appState.awaitResolvedSelectedTrackIDs()
+                        if selected.isEmpty || Set(ids).isSubset(of: selected) { return ids }
+                        return await appState.resolveOrderedTrackIDs(matching: selected)
+                    }
+                } else {
+                    chosenIDs = nil
+                }
                 let resolveTargetIDs: @MainActor () async -> [UUID] = {
                     if let ids = await chosenIDs?.value, !ids.isEmpty { return ids }
                     return [clickedSummary.id]
