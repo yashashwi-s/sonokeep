@@ -285,13 +285,16 @@ final class SoundQualityRegressionTests: XCTestCase {
         XCTAssertEqual(engine.status, .paused)
     }
 
-    /// A second Stop, or quitting, closes the output for good.
+    /// A second Stop lets the few milliseconds of fade-out end, closing in the middle of a wave would click. Quitting closes
+    /// the output for good, also right after Stop.
     @MainActor
     func testQuittingClosesTheFadingOutput() throws {
         let (engine, output) = try playingEngine()
         engine.stop()
         XCTAssertTrue(output.isRunning)
         engine.stop()
+        XCTAssertTrue(output.isRunning)
+        engine.shutDownForTermination()
         XCTAssertFalse(output.isRunning)
 
         let (quitting, lastOutput) = try playingEngine()

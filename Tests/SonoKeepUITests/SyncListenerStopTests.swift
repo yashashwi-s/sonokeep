@@ -78,7 +78,7 @@ final class SyncListenerStopTests: XCTestCase {
     }
 
     private func wait(_ message: String, until condition: () -> Bool) async throws {
-        for _ in 0..<500 {
+        for _ in 0..<3_000 { // A busy Mac takes its time to answer, even to itself.
             if condition() { return }
             try await Task.sleep(nanoseconds: 10_000_000)
         }

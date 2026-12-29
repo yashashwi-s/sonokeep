@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-29T22:45:00Z",
-  "now": "The Mac passed all tests with the twenty-eighth version. On the iPhone one test was too impatient. The twenty-ninth version adds what the test benches found on the app as it is joined now, and is being tested on both.",
+  "updated": "2026-12-29T23:35:00Z",
+  "now": "The twenty-eighth version is green on the Mac and the twenty-ninth on the iPhone. In the twenty-ninth the Mac's main window got into an endless loop while it was laid out, which would end the app. It showed for the first time and is being hunted down on the test Macs. The thirtieth version is being tested too.",
   "limits": {
-    "at": "2026-12-29T22:23:00Z",
-    "window": 31,
+    "at": "2026-12-29T23:24:00Z",
+    "window": 44,
     "reset": "2026-12-30T00:30:00Z",
-    "week": 37
+    "week": 39
   },
   "cards": [
     {
@@ -660,6 +660,50 @@
       "media": [],
       "comments": [],
       "updated": "2026-12-29T22:45:00Z"
+    },
+    {
+      "id": "ALL-49",
+      "title": "The main window can get into an endless loop, which ends the app",
+      "type": "bug",
+      "status": "doing",
+      "note": "Seen once, on the test Mac in the night to 30 December, with the buttons of the window's toolbar. The same kind of fault was repaired twice before Christmas. The cause is being looked for with many repetitions on the test Macs. Until it is found, the twenty-fourth version stays the safe one.",
+      "commits": [],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T23:35:00Z"
+    },
+    {
+      "id": "ALL-50",
+      "title": "In large libraries a click always means the song you see",
+      "type": "bug",
+      "status": "testing",
+      "note": "In libraries over 10,000 songs, while a scan was running, a click or the menu of several songs could mean the neighbouring songs, Remove included. That cannot happen any more. Columns with your own tags were empty there, now they are filled, and every column sorts the same in small and large libraries.",
+      "commits": [
+        "54d3ea8c",
+        "b4e91226",
+        "86ec2240",
+        "b3ff418a"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T23:35:00Z"
+    },
+    {
+      "id": "ALL-51",
+      "title": "Lyrics: no line is lost and the times agree everywhere",
+      "type": "bug",
+      "status": "testing",
+      "note": "Shifting the times deleted lines without a time. Words pasted into the editor for timed lyrics were saved but shown nowhere. Lyrics erased in SonoKeep came back from the file. Times tapped on the iPhone never reached the Mac. The living room display ignored the shift you had set. All of that is repaired.",
+      "commits": [
+        "09006ee8",
+        "cf3bec16",
+        "397d532a",
+        "2265cb30",
+        "855803bb"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T23:35:00Z"
     }
   ],
   "replies": []
