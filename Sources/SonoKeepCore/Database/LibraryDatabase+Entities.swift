@@ -526,13 +526,15 @@ extension LibraryDatabase {
         let handle = try requireHandle()
         var playlist = playlist
         // An edit to a playlist from a device whose clock runs ahead still has to count as the later one.
-        if let stored = try fetchSmartPlaylist(id: playlist.id), playlist.dateModified < stored.dateModified {
+        let stored = try fetchSmartPlaylist(id: playlist.id)
+        if let stored, playlist.dateModified < stored.dateModified {
             playlist.dateModified = SyncMergeEngine.nextMonotonicTimestamp(
                 after: stored.dateModified, now: playlist.dateModified
             )
         }
         // A folder of another library, or one that was deleted meanwhile. The table refuses the whole playlist with it.
-        if let folderID = playlist.folderID, try !playlistFolderExists(folderID) { playlist.folderID = nil }
+        // One that is here already stays where it is.
+        if let folderID = playlist.folderID, try !playlistFolderExists(folderID) { playlist.folderID = stored?.folderID }
         let jsonData = try JSONEncoder().encode(playlist)
         let json = String(data: jsonData, encoding: .utf8) ?? "{}"
 
