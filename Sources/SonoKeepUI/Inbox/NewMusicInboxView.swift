@@ -1132,7 +1132,7 @@ public struct NewMusicInboxView: View {
             }
             return .ignored
         }
-        .onKeyPress(.delete, phases: .down) { press in
+        .onKeyPress(keys: KeyEquivalent.backspaces, phases: .down) { press in
             if press.modifiers.contains(.command) {
                 dismissFocusedAlbum()
                 return .handled

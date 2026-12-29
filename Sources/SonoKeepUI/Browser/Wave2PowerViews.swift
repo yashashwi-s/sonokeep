@@ -93,7 +93,7 @@ public struct HalfStarRatingControl: View {
                 onRate(HalfStarRating.stepped(rating, deltaHalfStars: 1))
                 return .handled
             }
-            .onKeyPress(.delete) {
+            .onKeyPress(keys: KeyEquivalent.backspaces) { _ in
                 onRate(0)
                 return .handled
             }
@@ -343,7 +343,8 @@ public struct AutoDJRulesPopoverView: View {
                         Text(countText(rules.refillThreshold, "track"))
                             .font(SKTokens.monoCaption(textSize))
                             .monospacedDigit()
-                            .frame(width: 58, alignment: .trailing)
+                            .fixedSize() // "Desactivado" and "10 morceaux" need more.
+                            .frame(minWidth: 58, alignment: .trailing)
                     }
                     .controlSize(.small)
                 }
@@ -360,7 +361,8 @@ public struct AutoDJRulesPopoverView: View {
                         Text("\(rules.refillBatchSize) tracks")
                             .font(SKTokens.monoCaption(textSize))
                             .monospacedDigit()
-                            .frame(width: 58, alignment: .trailing)
+                            .fixedSize() // "Desactivado" and "10 morceaux" need more.
+                            .frame(minWidth: 58, alignment: .trailing)
                     }
                     .controlSize(.small)
                 }
@@ -403,7 +405,8 @@ public struct AutoDJRulesPopoverView: View {
                         Text(rules.artistSeparation == 0 ? String(localized: "Off") : countText(rules.artistSeparation, "track"))
                             .font(SKTokens.monoCaption(textSize))
                             .monospacedDigit()
-                            .frame(width: 58, alignment: .trailing)
+                            .fixedSize() // "Desactivado" and "10 morceaux" need more.
+                            .frame(minWidth: 58, alignment: .trailing)
                     }
                     .controlSize(.small)
                 }

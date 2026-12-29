@@ -732,6 +732,7 @@ public struct WaterfallSpectrogramPanel: View {
             .accessibilityHidden(true)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: "Waterfall spectrogram, \(history.count) frames, \(resolved.displayName) palette, 28 hertz to \(Int(clamped: SpectrogramFrequencyAxis.maxFrequencyHz(for: sampleRate).rounded())) hertz"))
+        .accessibilityLabel("Waterfall")
+        .accessibilityValue(resolved.displayName)
     }
 }

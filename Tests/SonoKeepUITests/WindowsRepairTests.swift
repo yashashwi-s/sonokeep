@@ -1,5 +1,6 @@
 import AppKit
 import SonoKeepTestSupport
+import SwiftUI
 import XCTest
 @testable import SonoKeepCore
 @testable import SonoKeepUI
@@ -80,6 +81,31 @@ final class WindowsRepairTests: XCTestCase {
         XCTAssertEqual(state.queueTrackIDs.count, 40)
     }
 
+    /// The stars, the Inbox and the duplicates listen for the key above Return, which is not SwiftUI's `.delete`.
+    func testTheDeleteKeyOfAMacIsHeard() async throws {
+        let heard = DeleteKeyHeard()
+        let window = RobotWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: DeleteKeyListener(heard: heard))
+        defer { window.contentView = nil; window.close() }
+        window.takeKeyboard()
+        await eventually {
+            heard.asks += 1
+            try? await Task.sleep(for: .milliseconds(100))
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                guard let event = NSEvent.keyEvent(
+                    with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, characters: "\u{7F}", charactersIgnoringModifiers: "\u{7F}",
+                    isARepeat: false, keyCode: 51
+                ) else { continue }
+                window.sendEvent(event)
+            }
+            try? await Task.sleep(for: .milliseconds(100))
+            return heard.count > 0
+        }
+        XCTAssertGreaterThan(heard.count, 0)
+    }
+
     /// The palette can open another window. The keyboard goes back to the songs of the window the palette was in.
     func testTheKeyboardGoesBackToTheWindowItCameFrom() async throws {
         let one = try await MacRobot(tracks: MacRobot.songs(60)) { $0.destination = .allTracks }
@@ -94,5 +120,30 @@ final class WindowsRepairTests: XCTestCase {
         PageKeyboard.giveBack(to: one.state)
         await eventually { await one.settle(0.05); return one.window.firstResponder is SonoKeepNSTableView }
         XCTAssertTrue(one.window.firstResponder is SonoKeepNSTableView, one.focus)
+    }
+}
+
+@MainActor
+private final class DeleteKeyHeard: ObservableObject {
+    @Published var asks = 0
+    var count = 0
+}
+
+private struct DeleteKeyListener: View {
+    @ObservedObject var heard: DeleteKeyHeard
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        Color.gray
+            .focusable()
+            .focused($isFocused)
+            .onKeyPress(keys: KeyEquivalent.backspaces) { _ in
+                heard.count += 1
+                return .handled
+            }
+            .onChange(of: heard.asks) { _, _ in
+                isFocused = false
+                Task { isFocused = true }
+            }
     }
 }
