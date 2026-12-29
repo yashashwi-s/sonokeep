@@ -4192,7 +4192,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
                     try startAVAudioEngine(sampleRate: currentOutputSampleRate, deviceID: devID)
                 }
-            } else if shouldUseDirectHALOutput(devSettings: devSettings, decodedFormat: decFormat),
+            } else if shouldUseDirectHALOutput(device: outputDev, devSettings: devSettings),
                       let devID = outputDev?.deviceID {
                 do {
                     try startDirectHALOutput(
@@ -5151,10 +5151,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         }
     }
 
-    private func shouldUseDirectHALOutput(
-        devSettings: PerDeviceAudioSettings?,
-        decodedFormat: DecodedAudioFormat?
-    ) -> Bool {
+    func shouldUseDirectHALOutput(device: AudioDeviceInfo?, devSettings: PerDeviceAudioSettings?) -> Bool {
         #if !os(macOS)
         return false
         #else
@@ -5163,6 +5160,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         }
         // Keep Direct HAL active for bit-perfect-enabled devices so toggling volume/DSP mid-track
         // cleanly switches bit-perfect bypass inside renderDirectHALInteger without closing/reopening hardware.
+        // An output with a single speaker would get the left side only: there the system mixes both sides.
+        if device?.outputChannels == 1 { return false }
         return (devSettings?.bitPerfectEnabled ?? false) && !directHALRejectedForCurrentTrack
         #endif
     }
