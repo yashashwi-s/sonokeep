@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-29T21:15:00Z",
-  "now": "The iPhone passed all tests with the twenty-sixth version. On the Mac one random sound test heard a click; it was a real small fault and is repaired. The twenty-seventh version is being tested on both.",
+  "updated": "2026-12-29T22:00:00Z",
+  "now": "The iPhone passed all tests with the twenty-seventh version, on the Mac one test about damaged backups was red and is repaired. The twenty-eighth version is being tested on both.",
   "limits": {
-    "at": "2026-12-29T21:03:00Z",
-    "window": 15,
+    "at": "2026-12-29T21:43:00Z",
+    "window": 24,
     "reset": "2026-12-30T00:30:00Z",
-    "week": 35
+    "week": 36
   },
   "cards": [
     {
@@ -626,6 +626,24 @@
       "media": [],
       "comments": [],
       "updated": "2026-12-29T21:15:00Z"
+    },
+    {
+      "id": "ALL-47",
+      "title": "What was repaired on the Mac is repaired on the iPhone too, and the other way round",
+      "type": "bug",
+      "status": "testing",
+      "note": "Every repair since Christmas was looked at once more: is the same fault on the other device, or in a second place? Found and repaired this way: songs played from a list showed no lyrics in the theater, a CUE sheet beside finished songs added every song twice, songs of a linked folder on the iPhone played their neighbour's music after the files were numbered anew, remotes showed the paused song while the radio played, and Stop did nothing while an album was still being looked up. For you to look at on 2 January: messages now also show over the theater.",
+      "commits": [
+        "41386e9a",
+        "e355bd7b",
+        "c1b02191",
+        "0cfd11a6",
+        "9235114e",
+        "a3a035d9"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T22:00:00Z"
     }
   ],
   "replies": []
