@@ -46,6 +46,32 @@ final class PhoneCutFadeTests: XCTestCase {
         XCTAssertLessThan(biggestStep(heard), 0.02)
     }
 
+    /// Opening the next song took so long that only a few frames of the old one are left, or two skips came at once.
+    func testAnAlmostEmptyBufferFadesOutToo() {
+        for skips in [1, 2] {
+            let ring = MobileGaplessRingBuffer(capacityPowerOfTwo: 131_072, fadeFrames: Self.fade)
+            write(tone(60, Self.cut + 320), to: ring)
+            var heard = read(Self.cut, from: ring, block: 512)
+            for skip in 0..<skips {
+                ring.requestFlush()
+                write(tone(97 + Double(skip) * 9, 24_000, phase: 1.2), to: ring)
+            }
+            heard += read(9_600, from: ring, block: 512)
+            XCTAssertLessThan(biggestStep(heard), 0.02, "\(skips) skips")
+        }
+    }
+
+    /// The song was over, or its file too slow, and then a place in it is chosen.
+    func testMusicFadesInAfterTheBufferHasRunDry() {
+        let ring = MobileGaplessRingBuffer(capacityPowerOfTwo: 131_072, fadeFrames: Self.fade)
+        write(tone(60, 800), to: ring)
+        _ = read(2_000, from: ring, block: 512)
+        ring.requestFlush()
+        write(tone(97, 24_000, phase: 1.2), to: ring)
+        let heard = [0] + read(9_600, from: ring, block: 512)
+        XCTAssertLessThan(biggestStep(heard), 0.015)
+    }
+
     /// A full buffer has no room for the new song until the old one is dropped, and then it is written over at once.
     func testNextSongIsUntouchedAfterTheFadeAndItsPositionIsRight() {
         let next = tone(97, 24_000, phase: 1.2)
