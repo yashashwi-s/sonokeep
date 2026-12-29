@@ -127,6 +127,70 @@ final class MobilePlayerSecondReaderTests: XCTestCase {
         XCTAssertNil(player.lastPlaybackError)
     }
 
+    // MARK: - Lyrics
+
+    /// Songs come from the lists without their lyrics, and the player looked only into the file. Lyrics that were typed,
+    /// imported in the tag editor or synced from the Mac never showed, and cleared ones stayed.
+    func testLyricsKeptInTheLibraryAreShownAndClearedOnesAreNot() async throws {
+        let database = try LibraryDatabase(inMemory: true)
+        var typed = try writeSong("Typed")
+        typed.lyricsPlain = "Words of the library"
+        var cleared = try writeSong("Cleared")
+        cleared.userEditedFields = [TrackMetadataField.lyrics.rawValue]
+        try "[00:01.00]Words of the file".write(
+            to: folder.appendingPathComponent("Cleared.lrc"), atomically: true, encoding: .utf8
+        )
+        let untouched = try writeSong("Untouched")
+        try "[00:01.00]Words beside it".write(
+            to: folder.appendingPathComponent("Untouched.lrc"), atomically: true, encoding: .utf8
+        )
+        try await database.upsertTracks([typed, cleared, untouched])
+        let list = try await database.fetchTracks(ids: [typed.id, cleared.id, untouched.id])
+        let songs = [typed, cleared, untouched].compactMap { song in list.first { $0.id == song.id } }
+        XCTAssertNil(songs.first?.lyricsPlain)
+        XCTAssertEqual(songs.count, 3)
+        let player = try makePlayer(database: database)
+        defer { player.stopPlayback() }
+
+        await player.play(tracks: songs, startingAt: 0)
+        let isShown = await eventually { player.currentLyrics.plainText == "Words of the library" }
+        XCTAssertTrue(isShown)
+        await player.nextTrack()
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(player.currentTrack?.title, "Cleared")
+        XCTAssertTrue(player.currentLyrics.isEmpty)
+        XCTAssertTrue(player.parsedSyncedLyrics.isEmpty)
+        await player.nextTrack()
+        let isRead = await eventually { player.parsedSyncedLyrics.map(\.text) == ["Words beside it"] }
+        XCTAssertTrue(isRead)
+    }
+
+    /// The times of "Tap to Sync" went only into the file beside the song. Older ones in the library came back the next time.
+    func testTheTimesOfTapToSyncAreStillThereTheNextTime() async throws {
+        let database = try LibraryDatabase(inMemory: true)
+        var song = try writeSong("Timed")
+        song.lyricsPlain = "Words"
+        song.lyricsSyncedLRC = "[00:09.00]Words"
+        let other = try writeSong("Other")
+        try await database.upsertTracks([song, other])
+        let player = try makePlayer(database: database)
+        defer { player.stopPlayback() }
+
+        await player.play(tracks: [song, other], startingAt: 0)
+        let isLoaded = await eventually { player.parsedSyncedLyrics.map(\.timestampSeconds) == [9] }
+        XCTAssertTrue(isLoaded)
+        try await player.saveSyncedLRC("[00:02.00]Words", for: song)
+        XCTAssertEqual(player.parsedSyncedLyrics.map(\.timestampSeconds), [2])
+        await player.play(tracks: [other, song], startingAt: 0)
+        await player.nextTrack()
+        let isRead = await eventually { !player.parsedSyncedLyrics.isEmpty }
+        XCTAssertTrue(isRead)
+        XCTAssertEqual(player.currentTrack?.id, song.id)
+        XCTAssertEqual(player.parsedSyncedLyrics.map(\.timestampSeconds), [2])
+        let kept = try await database.fetchLyrics(trackID: song.id)
+        XCTAssertEqual(kept.plain, "Words")
+    }
+
     // MARK: - The radio
 
     /// Heart, bookmark and Play/Pause in Control Center, widgets and CarPlay meant the song paused before the radio.

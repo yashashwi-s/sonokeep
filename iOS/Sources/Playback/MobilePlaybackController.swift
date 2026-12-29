@@ -3829,6 +3829,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         let trackURL = URL(fileURLWithPath: track.filePath)
         let lrcURL = trackURL.deletingPathExtension().appendingPathExtension("lrc")
         try lrcText.write(to: lrcURL, atomically: true, encoding: .utf8)
+        // The lyrics in the library go before the file, so the old times there must not come back.
+        if let database, let row = try await database.fetchTrack(id: track.id) {
+            try await database.updateLyrics(trackID: row.id, plain: row.lyricsPlain, syncedLRC: lrcText)
+        }
 
         if currentTrack?.id == track.id {
             let parsed = LyricsManager.parseLRC(lrcText).lines
@@ -5981,6 +5985,29 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     // MARK: - Artwork Downscaling, Subtle Color Tint & Local Lyrics
 
+    /// A song of a list comes without its lyrics. The library has them, also those that were typed, imported or synced and
+    /// are not in the file. Once someone changed or cleared them here, the file has no say any more.
+    nonisolated private static func lyrics(of track: Track, at file: URL, in database: LibraryDatabase?) async -> LyricsData {
+        func text(_ value: String?) -> String? {
+            value?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ? value : nil
+        }
+        var song = track
+        if let database, let kept = try? await database.fetchLyrics(trackID: track.id) {
+            let plain = text(kept.plain)
+            let synced = text(kept.syncedLRC)
+            if plain != nil || synced != nil {
+                song.lyricsPlain = plain
+                song.lyricsSyncedLRC = synced
+                if track.userEditedFields.contains(TrackMetadataField.lyrics.rawValue) {
+                    return LyricsData(plainText: plain, syncedLRC: synced)
+                }
+            } else if track.userEditedFields.contains(TrackMetadataField.lyrics.rawValue), !track.hasLyrics {
+                return LyricsData()
+            }
+        }
+        return LyricsManager.loadLyrics(for: file, track: song)
+    }
+
     private func loadArtworkAndLyricsAsync(for track: Track) {
         let inBackground = isAppInBackground
         let sameTrack = (lastLoadedLyricsTrackID == track.id)
@@ -6024,7 +6051,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             let (lyricsData, syncedLines) = await Task.detached(priority: .userInitiated) { () -> (LyricsData, [SyncedLyricLine]) in
                 let lease = accessResolver?(fileURL.path)
                 defer { lease?() }
-                let loaded = LyricsManager.loadLyrics(for: fileURL, track: track)
+                let loaded = await Self.lyrics(of: track, at: fileURL, in: db)
                 guard let lrc = loaded.syncedLRC, !lrc.isEmpty else { return (loaded, []) }
                 return (loaded, LyricsManager.parseLRC(lrc).lines)
             }.value
