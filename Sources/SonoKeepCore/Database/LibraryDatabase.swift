@@ -453,17 +453,6 @@ public actor LibraryDatabase {
         return (existingVersion, hadTracksTable)
     }
 
-    internal static func indexExists(_ handle: OpaquePointer, name: String) -> Bool {
-        var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(handle, "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ? LIMIT 1;", -1, &stmt, nil) == SQLITE_OK,
-              let prepared = stmt else {
-            return false
-        }
-        defer { sqlite3_finalize(prepared) }
-        bindText(prepared, 1, name)
-        return sqlite3_step(prepared) == SQLITE_ROW
-    }
-
     internal struct SchemaCatalog {
         var tables: Set<String> = []
         var indexes: Set<String> = []

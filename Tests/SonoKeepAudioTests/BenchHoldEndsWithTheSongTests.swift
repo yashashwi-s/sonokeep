@@ -4,7 +4,6 @@ import XCTest
 @testable import SonoKeepAudio
 @testable import SonoKeepCore
 
-/// Target: SonoKeepAudioTests. For number 81, on `claude/neon-speed-wip-battery`.
 /// Hold on the Bench page keeps a moment of the song. With the next song or after a jump that moment is gone, so the page
 /// has to get live pictures again, as it did before d7138c90.
 @MainActor

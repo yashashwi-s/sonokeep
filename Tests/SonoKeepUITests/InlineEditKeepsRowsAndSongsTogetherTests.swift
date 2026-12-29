@@ -4,12 +4,9 @@ import XCTest
 @testable import SonoKeepCore
 @testable import SonoKeepUI
 
-/// Target: SonoKeepUITests. For number 80.
 /// A song is added while a title is being edited in the list (10,000 songs or fewer). The table must draw all rows again
 /// when the edit is saved, not only when it is cancelled. Otherwise a row shows one song and stands for another, and
 /// Delete, Play or the next edit reaches the wrong one.
-/// For `claude/neon-speed-wip-clicks`. On branches without `selectionRevision` delete that one line: the first two
-/// assertions at the end still fail there, because the lost redraw is older.
 @MainActor
 final class InlineEditKeepsRowsAndSongsTogetherTests: XCTestCase {
     func testSavingAnEditAfterTheListChangedRedrawsTheTableAndKeepsTheSelectedSong() throws {
