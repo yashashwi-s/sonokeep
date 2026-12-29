@@ -4,6 +4,8 @@ import Foundation
 public struct CompiledVirtualTag: @unchecked Sendable {
     public let key: String
     public let expression: String
+    public let referencedIdentifiers: Set<String>
+    public let referencesCustomFields: Bool
     fileprivate let ast: VirtualTagEngine.Expr
     fileprivate let staticRegexes: [String: NSRegularExpression]
 
@@ -44,6 +46,8 @@ public final class VirtualTagEngine: @unchecked Sendable {
         return CompiledVirtualTag(
             key: key,
             expression: cached.expression,
+            referencedIdentifiers: cached.referencedIdentifiers,
+            referencesCustomFields: cached.referencesCustomFields,
             ast: cached.ast,
             staticRegexes: cached.staticRegexes
         )
@@ -85,7 +89,14 @@ public final class VirtualTagEngine: @unchecked Sendable {
         do {
             let ast = try parseExpression(trimmed)
             var regexes: [String: NSRegularExpression] = [:]
-            try validateAST(ast, staticRegexes: &regexes)
+            var identifiers: Set<String> = []
+            var usesCustomFields = false
+            try validateAST(
+                ast,
+                staticRegexes: &regexes,
+                referencedIdentifiers: &identifiers,
+                referencesCustomFields: &usesCustomFields
+            )
             return .success(())
         } catch let err as SonoKeepError {
             return .failure(err)
@@ -106,10 +117,19 @@ public final class VirtualTagEngine: @unchecked Sendable {
 
         let ast = try parseExpression(expression)
         var staticRegexes: [String: NSRegularExpression] = [:]
-        try validateAST(ast, staticRegexes: &staticRegexes)
+        var referencedIdentifiers: Set<String> = []
+        var referencesCustomFields = false
+        try validateAST(
+            ast,
+            staticRegexes: &staticRegexes,
+            referencedIdentifiers: &referencedIdentifiers,
+            referencesCustomFields: &referencesCustomFields
+        )
         let compiled = CompiledVirtualTag(
             key: "",
             expression: expression,
+            referencedIdentifiers: referencedIdentifiers,
+            referencesCustomFields: referencesCustomFields,
             ast: ast,
             staticRegexes: staticRegexes
         )
@@ -253,7 +273,12 @@ public final class VirtualTagEngine: @unchecked Sendable {
         "file_path", "record_label", "grouping", "comment", "mood", "style"
     ]
 
-    private func validateAST(_ expr: Expr, staticRegexes: inout [String: NSRegularExpression]) throws {
+    private func validateAST(
+        _ expr: Expr,
+        staticRegexes: inout [String: NSRegularExpression],
+        referencedIdentifiers: inout Set<String>,
+        referencesCustomFields: inout Bool
+    ) throws {
         var stack: [Expr] = [expr]
         while let current = stack.popLast() {
         switch current {
@@ -264,6 +289,7 @@ public final class VirtualTagEngine: @unchecked Sendable {
             guard Self.knownIdentifiers.contains(key) else {
                 throw SonoKeepError.invalidExpression("Unknown identifier '\(raw)'")
             }
+            referencedIdentifiers.insert(key)
         case .unary(_, let inner):
             stack.append(inner)
         case .binary(_, let lhs, let rhs):
@@ -283,6 +309,9 @@ public final class VirtualTagEngine: @unchecked Sendable {
             case "floor", "ceil", "round", "lower", "upper", "trim", "len", "custom", "abs":
                 guard args.count == 1 else {
                     throw SonoKeepError.invalidExpression("Function '\(rawName)' expects 1 argument, got \(args.count)")
+                }
+                if name == "custom" {
+                    referencesCustomFields = true
                 }
             case "contains", "startswith", "endswith":
                 guard args.count == 2 else {

@@ -416,8 +416,8 @@ private struct RightPanelQueueView: View {
         appState.strictUpcomingQueueCount
     }
 
-    private var totalRemainingDuration: Double {
-        upcomingItems.reduce(0) { $0 + $1.track.effectiveDurationSeconds }
+    private func totalRemainingDuration(for items: [AppState.QueuedTrackItem]) -> Double {
+        items.reduce(0) { $0 + $1.track.effectiveDurationSeconds }
     }
 
     private func currentTrackTechnicalLine(for track: Track) -> String {
@@ -435,14 +435,15 @@ private struct RightPanelQueueView: View {
     }
 
     var body: some View {
+        let items = upcomingItems
         VStack(alignment: .leading, spacing: 0) {
             currentTrackHeader
 
-            upNextHeader
+            upNextHeader(items: items)
 
             Divider()
 
-            if upcomingItems.isEmpty {
+            if items.isEmpty {
                 SonoKeepUnavailableView(
                     String(localized: "Queue Empty"),
                     systemImage: "list.bullet",
@@ -452,8 +453,8 @@ private struct RightPanelQueueView: View {
             } else {
                 ScrollViewReader { scroller in
                     List {
-                        ForEach(Array(upcomingItems.enumerated()), id: \.element.id) { rowIndex, entry in
-                            queueRow(entry, at: rowIndex)
+                        ForEach(Array(items.enumerated()), id: \.element.id) { rowIndex, entry in
+                            queueRow(entry, at: rowIndex, totalCount: items.count)
                         }
                         .onMove { source, destination in
                             moveUpcomingItems(from: source, to: destination)
@@ -537,7 +538,7 @@ private struct RightPanelQueueView: View {
         }
     }
 
-    private var upNextHeader: some View {
+    private func upNextHeader(items: [AppState.QueuedTrackItem]) -> some View {
         HStack(spacing: SKTokens.space8) {
             VStack(alignment: .leading, spacing: 1) {
                 if showSectionHeader {
@@ -545,11 +546,11 @@ private struct RightPanelQueueView: View {
                         .font(SKTokens.captionFont(textSize, weight: .semibold))
                         .foregroundStyle(palette.secondaryInk)
                 }
-                if !upcomingItems.isEmpty {
-                    let shownCount = trueUpcomingCount > 0 ? trueUpcomingCount : upcomingItems.count
-                    let durationSuffix = trueUpcomingCount > upcomingItems.count
-                        ? String(localized: " · showing first \(upcomingItems.count)")
-                        : " · \(SonoKeepFormatters.duration(totalRemainingDuration))"
+                if !items.isEmpty {
+                    let shownCount = trueUpcomingCount > 0 ? trueUpcomingCount : items.count
+                    let durationSuffix = trueUpcomingCount > items.count
+                        ? String(localized: " · showing first \(items.count)")
+                        : " · \(SonoKeepFormatters.duration(totalRemainingDuration(for: items)))"
                     Text("\(countText(shownCount, "track"))\(durationSuffix)")
                         .font(SKTokens.monoCaption(textSize))
                         .foregroundStyle(palette.tertiaryInk)
@@ -576,7 +577,7 @@ private struct RightPanelQueueView: View {
         .padding(.vertical, SKTokens.space8)
     }
 
-    private func queueRow(_ entry: AppState.QueuedTrackItem, at rowIndex: Int) -> some View {
+    private func queueRow(_ entry: AppState.QueuedTrackItem, at rowIndex: Int, totalCount: Int) -> some View {
         let isSelected = selection?.place == entry.queueIndex && selection?.song == entry.track.id
         return queueRowContent(entry)
             .padding(.horizontal, 4)
@@ -594,7 +595,7 @@ private struct RightPanelQueueView: View {
                 }
             }
             .listRowBackground(Color.clear)
-            .contextMenu { queueRowMenu(entry, at: rowIndex) }
+            .contextMenu { queueRowMenu(entry, at: rowIndex, totalCount: totalCount) }
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(entry.track.displayTitle), \(entry.track.artistDisplay)")
             .accessibilityValue(SonoKeepFormatters.duration(entry.track.effectiveDurationSeconds))
@@ -659,7 +660,7 @@ private struct RightPanelQueueView: View {
         }
     }
 
-    @ViewBuilder private func queueRowMenu(_ entry: AppState.QueuedTrackItem, at rowIndex: Int) -> some View {
+    @ViewBuilder private func queueRowMenu(_ entry: AppState.QueuedTrackItem, at rowIndex: Int, totalCount: Int) -> some View {
         Button("Play Now") {
             Task { await appState.jumpToQueueIndex(entry.queueIndex) }
         }
@@ -668,7 +669,7 @@ private struct RightPanelQueueView: View {
                 moveUpcomingItems(from: IndexSet(integer: rowIndex), to: rowIndex - 1)
             }
         }
-        if rowIndex + 1 < upcomingItems.count {
+        if rowIndex + 1 < totalCount {
             Button("Move Down") {
                 moveUpcomingItems(from: IndexSet(integer: rowIndex), to: rowIndex + 2)
             }

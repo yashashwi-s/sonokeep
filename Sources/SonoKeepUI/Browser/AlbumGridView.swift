@@ -427,6 +427,12 @@ public struct AlbumGridView: View {
                     let albums = displayed
                     let editionsByID = viewModel.displayedEditionsByID
                     let groupKeyByID = viewModel.displayedGroupKeyByID
+                    let artworkFrame = appState.studioArtworkFrame
+                    let captionTemplate = appState.studioWorkspace.albumCaptionTemplate
+                    let hasCoverCornerOverride = appState.studioAppearance.coverCornerOverride != nil
+                    let playlistMenuSignature = AlbumCardPlaylistMenuSignature(
+                        items: appState.manualPlaylists.map { .init(id: $0.id, name: $0.name) }
+                    )
                     let expandedIndex = viewModel.expandedAlbumID.flatMap { id in
                         albums.firstIndex(where: { $0.id == id })
                     }
@@ -453,7 +459,16 @@ public struct AlbumGridView: View {
                                         ForEach(topSlice) { album in
                                             let groupKey = groupKeyByID[album.id] ?? album.id
                                             let editions = editionsByID[album.id] ?? [album]
-                                            albumCard(album, tileWidth: tileWidth, groupKey: groupKey, editions: editions)
+                                            albumCard(
+                                                album,
+                                                tileWidth: tileWidth,
+                                                groupKey: groupKey,
+                                                editions: editions,
+                                                artworkFrame: artworkFrame,
+                                                captionTemplate: captionTemplate,
+                                                hasCoverCornerOverride: hasCoverCornerOverride,
+                                                playlistMenuSignature: playlistMenuSignature
+                                            )
                                                 .id(album.id)
                                                 .onAppear {
                                                     visibilityTracker.noteAppear(
@@ -523,7 +538,16 @@ public struct AlbumGridView: View {
                                         ForEach(bottomSlice) { album in
                                             let groupKey = groupKeyByID[album.id] ?? album.id
                                             let editions = editionsByID[album.id] ?? [album]
-                                            albumCard(album, tileWidth: tileWidth, groupKey: groupKey, editions: editions)
+                                            albumCard(
+                                                album,
+                                                tileWidth: tileWidth,
+                                                groupKey: groupKey,
+                                                editions: editions,
+                                                artworkFrame: artworkFrame,
+                                                captionTemplate: captionTemplate,
+                                                hasCoverCornerOverride: hasCoverCornerOverride,
+                                                playlistMenuSignature: playlistMenuSignature
+                                            )
                                                 .id(album.id)
                                                 .onAppear {
                                                     visibilityTracker.noteAppear(
@@ -1441,22 +1465,41 @@ public struct AlbumGridView: View {
         _ album: AlbumSummaryCardModel,
         tileWidth: CGFloat,
         groupKey: String = "",
-        editions: [AlbumSummaryCardModel] = []
+        editions: [AlbumSummaryCardModel] = [],
+        artworkFrame: StudioArtworkFrameStyle,
+        captionTemplate: StudioCaptionTemplate,
+        hasCoverCornerOverride: Bool,
+        playlistMenuSignature: AlbumCardPlaylistMenuSignature
     ) -> some View {
-        let fallbackPath: String? = viewModel.isUsingSQLiteBacking
-            ? nil
-            : album.trackIDs.first.flatMap { appState.tracksByID[$0]?.filePath }
+        let firstTrack: Track? = album.trackIDs.first.flatMap { appState.tracksByID[$0] }
+        let fallbackPath: String? = viewModel.isUsingSQLiteBacking ? nil : firstTrack?.filePath
+        let firstTrackCaptionInfo: AlbumCardTrackCaptionInfo? = firstTrack.map {
+            AlbumCardTrackCaptionInfo(
+                formatDisplayName: $0.format.displayName,
+                bitrateKbps: $0.bitrateKbps,
+                dynamicRangeDR: $0.dynamicRangeDR
+            )
+        }
         let isFocused = (focusedAlbumID == album.id)
         let isExpanded = (viewModel.expandedAlbumID == album.id)
+        let albumSongs: @MainActor () async -> [Track] = {
+            await viewModel.loadTracks(for: album, appState: appState)
+        }
 
         return AlbumGridCard(
             album: album,
+            groupKey: groupKey,
             editions: editions,
             fallbackPath: fallbackPath,
+            firstTrackCaptionInfo: firstTrackCaptionInfo,
             artSize: max(64, tileWidth - 8),
             isFocused: isFocused,
             isExpanded: isExpanded,
             showKeyboardFocusRing: isFocused && isGridFocused,
+            captionTemplate: captionTemplate,
+            artworkFrame: artworkFrame,
+            hasCoverCornerOverride: hasCoverCornerOverride,
+            playlistMenuSignature: playlistMenuSignature,
             onSelect: { select(album) },
             onSelectEdition: { chosen in
                 if !groupKey.isEmpty {
@@ -1486,8 +1529,14 @@ public struct AlbumGridView: View {
             onOpenWorkbench: {
                 runGuardedAction { await viewModel.openAlbumInTagWorkbench(album, appState: appState) }
             },
-            songs: { await viewModel.loadTracks(for: album, appState: appState) }
+            placesMenu: {
+                AlbumPlacesMenu(album: album.album, artist: album.albumArtist, appState: appState, songs: albumSongs)
+            },
+            revealButton: {
+                RevealAlbumButton(appState: appState, songs: albumSongs)
+            }
         )
+        .equatable()
         .frame(width: tileWidth, alignment: .topLeading)
     }
 
@@ -1548,34 +1597,59 @@ public struct AlbumGridView: View {
 
 // MARK: - Individual Album Card
 
-private struct AlbumGridCard: View {
-    @EnvironmentObject private var state: AppState
+private struct AlbumCardTrackCaptionInfo: Equatable, Sendable {
+    let formatDisplayName: String
+    let bitrateKbps: Int
+    let dynamicRangeDR: Int?
+}
+
+private struct AlbumCardPlaylistMenuSignature: Equatable, Sendable {
+    struct Item: Equatable, Sendable {
+        let id: UUID
+        let name: String
+    }
+
+    let items: [Item]
+}
+
+private struct AlbumGridCard: View, Equatable {
+    @Environment(\.skArtworkContext) private var artworkContext
+    @Environment(\.skArtworkRevision) private var artworkRevision
     @State private var representative: Track?
-    private var template: StudioCaptionTemplate { state.studioWorkspace.albumCaptionTemplate }
+
     private var detail: String {
-        let track = album.trackIDs.first.flatMap { state.tracksByID[$0] } ?? representative
-        return template.detailTokens.compactMap { key -> String? in
+        captionTemplate.detailTokens.compactMap { key -> String? in
             switch StudioCaptionToken(rawValue: key) {
             case .year: return album.year.map(String.init)
             case .hiRes: return album.isHiRes ? String(localized: "Hi-Res") : nil
             case .trackCount: return countText(album.trackCount, "track")
             case .discCount: return countText(album.discCount, "disc")
-            case .format: return track?.format.displayName ?? album.subtleFormatLabel
-            case .bitrate: return track.flatMap { $0.bitrateKbps > 0 ? String(localized: "\($0.bitrateKbps) kbps") : nil }
-            case .dr: return track?.dynamicRangeDR.map { String(localized: "DR\($0)") }
+            case .format: return firstTrackCaptionInfo?.formatDisplayName ?? representative?.format.displayName ?? album.subtleFormatLabel
+            case .bitrate:
+                let kbps = firstTrackCaptionInfo?.bitrateKbps ?? representative?.bitrateKbps ?? 0
+                return kbps > 0 ? String(localized: "\(kbps) kbps") : nil
+            case .dr:
+                return (firstTrackCaptionInfo?.dynamicRangeDR ?? representative?.dynamicRangeDR).map { String(localized: "DR\($0)") }
             default: return nil
             }
-        }.joined(separator: template.separator.glyph)
+        }.joined(separator: captionTemplate.separator.glyph)
     }
+
     let album: AlbumSummaryCardModel
-    var editions: [AlbumSummaryCardModel] = []
+    let groupKey: String
+    let editions: [AlbumSummaryCardModel]
     let fallbackPath: String?
+    let firstTrackCaptionInfo: AlbumCardTrackCaptionInfo?
     let artSize: CGFloat
     let isFocused: Bool
     let isExpanded: Bool
     let showKeyboardFocusRing: Bool
+    let captionTemplate: StudioCaptionTemplate
+    let artworkFrame: StudioArtworkFrameStyle
+    let hasCoverCornerOverride: Bool
+    let playlistMenuSignature: AlbumCardPlaylistMenuSignature
     let onSelect: () -> Void
-    var onSelectEdition: ((AlbumSummaryCardModel) -> Void)? = nil
+    let onSelectEdition: ((AlbumSummaryCardModel) -> Void)?
     let onPlay: () -> Void
     let onQueue: () -> Void
     let onPlayNext: () -> Void
@@ -1583,13 +1657,30 @@ private struct AlbumGridCard: View {
     let onFindCover: () -> Void
     let onChooseCover: () -> Void
     let onOpenWorkbench: () -> Void
-    let songs: @MainActor () async -> [Track]
+    let placesMenu: () -> AlbumPlacesMenu
+    let revealButton: () -> RevealAlbumButton
 
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
     @Environment(\.colorScheme) private var colorScheme
     @State private var isHovering = false
     @State private var loadedEdgeInk: (key: EdgeInkKey, result: ArtworkEdgeInkResult)?
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.album == rhs.album
+            && lhs.groupKey == rhs.groupKey
+            && lhs.editions == rhs.editions
+            && lhs.fallbackPath == rhs.fallbackPath
+            && lhs.firstTrackCaptionInfo == rhs.firstTrackCaptionInfo
+            && lhs.artSize == rhs.artSize
+            && lhs.isFocused == rhs.isFocused
+            && lhs.isExpanded == rhs.isExpanded
+            && lhs.showKeyboardFocusRing == rhs.showKeyboardFocusRing
+            && lhs.captionTemplate == rhs.captionTemplate
+            && lhs.artworkFrame == rhs.artworkFrame
+            && lhs.hasCoverCornerOverride == rhs.hasCoverCornerOverride
+            && lhs.playlistMenuSignature == rhs.playlistMenuSignature
+    }
 
     private struct EdgeInkKey: Equatable {
         let hash: String?
@@ -1603,7 +1694,7 @@ private struct AlbumGridCard: View {
     }
 
     private var catalogCornerRadius: CGFloat {
-        state.studioAppearance.coverCornerOverride != nil ? palette.coverRadius : SKTokens.artworkRadius
+        hasCoverCornerOverride ? palette.coverRadius : SKTokens.artworkRadius
     }
 
     private var canvasSRGB: StudioSRGB {
@@ -1633,7 +1724,7 @@ private struct AlbumGridCard: View {
             hash: album.artworkHash,
             canvasHex: canvasRGB.hexString,
             matteHex: matteRGB.hexString,
-            revision: state.artworkCacheRevision
+            revision: artworkRevision
         )
         let missingFallbackInk = ArtworkImageCache.missingArtworkEdgeInk(
             canvasRGB: canvasRGB,
@@ -1644,7 +1735,7 @@ private struct AlbumGridCard: View {
             guard let hash = album.artworkHash, !hash.isEmpty else {
                 return missingFallbackInk
             }
-            if let syncHit = state.artworkCache.cachedEdgeInk(
+            if let syncHit = artworkContext?.cache.cachedEdgeInk(
                 hash: hash,
                 canvasRGB: canvasRGB,
                 matteRGB: matteRGB,
@@ -1661,7 +1752,7 @@ private struct AlbumGridCard: View {
         VStack(alignment: .leading, spacing: SKTokens.space8) {
             ZStack(alignment: .bottomTrailing) {
                 StudioFramedArtwork(
-                    style: state.studioArtworkFrame,
+                    style: artworkFrame,
                     size: artSize,
                     cleanCornerRadius: catalogCornerRadius,
                     edgeInk: resolvedEdgeInk
@@ -1675,7 +1766,8 @@ private struct AlbumGridCard: View {
                         preserveAspectRatio: true,
                         matteColor: matteRGB.color,
                         fallbackTitle: album.displayAlbum,
-                        fallbackSubtitle: album.displayArtist
+                        fallbackSubtitle: album.displayArtist,
+                        computeEdgeSample: true
                     )
                 }
 
@@ -1758,11 +1850,11 @@ private struct AlbumGridCard: View {
                 isHovering = hovering
             }
             .task(id: edgeKey) {
-                guard let hash = album.artworkHash, !hash.isEmpty else {
+                guard let hash = album.artworkHash, !hash.isEmpty, let ctx = artworkContext else {
                     loadedEdgeInk = nil
                     return
                 }
-                if let hit = state.artworkCache.cachedEdgeInk(
+                if let hit = ctx.cache.cachedEdgeInk(
                     hash: hash,
                     canvasRGB: canvasRGB,
                     matteRGB: matteRGB,
@@ -1771,10 +1863,10 @@ private struct AlbumGridCard: View {
                     loadedEdgeInk = (edgeKey, hit)
                     return
                 }
-                if let computed = await state.artworkCache.loadEdgeInk(
+                if let computed = await ctx.cache.loadEdgeInk(
                     hash: hash,
                     fallbackFilePath: fallbackPath,
-                    database: state.database,
+                    database: ctx.database,
                     canvasRGB: canvasRGB,
                     matteRGB: matteRGB,
                     overlayCorner: .bottomTrailing,
@@ -1787,9 +1879,9 @@ private struct AlbumGridCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(album.displayAlbum)
                     .font(SKTokens.bodyFont(textSize, weight: .medium))
-                    .lineLimit(template.twoLineTitle ? 2 : 1, reservesSpace: template.twoLineTitle)
+                    .lineLimit(captionTemplate.twoLineTitle ? 2 : 1, reservesSpace: captionTemplate.twoLineTitle)
                     .foregroundStyle(palette.ink)
-                if template.showArtistByline {
+                if captionTemplate.showArtistByline {
                     Text(album.displayArtist).font(SKTokens.captionFont(textSize))
                         .lineLimit(1).foregroundStyle(palette.secondaryInk)
                 }
@@ -1798,10 +1890,11 @@ private struct AlbumGridCard: View {
                         .foregroundStyle(palette.secondaryInk)
                 }
             }
-            .task(id: template.detailTokens) {
+            .task(id: captionTemplate.detailTokens) {
                 guard album.trackIDs.isEmpty, let id = album.representativeTrackID,
-                      template.detailTokens.contains(where: { ["format", "bitrate", "dr"].contains($0) }) else { return }
-                representative = try? await state.database.fetchTrack(id: id)
+                      let database = artworkContext?.database,
+                      captionTemplate.detailTokens.contains(where: { ["format", "bitrate", "dr"].contains($0) }) else { return }
+                representative = try? await database.fetchTrack(id: id)
             }
         }
         .padding(SKTokens.space4)
@@ -1841,14 +1934,14 @@ private struct AlbumGridCard: View {
             Button("Add to Queue", action: onQueue)
             Button("Start Auto-DJ Album Radio", action: onAutoDJ)
             Divider()
-            AlbumPlacesMenu(album: album.album, artist: album.albumArtist, appState: state, songs: songs)
+            placesMenu()
             Divider()
             Button("Find Cover…", action: onFindCover)
             Button("Choose Cover…", action: onChooseCover)
             Divider()
             Button("Open Tracks in Tag Workbench", action: onOpenWorkbench)
             Divider()
-            RevealAlbumButton(appState: state, songs: songs)
+            revealButton()
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(album.accessibilityLabel(isExpanded: isExpanded))
@@ -2434,7 +2527,8 @@ private final class AlbumScrollVisibilityTracker {
                 appState.artworkCache.prefetchThumbnails(
                     hashes: hashes,
                     maxPixelSize: Int((artSize * 2).rounded()),
-                    database: appState.database
+                    database: appState.database,
+                    computeEdgeSample: true
                 )
             }
         }
