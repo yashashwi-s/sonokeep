@@ -5920,7 +5920,12 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                 guard let self else { return }
                 if let activeUID = self.activeOutputDeviceUID {
                     if let refreshed = devices.first(where: { $0.uid == activeUID }) {
-                        self.activeOutputDevice = refreshed
+                        if let known = self.activeOutputDevice, known.deviceID != refreshed.deviceID {
+                            // Gone and back before anyone looked. The stream still belongs to the old number, so it is silent.
+                            self.applyResolvedOutputDeviceChange(refreshed)
+                        } else {
+                            self.activeOutputDevice = refreshed
+                        }
                     } else {
                         self.handleActiveDeviceLost()
                     }
