@@ -209,6 +209,54 @@ final class LibrarySafetyRegressionTests: XCTestCase {
         XCTAssertEqual(foundKana.map(\.id), [mixedKana.id])
     }
 
+    func testDirectoryRenamePreservesExactChildFilenameBytesOnMixedUnicodeAncestors() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let source = LibrarySource(name: "Mixed", rootPath: "/Volumes/Ext_音楽_がっこう")
+        try await db.upsertSource(source)
+
+        // Ancestor mixes NFC ("がっこう") and NFD ("A\u{030A}ngstro\u{0308}m"); unchanged child filename has NFD + compat U+FA19 bytes!
+        let nfdChild = "10 A\u{030A}ngstro\u{0308}m.flac"
+        let compatChild = "11 \u{FA19} Song.flac"
+        let t1 = Track(
+            sourceID: source.id,
+            filePath: "/Volumes/Ext_音楽_がっこう/A\u{030A}ngstro\u{0308}m/Old/\(nfdChild)",
+            title: "NFD Child"
+        )
+        let t2 = Track(
+            sourceID: source.id,
+            filePath: "/Volumes/Ext_音楽_がっこう/A\u{030A}ngstro\u{0308}m/Old/\(compatChild)",
+            title: "Compat Child"
+        )
+        try await db.upsertTracks([t1, t2])
+        let bm = TrackBookmark(trackID: t1.id, trackPath: t1.filePath, positionSeconds: 12.0, name: "Intro")
+        try await db.upsertBookmark(bm)
+
+        let moved = try await db.updateTrackPathsForDirectoryRename(
+            sourceID: source.id,
+            oldPrefix: "/Volumes/Ext_音楽_か\u{3099}っこう/Ångström/Old",
+            newPrefix: "/Volumes/Ext_音楽_がっこう/A\u{030A}ngstro\u{0308}m/New"
+        )
+        XCTAssertEqual(moved, 2)
+
+        let after1 = try await db.fetchTrack(id: t1.id)
+        let after2 = try await db.fetchTrack(id: t2.id)
+        let expected1 = "/Volumes/Ext_音楽_がっこう/A\u{030A}ngstro\u{0308}m/New/\(nfdChild)"
+        let expected2 = "/Volumes/Ext_音楽_がっこう/A\u{030A}ngstro\u{0308}m/New/\(compatChild)"
+        XCTAssertTrue(
+            after1?.filePath.utf8.elementsEqual(expected1.utf8) == true,
+            "Unchanged NFD child filename bytes must be preserved, got \(Array((after1?.filePath ?? "").utf8))"
+        )
+        XCTAssertTrue(
+            after2?.filePath.utf8.elementsEqual(expected2.utf8) == true,
+            "Unchanged compatibility U+FA19 child filename bytes must be preserved, got \(String(describing: after2?.filePath))"
+        )
+        let bms = try await db.fetchAllBookmarks()
+        XCTAssertTrue(
+            bms.first?.trackPath.utf8.elementsEqual(expected1.utf8) == true,
+            "Bookmark path must preserve exact child filename bytes"
+        )
+    }
+
     func testDirectoryRenameRelocateAndOfflineMatchUnicodeFormsAndPrivatePrefix() async throws {
         let db = try LibraryDatabase.inMemory()
         let cafeNFD = "/Volumes/Drive/Cafe\u{0301}"

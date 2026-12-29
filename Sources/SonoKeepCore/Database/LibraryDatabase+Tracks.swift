@@ -2771,6 +2771,8 @@ extension LibraryDatabase {
 
             // With at most one letter of a second spelling, `oldForms` already holds every way to write the folder.
             let mixedSpellings = Self.mayHaveMixedUnicodeNormalization(oldCanonical)
+            let oldSlashCount = Self.slashCount(in: oldCanonical)
+            let oldHasPrivate = Self.hasPrivateSystemPrefix(oldCanonical)
             func rewritePath(_ original: String) -> String {
                 for form in oldForms {
                     if let suffix = Self.stripUTF8DirectoryPrefix(original, directory: form) {
@@ -2779,6 +2781,18 @@ extension LibraryDatabase {
                     }
                 }
                 guard mixedSpellings else { return original }
+                if oldCanonical != "/" {
+                    let split = Self.splitAtRootDepth(original, rootSlashCount: oldSlashCount, rootHasPrivate: oldHasPrivate)
+                    if split.hasTrailingSlash {
+                        if Self.normalizeDirectoryPrefix(CanonicalPath.spelling(split.root)).utf8.elementsEqual(oldCanonical.utf8) {
+                            let suffixStart = original.utf8.index(original.utf8.startIndex, offsetBy: split.root.utf8.count)
+                            let suffix = String(original[suffixStart...])
+                            return newDir == "/" ? suffix : newDir + suffix
+                        }
+                    } else if Self.normalizeDirectoryPrefix(CanonicalPath.spelling(original)).utf8.elementsEqual(oldCanonical.utf8) {
+                        return newDir
+                    }
+                }
                 let origCanonical = CanonicalPath.spelling(original)
                 if let suffix = Self.stripUTF8DirectoryPrefix(origCanonical, directory: oldCanonical) {
                     if suffix.isEmpty { return newDir }
@@ -2787,12 +2801,26 @@ extension LibraryDatabase {
                 return original
             }
 
+            let sourceRootSlashCount = sourceRootCanonical.map(Self.slashCount(in:))
+            let sourceRootHasPrivate = sourceRootCanonical.map(Self.hasPrivateSystemPrefix) ?? false
             func computeRelativePath(_ newFilePath: String, fallback: String?) -> String? {
                 if let root = sourceRoot,
                    let rel = Self.stripUTF8DirectoryPrefix(newFilePath, directory: root),
                    rel.utf8.first == UInt8(ascii: "/") {
                     return String(rel.dropFirst())
                 } else if let rootCanonical = sourceRootCanonical {
+                    if rootCanonical != "/", let slashCount = sourceRootSlashCount {
+                        let split = Self.splitAtRootDepth(
+                            newFilePath,
+                            rootSlashCount: slashCount,
+                            rootHasPrivate: sourceRootHasPrivate
+                        )
+                        if split.hasTrailingSlash,
+                           Self.normalizeDirectoryPrefix(CanonicalPath.spelling(split.root)).utf8.elementsEqual(rootCanonical.utf8) {
+                            let afterRoot = newFilePath.utf8.index(newFilePath.utf8.startIndex, offsetBy: split.root.utf8.count + 1)
+                            return String(newFilePath[afterRoot...])
+                        }
+                    }
                     let newCanonical = CanonicalPath.spelling(newFilePath)
                     if let rel = Self.stripUTF8DirectoryPrefix(newCanonical, directory: rootCanonical),
                        rel.utf8.first == UInt8(ascii: "/") {
