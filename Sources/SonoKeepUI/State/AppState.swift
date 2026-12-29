@@ -8836,8 +8836,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             // H2: Re-check source reachability BEFORE saving `isOnline = true` or reporting "Scan Complete".
             if scanSummary.disconnectedMidScan || !FolderWatcher.isSourceOnline(source) {
                 // With another place by now, it is only gone from the old one.
+                let songsAreOffline = !updatedSource.isOnline
                 updatedSource.isOnline = updatedSource.rootPath != source.rootPath
                 try await database.upsertSource(updatedSource)
+                if songsAreOffline, !updatedSource.isOnline {
+                    // The message that the drive is gone came first, and the last songs read were saved after it.
+                    try await database.markSourceOffline(sourceID: source.id, isOffline: true)
+                    await reloadTracksFromDatabase()
+                }
                 self.sources = try await database.fetchSources()
                 self.libraryStats = try await database.fetchLibraryStats()
                 endScanStatus()
