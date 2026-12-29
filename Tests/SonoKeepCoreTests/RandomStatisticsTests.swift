@@ -26,7 +26,13 @@ final class RandomStatisticsTests: XCTestCase {
     }
 
     private func longestRun(_ days: Set<Int>) -> Int {
-        days.filter { !days.contains($0 - 1) }.map { first in (0...).first { !days.contains(first + $0) } ?? 0 }.max() ?? 0
+        var best = 0
+        for first in days where !days.contains(first - 1) {
+            var length = 1
+            while days.contains(first + length) { length += 1 }
+            best = max(best, length)
+        }
+        return best
     }
 
     func testTheNumbersAreThoseOfAPlainCount() throws {
@@ -64,10 +70,12 @@ final class RandomStatisticsTests: XCTestCase {
             var day = days.contains(today) ? today : today - 1
             while days.contains(day) { (streak, day) = (streak + 1, day - 1) }
             XCTAssertEqual(journal.currentStreakDays, streak, label)
-            XCTAssertEqual(journal.totalListeningSeconds, past.reduce(0) { $0 + $1.durationPlayedSeconds }, label)
-            let hours = Dictionary(grouping: past) { parts($0.playedAt).hour! }.mapValues(\.count)
-            XCTAssertEqual(journal.peakHourOfDay, hours.filter { $0.value == hours.values.max() }.keys.min(), label)
-            XCTAssertEqual(ListeningJournalService.groupByDay(past, calendar: calendar).map(\.entries.count).reduce(0, +), past.count, label)
+            XCTAssertEqual(journal.totalListeningSeconds, past.map { $0.durationPlayedSeconds }.reduce(0, +), label)
+            var hours = [Int](repeating: 0, count: 24)
+            for play in past { hours[parts(play.playedAt).hour!] += 1 }
+            XCTAssertEqual(journal.peakHourOfDay, past.isEmpty ? nil : hours.firstIndex(of: hours.max()!), label)
+            let grouped = ListeningJournalService.groupByDay(past, calendar: calendar)
+            XCTAssertEqual(grouped.map { $0.entries.count }.reduce(0, +), past.count, label)
 
             for year in [2023, 2024] {
                 let report = YearInReviewService().computeReport(year: year, playEvents: plays, libraryTracks: songs, calendar: calendar)
@@ -76,21 +84,33 @@ final class RandomStatisticsTests: XCTestCase {
                     play.durationPlayedSeconds > 0 ? play.durationPlayedSeconds : songs.first { $0.id == play.trackID }!.durationSeconds
                 }
                 XCTAssertEqual(report.totalPlayCount, heard.count, label)
-                XCTAssertEqual(report.totalListeningSeconds, heard.reduce(0) { $0 + seconds($1) }, accuracy: 0.001, label)
-                XCTAssertEqual(report.monthlyPlayCounts, (1...12).map { month in heard.filter { parts($0.playedAt).month == month }.count }, label)
+                XCTAssertEqual(report.totalListeningSeconds, heard.map(seconds).reduce(0, +), accuracy: 0.001, label)
+                var months = [Int](repeating: 0, count: 12)
+                var heat = [[Int]](repeating: [Int](repeating: 0, count: 24), count: 7)
+                var bySong: [UUID: Int] = [:]
+                var byArtist: [String: Double] = [:]
+                var lossless = 0
+                var ranges: [Double] = []
+                for play in heard {
+                    let when = parts(play.playedAt)
+                    months[when.month! - 1] += 1
+                    heat[(when.weekday! + 5) % 7][when.hour!] += 1
+                    bySong[play.trackID, default: 0] += 1
+                    byArtist[play.artistDisplay, default: 0] += seconds(play)
+                    let song = songs.first { $0.id == play.trackID }!
+                    if song.format == .flac { lossless += 1 }
+                    if let range = song.dynamicRangeDR { ranges.append(Double(range)) }
+                }
+                XCTAssertEqual(report.monthlyPlayCounts, months, label)
+                XCTAssertEqual(report.peakListeningHeatmap, heat, label)
                 XCTAssertEqual(report.longestStreakDays, longestRun(Set(heard.map { dayNumber(parts($0.playedAt)) })), label)
-                XCTAssertEqual(report.peakListeningHeatmap, (0..<7).map { row in (0..<24).map { hour in
-                    heard.filter { (parts($0.playedAt).weekday! + 5) % 7 == row && parts($0.playedAt).hour == hour }.count
-                } }, label)
-                let bySong = Dictionary(grouping: heard, by: \.trackID).mapValues(\.count)
-                XCTAssertEqual(report.topTracks.map(\.playCount), Array(bySong.values.sorted(by: >).prefix(10)), label)
-                let byArtist = Dictionary(grouping: heard, by: \.artistDisplay).mapValues { $0.reduce(0) { $0 + seconds($1) } }
-                XCTAssertEqual(report.topArtists.map(\.listeningSeconds), Array(byArtist.values.sorted(by: >).prefix(5)), label)
-                XCTAssertEqual(report.newAlbumsAddedCount, Set(songs.filter { !$0.album.isEmpty && parts($0.dateAdded).year == year }.map { $0.artists[0] + $0.album }).count, label)
-                let lossless = heard.filter { play in songs.first { $0.id == play.trackID }!.format == .flac }.count
+                XCTAssertEqual(report.topTracks.map { $0.playCount }, Array(bySong.values.sorted(by: >).prefix(10)), label)
+                XCTAssertEqual(report.topArtists.map { $0.listeningSeconds }, Array(byArtist.values.sorted(by: >).prefix(5)), label)
+                let added = songs.filter { !$0.album.isEmpty && parts($0.dateAdded).year == year }
+                XCTAssertEqual(report.newAlbumsAddedCount, Set(added.map { $0.artists[0] + $0.album }).count, label)
                 XCTAssertEqual(report.purity.losslessPlayCount, lossless, label)
-                let ranges = heard.compactMap { play in songs.first { $0.id == play.trackID }!.dynamicRangeDR }
-                XCTAssertEqual(report.averageDR14 ?? -1, ranges.isEmpty ? -1 : Double(ranges.reduce(0, +)) / Double(ranges.count), accuracy: 0.0001, label)
+                let average = ranges.isEmpty ? -1 : ranges.reduce(0, +) / Double(ranges.count)
+                XCTAssertEqual(report.averageDR14 ?? -1, average, accuracy: 0.0001, label)
             }
             if testRun?.failureCount ?? 0 > 0 { return }
         }

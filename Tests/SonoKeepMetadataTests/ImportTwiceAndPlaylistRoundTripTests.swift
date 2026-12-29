@@ -81,7 +81,8 @@ final class ImportTwiceAndPlaylistRoundTripTests: XCTestCase {
     func testAnOldPlaylistInWindowsLettersIsRead() throws {
         // With an even and an odd number of bytes: every second one was once taken for Chinese.
         for name in ["Café", "Cafés"] {
-            let data = try XCTUnwrap("#EXTM3U\r\n#EXTINF:10,Beyoncé - Déjà Vu\r\nC:\\Music\\\(name).mp3\r\n".data(using: .windowsCP1252))
+            let text = "#EXTM3U\r\n#EXTINF:10,Beyoncé - Déjà Vu\r\nC:\\Music\\\(name).mp3\r\n"
+            let data = Data(text.unicodeScalars.map { UInt8($0.value) })
             let list = try MusicBeeImporter.importPlaylistData(
                 data, format: .m3u, defaultName: "Old", baseDirectory: folder, pathRemappings: [("C:\\Music", "/Music")], existingTracksByPath: ["/Music/\(name).mp3": UUID()]
             )

@@ -82,11 +82,15 @@ final class SetupAndImportSaveTests: XCTestCase {
     func testAListSavedAsUnicodeTextIsRead() throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("list-\(UUID().uuidString).txt")
         defer { try? FileManager.default.removeItem(at: file) }
-        for encoding in [String.Encoding.utf16, .utf8, .windowsCP1252] {
-            try XCTUnwrap("Beyoncé - Déjà Vu\r\nBjörk - Jóga\r\n".data(using: encoding)).write(to: file)
+        let text = "Beyoncé - Déjà Vu\r\nBjörk - Jóga\r\n"
+        let written: [(String, Data?)] = [
+            ("Unicode", text.data(using: .utf16)), ("UTF-8", text.data(using: .utf8)), ("Windows", Data(text.unicodeScalars.map { UInt8($0.value) }))
+        ]
+        for (encoding, data) in written {
+            try XCTUnwrap(data, encoding).write(to: file)
             let entries = try StreamingPlaylistMatcher.parse(url: file).entries
-            XCTAssertEqual(entries.map(\.artist), ["Beyoncé", "Björk"], "\(encoding)")
-            XCTAssertEqual(entries.map(\.title), ["Déjà Vu", "Jóga"], "\(encoding)")
+            XCTAssertEqual(entries.map(\.artist), ["Beyoncé", "Björk"], encoding)
+            XCTAssertEqual(entries.map(\.title), ["Déjà Vu", "Jóga"], encoding)
         }
     }
 }

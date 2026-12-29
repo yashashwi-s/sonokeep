@@ -187,7 +187,7 @@ public enum StreamingPlaylistMatcher {
     public static func parse(url: URL) throws -> (sourceName: String, entries: [StreamingPlaylistEntry]) {
         let rawData = try Data(contentsOf: url)
         // Excel and Music write UTF-16 when they save text.
-        let text = (try? RFC4180CSV.decode(rawData)) ?? String(decoding: rawData, as: UTF8.self)
+        let text = (try? RFC4180CSV.decode(rawData)) ?? String(data: rawData, encoding: .isoLatin1) ?? String(decoding: rawData, as: UTF8.self)
         let name = url.deletingPathExtension().lastPathComponent
         let ext = url.pathExtension.lowercased()
         let entries = parse(contents: text, fileExtension: ext)
