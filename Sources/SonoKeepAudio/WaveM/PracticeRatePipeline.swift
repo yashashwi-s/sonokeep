@@ -127,16 +127,26 @@ public final class PracticeRatePipeline {
         let rate = ratios.effectiveMediaRate
         let target = final ? budget.advance(sourceFrames: inputCount, rate: rate) : Int(Double(inputCount) / rate)
         if !stretch.isIdentity {
-            // Flush through the transform, never through the legacy raw tail.
-            if final {
-                let padding = min(8, max(1, Int(ceil(sampleRate / 48000)))) * 4096
-                pcm.left.append(contentsOf: repeatElement(0, count: padding))
-                pcm.right.append(contentsOf: repeatElement(0, count: padding))
-            }
+            // Flush through the transform at the configured stretch ratio, never through raw 1x tail or zero padding.
             var a = [Float](), b = [Float]()
             if !pcm.left.isEmpty {
                 _ = stretch.process(inputLeft: pcm.left, inputRight: pcm.right, inputFrames: pcm.left.count,
                                     outLeft: &a, outRight: &b)
+            }
+            if final {
+                let remainingNeeded = max(0, (target - emitted) - pending.left.count - a.count)
+                if remainingNeeded > 0 {
+                    var tailL = [Float](), tailR = [Float]()
+                    _ = stretch.finishPracticeStretch(
+                        minimumOutputFrames: remainingNeeded,
+                        outLeft: &tailL,
+                        outRight: &tailR
+                    )
+                    a.append(contentsOf: tailL)
+                    b.append(contentsOf: tailR)
+                } else {
+                    stretch.reset()
+                }
             }
             pcm = StereoExcerpt(left: a, right: b)
         }
