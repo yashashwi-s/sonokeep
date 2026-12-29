@@ -84,7 +84,7 @@ public final class VirtualTagEngine: @unchecked Sendable {
     public func validate(expression: String) -> Result<Void, SonoKeepError> {
         let trimmed = expression.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
-            return .failure(.invalidExpression("Expression cannot be empty"))
+            return .failure(.invalidExpression(String(localized: "Expression cannot be empty")))
         }
         do {
             let ast = try parseExpression(trimmed)
@@ -161,14 +161,14 @@ public final class VirtualTagEngine: @unchecked Sendable {
             cacheLock.unlock()
             return regex
         } catch {
-            throw SonoKeepError.invalidExpression("Invalid regular expression '\(pattern)': \(error.localizedDescription)")
+            throw SonoKeepError.invalidExpression(String(localized: "Invalid regular expression '\(pattern)': \(error.localizedDescription)"))
         }
     }
 
     private func parseExpression(_ source: String) throws -> Expr {
         let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
-            throw SonoKeepError.invalidExpression("Expression cannot be empty")
+            throw SonoKeepError.invalidExpression(String(localized: "Expression cannot be empty"))
         }
         var lexer = Lexer(trimmed)
         let tokens = try lexer.tokenize()
@@ -287,7 +287,7 @@ public final class VirtualTagEngine: @unchecked Sendable {
             case .identifier(let raw):
                 let key = raw.lowercased()
                 guard Self.knownIdentifiers.contains(key) else {
-                    throw SonoKeepError.invalidExpression("Unknown identifier '\(raw)'")
+                    throw SonoKeepError.invalidExpression(String(localized: "Unknown identifier '\(raw)'"))
                 }
                 referencedIdentifiers.insert(key)
             case .unary(_, let inner):
@@ -300,44 +300,44 @@ public final class VirtualTagEngine: @unchecked Sendable {
                 switch name {
                 case "if":
                     guard args.count == 3 else {
-                        throw SonoKeepError.invalidExpression("Function 'if' expects 3 arguments, got \(args.count)")
+                        throw SonoKeepError.invalidExpression(String(localized: "Function '\(rawName)' needs this number of values: \("3"). It has \(args.count)."))
                     }
                 case "coalesce", "concat":
                     guard !args.isEmpty else {
-                        throw SonoKeepError.invalidExpression("Function '\(rawName)' expects at least 1 argument")
+                        throw SonoKeepError.invalidExpression(String(localized: "Function '\(rawName)' needs more values, at least \(1)"))
                     }
                 case "floor", "ceil", "round", "lower", "upper", "trim", "len", "custom", "abs":
                     guard args.count == 1 else {
-                        throw SonoKeepError.invalidExpression("Function '\(rawName)' expects 1 argument, got \(args.count)")
+                        throw SonoKeepError.invalidExpression(String(localized: "Function '\(rawName)' needs this number of values: \("1"). It has \(args.count)."))
                     }
                     if name == "custom" {
                         referencesCustomFields = true
                     }
                 case "contains", "startswith", "endswith":
                     guard args.count == 2 else {
-                        throw SonoKeepError.invalidExpression("Function '\(rawName)' expects 2 arguments, got \(args.count)")
+                        throw SonoKeepError.invalidExpression(String(localized: "Function '\(rawName)' needs this number of values: \("2"). It has \(args.count)."))
                     }
                 case "regex":
                     guard args.count == 2 || args.count == 3 else {
-                        throw SonoKeepError.invalidExpression("Function 'regex' expects 2 or 3 arguments, got \(args.count)")
+                        throw SonoKeepError.invalidExpression(String(localized: "Function '\(rawName)' needs this number of values: \("2–3"). It has \(args.count)."))
                     }
                     if case .literal(.string(let pattern)) = args[1] {
                         staticRegexes[pattern] = try compiledRegex(pattern: pattern)
                     }
                 case "replace", "split":
                     guard args.count == 3 else {
-                        throw SonoKeepError.invalidExpression("Function '\(rawName)' expects 3 arguments, got \(args.count)")
+                        throw SonoKeepError.invalidExpression(String(localized: "Function '\(rawName)' needs this number of values: \("3"). It has \(args.count)."))
                     }
                 case "substr":
                     guard args.count == 2 || args.count == 3 else {
-                        throw SonoKeepError.invalidExpression("Function 'substr' expects 2 or 3 arguments, got \(args.count)")
+                        throw SonoKeepError.invalidExpression(String(localized: "Function '\(rawName)' needs this number of values: \("2–3"). It has \(args.count)."))
                     }
                 case "min", "max":
                     guard args.count >= 2 else {
-                        throw SonoKeepError.invalidExpression("Function '\(rawName)' expects at least 2 arguments")
+                        throw SonoKeepError.invalidExpression(String(localized: "Function '\(rawName)' needs more values, at least \(2)"))
                     }
                 default:
-                    throw SonoKeepError.invalidExpression("Unknown function '\(rawName)'")
+                    throw SonoKeepError.invalidExpression(String(localized: "Unknown function '\(rawName)'"))
                 }
                 for arg in args.reversed() {
                     stack.append(arg)
@@ -405,13 +405,13 @@ public final class VirtualTagEngine: @unchecked Sendable {
             case .divide:
                 let divisor = rhs.asNumber
                 guard divisor != 0 else {
-                    throw SonoKeepError.invalidExpression("Division by zero")
+                    throw SonoKeepError.invalidExpression(String(localized: "Division by zero"))
                 }
                 return .number(lhs.asNumber / divisor)
             case .modulo:
                 let divisor = rhs.asNumber
                 guard divisor != 0 else {
-                    throw SonoKeepError.invalidExpression("Modulo by zero")
+                    throw SonoKeepError.invalidExpression(String(localized: "Division by zero"))
                 }
                 return .number(lhs.asNumber.truncatingRemainder(dividingBy: divisor))
             case .equal:
@@ -678,7 +678,7 @@ public final class VirtualTagEngine: @unchecked Sendable {
                 do {
                     regex = try NSRegularExpression(pattern: pattern, options: [])
                 } catch {
-                    throw SonoKeepError.invalidExpression("Invalid regular expression '\(pattern)': \(error.localizedDescription)")
+                    throw SonoKeepError.invalidExpression(String(localized: "Invalid regular expression '\(pattern)': \(error.localizedDescription)"))
                 }
             }
             let nsString = s as NSString
@@ -742,7 +742,7 @@ public final class VirtualTagEngine: @unchecked Sendable {
             return .string("")
 
         default:
-            throw SonoKeepError.invalidExpression("Unknown function '\(name)'")
+            throw SonoKeepError.invalidExpression(String(localized: "Unknown function '\(name)'"))
         }
     }
 
@@ -811,7 +811,7 @@ public final class VirtualTagEngine: @unchecked Sendable {
                         index += 2
                         tokens.append(Token(kind: .equalEqual, position: start))
                     } else {
-                        throw SonoKeepError.invalidExpression("Unexpected '=' at position \(start); did you mean '=='?")
+                        throw SonoKeepError.invalidExpression(String(localized: "Unexpected '\("=")' at position \(start); did you mean '\("==")'?"))
                     }
                 case "!":
                     if peek(1) == "=" {
@@ -842,14 +842,14 @@ public final class VirtualTagEngine: @unchecked Sendable {
                         index += 2
                         tokens.append(Token(kind: .andAnd, position: start))
                     } else {
-                        throw SonoKeepError.invalidExpression("Unexpected '&' at position \(start); did you mean '&&'?")
+                        throw SonoKeepError.invalidExpression(String(localized: "Unexpected '\("&")' at position \(start); did you mean '\("&&")'?"))
                     }
                 case "|":
                     if peek(1) == "|" {
                         index += 2
                         tokens.append(Token(kind: .orOr, position: start))
                     } else {
-                        throw SonoKeepError.invalidExpression("Unexpected '|' at position \(start); did you mean '||'?")
+                        throw SonoKeepError.invalidExpression(String(localized: "Unexpected '\("|")' at position \(start); did you mean '\("||")'?"))
                     }
                 case "\"", "'":
                     let str = try readString(quote: ch, startPos: start)
@@ -869,7 +869,7 @@ public final class VirtualTagEngine: @unchecked Sendable {
                             tokens.append(Token(kind: .identifier(ident), position: start))
                         }
                     } else {
-                        throw SonoKeepError.invalidExpression("Unexpected character '\(ch)' at position \(start)")
+                        throw SonoKeepError.invalidExpression(String(localized: "Unexpected character '\(String(ch))' at position \(start)"))
                     }
                 }
             }
@@ -920,7 +920,7 @@ public final class VirtualTagEngine: @unchecked Sendable {
             }
             let text = String(chars[start..<index])
             guard let num = Double(text) else {
-                throw SonoKeepError.invalidExpression("Invalid number literal '\(text)' at position \(startPos)")
+                throw SonoKeepError.invalidExpression(String(localized: "Invalid number '\(text)' at position \(startPos)"))
             }
             return num
         }
@@ -937,7 +937,7 @@ public final class VirtualTagEngine: @unchecked Sendable {
                 if c == "\\" {
                     index += 1
                     guard index < chars.count else {
-                        throw SonoKeepError.invalidExpression("Unterminated escape sequence at position \(index)")
+                        throw SonoKeepError.invalidExpression(String(localized: "The text that starts at position \(startPos) has no closing quote"))
                     }
                     let escaped = chars[index]
                     index += 1
@@ -955,7 +955,7 @@ public final class VirtualTagEngine: @unchecked Sendable {
                     index += 1
                 }
             }
-            throw SonoKeepError.invalidExpression("Unterminated string literal starting at position \(startPos)")
+            throw SonoKeepError.invalidExpression(String(localized: "The text that starts at position \(startPos) has no closing quote"))
         }
     }
 
@@ -974,7 +974,7 @@ public final class VirtualTagEngine: @unchecked Sendable {
         private mutating func enterRecursion() throws {
             depth += 1
             guard depth <= Self.maxNestingDepth else {
-                throw SonoKeepError.invalidExpression("Expression nesting exceeds maximum depth (\(Self.maxNestingDepth))")
+                throw SonoKeepError.invalidExpression(String(localized: "Expression has more than \(Self.maxNestingDepth) levels of parentheses"))
             }
         }
 
@@ -985,7 +985,7 @@ public final class VirtualTagEngine: @unchecked Sendable {
         mutating func parse() throws -> Expr {
             let expr = try parseExpression()
             guard current.kind == .eof else {
-                throw SonoKeepError.invalidExpression("Unexpected token at position \(current.position)")
+                throw SonoKeepError.invalidExpression(String(localized: "Unexpected text at position \(current.position)"))
             }
             return expr
         }
@@ -1079,7 +1079,7 @@ public final class VirtualTagEngine: @unchecked Sendable {
                         }
                     }
                     guard current.kind == .rightParen else {
-                        throw SonoKeepError.invalidExpression("Expected ')' after arguments to '\(name)' at position \(current.position)")
+                        throw SonoKeepError.invalidExpression(String(localized: "Missing ')' at position \(current.position)"))
                     }
                     pos += 1
                     return .call(name, args)
@@ -1091,12 +1091,12 @@ public final class VirtualTagEngine: @unchecked Sendable {
                 pos += 1
                 let inner = try parseExpression()
                 guard current.kind == .rightParen else {
-                    throw SonoKeepError.invalidExpression("Expected ')' at position \(current.position)")
+                    throw SonoKeepError.invalidExpression(String(localized: "Missing ')' at position \(current.position)"))
                 }
                 pos += 1
                 return inner
             default:
-                throw SonoKeepError.invalidExpression("Unexpected token at position \(token.position)")
+                throw SonoKeepError.invalidExpression(String(localized: "Unexpected text at position \(token.position)"))
             }
         }
     }

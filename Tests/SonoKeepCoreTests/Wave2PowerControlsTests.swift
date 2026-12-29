@@ -124,6 +124,20 @@ final class Wave2PowerControlsTests: XCTestCase {
         }
     }
 
+    /// macOS and SwiftUI put these into the menus too. Taken by another command, full screen lost its keys without a word.
+    /// And Shift-Command-M was refused for a menu command that does not exist.
+    func testTheSystemsOwnMenuKeysAreRefusedAndFreeOnesAreNot() {
+        let command = ShortcutKeyCombo.commandBit, assignments = SonoKeepCommandID.defaultShortcutAssignments
+        for (key, extra) in [(UInt32(3), ShortcutKeyCombo.controlBit), (1, ShortcutKeyCombo.controlBit), (4, ShortcutKeyCombo.optionBit)] {
+            let combo = ShortcutKeyCombo(keyCode: key, modifierBits: command | extra)
+            guard case .reservedSystem = ShortcutConflictValidator.validate(proposed: combo, for: .toggleMute, in: assignments) else {
+                XCTFail("\(combo.displayString) is in the menus already"); continue
+            }
+        }
+        let free = ShortcutKeyCombo(keyCode: 46, modifierBits: command | ShortcutKeyCombo.shiftBit)
+        XCTAssertEqual(ShortcutConflictValidator.validate(proposed: free, for: .toggleMute, in: assignments), .valid)
+    }
+
     // MARK: - B3: Half-Star Rating Math, Nonstandard Preservation & Accessibility
 
     func testHalfStarHitTestingSteppingAndVoiceOverAnnouncements() {
