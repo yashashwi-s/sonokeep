@@ -2657,7 +2657,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
         let occurrence = destination.trackIDs.count
         savedQueues[index].trackIDs.remove(at: occurrence)
-        inMemorySavedTracks[destination.id]?.remove(at: occurrence)
+        if database == nil, var cached = inMemorySavedTracks[destination.id], cached.indices.contains(occurrence) {
+            cached.remove(at: occurrence)
+            inMemorySavedTracks[destination.id] = cached
+        }
         guard let database else { return }
         let previous = destinationUndoTask
         destinationUndoTask = Task { @MainActor in
@@ -2680,7 +2683,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             return
         }
         savedQueues[index].trackIDs.append(track.id)
-        inMemorySavedTracks[destination.id, default: []].append(track)
+        if database == nil {
+            inMemorySavedTracks[destination.id, default: []].append(track)
+        }
         guard let database else { return }
         let previous = destinationUndoTask
         destinationUndoTask = Task { @MainActor in
