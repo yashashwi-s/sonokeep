@@ -3478,6 +3478,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             if let databaseOpenError {
                 await offerLibraryBackup(.cannotOpen(databaseOpenError))
+            } else if let librarySwitchRecoveryError {
+                // Another library is open than the one that was open last, for example because its drive is not connected.
+                showToast(String(localized: "Library Could Not Be Opened"), detail: librarySwitchRecoveryError, isError: true, durationSeconds: 10)
             }
         } catch {
             await offerLibraryBackup(.cannotOpen(error.plainText))

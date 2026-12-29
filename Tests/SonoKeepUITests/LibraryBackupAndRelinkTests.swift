@@ -146,6 +146,7 @@ final class LibraryBackupAndRelinkTests: XCTestCase {
     func testOpeningABackupLeavesTheCurrentLibraryAsItIs() async throws {
         try await addSongs(3)
         await state.createManualPlaylist(name: "Kept", trackIDs: state.allTracks.map(\.id))
+        try await state.database.upsertSyncPeer(SyncPeerRecord(peerID: "phone", displayName: "Phone"))
         let isSaved = await state.createDatabaseBackup()
         XCTAssertTrue(isSaved)
         let backups = await state.libraryBackups()
@@ -165,6 +166,8 @@ final class LibraryBackupAndRelinkTests: XCTestCase {
         XCTAssertEqual(state.sources.map(\.id), [source.id])
         XCTAssertEqual(state.libraryCatalog.count, 2)
         XCTAssertEqual(try Data(contentsOf: backup.url), backupBytes)
+        let phones = try await state.database.fetchSyncPeers()
+        XCTAssertEqual(phones, [], "The opened backup has no keys, so it must not list the devices of the first library")
 
         let first = try XCTUnwrap(state.libraryCatalog.first {
             URL(fileURLWithPath: $0.directoryPath).standardizedFileURL.path == original.standardizedFileURL.path
@@ -172,6 +175,38 @@ final class LibraryBackupAndRelinkTests: XCTestCase {
         let back = await state.switchLibrary(to: first, stopActivePlayback: true)
         XCTAssertTrue(back.succeeded, back.errorMessage ?? "")
         XCTAssertEqual(state.libraryStats.totalTracks, 1)
+    }
+
+    /// The drive with the library that was open last is not connected.
+    func testAMissingLibraryIsSaidAtLaunch() async throws {
+        let folder = tempDir.appendingPathComponent("Drive/Library", isDirectory: true)
+        let other = try state.createNewLibrary(name: "On the drive", at: folder)
+        let there = await state.switchLibrary(to: other)
+        XCTAssertTrue(there.succeeded, there.errorMessage ?? "")
+        await state.database.close()
+        state = nil
+        let away = tempDir.appendingPathComponent("Away", isDirectory: true)
+        try FileManager.default.moveItem(at: tempDir.appendingPathComponent("Drive"), to: away)
+
+        try await openState()
+        XCTAssertEqual(state.activeLibraryDirectory.standardizedFileURL.path, appData.standardizedFileURL.path)
+        XCTAssertTrue(state.toast?.isError == true)
+        XCTAssertTrue(state.toast?.detail?.contains("On the drive") == true, state.toast?.detail ?? "Nothing was said")
+        XCTAssertTrue(state.libraryCatalog.contains { $0.id == other.id }, "It can be opened again when the drive is back")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+    }
+
+    func testACopyThatCannotBeMadeLeavesNoFolder() async throws {
+        let entry = try state.createNewLibrary(name: "Broken")
+        try Data(repeating: 0x5A, count: 8_192).write(to: entry.databaseFileURL)
+        let libraries = appData.appendingPathComponent("Libraries")
+        let before = try FileManager.default.contentsOfDirectory(atPath: libraries.path)
+        do {
+            _ = try await state.duplicateLibrary(entry: entry, newName: "Copy")
+            XCTFail("A damaged library cannot be copied")
+        } catch {}
+        XCTAssertEqual(Set(try FileManager.default.contentsOfDirectory(atPath: libraries.path)), Set(before))
+        XCTAssertFalse(state.libraryCatalog.contains { $0.name == "Copy" })
     }
 
     func testFileThatIsNoLibraryIsRefused() async throws {
