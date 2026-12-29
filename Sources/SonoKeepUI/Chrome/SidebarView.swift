@@ -935,7 +935,9 @@ public struct SidebarView: View {
     /// Every song of the playlists in the folder and in the folders inside it, from top to bottom.
     private func play(_ folder: PlaylistFolder, _ how: SidebarPlayback) async {
         let playlists = SidebarPlaylists.allPlaylists(in: folder.id, folders: appState.playlistFolders, playlists: appState.manualPlaylists)
-        let tracks = await appState.resolveFullTracks(ids: playlists.flatMap(\.trackIDs))
+        let ids = playlists.flatMap(\.trackIDs)
+        let tracks = how == .now ? await appState.songsUnlessStopped { await appState.resolveFullTracks(ids: ids) }
+            : await appState.resolveFullTracks(ids: ids)
         guard !tracks.isEmpty else { return }
         switch how {
         case .now: await appState.playTracks(tracks)
@@ -945,7 +947,7 @@ public struct SidebarView: View {
     }
 
     private func playManualPlaylist(_ playlist: ManualPlaylist) async {
-        let tracks = await appState.resolveFullTracks(ids: playlist.trackIDs)
+        let tracks = await appState.songsUnlessStopped { await appState.resolveFullTracks(ids: playlist.trackIDs) }
         await appState.playTracks(tracks)
     }
 
@@ -961,7 +963,7 @@ public struct SidebarView: View {
     }
 
     private func playSmartPlaylist(_ sp: SmartPlaylist) async {
-        let tracks = await smartPlaylistSongsToPlay(sp)
+        let tracks = await appState.songsUnlessStopped { await smartPlaylistSongsToPlay(sp) }
         if !tracks.isEmpty { await appState.playTracks(tracks) }
     }
 

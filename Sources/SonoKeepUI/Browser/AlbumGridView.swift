@@ -1346,7 +1346,7 @@ public struct AlbumGridView: View {
 
     private func playOnThisDayItem(_ item: OnThisDayAnniversary) {
         runGuardedAction {
-            let resolved = await appState.resolveFullTracks(ids: item.trackIDs)
+            let resolved = await appState.songsUnlessStopped { await appState.resolveFullTracks(ids: item.trackIDs) }
             guard !Task.isCancelled else { return }
             if !resolved.isEmpty {
                 await appState.playTracks(resolved)

@@ -542,6 +542,7 @@ extension AppState {
         }
         if internetRadioPlayer.answer(.stop) { return }
         playbackCommandCount &+= 1
+        stopCount &+= 1
         stopNeedleDrop()
         cancelFadeOutAndStop(restoreVolume: true)
         stopEarMatchProbe()
@@ -601,11 +602,11 @@ extension AppState {
         ]
         for isMatch in matches {
             if let playlist = manualPlaylists.first(where: { isMatch($0.name) }) {
-                await playTracks(await resolveFullTracks(ids: playlist.trackIDs))
+                await playTracks(await songsUnlessStopped { await resolveFullTracks(ids: playlist.trackIDs) })
                 return true
             }
             if let playlist = smartPlaylists.first(where: { isMatch($0.name) }) {
-                await playTracks(await smartPlaylistTracks(playlist))
+                await playTracks(await songsUnlessStopped { await smartPlaylistTracks(playlist) })
                 return true
             }
         }

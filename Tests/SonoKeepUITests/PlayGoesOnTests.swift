@@ -286,6 +286,19 @@ final class PlayGoesOnTests: XCTestCase {
         XCTAssertNil(state.currentTrack, "The song was opened after Stop")
     }
 
+    /// An album or a playlist is looked up too before it plays, and Stop was forgotten there. A song that ends meanwhile
+    /// must not cancel it.
+    func testStopWhileAnAlbumIsLookedUpStays() async throws {
+        let found = MacRobot.songs(2)
+        let player = state!
+        var songs = await player.songsUnlessStopped { player.stopPlayback(); return found }
+        XCTAssertEqual(songs, [], "Stop")
+        songs = await player.songsUnlessStopped { await player.handleStop(); return found }
+        XCTAssertEqual(songs, [], "Stop in the menu")
+        songs = await player.songsUnlessStopped { player.playbackCommandCount &+= 1; return found }
+        XCTAssertEqual(songs, found, "The song before ended")
+    }
+
     /// Play on a remote control while a song was still opening made it start paused.
     func testPlayFromARemoteWhileASongOpensDoesNotPauseIt() async throws {
         try await addSongsThatOpenSlowly(1)

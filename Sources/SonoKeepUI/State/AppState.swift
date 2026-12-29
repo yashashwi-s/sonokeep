@@ -572,6 +572,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     internal var fadeOutStopTask: Task<Void, Never>? = nil
     /// Counts every time something other than the end of a song starts or stops playback.
     internal var playbackCommandCount: UInt64 = 0
+    /// Counts Stop alone: a song that ends meanwhile must not cancel what was asked for.
+    internal var stopCount: UInt64 = 0
     /// What was selected when the music last stopped; see `selectionChangedSinceStop`.
     private var selectionWhenStopped: Set<UUID> = []
     /// True when the current queue entry was played to its end, so Play goes on with the one after it.
@@ -1532,12 +1534,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         query: String? = nil,
         sourceID: UUID? = nil
     ) async {
-        let ordered = await resolveOrderedTracks(
-            matching: ids,
-            sort: sort,
-            query: query,
-            sourceID: sourceID
-        )
+        let ordered = await songsUnlessStopped {
+            await resolveOrderedTracks(matching: ids, sort: sort, query: query, sourceID: sourceID)
+        }
         guard !ordered.isEmpty else { return }
         await playTracks(ordered)
     }
