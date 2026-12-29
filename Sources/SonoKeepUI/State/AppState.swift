@@ -5981,6 +5981,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         player.togglePlayPause()
     }
 
+    /// Space on an album or a recording whose song is in the player. False when that has ended and nothing follows: then it
+    /// begins again. The button in the player goes on with the selection or the first song of the library instead.
+    func togglesPlayPauseOfLoadedAlbum() -> Bool {
+        let player = primaryState ?? self
+        guard player.playbackStatus == .stopped, player.internetRadioPlayer.activeStation == nil else {
+            togglePlayPause()
+            return true
+        }
+        return blockedByBlindTest() || player.continueStoppedQueue()
+    }
+
     public func togglePlayPause() {
         if (primaryState ?? self).playbackStatus == .stopped, blockedByBlindTest() { return }
         if let primary = primaryState {
