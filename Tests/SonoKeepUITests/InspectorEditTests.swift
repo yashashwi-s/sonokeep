@@ -30,6 +30,11 @@ final class InspectorEditTests: XCTestCase {
         XCTAssertFalse(InspectorLyricsTab.canHaveOwnFile(song))
     }
 
+    func testAGainWithoutAPeakShowsNoPeak() {
+        XCTAssertEqual(InspectorDetailsAndQualityTab.gainText(-6.5, peak: nil), shownNumber("%+.2f dB", -6.5))
+        XCTAssertEqual(InspectorDetailsAndQualityTab.gainText(-6.5, peak: 0.5), shownNumber("%+.2f dB (pk %.4f)", -6.5, 0.5))
+    }
+
     // MARK: - While the files are written
 
     func testOnlyWhatWasTypedAfterSavingStaysUnsaved() throws {

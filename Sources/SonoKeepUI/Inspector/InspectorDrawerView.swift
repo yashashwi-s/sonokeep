@@ -3703,7 +3703,7 @@ private struct SyncedLyricsPlaybackView: View {
 
 // MARK: - 4. Inspector Details & Quality Tab (Opus Spec §0.3 & §9)
 
-private struct InspectorDetailsAndQualityTab: View {
+struct InspectorDetailsAndQualityTab: View {
     @EnvironmentObject var appState: AppState
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
@@ -3841,11 +3841,11 @@ private struct InspectorDetailsAndQualityTab: View {
                 Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 3) {
                     techRow(
                         String(localized: "Track Gain"),
-                        track.replayGainTrackDb.map { shownNumber("%+.2f dB (pk %.4f)", $0, track.replayGainTrackPeak ?? 0) } ?? String(localized: "Not scanned")
+                        Self.gainText(track.replayGainTrackDb, peak: track.replayGainTrackPeak)
                     )
                     techRow(
                         String(localized: "Album Gain"),
-                        track.replayGainAlbumDb.map { shownNumber("%+.2f dB (pk %.4f)", $0, track.replayGainAlbumPeak ?? 0) } ?? String(localized: "Not scanned")
+                        Self.gainText(track.replayGainAlbumDb, peak: track.replayGainAlbumPeak)
                     )
                 }
 
@@ -3918,6 +3918,13 @@ private struct InspectorDetailsAndQualityTab: View {
                 InspectorRawTagsDisclosureView(track: track)
             }
         }
+    }
+
+    /// Many files hold a gain without a peak. "pk 0.0000" would say that the song is silent.
+    static func gainText(_ gain: Double?, peak: Double?) -> String {
+        guard let gain else { return String(localized: "Not scanned") }
+        guard let peak else { return shownNumber("%+.2f dB", gain) }
+        return shownNumber("%+.2f dB (pk %.4f)", gain, peak)
     }
 
     private func dynamicRangeSummary(for track: Track) -> String {
