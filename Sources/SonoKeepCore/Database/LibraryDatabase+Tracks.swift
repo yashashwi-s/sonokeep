@@ -2315,7 +2315,7 @@ extension LibraryDatabase {
     /// Candidate UTF-8 byte prefixes for SQLite `file_path` range queries covering raw bytes
     /// (including Unicode compatibility singletons such as U+FA19, U+F9DC, U+2126, U+212B),
     /// Unicode NFC/NFD, and `/private/{var,tmp,etc}` equivalence while preserving letter case.
-    private static func canonicalPrefixForms(_ dir: String, expandPrivate: Bool = true) -> [String] {
+    internal static func canonicalPrefixForms(_ dir: String, expandPrivate: Bool = true) -> [String] {
         let normalizedDir = normalizeDirectoryPrefix(dir)
         let spelling = expandPrivate
             ? normalizeDirectoryPrefix(CanonicalPath.spelling(normalizedDir))
@@ -2366,7 +2366,7 @@ extension LibraryDatabase {
 
     /// True when `path` has at least two characters whose canonical UTF-8 encodings can vary,
     /// so a stored SQLite path could mix raw/NFC/NFD encodings across characters or components.
-    private static func mayHaveMixedUnicodeNormalization(_ path: String) -> Bool {
+    internal static func mayHaveMixedUnicodeNormalization(_ path: String) -> Bool {
         guard !path.utf8.allSatisfy({ $0 < 0x80 }) else { return false }
         var varyingCount = 0
         for ch in path where hasMultipleCanonicalUTF8Forms(ch) {
@@ -2380,7 +2380,7 @@ extension LibraryDatabase {
     /// canonically varying characters (e.g. Korean/Japanese/multi-accented/compatibility paths).
     /// Every canonically equivalent UTF-8 spelling of `dirRaw` (raw, NFC, NFD, mixed per-component,
     /// or partial Hangul LV+T) is guaranteed to start with one of these prefixes.
-    private static func canonicalMixedUnicodeRangePrefixes(_ dirRaw: String, expandPrivate: Bool = true) -> [String] {
+    internal static func canonicalMixedUnicodeRangePrefixes(_ dirRaw: String, expandPrivate: Bool = true) -> [String] {
         var invariantPrefix = ""
         var firstVarying: Character?
         for ch in dirRaw {

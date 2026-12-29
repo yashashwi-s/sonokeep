@@ -61,11 +61,24 @@ extension LibraryDatabase {
 
             // Other rows for the same files that were there already. A row that turns up later was added by a scan.
             try execute("""
-            CREATE TABLE removed.others_\(n) AS
-                SELECT DISTINCT t.id AS id
+            CREATE TABLE removed.others_\(n) (id TEXT PRIMARY KEY);
+            INSERT OR IGNORE INTO removed.others_\(n) (id)
+                SELECT DISTINCT t.id
                 FROM removed.tracks_\(n) r CROSS JOIN main.tracks t ON t.file_path = r.file_path
                 WHERE t.id NOT IN (SELECT id FROM removed.ids_\(n));
             """)
+            let removedPathRows = try removedTrackIdentities(table: "tracks_\(n)")
+            let removedPathKeys = Set(removedPathRows.map { CanonicalPath.key($0.filePath) })
+            let removedIDStrings = Set(removedIDs.map(\.uuidString))
+            let canonicalOtherIDs = try canonicalMainTrackCandidates(forFoldersOf: removedPathRows.map(\.filePath))
+                .compactMap { row -> String? in
+                    guard !removedIDStrings.contains(row.idString),
+                          removedPathKeys.contains(CanonicalPath.key(row.filePath)) else { return nil }
+                    return row.idString
+                }
+            if !canonicalOtherIDs.isEmpty {
+                try forEachRow("INSERT OR IGNORE INTO removed.others_\(n) (id) VALUES (?);", canonicalOtherIDs)
+            }
 
             let removedSet = Set(ids)
             var playlistsBefore: [UUID: [UUID]] = [:]
@@ -279,6 +292,85 @@ extension LibraryDatabase {
         }
     }
 
+    private struct RemovalTrackRow {
+        let idString: String
+        let filePath: String
+        let cueSheetPath: String?
+        let cueTrackNumber: Int?
+    }
+
+    private struct RemovalCanonicalIdentity: Hashable {
+        let pathKey: String
+        let cueSheetKey: String?
+        let cueTrackNumber: Int?
+    }
+
+    private func removedTrackIdentities(table: String) throws -> [RemovalTrackRow] {
+        let stmt = try prepare("SELECT id, file_path, cue_sheet_path, cue_track_number FROM removed.\(table);")
+        defer { sqlite3_finalize(stmt) }
+        var rows: [RemovalTrackRow] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            rows.append(RemovalTrackRow(
+                idString: Self.columnString(stmt, 0),
+                filePath: Self.columnString(stmt, 1),
+                cueSheetPath: Self.columnOptionalString(stmt, 2),
+                cueTrackNumber: Self.columnOptionalInt(stmt, 3)
+            ))
+        }
+        return rows
+    }
+
+    private func canonicalMainTrackCandidates(forFoldersOf filePaths: [String]) throws -> [RemovalTrackRow] {
+        guard !filePaths.isEmpty else { return [] }
+        let folders = Set(filePaths.map { ($0 as NSString).deletingLastPathComponent })
+        var results: [RemovalTrackRow] = []
+        var seenIDs = Set<String>()
+        func appendRow(_ stmt: OpaquePointer) {
+            let idStr = Self.columnString(stmt, 0)
+            guard seenIDs.insert(idStr).inserted else { return }
+            results.append(RemovalTrackRow(
+                idString: idStr,
+                filePath: Self.columnString(stmt, 1),
+                cueSheetPath: Self.columnOptionalString(stmt, 2),
+                cueTrackNumber: Self.columnOptionalInt(stmt, 3)
+            ))
+        }
+
+        if folders.count > 128 {
+            let stmt = try prepare("SELECT id, file_path, cue_sheet_path, cue_track_number FROM main.tracks;")
+            defer { sqlite3_finalize(stmt) }
+            while sqlite3_step(stmt) == SQLITE_ROW { appendRow(stmt) }
+            return results
+        }
+
+        let rangeStmt = try prepare("SELECT id, file_path, cue_sheet_path, cue_track_number FROM main.tracks WHERE file_path >= ? AND file_path < ?;")
+        defer { sqlite3_finalize(rangeStmt) }
+        let mixedStmt = try prepare("SELECT id, file_path, cue_sheet_path, cue_track_number FROM main.tracks WHERE file_path >= ? AND file_path <= ?;")
+        defer { sqlite3_finalize(mixedStmt) }
+
+        for folder in folders {
+            if Self.mayHaveMixedUnicodeNormalization(folder) {
+                for prefix in Self.canonicalMixedUnicodeRangePrefixes(folder, expandPrivate: true) {
+                    sqlite3_reset(mixedStmt)
+                    sqlite3_clear_bindings(mixedStmt)
+                    Self.bindText(mixedStmt, 1, prefix)
+                    Self.bindText(mixedStmt, 2, prefix + "\u{10FFFF}")
+                    while sqlite3_step(mixedStmt) == SQLITE_ROW { appendRow(mixedStmt) }
+                }
+            } else {
+                let forms = Self.canonicalPrefixForms(folder).map { $0.hasSuffix("/") ? $0 : $0 + "/" }
+                for form in forms {
+                    sqlite3_reset(rangeStmt)
+                    sqlite3_clear_bindings(rangeStmt)
+                    Self.bindText(rangeStmt, 1, form)
+                    Self.bindText(rangeStmt, 2, String(form.dropLast()) + "0")
+                    while sqlite3_step(rangeStmt) == SQLITE_ROW { appendRow(rangeStmt) }
+                }
+            }
+        }
+        return results
+    }
+
     /// Entries that a scan has made for the same files since the removal (new ID → restored ID).
     private func rescannedTwins(of n: Int) throws -> [UUID: UUID] {
         let stmt = try prepare("""
@@ -295,6 +387,55 @@ extension LibraryDatabase {
         while sqlite3_step(stmt) == SQLITE_ROW {
             if let new = UUID(uuidString: Self.columnString(stmt, 0)), let old = UUID(uuidString: Self.columnString(stmt, 1)) {
                 twins[new] = old
+            }
+        }
+
+        // Also catch files rescanned with another letter case, NFC/NFD spelling, or `/private` prefix.
+        let backStmt = try prepare("""
+        SELECT r.id, r.file_path, r.cue_sheet_path, r.cue_track_number
+        FROM removed.back_\(n) b
+        CROSS JOIN removed.tracks_\(n) r ON r.id = b.id;
+        """)
+        defer { sqlite3_finalize(backStmt) }
+        var restoredByIdentity: [RemovalCanonicalIdentity: UUID] = [:]
+        var restoredPaths: [String] = []
+        while sqlite3_step(backStmt) == SQLITE_ROW {
+            guard let id = UUID(uuidString: Self.columnString(backStmt, 0)) else { continue }
+            let path = Self.columnString(backStmt, 1)
+            let sheet = Self.columnOptionalString(backStmt, 2)
+            let cueNum = Self.columnOptionalInt(backStmt, 3)
+            restoredPaths.append(path)
+            let key = RemovalCanonicalIdentity(
+                pathKey: CanonicalPath.key(path),
+                cueSheetKey: sheet.map(CanonicalPath.key),
+                cueTrackNumber: cueNum
+            )
+            if restoredByIdentity[key] == nil {
+                restoredByIdentity[key] = id
+            }
+        }
+        guard !restoredByIdentity.isEmpty else { return twins }
+
+        var excludedIDs = Set<String>()
+        for sql in ["SELECT id FROM removed.ids_\(n);", "SELECT id FROM removed.others_\(n);"] {
+            let exStmt = try prepare(sql)
+            defer { sqlite3_finalize(exStmt) }
+            while sqlite3_step(exStmt) == SQLITE_ROW {
+                excludedIDs.insert(Self.columnString(exStmt, 0))
+            }
+        }
+
+        for candidate in try canonicalMainTrackCandidates(forFoldersOf: restoredPaths) {
+            guard !excludedIDs.contains(candidate.idString),
+                  let candidateID = UUID(uuidString: candidate.idString),
+                  twins[candidateID] == nil else { continue }
+            let identity = RemovalCanonicalIdentity(
+                pathKey: CanonicalPath.key(candidate.filePath),
+                cueSheetKey: candidate.cueSheetPath.map(CanonicalPath.key),
+                cueTrackNumber: candidate.cueTrackNumber
+            )
+            if let restoredID = restoredByIdentity[identity], restoredID != candidateID {
+                twins[candidateID] = restoredID
             }
         }
         return twins

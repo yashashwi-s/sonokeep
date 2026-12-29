@@ -91,6 +91,44 @@ final class TrackRemovalUndoTests: XCTestCase {
         XCTAssertEqual(total, 4)
     }
 
+    /// A file rescanned with different letter case or NFC/NFD normalization between removal and undo must still deduplicate.
+    func testRescannedTwinWithDifferentCaseOrUnicodeSpellingDoesNotBecomeDuplicate() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let nfdTrack = Track(filePath: "/Volumes/Cafe\u{0301}/U\u{00FC}ber/01 Song.flac", format: .flac, title: "Café", rating: 80)
+        let caseTrack = Track(filePath: "/Volumes/Music/Album/02 Track.flac", format: .flac, title: "Case", rating: 100)
+        let preExistingOther = Track(filePath: "/Volumes/Music/Album/02 TRACK.flac", format: .flac, title: "PreExisting")
+        let hangulTrack = Track(
+            filePath: "/Volumes/" + "음".precomposedStringWithCanonicalMapping + "악".decomposedStringWithCanonicalMapping + "/03.flac",
+            format: .flac, title: "Hangul", rating: 60
+        )
+        try await db.upsertTracks([nfdTrack, caseTrack, preExistingOther, hangulTrack])
+
+        let removed = try await db.removeTracksKeepingRecord(ids: [nfdTrack.id, caseTrack.id, hangulTrack.id])
+        let record = try XCTUnwrap(removed)
+
+        // Rescan brings back NFC spelling for nfdTrack, different case for caseTrack, and all-NFD for hangulTrack.
+        let rescannedNFD = Track(filePath: "/Volumes/Caf\u{00E9}/U\u{00FC}ber/01 Song.flac", format: .flac, title: "Café")
+        let rescannedCase = Track(filePath: "/Volumes/Music/Album/02 track.FLAC", format: .flac, title: "Case")
+        let rescannedHangul = Track(
+            filePath: "/Volumes/" + "음악".decomposedStringWithCanonicalMapping + "/03.flac",
+            format: .flac, title: "Hangul"
+        )
+        try await db.upsertTracks([rescannedNFD, rescannedCase, rescannedHangul])
+
+        let rescanned = try await db.restoreRemovedTracks(record)
+        XCTAssertEqual(rescanned, [
+            rescannedNFD.id: nfdTrack.id,
+            rescannedCase.id: caseTrack.id,
+            rescannedHangul.id: hangulTrack.id
+        ])
+        let all = try await db.fetchAllTracks()
+        // Pre-existing row stays untouched; all 3 rescanned twins are replaced by original restored rows.
+        XCTAssertEqual(Set(all.map(\.id)), [nfdTrack.id, caseTrack.id, preExistingOther.id, hangulTrack.id])
+        XCTAssertEqual(all.first { $0.id == nfdTrack.id }?.rating, 80)
+        XCTAssertEqual(all.first { $0.id == caseTrack.id }?.rating, 100)
+        XCTAssertEqual(all.first { $0.id == hangulTrack.id }?.rating, 60)
+    }
+
     /// SQLite gives the number of the last row that was deleted to the next new one.
     func testNewSongsInTheOldPlaceStayWhereTheyAre() async throws {
         let (db, tracks) = try await library(songs: 5)
