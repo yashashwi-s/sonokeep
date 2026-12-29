@@ -950,6 +950,13 @@ extension AppState {
             await opened.close()
         }
 
+        // Phones are paired with the library that was copied. The copy has no keys, so it would list them without ever
+        // hearing from them.
+        if let copy = try? LibraryDatabase(url: destDBURL) {
+            for peer in (try? await copy.fetchSyncPeers()) ?? [] { try? await copy.deleteSyncPeer(peerID: peer.peerID) }
+            await copy.close()
+        }
+
         // Copy isolated album notes if present (media files on disk are NEVER duplicated)
         let srcNotes = sourceDir.appendingPathComponent(LocalAlbumNotesStore.defaultFilename)
         let dstNotes = destDir.appendingPathComponent(LocalAlbumNotesStore.defaultFilename)

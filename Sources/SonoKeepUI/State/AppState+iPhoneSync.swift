@@ -162,7 +162,7 @@ public final class MacIPhoneSyncController: ObservableObject {
         self.advertiseBonjourDefault = advertiseBonjour
 
         let cacheDir = root.appDataDirectory.appendingPathComponent("SyncTranscodeCache", isDirectory: true)
-        let stateDir = root.appDataDirectory.appendingPathComponent("SyncState", isDirectory: true)
+        let identity = root.phoneSyncIdentity
         let cache = MacSyncTranscodeCache(cacheDirectory: cacheDir)
         self.transcodeCache = cache
 
@@ -177,7 +177,8 @@ public final class MacIPhoneSyncController: ObservableObject {
             database: root.database,
             pskStore: pskStore,
             transcodeCache: cache,
-            stateDirectory: stateDir,
+            stateDirectory: identity.stateDirectory,
+            serverDisplayName: identity.displayName,
             smartPlaylistEvaluator: root.smartPlaylistEvaluator,
             tagWritePolicyProvider: {
                 await MainActor.run {
@@ -867,7 +868,7 @@ private enum MacIPhoneSyncControllerRegistry {
         if let retiring = tearingDownControllers[key] {
             return retiring
         }
-        let pskStore = pskStoreOverrideForTesting ?? SyncKeychainStore()
+        let pskStore = pskStoreOverrideForTesting ?? SyncKeychainStore(service: rootState.phoneSyncIdentity.keychainService)
         if retiredDatabases[key]?.database != nil || rootState.isSwitchingLibrary {
             return MacIPhoneSyncController(appState: rootState, pskStore: pskStore, retiredInert: true)
         }
@@ -939,6 +940,35 @@ private enum MacIPhoneSyncControllerRegistry {
 }
 
 // MARK: - AppState Extension
+
+/// Who this Mac is for a phone, and where it keeps the keys of paired devices.
+struct PhoneSyncIdentity: Equatable {
+    let stateDirectory: URL
+    let keychainService: String
+    /// `nil` for the name of the Mac.
+    let displayName: String?
+}
+
+extension AppState {
+    /// Every library is a Mac of its own for the phone. With one identity for all of them, the plays, ratings and edits made
+    /// on the phone went to whichever library was open, and were lost when their songs were in another one.
+    var phoneSyncIdentity: PhoneSyncIdentity {
+        let folder = appDataDirectory.appendingPathComponent("SyncState", isDirectory: true)
+        guard activeLibraryDirectory.standardizedFileURL.path != appDataDirectory.standardizedFileURL.path,
+              let library = activeLibraryEntry else {
+            return PhoneSyncIdentity(stateDirectory: folder, keychainService: SyncKeychainStore.defaultService, displayName: nil)
+        }
+        // More than 63 bytes do not fit into the name of a network service.
+        let mac = Host.current().localizedName ?? "SonoKeep Mac"
+        var name = library.name
+        while !name.isEmpty, "\(mac) (\(name))".utf8.count > 63 { name.removeLast() }
+        return PhoneSyncIdentity(
+            stateDirectory: folder.appendingPathComponent("Libraries/\(library.id.uuidString)", isDirectory: true),
+            keychainService: "\(SyncKeychainStore.defaultService).\(library.id.uuidString)",
+            displayName: name.isEmpty ? nil : "\(mac) (\(name))"
+        )
+    }
+}
 
 public extension AppState {
     /// Shared Mac iPhone/iPad Wi-Fi Sync controller bound to this `AppState`'s `LibraryDatabase`.
