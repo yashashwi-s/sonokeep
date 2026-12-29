@@ -110,6 +110,23 @@ final class MobileStateMachineTests: XCTestCase {
         report(player, "call")
     }
 
+    /// The output stood still in the middle of a wave, and Play went on there at full level.
+    func testMusicFadesInAgainAfterACall() async throws {
+        let player = try await OfflinePhone(songs: try songs([130_000]), in: folder)
+        defer { player.close() }
+        await player.listen(20_000)
+        player.blockFrames = 64
+        for _ in 0..<40 where abs(player.left.last ?? 0) < 0.4 { await player.listen(64) }
+        XCTAssertGreaterThanOrEqual(abs(player.left.last ?? 0), 0.4)
+        player.stopOutputAsACallDoes()
+        let start = player.left.count
+        player.controller.resumePlayback()
+        await player.listen(4_800)
+        XCTAssertLessThan(player.left[start..<(start + 16)].map { abs($0) }.max() ?? 1, 0.02)
+        XCTAssertGreaterThan(player.left[start...].max() ?? 0, 0.4)
+        report(player, "call")
+    }
+
     func testAnotherSpeedStaysAtThePlaceThatIsHeard() async throws {
         let songs = try songs([130_000])
         let player = try await OfflinePhone(songs: songs, in: folder)

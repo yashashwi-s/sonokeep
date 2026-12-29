@@ -908,6 +908,8 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
     let isPlayingFlag = CompatAtomicBool(false)
     /// The fade of a pause or stop is over, so the audio thread leaves the ring alone until it plays again.
     private let isSilent = CompatAtomicBool(true)
+    /// A call or another output stopped the music in the middle of a wave. It comes back with the fade that Play has.
+    private let startsAnew = CompatAtomicBool(false)
     let decoderFinishedFlag = CompatAtomicBool(false)
     /// The song could not be read to its end: a drive went away, or the file is damaged.
     let readFailedFlag = CompatAtomicBool(false)
@@ -1111,6 +1113,9 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
         return ringBuffer.flush(consumerIsStopped: !isOutputRunning || isAtRest)
     }
 
+    /// To be called before the output starts, while nothing asks for sound.
+    func outputWillStart() { startsAnew.store(true, ordering: .releasing) }
+
     func setAlgorithmicDelayFrames(_ frames: Int) {
         atomicDelayFrames.store(UInt64(max(0, frames)), ordering: .releasing)
     }
@@ -1145,6 +1150,7 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
         let playing = isPlayingFlag.load(ordering: .acquiring)
         let gen = activeGeneration.load(ordering: .acquiring)
         let sr = outputSampleRate
+        if startsAnew.exchange(false, ordering: .acquiringAndReleasing) { smoothMuteGain = 0 }
 
         // Handle newly requested sleep fade-out
         if sleepFadeRequested.exchange(false, ordering: .acquiringAndReleasing) {
@@ -4073,6 +4079,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     private func startAudioEngineIfNeeded() -> Bool {
         guard let engine = audioEngine else { return false }
         if engine.isRunning { return true }
+        renderContext?.outputWillStart()
         do {
             try engine.start()
             return true
@@ -4236,6 +4243,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             }
             if let engine = audioEngine {
                 engine.prepare()
+                renderContext?.outputWillStart()
                 if (try? engine.start()) == nil {
                     try? rebuildAudioEngineKeepingRenderContext()
                     if !startAudioEngineIfNeeded(), status == .playing {
