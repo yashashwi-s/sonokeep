@@ -288,6 +288,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         static let stereoMatrix = "audio.sonokeep.mobile.stereoMatrix.v1"
         static let convolution = "audio.sonokeep.mobile.convolution.v1"
         static let transitionIntelligence = "audio.sonokeep.mobile.transitionIntelligence.v1"
+        static let settingsBeforeAlbumSession = "audio.sonokeep.mobile.settingsBeforeAlbumSession.v1"
         static let matchUSBDACSampleRate = "audio.sonokeep.mobile.matchUSBDACSampleRate.v1"
         static let playbackRate = "audio.sonokeep.mobile.playbackRate.v1"
         static let preservePitch = "audio.sonokeep.mobile.preservePitch.v1"
@@ -1155,6 +1156,15 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         self.persistedLyricsOffsets = Self.loadCodable([String: Double].self, from: userDefaults, key: DefaultsKey.lyricsOffsets) ?? [:]
         self.savedQueueSessionStates = Self.loadCodable([String: SavedQueueSessionState].self, from: userDefaults, key: DefaultsKey.savedQueueSessionStates) ?? [:]
         self.savedQueueShuffleModes = Self.loadCodable([String: ShuffleMode].self, from: userDefaults, key: DefaultsKey.savedQueueShuffleModes) ?? [:]
+
+        // The app ended during an Album Session, which had switched these off.
+        if let before = Self.loadCodable(AlbumSessionPlaybackState.self, from: userDefaults, key: DefaultsKey.settingsBeforeAlbumSession) {
+            self.crossfadeEnabled = before.crossfadeEnabled
+            self.transitionSettings.skipSilenceEnabled = before.skipSilenceEnabled
+            userDefaults.set(before.crossfadeEnabled, forKey: DefaultsKey.crossfadeEnabled)
+            persistCodable(self.transitionSettings, forKey: DefaultsKey.transitionIntelligence)
+            userDefaults.removeObject(forKey: DefaultsKey.settingsBeforeAlbumSession)
+        }
 
         // Sync initial engine config
         self.engine.crossfadeEnabled = self.crossfadeEnabled
@@ -2063,6 +2073,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             transitionSettings.skipSilenceEnabled = state.skipSilenceEnabled
         }
         repeatMode = RepeatMode(rawValue: state.repeatMode) ?? .off
+        if !albumSessionController.isSessionActive {
+            userDefaults.removeObject(forKey: DefaultsKey.settingsBeforeAlbumSession)
+        }
         refreshPreloadedNextTrack()
         updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
     }
@@ -2086,6 +2099,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             undoStack[undoStack.count - 1].startsAlbumSession = true
         }
         // Only now: the saved queue and Undo have noted the order, shuffle and repeat of the queue that is left.
+        persistCodable(currentAlbumSessionPlaybackState(), forKey: DefaultsKey.settingsBeforeAlbumSession)
         applyAlbumSessionPlaybackState(.sessionLocked)
         saveResumePosition()
         queueSourceLabel = sourceLabel

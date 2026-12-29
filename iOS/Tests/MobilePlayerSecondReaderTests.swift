@@ -223,6 +223,42 @@ final class MobilePlayerSecondReaderTests: XCTestCase {
         XCTAssertEqual(player.currentTrack?.title, "Two, corrected")
     }
 
+    /// An Album Session switches crossfade and Skip Silence off for its time. When the app was swiped away or ended by iOS
+    /// in the middle, both stayed off for good.
+    func testCrossfadeComesBackWhenTheAppEndedDuringAnAlbumSession() async throws {
+        let defaults = try newDefaults()
+        func start() throws -> MobilePlaybackController {
+            MobilePlaybackController(
+                database: try LibraryDatabase(inMemory: true), engine: MobileAudioEngine(enableAudioSession: false),
+                musicDirectoryURL: folder, userDefaults: defaults, enableSystemIntegration: false
+            )
+        }
+        let songs = [try writeSong("One"), try writeSong("Two")]
+        let first = try start()
+        first.crossfadeEnabled = true
+        first.transitionSettings.skipSilenceEnabled = true
+        await first.albumSessionController.startSession(
+            albumKey: "artist|album", albumTitle: "Album", albumArtist: "Artist", tracks: songs, playback: first
+        )
+        XCTAssertFalse(first.crossfadeEnabled)
+        first.engine.stop() // Nothing else runs any more: the app is gone.
+
+        let second = try start()
+        XCTAssertTrue(second.crossfadeEnabled)
+        XCTAssertTrue(second.engine.crossfadeEnabled)
+        XCTAssertTrue(second.transitionSettings.skipSilenceEnabled)
+
+        // A session that ends as it should leaves nothing behind that a later start would bring back.
+        await second.albumSessionController.startSession(
+            albumKey: "artist|album", albumTitle: "Album", albumArtist: "Artist", tracks: songs, playback: second
+        )
+        await second.albumSessionController.endSession(playback: second)
+        XCTAssertTrue(second.crossfadeEnabled)
+        second.crossfadeEnabled = false
+        second.stopPlayback()
+        XCTAssertFalse(try start().crossfadeEnabled)
+    }
+
     /// Pause on the Lock Screen ends the time iOS gives the app. What Pause writes needs time of its own: iOS ends an app
     /// that is suspended while it writes to the library, which lies in the folder shared with the widgets.
     func testPausingWithTheScreenOffHasTimeToSaveThePlace() async throws {
