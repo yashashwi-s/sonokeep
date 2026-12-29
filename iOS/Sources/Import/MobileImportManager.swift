@@ -494,6 +494,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     /// Adds a file that was opened from another app, and returns its song. The library may have had it before.
     func addOpenedFile(_ url: URL) async -> Track? {
         await importFileURLs([url], linkFolderIfPossible: false)
+        // Before another import writes its own report.
+        let isRefused = (lastImportReport?.refusedCount ?? 0) > 0
         guard let database else { return nil }
         let hash = await Task.detached(priority: .userInitiated) {
             LinkedFoldersStore.withSecurityScopedAccess(to: url) { try? SyncSHA256.hashFile(at: $0) }
@@ -501,8 +503,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         var song: Track?
         if let hash { song = try? await database.fetchTrack(contentSHA256: hash) }
         if isHandedOver(url) {
-            let isKept = song != nil || (lastImportReport?.refusedCount ?? 0) > 0
-            await runSerializedImport { letGoOfHandedOverFile(url, isKept: isKept) }
+            let isInMusic = if let song { await hasOwnFile(song) } else { false }
+            await runSerializedImport { letGoOfHandedOverFile(url, isKept: isInMusic || isRefused) }
         }
         return song
     }
@@ -515,6 +517,12 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     private func isHandedOver(_ url: URL) -> Bool {
         guard let folder = handedOverDirectoryURL else { return false }
         return url.deletingLastPathComponent().resolvingSymlinksInPath().path == folder.resolvingSymlinksInPath().path
+    }
+
+    /// A song whose file is gone needs the one that was handed over, for example when there was no space for it.
+    private func hasOwnFile(_ song: Track) async -> Bool {
+        if song.cueTrackNumber != nil { return true }
+        return await !hasLostItsFile(song)
     }
 
     /// The library has its own copy, or can't use the file. Otherwise it waits under "Files to Try Again".
@@ -542,7 +550,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 let hash = await Task.detached(priority: .utility) { try? SyncSHA256.hashFile(at: file) }.value
                 guard let hash else { continue }
                 do {
-                    let isKept = try await database.fetchTrack(contentSHA256: hash) != nil
+                    let song = try await database.fetchTrack(contentSHA256: hash)
+                    let isKept = if let song { await hasOwnFile(song) } else { false }
                     letGoOfHandedOverFile(file, isKept: isKept)
                 } catch {
                     continue // The next start tries again.

@@ -245,6 +245,19 @@ final class MobileJourneyTests: XCTestCase {
         var count = try await database.fetchTrackCount()
         XCTAssertEqual(count, 2)
 
+        // The library knows the song, but its file is gone and there is no room for the new one: it waits too.
+        try FileManager.default.removeItem(atPath: kept.filePath)
+        importer.availableBytesProviderForTesting = { _ in 0 }
+        let back = try writeTone("Back.wav", pitch: 440, in: inbox)
+        _ = await importer.addOpenedFile(back)
+        XCTAssertEqual(try left(), [])
+        XCTAssertEqual(importer.retryableFileCount, 1)
+        importer.availableBytesProviderForTesting = nil
+        await importer.retryFailedImports()
+        XCTAssertEqual(importer.retryableFileCount, 0)
+        let found = try await database.fetchTrack(id: kept.id)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: found?.filePath ?? ""))
+
         // A file somebody opened in its own place stays there.
         let outside = try writeTone("Outside.wav", pitch: 660, in: folder.appendingPathComponent("Files"))
         let third = await importer.addOpenedFile(outside)
