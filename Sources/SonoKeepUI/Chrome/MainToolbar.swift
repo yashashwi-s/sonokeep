@@ -132,7 +132,8 @@ public struct MainToolbarContent: CustomizableToolbarContent {
                     appState.isSidebarCustomizationSheetPresented = true
                 }
 
-                Toggle("Show Filter Bar", isOn: $appState.showFocusBar)
+                Toggle("Show Filter Bar", isOn: Binding(get: { appState.isFilterBarShown }, set: { appState.showFocusBar = $0 }))
+                    .disabled(!appState.canToggleFilterBar)
                 Toggle("Show Status Bar", isOn: Binding(
                     get: { appState.studioWorkspace.showStatusBar },
                     set: { show in appState.editWorkspace { $0.showStatusBar = show } }

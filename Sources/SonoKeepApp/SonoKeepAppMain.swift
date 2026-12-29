@@ -11,6 +11,8 @@ import SonoKeepUI
 @MainActor
 final class KeyWindowKind: ObservableObject {
     @Published var isBrowser = false
+    /// A sheet is open on the browser window in front. A command that opens another one would throw away what was typed there.
+    @Published var hasSheet = false
 }
 
 @MainActor
@@ -29,6 +31,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
     private let trackedBrowserWindows = NSHashTable<NSWindow>.weakObjects()
     private let closeButtons = NSMapTable<NSWindow, CloseButtonQuestion>.weakToStrongObjects()
     private let windowStateMap = NSMapTable<NSWindow, AppState>.weakToWeakObjects()
+    private weak var lastBrowserWindow: NSWindow?
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
@@ -41,7 +44,8 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
         applyAppearanceOverrideIfNeeded()
         installGetURLEventHandler()
         installABLoopKeyMonitorIfNeeded()
-        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification,
+                     NSWindow.willBeginSheetNotification, NSWindow.didEndSheetNotification] {
             NotificationCenter.default.addObserver(
                 self, selector: #selector(keyWindowDidChange(_:)), name: name, object: nil
             )
@@ -51,7 +55,21 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    @objc private func keyWindowDidChange(_ notification: Notification) { lookUpKeyWindow() }
+    @objc private func keyWindowDidChange(_ notification: Notification) {
+        if notification.name == NSWindow.didBecomeKeyNotification, let window = notification.object as? NSWindow,
+           isBrowserWindow(window) { lastBrowserWindow = window }
+        lookUpKeyWindow()
+    }
+
+    /// The browser window used last. Commands given in Settings or Help work there.
+    private var browserWindowInFront: NSWindow? {
+        if let lastBrowserWindow, lastBrowserWindow.isVisible { return lastBrowserWindow }
+        let windows = NSApp.windows.filter { $0.canBecomeMain && isBrowserWindow($0) }
+        if let shown = windows.first(where: { $0.isVisible }) ?? windows.first(where: { $0.isMiniaturized }) { return shown }
+        return windows.first(where: { windowStateMap.object(forKey: $0) != nil })
+    }
+
+    var stateInFront: AppState? { browserWindowInFront.flatMap { windowStateMap.object(forKey: $0) } }
 
     /// Waits a moment: a window that gives up the keyboard is still the key window during its notification.
     private func lookUpKeyWindow() {
@@ -59,6 +77,8 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             let isBrowser = self.isKeyWindowTrackedBrowser
             if self.keyWindowKind.isBrowser != isBrowser { self.keyWindowKind.isBrowser = isBrowser }
+            let hasSheet = self.browserWindowInFront?.attachedSheet != nil
+            if self.keyWindowKind.hasSheet != hasSheet { self.keyWindowKind.hasSheet = hasSheet }
         }
     }
 
@@ -208,9 +228,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activateAppCompat()
         // A command from the second browser window must not bring the first one forward.
         if isKeyWindowTrackedBrowser { return }
-        if let win = NSApp.mainWindow.flatMap({ isBrowserWindow($0) && $0.isVisible ? $0 : nil })
-            ?? NSApp.windows.first(where: { $0.canBecomeMain && isBrowserWindow($0) && $0.isVisible })
-            ?? NSApp.windows.first(where: { $0.canBecomeMain && isBrowserWindow($0) }) {
+        if let win = browserWindowInFront {
             win.makeKeyAndOrderFront(nil)
             return
         }
@@ -244,6 +262,9 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
 
         appState.onOpenBrowserWindowRequested = { [weak self] in
             self?.openOrFrontBrowserWindow()
+        }
+        appState.onOpenFirstWindowRequested = { [weak self] in
+            self?.onOpenPrimaryBrowserWindow?()
         }
 
         DispatchQueue.main.async { [weak self] in
@@ -615,13 +636,9 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
                     if keyWindow is NSPanel { return true }
                     if !keyWindow.sheets.isEmpty { return true }
                     if !self.isBrowserWindow(keyWindow) { return true }
-                    if appState.activeSheet != nil || appState.isCommandPalettePresented { return true }
-                    for tracked in self.trackedWindowStates.allObjects {
-                        if tracked.activeSheet != nil || tracked.isCommandPalettePresented {
-                            return true
-                        }
-                    }
-                    return false
+                    // Only this window: a sheet or the palette of another one is no reason for Space to do nothing here.
+                    let state = self.state(for: keyWindow) ?? appState
+                    return state.activeSheet != nil || state.isCommandPalettePresented
                 }()
 
                 if !isBlocked {
@@ -906,14 +923,15 @@ struct SonoKeepCommands: Commands {
     @FocusedObject private var focusedMenuBar: MenuBarModel?
     @FocusedValue(\.inboxActions) private var inboxActions: InboxFocusedActions?
     @AppStorage("sonokeep.sleepTimerFadeSeconds") private var sleepTimerFadeSeconds: Double = 5.0
-    @State private var lastSelectedSleepMinutes: Int? = nil
+    /// The countdown chosen here. The player can set another one, and then no line here is the right one.
+    @State private var chosenSleep: (minutes: Int, until: Date?)? = nil
 
     private static let ratingCommands: [SonoKeepCommandID] = [
         .rateHalf, .rate1, .rate1Half, .rate2, .rate2Half, .rate3, .rate3Half, .rate4, .rate4Half, .rate5
     ]
 
     private var targetState: AppState {
-        focusedMenuBar?.state ?? appState
+        focusedMenuBar?.state ?? appDelegate.stateInFront ?? appState
     }
 
     private var isRadioPlaying: Bool { appState.isRadioPlayingInMenuBar }
@@ -931,12 +949,14 @@ struct SonoKeepCommands: Commands {
                 targetState.activeSheet = .newManualPlaylist
             }
             .keyboardShortcut("n", modifiers: .command)
+            .disabled(keyWindow.hasSheet)
 
             Button("New Smart Playlist…") {
                 appDelegate.openOrFrontBrowserWindow()
                 targetState.activeSheet = .smartPlaylistEditor(nil)
             }
             .keyboardShortcut("n", modifiers: [.command, .option])
+            .disabled(keyWindow.hasSheet)
 
             Button("New Browser Window") {
                 openWindow(id: "secondary-browser")
@@ -968,12 +988,14 @@ struct SonoKeepCommands: Commands {
                 targetState.activeSheet = .addSource
             }
             .keyboardShortcut("o", modifiers: [.command, .shift])
+            .disabled(keyWindow.hasSheet)
 
             Button("Switch Library…") {
                 appDelegate.openOrFrontBrowserWindow()
                 targetState.openLibraryManager()
             }
             .commandShortcut(.switchLibrary, appState: appState)
+            .disabled(keyWindow.hasSheet)
 
             Menu("Import Library…") {
                 Button("Apple Music / iTunes…") {
@@ -993,6 +1015,7 @@ struct SonoKeepCommands: Commands {
                     targetState.activeSheet = .importWizard(step: .source, source: .swinsian, fileURL: nil)
                 }
             }
+            .disabled(keyWindow.hasSheet)
 
             if appState.shouldShowEmptyLibrary {
                 Button("Load Sample Library") {
@@ -1008,7 +1031,7 @@ struct SonoKeepCommands: Commands {
 
         CommandGroup(after: .pasteboard) {
             Button("Copy Track Info") {
-                targetState.copyTrackInfo(format: .artistTitleSpec)
+                copyTrackInfo(.artistTitleSpec)
             }
             .keyboardShortcut("c", modifiers: [.command, .shift])
             .disabled(targetState.selectedTracks.isEmpty && targetState.currentTrack == nil)
@@ -1016,7 +1039,7 @@ struct SonoKeepCommands: Commands {
             Menu("Copy Track Info As") {
                 ForEach(TrackCopyFormat.allCases) { format in
                     Button(format.displayName) {
-                        targetState.copyTrackInfo(format: format)
+                        copyTrackInfo(format)
                     }
                 }
             }
@@ -1081,12 +1104,14 @@ struct SonoKeepCommands: Commands {
                 targetState.isCommandPalettePresented.toggle()
             }
             .keyboardShortcut("k", modifiers: .command)
+            .disabled(keyWindow.hasSheet)
 
-            Button(targetState.showFocusBar ? "Hide Filter Bar" : "Show Filter Bar") {
+            Button(targetState.isFilterBarShown ? "Hide Filter Bar" : "Show Filter Bar") {
                 appDelegate.openOrFrontBrowserWindow()
                 targetState.showFocusBar.toggle()
             }
             .keyboardShortcut("f", modifiers: [.command, .shift])
+            .disabled(!targetState.canToggleFilterBar)
 
             Button("Go to Current Track") {
                 appDelegate.openOrFrontBrowserWindow()
@@ -1102,6 +1127,7 @@ struct SonoKeepCommands: Commands {
                 targetState.toggleStudioColumnBrowser()
             }
             .commandShortcut(.toggleColumnBrowser, appState: appState)
+            .disabled(!targetState.canToggleColumnBrowser)
 
             Menu("Column Browser") {
                 let currentKeys = targetState.studioWorkspace.browserFacetKeys
@@ -1140,6 +1166,7 @@ struct SonoKeepCommands: Commands {
                 }
                 .disabled(!targetState.hasAnyColumnBrowserFilterSelections)
             }
+            .disabled(!targetState.canToggleColumnBrowser)
 
             Button("Get Info") {
                 appDelegate.openOrFrontBrowserWindow()
@@ -1220,6 +1247,7 @@ struct SonoKeepCommands: Commands {
                 appDelegate.openOrFrontBrowserWindow()
                 targetState.isColumnConfigSheetPresented = true
             }
+            .disabled(keyWindow.hasSheet)
 
             Button("Show Spectrogram") {
                 appDelegate.openOrFrontBrowserWindow()
@@ -1230,6 +1258,7 @@ struct SonoKeepCommands: Commands {
                 }
             }
             .keyboardShortcut("y", modifiers: [.command, .shift])
+            .disabled(keyWindow.hasSheet)
             .disabled(inboxActions == nil && targetState.selectedTracks.isEmpty && targetState.currentTrack == nil)
 
             Button("Open Digital Booklet") {
@@ -1322,6 +1351,7 @@ struct SonoKeepCommands: Commands {
                     appDelegate.openOrFrontBrowserWindow()
                     targetState.activeSheet = .saveLayout
                 }
+                .disabled(keyWindow.hasSheet)
 
                 if !targetState.isInNowPlaying && !targetState.activeLayout.isBuiltIn {
                     Button("Update “\(targetState.activeLayout.displayName)”") {
@@ -1343,6 +1373,7 @@ struct SonoKeepCommands: Commands {
                     appDelegate.openOrFrontBrowserWindow()
                     targetState.isManageLayoutsSheetPresented = true
                 }
+                .disabled(keyWindow.hasSheet)
             }
 
             Divider()
@@ -1440,6 +1471,7 @@ struct SonoKeepCommands: Commands {
                     targetState.activeSheet = .yearInReviewExport(report: readyReport)
                 }
                 .keyboardShortcut("e", modifiers: .command)
+                .disabled(keyWindow.hasSheet)
             }
         }
 
@@ -1618,10 +1650,11 @@ struct SonoKeepCommands: Commands {
             Menu("Sleep Timer") {
                 let fade = max(0.0, min(60.0, sleepTimerFadeSeconds))
                 ForEach([15, 30, 45, 60], id: \.self) { minutes in
-                    let isSelected = appState.sleepTimer.mode == .countdown && lastSelectedSleepMinutes == minutes
+                    let isSelected = appState.sleepTimer.mode == .countdown && chosenSleep?.minutes == minutes
+                        && chosenSleep?.until == appState.sleepTimer.targetDate
                     Button {
-                        lastSelectedSleepMinutes = minutes
                         appState.playbackEngine.startSleepTimer(minutes: Double(minutes), fadeOutSeconds: fade)
+                        chosenSleep = (minutes, appState.playbackEngine.sleepTimer.targetDate)
                     } label: {
                         if isSelected {
                             Label("\(minutes) Minutes", systemImage: "checkmark")
@@ -1632,7 +1665,6 @@ struct SonoKeepCommands: Commands {
                 }
                 Divider()
                 Button {
-                    lastSelectedSleepMinutes = nil
                     appState.playbackEngine.setSleepTimerEndOfTrack(fadeOutSeconds: fade)
                 } label: {
                     if appState.sleepTimer.mode == .endOfTrack {
@@ -1643,7 +1675,6 @@ struct SonoKeepCommands: Commands {
                 }
                 .disabled(isRadioPlaying)
                 Button {
-                    lastSelectedSleepMinutes = nil
                     appState.playbackEngine.setSleepTimerEndOfAlbum(fadeOutSeconds: fade)
                 } label: {
                     if appState.sleepTimer.mode == .endOfAlbum {
@@ -1656,7 +1687,6 @@ struct SonoKeepCommands: Commands {
                 if appState.sleepTimer.isActive {
                     Divider()
                     Button("Cancel Sleep Timer") {
-                        lastSelectedSleepMinutes = nil
                         appState.playbackEngine.cancelSleepTimer()
                     }
                 }
@@ -1820,6 +1850,7 @@ struct SonoKeepCommands: Commands {
                 appDelegate.openOrFrontBrowserWindow()
                 targetState.openPressingForensics()
             }
+            .disabled(keyWindow.hasSheet)
 
             Button("Synchronized Lyrics Studio (.lrc)") {
                 appDelegate.openOrFrontBrowserWindow()
@@ -1915,6 +1946,7 @@ struct SonoKeepCommands: Commands {
                 appDelegate.openOrFrontBrowserWindow()
                 targetState.activeSheet = .reportBug
             }
+            .disabled(keyWindow.hasSheet)
 
             Button("Privacy Policy") {
                 if let url = URL(string: "https://sonokeep.com/privacy") {
@@ -1941,6 +1973,13 @@ struct SonoKeepCommands: Commands {
                     "stateID": ObjectIdentifier(targetState)
                 ]
             )
+        }
+    }
+
+    private func copyTrackInfo(_ format: TrackCopyFormat) {
+        let state = targetState
+        Task {
+            await state.copySelectedTrackInfo(format: format)
         }
     }
 

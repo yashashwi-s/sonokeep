@@ -529,18 +529,18 @@ public struct SidebarView: View {
                     }
                     Button("Play Next") {
                         Task {
-                            let tracks = await resolveSmartPlaylistTracks(sp)
+                            let tracks = await smartPlaylistSongsToPlay(sp)
                             if !tracks.isEmpty { appState.playNext(tracks) }
                         }
                     }
                     Button("Add to Queue") {
                         Task {
-                            let tracks = await resolveSmartPlaylistTracks(sp)
+                            let tracks = await smartPlaylistSongsToPlay(sp)
                             if !tracks.isEmpty { appState.appendToQueue(tracks) }
                         }
                     }
                     Divider()
-                    Button("Open in New Tab  (Middle-click)") {
+                    Button(appState.sidebarNewTabTitle) {
                         appState.openNewTab(destination: dest)
                     }
                     Divider()
@@ -666,7 +666,7 @@ public struct SidebarView: View {
                     .accessibilityValue(source.isOnline ? "Online" : "Offline")
                     .accessibilityAddTraits(selected ? .isSelected : [])
                     .contextMenu {
-                        Button("Open in New Tab  (Middle-click)") {
+                        Button(appState.sidebarNewTabTitle) {
                             appState.openNewTab(destination: .source(source.id))
                         }
                         Divider()
@@ -899,7 +899,7 @@ public struct SidebarView: View {
         }
         .accessibilityAddTraits(selected ? .isSelected : [])
         .contextMenu {
-            Button("Open in New Tab  (Middle-click)") {
+            Button(appState.sidebarNewTabTitle) {
                 appState.openNewTab(destination: destination)
             }
             Divider()
@@ -946,9 +946,16 @@ public struct SidebarView: View {
         await appState.smartPlaylistTracks(sp)
     }
 
-    private func playSmartPlaylist(_ sp: SmartPlaylist) async {
+    /// Whether its rules find songs is only known now, so an empty one says so.
+    private func smartPlaylistSongsToPlay(_ sp: SmartPlaylist) async -> [Track] {
         let tracks = await resolveSmartPlaylistTracks(sp)
-        await appState.playTracks(tracks)
+        if tracks.isEmpty { appState.showToast(sp.name, detail: String(localized: "No matching tracks")) }
+        return tracks
+    }
+
+    private func playSmartPlaylist(_ sp: SmartPlaylist) async {
+        let tracks = await smartPlaylistSongsToPlay(sp)
+        if !tracks.isEmpty { await appState.playTracks(tracks) }
     }
 
     private func duplicateSmartPlaylist(_ sp: SmartPlaylist) async {
@@ -1259,20 +1266,23 @@ private struct ManualPlaylistSidebarRow: View {
         }
         .contextMenu {
             Button("Play") { onPlay() }
+                .disabled(playlist.trackIDs.isEmpty)
             Button("Play Next") {
                 Task {
                     let tracks = await appState.resolveFullTracks(ids: playlist.trackIDs)
                     if !tracks.isEmpty { appState.playNext(tracks) }
                 }
             }
+            .disabled(playlist.trackIDs.isEmpty)
             Button("Add to Queue") {
                 Task {
                     let tracks = await appState.resolveFullTracks(ids: playlist.trackIDs)
                     if !tracks.isEmpty { appState.appendToQueue(tracks) }
                 }
             }
+            .disabled(playlist.trackIDs.isEmpty)
             Divider()
-            Button("Open in New Tab  (Middle-click)") {
+            Button(appState.sidebarNewTabTitle) {
                 appState.openNewTab(destination: .manualPlaylist(playlist.id))
             }
             Divider()
@@ -1393,5 +1403,12 @@ private struct SidebarRowHoverHighlight: ViewModifier {
             .onHover { hovering in
                 isHovered = hovering
             }
+    }
+}
+
+private extension AppState {
+    /// The middle mouse button is only named while it does this; Settings can turn it off.
+    var sidebarNewTabTitle: LocalizedStringKey {
+        preferences.playbackGestures.middleClickOpensSidebarInNewTab ? "Open in New Tab  (Middle-click)" : "Open in New Tab"
     }
 }

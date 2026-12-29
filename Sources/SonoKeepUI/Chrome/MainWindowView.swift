@@ -47,7 +47,7 @@ public struct MainWindowView: View {
     }
 
     private var isFilterBarVisible: Bool {
-        appState.showFocusBar || appState.focusFilter.isActive || hasActiveColumnFilters || !appState.metadataPivotFilters.isEmpty
+        appState.isFilterBarShown
     }
 
     private var focusFacetSignature: FocusFacetSignature {
@@ -221,12 +221,7 @@ public struct MainWindowView: View {
     }
 
     private var destinationSupportsLibrarySearch: Bool {
-        switch appState.destination {
-        case .allTracks, .recentlyAdded, .albums, .manualPlaylist, .smartPlaylist, .source, .yearsAndDecades, .hiResAndFormats:
-            return true
-        default:
-            return false
-        }
+        appState.destination.supportsFilterBar
     }
 
     private var destinationSupportsFilterBar: Bool {
@@ -457,12 +452,15 @@ public struct MainWindowView: View {
                         .font(.caption.weight(.medium))
                         .foregroundStyle(palette.ink)
                         .lineLimit(1)
+                        .layoutPriority(1)
                     if let detail = toast.detail, !detail.isEmpty {
+                        // Many of these say what to do next, and in French or German they take two lines.
                         Text("· \(detail)")
                             .font(.caption)
                             .foregroundStyle(palette.secondaryInk)
-                            .lineLimit(1)
+                            .lineLimit(3)
                             .truncationMode(.middle)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     if let actionTitle = toast.actionTitle {
                         Button(actionTitle) {
@@ -1302,7 +1300,8 @@ public struct MainWindowView: View {
                     Text("Verify tags, artwork, and loudness before promoting into your main library.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 Spacer(minLength: 8)

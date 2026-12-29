@@ -191,6 +191,17 @@ extension AppState {
             || extraFacetSelections.values.contains(where: { !$0.isEmpty })
     }
 
+    private var hasFiltersInTheBar: Bool {
+        focusFilter.isActive || hasAnyColumnBrowserFilterSelections || !metadataPivotFilters.isEmpty
+    }
+
+    public var isFilterBarShown: Bool { showFocusBar || hasFiltersInTheBar }
+
+    /// The bar only exists on some pages, and stays as long as it holds filters.
+    public var canToggleFilterBar: Bool { destination.supportsFilterBar && !isInNowPlaying && !hasFiltersInTheBar }
+
+    public var canToggleColumnBrowser: Bool { destination.supportsColumnBrowser && !isInNowPlaying }
+
     public func canMoveActiveRightPanelTab(delta: Int) -> Bool {
         let slots = studioWorkspace.rightPanelSlots
         let idx = slots.indices.contains(focusedRightPanelSlotIndex) ? focusedRightPanelSlotIndex : 0
@@ -987,9 +998,17 @@ extension AppState {
             showAutoDJRulesPopover.toggle()
         case .showQueue: navigate(to: .playQueue)
         case .playNextSelection:
-            if !triggeredGlobally, !selectedTracks.isEmpty { playNext(selectedTracks) }
+            guard !triggeredGlobally else { return }
+            Task {
+                let songs = await completeSelectedTracks()
+                if !songs.isEmpty { playNext(songs) }
+            }
         case .playLastSelection:
-            if !triggeredGlobally, !selectedTracks.isEmpty { appendToQueue(selectedTracks) }
+            guard !triggeredGlobally else { return }
+            Task {
+                let songs = await completeSelectedTracks()
+                if !songs.isEmpty { appendToQueue(songs) }
+            }
         case .clearQueue: clearQueue()
         case .addBookmark:
             Task { _ = await addBookmarkAtCurrentPosition() }
@@ -1010,7 +1029,7 @@ extension AppState {
         case .closeWorkspaceTab:
             if tabs.count > 1 { closeTab(id: activeTabID) }
         case .toggleSidebar: editDetails { $0.sidebar.toggle() }
-        case .toggleColumnBrowser: editDetails { $0.filters.toggle() }
+        case .toggleColumnBrowser: if canToggleColumnBrowser { toggleStudioColumnBrowser() }
         case .toggleRightPanel: toggleStudioRightPanel()
         case .toggleStatusBar: editWorkspace { $0.showStatusBar.toggle() }
         case .openCustomisationStudio: studioPresented.toggle()

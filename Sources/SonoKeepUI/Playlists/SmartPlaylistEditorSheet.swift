@@ -545,7 +545,7 @@ private struct RuleGroupEditorView: View {
                 .labelsHidden()
                 .accessibilityLabel("Rule match mode")
                 .controlSize(.small)
-                .frame(width: 78)
+                .fixedSize()
 
                 Text("of the following rules:")
                     .font(.caption)

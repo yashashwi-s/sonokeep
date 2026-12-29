@@ -93,7 +93,7 @@ public struct CoverMatchPreviewSheet: View {
                         }
                     )) {
                         ForEach(Array(model.requests.enumerated()), id: \.element.id) { idx, req in
-                            let appliedMark = model.appliedRequestIDs.contains(req.id) ? "Applied · " : ""
+                            let appliedMark = model.appliedRequestIDs.contains(req.id) ? String(localized: "Applied") + " · " : ""
                             Text("\(appliedMark)\(req.displayTitle) · \(req.displayArtist) (\(req.targetTrackCount))")
                                 .tag(idx)
                         }

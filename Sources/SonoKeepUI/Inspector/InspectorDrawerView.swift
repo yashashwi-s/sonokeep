@@ -737,7 +737,8 @@ public struct InspectorDrawerView: View {
                             Text("Mixed fields preserved unless edited")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
-                                .lineLimit(1)
+                                .lineLimit(3)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
@@ -3635,7 +3636,8 @@ private struct SyncedLyricsPlaybackView: View {
                                 Text(WorkbenchFormatters.duration(line.timestampSeconds))
                                     .font(.system(.caption2, design: .monospaced))
                                     .foregroundStyle(isActive ? palette.accent : Color.secondary.opacity(0.6))
-                                    .frame(width: 34, alignment: .trailing)
+                                    .fixedSize()
+                                    .frame(minWidth: 34, alignment: .trailing)
 
                                 lyricText(line, active: isActive)
                                     .font(isActive ? .caption.weight(.semibold) : .caption)

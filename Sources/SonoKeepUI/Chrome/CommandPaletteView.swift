@@ -1007,7 +1007,7 @@ public struct CommandPaletteView: View {
                 ),
                 score: 0
             ) {
-                appState.copyTrackInfo(format: .artistTitleSpec)
+                Task { await appState.copySelectedTrackInfo() }
             })
 
             list.append(ResolvedEntry(

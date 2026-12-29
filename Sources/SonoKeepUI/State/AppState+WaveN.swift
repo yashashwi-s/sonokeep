@@ -1766,6 +1766,11 @@ public extension AppState {
         }
     }
 
+    /// The selected songs, or the one that plays when none is selected.
+    public func copySelectedTrackInfo(format: TrackCopyFormat = .artistTitleSpec) async {
+        copyTrackInfo(tracks: await completeSelectedTracks(), format: format)
+    }
+
     public func copyTrackInfo(tracks: [Track]? = nil, format: TrackCopyFormat = .artistTitleSpec) {
         let resolved: [Track]
         if let tracks, !tracks.isEmpty {

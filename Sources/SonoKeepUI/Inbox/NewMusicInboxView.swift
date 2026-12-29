@@ -1093,6 +1093,11 @@ public struct NewMusicInboxView: View {
                     filingToastOverlay(message: toast, canUndo: filingToastCanUndo)
                         .padding(.bottom, SKTokens.space12)
                         .padding(.horizontal, SKTokens.space16)
+                } else if let toast = appState.toast {
+                    // The window leaves its messages to this page, also those of menu commands and what went wrong elsewhere.
+                    appToastOverlay(toast)
+                        .padding(.bottom, SKTokens.space12)
+                        .padding(.horizontal, SKTokens.space16)
                 }
             }
 
@@ -1132,7 +1137,7 @@ public struct NewMusicInboxView: View {
             }
             return .ignored
         }
-        .onKeyPress(.delete, phases: .down) { press in
+        .onKeyPress(keys: KeyEquivalent.backspaces, phases: .down) { press in
             if press.modifiers.contains(.command) {
                 dismissFocusedAlbum()
                 return .handled
@@ -1714,7 +1719,8 @@ public struct NewMusicInboxView: View {
                         Text(WorkbenchFormatters.duration(item.track.effectiveDurationSeconds))
                             .font(SKTokens.monoCaption(textSize).monospacedDigit())
                             .foregroundStyle(palette.secondaryInk)
-                            .frame(width: 48, alignment: .trailing)
+                            .fixedSize()
+                            .frame(minWidth: 48, alignment: .trailing)
 
                         Button {
                             openSpectrogram(for: item.track)
@@ -1849,7 +1855,7 @@ public struct NewMusicInboxView: View {
     // MARK: - 8-Second Filing Toast with Undo (Opus Spec §3 & §11)
 
     private func filingToastOverlay(message: String, canUndo: Bool) -> some View {
-        HStack(spacing: SKTokens.space12) {
+        toastFrame {
             Text(message)
                 .font(SKTokens.captionFont(textSize))
                 .foregroundStyle(palette.ink)
@@ -1863,31 +1869,54 @@ public struct NewMusicInboxView: View {
                 .controlSize(.small)
             }
 
-            Button {
-                filingToastMessage = nil
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.caption2)
-                    .foregroundStyle(palette.secondaryInk)
-                    .frame(width: 24, height: 24)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Dismiss notification")
+            toastCloseButton { filingToastMessage = nil }
         }
-        .padding(.horizontal, SKTokens.space16)
-        .padding(.vertical, SKTokens.space8)
-        .background(palette.surface)
-        .clipShape(RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
-                .stroke(palette.hairline, lineWidth: hairline)
-        )
-        .accessibilityElement(children: .contain)
         .accessibilityAction(named: "Undo filing") {
             if canUndo {
                 Task { await undoLastFiling() }
             }
         }
+    }
+
+    private func appToastOverlay(_ toast: ToastNotification) -> some View {
+        toastFrame {
+            Text([toast.title, toast.detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                .font(SKTokens.captionFont(textSize))
+                .foregroundStyle(toast.isError ? palette.criticalTextColor : palette.ink)
+                .lineLimit(3)
+
+            if let actionTitle = toast.actionTitle {
+                Button(actionTitle) { appState.triggerToastAction() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+            }
+
+            toastCloseButton { appState.toast = nil }
+        }
+    }
+
+    private func toastCloseButton(_ close: @escaping () -> Void) -> some View {
+        Button(action: close) {
+            Image(systemName: "xmark")
+                .font(.caption2)
+                .foregroundStyle(palette.secondaryInk)
+                .frame(width: 24, height: 24)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Dismiss notification")
+    }
+
+    private func toastFrame<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        HStack(spacing: SKTokens.space12, content: content)
+            .padding(.horizontal, SKTokens.space16)
+            .padding(.vertical, SKTokens.space8)
+            .background(palette.surface)
+            .clipShape(RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
+                    .stroke(palette.hairline, lineWidth: hairline)
+            )
+            .accessibilityElement(children: .contain)
     }
 
     // MARK: - Watch Folders Sheet

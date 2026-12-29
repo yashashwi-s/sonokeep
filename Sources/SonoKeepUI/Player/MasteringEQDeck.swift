@@ -90,10 +90,10 @@ struct MasteringEQDeck: View {
     @State private var wheelTask: Task<Void, Never>?
     @State private var lastPreviewVersion: UInt64?
     @State private var inViewport = true
-    @State private var isComparing = false
     @FocusState private var focused: Bool
 
     private var eq: EqualizerDSP { state.playbackEngine.equalizer }
+    private var isComparing: Bool { state.isEQComparing }
     private var rate: Double { eq.sampleRate }
     private var protected: Bool { state.playbackEngine.protectedOutputDSPStatus.isBypassed || state.isABXBlindSessionActive }
     private var active: Bool { !protected && eq.isEnabled && state.activeAutoEQRoute.effectiveEQEnabled }
@@ -132,7 +132,7 @@ struct MasteringEQDeck: View {
                 Text(active && !isComparing ? "Combined response" : "EQ bypassed")
                     .foregroundStyle(ref.secondaryInk.color)
                 Spacer()
-                Toggle("Compare A/B", isOn: $isComparing).toggleStyle(.checkbox)
+                Toggle("Compare A/B", isOn: Binding(get: { isComparing }, set: { state.setEQComparing($0) })).toggleStyle(.checkbox)
                     .disabled(protected || !(isComparing || eq.isEffectivelyActive))
                     .help("Turns equalizer and headphone correction off, at about the same loudness")
                 Toggle("Phase", isOn: $phase).toggleStyle(.checkbox)
@@ -189,11 +189,9 @@ struct MasteringEQDeck: View {
         .onChange(of: state.effectiveHeadphoneProfileID(in: state.preferences)) { _, _ in cancel() }
         .onDisappear {
             cancel()
-            isComparing = false
-            eq.isComparing = false
+            state.setEQComparing(false)
         }
-        .onChange(of: isComparing) { _, new in eq.isComparing = new }
-        .onChange(of: protected) { _, new in if new { isComparing = false } }
+        .onChange(of: protected) { _, new in if new { state.setEQComparing(false) } }
     }
 
     private var readout: String {

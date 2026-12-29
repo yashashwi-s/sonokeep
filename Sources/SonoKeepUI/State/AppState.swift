@@ -553,6 +553,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published public var earMatchProbeConfig: EarMatchProbeConfig = EarMatchProbeConfig()
     @Published public var earMatchNotchPins: [EarMatchNotchPin] = []
     @Published public var isEarMatchPreviewActive: Bool = false
+    /// "Compare A/B" of the equalizer. There is one sound, so every window shows the same.
+    @Published internal private(set) var isEQComparing = false
     @Published public var showAnnotatedFolioPopover: Bool = false
     @Published public var isPressingForensicsPresented: Bool = false
     @Published public internal(set) var waveNLibraryGeneration: UInt64 = 0
@@ -685,6 +687,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         isSecondaryWindow ? undoManager : (secondaryWindowInFront?.undoManager ?? undoManager)
     }
 
+    /// The window somebody sees who comes from another app. Asked of the first window.
+    var windowInFront: AppState { secondaryWindowInFront ?? self }
+
     private var secondaryWindowInFront: AppState? {
         guard let app = NSApp else { return nil }
         let others = secondaryWindowStates.allObjects
@@ -698,6 +703,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         // While another app is used there is no key window. The frontmost of ours is the one the user comes back to.
         let front = app.keyWindow.map { state(of: $0) } ?? app.orderedWindows.lazy.compactMap { state(of: $0) }.first
         return front === self ? nil : front
+    }
+
+    func setEQComparing(_ isComparing: Bool) {
+        if let primary = primaryState { return primary.setEQComparing(isComparing) }
+        playbackEngine.equalizer.isComparing = isComparing
+        if isEQComparing != isComparing { isEQComparing = isComparing }
     }
 
     /// All windows of the app but this one.
@@ -1299,6 +1310,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
         }
         return selectedTrackIDs
+    }
+
+    /// The selected songs, all of them and in the order of the list. Of a large library `selectedTracks` knows a new
+    /// selection only a moment later; until then it holds none of its songs, or some.
+    func completeSelectedTracks() async -> [Track] {
+        let ids = await awaitResolvedSelectedTrackIDs()
+        let known = selectedTracks
+        return known.count >= ids.count ? known : await resolveOrderedTracks(matching: ids)
     }
 
     /// Menu-bar Rate action helper: awaits any in-flight Shift-click selection resolution before rating,
@@ -2239,6 +2258,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published public var sonicAnalyzedTrackCount: Int = 0
     public var onToggleMiniPlayerRequested: (() -> Void)?
     public var onOpenBrowserWindowRequested: (() -> Void)?
+    /// Opens the first window again after it was closed, also while others are open.
+    public var onOpenFirstWindowRequested: (() -> Void)?
     public weak var undoManager: UndoManager?
 
     public func toggleMiniPlayer() {
@@ -2255,6 +2276,23 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         onOpenBrowserWindowRequested?()
+    }
+
+    /// For what somebody asks for in another window, such as Settings. What it opens belongs to the window that comes to the front.
+    func bringBrowserWindowToFront() -> AppState {
+        openOrFrontBrowserWindow()
+        return musicRoot.windowInFront
+    }
+
+    /// For what only the first window can show, also after it was closed while another one stayed open.
+    func bringFirstWindowToFront() {
+        if let primary = primaryState { return primary.bringFirstWindowToFront() }
+        NSApp?.activateAppCompat()
+        if let hostWindow, hostWindow.isVisible || hostWindow.isMiniaturized {
+            hostWindow.makeKeyAndOrderFront(nil)
+        } else {
+            onOpenFirstWindowRequested?()
+        }
     }
 
     deinit {
@@ -2693,6 +2731,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         follow(\.travelVaultPolicy, primary.$travelVaultPolicy)
         follow(\.earMatchNotchPins, primary.$earMatchNotchPins)
         follow(\.isEarMatchPreviewActive, primary.$isEarMatchPreviewActive)
+        follow(\.isEQComparing, primary.$isEQComparing)
         follow(\.toneConsoleSettings, primary.$toneConsoleSettings)
         follow(\.autoSkipLowRatedInShuffle, primary.$autoSkipLowRatedInShuffle)
         follow(\.keepPlayingInMenuBarOnClose, primary.$keepPlayingInMenuBarOnClose)

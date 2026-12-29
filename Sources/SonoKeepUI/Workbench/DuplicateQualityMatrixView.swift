@@ -634,7 +634,7 @@ public struct DuplicateQualityMatrixView: View {
             setFocusedCopyAsKeep()
             return .handled
         }
-        .onKeyPress(.delete, phases: .down) { press in
+        .onKeyPress(keys: KeyEquivalent.backspaces, phases: .down) { press in
             if press.modifiers.contains(.command) {
                 promptTrashForFocusedCluster()
                 return .handled
@@ -815,7 +815,8 @@ public struct DuplicateQualityMatrixView: View {
             Text("Keys: ↑↓ clusters · ←→ copies · K keep · ⌘⌫ trash cluster")
                 .font(SKTokens.captionFont(textSize))
                 .foregroundStyle(palette.tertiaryInk)
-                .lineLimit(1)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
 
             Spacer()
 

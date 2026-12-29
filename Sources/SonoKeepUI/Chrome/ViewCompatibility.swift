@@ -172,3 +172,8 @@ public extension NSApplication {
         activate()
     }
 }
+
+extension KeyEquivalent {
+    /// The key above Return. `.delete` is U+0008, but the key of a Mac keyboard sends U+007F.
+    static var backspaces: Set<KeyEquivalent> { [.delete, KeyEquivalent("\u{7F}")] }
+}

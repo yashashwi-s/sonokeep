@@ -270,4 +270,17 @@ final class VirtualTagEngineTests: XCTestCase {
             XCTAssertEqual(detachedValues, ["Shelf 1", "Shelf \(levels)", "Other"])
         }
     }
+
+    /// The editor shows these sentences below the formula, in the language of the Mac.
+    func testMistakesInAFormulaAreNamed() {
+        func message(_ formula: String) -> String {
+            guard case .failure(let error) = VirtualTagEngine.shared.validate(expression: formula) else { return "no mistake" }
+            return error.localizedDescription
+        }
+        for (formula, words) in [
+            ("if(rating > 3, \"a\")", "needs this number of values: 3. It has 2."), ("coalesce()", "at least 1"),
+            ("nothing(1)", "Unknown function 'nothing'"), ("rating = 3", "did you mean '=='"), ("(1 + 2", "Missing ')'"),
+            ("\"open", "position 0 has no closing quote"), ("", "cannot be empty"), ("1 2", "Unexpected text")
+        ] { XCTAssertTrue(message(formula).contains(words), "\(formula): \(message(formula))") }
+    }
 }

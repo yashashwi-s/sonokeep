@@ -563,7 +563,8 @@ public struct ShortcutsSettingsView: View {
                     Text(cmd.title)
                         .font(SKTokens.bodyFont(textSize, weight: .medium))
                         .foregroundStyle(palette.ink)
-                        .lineLimit(1)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                     if !scopeNote.isEmpty {
                         Text(scopeNote)
                             .font(.system(size: 10.5))

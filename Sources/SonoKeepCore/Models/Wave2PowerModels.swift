@@ -254,6 +254,12 @@ public struct ShortcutKeyCombo: Codable, Sendable, Hashable {
         if modifierBits == (Self.commandBit | Self.optionBit) && keyCode == 53 {
             return String(localized: "⌥⌘⎋ is reserved by macOS for Force Quit.")
         }
+        if modifierBits == (Self.commandBit | Self.optionBit) && keyCode == 4 {
+            return String(localized: "⌥⌘H is reserved by macOS for Hide Others.")
+        }
+        if modifierBits == (Self.commandBit | Self.controlBit) && keyCode == 3 {
+            return String(localized: "⌃⌘F is reserved by macOS for Full Screen.")
+        }
         return nil
     }
 
@@ -335,6 +341,7 @@ public enum ShortcutConflictValidator {
             // View & Go To menus
             (ShortcutKeyCombo(keyCode: 40, modifierBits: cmd), String(localized: "Command Palette")),
             (ShortcutKeyCombo(keyCode: 3, modifierBits: cmd | shift), String(localized: "Focus Bar")),
+            (ShortcutKeyCombo(keyCode: 1, modifierBits: cmd | ctrl), String(localized: "Toggle Sidebar")),
             (ShortcutKeyCombo(keyCode: 34, modifierBits: cmd), String(localized: "Inspector")),
             (ShortcutKeyCombo(keyCode: 33, modifierBits: cmd | opt | ctrl), String(localized: "Move Active Right Panel Tab Left")),
             (ShortcutKeyCombo(keyCode: 30, modifierBits: cmd | opt | ctrl), String(localized: "Move Active Right Panel Tab Right")),
@@ -365,7 +372,6 @@ public enum ShortcutConflictValidator {
             // Window & Help menus
             (ShortcutKeyCombo(keyCode: 30, modifierBits: cmd | shift), String(localized: "Next Tab")),
             (ShortcutKeyCombo(keyCode: 33, modifierBits: cmd | shift), String(localized: "Previous Tab")),
-            (ShortcutKeyCombo(keyCode: 46, modifierBits: cmd | shift), String(localized: "Mini Player")),
             (ShortcutKeyCombo(keyCode: 46, modifierBits: cmd | opt), String(localized: "Toggle Mini Player")),
             (ShortcutKeyCombo(keyCode: 44, modifierBits: cmd), String(localized: "Keyboard Shortcuts")),
             (ShortcutKeyCombo(keyCode: 44, modifierBits: cmd | shift), String(localized: "SonoKeep Help"))

@@ -789,7 +789,7 @@ extension AppState {
         if let primary = primaryState {
             // Switching libraries belongs to the first window, so it comes to the front with it.
             primary.openLibraryManager()
-            primary.hostWindow?.makeKeyAndOrderFront(nil)
+            primary.bringFirstWindowToFront()
             return
         }
         updateActiveLibraryCatalogMetadata()

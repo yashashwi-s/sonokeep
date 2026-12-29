@@ -496,7 +496,8 @@ public struct StartingViewPickerSheet: View {
                             .font(SKTokens.monoCaption(textSize))
                             .foregroundStyle(palette.tertiaryInk)
                             .lineLimit(1)
-                            .frame(width: 36, alignment: .trailing)
+                            .fixedSize()
+                            .frame(minWidth: 36, alignment: .trailing)
                     }
                     .padding(.horizontal, 12)
                     .frame(height: max(28, textSize.bodyFontSize + 18))
