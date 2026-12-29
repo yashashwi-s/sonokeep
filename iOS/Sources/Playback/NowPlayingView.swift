@@ -146,12 +146,15 @@ private struct NowPlayingStage: View {
             jumpDestination = .artist(trackArtistKey)
             return
         }
-        if let album = library.album(containing: track.id) {
-            if let albumArtistKey = library.resolvedArtistKey(for: album.albumArtist) {
-                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                jumpDestination = .artist(albumArtistKey)
-            }
+        // As "Go to Artist" in the menu of a song.
+        if case .artist(let key)? = SongPage.artistPage(of: track, in: library) {
+            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+            jumpDestination = .artist(key)
+            return
         }
+        // A song from a server, for example. A tap without an answer looks broken.
+        let name = MobileDesignTokens.artistDisplayName(for: track)
+        feedback = ArtworkFeedback(text: String(localized: "No Artist Page for “\(name)”"), symbol: "music.mic")
     }
 
     private var activeRouteEQSettings: EQSettings {
