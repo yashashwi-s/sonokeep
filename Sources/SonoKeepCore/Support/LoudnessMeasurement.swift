@@ -2,12 +2,14 @@ import Accelerate
 import Foundation
 
 /// ITU-R BS.1770 channel weights: centre and fronts count once, surrounds +1.5 dB, the LFE not at all.
+/// A mono file comes out of both speakers, so its one channel counts twice, like the same sound saved as stereo.
 public enum LoudnessChannelWeights {
     public static let surround = 1.4125375446227544
 
     /// `channel` is the position in WAVE/FLAC order (L R C LFE Ls Rs …).
     public static func weight(channel: Int, of channels: Int) -> Double {
         switch channels {
+        case 1: return 2
         case ...3: return 1
         case 4: return channel < 2 ? 1 : surround // L R Ls Rs
         case 5: return channel < 3 ? 1 : surround // L R C Ls Rs

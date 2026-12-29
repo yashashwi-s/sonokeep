@@ -461,7 +461,8 @@ public struct BroadcastLoudnessDetector: Sendable {
         }
         measure(frameCount: frameCount, sampleRate: sampleRate, extra: channels > 2 ? { samples[$0 * channels + 2 + $1] } : nil) {
             let base = $0 * channels
-            return (samples[base], channels > 1 ? samples[base + 1] : 0)
+            // Mono comes out of both speakers.
+            return (samples[base], samples[channels > 1 ? base + 1 : base])
         }
     }
 
