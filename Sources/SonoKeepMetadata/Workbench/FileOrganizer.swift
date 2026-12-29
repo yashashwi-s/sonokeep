@@ -320,7 +320,7 @@ public enum FileOrganizer {
 
     /// Lyrics are found by the name of their song (`Song.flac`, `Song.lrc`), so they are renamed and moved with it.
     /// They stay when another file of that name, like an MP3 copy, still needs them.
-    private static func lyricsMoves(with move: FileMoveRecord, leaving movingSources: Set<String> = []) -> [FileMoveRecord] {
+    static func lyricsMoves(with move: FileMoveRecord, leaving movingSources: Set<String> = []) -> [FileMoveRecord] {
         let source = URL(fileURLWithPath: move.sourcePath)
         let destination = URL(fileURLWithPath: move.destinationPath)
         let songFormats = AudioFormat.directDistributionSupportedExtensions

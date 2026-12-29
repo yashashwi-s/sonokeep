@@ -881,6 +881,8 @@ public struct InboxFilingTransaction: Codable, Sendable, Hashable, Identifiable 
     public var destinationRoot: String?
     /// Set by Undo when a file came back under another name, because its old one was taken again.
     public var restoredUnderOtherNames: Bool?
+    /// Written down before the first file moved. Only seen after the app ended in the middle of it.
+    var isPlanned: Bool?
 
     public init(
         id: UUID = UUID(),
@@ -932,8 +934,29 @@ public final class NewMusicInboxService: @unchecked Sendable {
         if let journalURL,
            let raw = try? Data(contentsOf: journalURL),
            let decoded = try? JSONDecoder().decode(SessionState.self, from: raw) {
-            stateLock.withLock { $0 = decoded }
+            var state = decoded
+            // What did not move any more is still in the Inbox.
+            state.batches = state.batches.map { $0.compactMap(Self.whatMoved) }.filter { !$0.isEmpty }
+            state.allTransactions = state.allTransactions.compactMap(Self.whatMoved)
+            let loaded = state
+            stateLock.withLock { $0 = loaded }
         }
+    }
+
+    /// The part of a filing that was carried out before the app ended. Nil when nothing was.
+    private static func whatMoved(_ filing: InboxFilingTransaction) -> InboxFilingTransaction? {
+        guard filing.isPlanned == true else { return filing }
+        let fm = FileManager.default
+        let isStillThere: (FileMoveRecord) -> Bool = {
+            fm.fileExists(atPath: $0.sourcePath) && !fm.fileExists(atPath: $0.destinationPath)
+        }
+        let stayed = Set(filing.trackMoves.filter(isStillThere).map(\.destinationPath))
+        var moved = filing
+        moved.isPlanned = nil
+        moved.trackMoves.removeAll { stayed.contains($0.destinationPath) }
+        moved.sidecarMoves.removeAll(where: isStillThere)
+        moved.filedTracks.removeAll { stayed.contains($0.filePath) }
+        return moved.trackMoves.isEmpty && moved.sidecarMoves.isEmpty ? nil : moved
     }
 
     private func persistJournalLocked(_ state: SessionState) {
@@ -1543,6 +1566,35 @@ public final class NewMusicInboxService: @unchecked Sendable {
         var songsFiled = 0
         var newDirs: [URL] = []
 
+        /// Songs of an album with the places they get.
+        func filedTracks(_ group: InboxAlbumGroup, _ preview: InboxFilePreview) -> [Track] {
+            let destByTrackID = Dictionary(preview.organizePlan.map { ($0.trackID, $0.destinationPath) }, uniquingKeysWith: { first, _ in first })
+            return group.tracks.map { item in
+                var updated = item.track
+                if let newPath = destByTrackID[item.track.id] { updated.filePath = newPath }
+                return updated
+            }
+        }
+        // Written down before the first file moves. If the app ends in the middle, the way back is still known.
+        let leaving = Set(previews.flatMap(\.organizePlan).filter(\.willChange).map { $0.sourcePath.lowercased() })
+        let planned = zip(groups, previews).map { group, preview -> InboxFilingTransaction in
+            let songs = preview.organizePlan.filter(\.willChange).map(\.moveRecord)
+            var filing = InboxFilingTransaction(
+                groupID: group.id, artist: group.artist, album: group.album,
+                trackMoves: songs + songs.flatMap { FileOrganizer.lyricsMoves(with: $0, leaving: leaving) },
+                sidecarMoves: preview.sidecarMoves.map(\.moveRecord), filedTracks: filedTracks(group, preview),
+                library: library, destinationRoot: libraryRoot.standardizedFileURL.path
+            )
+            filing.isPlanned = true
+            return filing
+        }
+        stateLock.withLock { state in
+            var withPlan = state
+            withPlan.batches.append(planned)
+            withPlan.allTransactions += planned
+            persistJournalLocked(withPlan)
+        }
+
         do {
             for (group, preview) in zip(groups, previews) {
                 if let folder = preview.destinationDirectory { newDirs += FileOrganizer.missingDirectories(upTo: folder) }
@@ -1575,16 +1627,6 @@ public final class NewMusicInboxService: @unchecked Sendable {
                     pruneEmptyDirectoryIfNeeded(group.sourceDirectory)
                 }
 
-                // Update Track.filePath to the newly filed destinations
-                let destByTrackID = Dictionary(preview.organizePlan.map { ($0.trackID, $0.destinationPath) }, uniquingKeysWith: { first, _ in first })
-                let filedTracks: [Track] = group.tracks.map { item in
-                    var updated = item.track
-                    if let newPath = destByTrackID[item.track.id] {
-                        updated.filePath = newPath
-                    }
-                    return updated
-                }
-
                 completedTransactions.append(InboxFilingTransaction(
                     filedAt: Date(),
                     groupID: group.id,
@@ -1592,7 +1634,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
                     album: group.album,
                     trackMoves: executedTrackMoves,
                     sidecarMoves: executedSidecarMoves,
-                    filedTracks: filedTracks,
+                    filedTracks: filedTracks(group, preview),
                     isUndone: false,
                     library: library,
                     destinationRoot: libraryRoot.standardizedFileURL.path
@@ -1607,6 +1649,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
             }
             var problems = FileOrganizer.rollbackCompletedMoves(toRestore, fileManager: fm)
             for dir in newDirs.reversed() { FileOrganizer.pruneEmptyDirectory(dir) }
+            stateLock.withLock { persistJournalLocked($0) }
             guard !problems.isEmpty else { throw error }
             // Some files are still in the library: the user has to hear which.
             var reason = error.localizedDescription
