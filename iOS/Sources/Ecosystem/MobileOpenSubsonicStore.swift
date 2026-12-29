@@ -1328,7 +1328,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
                 guard vals?.isRegularFile == true else { continue }
                 let lowerName = url.lastPathComponent.lowercased()
                 if lowerName.hasSuffix(".skpart") {
-                    if let modified = vals?.contentModificationDate, now.timeIntervalSince(modified) > 3_600 {
+                    if downloadingSongIDs.isEmpty
+                        || (vals?.contentModificationDate.map { now.timeIntervalSince($0) > 3_600 } ?? false) {
                         try? fm.removeItem(at: url)
                     }
                     continue
@@ -1360,7 +1361,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
                 guard vals?.isRegularFile == true else { continue }
                 let lowerName = url.lastPathComponent.lowercased()
                 if lowerName.hasSuffix(".skpart") {
-                    if let modified = vals?.contentModificationDate, now.timeIntervalSince(modified) > 3_600 {
+                    if downloadingSongIDs.isEmpty
+                        || (vals?.contentModificationDate.map { now.timeIntervalSince($0) > 3_600 } ?? false) {
                         try? fm.removeItem(at: url)
                     }
                     continue
