@@ -1,0 +1,4 @@
+mac: build failure, tests skipped
+    |                               |- error: cannot assign value of type 'Task<()?, Never>' to type 'Task<Void, Never>'
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepUITests/CoordinatorLifetimeSafetyTests.swift:161:31: error: cannot assign value of type 'Task<()?, Never>' to type 'Task<Void, Never>'
+No crash report was written: the tests failed without a crash.
