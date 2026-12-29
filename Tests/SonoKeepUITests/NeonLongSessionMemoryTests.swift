@@ -110,4 +110,85 @@ final class NeonLongSessionMemoryTests: XCTestCase {
         XCTAssertEqual(remainingSecondaryKeys.count, 0, "Secondary toolbar defaults keys should be removed on deinit")
         XCTAssertEqual(defaults.dictionary(forKey: mainKey)?["TB Display Mode"] as? Int, 2, "ToolbarName.main key must remain intact")
     }
+
+    // MARK: - Commit 2: UndoManager retain cycle, dead marks/callbacks & queue snapshot history
+
+    func testLastFMRegisterPlayCountUndoDoesNotRetainUndoManager() async throws {
+        let state = try await makePrimaryState()
+        var weakManagers: [() -> UndoManager?] = []
+
+        for _ in 0..<20 {
+            autoreleasepool {
+                let um = UndoManager()
+                um.groupsByEvent = false
+                um.beginUndoGrouping()
+                state.registerPlayCountUndo(
+                    [PlayCountChange(trackID: UUID(), addedPlays: 3, gaveHeart: true)],
+                    isApplied: true,
+                    on: um
+                )
+                um.endUndoGrouping()
+                weakManagers.append { [weak um] in um }
+            }
+        }
+
+        let leaked = weakManagers.filter { $0() != nil }.count
+        XCTAssertEqual(leaked, 0, "Expected 0/20 leaked UndoManager instances after LastFM play-count undo registration")
+    }
+
+    func testEphemeralUndoManagersPruneDeadUndoMarksAndCallbacks() async throws {
+        let state = try await makePrimaryState()
+        let primaryUM = UndoManager()
+        primaryUM.groupsByEvent = false
+
+        for i in 0..<20 {
+            autoreleasepool {
+                let ephemeralUM = UndoManager()
+                ephemeralUM.groupsByEvent = false
+                let tx = TagEditTransaction(operationName: "Edit \(i)")
+                ephemeralUM.beginUndoGrouping()
+                state.registerTagCommitUndo(
+                    transaction: tx,
+                    redoTracks: [],
+                    operationName: tx.operationName,
+                    artworkEdits: [:],
+                    on: ephemeralUM
+                )
+                ephemeralUM.endUndoGrouping()
+                state.pendingAfterRestoreCallbacks[tx.id] = {}
+            }
+        }
+
+        state.trackRegisteredUndoManager(primaryUM)
+        XCTAssertTrue(state.undoMarkByTransaction.isEmpty, "Dead ephemeral UndoManager marks must be pruned")
+        XCTAssertTrue(state.pendingAfterRestoreCallbacks.isEmpty, "Dead ephemeral UndoManager restore callbacks must be pruned")
+    }
+
+    func testRecordQueueReplacementUndoStripsHistory() async throws {
+        let state = try await makePrimaryState()
+        let trackA = UUID()
+        let trackB = UUID()
+        let history = (0..<50).map { i in
+            PlayHistoryEntry(
+                trackID: UUID(),
+                trackTitle: "Song \(i)",
+                artistDisplay: "Artist",
+                album: "Album",
+                playedAt: Date(),
+                durationPlayedSeconds: 180,
+                completed: true
+            )
+        }
+        let previous = PlayQueueSnapshot(
+            queue: [trackA, trackB],
+            originalOrder: [trackA, trackB],
+            currentIndex: 0,
+            history: history
+        )
+
+        state.recordQueueReplacementUndoIfNeeded(previous: previous, previousTime: 42, wasPlaying: true)
+        let saved = try XCTUnwrap(state.lastReplacedQueueSnapshot)
+        XCTAssertEqual(saved.queueSnapshot.queue, [trackA, trackB])
+        XCTAssertTrue(saved.queueSnapshot.history.isEmpty, "Queue replacement undo snapshot must strip history")
+    }
 }

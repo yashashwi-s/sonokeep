@@ -769,12 +769,36 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         guard let manager else { return }
         if !registeredUndoManagers.contains(manager) {
             // A new manager can get the address of one that is gone, and must not take over its steps.
-            undoTransactionStackByManager[ObjectIdentifier(manager)] = nil
+            if let staleIDs = undoTransactionStackByManager.removeValue(forKey: ObjectIdentifier(manager)) {
+                pruneDeadUndoTransactions(staleIDs)
+            }
             registeredUndoManagers.add(manager)
         }
         if !undoTransactionStackByManager.isEmpty {
             let liveIDs = Set(registeredUndoManagers.allObjects.map(ObjectIdentifier.init))
-            undoTransactionStackByManager = undoTransactionStackByManager.filter { liveIDs.contains($0.key) }
+            var removedTransactions: [UUID] = []
+            for (key, txIDs) in undoTransactionStackByManager where !liveIDs.contains(key) {
+                removedTransactions.append(contentsOf: txIDs)
+                undoTransactionStackByManager.removeValue(forKey: key)
+            }
+            if !removedTransactions.isEmpty {
+                pruneDeadUndoTransactions(removedTransactions)
+            }
+        }
+        if !undoMarkByTransaction.isEmpty {
+            undoMarkByTransaction = undoMarkByTransaction.filter { $0.value.value != nil }
+        }
+    }
+
+    private func pruneDeadUndoTransactions(_ candidateIDs: [UUID]) {
+        guard !candidateIDs.isEmpty else { return }
+        var liveTransactions: Set<UUID> = []
+        for stack in undoTransactionStackByManager.values {
+            liveTransactions.formUnion(stack)
+        }
+        for txID in candidateIDs where !liveTransactions.contains(txID) {
+            undoMarkByTransaction.removeValue(forKey: txID)
+            pendingAfterRestoreCallbacks.removeValue(forKey: txID)
         }
     }
 
@@ -810,8 +834,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public var onBeforeSwitchTeardownForTesting: (@MainActor () async -> Void)? = nil
     /// Optional deterministic test hook invoked inside `handleFileWatchEvent` after off-main disk parsing and before DB write/UI publish.
     internal var onBeforeFileWatchPublishForTesting: (@MainActor () async -> Void)? = nil
+    internal struct WeakUndoMark {
+        weak var value: UndoMark?
+    }
     /// The undo step of a tag edit, as long as it can be undone.
-    internal var undoMarkByTransaction: [UUID: UndoMark] = [:]
+    internal var undoMarkByTransaction: [UUID: WeakUndoMark] = [:]
     /// Optional test hook, called when tags were written, restored or read, before the rows are saved.
     internal var onBeforeSavingTagsForTesting: (@MainActor () async -> Void)? = nil
     /// Runs when an edit of very many songs was worked out away from the main thread and is about to be used.
@@ -5138,8 +5165,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     ) {
         let current = queueManager.snapshot()
         guard previous.queue.count > 1, previous.queue != current.queue else { return }
+        var strippedPrevious = previous
+        strippedPrevious.history = []
         let snapshot = QueueReplacementUndoSnapshot(
-            queueSnapshot: previous,
+            queueSnapshot: strippedPrevious,
             playbackTimeSeconds: previousTime,
             wasPlaying: wasPlaying,
             mark: QueueEditMark()
@@ -5165,8 +5194,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         undoManager.registerUndo(withTarget: saved.mark) { [saved, weak self, weak undoManager] _ in
             guard let self else { return }
             if self.lastReplacedQueueSnapshot?.mark === saved.mark { self.lastReplacedQueueSnapshot = nil }
+            var currentSnapshot = self.queueManager.snapshot()
+            currentSnapshot.history = []
             let now = QueueReplacementUndoSnapshot(
-                queueSnapshot: self.queueManager.snapshot(),
+                queueSnapshot: currentSnapshot,
                 playbackTimeSeconds: self.currentTimeSeconds,
                 wasPlaying: self.playbackStatus == .playing,
                 mark: saved.mark
