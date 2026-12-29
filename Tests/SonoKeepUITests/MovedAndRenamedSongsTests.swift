@@ -311,6 +311,66 @@ final class MovedAndRenamedSongsTests: XCTestCase {
         XCTAssertTrue(songs.isEmpty)
     }
 
+    /// Lets a scan wait for the library while the folder goes away, so that the scan fails before it has read anything.
+    private func scanWhile(_ music: LibrarySource, _ change: () async throws -> Void) async throws {
+        let state = try XCTUnwrap(self.state), database = state.database
+        let busy = Task.detached { await database.keepBusy(for: 1) }
+        try await Task.sleep(for: .milliseconds(50))
+        let scan = Task { @MainActor in await state.scanSource(music) }
+        try await Task.sleep(for: .milliseconds(400))
+        try await change()
+        await scan.value
+        await busy.value
+    }
+
+    func testAMusicFolderRemovedAndGoneDuringItsScanDoesNotComeBack() async throws {
+        let music = try await folder("Music")
+        try write("Music/a.wav", "A")
+        try await scanWhile(music) {
+            try FileManager.default.moveItem(at: place("Music"), to: place("Gone"))
+            await state.removeSource(music, deleteTracks: true)
+        }
+        let folders = try await state.database.fetchSources()
+        XCTAssertTrue(folders.isEmpty)
+        XCTAssertTrue(state.sources.isEmpty)
+    }
+
+    func testAMusicFolderThatGetsAnotherPlaceDuringItsScanStaysThere() async throws {
+        let music = try await folder("Music")
+        try write("Music/a.wav", "A")
+        await state.scanSource(music)
+        try await scanWhile(music) {
+            try FileManager.default.moveItem(at: place("Music"), to: place("New"))
+            await state.reconnectSource(music, to: place("New"))
+        }
+        let folders = try await state.database.fetchSources()
+        XCTAssertEqual(folders.map { URL(fileURLWithPath: $0.rootPath).lastPathComponent }, ["New"])
+        XCTAssertEqual(folders.map(\.isOnline), [true])
+        let songs = try await rows()
+        XCTAssertEqual(songs.map { $0.filePath.hasSuffix("/New/a.wav") }, [true])
+        XCTAssertEqual(songs.map(\.isOffline), [false])
+    }
+
+    /// Quit waits for edits, up to half a minute. Reading a folder is none.
+    func testReadingARenamedFolderDoesNotCountAsAnEdit() async throws {
+        let music = try await folder("Music")
+        try write("Music/Album/a.wav", "A")
+        let state = try XCTUnwrap(self.state)
+        var edits: Set<Int> = []
+        let watch = Task { @MainActor in
+            while !Task.isCancelled {
+                if state.isScanning { edits.insert(state.activeWriteOperationCount) }
+                await Task.yield()
+            }
+        }
+        await state.handleFileWatchEvent(.directoryRenamed(from: place("Music/untitled folder"), to: place("Music/Album"), sourceID: music.id))
+        watch.cancel()
+        XCTAssertEqual(edits, [0])
+        XCTAssertEqual(state.activeWriteOperationCount, 0)
+        let songs = try await rows()
+        XCTAssertEqual(songs.map(\.title), ["A"])
+    }
+
     func testAFolderAddedAgainThroughALinkIsTheSameFolder() async throws {
         let music = try await folder("Music")
         try write("Music/a.wav", "A")
@@ -331,4 +391,9 @@ final class MovedAndRenamedSongsTests: XCTestCase {
         let plan = await DuplicateTrashPlan.make(kept: [kept], duplicates: [twin, copy], database: state.database)
         XCTAssertEqual(plan.fileURLs.map(\.lastPathComponent), ["copy.wav"])
     }
+}
+
+private extension LibraryDatabase {
+    /// As a long write does.
+    func keepBusy(for seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
 }

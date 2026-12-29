@@ -6529,7 +6529,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 await startPlaybackOfCurrentQueueTrack()
                 return
             }
-            let freshNext = tracksByID[engineTrack.id] ?? engineTrack
+            // The engine was given its copy when the song before began. In a large library only the queue knows of a heart since.
+            let freshNext = queuedTrack(for: engineTrack.id) ?? engineTrack
             stoppedBecauseSongEnded = false
             self.currentTrack = freshNext
             self.scrobbleTrackedTrackID = freshNext.id
@@ -8927,10 +8928,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             stoppedSourceIDs.insert(source.id)
             showToast(String(localized: "Scan Stopped"), detail: String(localized: "Nothing in your library was changed."))
         } catch {
+            // As above: a folder that was removed meanwhile must not come back, and one with another place stays there.
+            let known = (try? await database.fetchSources()) ?? sources
+            guard var current = known.first(where: { $0.id == source.id }) else {
+                self.sources = known
+                endScanStatus()
+                await reloadTracksFromDatabase()
+                return
+            }
             if !FolderWatcher.isSourceOnline(source) {
-                var offlineSource = source
-                offlineSource.isOnline = false
-                try? await database.upsertSource(offlineSource)
+                current.isOnline = current.rootPath != source.rootPath
+                try? await database.upsertSource(current)
                 self.sources = (try? await database.fetchSources()) ?? self.sources
                 if let stats = try? await database.fetchLibraryStats() {
                     self.libraryStats = stats
@@ -9964,7 +9972,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         case .directoryRenamed(let oldURL, let newURL, let sourceID):
             guard var folder = sources.first(where: { $0.id == sourceID }) else { return }
             guard beginWriteOperation() else { return }
-            defer { endWriteOperation() }
+            var isWriting = true
+            defer { if isWriting { endWriteOperation() } }
             // The songs in it can belong to a music folder inside this one, which only hears that they are gone.
             var updatedCount = 0
             // The music folder inside has the new name itself. Its watcher only finds nothing at the old place.
@@ -10004,7 +10013,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 let hasSongs = await Task.detached(priority: .utility) {
                     (try? await FolderWatcher.scanSource(renamed))?.isEmpty == false
                 }.value
-                if hasSongs, isStillBoundLibrary() { await scanSource(source) }
+                guard hasSongs, isStillBoundLibrary() else { return }
+                // Reading a folder can take minutes. Quit would wait for it as for an edit.
+                isWriting = false
+                endWriteOperation()
+                await scanSource(source)
                 return
             }
             // Rows of songs that were deleted earlier from a folder of this name, before anything here is found again.

@@ -186,6 +186,20 @@ final class EndOfTrackTests: XCTestCase {
         XCTAssertEqual(state.queueManager.currentTrackID, songs[0].id)
     }
 
+    /// The next song is handed to the player early. What was done with it since must be there when it begins.
+    func testASongLovedWhileItWaitedHasItsHeartInALargeLibrary() async throws {
+        let songs = try await play(seconds: [20, 20])
+        state.virtualizationThreshold = 1
+        await state.reloadTracksFromDatabase()
+        XCTAssertTrue(state.tracksByID.isEmpty)
+        await state.setTrackLoved(trackID: songs[1].id, isLoved: true)
+        // As after a change without a gap: the player is in the next song already, with the copy it was given before.
+        try await state.playbackEngine.play(track: songs[1])
+        await state.handleTrackDidFinish(songs[0])
+        XCTAssertEqual(state.currentTrack?.id, songs[1].id)
+        XCTAssertEqual(state.currentTrack?.isLoved, true)
+    }
+
     func testRepeatOneGivesUpOnASongThatCannotBeRead() async throws {
         let songs = try await play(seconds: [20])
         state.queueManager.repeatMode = .one
