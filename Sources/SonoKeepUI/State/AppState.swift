@@ -2692,6 +2692,20 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         return secondary
     }
 
+    /// The same start as in `init(sharingPrimary:)`, with the layout as it was saved. A window that kept the built-in one
+    /// showed the wrong columns, and the first change there wrote them over the saved layout.
+    private func startWithLayout(of primary: AppState) {
+        isSyncingFromPrimary = true
+        defer { isSyncingFromPrimary = false }
+        preferences.activeLayoutID = primary.preferences.activeLayoutID
+        preferences.activeLayoutPreset = primary.preferences.activeLayoutPreset
+        activeLayout = primary.activeLayout
+        showColumnBrowser = primary.showColumnBrowser
+        rightPanel = primary.rightPanel
+        lastNonNoneRightPanel = primary.lastNonNoneRightPanel
+        sortSpec = primary.sortSpec
+    }
+
     /// Shows what the first window holds, now and after every change.
     private func follow<Value>(_ property: ReferenceWritableKeyPath<AppState, Value>, _ source: Published<Value>.Publisher) {
         source.sink { [weak self] value in self?[keyPath: property] = value }.store(in: &cancellables)
@@ -3348,6 +3362,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
             if launchOverrides.scanFolderPath == nil && !launchOverrides.loadDemoLibrary {
                 restoreSessionViewState(from: sanitizedPrefs)
+            }
+            // Windows that macOS opens again at launch are made before the layouts are read.
+            if !hasCompletedBootstrap {
+                for window in secondaryWindowStates.allObjects { window.startWithLayout(of: self) }
             }
 
             refreshInboxWatchBadgeInBackground()
