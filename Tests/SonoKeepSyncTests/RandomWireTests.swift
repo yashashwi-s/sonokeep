@@ -136,6 +136,27 @@ final class RandomWireTests: XCTestCase {
         XCTAssertEqual(pages.flatMap(\.playEvents).count, events.count)
     }
 
+    func testMalformedJSONPayloadsInFramesThrowCleanly() throws {
+        let badPayloads: [Data] = [
+            Data([0x7B, 0x22, 0xFF, 0xFE, 0x22, 0x3A, 0x31, 0x7D]),
+            Data("{\"peer\nID\":\"mac\"}".utf8),
+            Data("{\"peer\u{0}ID\":\"mac\"}".utf8),
+            Data("{\"\\uZZZZ\":1}".utf8),
+            Data("{\"\\x\":1}".utf8)
+        ]
+        for bad in badPayloads {
+            let jsonFrame = try SyncFrame(msgType: .hello, payload: bad)
+            XCTAssertThrowsError(try jsonFrame.decodeJSON(SyncHelloMessage.self))
+
+            var binPayload = Data()
+            var beLen = UInt32(bad.count).bigEndian
+            withUnsafeBytes(of: &beLen) { binPayload.append(contentsOf: $0) }
+            binPayload.append(bad)
+            let binFrame = try SyncFrame(msgType: .fileChunkResponse, flags: [.binaryPayload], payload: binPayload)
+            XCTAssertThrowsError(try binFrame.decodeBinary(SyncFileChunkMeta.self))
+        }
+    }
+
     // MARK: - Helpers
 
     private static func makeFolder() -> URL {

@@ -317,7 +317,7 @@ public struct PortableSetupBundle: Codable, Sendable, Hashable {
         return try encoder.encode(cleaned)
     }
 
-    internal static func validateJSONTextBytes(_ data: Data) throws {
+    public static func validateJSONTextBytes(_ data: Data) throws {
         guard String(data: data, encoding: .utf8) != nil else {
             throw DecodingError.dataCorrupted(
                 DecodingError.Context(codingPath: [], debugDescription: "Portable setup file is not valid UTF-8 JSON.")
