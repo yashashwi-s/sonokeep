@@ -79,4 +79,34 @@ final class UndoFilingPairsAndPartTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: moved.path))
         XCTAssertEqual(service.undoStackCount, 0)
     }
+
+    /// A whole album in one file is found by its CUE sheet through its name. Filing must not rename it.
+    func testAnAlbumInOneFileKeepsTheNameItsSheetLooksFor() throws {
+        let inbox = folder.appendingPathComponent("Inbox/Rip", isDirectory: true)
+        try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+        try TestAudioFixtures.writeSineWAV(to: inbox.appendingPathComponent("Artist - Album.wav"), durationSeconds: 1)
+        try Data("""
+        PERFORMER "Artist"
+        TITLE "Album"
+        FILE "Artist - Album.wav" WAVE
+          TRACK 01 AUDIO
+            TITLE "One"
+            INDEX 01 00:00:00
+          TRACK 02 AUDIO
+            TITLE "Two"
+            INDEX 01 00:00:30
+        """.utf8).write(to: inbox.appendingPathComponent("Artist - Album.cue"))
+
+        let service = NewMusicInboxService()
+        let music = folder.appendingPathComponent("Music", isDirectory: true)
+        try FileManager.default.createDirectory(at: music, withIntermediateDirectories: true)
+        let found = try service.scan(watchFolders: [inbox.deletingLastPathComponent()], libraryRoot: music)
+        XCTAssertEqual(found.albumGroups.first?.tracks.first?.proposedDestinationURL.lastPathComponent, "Artist - Album.wav")
+        let filed = try service.fileIntoLibrary(groups: found.albumGroups, libraryRoot: music)
+
+        let place = try XCTUnwrap(filed.first?.trackMoves.first?.destinationPath)
+        let sheetURL = URL(fileURLWithPath: place).deletingPathExtension().appendingPathExtension("cue")
+        let sheet = try CueSheetEngine.parse(url: sheetURL)
+        XCTAssertEqual(CueSheetEngine.existingAudioFiles(in: sheet, sheetURL: sheetURL).map(\.path), [place])
+    }
 }

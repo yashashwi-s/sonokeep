@@ -121,13 +121,15 @@ public enum FileOrganizer {
 
     /// Generates a dry-run preview of file moves/renames according to `pattern` under `rootDirectory`.
     /// Tracks that share one audio file (CUE tracks) get one plan item, named after the first of them.
+    /// The files in `albumImages` (paths in small letters) belong to a CUE sheet too, but have no rows for its tracks yet.
     /// Example pattern: `"%albumartist%/%year% - %album%/%disc%-%track:02d% %title%"`
     public static func previewOrganizePlan(
         tracks: [Track],
         rootDirectory: URL,
         pattern: String,
         fat32Safe: Bool = true,
-        takenLowerPaths: Set<String> = []
+        takenLowerPaths: Set<String> = [],
+        albumImages: Set<String> = []
     ) -> [OrganizePlanItem] {
         let fm = FileManager.default
         let patternComponents = pattern
@@ -152,7 +154,7 @@ public enum FileOrganizer {
                 let sanitized = sanitizePathComponent(formatted, fat32Safe: fat32Safe)
                 if idx == patternComponents.count - 1 {
                     // A CUE sheet finds its audio by file name, so an album image only changes folder.
-                    let filename = track.cueSheetPath != nil
+                    let filename = track.cueSheetPath != nil || albumImages.contains(srcURL.path.lowercased())
                         ? srcURL.lastPathComponent
                         : (ext.isEmpty ? sanitized : "\(sanitized).\(ext)")
                     destURL.appendPathComponent(filename, isDirectory: false)
