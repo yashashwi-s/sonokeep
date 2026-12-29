@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-29T19:55:00Z",
-  "now": "The Mac passed all tests again with the twenty-fifth version. The one red test on the iPhone was a real small fault and is repaired. The twenty-sixth version is being tested on both, and all test benches run once more on the app as it is joined now.",
+  "updated": "2026-12-29T21:15:00Z",
+  "now": "The iPhone passed all tests with the twenty-sixth version. On the Mac one random sound test heard a click; it was a real small fault and is repaired. The twenty-seventh version is being tested on both.",
   "limits": {
-    "at": "2026-12-29T19:42:00Z",
-    "window": 3,
+    "at": "2026-12-29T21:03:00Z",
+    "window": 15,
     "reset": "2026-12-30T00:30:00Z",
-    "week": 34
+    "week": 35
   },
   "cards": [
     {
@@ -595,6 +595,37 @@
       "media": [],
       "comments": [],
       "updated": "2026-12-29T19:55:00Z"
+    },
+    {
+      "id": "ALL-45",
+      "title": "Surround, damaged songs and jumps sound as they should",
+      "type": "bug",
+      "status": "testing",
+      "note": "With loudness levelling on, surround music was up to 7.7 dB quieter than stereo, now it is as loud. A damaged place in a WavPack or Monkey's Audio song is silent and the song goes on, before it ended there. After a jump the first thousandth of a second no longer belongs to the old place, which could tick. An output with one speaker gets both sides also in the bit-perfect mode; that one was not tried on a real device.",
+      "commits": [
+        "588530f4",
+        "18162819",
+        "50d15a6d",
+        "9e6bb92c",
+        "afcefca6"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T21:15:00Z"
+    },
+    {
+      "id": "ALL-46",
+      "title": "Backups take the album notes along",
+      "type": "bug",
+      "status": "testing",
+      "note": "Album notes were missing in library backups. They are in now, and when a backup is opened, of two notes for one album the newer one wins. An automatic backup that fails is mentioned once, before nobody heard of it.",
+      "commits": [
+        "32a91562",
+        "b562c6e4"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T21:15:00Z"
     }
   ],
   "replies": []
