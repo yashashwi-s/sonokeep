@@ -342,7 +342,7 @@ final class MobileNeonSyncTests: XCTestCase {
             "Discovered Macs must not immediately flicker empty on foreground resume"
         )
 
-        try await Task.sleep(nanoseconds: 400_000_000)
+        await eventually { manager.discoveredMacs.isEmpty }
         XCTAssertTrue(
             manager.discoveredMacs.isEmpty,
             "Stale discoveredMacs must clear once the foreground grace period elapses with no fresh update"

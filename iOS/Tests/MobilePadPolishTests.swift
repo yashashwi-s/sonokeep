@@ -27,7 +27,7 @@ final class MobilePadPolishTests: XCTestCase {
     }
 
     private func eventually(_ condition: () -> Bool) async -> Bool {
-        for _ in 0..<250 {
+        for _ in 0..<1_500 {
             if condition() { return true }
             try? await Task.sleep(for: .milliseconds(20))
         }

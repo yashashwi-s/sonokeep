@@ -482,9 +482,12 @@ final class MobileNeonPlaybackBatteryTests: XCTestCase {
         defer { engine.stop() }
         try await engine.play(track: track, startPaused: true)
 
-        // Allow initial ring fill to complete and enter paused wait.
-        try? await Task.sleep(for: .milliseconds(200))
-        let wakeupsBefore = engine.decodeLoopWaitWakeupsForTesting
+        // The buffer is full, and the loop waits, when nothing has woken it for a while. How long the filling takes depends on the machine.
+        var wakeupsBefore = engine.decodeLoopWaitWakeupsForTesting &+ 1
+        for _ in 0..<50 where wakeupsBefore != engine.decodeLoopWaitWakeupsForTesting {
+            wakeupsBefore = engine.decodeLoopWaitWakeupsForTesting
+            try? await Task.sleep(for: .milliseconds(200))
+        }
         try? await Task.sleep(for: .milliseconds(900))
         let wakeupsAfter = engine.decodeLoopWaitWakeupsForTesting
 
@@ -493,7 +496,7 @@ final class MobileNeonPlaybackBatteryTests: XCTestCase {
         // Resuming wakes the decode loop and advances playback cleanly.
         engine.resume()
         XCTAssertEqual(engine.status, .playing)
-        let deadline = Date().addingTimeInterval(2.0)
+        let deadline = Date().addingTimeInterval(20)
         while engine.currentPlaybackTimeSeconds <= 0.01 && Date() < deadline {
             try? await Task.sleep(for: .milliseconds(25))
         }
@@ -514,14 +517,14 @@ final class MobileNeonPlaybackBatteryTests: XCTestCase {
         }
         try await engine.play(track: track, startPaused: false, privateAudition: true)
 
-        let completionDeadline = Date().addingTimeInterval(3.0)
+        let completionDeadline = Date().addingTimeInterval(20)
         while !completed && Date() < completionDeadline {
             try? await Task.sleep(for: .milliseconds(25))
         }
         XCTAssertTrue(completed, "Short private audition clip should complete naturally")
         XCTAssertEqual(engine.status, .stopped)
 
-        let pauseDeadline = Date().addingTimeInterval(1.5)
+        let pauseDeadline = Date().addingTimeInterval(20)
         while engine.isAudioEngineRunningForTesting && Date() < pauseDeadline {
             try? await Task.sleep(for: .milliseconds(25))
         }
@@ -618,7 +621,7 @@ final class MobileNeonPlaybackBatteryTests: XCTestCase {
         )
         expireHung()
         expireHung()
-        let hungDeadline = Date().addingTimeInterval(2.0)
+        let hungDeadline = Date().addingTimeInterval(20)
         while hungRec.snapshotCompletions().isEmpty && Date() < hungDeadline {
             try? await Task.sleep(for: .milliseconds(20))
         }

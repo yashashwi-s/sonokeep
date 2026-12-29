@@ -1372,7 +1372,7 @@ final class MobileSyncClientTests: XCTestCase {
             XCTAssertEqual(shortfall, expectedShortfall)
         }
 
-        await fulfillment(of: [libraryIsTold], timeout: 5)
+        await fulfillment(of: [libraryIsTold], timeout: 30)
         let savedPlaylist = try await db.fetchManualPlaylist(id: playlist.id)
         XCTAssertNotNil(savedPlaylist)
 

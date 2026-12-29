@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepAudio
 @testable import SonoKeepCore
 
@@ -59,7 +60,7 @@ final class NeonBenchTimerTests: XCTestCase {
         XCTAssertTrue(slabs.enabled, "Live observer must enable ProbeSlabs gate")
 
         let wakesBeforeLive = bench.pollingWakeCountForTesting
-        try await Task.sleep(for: .milliseconds(80))
+        await eventually { bench.pollingWakeCountForTesting > wakesBeforeLive }
         let wakesAfterLive = bench.pollingWakeCountForTesting
         XCTAssertGreaterThan(wakesAfterLive, wakesBeforeLive, "Live bench observer must tick while active")
 
@@ -68,6 +69,8 @@ final class NeonBenchTimerTests: XCTestCase {
         XCTAssertFalse(bench.isPollingTimerActiveForTesting, "Non-live observer must suspend the 166 Hz timer")
         XCTAssertFalse(slabs.enabled, "Non-live observer must disable ProbeSlabs gate")
 
+        // A tick that was already on its way may still arrive.
+        try await Task.sleep(for: .milliseconds(30))
         let wakesPausedStart = bench.pollingWakeCountForTesting
         try await Task.sleep(for: .milliseconds(120))
         let wakesPausedEnd = bench.pollingWakeCountForTesting
@@ -79,7 +82,7 @@ final class NeonBenchTimerTests: XCTestCase {
         XCTAssertTrue(slabs.enabled, "Returning to live must re-enable ProbeSlabs gate")
 
         let wakesResumedStart = bench.pollingWakeCountForTesting
-        try await Task.sleep(for: .milliseconds(80))
+        await eventually { bench.pollingWakeCountForTesting > wakesResumedStart }
         let wakesResumedEnd = bench.pollingWakeCountForTesting
         XCTAssertGreaterThan(wakesResumedEnd, wakesResumedStart, "Resumed live observer must tick again")
     }
@@ -102,7 +105,7 @@ final class NeonBenchTimerTests: XCTestCase {
 
         bench.setBenchObserverLive(token, live: true)
         XCTAssertTrue(bench.isPollingTimerActiveForTesting)
-        try await Task.sleep(for: .milliseconds(80))
+        await eventually { bench.pollingWakeCountForTesting > wakesStart }
         XCTAssertGreaterThan(bench.pollingWakeCountForTesting, wakesStart)
     }
 
@@ -129,7 +132,7 @@ final class NeonBenchTimerTests: XCTestCase {
         // Push ~0.64s (60 * 512 = 30,720 frames) so both Hold and Crossfeed Listen have full dry pre-roll
         pushSineAudio(into: slabs, chunks: 60, sampleRate: 48_000.0, generation: 1, captureDry: true)
         await bench.drainNowForTesting()
-        try await Task.sleep(for: .milliseconds(30))
+        await eventually { !receivedFrames.isEmpty }
 
         guard let liveFrame = receivedFrames.last else {
             XCTFail("Expected at least one live BenchFrame before pausing")
@@ -139,6 +142,7 @@ final class NeonBenchTimerTests: XCTestCase {
         // Pause playback -> timer suspends, but history/channels/epoch remain intact
         bench.setBenchObserverLive(token, live: false)
         XCTAssertFalse(bench.isPollingTimerActiveForTesting)
+        try await Task.sleep(for: .milliseconds(30))
         let pausedWakes = bench.pollingWakeCountForTesting
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(bench.pollingWakeCountForTesting, pausedWakes, "Paused bench must have 0 timer wakeups")
@@ -183,6 +187,7 @@ final class NeonBenchTimerTests: XCTestCase {
         XCTAssertFalse(bench.isPollingTimerActiveForTesting, "Holding the only observer must stop the 166 Hz timer")
         XCTAssertFalse(slabs.enabled, "Holding the only observer must disable ProbeSlabs gate")
 
+        try await Task.sleep(for: .milliseconds(30))
         let heldWakes = bench.pollingWakeCountForTesting
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(bench.pollingWakeCountForTesting, heldWakes, "Held channel must produce 0 wakeups")
@@ -193,12 +198,13 @@ final class NeonBenchTimerTests: XCTestCase {
 
         XCTAssertTrue(bench.isPollingTimerActiveForTesting, "Second live unheld observer must resume polling")
         XCTAssertTrue(slabs.enabled)
-        try await Task.sleep(for: .milliseconds(80))
+        await eventually { bench.pollingWakeCountForTesting > heldWakes }
         XCTAssertGreaterThan(bench.pollingWakeCountForTesting, heldWakes)
 
         // Pausing second observer stops timer again while channel A remains held
         bench.setBenchObserverLive(tokenB, live: false)
         XCTAssertFalse(bench.isPollingTimerActiveForTesting)
+        try await Task.sleep(for: .milliseconds(30))
         let afterPauseWakes = bench.pollingWakeCountForTesting
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(bench.pollingWakeCountForTesting, afterPauseWakes)

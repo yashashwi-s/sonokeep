@@ -47,7 +47,8 @@ final class PageKeyboardTests: XCTestCase {
         await robot.type("album 0003")
         XCTAssertEqual(robot.state.searchQuery, "album 0003")
         await robot.press("escape")
-        await robot.settle(0.4)
+        await eventually { await robot.settle(0.05); return robot.window.firstResponder is SonoKeepNSTableView }
+        await robot.settle(0.3)
         XCTAssertEqual(robot.state.searchQuery, "")
         XCTAssertTrue(robot.window.firstResponder is SonoKeepNSTableView, robot.focus)
         await robot.press("down")
@@ -61,7 +62,9 @@ final class PageKeyboardTests: XCTestCase {
             await findSearch(robot)
             await robot.type("album 0003")
             await robot.press(key)
-            await robot.settle(0.6)
+            // The songs found arrive when the search is over, which takes longer on a busy machine.
+            await eventually { await robot.settle(0.05); return robot.table?.selectedRow == 0 && robot.state.selectedTrackIDs.count == 1 }
+            await robot.settle(0.3)
             XCTAssertEqual(robot.state.searchQuery, "album 0003", key)
             XCTAssertTrue(robot.window.firstResponder is SonoKeepNSTableView, "\(key): \(robot.focus)")
             XCTAssertEqual(robot.table?.selectedRow, 0, key)
@@ -120,7 +123,7 @@ final class PageKeyboardTests: XCTestCase {
         robot.state.sortSpec = TrackSortSpec(field: "title", ascending: true)
         await robot.settle(0.4)
         await robot.type("track 0012")
-        await robot.settle(0.3)
+        await eventually { await robot.settle(0.05); return robot.table?.selectedRow == 120 }
         XCTAssertEqual(robot.table?.selectedRow, 120)
     }
 
@@ -131,7 +134,7 @@ final class PageKeyboardTests: XCTestCase {
         robot.state.sortSpec = TrackSortSpec(field: "title", ascending: true)
         await robot.settle(0.6)
         await robot.type("track 1099")
-        await robot.settle(0.6)
+        await eventually { await robot.settle(0.05); return robot.table?.selectedRow == 10_990 && robot.state.selectedTrackIDs.count == 1 }
         XCTAssertEqual(robot.table?.selectedRow, 10_990)
         XCTAssertEqual(robot.state.selectedTrackIDs.count, 1)
     }

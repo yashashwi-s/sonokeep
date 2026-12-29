@@ -132,7 +132,7 @@ final class MobileNeonImportTests: XCTestCase {
         let server = WiFiBrowserTransferServer(
             stagingDirectory: stagingDir,
             availableBytesProvider: { 4 * 1_073_741_824 },
-            ioIdleTimeoutSeconds: 0.5,
+            ioIdleTimeoutSeconds: 1.5,
             onFileReceived: { _, _ in .imported(title: "Never", artist: "Never") },
             onReceiving: { file in
                 if file != nil { sawNonNilProgress.set(true) }
@@ -154,10 +154,11 @@ final class MobileNeonImportTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(350))
         try await sendRawData(Data(repeating: 0x42, count: 64), over: connection)
 
-        // Wait past the 0.5s idle timeout for server cleanup.
-        try await Task.sleep(for: .milliseconds(900))
+        // The server cleans up when nothing has come for 1.5 seconds. The connection stays open until then.
+        func remaining() -> [String] { (try? FileManager.default.contentsOfDirectory(atPath: stagingDir.path)) ?? [] }
+        await eventually { sawNonNilProgress.get() && lastProgress.get() == nil && remaining().isEmpty }
 
-        let remainingFiles = (try? FileManager.default.contentsOfDirectory(atPath: stagingDir.path)) ?? []
+        let remainingFiles = remaining()
         XCTAssertTrue(sawNonNilProgress.get(), "Upload should have reported active receiving progress before stalling")
         XCTAssertTrue(remainingFiles.isEmpty, "Stalled partial staging file must be deleted after idle timeout")
         XCTAssertNil(lastProgress.get(), "Stalled upload progress must clear on timeout")
@@ -292,6 +293,7 @@ final class MobileNeonImportTests: XCTestCase {
 
         store.clearOfflineCache(includePinned: true)
         await release.signal()
+        await eventually { !store.stoppableSongIDs.contains("active-dl") }
         try await Task.sleep(for: .milliseconds(150))
 
         XCTAssertTrue(store.cachedSongPathsByID.isEmpty)

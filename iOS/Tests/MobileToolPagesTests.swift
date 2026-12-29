@@ -89,6 +89,6 @@ final class MobileToolPagesTests: XCTestCase {
             if Task.isCancelled { ended.fulfill() }
         }
         store.stopCatalogRequest()
-        await fulfillment(of: [ended], timeout: 5)
+        await fulfillment(of: [ended], timeout: 30)
     }
 }

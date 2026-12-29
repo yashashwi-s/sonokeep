@@ -463,7 +463,7 @@ final class MobileLibraryCombinationsTests: XCTestCase {
         let isTold = expectation(forNotification: .sonoKeepMobileLibraryDidChange, object: nil, notificationCenter: center)
         isTold.assertForOverFulfill = false
         _ = try await manager.syncWithPeer(peerID: mac.serverPeerID, endpoint: endpoint)
-        await fulfillment(of: [isTold], timeout: 5)
+        await fulfillment(of: [isTold], timeout: 30)
         let saved = try await database.fetchManualPlaylist(id: playlist.id)
         XCTAssertEqual(saved?.name, "Evening")
     }

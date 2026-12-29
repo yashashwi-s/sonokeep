@@ -366,9 +366,8 @@ final class MobileAuditRegressionTests: XCTestCase {
         ]))
 
         let xcassetsURL = Self.iosRootURL.appendingPathComponent("Sources/Resources/Assets.xcassets")
-        guard FileManager.default.fileExists(atPath: xcassetsURL.path) else {
-            return
-        }
+        // Said openly: a green test must not mean that nothing was looked at.
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: xcassetsURL.path), "The sources are not on this machine")
 
         let catalogContentsURL = xcassetsURL.appendingPathComponent("Contents.json")
         XCTAssertTrue(FileManager.default.fileExists(atPath: catalogContentsURL.path))
@@ -1419,9 +1418,8 @@ final class MobileAuditRegressionTests: XCTestCase {
 
         // PrivacyInfo.xcprivacy manifests across App, Widgets, and ShareExtension
         let appPrivacyURL = Self.iosRootURL.appendingPathComponent("Sources/Resources/PrivacyInfo.xcprivacy")
-        guard FileManager.default.fileExists(atPath: appPrivacyURL.path) else {
-            return
-        }
+        // Said openly: a green test must not mean that nothing was looked at.
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: appPrivacyURL.path), "The sources are not on this machine")
 
         let widgetPrivacyURL = Self.iosRootURL.appendingPathComponent("Widgets/PrivacyInfo.xcprivacy")
         let sharePrivacyURL = Self.iosRootURL.appendingPathComponent("ShareExtension/PrivacyInfo.xcprivacy")

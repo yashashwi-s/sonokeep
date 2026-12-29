@@ -268,7 +268,9 @@ final class RandomBackupTests: XCTestCase {
         let count = 150
         await db.close()
         let bytes = try Data(contentsOf: good)
+        var tried = 0, refused = 0
         try await rounds(25) { round in
+            tried += 1
             var random = Random(round)
             var data = bytes
             switch random.below(4) {
@@ -285,8 +287,10 @@ final class RandomBackupTests: XCTestCase {
             let file = folder.appendingPathComponent("damaged-\(round).sqlite")
             defer { for ending in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: file.path + ending) } }
             try data.write(to: file)
-            if (try? LibraryDatabase.prepareRestoredLibrary(at: file)) == nil { return }
-            guard let copy = try? LibraryDatabase(url: file) else { return }
+            guard (try? LibraryDatabase.prepareRestoredLibrary(at: file)) != nil, let copy = try? LibraryDatabase(url: file) else {
+                refused += 1
+                return
+            }
             do {
                 let tracks = try await copy.fetchAllTracks()
                 XCTAssertEqual(tracks.count, count, "round \(round): songs are missing")
@@ -299,6 +303,20 @@ final class RandomBackupTests: XCTestCase {
             }
             await copy.close()
         }
+        // With every backup refused, or every one taken, the rounds would say nothing.
+        print("damaged backups: \(refused) of \(tried) refused")
+        if tried >= 25 {
+            XCTAssertGreaterThan(refused, 0)
+            XCTAssertLessThan(refused, tried)
+        }
+        // The one without damage must never be refused.
+        let whole = folder.appendingPathComponent("whole.sqlite")
+        try bytes.write(to: whole)
+        try LibraryDatabase.prepareRestoredLibrary(at: whole)
+        let copy = try LibraryDatabase(url: whole)
+        let songs = try await copy.fetchAllTracks()
+        XCTAssertEqual(songs.count, count)
+        await copy.close()
     }
 
     /// "Save Library Backup" may be pointed at the backup of last month, or at the library itself.

@@ -131,7 +131,7 @@ final class NeonClicksSpeedTests: XCTestCase {
         XCTAssertEqual(state.queueTidyCount, tidiesBefore, "Pruning over 2,000 must not increment queueTidyCount")
     }
 
-    func testUndoManagerRatingAndLovedRegistrationHasNoRetainCycle() {
+    func testUndoManagerRatingAndLovedRegistrationHasNoRetainCycle() async {
         let state = AppState(inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
         let trackID = UUID()
         weak var weakRatingUndo: UndoManager?
@@ -156,8 +156,10 @@ final class NeonClicksSpeedTests: XCTestCase {
             weakLovedUndo = lovedUndo
         }
 
-        XCTAssertNil(weakRatingUndo, "registerRatingUndo must not retain UndoManager in a cycle")
-        XCTAssertNil(weakLovedUndo, "registerLovedUndo must not retain UndoManager in a cycle")
+        let isRatingGone = await eventually { weakRatingUndo == nil }
+        XCTAssertTrue(isRatingGone, "registerRatingUndo must not retain UndoManager in a cycle")
+        let isLovedGone = await eventually { weakLovedUndo == nil }
+        XCTAssertTrue(isLovedGone, "registerLovedUndo must not retain UndoManager in a cycle")
 
         // Registering a new UndoManager prunes dead ObjectIdentifier keys
         let freshUndo = UndoManager()

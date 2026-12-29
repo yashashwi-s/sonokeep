@@ -2,6 +2,7 @@
 import AppKit
 #endif
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepUI
 
@@ -77,6 +78,8 @@ final class NeonLongSessionMemoryTests: XCTestCase {
             }
         }
 
+        // What a window still reads when it closes may hold its state for a moment. A state kept in a circle stays for ever.
+        await eventually { weakStates.allSatisfy { $0() == nil } && weakCoordinators.allSatisfy { $0() == nil } }
         let leakedStates = weakStates.filter { $0() != nil }.count
         let leakedCoordinators = weakCoordinators.filter { $0() != nil }.count
         XCTAssertEqual(leakedStates, 0, "Expected 0/20 leaked secondary AppState instances")
@@ -132,6 +135,7 @@ final class NeonLongSessionMemoryTests: XCTestCase {
             }
         }
 
+        await eventually { weakManagers.allSatisfy { $0() == nil } }
         let leaked = weakManagers.filter { $0() != nil }.count
         XCTAssertEqual(leaked, 0, "Expected 0/20 leaked UndoManager instances after LastFM play-count undo registration")
     }
@@ -159,6 +163,8 @@ final class NeonLongSessionMemoryTests: XCTestCase {
             }
         }
 
+        // Only managers that are really gone are tidied away.
+        await eventually { state.registeredUndoManagers.allObjects.isEmpty }
         state.trackRegisteredUndoManager(primaryUM)
         XCTAssertTrue(state.undoMarkByTransaction.isEmpty, "Dead ephemeral UndoManager marks must be pruned")
         XCTAssertTrue(state.pendingAfterRestoreCallbacks.isEmpty, "Dead ephemeral UndoManager restore callbacks must be pruned")
@@ -437,6 +443,7 @@ final class NeonLongSessionMemoryTests: XCTestCase {
         }
 
         XCTAssertEqual(tasks.count, 13)
+        await eventually { tasks.allSatisfy(\.isCancelled) }
         XCTAssertEqual(
             tasks.filter { !$0.isCancelled }.count,
             0,
@@ -489,6 +496,7 @@ final class NeonLongSessionMemoryTests: XCTestCase {
             coordinator.pendingPlayTask = play
             deinitTasks = [prefetch, selSync, reveal, play]
         }
+        await eventually { deinitTasks.allSatisfy(\.isCancelled) }
         XCTAssertEqual(
             deinitTasks.filter { !$0.isCancelled }.count,
             0,
