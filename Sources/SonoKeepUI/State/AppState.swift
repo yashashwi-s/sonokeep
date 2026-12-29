@@ -7062,6 +7062,21 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             if result.isUpdated { updatedAny = true }
             if result.isMoved { movedAny = true }
         }
+        // The new place of these was still that of another folder, which has moved as well by now.
+        var waiting = foldersWaitingForTheirPlace, count = waiting.count + 1
+        foldersWaitingForTheirPlace = []
+        while !waiting.isEmpty, waiting.count < count, activeLibraryGeneration == generation, database === db {
+            count = waiting.count
+            var left: [(source: LibrarySource, oldPath: String)] = []
+            for folder in waiting {
+                do {
+                    if try await db.relocateSource(folder.source, from: folder.oldPath) > 0 { movedAny = true }
+                } catch {
+                    left.append(folder)
+                }
+            }
+            waiting = left
+        }
         guard activeLibraryGeneration == generation, database === db else { return false }
         if updatedAny {
             let stored = try? await db.fetchSources()
@@ -7069,6 +7084,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         return movedAny
     }
+
+    private var foldersWaitingForTheirPlace: [(source: LibrarySource, oldPath: String)] = []
 
     private func take(_ found: FoundFolder, for source: LibrarySource) async -> (isUpdated: Bool, isMoved: Bool) {
         func close() {
@@ -7093,8 +7110,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return (isUpdated: false, isMoved: false)
         }
         sources[index] = updated
-        let movedCount = (try? await database.relocateSource(updated, from: source.rootPath)) ?? 0
-        return (isUpdated: true, isMoved: movedCount > 0)
+        do {
+            let movedCount = try await database.relocateSource(updated, from: source.rootPath)
+            return (isUpdated: true, isMoved: movedCount > 0)
+        } catch {
+            foldersWaitingForTheirPlace.append((updated, source.rootPath))
+            return (isUpdated: true, isMoved: false)
+        }
     }
 
     public func addSource(url: URL, name: String? = nil, mode: SourceManagementMode = .nonDestructive, filter: SourceFilter = SourceFilter(), isInbox: Bool = false) async {
@@ -7185,7 +7207,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         updated.bookmarkData = bookmarkData
 
         do {
-            try await database.relocateSource(updated, from: oldPrefix)
+            try await database.relocateSource(updated, from: oldPrefix, takingOverSameFolder: true)
         } catch {
             showToast(String(localized: "Reconnect Failed"), detail: error.plainText, isError: true)
             return
