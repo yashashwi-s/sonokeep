@@ -411,8 +411,8 @@ final class NeonLongSessionMemoryTests: XCTestCase {
         var tasks: [Task<Void, Never>] = []
 
         func makeSleepingTask() -> Task<Void, Never> {
-            let task = Task {
-                try? await Task.sleep(for: .seconds(60))
+            let task: Task<Void, Never> = Task {
+                _ = try? await Task.sleep(for: .seconds(60))
             }
             tasks.append(task)
             return task
@@ -449,7 +449,7 @@ final class NeonLongSessionMemoryTests: XCTestCase {
         let state = try await makePrimaryState()
 
         func makeSleepingTask() -> Task<Void, Never> {
-            Task { try? await Task.sleep(for: .seconds(60)) }
+            Task { _ = try? await Task.sleep(for: .seconds(60)) }
         }
 
         // 1. Verify dismantleNSView cancels what only the list itself needs.
