@@ -457,6 +457,28 @@ final class PlayGoesOnTests: XCTestCase {
         XCTAssertTrue(radio.activeStation != nil || radio.lastError != nil)
     }
 
+    /// The remote on the phone and in the browser showed the song that was paused for the radio, with a Play button that
+    /// ended the radio.
+    func testRemoteControlsShowTheStationThatIsHeard() async throws {
+        try await addRealSongs(seconds: [20])
+        await state.playTracks(songs)
+        await eventually { self.state.playbackEngine.status == .playing }
+        XCTAssertEqual(MacRemoteControlCoordinator.snapshot(from: state).trackID, songs[0].id)
+        let radio = state.internetRadioPlayer
+        state.playInternetRadioStation(InternetRadioStation(name: "Nowhere", streamURL: "https://radio.invalid/stream"))
+        XCTAssertNotNil(radio.activeStation)
+        let shown = MacRemoteControlCoordinator.snapshot(from: state), link = state.makeStudioLinkMeterPayload()
+        XCTAssertNil(shown.trackID)
+        XCTAssertNil(shown.artworkHash)
+        XCTAssertEqual([shown.title, link.trackTitle], ["Nowhere", "Nowhere"])
+        XCTAssertEqual([shown.isPlaying, link.isPlaying], [true, true])
+        XCTAssertEqual([shown.durationSeconds, link.durationSeconds], [0, 0])
+
+        radio.stop()
+        XCTAssertEqual(MacRemoteControlCoordinator.snapshot(from: state).trackID, songs[0].id)
+        XCTAssertEqual(state.makeStudioLinkMeterPayload().trackTitle, songs[0].displayTitle)
+    }
+
     /// The player went empty, but the music of the removed folder played on.
     func testRemovingAMusicFolderStopsItsSong() async throws {
         try await addRealSongs(seconds: [20])
