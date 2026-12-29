@@ -922,6 +922,9 @@ final class MobileWaveNTests: XCTestCase {
         XCTAssertEqual(MobilePlaybackController.levelAboveTypicalSongDb(track: loud, replayGainDb: nil), 6, accuracy: 1e-9)
         XCTAssertEqual(MobilePlaybackController.levelAboveTypicalSongDb(track: loud, replayGainDb: -10), -4, accuracy: 1e-9)
         XCTAssertEqual(MobilePlaybackController.levelAboveTypicalSongDb(track: nil, replayGainDb: nil), 0)
+        // Surround levelled by ReplayGain is as loud at the ear as levelled stereo, although the gain is 7.7 dB higher.
+        loud.channels = 6
+        XCTAssertEqual(MobilePlaybackController.levelAboveTypicalSongDb(track: loud, replayGainDb: -10 + 7.655), -4, accuracy: 0.001)
     }
 
     @MainActor

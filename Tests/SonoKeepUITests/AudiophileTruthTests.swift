@@ -279,6 +279,9 @@ final class AudiophileTruthTests: XCTestCase {
         track.replayGainTrackDb = -10 // 6 dB louder
         state.currentTrack = track
         XCTAssertEqual(state.hearingDoseLevelDb, state.nightContourSettings.referenceSPLdB + 6, accuracy: 0.01)
+        track.channels = 6 // measured on all channels, and the mix of them to stereo is 7.7 dB quieter
+        state.currentTrack = track
+        XCTAssertEqual(state.hearingDoseLevelDb, state.nightContourSettings.referenceSPLdB + 6 - 7.655, accuracy: 0.01)
     }
 
     func testBitPerfectTextSaysWhenExclusiveModeIsMissing() {

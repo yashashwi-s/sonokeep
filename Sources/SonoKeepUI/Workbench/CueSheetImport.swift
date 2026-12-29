@@ -53,7 +53,13 @@ extension AppState {
                     !song.isOffline && song.cueSheetPath.map { CanonicalPath.key($0) } == sheetKey
                 }
             }
-            if songs.count < sheet.tracks.count {
+            // A sheet whose times were corrected since is read again, or the old cuts would be played.
+            let starts = Dictionary(sheet.tracks.map { ($0.number, $0.index01Seconds) }, uniquingKeysWith: { first, _ in first })
+            let isAsKnown = songs.allSatisfy { song in
+                guard let start = song.cueStartSeconds, let now = starts[song.cueTrackNumber ?? 0] else { return false }
+                return abs(start - now) < 0.001
+            }
+            if songs.count < sheet.tracks.count || !isAsKnown {
                 let place = files.count > 1 ? url.deletingLastPathComponent() : first
                 songs = try await root.addSongs(of: sheet, audioURL: place, sourceID: nil)
             }

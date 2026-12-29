@@ -746,7 +746,9 @@ public extension AppState {
     /// Contour goes only half way so that its tone does not jump between the tracks of an album.
     internal var hearingDoseLevelDb: Double {
         let live = liveNightContourSettings
-        let trackLUFS = live.targetTrackLUFS + playbackEngine.audibleReplayGainDb
+        // The loudness was measured on all channels, and the mix to stereo is quieter. ReplayGain gives that back.
+        let mixDb = SurroundMixLevel.quieterDb(channels: currentTrack?.channels ?? 2)
+        let trackLUFS = live.targetTrackLUFS + playbackEngine.audibleReplayGainDb - mixDb
         return max(30.0, live.referenceSPLdB - live.volumeAttenuationDb + (trackLUFS + 14.0))
     }
 

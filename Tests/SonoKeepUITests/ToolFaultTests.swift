@@ -172,6 +172,19 @@ final class ToolFaultTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(again.playCount, 7)
         XCTAssertEqual(again.rating, 80)
         XCTAssertTrue(again.isLoved)
+
+        // The sheet was corrected in another app: the new cut is played, not the one the library knows.
+        let corrected = CueSheet(
+            sheetPath: cue.path, audioFileName: "album.wav",
+            tracks: [CueTrack(number: 1, title: "One", index01Seconds: 0), CueTrack(number: 2, title: "Two", index01Seconds: 3)]
+        )
+        try CueSheetEngine.serialize(corrected).write(to: cue, atomically: true, encoding: .utf8)
+        await state.openCueSheet(at: cue)
+        let cut = try await state.database.fetchAllTracks()
+        XCTAssertEqual(cut.count, 2)
+        XCTAssertEqual(cut.first { $0.cueTrackNumber == 1 }?.cueEndSeconds ?? 0, 3, accuracy: 0.001)
+        XCTAssertEqual(cut.first { $0.cueTrackNumber == 2 }?.cueStartSeconds ?? 0, 3, accuracy: 0.001)
+        XCTAssertEqual(cut.first { $0.id == one.id }?.rating, 80)
     }
 
     /// "3:25" was saved as 00:00:00, over the old sheet.

@@ -5552,7 +5552,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     /// As on the Mac: the reference level stands for a song at -14 LUFS, and every dB more or less arrives at the ear.
     static func levelAboveTypicalSongDb(track: Track?, replayGainDb: Double?) -> Double {
         let songLUFS = track?.replayGainTrackDb.map { max(-36.0, min(0.0, -18.0 - $0)) } ?? -14.0
-        return songLUFS + 14.0 + (replayGainDb ?? 0.0)
+        // The loudness was measured on all channels, and the mix to stereo is quieter. ReplayGain gives that back.
+        return songLUFS + 14.0 + (replayGainDb ?? 0.0) - SurroundMixLevel.quieterDb(channels: track?.channels ?? 2)
     }
 
     public func estimatedCurrentSPLdB() -> Double {
