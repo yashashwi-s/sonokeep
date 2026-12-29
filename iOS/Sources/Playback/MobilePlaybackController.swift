@@ -3836,7 +3836,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         defer { lease?() }
         let trackURL = URL(fileURLWithPath: track.filePath)
         let lrcURL = trackURL.deletingPathExtension().appendingPathExtension("lrc")
-        try lrcText.write(to: lrcURL, atomically: true, encoding: .utf8)
+        // The songs of a CUE album share one file. Beside it, the words of one would show with all the others.
+        if track.cueSheetPath == nil, track.cueTrackNumber == nil {
+            try lrcText.write(to: lrcURL, atomically: true, encoding: .utf8)
+        }
         // The lyrics in the library go before the file, so the old times there must not come back.
         if let database, let row = try await database.fetchTrack(id: track.id) {
             try await database.updateLyrics(trackID: row.id, plain: row.lyricsPlain, syncedLRC: lrcText)

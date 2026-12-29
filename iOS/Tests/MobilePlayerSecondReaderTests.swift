@@ -191,6 +191,50 @@ final class MobilePlayerSecondReaderTests: XCTestCase {
         XCTAssertEqual(kept.plain, "Words")
     }
 
+    /// The songs of a CUE album are one file on the phone. The words of one were shown with all the others.
+    func testTimesOfASongInACueAlbumStayWithThatSong() async throws {
+        let database = try LibraryDatabase(inMemory: true)
+        var first = try writeSong("Album")
+        first.cueSheetPath = "/Mac/Album.cue"
+        first.cueTrackNumber = 1
+        first.cueStartSeconds = 0
+        first.cueEndSeconds = 0.5
+        var second = first
+        second.id = UUID()
+        second.title = "Second"
+        second.cueTrackNumber = 2
+        second.cueStartSeconds = 0.5
+        second.cueEndSeconds = nil
+        try await database.upsertTracks([first, second])
+        let player = try makePlayer(database: database)
+        defer { player.stopPlayback() }
+        try await player.saveSyncedLRC("[00:02.00]Words", for: first)
+        let kept = try await database.fetchLyrics(trackID: first.id)
+        XCTAssertEqual(kept.syncedLRC, "[00:02.00]Words")
+        XCTAssertTrue(LyricsManager.loadLyrics(for: URL(fileURLWithPath: second.filePath), track: second).isEmpty)
+    }
+
+    /// A list in the car keeps its songs while it is on the screen. A song loved in the player and started again there had an
+    /// empty heart, and the next tap loved it once more instead of taking the heart away.
+    func testASongStartedAgainFromAListInTheCarHasItsHeart() async throws {
+        let database = try LibraryDatabase(inMemory: true)
+        let songs = [try writeSong("Loved in the car"), try writeSong("Not in the library")]
+        try await database.upsertTracks([songs[0]])
+        let player = try makePlayer(database: database)
+        defer { player.stopPlayback() }
+        let router = MobileIntentRouter(database: database, registerSystemObservers: false)
+        router.attach(playbackController: player, database: database)
+        var known = songs[0]
+        known.isLoved = true
+        player.songsInLibrary = { [known] ids in ids.contains(known.id) ? [known] : [] }
+
+        await router.play(tracks: songs, startingAt: 0)
+        XCTAssertEqual(player.queue.map(\.id), songs.map(\.id), "A song the library does not know plays as well")
+        XCTAssertTrue(player.isCurrentTrackLoved)
+        XCTAssertTrue(router.enqueueNext([songs[0]]))
+        XCTAssertEqual(player.queue.map(\.isLoved), [true, true, false])
+    }
+
     // MARK: - The radio
 
     /// Heart, bookmark and Play/Pause in Control Center, widgets and CarPlay meant the song paused before the radio.

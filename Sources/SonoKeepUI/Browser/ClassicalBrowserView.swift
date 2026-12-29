@@ -402,9 +402,8 @@ public struct ClassicalBrowserView: View {
             }
             selectedRecordingID = row.id
             refreshActiveRecording()
-            if let currentID = appState.currentTrack?.id, rec.trackIDs.contains(currentID) {
-                appState.togglePlayPause()
-            } else {
+            let isLoaded = appState.currentTrack.map { rec.trackIDs.contains($0.id) } ?? false
+            if !(isLoaded && appState.togglesPlayPauseOfLoadedAlbum()) {
                 runTracksAction(ids: rec.trackIDs) { await appState.playTracks($0) }
             }
             return .handled

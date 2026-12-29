@@ -750,8 +750,14 @@ extension AppState {
             preserveContentSHA256: false
         )
 
+        // Writing the file takes a while. A heart, stars or plays given meanwhile stay, also after Undo.
+        let edited = merged
+        await onBeforeSavingTagsForTesting?()
+        guard let row = await withWhatHappenedMeanwhile([edited], since: [edited.id: authoritativePreTrack]).first,
+              self.activeLibraryGeneration == startLibraryGen else { return result.updatedReport }
+        merged = row
         try await database.upsertTracks([merged])
-        try await database.saveTagTransaction(result.transaction, updatedTracksByID: [merged.id: merged])
+        try await database.saveTagTransaction(result.transaction, updatedTracksByID: [edited.id: edited])
 
         tracksByID[merged.id] = merged
         if let idx = allTracks.firstIndex(where: { $0.id == merged.id }) {

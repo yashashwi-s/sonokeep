@@ -1933,7 +1933,9 @@ public extension AppState {
         let telemetry = isBlindTestRunning
             ? AudioTelemetryFrame.unavailable(reason: String(localized: "Hidden during a blind test"))
             : playbackEngine.telemetryTap.distributor.latestSnapshot
-        let track = currentTrack
+        // As in the remote control: the song that was paused for the radio is not what is heard.
+        let isRadio = isRadioPlayingInMenuBar
+        let track = isRadio ? nil : currentTrack
         let liveDevices = playbackEngine.deviceManager.enumerateOutputDevices()
         let devices = liveDevices.isEmpty ? outputDevices : liveDevices
         let resolvedActiveDevice = activeOutputDevice ?? playbackEngine.activeOutputDevice ?? devices.first(where: \.isDefault) ?? devices.first
@@ -1967,12 +1969,12 @@ public extension AppState {
             bitDepth: track?.storedBitDepth ?? 0,
             outputDeviceName: resolvedActiveDevice?.name ?? String(localized: "System Output"),
             isBitPerfect: signalPath.badge == .bitPerfect,
-            trackTitle: track?.displayTitle ?? "",
-            artistName: track?.artistDisplay ?? "",
+            trackTitle: track?.displayTitle ?? (isRadio ? internetRadioPlayer.shownTitle : nil) ?? "",
+            artistName: track?.artistDisplay ?? (isRadio ? internetRadioPlayer.shownArtist : ""),
             albumName: track?.album ?? "",
-            currentTimeSeconds: playbackProgress.currentTimeSeconds,
-            durationSeconds: max(playbackProgress.durationSeconds, track?.effectiveDurationSeconds ?? 0),
-            isPlaying: playbackStatus == .playing,
+            currentTimeSeconds: isRadio ? 0 : playbackProgress.currentTimeSeconds,
+            durationSeconds: isRadio ? 0 : max(playbackProgress.durationSeconds, track?.effectiveDurationSeconds ?? 0),
+            isPlaying: isRadio || playbackStatus == .playing,
             updatedAt: Date(),
             availableOutputs: availableOutputs,
             currentOutputUID: currentUID,

@@ -132,7 +132,12 @@ private struct NowPlayingStage: View {
     }
 
     private func jumpToAlbum(for track: Track) {
-        guard let library, let album = library.album(containing: track.id) else { return }
+        guard let library else { return }
+        guard let album = library.album(containing: track.id) else {
+            // As for the artist: a song from a server, for example.
+            feedback = ArtworkFeedback(text: String(localized: "Album not found in library."), symbol: "square.stack")
+            return
+        }
         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
         jumpDestination = .album(album.id)
     }

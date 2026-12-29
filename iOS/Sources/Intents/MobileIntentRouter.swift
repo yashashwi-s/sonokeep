@@ -283,8 +283,18 @@ public final class MobileIntentRouter: ObservableObject {
 
     // MARK: - Playback Routing
 
+    /// A list on the screen of the car keeps its songs while hearts and plays change. With an old copy a loved song had an
+    /// empty heart in the player when it was started again, and the next tap loved it once more.
+    private func asTheyAreNow(_ songs: [Track]) -> [Track] {
+        guard let player = playbackController as? MobilePlaybackController,
+              let known = player.songsInLibrary?(songs.map(\.id)) else { return songs }
+        let now = Dictionary(known.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return songs.map { now[$0.id] ?? $0 }
+    }
+
     @discardableResult
     public func play(tracks: [Track], startingAt index: Int = 0, sourceLabel: String? = nil) async -> Bool {
+        let tracks = asTheyAreNow(tracks)
         let playable = tracks.filter { !$0.isOffline }
         guard !playable.isEmpty else {
             lastCommandError = String(localized: "No local songs available to play.")
@@ -662,7 +672,7 @@ public final class MobileIntentRouter: ObservableObject {
     /// Inserts tracks immediately after the currently playing song without replacing the active queue.
     @discardableResult
     public func enqueueNext(_ tracks: [Track]) -> Bool {
-        let playable = tracks.filter { !$0.isOffline }
+        let playable = asTheyAreNow(tracks).filter { !$0.isOffline }
         guard !playable.isEmpty, let controller = playbackController else { return false }
         controller.enqueueNext(playable)
         postPlaybackStateNotification(action: "enqueueNext")

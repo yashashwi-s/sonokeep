@@ -906,7 +906,9 @@ public struct AlbumGridView: View {
             isFocusedAlbumCurrent: isCurrent
         ) {
         case .togglePlayPause:
-            appState.togglePlayPause()
+            if !appState.togglesPlayPauseOfLoadedAlbum(), let focusedAlbum {
+                runGuardedAction { await viewModel.playAlbum(focusedAlbum, appState: appState) }
+            }
             return .handled
         case .playFocusedAlbum(let index):
             let album = albums[index]

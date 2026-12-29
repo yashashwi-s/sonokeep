@@ -854,6 +854,15 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                     }
                 }
             }
+            // "01.mp3" was deleted and "02.mp3" has its name now. The first song played the music of the second.
+            for known in folderResult.displacedSongs where !folderResult.refreshedTrackIDs.contains(known.id) {
+                if folderResult.isIncomplete || !isStillThere || folderResult.mayBeUnreadable(known) {
+                    evictedTrackIDs.append(known.id)
+                } else {
+                    staleTrackIDs.append(known.id)
+                    missingSongs.append(known)
+                }
+            }
             if !folderResult.refreshedTrackIDs.isEmpty { updatedOfflineState = true }
             if await markOffline(evictedTrackIDs, in: database) { updatedOfflineState = true }
             missingTrackIDs.append(contentsOf: staleTrackIDs)
@@ -1799,6 +1808,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         var totalKnownTrackCount: Int
         /// Songs already in the library whose file was edited, renamed or moved inside the folder.
         var refreshedTrackIDs: Set<UUID>
+        /// Songs whose file name another song of the folder has now.
+        var displacedSongs: [TrackScanFingerprint]
         /// Part of the folder was not read, so a song that was not seen may still be there under another name.
         var isIncomplete: Bool
         var hasUnreadFolder: Bool
@@ -1850,6 +1861,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         // All of them, also when the user stops before the end: a file that was not read yet is still there.
         var discoveredPaths = scan.localPaths
         var refreshedTrackIDs = Set<UUID>()
+        var displacedSongs: [TrackScanFingerprint] = []
         var duplicatePaths: [UUID: String] = [:]
         var unreadableNames = Set<String>()
         var unreadableSizes = Set<Int64>()
@@ -1934,6 +1946,9 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 presentPaths: presentPaths, database: database
             ) {
                 refreshedTrackIDs.insert(refreshedID)
+                displacedSongs += (existingManifest[standardizedPath] ?? []).filter {
+                    $0.id != refreshedID && $0.cueTrackNumber == nil
+                }
                 continue
             }
             // Removed from the library while its changed file was read: it would come back as a new song.
@@ -1982,6 +1997,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             evictedPaths: evictedPaths,
             totalKnownTrackCount: scan.unchangedCount + refreshedTrackIDs.count + tracks.count,
             refreshedTrackIDs: refreshedTrackIDs,
+            displacedSongs: displacedSongs,
             isIncomplete: scan.isIncomplete || report.wasStopped || hasUnreadCloudFiles || foundNothing || hitVolumeExhaustion,
             hasUnreadFolder: scan.isIncomplete,
             duplicatePaths: duplicatePaths,
@@ -2116,8 +2132,15 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             guard knownIDs.contains(match.id), match.sourceID == sourceID, match.cueTrackNumber == nil,
                   let existing = try? await database.fetchTrack(id: match.id) else { return nil }
             let priorPath = URL(fileURLWithPath: existing.filePath).resolvingSymlinksInPath().standardizedFileURL.path
-            // A second copy of a song that is still in its old place stays a duplicate.
-            guard priorPath == path || !presentPaths.contains(priorPath) else { return nil }
+            // A second copy of a song that is still in its old place stays a duplicate. When songs were numbered anew, another
+            // one has that place now.
+            let known = TrackScanFingerprint(
+                id: existing.id, filePath: priorPath, fileSize: existing.fileSize, dateModified: existing.dateModified
+            )
+            let isStillInItsPlace = LinkedFoldersStore.withSecurityScopedAccess(to: linkedRootURL ?? fileURL) { _ in
+                Self.isUnchanged(URL(fileURLWithPath: priorPath), since: known)
+            }
+            guard priorPath == path || !presentPaths.contains(priorPath) || !isStillInItsPlace else { return nil }
             var relativePath: String?
             if let root = linkedRootURL?.resolvingSymlinksInPath().standardizedFileURL.path, path.hasPrefix(root + "/") {
                 relativePath = String(path.dropFirst(root.count + 1))

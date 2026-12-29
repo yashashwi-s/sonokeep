@@ -1503,7 +1503,7 @@ extension AppState {
 
     /// Reading or restoring many files takes a while. `rows` were made from the rows in `old`; this gives them the ratings,
     /// hearts and plays that came since, and leaves out songs that were removed from the library since.
-    private func withWhatHappenedMeanwhile(_ rows: [Track], since old: [UUID: Track]) async -> [Track] {
+    func withWhatHappenedMeanwhile(_ rows: [Track], since old: [UUID: Track]) async -> [Track] {
         guard let read = try? await database.fetchTracks(ids: rows.map(\.id)) else { return rows }
         let readByID = Dictionary(read.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return rows.compactMap { row in

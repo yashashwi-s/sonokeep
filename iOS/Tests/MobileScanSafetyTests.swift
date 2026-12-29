@@ -154,6 +154,47 @@ final class MobileScanSafetyTests: XCTestCase {
         XCTAssertEqual(moved.relativePath, "Song 0.wav")
         XCTAssertFalse(moved.isOffline)
     }
+
+    /// The first song was deleted and the others were numbered anew, or two songs changed their names. Every song played the
+    /// music of its neighbour then.
+    @MainActor
+    func testSongsThatGetTheNameOfAnotherOneKeepTheirOwnMusic() async throws {
+        let importer = makeImporter()
+        let drive = folder.appendingPathComponent("Drive", isDirectory: true)
+        func place(_ index: Int) -> URL { drive.appendingPathComponent("Song \(index).wav") }
+        func rename(_ old: Int, _ new: Int) throws { try FileManager.default.moveItem(at: place(old), to: place(new)) }
+        for index in 0..<4 {
+            try writeTone("Song \(index).wav", pitch: 300 + Double(index) * 40, in: drive)
+            try FileManager.default.setAttributes(
+                [.modificationDate: Date(timeIntervalSince1970: 1_700_000_000 + Double(index) * 100)], ofItemAtPath: place(index).path
+            )
+        }
+        await importer.importFileURLs([drive], linkFolderIfPossible: true)
+        func songs() async throws -> [String: UUID] {
+            let all = try await database.fetchAllTracks()
+            XCTAssertTrue(all.allSatisfy { !$0.isOffline })
+            XCTAssertEqual(Set(all.map(\.filePath)).count, all.count, "Two songs with one file")
+            return Dictionary(all.map { (URL(fileURLWithPath: $0.filePath).lastPathComponent, $0.id) }, uniquingKeysWith: { first, _ in first })
+        }
+        let before = try await songs()
+        XCTAssertEqual(before.count, 4)
+
+        try FileManager.default.removeItem(at: place(0))
+        for index in 1..<4 { try rename(index, index - 1) }
+        await importer.rescanLinkedFolders()
+        let numbered = try await songs()
+        XCTAssertEqual(numbered, ["Song 0.wav": before["Song 1.wav"], "Song 1.wav": before["Song 2.wav"], "Song 2.wav": before["Song 3.wav"]]
+            .compactMapValues { $0 })
+
+        try rename(0, 9)
+        try rename(1, 0)
+        try rename(9, 1)
+        await importer.rescanLinkedFolders()
+        let swapped = try await songs()
+        XCTAssertEqual(swapped, ["Song 0.wav": numbered["Song 1.wav"], "Song 1.wav": numbered["Song 0.wav"], "Song 2.wav": numbered["Song 2.wav"]]
+            .compactMapValues { $0 })
+    }
+
     @MainActor
     func testASongRemovedWhileItsChangedFileIsReadStaysRemoved() async throws {
         let importer = makeImporter()

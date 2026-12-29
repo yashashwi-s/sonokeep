@@ -346,6 +346,29 @@ final class PlayGoesOnTests: XCTestCase {
         XCTAssertEqual(state.currentTrack?.id, songs[2].id)
     }
 
+    /// An album was heard to its end. Space on it played the first song of the library or the one selected in a list.
+    func testSpaceOnAnAlbumThatHasEndedBeginsItAgain() async throws {
+        try await addSilentRows(3)
+        state.queueManager.replaceQueue([songs[1].id, songs[2].id], startAt: 1)
+        state.syncQueueSnapshot()
+        state.currentTrack = songs[2]
+        await state.handleTrackDidFinish(songs[2])
+        XCTAssertFalse(state.togglesPlayPauseOfLoadedAlbum(), "The page plays the album")
+        await pause(0.2)
+        XCTAssertEqual(state.queueManager.queue, [songs[1].id, songs[2].id], "No other song was started")
+    }
+
+    func testSpaceOnAnAlbumThatWasStoppedGoesOnWithIt() async throws {
+        try await addSilentRows(3)
+        state.queueManager.replaceQueue([songs[1].id, songs[2].id], startAt: 0)
+        state.syncQueueSnapshot()
+        state.currentTrack = songs[1]
+        state.selectedTrackIDs = [songs[0].id]
+        XCTAssertTrue(state.togglesPlayPauseOfLoadedAlbum())
+        await pause(0.4)
+        XCTAssertEqual(state.queueManager.queue, [songs[1].id, songs[2].id])
+    }
+
     /// With another song selected in a list, the same button played that one.
     func testResumeOnHomePlaysTheSongItNamesWhateverIsSelected() async throws {
         try await addSilentRows(3)
@@ -455,6 +478,28 @@ final class PlayGoesOnTests: XCTestCase {
         // This station cannot be reached and may have given up by itself. Switched off by the song, it says no error.
         let radio = state.internetRadioPlayer
         XCTAssertTrue(radio.activeStation != nil || radio.lastError != nil)
+    }
+
+    /// The remote on the phone and in the browser showed the song that was paused for the radio, with a Play button that
+    /// ended the radio.
+    func testRemoteControlsShowTheStationThatIsHeard() async throws {
+        try await addRealSongs(seconds: [20])
+        await state.playTracks(songs)
+        await eventually { self.state.playbackEngine.status == .playing }
+        XCTAssertEqual(MacRemoteControlCoordinator.snapshot(from: state).trackID, songs[0].id)
+        let radio = state.internetRadioPlayer
+        state.playInternetRadioStation(InternetRadioStation(name: "Nowhere", streamURL: "https://radio.invalid/stream"))
+        XCTAssertNotNil(radio.activeStation)
+        let shown = MacRemoteControlCoordinator.snapshot(from: state), link = state.makeStudioLinkMeterPayload()
+        XCTAssertNil(shown.trackID)
+        XCTAssertNil(shown.artworkHash)
+        XCTAssertEqual([shown.title, link.trackTitle], ["Nowhere", "Nowhere"])
+        XCTAssertEqual([shown.isPlaying, link.isPlaying], [true, true])
+        XCTAssertEqual([shown.durationSeconds, link.durationSeconds], [0, 0])
+
+        radio.stop()
+        XCTAssertEqual(MacRemoteControlCoordinator.snapshot(from: state).trackID, songs[0].id)
+        XCTAssertEqual(state.makeStudioLinkMeterPayload().trackTitle, songs[0].displayTitle)
     }
 
     /// The player went empty, but the music of the removed folder played on.
