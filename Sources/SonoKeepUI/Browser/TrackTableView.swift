@@ -3005,37 +3005,79 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                         sourceID: capturedSource,
                         virtualTags: capturedVTags
                     )
-                    guard !Task.isCancelled,
-                          self.isVirtualizedMode,
-                          self.lastVirtualizedRevision == capturedRevision,
-                          let tv = self.tableView,
-                          tv.numberOfColumns > 0 else {
-                        return
+                    guard !Task.isCancelled, self.isVirtualizedMode, self.lastVirtualizedRevision == capturedRevision else { return }
+                    if pIdx == 0 { self.refreshSingleAlbumContextOfPages() }
+                    self.redrawVisibleRows(ofPage: pIdx)
+                    // Own tags need the whole songs. They follow, so the other columns never wait for them.
+                    var tags = self.shownOwnTags
+                    while !tags.isEmpty {
+                        let isRead = await store.readTagTexts(
+                            tags, pageIndex: pIdx, sort: capturedSort, query: capturedQuery, sourceID: capturedSource
+                        )
+                        guard isRead, !Task.isCancelled, self.isVirtualizedMode, self.lastVirtualizedRevision == capturedRevision else { return }
+                        self.redrawVisibleRows(ofPage: pIdx)
+                        // Another column can have been switched on meanwhile.
+                        let shown = self.shownOwnTags
+                        tags = shown == tags ? [] : shown
                     }
-                    let start = pIdx * store.pageSize
-                    let end = min(start + store.pageSize, self.virtualizedRowCount)
-                    if self.cachedVirtualizedRowIndex >= start && self.cachedVirtualizedRowIndex < end {
-                        self.invalidateVirtualizedRowCache()
-                    }
-                    let visRange = tv.rows(in: tv.visibleRect)
-                    guard visRange.length > 0 else { return }
-                    let visStart = max(0, visRange.location)
-                    let visEnd = min(self.virtualizedRowCount, visRange.location + visRange.length)
-                    let reloadStart = max(start, visStart)
-                    let reloadEnd = min(end, visEnd)
-                    guard reloadStart < reloadEnd else { return }
-                    // It would take away the field somebody types in, with what is typed.
-                    guard !self.isInlineEditing, tv.editedRow == -1 else {
-                        self.pendingReloadAfterEdit = true
-                        return
-                    }
-                    tv.reloadData(
-                        forRowIndexes: IndexSet(integersIn: reloadStart..<reloadEnd),
-                        columnIndexes: IndexSet(integersIn: 0..<tv.numberOfColumns)
-                    )
-                    self.refreshVisibleRowViews(on: tv)
                 }
             }
+        }
+
+        private func redrawVisibleRows(ofPage page: Int) {
+            guard let tv = tableView, tv.numberOfColumns > 0 else { return }
+            let pageSize = appState.virtualizedTrackStore.pageSize
+            let start = page * pageSize
+            let end = min(start + pageSize, virtualizedRowCount)
+            if cachedVirtualizedRowIndex >= start && cachedVirtualizedRowIndex < end {
+                invalidateVirtualizedRowCache()
+            }
+            let visRange = tv.rows(in: tv.visibleRect)
+            guard visRange.length > 0 else { return }
+            let visStart = max(0, visRange.location)
+            let visEnd = min(virtualizedRowCount, visRange.location + visRange.length)
+            let reloadStart = max(start, visStart)
+            let reloadEnd = min(end, visEnd)
+            guard reloadStart < reloadEnd else { return }
+            // It would take away the field somebody types in, with what is typed.
+            guard !isInlineEditing, tv.editedRow == -1 else {
+                pendingReloadAfterEdit = true
+                return
+            }
+            tv.reloadData(
+                forRowIndexes: IndexSet(integersIn: reloadStart..<reloadEnd),
+                columnIndexes: IndexSet(integersIn: 0..<tv.numberOfColumns)
+            )
+            refreshVisibleRowViews(on: tv)
+        }
+
+        /// The own tags that have a column in the table.
+        private var shownOwnTags: [VirtualTagDefinition] {
+            tableView?.tableColumns.compactMap { column in
+                let id = column.identifier.rawValue
+                return id.hasPrefix("virtual:") ? virtualTagByKey[String(id.dropFirst("virtual:".count))] : nil
+            } ?? []
+        }
+
+        /// Empty until the page has it; the page draws the row again then.
+        private func ownTagText(for colID: String, row: Int) -> String {
+            guard let tag = virtualTagByKey[String(colID.dropFirst("virtual:".count))] else { return "" }
+            if let text = appState.virtualizedTrackStore.cachedTagText(
+                tag, at: row, sort: virtualizedSortSpec, query: virtualizedQuery, sourceID: virtualizedSourceID
+            ) { return text }
+            scheduleVirtualizedPageFetch(forRow: row)
+            return ""
+        }
+
+        /// A search or a small folder of a large library can show one album, and then its own track numbers.
+        private func refreshSingleAlbumContextOfPages() {
+            let store = appState.virtualizedTrackStore
+            isSingleAlbumContext = false
+            guard ["album", "trackNumber"].contains(lastSortSpec.field), virtualizedRowCount <= store.pageSize else { return }
+            let albums = (0..<virtualizedRowCount).compactMap {
+                store.cachedRow(at: $0, sort: virtualizedSortSpec, query: virtualizedQuery, sourceID: virtualizedSourceID)?.album
+            }
+            isSingleAlbumContext = albums.count == virtualizedRowCount && TrackNumberColumnPolicy.isSingleAlbum(albums)
         }
 
         // MARK: - Efficient Zero-Thrash Updates
@@ -3248,6 +3290,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     self.virtualizedQuery = newVirtualizedQuery
                     self.virtualizedSourceID = newVirtualizedSourceID
                     self.virtualizedSortSpec = newVirtualizedSortSpec
+                    refreshSingleAlbumContextOfPages()
                     if editingNow {
                         pendingReloadAfterEdit = true
                     } else {
@@ -4362,7 +4405,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 cell.configure(
                     verdict: SpectralVerdict.resolved(from: summary.spectralVerdict),
                     sampleRateHz: Double(summary.sampleRate),
-                    cutoffHz: nil,
+                    cutoffHz: summary.effectiveCutoffHz,
                     palette: currentPalette,
                     textSize: currentTextSize
                 )
@@ -4377,7 +4420,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             }()
 
             let isPlayingRow = summary.id == currentTrackID && playbackStatus != .stopped
-            let valueText = formattedVirtualizedValue(for: colID, summary: summary, displayIndex: row + 1)
+            let valueText = colID.hasPrefix("virtual:")
+                ? ownTagText(for: colID, row: row)
+                : formattedVirtualizedValue(for: colID, summary: summary, displayIndex: row + 1)
             cell.insetFirstColumn(firstVisibleColID == colID)
             if cell.labelField.stringValue != valueText {
                 cell.labelField.stringValue = valueText
@@ -4436,13 +4481,11 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         private func formattedVirtualizedValue(for colID: String, summary: TrackRowSummary, displayIndex: Int) -> String {
             switch colID {
             case "trackNumber":
-                if let tn = summary.trackNumber, tn > 0, lastSortSpec.field == "album" {
-                    if let dn = summary.discNumber, dn > 1 {
-                        return "\(dn)-\(tn)"
-                    }
-                    return "\(tn)"
-                }
-                return "\(displayIndex)"
+                return TrackNumberColumnPolicy.formattedTrackNumber(
+                    summary.trackNumber, disc: summary.discNumber, of: summary.discTotal,
+                    displayIndex: displayIndex,
+                    useAlbumTrackNumbers: shouldUseAlbumTrackNumbers
+                )
             case "title":
                 if let badge = ResumePlaybackHelper.formattedRemainingBadge(
                     durationSeconds: summary.duration,
@@ -4463,11 +4506,11 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             case "playCount": return summary.playCount > 0 ? "\(summary.playCount)" : ""
             case "composer": return summary.composer
             case "work": return summary.work
-            case "movement": return summary.movement
+            case "movement": return movementText(summary.movement, number: summary.movementNumber)
             case "conductor": return summary.conductor
             case "bitrate": return summary.bitrateKbps > 0 ? "\(summary.bitrateKbps) kbps" : ""
             case "sampleRate": return SonoKeepFormatters.sampleRate(summary.sampleRate, isDSD: summary.format.isDSD)
-            case "replayGain": return SonoKeepFormatters.replayGain(summary.replayGainTrackDb)
+            case "replayGain": return SonoKeepFormatters.replayGain(summary.replayGainTrackDb ?? summary.replayGainAlbumDb)
             case "dynamicRange": return summary.dynamicRange.map { "DR\($0)" } ?? ""
             case "dateAdded": return summary.dateAdded.map { SonoKeepFormatters.dateShort($0) } ?? ""
             default: return ""
@@ -6119,6 +6162,11 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             )
         }
 
+        private func movementText(_ name: String, number: Int?) -> String {
+            guard let number, !name.isEmpty else { return name }
+            return "\(romanNumeral(number)). \(movementName(name, besideNumber: number))"
+        }
+
         private func formattedValue(for colID: String, track: Track, displayIndex: Int) -> String {
             if colID.hasPrefix("virtual:") {
                 let key = String(colID.dropFirst("virtual:".count))
@@ -6153,11 +6201,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             case "playCount": return track.playCount > 0 ? "\(track.playCount)" : ""
             case "composer": return track.composerDisplay
             case "work": return track.work ?? ""
-            case "movement":
-                if let mn = track.movementNumber, let mv = track.movement, !mv.isEmpty {
-                    return "\(romanNumeral(mn)). \(movementName(mv, besideNumber: mn))"
-                }
-                return track.movement ?? ""
+            case "movement": return movementText(track.movement ?? "", number: track.movementNumber)
             case "conductor": return track.conductorDisplay
             case "bitrate": return track.bitrateKbps > 0 ? "\(track.bitrateKbps) kbps" : ""
             case "sampleRate": return SonoKeepFormatters.sampleRate(track.sampleRate, isDSD: track.format.isDSD)
@@ -6445,11 +6489,15 @@ public enum TrackNumberColumnPolicy {
     /// Early-exit check: returns true iff tracks is non-empty, the first track has a non-empty trimmed album,
     /// and every track in the list matches that album case-insensitively.
     public static func isSingleAlbum(tracks: [Track]) -> Bool {
-        guard let first = tracks.first else { return false }
-        let baseline = first.album.trimmingCharacters(in: .whitespacesAndNewlines)
+        isSingleAlbum(tracks.lazy.map(\.album))
+    }
+
+    static func isSingleAlbum(_ albums: some Collection<String>) -> Bool {
+        guard let first = albums.first else { return false }
+        let baseline = first.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !baseline.isEmpty else { return false }
-        for track in tracks.dropFirst() {
-            let candidate = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
+        for album in albums.dropFirst() {
+            let candidate = album.trimmingCharacters(in: .whitespacesAndNewlines)
             if candidate.caseInsensitiveCompare(baseline) != .orderedSame {
                 return false
             }
@@ -6479,8 +6527,17 @@ public enum TrackNumberColumnPolicy {
         displayIndex: Int,
         useAlbumTrackNumbers: Bool
     ) -> String {
-        if useAlbumTrackNumbers, let tn = track.trackNumber {
-            if let dn = track.discNumber, (track.discTotal ?? 1) > 1 || dn > 1 {
+        formattedTrackNumber(
+            track.trackNumber, disc: track.discNumber, of: track.discTotal,
+            displayIndex: displayIndex, useAlbumTrackNumbers: useAlbumTrackNumbers
+        )
+    }
+
+    static func formattedTrackNumber(
+        _ number: Int?, disc: Int?, of discTotal: Int?, displayIndex: Int, useAlbumTrackNumbers: Bool
+    ) -> String {
+        if useAlbumTrackNumbers, let tn = number {
+            if let dn = disc, (discTotal ?? 1) > 1 || dn > 1 {
                 return "\(dn)-\(tn)"
             }
             return "\(tn)"
