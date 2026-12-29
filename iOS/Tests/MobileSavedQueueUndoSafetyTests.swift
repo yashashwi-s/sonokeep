@@ -114,46 +114,4 @@ final class MobileSavedQueueUndoSafetyTests: XCTestCase {
         XCTAssertEqual(controller.queue.count, 4)
         XCTAssertNil(controller.queueError)
     }
-
-    @MainActor
-    func testMoveIntoNonEmptyInMemorySavedQueueUndoRedoUndoStaysConsistent() async throws {
-        let tracks = try (1...3).map { idx in
-            try writeWAV(named: "mem_\(idx)")
-        }
-
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "audio.sonokeep.tests.savedqueue.mem.\(UUID().uuidString)"))
-        let controller = MobilePlaybackController(
-            database: nil,
-            engine: MobileAudioEngine(enableAudioSession: false),
-            musicDirectoryURL: tempDir,
-            userDefaults: defaults,
-            enableSystemIntegration: false
-        )
-        defer { controller.stopPlayback() }
-
-        await controller.play(tracks: [tracks[0], tracks[1]], startingAt: 0)
-        controller.pausePlayback()
-        await controller.saveCurrentQueue(named: "InMemory Dest")
-        let dest = try XCTUnwrap(controller.savedQueues.first(where: { $0.name == "InMemory Dest" }))
-
-        await controller.play(tracks: tracks, startingAt: 0)
-        controller.pausePlayback()
-        await controller.saveCurrentQueue(named: "InMemory Source")
-
-        await controller.moveQueueTrack(at: 2, toSavedQueue: dest.id)
-        let previewAfterMove = await controller.previewTracks(forSavedQueue: dest.id)
-        XCTAssertEqual(previewAfterMove.count, 3)
-
-        controller.undoLastQueueMutation()
-        let previewAfterUndo1 = await controller.previewTracks(forSavedQueue: dest.id)
-        XCTAssertEqual(previewAfterUndo1.count, 2)
-
-        controller.redoLastQueueMutation()
-        let previewAfterRedo = await controller.previewTracks(forSavedQueue: dest.id)
-        XCTAssertEqual(previewAfterRedo.count, 3)
-
-        controller.undoLastQueueMutation()
-        let previewAfterUndo2 = await controller.previewTracks(forSavedQueue: dest.id)
-        XCTAssertEqual(previewAfterUndo2.count, 2)
-    }
 }

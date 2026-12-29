@@ -429,18 +429,20 @@ final class Mobile50kSimulatorTests: XCTestCase {
             )
         )
         try await store.upsertSmartPlaylist(bigSmart)
+        // Saving gives it a new date, and the pages ask with the saved one.
+        let savedSmart = try XCTUnwrap(store.smartPlaylists.first { $0.id == bigSmart.id })
         // Immediate MainActor read while background evaluation runs must NOT block for 1,000+ ms!
         let smartImmediateReadMs = elapsedMs {
-            _ = store.songCount(in: bigSmart)
-            _ = store.sharedSongsAndSeconds(in: bigSmart)
+            _ = store.songCount(in: savedSmart)
+            _ = store.sharedSongsAndSeconds(in: savedSmart)
         }
         let smartEvaluated = await eventually(within: 20) {
-            store.songCount(in: bigSmart) == 50_000
+            store.songCount(in: savedSmart) == 50_000
         }
         XCTAssertTrue(smartEvaluated)
 
         let smartDetail50kMs = elapsedMs {
-            let shown = store.sharedSongsAndSeconds(in: bigSmart)
+            let shown = store.sharedSongsAndSeconds(in: savedSmart)
             XCTAssertEqual(shown.songs.count, 50_000)
             XCTAssertGreaterThan(shown.seconds, 0)
         }
