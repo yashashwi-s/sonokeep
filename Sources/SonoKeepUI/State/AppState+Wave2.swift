@@ -235,6 +235,20 @@ extension AppState {
         resolvedShortcutAssignments[command] ?? command.defaultShortcutAssignment ?? ShortcutAssignment(combo: nil, scope: .app)
     }
 
+    /// Gives the layouts, once, the size of the album covers that was chosen in version 1.0.
+    func takeOverAlbumCoverSize(into layouts: inout [WorkspaceLayout], userDefaults: UserDefaults = .standard) async {
+        let done = "albumGrid.cardSize.isPerLayout"
+        guard !isUsingInMemoryDatabase, !userDefaults.bool(forKey: done),
+              let size = userDefaults.object(forKey: "albumGrid.cardSize") as? Double, size.isFinite else { return }
+        for index in layouts.indices {
+            let layout = layouts[index].takingAlbumCoverSize(size)
+            guard layout != layouts[index] else { continue }
+            guard (try? await database.upsertSavedLayout(layout)) != nil else { return }
+            layouts[index] = layout
+        }
+        userDefaults.set(true, forKey: done)
+    }
+
     /// Migrates saved legacy Global Hotkeys from UserDefaults (`sonokeep.customHotkeys` / `MusicBee.CustomHotkeys`)
     /// into `preferences.shortcutAssignments` on first Wave 2 launch, preserving all user bindings (including explicitly empty maps).
     @discardableResult

@@ -307,6 +307,32 @@ public actor LibraryDatabase {
         return sqlite3_step(prepared) == SQLITE_ROW
     }
 
+    private static func deleteUnfinishedCopy(_ file: URL) {
+        for ending in ["", "-journal", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: file.path + ending) }
+    }
+
+    /// Hidden copies as large as the library, left behind when the app ended in the middle of `createPreMigrationBackupIfNeeded`.
+    /// Whatever changed within the last hour may still be at work.
+    private static func deleteAbandonedCopies(of dbURL: URL) {
+        let folder = dbURL.deletingLastPathComponent()
+        let start = ".\(dbURL.deletingPathExtension().lastPathComponent).pre-v"
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        where name.hasPrefix(start) && name.contains("-backup.sqlite.tmp-") {
+            let file = folder.appendingPathComponent(name)
+            guard let date = try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date,
+                  abs(date.timeIntervalSinceNow) > 3_600 else { continue }
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
+    /// Moves a file to its final name in the same folder. A file of that name gives way in the same step, so one of the two
+    /// is there at every moment, also when an earlier attempt was cut short.
+    private static func putInPlace(_ file: URL, at target: URL) throws {
+        guard rename(file.path, target.path) == 0 else {
+            throw SonoKeepError.databaseError(String(cString: strerror(errno)))
+        }
+    }
+
     /// Checkpoints WAL and writes an integrity-verified online SQLite backup to `preMigrationBackupURL(for:targetVersion:)`
     /// before running any schema upgrade on an existing on-disk database.
     private static func createPreMigrationBackupIfNeeded(
@@ -330,11 +356,7 @@ public actor LibraryDatabase {
         try FileManager.default.createDirectory(at: parentDir, withIntermediateDirectories: true)
 
         let tempURL = parentDir.appendingPathComponent(".\(backupURL.lastPathComponent).tmp-\(UUID().uuidString)")
-        defer {
-            for leftover in ["", "-wal", "-shm"] {
-                try? FileManager.default.removeItem(atPath: tempURL.path + leftover)
-            }
-        }
+        defer { deleteUnfinishedCopy(tempURL) }
 
         var destHandle: OpaquePointer?
         let openRC = sqlite3_open_v2(
@@ -365,6 +387,7 @@ public actor LibraryDatabase {
             } while stepRC == SQLITE_OK || stepRC == SQLITE_BUSY || stepRC == SQLITE_LOCKED
 
             let finishRC = sqlite3_backup_finish(backup)
+            if stepRC == SQLITE_CORRUPT || stepRC == SQLITE_NOTADB { throw LibraryFileDamagedError() }
             if stepRC != SQLITE_DONE {
                 throw SonoKeepError.databaseError("Pre-migration sqlite3_backup_step failed (code \(stepRC)): \(errorMessage(dest))")
             }
@@ -387,9 +410,7 @@ public actor LibraryDatabase {
             while sqlite3_step(cs) == SQLITE_ROW {
                 checkRows.append(columnString(cs, 0))
             }
-            guard checkRows.count == 1 && checkRows[0].lowercased() == "ok" else {
-                throw SonoKeepError.databaseError("Pre-migration backup failed integrity check: \(checkRows.joined(separator: "; "))")
-            }
+            guard checkRows.count == 1 && checkRows[0].lowercased() == "ok" else { throw LibraryFileDamagedError() }
         } catch {
             backupError = error
         }
@@ -400,11 +421,7 @@ public actor LibraryDatabase {
         }
 
         let fm = FileManager.default
-        if fm.fileExists(atPath: backupURL.path) {
-            _ = try fm.replaceItemAt(backupURL, withItemAt: tempURL)
-        } else {
-            try fm.moveItem(at: tempURL, to: backupURL)
-        }
+        try putInPlace(tempURL, at: backupURL)
 
         // When upgrading straight from pre-v5 (Build 4) across v5 -> v6, also preserve a sibling
         // pre-v5 backup snapshot for backward compatibility with v5 recovery tools.
@@ -414,13 +431,9 @@ public actor LibraryDatabase {
             let v5BackupURL = preMigrationBackupURL(for: dbURL, targetVersion: 5)
             if v5BackupURL != backupURL {
                 let v5TempURL = parentDir.appendingPathComponent(".\(v5BackupURL.lastPathComponent).tmp-\(UUID().uuidString)")
-                try? fm.removeItem(at: v5TempURL)
-                try fm.copyItem(at: backupURL, to: v5TempURL)
-                if fm.fileExists(atPath: v5BackupURL.path) {
-                    _ = try fm.replaceItemAt(v5BackupURL, withItemAt: v5TempURL)
-                } else {
-                    try fm.moveItem(at: v5TempURL, to: v5BackupURL)
-                }
+                defer { deleteUnfinishedCopy(v5TempURL) }
+                // The same file once more. The update does not depend on it, so a disk without room for it is no reason to stop.
+                if (try? fm.copyItem(at: backupURL, to: v5TempURL)) != nil { try? putInPlace(v5TempURL, at: v5BackupURL) }
             }
         }
 
@@ -530,6 +543,7 @@ public actor LibraryDatabase {
         if let stored = storedSchemaVersion(handle), stored > currentSchemaVersion {
             throw SonoKeepError.databaseError("This library was made by a newer version of SonoKeep. Update SonoKeep to open it. Nothing in it was changed.")
         }
+        if let databaseURL { deleteAbandonedCopies(of: databaseURL) }
         // Fast-path cold open for databases already migrated to currentSchemaVersion:
         // loads all tables/indexes/triggers from sqlite_master in ONE query to avoid ~31 per-object probes on startup.
         if isAlreadyAtCurrentSchemaVersion(handle) {
@@ -1334,9 +1348,8 @@ public actor LibraryDatabase {
                 defer { sqlite3_finalize(ps) }
                 if sqlite3_step(ps) == SQLITE_ROW {
                     let json = columnString(ps, 0)
-                    if let data = json.data(using: .utf8),
-                       let prefs = try? JSONDecoder().decode(AppPreferences.self, from: data) {
-                        shouldGuardAllTracks = (prefs.tagWritePolicy == .neverModifyFiles)
+                    if let data = json.data(using: .utf8) {
+                        shouldGuardAllTracks = decodePreferencesResiliently(from: data).tagWritePolicy == .neverModifyFiles
                     }
                 }
             }
@@ -1522,21 +1535,9 @@ public actor LibraryDatabase {
 
         let decoder = JSONDecoder()
         let encoder = JSONEncoder()
-        var storedPrefs: AppPreferences? = existingPrefsData.flatMap { try? decoder.decode(AppPreferences.self, from: $0) }
-        if storedPrefs == nil, let data = existingPrefsData,
-           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            var fallback = AppPreferences()
-            if let idStr = obj["activeLayoutID"] as? String, let uuid = UUID(uuidString: idStr) {
-                fallback.activeLayoutID = uuid
-            }
-            if let presetStr = obj["activeLayoutPreset"] as? String, let preset = SKLayoutPreset(rawValue: presetStr) {
-                fallback.activeLayoutPreset = preset
-            }
-            if let themeStr = obj["themePreset"] as? String, let theme = SKThemePreset(rawValue: themeStr) {
-                fallback.themePreset = theme
-                fallback.accentColor = SKAccentColor.defaultAccent(for: theme)
-            }
-            storedPrefs = fallback
+        // The same careful reading as at every start: one value that can't be read must not cost all the others.
+        let storedPrefs = existingPrefsData.flatMap { data in
+            (try? JSONSerialization.jsonObject(with: data)) is [String: Any] ? decodePreferencesResiliently(from: data) : nil
         }
         let activeIDBeforeMigration = storedPrefs?.activeLayoutID
 

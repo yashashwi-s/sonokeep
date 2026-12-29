@@ -319,6 +319,19 @@ public struct WorkspaceLayout: Codable, Sendable, Hashable, Identifiable {
         return next
     }
 
+    /// Version 1.0 had one size of the album covers for the whole app, now each layout has its own. Takes that size over,
+    /// unless this layout has options of its own.
+    public func takingAlbumCoverSize(_ points: Double) -> WorkspaceLayout {
+        guard studioExtensions == nil, presentationMode != .nowPlaying else { return self }
+        var options = effectiveStudioExtensions
+        let size = min(max(points, 96), 320)
+        guard size != options.albumCoverZoomPoints else { return self }
+        options.albumCoverZoomPoints = size
+        var next = self
+        next.studioExtensions = options
+        return next
+    }
+
     public var showInspector: Bool {
         get { rightPanel == .artworkInspector }
         set {
