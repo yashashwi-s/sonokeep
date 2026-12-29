@@ -174,6 +174,52 @@ final class ToolFaultTests: XCTestCase {
         XCTAssertTrue(again.isLoved)
     }
 
+    /// Rippers write a sheet beside finished songs, one file for each. A scan knows that. Dropped on the window or opened in
+    /// Finder, every song was in the library twice, the second time without its heart.
+    func testASheetBesideFinishedSongsAddsNoSecondOnes() async throws {
+        let folder = try makeFolder()
+        let state = AppState(inMemory: true)
+        await state.ensureBootstrapped()
+        let files = (1...3).map { folder.appendingPathComponent("0\($0).wav") }
+        for (index, file) in files.enumerated() { try TestFixtures.writeTaggedWAV(to: file, title: "Song \(index)", durationSeconds: 2) }
+        let cue = folder.appendingPathComponent("album.cue")
+        try files.enumerated().map { index, file in
+            "FILE \"\(file.lastPathComponent)\" WAVE\n  TRACK 0\(index + 1) AUDIO\n    TITLE \"Sheet \(index)\"\n    INDEX 01 00:00:00"
+        }.joined(separator: "\n").write(to: cue, atomically: true, encoding: .utf8)
+
+        await state.importDroppedURLs(files + [cue], isMacAppStore: false)
+        XCTAssertEqual(state.allTracks.map(\.title).sorted(), ["Song 0", "Song 1", "Song 2"])
+        await state.importDroppedURLs([cue], isMacAppStore: false)
+        XCTAssertEqual(state.allTracks.count, 3)
+        await state.openCueSheet(at: cue)
+        XCTAssertEqual(state.allTracks.count, 3)
+        XCTAssertEqual(state.queueTrackIDs.compactMap { state.tracksByID[$0]?.title }, ["Song 0", "Song 1", "Song 2"])
+    }
+
+    /// An album with a file for each side: only the songs of the first side came into the playlist.
+    func testADroppedSheetWithTwoFilesBringsTheSongsOfBoth() async throws {
+        let folder = try makeFolder()
+        let state = AppState(inMemory: true)
+        await state.ensureBootstrapped()
+        let cue = folder.appendingPathComponent("sides.cue")
+        var lines: [String] = []
+        for side in 0..<2 {
+            try TestFixtures.writeTaggedWAV(to: folder.appendingPathComponent("Side \(side).wav"), title: "", durationSeconds: 4)
+            lines += ["FILE \"Side \(side).wav\" WAVE"]
+            for song in 1...2 {
+                lines += ["  TRACK 0\(side * 2 + song) AUDIO", "    TITLE \"Song \(side * 2 + song)\"", "    INDEX 01 00:0\((song - 1) * 2):00"]
+            }
+        }
+        try lines.joined(separator: "\n").write(to: cue, atomically: true, encoding: .utf8)
+        for _ in 0..<2 {
+            let read = await DroppedFiles([cue], isMacAppStore: false).readSongs(database: state.database, work: WorkCounter(total: 1))
+            XCTAssertEqual(read.trackIDs.count, 4)
+            try await state.database.upsertTracks(read.newTracks)
+        }
+        let count = try await state.database.fetchTrackCount()
+        XCTAssertEqual(count, 4)
+    }
+
     /// "3:25" was saved as 00:00:00, over the old sheet.
     func testACueTimeThatCannotBeReadIsNamed() {
         XCTAssertEqual(firstCueTrackWithUnreadableTime([(1, "00:00:00", ""), (2, "3:25", ""), (3, "x", "")]), 2)

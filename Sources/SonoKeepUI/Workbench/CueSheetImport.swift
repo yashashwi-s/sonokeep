@@ -36,15 +36,45 @@ extension AppState {
         return songs
     }
 
+    /// The songs of these files. Those the library does not have yet are added.
+    private func songs(ofFiles files: [URL]) async throws -> [Track] {
+        guard beginWriteOperation() else { throw SonoKeepError.databaseError(String(localized: "Library switch in progress.")) }
+        defer { endWriteOperation() }
+        var songs: [Track] = [], new: [Track] = []
+        for file in files {
+            if let known = try await database.fetchTracks(canonicalFilePath: file.path).first(where: {
+                $0.cueSheetPath == nil && !$0.isOffline
+            }) {
+                songs.append(known)
+            } else if let song = await Task.detached(priority: .userInitiated, operation: {
+                try? MetadataIO.readTrack(at: file, sourceID: nil).track
+            }).value {
+                songs.append(song)
+                new.append(song)
+            }
+        }
+        if !new.isEmpty {
+            try await database.upsertTracks(new)
+            await reloadTracksFromDatabase()
+        }
+        return songs
+    }
+
     /// Plays a CUE sheet that was opened in Finder, or says why it cannot be played.
     public func openCueSheet(at url: URL) async {
         let root = musicRoot
         do {
-            let (sheet, files) = try await Task.detached(priority: .userInitiated) {
+            let (sheet, files, isBesideSongs) = try await Task.detached(priority: .userInitiated) {
                 let sheet = try CueSheetEngine.parse(url: url)
-                return (sheet, CueSheetEngine.existingAudioFiles(in: sheet, sheetURL: url))
+                let files = CueSheetEngine.existingAudioFiles(in: sheet, sheetURL: url)
+                return (sheet, files, CueSheetEngine.listsSeparateTrackFiles(sheet, audioFiles: files))
             }.value
             guard let first = files.first else { throw SonoKeepError.fileNotFound(sheet.audioFileName) }
+            if isBesideSongs {
+                // Its songs have a file each and are ordinary ones. As songs of the sheet they would be there twice.
+                await root.playTracks(try await root.songs(ofFiles: files), startAt: 0)
+                return
+            }
             // Songs the library has already are played as they are, with everything the user gave them.
             var songs: [Track] = []
             let sheetKey = CanonicalPath.key(url.path)
