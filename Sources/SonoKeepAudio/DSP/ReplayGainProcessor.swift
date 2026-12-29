@@ -294,6 +294,9 @@ public final class ReplayGainProcessor: @unchecked Sendable {
         os_unfair_lock_unlock(&lock)
     }
 
+    /// After a jump: the audio thread drops the last millisecond of the place before, which the limiter still holds back.
+    func forgetHeldAudio() { lookaheadReset.store(1, ordering: .releasing) }
+
     public func resetImmediate() {
         limiterGainReduction = 1.0
         limiterHoldRemaining = 0

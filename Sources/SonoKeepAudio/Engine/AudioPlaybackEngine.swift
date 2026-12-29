@@ -4753,6 +4753,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         nightContourDSP.reset()
         convolutionEngine.reset()
         crossfeed.reset()
+        replayGainProcessor.forgetHeldAudio()
 
         let preserveCountdownFade = (sleepTimer.mode == .countdown)
         let seekMediaRate: Double = {
