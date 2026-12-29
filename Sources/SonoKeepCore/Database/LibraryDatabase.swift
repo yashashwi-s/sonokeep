@@ -500,6 +500,22 @@ public actor LibraryDatabase {
         CREATE INDEX IF NOT EXISTS idx_track_practice_loops_path ON track_practice_loops(track_path);
         """
 
+    private static var markOfThisSystem: Int {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        let system = "\(Locale.current.identifier)|\(Locale.current.collatorIdentifier ?? "")|\(version.majorVersion).\(version.minorVersion)"
+        return Int(system.utf8.reduce(5381 as UInt32) { $0 &* 33 ^ UInt32($1) } >> 1)
+    }
+
+    /// Whether opening this library takes longer than usual: it is from version 1.0, or the system was updated since.
+    /// Reads four bytes at the start of the file (`user_version`). Not for a library that is open: closing the file here
+    /// would take the locks of that connection with it.
+    public static func needsPreparation(at url: URL) -> Bool {
+        guard let file = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? file.close() }
+        guard let start = try? file.read(upToCount: 64), start.count == 64 else { return false }
+        return start.suffix(4).reduce(0) { $0 << 8 | Int($1) } != markOfThisSystem
+    }
+
     /// The order of `MAC_LOCALIZED` changes with the language, the region and the version of the system. An index that was
     /// written in another order no longer finds its songs, and every change to them fails as if the file were damaged.
     /// `user_version` tells for which system the indexes were looked at last, so this costs nothing at a usual start.
@@ -510,9 +526,7 @@ public actor LibraryDatabase {
             defer { sqlite3_finalize(stmt) }
             return sqlite3_step(stmt) == SQLITE_ROW ? columnInt(stmt, 0) : nil
         }
-        let version = ProcessInfo.processInfo.operatingSystemVersion
-        let system = "\(Locale.current.identifier)|\(Locale.current.collatorIdentifier ?? "")|\(version.majorVersion).\(version.minorVersion)"
-        let mark = Int(system.utf8.reduce(5381 as UInt32) { $0 &* 33 ^ UInt32($1) } >> 1)
+        let mark = markOfThisSystem
         guard firstNumber("PRAGMA user_version;") != mark else { return }
         let columns = [
             ("tracks", "idx_tracks_sort_title", "effective_sort_title", "1"),
@@ -1104,7 +1118,7 @@ public actor LibraryDatabase {
             CREATE INDEX IF NOT EXISTS idx_tracks_skipped_automation ON tracks(is_skipped_in_automation);
             CREATE INDEX IF NOT EXISTS idx_tracks_artwork_hash ON tracks(artwork_hash);
             CREATE INDEX IF NOT EXISTS idx_tracks_content_sha256 ON tracks(content_sha256);
-            CREATE INDEX IF NOT EXISTS idx_tracks_album_group ON tracks(is_offline, album, album_artist_display);
+            DROP INDEX IF EXISTS idx_tracks_album_group;
             CREATE INDEX IF NOT EXISTS idx_tracks_album_group_nocase ON tracks(is_offline, album COLLATE NOCASE, album_artist_display COLLATE NOCASE);
             DROP INDEX IF EXISTS idx_tracks_missing_replaygain;
             CREATE INDEX IF NOT EXISTS idx_tracks_missing_rg_v2 ON tracks(is_offline, is_corrupt, date_added DESC)
