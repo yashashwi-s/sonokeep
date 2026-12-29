@@ -59,12 +59,23 @@ extension LibraryDatabase {
     @discardableResult
     public func relocateSource(_ source: LibrarySource, from oldRootPath: String) throws -> Int {
         try withTransaction {
+            // The folder may have been added at its new place before it was connected again. No two folders have one path.
+            for other in try fetchSources() where other.id != source.id && other.rootPath == source.rootPath {
+                let move = try prepare("UPDATE tracks SET source_id = ? WHERE source_id = ?;")
+                defer { sqlite3_finalize(move) }
+                Self.bindText(move, 1, source.id.uuidString)
+                Self.bindText(move, 2, other.id.uuidString)
+                guard sqlite3_step(move) == SQLITE_DONE else { throw SonoKeepError.databaseError(Self.errorMessage(try requireHandle())) }
+                try deleteSource(id: other.id)
+            }
             try upsertSource(source)
-            return try updateTrackPathsForDirectoryRename(
+            let count = try updateTrackPathsForDirectoryRename(
                 sourceID: source.id,
                 oldPrefix: oldRootPath,
                 newPrefix: source.rootPath
             )
+            if count > 0 { try mergeRowsOfSameSongs(in: source.rootPath, sourceID: source.id, keepingOldest: true) }
+            return count
         }
     }
 
@@ -72,6 +83,7 @@ extension LibraryDatabase {
         let handle = try requireHandle()
         try withTransaction {
             if deleteTracks {
+                try handOverSongs(of: id)
                 // The same way as single songs, so that the phone hears of it.
                 let songs = try prepare("SELECT id FROM tracks WHERE source_id = ?;")
                 defer { sqlite3_finalize(songs) }
@@ -99,6 +111,41 @@ extension LibraryDatabase {
             guard sqlite3_step(stmt) == SQLITE_DONE else {
                 throw SonoKeepError.databaseError(Self.errorMessage(handle))
             }
+        }
+    }
+
+    /// Songs in a folder that lies in another folder of the library, or around one, are still found there. They go over to it
+    /// with everything the user gave them instead of being deleted and scanned in as new songs.
+    private func handOverSongs(of sourceID: UUID) throws {
+        func key(_ path: String) -> String {
+            let key = CanonicalPath.key(path)
+            return key.hasSuffix("/") ? key : key + "/"
+        }
+        let all = try fetchSources()
+        guard let own = all.first(where: { $0.id == sourceID }).map({ key($0.rootPath) }) else { return }
+        // The innermost folder first.
+        let others = all.filter { $0.id != sourceID }.map { (source: $0, key: key($0.rootPath)) }
+            .filter { $0.key.hasPrefix(own) || own.hasPrefix($0.key) }
+            .sorted { $0.key.utf8.count > $1.key.utf8.count }
+        guard !others.isEmpty else { return }
+
+        let songs = try prepare("SELECT id, file_path FROM tracks WHERE source_id = ?;")
+        defer { sqlite3_finalize(songs) }
+        Self.bindText(songs, 1, sourceID.uuidString)
+        var owners: [(track: String, source: UUID)] = []
+        while sqlite3_step(songs) == SQLITE_ROW {
+            let path = Self.columnString(songs, 1), pathKey = CanonicalPath.key(path)
+            if let other = others.first(where: { pathKey.hasPrefix($0.key) && $0.source.filter.matchesPath(path) }) {
+                owners.append((Self.columnString(songs, 0), other.source.id))
+            }
+        }
+        let update = try prepare("UPDATE tracks SET source_id = ? WHERE id = ?;")
+        defer { sqlite3_finalize(update) }
+        for owner in owners {
+            sqlite3_reset(update)
+            Self.bindText(update, 1, owner.source.uuidString)
+            Self.bindText(update, 2, owner.track)
+            guard sqlite3_step(update) == SQLITE_DONE else { throw SonoKeepError.databaseError(Self.errorMessage(try requireHandle())) }
         }
     }
 
@@ -168,7 +215,7 @@ extension LibraryDatabase {
                 }
             }
 
-            let trkStmt = try prepare("UPDATE tracks SET is_offline = ? WHERE source_id = ?;")
+            let trkStmt = try prepare("UPDATE tracks SET is_offline = ?1 WHERE source_id = ?2 AND is_offline != ?1;")
             defer { sqlite3_finalize(trkStmt) }
             sqlite3_bind_int(trkStmt, 1, isOffline ? 1 : 0)
             Self.bindText(trkStmt, 2, sourceID.uuidString)
