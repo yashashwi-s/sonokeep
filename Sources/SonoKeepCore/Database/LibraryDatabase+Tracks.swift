@@ -1222,11 +1222,13 @@ extension LibraryDatabase {
     }
 
     /// Audit #1: Resolves lowercased file paths to track IDs directly in SQLite so `.m3u8` imports
-    /// work accurately in virtualized mode even when `allTracks` is empty.
+    /// work accurately in virtualized mode even when `allTracks` is empty. A path that belongs to several songs, as in an
+    /// album with a CUE sheet, is left out, because the path alone does not say which one is meant.
     public func fetchTrackIDsByLowercasedPaths(_ lowercasedPaths: [String]) throws -> [String: UUID] {
         let unique = Array(Set(lowercasedPaths.filter { !$0.isEmpty }))
         guard !unique.isEmpty else { return [:] }
         var result: [String: UUID] = [:]
+        var shared = Set<String>()
         result.reserveCapacity(unique.count)
         let chunkSize = 400
         var offset = 0
@@ -1242,13 +1244,12 @@ extension LibraryDatabase {
             while sqlite3_step(stmt) == SQLITE_ROW {
                 if let uuid = UUID(uuidString: Self.columnString(stmt, 0)) {
                     let key = Self.columnString(stmt, 1).lowercased()
-                    if result[key] == nil {
-                        result[key] = uuid
-                    }
+                    if result.updateValue(uuid, forKey: key) != nil { shared.insert(key) }
                 }
             }
             offset += chunkSize
         }
+        for key in shared { result[key] = nil }
         return result
     }
 

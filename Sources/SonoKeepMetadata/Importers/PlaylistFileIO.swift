@@ -216,6 +216,20 @@ public enum PlaylistFileIO {
         return lines.joined(separator: "\n") + "\n"
     }
 
+    /// An M3U8 list to give away: the songs under their place in the music folder, or under their file names.
+    public static func portableM3U8(name: String, tracks: [Track]) -> String {
+        var lines = ["#EXTM3U"]
+        if !name.isEmpty { lines.append("#PLAYLIST:\(oneLine(name))") }
+        for track in tracks {
+            let label = track.artistDisplay.isEmpty ? track.displayTitle : "\(track.artistDisplay) - \(track.displayTitle)"
+            lines.append("#EXTINF:\(Int(clamped: track.effectiveDurationSeconds.rounded())),\(oneLine(label))")
+            let place = track.relativePath.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+                ?? (track.filePath as NSString).lastPathComponent
+            lines.append(place.hasPrefix("#") || place.hasPrefix(" ") ? "./" + place : place)
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
     // MARK: - PLS
 
     private static func parsePLS(
@@ -463,17 +477,25 @@ public enum PlaylistFileIO {
     ) -> String {
         var lines: [String] = []
         lines.append("TITLE \"\(oneLine(name).replacingOccurrences(of: "\"", with: "'"))\"")
+        func frames(_ seconds: Double?) -> Int { max(0, Int(clamped: ((seconds ?? 0) * 75).rounded())) }
+        var previous: (path: String, end: Int)?
         for (idx, track) in tracks.enumerated() {
             let exported = formatExportPath(track.filePath, relativeTo: baseDirectory, useRelative: useRelativePaths)
             let path = exported.hasPrefix(" ") ? "./" + exported : exported
             let fileType = track.format == .mp3 ? "MP3" : "WAVE"
-            lines.append("FILE \"\(path)\" \(fileType)")
+            // A song out of the one file of an album begins where it begins in there. The song that follows on from it gets no
+            // FILE line of its own, because players take that as the end of the one before.
+            let start = frames(track.cueStartSeconds), end = frames(track.cueEndSeconds)
+            if previous?.path != path || previous?.end != start || start == 0 {
+                lines.append("FILE \"\(path)\" \(fileType)")
+            }
+            previous = (path, end)
             lines.append(String(format: "  TRACK %02d AUDIO", idx + 1))
             lines.append("    TITLE \"\(oneLine(track.displayTitle).replacingOccurrences(of: "\"", with: "'"))\"")
             if !track.artistDisplay.isEmpty {
                 lines.append("    PERFORMER \"\(oneLine(track.artistDisplay).replacingOccurrences(of: "\"", with: "'"))\"")
             }
-            lines.append("    INDEX 01 00:00:00")
+            lines.append(String(format: "    INDEX 01 %02d:%02d:%02d", start / 4_500, start / 75 % 60, start % 75))
         }
         return lines.joined(separator: "\n") + "\n"
     }
@@ -537,17 +559,28 @@ public enum PlaylistFileIO {
     /// name; among several with the same name, the one whose folders match best wins, then the one with the same title.
     /// The songs of a CUE sheet all have the path of one audio file, so there the title decides.
     public static func matchTracks(_ entries: [PlaylistEntry], in library: [Track]) -> [UUID] {
+        matches(for: entries, in: library).compactMap { $0 }
+    }
+
+    /// The same with a gap for every song that is not in the library.
+    public static func matches(for entries: [PlaylistEntry], in library: [Track]) -> [UUID?] {
         let byPath = Dictionary(grouping: library) { $0.filePath.lowercased() }
         lazy var byFilename = Dictionary(grouping: library) { ($0.filePath as NSString).lastPathComponent.lowercased() }
-        return entries.compactMap { entry in
+        return entries.map { entry -> UUID? in
             let path = entry.filePath.lowercased()
             let candidates = byPath[path] ?? byFilename[(path as NSString).lastPathComponent] ?? []
             guard candidates.count > 1 else { return candidates.first?.id }
             let wanted = path.split(separator: "/").reversed()
             let title = entry.title?.lowercased()
-            func score(_ track: Track) -> (Int, Int) {
+            // An artist with " - " in the name was cut at the wrong place when the file was read.
+            let label = entry.artist.map { "\($0) - \(entry.title ?? "")".lowercased() }
+            func score(_ track: Track) -> (Int, Int, Int) {
                 let shared = zip(wanted, track.filePath.lowercased().split(separator: "/").reversed()).prefix { $0 == $1 }.count
-                return (shared, title != nil && track.title.lowercased() == title ? 1 : 0)
+                let isTitle = (title != nil && track.title.lowercased() == title)
+                    || (label != nil && "\(track.artistDisplay) - \(track.displayTitle)".lowercased() == label)
+                // Two songs of one album can have the same title.
+                let isLength = entry.durationSeconds.map { abs($0 - track.effectiveDurationSeconds) < 1 } ?? false
+                return (shared, isTitle ? 1 : 0, isLength ? 1 : 0)
             }
             var best = candidates[0]
             var bestScore = score(best)
