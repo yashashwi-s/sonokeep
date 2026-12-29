@@ -1073,6 +1073,14 @@ public enum SyncMergeEngine {
         return nextMonotonicTimestamp(after: previous, now: now)
     }
 
+    /// Whether the words or the cover were taken away on the Mac while its file still has them. The phone notes that in
+    /// `hasLegacyMetadataGuard`, which it has no other use for: the Mac's own marks must not stay with the song, or the next
+    /// edit on the phone would send them back as its own.
+    public static func isClearedByHand(_ remote: Track) -> Bool {
+        (remote.userEditedFields.contains(TrackMetadataField.lyrics.rawValue) && !remote.hasLyrics)
+            || (remote.userEditedFields.contains(TrackMetadataField.artwork.rawValue) && !remote.hasFrontCover)
+    }
+
     /// Merges a song as the Mac sent it into the phone's own row, whose changes may not have been sent yet.
     /// `hasUnsentTagEdit`: the Mac has not heard of the last edit made here, so its row cannot hold it.
     public static func mergePulledTrack(
@@ -1173,6 +1181,7 @@ public enum SyncMergeEngine {
             merged.tagsUpdatedAt = local.tagsUpdatedAt
             merged.dateModified = max(local.dateModified, remote.dateModified)
         }
+        merged.hasLegacyMetadataGuard = isClearedByHand(remote)
 
         // When both file hashes are known and differ, local ReplayGain measurements belong to the
         // replaced audio file and must not survive onto the new content (e.g. after Permanent Gain).

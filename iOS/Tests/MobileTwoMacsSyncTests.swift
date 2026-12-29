@@ -39,6 +39,12 @@ private actor SmallMac: SyncServerHandler {
         songs[id]?.userEditedFields = [TrackMetadataField.comment.rawValue]
         songs[id]?.tagsUpdatedAt = Date()
     }
+    func clearWordsAndCover(of id: UUID) {
+        songs[id]?.lyricsPlain = nil
+        songs[id]?.hasFrontCover = false
+        songs[id]?.userEditedFields = [TrackMetadataField.lyrics.rawValue, TrackMetadataField.artwork.rawValue]
+        songs[id]?.tagsUpdatedAt = Date()
+    }
     func handleSidecarSync(_ bundle: SKS3SidecarBundle, fromPeerID: String) async throws -> SKS3SidecarBundle {
         guard let history, let known = bundle.knownMark else { return SKS3SidecarBundle(originDeviceID: serverPeerID) }
         let before = try await history.sidecarMark(albumNotes: []), last = try await history.lastPlay(ofMark: known)
@@ -433,5 +439,21 @@ final class MobileTwoMacsSyncTests: XCTestCase {
         try await sync(home, listener)
         let sent = await home.fieldsSent
         XCTAssertEqual(sent, [[TrackMetadataField.genres.rawValue]])
+    }
+
+    /// Words and cover were taken away on the Mac, and the file still has them. They came back on the phone.
+    func testWhatWasClearedOnTheMacIsNotReadFromTheFile() async throws {
+        let home = SmallMac(name: "Home", folder: folder), song = UUID()
+        try await home.put(song, file: "a", plays: 0)
+        await home.clearWordsAndCover(of: song)
+        let listener = try await start(home)
+        try await pair(home, listener)
+        try await sync(home, listener)
+
+        let found = try await database.fetchTrack(id: song)
+        let arrived = try XCTUnwrap(found)
+        XCTAssertNil(arrived.artworkFallbackFilePath)
+        XCTAssertTrue(arrived.hasLegacyMetadataGuard, "The player asks this for the words")
+        XCTAssertTrue(arrived.userEditedFields.isEmpty, "Nothing was edited here")
     }
 }
