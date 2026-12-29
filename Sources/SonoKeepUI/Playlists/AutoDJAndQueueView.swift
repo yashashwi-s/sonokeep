@@ -469,7 +469,7 @@ public struct AutoDJView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
 
-                    Button("Queue Preview") {
+                    Button("Play") {
                         Task {
                             // A mix for a newly picked seed may still be on its way.
                             await previewTask?.value
