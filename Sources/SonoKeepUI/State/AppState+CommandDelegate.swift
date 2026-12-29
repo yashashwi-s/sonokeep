@@ -531,8 +531,11 @@ extension AppState {
     func answerPress(_ button: InternetRadioPlayer.SystemButton) {
         if internetRadioPlayer.answer(button) { return }
         switch button {
-        case .play: if playbackStatus != .playing { togglePlayPause() }
-        case .pause: if playbackStatus == .playing { togglePlayPause() }
+        // While a song is still opening, Play and Pause say how it starts. Play/Pause would turn that round.
+        case .play:
+            if playbackEngine.status == .loading { playbackEngine.resume() } else if playbackStatus != .playing { togglePlayPause() }
+        case .pause:
+            if playbackEngine.status == .loading { playbackEngine.pause() } else if playbackStatus == .playing { togglePlayPause() }
         case .toggle: togglePlayPause()
         case .stop: stopPlayback()
         }

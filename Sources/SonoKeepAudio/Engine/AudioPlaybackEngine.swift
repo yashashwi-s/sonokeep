@@ -3411,7 +3411,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     }
     private var loadingRequest: LoadingRequest?
     private var pendingLoadSeekSeconds: Double?
-    private var isPauseRequestedWhileLoading: Bool = false
+    internal private(set) var isPauseRequestedWhileLoading: Bool = false
     private var lastExternalRateRestart: Date?
     private var externalRateRestartTask: Task<Void, Never>?
     /// End of stream reached while paused with the last samples still in the output latency window.
