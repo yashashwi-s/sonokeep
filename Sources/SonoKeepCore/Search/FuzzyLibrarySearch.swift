@@ -470,7 +470,8 @@ public enum FuzzySearchMatcher {
         while working.first == "[", let closeIdx = working.firstIndex(of: "]") {
             working = working[working.index(after: closeIdx)...].trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        return working
+        // "<00:10.50>" in front of a single word
+        return working.contains("<") ? SyncedLyricLine.parseEnhancedWords(from: working, lineTimestamp: 0).plainText : working
     }
 
     /// Strips LRC timestamp prefixes and metadata headers (`[ti:...]`, `[ar:...]`, etc.) to plain searchable lyric lines.

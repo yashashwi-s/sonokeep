@@ -56,4 +56,11 @@ final class LyricsDataParsingTests: XCTestCase {
             XCTAssertEqual(lines[0].timestampSeconds, 12.50, accuracy: 0.001, "offset=\(badOffset)")
         }
     }
+
+    /// A song with times for every word was found with "<00:10.00>Hello <00:10.50>world" under its name.
+    func testAFoundLineShowsNoWordTimes() {
+        let lyrics = "[00:10.00]<00:10.00>Hello <00:10.50>won<00:10.80>derful world <00:11.00>\n[00:12.00]I <3 you"
+        XCTAssertEqual(FuzzySearchMatcher.lyricSnippet(from: lyrics, queryTokens: ["wonderful"]), "Hello wonderful world")
+        XCTAssertEqual(FuzzySearchMatcher.lyricSnippet(from: lyrics, queryTokens: ["you"]), "I <3 you")
+    }
 }
