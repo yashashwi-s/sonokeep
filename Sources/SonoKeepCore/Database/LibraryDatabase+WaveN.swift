@@ -700,14 +700,17 @@ extension LibraryDatabase {
 
     /// Stands for everything `fetchLocalSidecarBundle` returns. When it is the same as before, nothing has changed, and two
     /// devices need not send each other the whole listening history to find that out. The plays are only added up.
-    /// - Parameter trackIDs: the songs chosen for the other device, `nil` for all.
-    public func sidecarMark(albumNotes: [AlbumNoteRecord], trackIDs: Set<UUID>? = nil) throws -> String {
+    /// - Parameters:
+    ///   - trackIDs: the songs chosen for the other device, `nil` for all.
+    ///   - albumKeys: their albums. After a new album name other notes belong to them.
+    public func sidecarMark(albumNotes: [AlbumNoteRecord], trackIDs: Set<UUID>? = nil, albumKeys: Set<String>? = nil) throws -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         let rest = try encoder.encode(fetchLocalSidecarBundle(
             albumNotes: albumNotes.sorted { $0.albumKey < $1.albumKey }, playsAfter: .max
         ))
-        return [try sumOfPlays(upTo: .max), Self.markOfSongs(trackIDs), Self.stableHash(rest)].joined(separator: "|")
+        let albums = Data((albumKeys ?? []).sorted().joined(separator: "\n").utf8)
+        return [try sumOfPlays(upTo: .max), Self.markOfSongs(trackIDs), Self.stableHash(rest + albums)].joined(separator: "|")
     }
 
     /// The last play that `mark` knew. What is later is all that is new, because the plays up to it and the choice of songs
@@ -721,14 +724,16 @@ extension LibraryDatabase {
     }
 
     private func sumOfPlays(upTo last: Int64) throws -> String {
+        // A play can go to another song, when a song that was there twice becomes one.
+        let song = (0..<6).reduce("0") { "(\($0) * 31 + unicode(substr(track_id, \($1 + 1), 1)))" }
         let stmt = try prepare("""
-        SELECT COUNT(*), COALESCE(MAX(id), 0), TOTAL(played_at), TOTAL(duration_seconds), TOTAL(completed)
+        SELECT COUNT(*), COALESCE(MAX(id), 0), TOTAL(played_at), TOTAL(duration_seconds), TOTAL(completed), TOTAL(id * \(song) % 2147483647)
         FROM play_events WHERE id <= ?;
         """)
         defer { sqlite3_finalize(stmt) }
         sqlite3_bind_int64(stmt, 1, last)
         guard sqlite3_step(stmt) == SQLITE_ROW else { throw SonoKeepError.databaseError("Could not add up the plays.") }
-        let sums = (2...4).map { String(Self.columnDouble(stmt, Int32($0)).bitPattern, radix: 16) }
+        let sums = (2...5).map { String(Self.columnDouble(stmt, Int32($0)).bitPattern, radix: 16) }
         return (["\(Self.columnInt64(stmt, 0))", "\(Self.columnInt64(stmt, 1))"] + sums).joined(separator: ".")
     }
 
