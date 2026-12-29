@@ -92,23 +92,33 @@ public struct BroadcastLoudnessDetector: Sendable {
     }
 
     /// Exact block-level ITU-R BS.1770-4 Integrated & EBU Tech 3342 LRA gating buffer.
-    /// Keeps exact per-block linear mean-square powers, sorted, up to 4 continuous hours (144,000 blocks, ~1.15 MB),
-    /// eliminating boundary-bin approximation error completely, and seamlessly spills to a 0.01 LU fallback
+    /// Keeps exact per-block linear mean-square powers in a 2-level sorted chunked array (`maxChunkSize = 512`)
+    /// up to 4 continuous hours (144,000 blocks, ~1.15 MB), avoiding O(N^2) array shifts while eliminating
+    /// boundary-bin approximation error completely, and seamlessly spills to a 0.01 LU fallback
     /// only if a continuous uninterrupted session exceeds 4 hours without reset.
     internal struct ExactLoudnessGateBuffer: Sendable {
         static let maxExactBlocks = 144_000
-        private var exactEnergies: [Double] = []
+        static let maxChunkSize = 512
+
+        private struct Chunk: Sendable {
+            var values: [Double]
+            var sum: Double
+        }
+
+        private var chunks: [Chunk] = []
+        private var exactCount: Int = 0
         private var overflowCounts: [Int]?
         private var overflowEnergySums: [Double]?
         private var totalCount: Int = 0
         private var totalEnergySum: Double = 0.0
 
         init() {
-            exactEnergies.reserveCapacity(512)
+            chunks.reserveCapacity(16)
         }
 
         mutating func reset() {
-            exactEnergies.removeAll(keepingCapacity: true)
+            chunks.removeAll(keepingCapacity: true)
+            exactCount = 0
             overflowCounts = nil
             overflowEnergySums = nil
             totalCount = 0
@@ -124,21 +134,22 @@ public struct BroadcastLoudnessDetector: Sendable {
             totalEnergySum += energy
 
             if overflowCounts == nil {
-                if exactEnergies.count < Self.maxExactBlocks {
-                    // Sorted on arrival: loudness range then needs two look-ups instead of re-sorting the whole
-                    // programme ten times a second.
-                    exactEnergies.insert(energy, at: firstIndex(atLeast: energy))
+                if exactCount < Self.maxExactBlocks {
+                    insertExact(energy)
                     return
                 }
                 // Spill to fixed-memory 0.01 LU histogram only after >4 continuous hours without reset.
                 var counts = Array(repeating: 0, count: BroadcastLoudnessDetector.histogramBinCount)
                 var sums = Array(repeating: 0.0, count: BroadcastLoudnessDetector.histogramBinCount)
-                for e in exactEnergies {
-                    let b = Self.binIndex(forLUFS: BroadcastLoudnessDetector.lufsOffset + 10.0 * log10(e))
-                    counts[b] += 1
-                    sums[b] += e
+                for chunk in chunks {
+                    for e in chunk.values {
+                        let b = Self.binIndex(forLUFS: BroadcastLoudnessDetector.lufsOffset + 10.0 * log10(e))
+                        counts[b] += 1
+                        sums[b] += e
+                    }
                 }
-                exactEnergies.removeAll(keepingCapacity: false)
+                chunks.removeAll(keepingCapacity: false)
+                exactCount = 0
                 overflowCounts = counts
                 overflowEnergySums = sums
             }
@@ -148,14 +159,87 @@ public struct BroadcastLoudnessDetector: Sendable {
             overflowEnergySums![bin] += energy
         }
 
-        /// Position of the first stored block with at least this energy.
-        private func firstIndex(atLeast energy: Double) -> Int {
-            var low = 0, high = exactEnergies.count
+        private mutating func insertExact(_ energy: Double) {
+            if chunks.isEmpty {
+                var values: [Double] = []
+                values.reserveCapacity(Self.maxChunkSize)
+                values.append(energy)
+                chunks.append(Chunk(values: values, sum: energy))
+                exactCount = 1
+                return
+            }
+
+            let rawChunkIdx = firstChunkIndex(atLeast: energy)
+            let chunkIdx = rawChunkIdx < chunks.count ? rawChunkIdx : chunks.count - 1
+            let pos = Self.lowerBound(in: chunks[chunkIdx].values, atLeast: energy)
+            chunks[chunkIdx].values.insert(energy, at: pos)
+            chunks[chunkIdx].sum += energy
+            exactCount += 1
+
+            if chunks[chunkIdx].values.count >= Self.maxChunkSize {
+                let splitAt = chunks[chunkIdx].values.count >> 1
+                var rightValues: [Double] = []
+                rightValues.reserveCapacity(Self.maxChunkSize)
+                rightValues.append(contentsOf: chunks[chunkIdx].values[splitAt...])
+                chunks[chunkIdx].values.removeSubrange(splitAt...)
+
+                var leftSum = 0.0
+                chunks[chunkIdx].values.withUnsafeBufferPointer { buf in
+                    vDSP_sveD(buf.baseAddress!, 1, &leftSum, vDSP_Length(buf.count))
+                }
+                var rightSum = 0.0
+                rightValues.withUnsafeBufferPointer { buf in
+                    vDSP_sveD(buf.baseAddress!, 1, &rightSum, vDSP_Length(buf.count))
+                }
+                chunks[chunkIdx].sum = leftSum
+                chunks.insert(Chunk(values: rightValues, sum: rightSum), at: chunkIdx + 1)
+            }
+        }
+
+        /// First chunk whose maximum (`values.last!`) is at least `energy`.
+        /// Handles duplicates split across adjacent chunk boundaries by returning the earliest qualifying chunk.
+        private func firstChunkIndex(atLeast energy: Double) -> Int {
+            var low = 0, high = chunks.count
             while low < high {
-                let middle = (low + high) / 2
-                if exactEnergies[middle] < energy { low = middle + 1 } else { high = middle }
+                let middle = (low + high) >> 1
+                let vals = chunks[middle].values
+                if vals[vals.count - 1] < energy {
+                    low = middle + 1
+                } else {
+                    high = middle
+                }
             }
             return low
+        }
+
+        /// First index inside a sorted chunk with value at least `energy`.
+        private static func lowerBound(in values: [Double], atLeast energy: Double) -> Int {
+            var low = 0, high = values.count
+            while low < high {
+                let middle = (low + high) >> 1
+                if values[middle] < energy { low = middle + 1 } else { high = middle }
+            }
+            return low
+        }
+
+        /// Retrieves the element at 0-based `offset` within the gated suffix starting at `(startChunk, firstInChunk)`.
+        private func exactEnergy(atGatedOffset offset: Int, startChunk: Int, firstInChunk: Int) -> Double {
+            let firstAvailable = chunks[startChunk].values.count - firstInChunk
+            if offset < firstAvailable {
+                return chunks[startChunk].values[firstInChunk + offset]
+            }
+            var remaining = offset - firstAvailable
+            var c = startChunk + 1
+            while c < chunks.count {
+                let count = chunks[c].values.count
+                if remaining < count {
+                    return chunks[c].values[remaining]
+                }
+                remaining -= count
+                c += 1
+            }
+            let lastVals = chunks[chunks.count - 1].values
+            return lastVals[lastVals.count - 1]
         }
 
         func integratedLUFS() -> Float {
@@ -187,12 +271,29 @@ public struct BroadcastLoudnessDetector: Sendable {
                 return max(BroadcastLoudnessDetector.silenceFloorLUFS, Float(integrated))
             }
 
-            let first = firstIndex(atLeast: relativePowerThreshold)
-            let gatedCount = exactEnergies.count - first
+            let startChunk = firstChunkIndex(atLeast: relativePowerThreshold)
+            guard startChunk < chunks.count else {
+                return BroadcastLoudnessDetector.silenceFloorLUFS
+            }
+            let boundaryVals = chunks[startChunk].values
+            let firstInChunk = Self.lowerBound(in: boundaryVals, atLeast: relativePowerThreshold)
+            let boundaryTailCount = boundaryVals.count - firstInChunk
+            var gatedCount = boundaryTailCount
             var gatedEnergySum = 0.0
-            exactEnergies.withUnsafeBufferPointer { energies in
-                guard gatedCount > 0 else { return }
-                vDSP_sveD(energies.baseAddress! + first, 1, &gatedEnergySum, vDSP_Length(gatedCount))
+            if boundaryTailCount > 0 {
+                if firstInChunk == 0 {
+                    gatedEnergySum = chunks[startChunk].sum
+                } else {
+                    boundaryVals.withUnsafeBufferPointer { energies in
+                        vDSP_sveD(energies.baseAddress! + firstInChunk, 1, &gatedEnergySum, vDSP_Length(boundaryTailCount))
+                    }
+                }
+            }
+            if startChunk + 1 < chunks.count {
+                for c in (startChunk + 1)..<chunks.count {
+                    gatedCount += chunks[c].values.count
+                    gatedEnergySum += chunks[c].sum
+                }
             }
             guard gatedCount > 0, gatedEnergySum > 0.0 else {
                 return BroadcastLoudnessDetector.silenceFloorLUFS
@@ -243,13 +344,23 @@ public struct BroadcastLoudnessDetector: Sendable {
                 return max(0.0, Float(p95LUFS - p10LUFS))
             }
 
-            let gated = exactEnergies[firstIndex(atLeast: relativePowerThreshold)...]
-            guard gated.count >= 2 else { return 0.0 }
+            let startChunk = firstChunkIndex(atLeast: relativePowerThreshold)
+            guard startChunk < chunks.count else { return 0.0 }
+            let firstInChunk = Self.lowerBound(in: chunks[startChunk].values, atLeast: relativePowerThreshold)
+            var gatedCount = chunks[startChunk].values.count - firstInChunk
+            if startChunk + 1 < chunks.count {
+                for c in (startChunk + 1)..<chunks.count {
+                    gatedCount += chunks[c].values.count
+                }
+            }
+            guard gatedCount >= 2 else { return 0.0 }
 
-            let rank10 = Self.rank(0.10, of: gated.count)
-            let rank95 = Self.rank(0.95, of: gated.count)
-            let p10LUFS = BroadcastLoudnessDetector.lufsOffset + 10.0 * log10(gated[gated.startIndex + rank10])
-            let p95LUFS = BroadcastLoudnessDetector.lufsOffset + 10.0 * log10(gated[gated.startIndex + rank95])
+            let rank10 = Self.rank(0.10, of: gatedCount)
+            let rank95 = Self.rank(0.95, of: gatedCount)
+            let e10 = exactEnergy(atGatedOffset: rank10, startChunk: startChunk, firstInChunk: firstInChunk)
+            let e95 = exactEnergy(atGatedOffset: rank95, startChunk: startChunk, firstInChunk: firstInChunk)
+            let p10LUFS = BroadcastLoudnessDetector.lufsOffset + 10.0 * log10(e10)
+            let p95LUFS = BroadcastLoudnessDetector.lufsOffset + 10.0 * log10(e95)
             return max(0.0, Float(p95LUFS - p10LUFS))
         }
 
@@ -314,6 +425,11 @@ public struct BroadcastLoudnessDetector: Sendable {
 
     private var integratedGate = ExactLoudnessGateBuffer()
     private var lraGate = ExactLoudnessGateBuffer()
+
+    /// Reusable value-typed scratch buffers for true-peak feeding (zero steady-state heap allocations).
+    private var peakScratchLeft: [Double] = []
+    private var peakScratchRight: [Double] = []
+    private var peakScratchExtra: [[Double]] = []
 
     public init(sampleRate: Double = 48_000.0) {
         let rate = Self.sanitizeSampleRate(sampleRate)
@@ -490,10 +606,23 @@ public struct BroadcastLoudnessDetector: Sendable {
         }
         guard frameCount > 0 else { return }
 
-        var peakBlockLeft = [Double](repeating: 0, count: frameCount)
-        var peakBlockRight = [Double](repeating: 0, count: frameCount)
+        if peakScratchLeft.count < frameCount {
+            peakScratchLeft = [Double](repeating: 0, count: frameCount)
+        }
+        if peakScratchRight.count < frameCount {
+            peakScratchRight = [Double](repeating: 0, count: frameCount)
+        }
         let extraCount = extra == nil ? 0 : extraChannels.count
-        var peakBlockExtra = Array(repeating: [Double](repeating: 0, count: frameCount), count: extraCount)
+        if extraCount > 0 {
+            if peakScratchExtra.count < extraCount {
+                peakScratchExtra.append(
+                    contentsOf: repeatElement([Double](repeating: 0, count: frameCount), count: extraCount - peakScratchExtra.count)
+                )
+            }
+            for channel in 0..<extraCount where peakScratchExtra[channel].count < frameCount {
+                peakScratchExtra[channel] = [Double](repeating: 0, count: frameCount)
+            }
+        }
         var didCommitIntegrated = false
         var didCommitLRA = false
         for index in 0..<frameCount {
@@ -501,8 +630,8 @@ public struct BroadcastLoudnessDetector: Sendable {
             let l = rawL.isFinite ? Double(rawL) : 0.0
             let r = rawR.isFinite ? Double(rawR) : 0.0
 
-            peakBlockLeft[index] = l
-            peakBlockRight[index] = r
+            peakScratchLeft[index] = l
+            peakScratchRight[index] = r
 
             let kL = stage2Left.process(stage1Left.process(l))
             let kR = stage2Right.process(stage1Right.process(r))
@@ -513,7 +642,7 @@ public struct BroadcastLoudnessDetector: Sendable {
                 for channel in 0..<extraCount {
                     let raw = extra(index, channel)
                     let x = raw.isFinite ? Double(raw) : 0.0
-                    peakBlockExtra[channel][index] = x
+                    peakScratchExtra[channel][index] = x
                     let weight = extraChannels[channel].weight
                     guard weight > 0 else { continue }
                     let k = extraChannels[channel].stage2.process(extraChannels[channel].stage1.process(x))
@@ -528,10 +657,16 @@ public struct BroadcastLoudnessDetector: Sendable {
                 didCommitLRA = didCommitLRA || committed.lra
             }
         }
-        truePeakLeft.consume(peakBlockLeft)
-        truePeakRight.consume(peakBlockRight)
+        peakScratchLeft.withUnsafeBufferPointer { buf in
+            truePeakLeft.consume(UnsafeBufferPointer(start: buf.baseAddress, count: frameCount))
+        }
+        peakScratchRight.withUnsafeBufferPointer { buf in
+            truePeakRight.consume(UnsafeBufferPointer(start: buf.baseAddress, count: frameCount))
+        }
         for channel in 0..<extraCount {
-            extraChannels[channel].truePeak.consume(peakBlockExtra[channel])
+            peakScratchExtra[channel].withUnsafeBufferPointer { buf in
+                extraChannels[channel].truePeak.consume(UnsafeBufferPointer(start: buf.baseAddress, count: frameCount))
+            }
         }
         if didCommitIntegrated {
             integratedLUFS = integratedGate.integratedLUFS()
