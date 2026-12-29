@@ -5850,7 +5850,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     private func wireDeviceHotPlug() {
         deviceManager.onDefaultDeviceChanged = { [weak self] newDefault in
             Task { @MainActor in
-                guard let self, self.pinnedOutputDeviceUID == nil else { return }
+                // While the output picked in SonoKeep is away, the Mac's default stands in for it, also when it changes.
+                guard let self, self.chosenOutputDeviceUID == nil else { return }
                 let isActive = (self.status == .playing || self.status == .loading)
                 // Taking exclusive access can make macOS move the system default elsewhere. That is not a request to switch.
                 if isActive, self.isExclusiveModeActive, !self.activeOutputDeviceHasDisappeared { return }
@@ -5862,7 +5863,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                     // Unplugged headphones move the default a moment before they vanish from the device list.
                     // Wait for that, so music is paused rather than carried on through the speakers.
                     try? await Task.sleep(nanoseconds: 250_000_000)
-                    guard self.pinnedOutputDeviceUID == nil else { return }
+                    guard self.chosenOutputDeviceUID == nil else { return }
                     target = self.deviceManager.defaultOutputDevice()
                 }
                 self.applyResolvedOutputDeviceChange(target)
