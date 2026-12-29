@@ -293,6 +293,29 @@ final class VirtualizedTrackStoreTests: XCTestCase {
         XCTAssertEqual(last.first?.id, tracks[0].id)
     }
 
+    /// A song gets a heart, or has played to its end, while the page on screen is still being read. The page was thrown
+    /// away and nobody asked for it again: its rows stayed empty until the list was scrolled.
+    func testAPageReadWhileASongIsRatedIsKept() async throws {
+        let dir = try tempDirURL()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let database = try LibraryDatabase(url: dir.appendingPathComponent("read.sqlite"))
+        let tracks = (0..<6_000).map { index -> Track in
+            var track = Track(filePath: "/m/\(index).flac", title: "Song \(index)", artists: ["A"], album: "B", trackNumber: index)
+            track.movement = "Movement \(index * 7_919 % 6_000)"
+            return track
+        }
+        try await database.upsertTracks(tracks)
+        let store = VirtualizedTrackStore(database: database, pageSize: 50)
+        // This order has no index, so reading the page takes a moment.
+        let sort = TrackSortSpec(field: "movement", ascending: true)
+        let reading = Task { try await store.prefetchPage(pageIndex: 0, sort: sort) }
+        try await Task.sleep(for: .milliseconds(5))
+        store.updateListeningMarks(of: [tracks[0]], saved: false)
+        let rows = try await reading.value
+        XCTAssertEqual(rows.count, 50)
+        XCTAssertEqual(store.cachedRow(at: 0, sort: sort)?.id, rows.first?.id, "The page is read, and its rows are empty")
+    }
+
     func testVirtualizedPagingCorrectnessAndBoundedLRUAt10kTracks() async throws {
         let dir = try tempDirURL()
         defer { try? FileManager.default.removeItem(at: dir) }
