@@ -125,14 +125,15 @@ public enum UserFacingErrorFormatter {
             if lower.contains("busy") || lower.contains("locked") {
                 return String(localized: "Your library is busy right now. Try again in a moment.")
             }
+            // Before the test for "disk": SQLite says "database disk image is malformed" and "disk I/O error" here.
+            if lower.contains("corrupt") || lower.contains("malformed") || lower.contains("not a database") || lower.contains("i/o error") {
+                return String(localized: "The library database couldn't be read.")
+            }
             if lower.contains("full") || lower.contains("disk") || lower.contains("space") || lower.contains("nospc") {
                 return String(localized: "There isn't enough storage space to save this change.")
             }
             if lower.contains("readonly") || lower.contains("read-only") || lower.contains("permission") {
                 return String(localized: "SonoKeep doesn't have permission to update the library file.")
-            }
-            if lower.contains("corrupt") || lower.contains("malformed") || lower.contains("not a database") {
-                return String(localized: "The library database couldn't be read.")
             }
             return fallback
         case .audioEngineError(let detail):

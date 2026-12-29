@@ -20,6 +20,12 @@ final class PageKeyboardTests: XCTestCase {
         await robot.settle(0.2)
     }
 
+    /// The page asks for the keyboard every tenth of a second, thirty times at most. A busy machine needs several turns
+    /// before the grid is in the window, so a look after a fixed time can come too early.
+    private func waitForTheKeyboard(_ robot: MacRobot) async {
+        await eventually { await robot.settle(0.05); return !PageKeyboard.isFree(in: robot.window) }
+    }
+
     /// With two pages of the music workspace open, ⌘F went back by one and the library stayed covered.
     func testSearchLeavesTheWholeMusicWorkspace() async throws {
         let robot = try await open()
@@ -133,12 +139,13 @@ final class PageKeyboardTests: XCTestCase {
     func testTheAlbumsAnswerTheArrowKeysAtOnce() async throws {
         let robot = try await open(.albums)
         defer { robot.close() }
-        await robot.settle(1)
+        await waitForTheKeyboard(robot)
         XCTAssertFalse(PageKeyboard.isFree(in: robot.window), robot.focus)
         robot.state.isCommandPalettePresented = true
         await robot.settle(0.5)
         await robot.press("escape")
         await robot.settle(0.5)
+        await waitForTheKeyboard(robot)
         XCTAssertFalse(PageKeyboard.isFree(in: robot.window), robot.focus)
         await robot.press("down")
         await robot.press("return")

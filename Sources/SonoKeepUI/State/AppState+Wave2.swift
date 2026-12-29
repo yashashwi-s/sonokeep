@@ -235,6 +235,20 @@ extension AppState {
         resolvedShortcutAssignments[command] ?? command.defaultShortcutAssignment ?? ShortcutAssignment(combo: nil, scope: .app)
     }
 
+    /// Gives the layouts, once, the size of the album covers that was chosen in version 1.0.
+    func takeOverAlbumCoverSize(into layouts: inout [WorkspaceLayout], userDefaults: UserDefaults = .standard) async {
+        let done = "albumGrid.cardSize.isPerLayout"
+        guard !isUsingInMemoryDatabase, !userDefaults.bool(forKey: done),
+              let size = userDefaults.object(forKey: "albumGrid.cardSize") as? Double, size.isFinite else { return }
+        for index in layouts.indices {
+            let layout = layouts[index].takingAlbumCoverSize(size)
+            guard layout != layouts[index] else { continue }
+            guard (try? await database.upsertSavedLayout(layout)) != nil else { return }
+            layouts[index] = layout
+        }
+        userDefaults.set(true, forKey: done)
+    }
+
     /// Migrates saved legacy Global Hotkeys from UserDefaults (`sonokeep.customHotkeys` / `MusicBee.CustomHotkeys`)
     /// into `preferences.shortcutAssignments` on first Wave 2 launch, preserving all user bindings (including explicitly empty maps).
     @discardableResult
@@ -654,8 +668,10 @@ extension AppState {
 
     private func registerSkipInAutomationUndo(previous: [(UUID, Bool)], next: [(UUID, Bool)], on undoManager: UndoManager) {
         trackRegisteredUndoManager(undoManager)
-        undoManager.registerUndo(withTarget: self) { target in
-            target.registerSkipInAutomationUndo(previous: next, next: previous, on: undoManager)
+        undoManager.registerUndo(withTarget: self) { [weak undoManager] target in
+            if let undoManager {
+                target.registerSkipInAutomationUndo(previous: next, next: previous, on: undoManager)
+            }
             Task { @MainActor in
                 await target.applyIndividualSkipInAutomationStates(previous)
             }
@@ -1370,13 +1386,11 @@ extension AppState {
                           target.activeLibraryGeneration == expectedGen,
                           ObjectIdentifier(target.database) == expectedDBID else { return }
                     let db = target.database
-                    try? await db.deleteSidecarTombstone(
-                        entityKind: SidecarMergeEngine.EntityKind.bookmark,
-                        entityID: removed.id.uuidString
-                    )
                     // Newer than its deletion, otherwise the next sync with an iPhone deletes it again. It has no other date.
                     var back = removed
-                    back.createdAt = Date()
+                    back.createdAt = (try? await db.takeBackDeletion(
+                        of: removed.id.uuidString, entityKind: SidecarMergeEngine.EntityKind.bookmark
+                    )) ?? Date()
                     try? await db.upsertBookmark(back)
                     await target.reloadBookmarksCaches()
                 }

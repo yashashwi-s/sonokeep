@@ -163,6 +163,42 @@ final class LyricsSyncReadOnlyPersistenceTests: XCTestCase {
         await state.database.close()
     }
 
+    /// The editor of the inspector said "Lyrics Sidecar Saved", and the old plain text came back.
+    func testPlainLyricsCorrectedBesideTimedOnesAreKept() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("CorrectedPlain-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let state = AppState(
+            appDataDirectory: folder.appendingPathComponent("AppData", isDirectory: true),
+            inMemory: true,
+            launchOverrides: LaunchOverrides(suppressOnboarding: true)
+        )
+        await state.ensureBootstrapped()
+        state.preferences.tagWritePolicy = .canWriteTags
+        let url = folder.appendingPathComponent("corrected.wav")
+        try Data("no lyrics in here".utf8).write(to: url)
+        var song = Track(filePath: url.path, format: .wav, durationSeconds: 60, title: "corrected")
+        song.lyricsPlain = "Helo world"
+        song.lyricsSyncedLRC = "[00:10.00]Hello world"
+        try await state.database.upsertTrack(song)
+        await state.reloadTracksFromDatabase()
+
+        let corrected = LyricsData(plainText: "Hello world", syncedLRC: "[00:10.00]Hello world")
+        let saved = try await state.saveSidecarAndLibraryLyrics(corrected, for: song, replacingPlainText: true)
+        XCTAssertTrue(saved.isInLibrary)
+        XCTAssertEqual(saved.file.pathExtension, "lrc")
+        let shown = await state.loadLyrics(for: song)
+        XCTAssertEqual(shown.plainText, "Hello world")
+        XCTAssertEqual(shown.syncedLRC, "[00:10.00]Hello world")
+
+        // A song that is gone meanwhile: the file is written, but nobody may say that the library has the text.
+        let gone = Track(filePath: folder.appendingPathComponent("gone.wav").path, format: .wav, title: "gone")
+        let notSaved = try await state.saveSidecarAndLibraryLyrics(corrected, for: gone, replacingPlainText: true)
+        XCTAssertFalse(notSaved.isInLibrary)
+        await state.database.close()
+    }
+
     func testNewTimesSavedBesideTheSongAreTheOnesShown() async throws {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("StudioSidecarSync-\(UUID().uuidString)", isDirectory: true)
@@ -198,11 +234,12 @@ final class LyricsSyncReadOnlyPersistenceTests: XCTestCase {
 
         // Switching to writable mode and saving sidecar updates BOTH disk .lrc and library DB
         state.preferences.tagWritePolicy = .canWriteTags
-        let writtenURL = try await state.saveSidecarAndLibraryLyrics(
+        let written = try await state.saveSidecarAndLibraryLyrics(
             LyricsData(plainText: "Hello", syncedLRC: second),
             for: song
         )
-        XCTAssertTrue(FileManager.default.fileExists(atPath: writtenURL.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: written.file.path))
+        XCTAssertTrue(written.isInLibrary)
 
         let loaded = await state.loadLyrics(for: song)
         let shown = LyricsManager.parseLRC(loaded.syncedLRC ?? "").lines

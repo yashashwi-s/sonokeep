@@ -498,8 +498,57 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         let hash = await Task.detached(priority: .userInitiated) {
             LinkedFoldersStore.withSecurityScopedAccess(to: url) { try? SyncSHA256.hashFile(at: $0) }
         }.value
-        guard let hash else { return nil }
-        return try? await database.fetchTrack(contentSHA256: hash)
+        var song: Track?
+        if let hash { song = try? await database.fetchTrack(contentSHA256: hash) }
+        if isHandedOver(url) {
+            let isKept = song != nil || (lastImportReport?.refusedCount ?? 0) > 0
+            await runSerializedImport { letGoOfHandedOverFile(url, isKept: isKept) }
+        }
+        return song
+    }
+
+    /// iOS copies a song from Mail, AirDrop or another app's "Open in" into this folder and leaves it to SonoKeep to
+    /// delete it. Nobody else can: the folder is not to be seen in Files.
+    var handedOverDirectoryURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?
+        .appendingPathComponent("Inbox", isDirectory: true)
+
+    private func isHandedOver(_ url: URL) -> Bool {
+        guard let folder = handedOverDirectoryURL else { return false }
+        return url.deletingLastPathComponent().resolvingSymlinksInPath().path == folder.resolvingSymlinksInPath().path
+    }
+
+    /// The library has its own copy, or can't use the file. Otherwise it waits under "Files to Try Again".
+    private func letGoOfHandedOverFile(_ url: URL, isKept: Bool) {
+        if isKept {
+            try? FileManager.default.removeItem(at: url)
+        } else {
+            _ = retainForRetry(url, reason: "", filename: url.lastPathComponent)
+        }
+        retryableFileCount = stagedFiles(in: retryDirectory).count
+    }
+
+    /// Copies that stayed because iOS ended the app before the song was added. A file that arrived a moment ago is just
+    /// being opened.
+    func clearHandedOverFiles(olderThan age: TimeInterval = 3_600) async {
+        guard acceptsSharedFiles, let database, let folder = handedOverDirectoryURL else { return }
+        await runSerializedImport {
+            let files = (try? FileManager.default.contentsOfDirectory(
+                at: folder, includingPropertiesForKeys: [.addedToDirectoryDateKey, .isRegularFileKey], options: [.skipsHiddenFiles]
+            )) ?? []
+            for file in files {
+                let values = try? file.resourceValues(forKeys: [.addedToDirectoryDateKey, .isRegularFileKey])
+                guard values?.isRegularFile == true, let added = values?.addedToDirectoryDate,
+                      Date().timeIntervalSince(added) >= age, await mayGoOn() else { continue }
+                let hash = await Task.detached(priority: .utility) { try? SyncSHA256.hashFile(at: file) }.value
+                guard let hash else { continue }
+                do {
+                    let isKept = try await database.fetchTrack(contentSHA256: hash) != nil
+                    letGoOfHandedOverFile(file, isKept: isKept)
+                } catch {
+                    continue // The next start tries again.
+                }
+            }
+        }
     }
 
     private func performImportFileURLs(_ urls: [URL], linkFolderIfPossible: Bool) async {
@@ -1938,12 +1987,20 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         of fromFile: Track, path: String, database: LibraryDatabase
     ) async -> [TrackScanFingerprint] {
         let songs = (try? await database.fetchTracks(filePath: path)) ?? []
-        return songs.filter { abs($0.durationSeconds - fromFile.durationSeconds) < 2 }.map { song in
+        return songs.filter { Self.isEarlierVersion($0, of: fromFile) }.map { song in
             TrackScanFingerprint(
                 id: song.id, filePath: song.filePath, fileSize: song.fileSize, dateModified: song.dateModified,
                 cueTrackNumber: song.cueTrackNumber, sourceID: song.sourceID
             )
         }
+    }
+
+    /// Older versions of the app read the wrong length from some files, for example an MP3 whose bitrate varies, and none
+    /// from others. Then the title and the album say whether it is the same song.
+    nonisolated static func isEarlierVersion(_ song: Track, of fromFile: Track) -> Bool {
+        if abs(song.durationSeconds - fromFile.durationSeconds) < 2 { return true }
+        guard song.cueTrackNumber == nil else { return false }
+        return song.durationSeconds <= 0 || (song.title == fromFile.title && song.album == fromFile.album)
     }
 
     /// The song of the library with the same music as a file that did not change since it was read.
@@ -2788,11 +2845,16 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: tempCopy.path
         )
 
+        /// "01 Intro.mp3" of one album has its lyrics in "01 Intro.lrc". "01 Intro.flac" of another would show them too.
+        func isTaken(_ url: URL) -> Bool {
+            fm.fileExists(atPath: url.path)
+                || fm.fileExists(atPath: url.deletingPathExtension().appendingPathExtension("lrc").path)
+        }
         var candidate = musicDirectoryURL.appendingPathComponent(safeFileName)
         var counter = 2
         var finalURL: URL?
         for _ in 0..<100 {
-            while fm.fileExists(atPath: candidate.path) {
+            while isTaken(candidate) {
                 let nextName = ext.isEmpty ? "\(safeStem)-\(counter)" : "\(safeStem)-\(counter).\(ext)"
                 candidate = musicDirectoryURL.appendingPathComponent(nextName)
                 counter += 1

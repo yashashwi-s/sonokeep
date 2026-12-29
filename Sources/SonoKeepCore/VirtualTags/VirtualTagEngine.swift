@@ -4,6 +4,8 @@ import Foundation
 public struct CompiledVirtualTag: @unchecked Sendable {
     public let key: String
     public let expression: String
+    public let referencedIdentifiers: Set<String>
+    public let referencesCustomFields: Bool
     fileprivate let ast: VirtualTagEngine.Expr
     fileprivate let staticRegexes: [String: NSRegularExpression]
 
@@ -44,6 +46,8 @@ public final class VirtualTagEngine: @unchecked Sendable {
         return CompiledVirtualTag(
             key: key,
             expression: cached.expression,
+            referencedIdentifiers: cached.referencedIdentifiers,
+            referencesCustomFields: cached.referencesCustomFields,
             ast: cached.ast,
             staticRegexes: cached.staticRegexes
         )
@@ -85,7 +89,14 @@ public final class VirtualTagEngine: @unchecked Sendable {
         do {
             let ast = try parseExpression(trimmed)
             var regexes: [String: NSRegularExpression] = [:]
-            try validateAST(ast, staticRegexes: &regexes)
+            var identifiers: Set<String> = []
+            var usesCustomFields = false
+            try validateAST(
+                ast,
+                staticRegexes: &regexes,
+                referencedIdentifiers: &identifiers,
+                referencesCustomFields: &usesCustomFields
+            )
             return .success(())
         } catch let err as SonoKeepError {
             return .failure(err)
@@ -106,10 +117,19 @@ public final class VirtualTagEngine: @unchecked Sendable {
 
         let ast = try parseExpression(expression)
         var staticRegexes: [String: NSRegularExpression] = [:]
-        try validateAST(ast, staticRegexes: &staticRegexes)
+        var referencedIdentifiers: Set<String> = []
+        var referencesCustomFields = false
+        try validateAST(
+            ast,
+            staticRegexes: &staticRegexes,
+            referencedIdentifiers: &referencedIdentifiers,
+            referencesCustomFields: &referencesCustomFields
+        )
         let compiled = CompiledVirtualTag(
             key: "",
             expression: expression,
+            referencedIdentifiers: referencedIdentifiers,
+            referencesCustomFields: referencesCustomFields,
             ast: ast,
             staticRegexes: staticRegexes
         )
@@ -253,67 +273,76 @@ public final class VirtualTagEngine: @unchecked Sendable {
         "file_path", "record_label", "grouping", "comment", "mood", "style"
     ]
 
-    private func validateAST(_ expr: Expr, staticRegexes: inout [String: NSRegularExpression]) throws {
+    private func validateAST(
+        _ expr: Expr,
+        staticRegexes: inout [String: NSRegularExpression],
+        referencedIdentifiers: inout Set<String>,
+        referencesCustomFields: inout Bool
+    ) throws {
         var stack: [Expr] = [expr]
         while let current = stack.popLast() {
-        switch current {
-        case .literal:
-            continue
-        case .identifier(let raw):
-            let key = raw.lowercased()
-            guard Self.knownIdentifiers.contains(key) else {
-                throw SonoKeepError.invalidExpression("Unknown identifier '\(raw)'")
+            switch current {
+            case .literal:
+                continue
+            case .identifier(let raw):
+                let key = raw.lowercased()
+                guard Self.knownIdentifiers.contains(key) else {
+                    throw SonoKeepError.invalidExpression("Unknown identifier '\(raw)'")
+                }
+                referencedIdentifiers.insert(key)
+            case .unary(_, let inner):
+                stack.append(inner)
+            case .binary(_, let lhs, let rhs):
+                stack.append(rhs)
+                stack.append(lhs)
+            case .call(let rawName, let args):
+                let name = rawName.lowercased()
+                switch name {
+                case "if":
+                    guard args.count == 3 else {
+                        throw SonoKeepError.invalidExpression("Function 'if' expects 3 arguments, got \(args.count)")
+                    }
+                case "coalesce", "concat":
+                    guard !args.isEmpty else {
+                        throw SonoKeepError.invalidExpression("Function '\(rawName)' expects at least 1 argument")
+                    }
+                case "floor", "ceil", "round", "lower", "upper", "trim", "len", "custom", "abs":
+                    guard args.count == 1 else {
+                        throw SonoKeepError.invalidExpression("Function '\(rawName)' expects 1 argument, got \(args.count)")
+                    }
+                    if name == "custom" {
+                        referencesCustomFields = true
+                    }
+                case "contains", "startswith", "endswith":
+                    guard args.count == 2 else {
+                        throw SonoKeepError.invalidExpression("Function '\(rawName)' expects 2 arguments, got \(args.count)")
+                    }
+                case "regex":
+                    guard args.count == 2 || args.count == 3 else {
+                        throw SonoKeepError.invalidExpression("Function 'regex' expects 2 or 3 arguments, got \(args.count)")
+                    }
+                    if case .literal(.string(let pattern)) = args[1] {
+                        staticRegexes[pattern] = try compiledRegex(pattern: pattern)
+                    }
+                case "replace", "split":
+                    guard args.count == 3 else {
+                        throw SonoKeepError.invalidExpression("Function '\(rawName)' expects 3 arguments, got \(args.count)")
+                    }
+                case "substr":
+                    guard args.count == 2 || args.count == 3 else {
+                        throw SonoKeepError.invalidExpression("Function 'substr' expects 2 or 3 arguments, got \(args.count)")
+                    }
+                case "min", "max":
+                    guard args.count >= 2 else {
+                        throw SonoKeepError.invalidExpression("Function '\(rawName)' expects at least 2 arguments")
+                    }
+                default:
+                    throw SonoKeepError.invalidExpression("Unknown function '\(rawName)'")
+                }
+                for arg in args.reversed() {
+                    stack.append(arg)
+                }
             }
-        case .unary(_, let inner):
-            stack.append(inner)
-        case .binary(_, let lhs, let rhs):
-            stack.append(rhs)
-            stack.append(lhs)
-        case .call(let rawName, let args):
-            let name = rawName.lowercased()
-            switch name {
-            case "if":
-                guard args.count == 3 else {
-                    throw SonoKeepError.invalidExpression("Function 'if' expects 3 arguments, got \(args.count)")
-                }
-            case "coalesce", "concat":
-                guard !args.isEmpty else {
-                    throw SonoKeepError.invalidExpression("Function '\(rawName)' expects at least 1 argument")
-                }
-            case "floor", "ceil", "round", "lower", "upper", "trim", "len", "custom", "abs":
-                guard args.count == 1 else {
-                    throw SonoKeepError.invalidExpression("Function '\(rawName)' expects 1 argument, got \(args.count)")
-                }
-            case "contains", "startswith", "endswith":
-                guard args.count == 2 else {
-                    throw SonoKeepError.invalidExpression("Function '\(rawName)' expects 2 arguments, got \(args.count)")
-                }
-            case "regex":
-                guard args.count == 2 || args.count == 3 else {
-                    throw SonoKeepError.invalidExpression("Function 'regex' expects 2 or 3 arguments, got \(args.count)")
-                }
-                if case .literal(.string(let pattern)) = args[1] {
-                    staticRegexes[pattern] = try compiledRegex(pattern: pattern)
-                }
-            case "replace", "split":
-                guard args.count == 3 else {
-                    throw SonoKeepError.invalidExpression("Function '\(rawName)' expects 3 arguments, got \(args.count)")
-                }
-            case "substr":
-                guard args.count == 2 || args.count == 3 else {
-                    throw SonoKeepError.invalidExpression("Function 'substr' expects 2 or 3 arguments, got \(args.count)")
-                }
-            case "min", "max":
-                guard args.count >= 2 else {
-                    throw SonoKeepError.invalidExpression("Function '\(rawName)' expects at least 2 arguments")
-                }
-            default:
-                throw SonoKeepError.invalidExpression("Unknown function '\(rawName)'")
-            }
-            for arg in args.reversed() {
-                stack.append(arg)
-            }
-        }
         }
     }
 

@@ -1,6 +1,7 @@
 import XCTest
 @testable import SonoKeepAudio
 import SonoKeepCore
+import SonoKeepMetadata
 @testable import SonoKeepIntegrations
 @testable import SonoKeep
 
@@ -126,6 +127,70 @@ final class MobilePlayerSecondReaderTests: XCTestCase {
         XCTAssertNil(player.lastPlaybackError)
     }
 
+    // MARK: - Lyrics
+
+    /// Songs come from the lists without their lyrics, and the player looked only into the file. Lyrics that were typed,
+    /// imported in the tag editor or synced from the Mac never showed, and cleared ones stayed.
+    func testLyricsKeptInTheLibraryAreShownAndClearedOnesAreNot() async throws {
+        let database = try LibraryDatabase(inMemory: true)
+        var typed = try writeSong("Typed")
+        typed.lyricsPlain = "Words of the library"
+        var cleared = try writeSong("Cleared")
+        cleared.userEditedFields = [TrackMetadataField.lyrics.rawValue]
+        try "[00:01.00]Words of the file".write(
+            to: folder.appendingPathComponent("Cleared.lrc"), atomically: true, encoding: .utf8
+        )
+        let untouched = try writeSong("Untouched")
+        try "[00:01.00]Words beside it".write(
+            to: folder.appendingPathComponent("Untouched.lrc"), atomically: true, encoding: .utf8
+        )
+        try await database.upsertTracks([typed, cleared, untouched])
+        let list = try await database.fetchTracks(ids: [typed.id, cleared.id, untouched.id])
+        let songs = [typed, cleared, untouched].compactMap { song in list.first { $0.id == song.id } }
+        XCTAssertNil(songs.first?.lyricsPlain)
+        XCTAssertEqual(songs.count, 3)
+        let player = try makePlayer(database: database)
+        defer { player.stopPlayback() }
+
+        await player.play(tracks: songs, startingAt: 0)
+        let isShown = await eventually { player.currentLyrics.plainText == "Words of the library" }
+        XCTAssertTrue(isShown)
+        await player.nextTrack()
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(player.currentTrack?.title, "Cleared")
+        XCTAssertTrue(player.currentLyrics.isEmpty)
+        XCTAssertTrue(player.parsedSyncedLyrics.isEmpty)
+        await player.nextTrack()
+        let isRead = await eventually { player.parsedSyncedLyrics.map(\.text) == ["Words beside it"] }
+        XCTAssertTrue(isRead)
+    }
+
+    /// The times of "Tap to Sync" went only into the file beside the song. Older ones in the library came back the next time.
+    func testTheTimesOfTapToSyncAreStillThereTheNextTime() async throws {
+        let database = try LibraryDatabase(inMemory: true)
+        var song = try writeSong("Timed")
+        song.lyricsPlain = "Words"
+        song.lyricsSyncedLRC = "[00:09.00]Words"
+        let other = try writeSong("Other")
+        try await database.upsertTracks([song, other])
+        let player = try makePlayer(database: database)
+        defer { player.stopPlayback() }
+
+        await player.play(tracks: [song, other], startingAt: 0)
+        let isLoaded = await eventually { player.parsedSyncedLyrics.map(\.timestampSeconds) == [9] }
+        XCTAssertTrue(isLoaded)
+        try await player.saveSyncedLRC("[00:02.00]Words", for: song)
+        XCTAssertEqual(player.parsedSyncedLyrics.map(\.timestampSeconds), [2])
+        await player.play(tracks: [other, song], startingAt: 0)
+        await player.nextTrack()
+        let isRead = await eventually { !player.parsedSyncedLyrics.isEmpty }
+        XCTAssertTrue(isRead)
+        XCTAssertEqual(player.currentTrack?.id, song.id)
+        XCTAssertEqual(player.parsedSyncedLyrics.map(\.timestampSeconds), [2])
+        let kept = try await database.fetchLyrics(trackID: song.id)
+        XCTAssertEqual(kept.plain, "Words")
+    }
+
     // MARK: - The radio
 
     /// Heart, bookmark and Play/Pause in Control Center, widgets and CarPlay meant the song paused before the radio.
@@ -199,6 +264,108 @@ final class MobilePlayerSecondReaderTests: XCTestCase {
         XCTAssertTrue(isBack)
         XCTAssertEqual(player.currentQueueIndex, 0)
         XCTAssertEqual(player.queue.map(\.title), ["One", "First", "Second", "Two"])
+    }
+
+    /// The player gets the next song when the one before it begins. A heart or a new title given since then was gone from
+    /// the player and the Lock Screen as soon as that song began, and the next tap there loved it "again".
+    func testAHeartGivenToTheNextSongIsStillThereWhenItBegins() async throws {
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        let one = try writeSong("One"), two = try writeSong("Two")
+        await player.play(tracks: [one, two], startingAt: 0)
+        var edited = two
+        edited.isLoved = true
+        edited.rating = 80
+        edited.title = "Two, corrected"
+        player.syncUpdatedTrack(edited)
+        player.engine.onGaplessTrackAdvanced?(two, player.engine.currentFormatSnapshot)
+        let isShown = await eventually { player.currentTrack?.id == two.id }
+        XCTAssertTrue(isShown)
+        XCTAssertTrue(player.isCurrentTrackLoved)
+        XCTAssertEqual(player.currentTrack?.isLoved, true)
+        XCTAssertEqual(player.currentTrack?.rating, 80)
+        XCTAssertEqual(player.currentTrack?.title, "Two, corrected")
+    }
+
+    /// An Album Session switches crossfade and Skip Silence off for its time. When the app was swiped away or ended by iOS
+    /// in the middle, both stayed off for good.
+    func testCrossfadeComesBackWhenTheAppEndedDuringAnAlbumSession() async throws {
+        let defaults = try newDefaults()
+        func start() throws -> MobilePlaybackController {
+            MobilePlaybackController(
+                database: try LibraryDatabase(inMemory: true), engine: MobileAudioEngine(enableAudioSession: false),
+                musicDirectoryURL: folder, userDefaults: defaults, enableSystemIntegration: false
+            )
+        }
+        let songs = [try writeSong("One"), try writeSong("Two")]
+        let first = try start()
+        first.crossfadeEnabled = true
+        first.transitionSettings.skipSilenceEnabled = true
+        await first.albumSessionController.startSession(
+            albumKey: "artist|album", albumTitle: "Album", albumArtist: "Artist", tracks: songs, playback: first
+        )
+        XCTAssertFalse(first.crossfadeEnabled)
+        first.engine.stop() // Nothing else runs any more: the app is gone.
+
+        let second = try start()
+        XCTAssertTrue(second.crossfadeEnabled)
+        XCTAssertTrue(second.engine.crossfadeEnabled)
+        XCTAssertTrue(second.transitionSettings.skipSilenceEnabled)
+
+        // A session that ends as it should leaves nothing behind that a later start would bring back.
+        await second.albumSessionController.startSession(
+            albumKey: "artist|album", albumTitle: "Album", albumArtist: "Artist", tracks: songs, playback: second
+        )
+        await second.albumSessionController.endSession(playback: second)
+        XCTAssertTrue(second.crossfadeEnabled)
+        second.crossfadeEnabled = false
+        second.stopPlayback()
+        XCTAssertFalse(try start().crossfadeEnabled)
+    }
+
+    /// Pause on the Lock Screen ends the time iOS gives the app. What Pause writes needs time of its own: iOS ends an app
+    /// that is suspended while it writes to the library, which lies in the folder shared with the widgets.
+    func testPausingWithTheScreenOffHasTimeToSaveThePlace() async throws {
+        let database = try LibraryDatabase(inMemory: true)
+        let song = try writeSong("Long")
+        try await database.upsertTracks([song])
+        let player = try makePlayer(database: database)
+        defer { player.stopPlayback() }
+        await player.play(tracks: [song], startingAt: 0, sourceLabel: nil, elapsedSeconds: 25)
+        XCTAssertTrue(player.isPlaying)
+        player.pausePlayback()
+        XCTAssertNil(player.lastSaveBeforeSleep, "On screen nothing has to be asked for")
+
+        player.resumePlayback()
+        player.handleEnterBackground()
+        let plays = await eventually { player.isPlaying }
+        XCTAssertTrue(plays)
+        player.pausePlayback()
+        let saving = try XCTUnwrap(player.lastSaveBeforeSleep)
+        await saving.value
+        let place = try await database.fetchTrack(id: song.id)?.resumePositionSeconds
+        XCTAssertEqual(try XCTUnwrap(place), 25, accuracy: 6)
+    }
+
+    /// Songs are measured while others play. A song measured after it was handed to the player, or after the list it is
+    /// started from was made, was played without its levelling until the app was started again.
+    func testASongMeasuredMeanwhileIsPlayedWithItsLevelling() async throws {
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        let one = try writeSong("One"), two = try writeSong("Two")
+        await player.play(tracks: [one, two], startingAt: 0)
+        let isReady = await eventually { player.engine.decoderStream?.preloadedNextTrack?.id == two.id }
+        XCTAssertTrue(isReady)
+        player.applyComputedLoudness(trackID: two.id, result: ReplayGainResult(
+            trackGainDb: -9.0, trackPeak: 0.5, integratedLUFS: -9.0, truePeak: 0.5
+        ))
+        let isTold = await eventually { player.engine.decoderStream?.preloadedNextTrack?.replayGainTrackDb == -9.0 }
+        XCTAssertTrue(isTold, "The player goes on with the measured loudness")
+
+        // `two` is the copy an album page still has.
+        await player.play(tracks: [two], startingAt: 0)
+        let gain = try XCTUnwrap(player.engine.currentFormatSnapshot.replayGainDB)
+        XCTAssertEqual(gain, -9.0, accuracy: 0.01)
     }
 
     /// Every "Play Next" kept a whole copy of the queue. Now a step keeps only the songs it took out.
@@ -312,6 +479,22 @@ final class MobilePlayerSecondReaderTests: XCTestCase {
         XCTAssertEqual(newer.meterFace, shared.meterFace)
         XCTAssertEqual(newer.waveformPresentation, shared.waveformPresentation)
         XCTAssertEqual(newer.recentCustomHexes, ["#112233"])
+    }
+
+    /// The Mac writes the frame around the cover into a look file. The iPhone neither read nor wrote it.
+    @MainActor
+    func testALookFileBringsItsFrameAroundTheCover() throws {
+        var shared = MobileStudioSettings()
+        shared.artworkFrame = .sleeve
+        let file = try StudioThemeDocument.decodeValidated(from: shared.themeDocument.encodeValidated())
+        XCTAssertEqual(file.artworkFrame, .sleeve)
+
+        var mine = MobileStudioSettings()
+        mine.open(file)
+        XCTAssertEqual(mine.artworkFrame, .sleeve)
+        // An older file says nothing about the frame.
+        mine.open(StudioThemeDocument(name: "Older", appearance: .default))
+        XCTAssertEqual(mine.artworkFrame, .sleeve)
     }
 
     /// While a station was on, the widget showed the song paused before it, beside a button that meant the station.

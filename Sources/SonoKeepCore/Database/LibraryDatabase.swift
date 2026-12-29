@@ -307,6 +307,32 @@ public actor LibraryDatabase {
         return sqlite3_step(prepared) == SQLITE_ROW
     }
 
+    private static func deleteUnfinishedCopy(_ file: URL) {
+        for ending in ["", "-journal", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: file.path + ending) }
+    }
+
+    /// Hidden copies as large as the library, left behind when the app ended in the middle of `createPreMigrationBackupIfNeeded`.
+    /// Whatever changed within the last hour may still be at work.
+    private static func deleteAbandonedCopies(of dbURL: URL) {
+        let folder = dbURL.deletingLastPathComponent()
+        let start = ".\(dbURL.deletingPathExtension().lastPathComponent).pre-v"
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        where name.hasPrefix(start) && name.contains("-backup.sqlite.tmp-") {
+            let file = folder.appendingPathComponent(name)
+            guard let date = try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date,
+                  abs(date.timeIntervalSinceNow) > 3_600 else { continue }
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
+    /// Moves a file to its final name in the same folder. A file of that name gives way in the same step, so one of the two
+    /// is there at every moment, also when an earlier attempt was cut short.
+    private static func putInPlace(_ file: URL, at target: URL) throws {
+        guard rename(file.path, target.path) == 0 else {
+            throw SonoKeepError.databaseError(String(cString: strerror(errno)))
+        }
+    }
+
     /// Checkpoints WAL and writes an integrity-verified online SQLite backup to `preMigrationBackupURL(for:targetVersion:)`
     /// before running any schema upgrade on an existing on-disk database.
     private static func createPreMigrationBackupIfNeeded(
@@ -330,11 +356,7 @@ public actor LibraryDatabase {
         try FileManager.default.createDirectory(at: parentDir, withIntermediateDirectories: true)
 
         let tempURL = parentDir.appendingPathComponent(".\(backupURL.lastPathComponent).tmp-\(UUID().uuidString)")
-        defer {
-            for leftover in ["", "-wal", "-shm"] {
-                try? FileManager.default.removeItem(atPath: tempURL.path + leftover)
-            }
-        }
+        defer { deleteUnfinishedCopy(tempURL) }
 
         var destHandle: OpaquePointer?
         let openRC = sqlite3_open_v2(
@@ -365,6 +387,7 @@ public actor LibraryDatabase {
             } while stepRC == SQLITE_OK || stepRC == SQLITE_BUSY || stepRC == SQLITE_LOCKED
 
             let finishRC = sqlite3_backup_finish(backup)
+            if stepRC == SQLITE_CORRUPT || stepRC == SQLITE_NOTADB { throw LibraryFileDamagedError() }
             if stepRC != SQLITE_DONE {
                 throw SonoKeepError.databaseError("Pre-migration sqlite3_backup_step failed (code \(stepRC)): \(errorMessage(dest))")
             }
@@ -387,9 +410,7 @@ public actor LibraryDatabase {
             while sqlite3_step(cs) == SQLITE_ROW {
                 checkRows.append(columnString(cs, 0))
             }
-            guard checkRows.count == 1 && checkRows[0].lowercased() == "ok" else {
-                throw SonoKeepError.databaseError("Pre-migration backup failed integrity check: \(checkRows.joined(separator: "; "))")
-            }
+            guard checkRows.count == 1 && checkRows[0].lowercased() == "ok" else { throw LibraryFileDamagedError() }
         } catch {
             backupError = error
         }
@@ -400,11 +421,7 @@ public actor LibraryDatabase {
         }
 
         let fm = FileManager.default
-        if fm.fileExists(atPath: backupURL.path) {
-            _ = try fm.replaceItemAt(backupURL, withItemAt: tempURL)
-        } else {
-            try fm.moveItem(at: tempURL, to: backupURL)
-        }
+        try putInPlace(tempURL, at: backupURL)
 
         // When upgrading straight from pre-v5 (Build 4) across v5 -> v6, also preserve a sibling
         // pre-v5 backup snapshot for backward compatibility with v5 recovery tools.
@@ -414,13 +431,9 @@ public actor LibraryDatabase {
             let v5BackupURL = preMigrationBackupURL(for: dbURL, targetVersion: 5)
             if v5BackupURL != backupURL {
                 let v5TempURL = parentDir.appendingPathComponent(".\(v5BackupURL.lastPathComponent).tmp-\(UUID().uuidString)")
-                try? fm.removeItem(at: v5TempURL)
-                try fm.copyItem(at: backupURL, to: v5TempURL)
-                if fm.fileExists(atPath: v5BackupURL.path) {
-                    _ = try fm.replaceItemAt(v5BackupURL, withItemAt: v5TempURL)
-                } else {
-                    try fm.moveItem(at: v5TempURL, to: v5BackupURL)
-                }
+                defer { deleteUnfinishedCopy(v5TempURL) }
+                // The same file once more. The update does not depend on it, so a disk without room for it is no reason to stop.
+                if (try? fm.copyItem(at: backupURL, to: v5TempURL)) != nil { try? putInPlace(v5TempURL, at: v5BackupURL) }
             }
         }
 
@@ -438,15 +451,36 @@ public actor LibraryDatabase {
         return sqlite3_step(prepared) == SQLITE_ROW
     }
 
-    private static func triggerExists(_ handle: OpaquePointer, name: String) -> Bool {
+    internal struct SchemaCatalog {
+        var tables: Set<String> = []
+        var indexes: Set<String> = []
+        var triggers: Set<String> = []
+
+        func hasTable(_ name: String) -> Bool { tables.contains(name) }
+        func hasIndex(_ name: String) -> Bool { indexes.contains(name) }
+        func hasTrigger(_ name: String) -> Bool { triggers.contains(name) }
+    }
+
+    internal static func loadSchemaCatalog(_ handle: OpaquePointer) -> SchemaCatalog {
+        var catalog = SchemaCatalog()
         var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(handle, "SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = ? LIMIT 1;", -1, &stmt, nil) == SQLITE_OK,
+        let sql = "SELECT type, name FROM sqlite_master WHERE type IN ('table', 'index', 'trigger');"
+        guard sqlite3_prepare_v2(handle, sql, -1, &stmt, nil) == SQLITE_OK,
               let prepared = stmt else {
-            return false
+            return catalog
         }
         defer { sqlite3_finalize(prepared) }
-        bindText(prepared, 1, name)
-        return sqlite3_step(prepared) == SQLITE_ROW
+        while sqlite3_step(prepared) == SQLITE_ROW {
+            let type = columnString(prepared, 0)
+            let name = columnString(prepared, 1)
+            switch type {
+            case "table": catalog.tables.insert(name)
+            case "index": catalog.indexes.insert(name)
+            case "trigger": catalog.triggers.insert(name)
+            default: break
+            }
+        }
+        return catalog
     }
 
     static let practiceLoopsSchema = """
@@ -509,48 +543,50 @@ public actor LibraryDatabase {
         if let stored = storedSchemaVersion(handle), stored > currentSchemaVersion {
             throw SonoKeepError.databaseError("This library was made by a newer version of SonoKeep. Update SonoKeep to open it. Nothing in it was changed.")
         }
+        if let databaseURL { deleteAbandonedCopies(of: databaseURL) }
         // Fast-path cold open for databases already migrated to currentSchemaVersion:
-        // avoids redundant write-lock transactions, DDL parsing, and re-seeding on startup.
+        // loads all tables/indexes/triggers from sqlite_master in ONE query to avoid ~31 per-object probes on startup.
         if isAlreadyAtCurrentSchemaVersion(handle) {
             sortIndexesForThisSystem(handle)
-            if !tableExists(handle, name: "artwork_archive_signatures") {
+            let catalog = loadSchemaCatalog(handle)
+            if !catalog.hasTable("artwork_archive_signatures") {
                 try executeRaw(handle, sql: artworkArchiveSchema)
             }
-            if !tableExists(handle, name: "track_practice_loops") {
+            if !catalog.hasTable("track_practice_loops") {
                 try executeRaw(handle, sql: practiceLoopsSchema)
             }
             // Wave L side tables: each table is checked individually so upgraded v7 users get them.
-            if !tableExists(handle, name: "track_harmonic_analysis")
-                || !tableExists(handle, name: "album_sessions")
-                || !tableExists(handle, name: "physical_editions")
-                || !tableExists(handle, name: "physical_edition_links") {
+            if !catalog.hasTable("track_harmonic_analysis")
+                || !catalog.hasTable("album_sessions")
+                || !catalog.hasTable("physical_editions")
+                || !catalog.hasTable("physical_edition_links") {
                 try executeRaw(handle, sql: waveLSchema)
             }
             // Wave M side tables & indexes: checked individually so existing v7 databases and partial repairs upgrade idempotently.
-            let hadCreditOccurrence = tableExists(handle, name: "credit_occurrence")
-            if !tableExists(handle, name: "map_measurements")
+            let hadCreditOccurrence = catalog.hasTable("credit_occurrence")
+            if !catalog.hasTable("map_measurements")
                 || !hadCreditOccurrence
-                || !tableExists(handle, name: "credit_dirty")
-                || !indexExists(handle, name: "idx_map_measurements_version")
-                || !indexExists(handle, name: "idx_credit_occurrence_unique")
-                || !indexExists(handle, name: "idx_credit_occurrence_track")
-                || !indexExists(handle, name: "idx_credit_occurrence_release")
-                || !triggerExists(handle, name: "trg_tracks_credit_dirty_insert_v2")
-                || !triggerExists(handle, name: "trg_tracks_credit_dirty_update_v2")
-                || !triggerExists(handle, name: "trg_tracks_credit_dirty_delete_v2") {
+                || !catalog.hasTable("credit_dirty")
+                || !catalog.hasIndex("idx_map_measurements_version")
+                || !catalog.hasIndex("idx_credit_occurrence_unique")
+                || !catalog.hasIndex("idx_credit_occurrence_track")
+                || !catalog.hasIndex("idx_credit_occurrence_release")
+                || !catalog.hasTrigger("trg_tracks_credit_dirty_insert_v2")
+                || !catalog.hasTrigger("trg_tracks_credit_dirty_update_v2")
+                || !catalog.hasTrigger("trg_tracks_credit_dirty_delete_v2") {
                 try executeRaw(handle, sql: waveMSchema)
                 if !hadCreditOccurrence {
                     try executeRaw(handle, sql: "DELETE FROM app_preferences WHERE key = 'wave_m_credit_index_cursor';")
                 }
             }
-            if !tableExists(handle, name: "listening_flight_receipts")
-                || !indexExists(handle, name: "idx_listening_flight_receipts_source") {
+            if !catalog.hasTable("listening_flight_receipts")
+                || !catalog.hasIndex("idx_listening_flight_receipts_source") {
                 try executeRaw(handle, sql: listeningFlightSchema)
             }
-            // Wave N side tables & indexes: idempotently ensured on reopened v7 databases.
-            try ensureWaveNSchemaLocked(handle)
-            if !indexExists(handle, name: "idx_tracks_missing_rg_v2")
-                || !indexExists(handle, name: "idx_tracks_pending_play_delta") {
+            // Wave N side tables & indexes: idempotently ensured on reopened v7 databases using the shared catalog.
+            try ensureWaveNSchemaLocked(handle, catalog: catalog)
+            if !catalog.hasIndex("idx_tracks_missing_rg_v2")
+                || !catalog.hasIndex("idx_tracks_pending_play_delta") {
                 try executeRaw(handle, sql: """
                 DROP INDEX IF EXISTS idx_tracks_missing_replaygain;
                 CREATE INDEX IF NOT EXISTS idx_tracks_missing_rg_v2 ON tracks(is_offline, is_corrupt, date_added DESC)
@@ -1312,9 +1348,8 @@ public actor LibraryDatabase {
                 defer { sqlite3_finalize(ps) }
                 if sqlite3_step(ps) == SQLITE_ROW {
                     let json = columnString(ps, 0)
-                    if let data = json.data(using: .utf8),
-                       let prefs = try? JSONDecoder().decode(AppPreferences.self, from: data) {
-                        shouldGuardAllTracks = (prefs.tagWritePolicy == .neverModifyFiles)
+                    if let data = json.data(using: .utf8) {
+                        shouldGuardAllTracks = decodePreferencesResiliently(from: data).tagWritePolicy == .neverModifyFiles
                     }
                 }
             }
@@ -1500,21 +1535,9 @@ public actor LibraryDatabase {
 
         let decoder = JSONDecoder()
         let encoder = JSONEncoder()
-        var storedPrefs: AppPreferences? = existingPrefsData.flatMap { try? decoder.decode(AppPreferences.self, from: $0) }
-        if storedPrefs == nil, let data = existingPrefsData,
-           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            var fallback = AppPreferences()
-            if let idStr = obj["activeLayoutID"] as? String, let uuid = UUID(uuidString: idStr) {
-                fallback.activeLayoutID = uuid
-            }
-            if let presetStr = obj["activeLayoutPreset"] as? String, let preset = SKLayoutPreset(rawValue: presetStr) {
-                fallback.activeLayoutPreset = preset
-            }
-            if let themeStr = obj["themePreset"] as? String, let theme = SKThemePreset(rawValue: themeStr) {
-                fallback.themePreset = theme
-                fallback.accentColor = SKAccentColor.defaultAccent(for: theme)
-            }
-            storedPrefs = fallback
+        // The same careful reading as at every start: one value that can't be read must not cost all the others.
+        let storedPrefs = existingPrefsData.flatMap { data in
+            (try? JSONSerialization.jsonObject(with: data)) is [String: Any] ? decodePreferencesResiliently(from: data) : nil
         }
         let activeIDBeforeMigration = storedPrefs?.activeLayoutID
 

@@ -1280,7 +1280,7 @@ extension LibraryDatabase {
         return Self.decodePreferencesResiliently(from: data)
     }
 
-    private static func decodePreferencesResiliently(from data: Data) -> AppPreferences {
+    static func decodePreferencesResiliently(from data: Data) -> AppPreferences {
         let decoder = JSONDecoder()
         if let decoded = try? decoder.decode(AppPreferences.self, from: data) {
             return decoded
@@ -1290,9 +1290,11 @@ extension LibraryDatabase {
         let encoder = JSONEncoder()
         guard let storedObj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let defaultData = try? encoder.encode(defaults),
-              let defaultObj = try? JSONSerialization.jsonObject(with: defaultData) as? [String: Any] else {
+              let allDefaults = try? JSONSerialization.jsonObject(with: defaultData) as? [String: Any] else {
             return defaults
         }
+        // What is not stored stays out: for the settings version 1.0 did not have, the decoder follows the ones it had.
+        let defaultObj = allDefaults.filter { storedObj[$0.key] != nil }
 
         var merged = deepMergeJSON(base: defaultObj, overlay: storedObj)
 

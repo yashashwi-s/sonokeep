@@ -288,6 +288,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         static let stereoMatrix = "audio.sonokeep.mobile.stereoMatrix.v1"
         static let convolution = "audio.sonokeep.mobile.convolution.v1"
         static let transitionIntelligence = "audio.sonokeep.mobile.transitionIntelligence.v1"
+        static let settingsBeforeAlbumSession = "audio.sonokeep.mobile.settingsBeforeAlbumSession.v1"
         static let matchUSBDACSampleRate = "audio.sonokeep.mobile.matchUSBDACSampleRate.v1"
         static let playbackRate = "audio.sonokeep.mobile.playbackRate.v1"
         static let preservePitch = "audio.sonokeep.mobile.preservePitch.v1"
@@ -336,7 +337,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             }
         }
     }
-    @Published public private(set) var isPlaying: Bool = false
+    @Published public private(set) var isPlaying: Bool = false {
+        didSet { if oldValue, !isPlaying, isAppInBackground { saveBeforeSleep() } }
+    }
     @Published public private(set) var isMiniPlayerDismissed: Bool = false
     @Published public private(set) var activeEarMatchPreviewToken: UUID? = nil
     public var currentTime: Double {
@@ -817,6 +820,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     var songsKeptForUndo: Int { (undoStack + redoStack).reduce(0) { $0 + $1.leaving.count } }
     private var destinationUndoTask: Task<Void, Never>?
     private var resumeWriteTask: Task<Void, Never>?
+    private(set) var lastSaveBeforeSleep: Task<Void, Never>?
     private var playWriteTask: Task<Void, Never>?
     private var savedQueueWriteTask: Task<Void, Never>?
     private var restoreTask: Task<Void, Never>?
@@ -933,6 +937,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private let loudnessScanner: MobileLoudnessBackgroundScanner?
     private let loudnessBackgroundPolicy: LoudnessBackgroundPolicyBox
     private var loudnessScanStart: Task<Void, Never>?
+    /// What was measured since the app started. The lists on screen keep the copies of the songs they were made with.
+    private var measuredLoudness: [UUID: (gain: Double, peak: Double, at: Date)] = [:]
     private let enableSystemIntegration: Bool
     private let logger = Logger(subsystem: "audio.sonokeep.mac", category: "MobilePlayback")
 
@@ -1150,6 +1156,15 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         self.persistedLyricsOffsets = Self.loadCodable([String: Double].self, from: userDefaults, key: DefaultsKey.lyricsOffsets) ?? [:]
         self.savedQueueSessionStates = Self.loadCodable([String: SavedQueueSessionState].self, from: userDefaults, key: DefaultsKey.savedQueueSessionStates) ?? [:]
         self.savedQueueShuffleModes = Self.loadCodable([String: ShuffleMode].self, from: userDefaults, key: DefaultsKey.savedQueueShuffleModes) ?? [:]
+
+        // The app ended during an Album Session, which had switched these off.
+        if let before = Self.loadCodable(AlbumSessionPlaybackState.self, from: userDefaults, key: DefaultsKey.settingsBeforeAlbumSession) {
+            self.crossfadeEnabled = before.crossfadeEnabled
+            self.transitionSettings.skipSilenceEnabled = before.skipSilenceEnabled
+            userDefaults.set(before.crossfadeEnabled, forKey: DefaultsKey.crossfadeEnabled)
+            persistCodable(self.transitionSettings, forKey: DefaultsKey.transitionIntelligence)
+            userDefaults.removeObject(forKey: DefaultsKey.settingsBeforeAlbumSession)
+        }
 
         // Sync initial engine config
         self.engine.crossfadeEnabled = self.crossfadeEnabled
@@ -2058,6 +2073,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             transitionSettings.skipSilenceEnabled = state.skipSilenceEnabled
         }
         repeatMode = RepeatMode(rawValue: state.repeatMode) ?? .off
+        if !albumSessionController.isSessionActive {
+            userDefaults.removeObject(forKey: DefaultsKey.settingsBeforeAlbumSession)
+        }
         refreshPreloadedNextTrack()
         updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
     }
@@ -2081,6 +2099,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             undoStack[undoStack.count - 1].startsAlbumSession = true
         }
         // Only now: the saved queue and Undo have noted the order, shuffle and repeat of the queue that is left.
+        persistCodable(currentAlbumSessionPlaybackState(), forKey: DefaultsKey.settingsBeforeAlbumSession)
         applyAlbumSessionPlaybackState(.sessionLocked)
         saveResumePosition()
         queueSourceLabel = sourceLabel
@@ -3810,6 +3829,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         let trackURL = URL(fileURLWithPath: track.filePath)
         let lrcURL = trackURL.deletingPathExtension().appendingPathExtension("lrc")
         try lrcText.write(to: lrcURL, atomically: true, encoding: .utf8)
+        // The lyrics in the library go before the file, so the old times there must not come back.
+        if let database, let row = try await database.fetchTrack(id: track.id) {
+            try await database.updateLyrics(trackID: row.id, plain: row.lyricsPlain, syncedLRC: lrcText)
+        }
 
         if currentTrack?.id == track.id {
             let parsed = LyricsManager.parseLRC(lrcText).lines
@@ -4503,6 +4526,20 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
     }
 
+    /// With the screen off only the music keeps the app awake. When it stops, on the Lock Screen, with the headphones or at
+    /// the end of the queue, the place in the song is still being written, and iOS ends an app it suspends in the middle.
+    private func saveBeforeSleep() {
+        let time = MobileBackgroundTime("Music stopped")
+        lastSaveBeforeSleep = Task { @MainActor in
+            await persistActiveSavedQueueSnapshotIfNeeded()
+            await waitForPendingQueueWrites()
+            await hearingDoseFlushTask?.value
+            await database?.waitForEarlierWork()
+            await waitForSavedSession()
+            time.end()
+        }
+    }
+
     /// Restores low-latency foreground cadence and downscaled artwork thumbnail on return.
     public func handleEnterForeground() {
         isAppInBackground = false
@@ -4638,7 +4675,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             guard generation == playbackGeneration, queue.indices.contains(currentQueueIndex) else { return }
         }
         let resolution = resolvePlayableTrack(queue[currentQueueIndex], queueIndex: currentQueueIndex)
-        let track = resolution.track
+        let track = withMeasuredLoudness(resolution.track)
         let limit = track.effectiveDurationSeconds
         let position = max(0, min(startAtSeconds, limit > 0 ? limit : startAtSeconds))
         currentTime = position
@@ -4700,7 +4737,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             }
             return nil
         }()
-        let next: Track? = rawNext.map { resolvePlayableTrack($0, queueIndex: nextIndex).track }
+        let next: Track? = rawNext.map { withMeasuredLoudness(resolvePlayableTrack($0, queueIndex: nextIndex).track) }
         let skipPreloadForSideBreak: Bool = {
             guard let next else { return false }
             return albumSessionController.upcomingSideBreakLabel(fromTrackID: track.id, toTrackID: next.id) != nil
@@ -4828,7 +4865,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         } ?? false
         applyStopAtEnd(next: next)
         engine.isSequentialAlbumPlayback = isSequentialAlbumContext(current: currentTrack, next: next)
-        engine.preloadNextTrack(crossesSideBreak || isABLoopActive ? nil : next)
+        engine.preloadNextTrack(crossesSideBreak || isABLoopActive ? nil : next.map { withMeasuredLoudness($0) })
     }
 
     /// Whether the song fades out and the music stops with it, or the next one follows.
@@ -5080,7 +5117,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         guard generation == playbackGeneration else { return }
         writeResumePosition(trackID: newTrack.id, seconds: nil)
 
-        if repeatMode != .one || sleepTimerMode == .endOfAlbum || sleepTimerMode == .endOfQueue {
+        // Repeat One can be switched on when the next song is decoded already. That one then plays, and is the one repeated.
+        let isRepeatedSong = queue.indices.contains(currentQueueIndex) && queue[currentQueueIndex].id == newTrack.id
+        if repeatMode != .one || !isRepeatedSong || sleepTimerMode == .endOfAlbum || sleepTimerMode == .endOfQueue {
             if currentQueueIndex + 1 < queue.count && queue[currentQueueIndex + 1].id == newTrack.id {
                 currentQueueIndex += 1
             } else if repeatMode == .all, currentQueueIndex + 1 >= queue.count, queue.first?.id == newTrack.id {
@@ -5102,22 +5141,25 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             }
         }
 
-        currentTrack = newTrack
+        // The player was given this song when the one before it began. A heart, stars or new tags since then are in the queue.
+        let song = queue.indices.contains(currentQueueIndex) && queue[currentQueueIndex].id == newTrack.id
+            ? withMeasuredLoudness(queue[currentQueueIndex]) : newTrack
+        currentTrack = song
         isMiniPlayerDismissed = false
-        isCurrentTrackLoved = newTrack.isLoved
+        isCurrentTrackLoved = song.isLoved
         // After a crossfade the song has been heard for some seconds, and the Lock Screen counts on from here.
-        let heard = engine.currentTrack?.id == newTrack.id ? engine.currentPlaybackTimeSeconds : 0.0
-        currentTime = heard.isFinite ? max(0.0, min(heard, max(0.0, newTrack.effectiveDurationSeconds))) : 0.0
-        duration = newTrack.effectiveDurationSeconds
+        let heard = engine.currentTrack?.id == song.id ? engine.currentPlaybackTimeSeconds : 0.0
+        currentTime = heard.isFinite ? max(0.0, min(heard, max(0.0, song.effectiveDurationSeconds))) : 0.0
+        duration = song.effectiveDurationSeconds
         clearABLoop()
-        restoreLyricsOffset(for: newTrack)
-        applyFormatSnapshotToTelemetry(formatSnapshot, fallbackTrack: newTrack)
+        restoreLyricsOffset(for: song)
+        applyFormatSnapshotToTelemetry(formatSnapshot, fallbackTrack: song)
         syncEngineDSPStagesToTelemetry()
-        resetPlaySession(for: newTrack)
+        resetPlaySession(for: song)
         playSessionLastTickWallTime = Date()
 
         if albumSessionController.isSessionActive {
-            albumSessionController.handleTrackStarted(newTrack, telemetry: telemetry)
+            albumSessionController.handleTrackStarted(song, telemetry: telemetry)
             if let finishedID = finishedTrack?.id,
                let breakLabel = albumSessionController.upcomingSideBreakLabel(fromTrackID: finishedID, toTrackID: newTrack.id) {
                 engine.pause()
@@ -5129,7 +5171,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             }
         }
 
-        loadArtworkAndLyricsAsync(for: newTrack)
+        loadArtworkAndLyricsAsync(for: song)
         Task { @MainActor [weak self] in
             await self?.refreshBookmarksForCurrentTrack()
             await self?.refreshPracticeLoopsForCurrentTrack()
@@ -5923,7 +5965,18 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
     }
 
-    private func applyComputedLoudness(trackID: UUID, result: ReplayGainResult) {
+    /// A song from a list on screen does not know that it was measured meanwhile, and was played without levelling.
+    private func withMeasuredLoudness(_ track: Track) -> Track {
+        guard track.replayGainTrackDb == nil, let measured = measuredLoudness[track.id],
+              track.dateModified <= measured.at else { return track }
+        var levelled = track
+        levelled.replayGainTrackDb = measured.gain
+        levelled.replayGainTrackPeak = measured.peak
+        return levelled
+    }
+
+    func applyComputedLoudness(trackID: UUID, result: ReplayGainResult) {
+        measuredLoudness[trackID] = (result.trackGainDb, result.trackPeak, Date())
         if var track = currentTrack, track.id == trackID {
             track.replayGainTrackDb = result.trackGainDb
             track.replayGainTrackPeak = result.trackPeak
@@ -5934,9 +5987,34 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             queue[i].replayGainTrackDb = result.trackGainDb
             queue[i].replayGainTrackPeak = result.trackPeak
         }
+        // The player has its own copy of the song that follows.
+        if currentTrack?.id != trackID, nextTrackCandidate()?.id == trackID { refreshPreloadedNextTrack() }
     }
 
     // MARK: - Artwork Downscaling, Subtle Color Tint & Local Lyrics
+
+    /// A song of a list comes without its lyrics. The library has them, also those that were typed, imported or synced and
+    /// are not in the file. Once someone changed or cleared them here, the file has no say any more.
+    nonisolated private static func lyrics(of track: Track, at file: URL, in database: LibraryDatabase?) async -> LyricsData {
+        func text(_ value: String?) -> String? {
+            value?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ? value : nil
+        }
+        var song = track
+        if let database, let kept = try? await database.fetchLyrics(trackID: track.id) {
+            let plain = text(kept.plain)
+            let synced = text(kept.syncedLRC)
+            if plain != nil || synced != nil {
+                song.lyricsPlain = plain
+                song.lyricsSyncedLRC = synced
+                if track.userEditedFields.contains(TrackMetadataField.lyrics.rawValue) {
+                    return LyricsData(plainText: plain, syncedLRC: synced)
+                }
+            } else if track.userEditedFields.contains(TrackMetadataField.lyrics.rawValue), !track.hasLyrics {
+                return LyricsData()
+            }
+        }
+        return LyricsManager.loadLyrics(for: file, track: song)
+    }
 
     private func loadArtworkAndLyricsAsync(for track: Track) {
         let inBackground = isAppInBackground
@@ -5981,7 +6059,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             let (lyricsData, syncedLines) = await Task.detached(priority: .userInitiated) { () -> (LyricsData, [SyncedLyricLine]) in
                 let lease = accessResolver?(fileURL.path)
                 defer { lease?() }
-                let loaded = LyricsManager.loadLyrics(for: fileURL, track: track)
+                let loaded = await Self.lyrics(of: track, at: fileURL, in: db)
                 guard let lrc = loaded.syncedLRC, !lrc.isEmpty else { return (loaded, []) }
                 return (loaded, LyricsManager.parseLRC(lrc).lines)
             }.value

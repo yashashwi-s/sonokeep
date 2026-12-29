@@ -62,6 +62,7 @@ extension LibraryDatabase {
                 let values = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
                 guard values.isRegularFile == true, values.isSymbolicLink != true else { continue }
                 try FileManager.default.removeItem(at: file)
+                Self.removeLyricsFile(of: file)
             } catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile {
                 continue
             } catch {
@@ -69,6 +70,19 @@ extension LibraryDatabase {
             }
         }
         return failed
+    }
+
+    /// The words beside a song that is gone. The next song with this file name would show them as its own.
+    private static func removeLyricsFile(of song: URL) {
+        let stem = song.deletingPathExtension()
+        let lyrics = stem.appendingPathExtension("lrc")
+        let files = FileManager.default
+        guard files.fileExists(atPath: lyrics.path) else { return }
+        // They can belong to the same song in another format.
+        let isShared = SupportedMobileFormats.supportedExtensions.contains { ending in
+            [ending, ending.uppercased()].contains { files.fileExists(atPath: stem.appendingPathExtension($0).path) }
+        }
+        if !isShared { try? files.removeItem(at: lyrics) }
     }
 
     // MARK: - Schema v6 Change Log (Fast Delta Sync)
@@ -449,7 +463,10 @@ extension LibraryDatabase {
             )
             var historyByTrackID: [UUID: [String: Date]] = [:]
             var changedIDs = Set<UUID>()
-            var recordedEdits: [(previous: Track, updated: Track, timestamp: Date)] = []
+            var recordedOrder: [UUID] = []
+            var recordedInitialByID: [UUID: Track] = [:]
+            var recordedUpdatedByID: [UUID: Track] = [:]
+            var recordedTimestampByID: [UUID: Date] = [:]
             for edit in edits {
                 guard let track = tracks[edit.trackID] else { continue }
                 var history: [String: Date]
@@ -471,9 +488,15 @@ extension LibraryDatabase {
                 tracks[track.id] = outcome.mergedTrack
                 changedIDs.insert(track.id)
 
+                if recordedInitialByID[track.id] == nil {
+                    recordedInitialByID[track.id] = track
+                    recordedOrder.append(track.id)
+                }
+                let latestTimestamp = max(edit.updatedAt, recordedTimestampByID[track.id] ?? edit.updatedAt)
+                recordedTimestampByID[track.id] = latestTimestamp
                 var snapshotUpdated = outcome.mergedTrack
-                snapshotUpdated.tagsUpdatedAt = edit.updatedAt
-                recordedEdits.append((previous: track, updated: snapshotUpdated, timestamp: edit.updatedAt))
+                snapshotUpdated.tagsUpdatedAt = latestTimestamp
+                recordedUpdatedByID[track.id] = snapshotUpdated
 
                 for field in outcome.appliedFields {
                     history[field] = max(edit.updatedAt, history[field] ?? edit.updatedAt)
@@ -485,25 +508,38 @@ extension LibraryDatabase {
                 changedIDs.insert(id)
             }
             try upsertTracks(changedIDs.compactMap { tracks[$0] }, originDeviceID: peerID)
-            for entry in recordedEdits {
+            if !recordedOrder.isEmpty {
                 let txID = UUID()
-                let snapshot = TagSnapshot(
-                    transactionID: txID,
-                    trackID: entry.previous.id,
-                    filePath: entry.previous.filePath,
-                    createdAt: entry.timestamp,
-                    operationName: "Phone Sync",
-                    previousTrack: entry.previous
-                )
+                let operationName = String(localized: "iPhone Sync Tag Edit")
+                var snapshots: [TagSnapshot] = []
+                snapshots.reserveCapacity(recordedOrder.count)
+                var latestBatchTimestamp: Date = .distantPast
+                for trackID in recordedOrder {
+                    guard let previous = recordedInitialByID[trackID],
+                          let timestamp = recordedTimestampByID[trackID] else { continue }
+                    if timestamp > latestBatchTimestamp {
+                        latestBatchTimestamp = timestamp
+                    }
+                    snapshots.append(
+                        TagSnapshot(
+                            transactionID: txID,
+                            trackID: previous.id,
+                            filePath: previous.filePath,
+                            createdAt: timestamp,
+                            operationName: operationName,
+                            previousTrack: previous
+                        )
+                    )
+                }
                 let tx = TagEditTransaction(
                     id: txID,
-                    operationName: "Phone Sync",
-                    createdAt: entry.timestamp,
-                    snapshots: [snapshot],
+                    operationName: operationName,
+                    createdAt: latestBatchTimestamp == .distantPast ? Date() : latestBatchTimestamp,
+                    snapshots: snapshots,
                     writePolicyAtCommit: writePolicy,
                     modifiedFilesOnDisk: false
                 )
-                try saveTagTransaction(tx, updatedTracksByID: [entry.previous.id: entry.updated])
+                try saveTagTransaction(tx, updatedTracksByID: recordedUpdatedByID)
             }
         }
     }

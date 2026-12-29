@@ -106,6 +106,27 @@ final class LibraryDatabaseTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: shared.path))
     }
 
+    /// The words beside a removed song stayed, and the next song with that file name showed them.
+    func testMobileRemovalTakesTheLyricsFileAlongUnlessAnotherFormatOfTheSongStays() async throws {
+        let fm = FileManager.default
+        let root = try tempDirURL()
+        defer { try? fm.removeItem(at: root) }
+        for name in ["Alone.flac", "Alone.lrc", "Both.flac", "Both.MP3", "Both.lrc", "Other.lrc"] {
+            try Data([1]).write(to: root.appendingPathComponent(name))
+        }
+        func left() throws -> [String] { try fm.contentsOfDirectory(atPath: root.path).sorted() }
+        let db = try LibraryDatabase.inMemory()
+        let alone = Track(filePath: root.appendingPathComponent("Alone.flac").path, format: .flac)
+        let both = Track(filePath: root.appendingPathComponent("Both.flac").path, format: .flac)
+        let last = Track(filePath: root.appendingPathComponent("Both.MP3").path, format: .mp3)
+        try await db.upsertTracks([alone, both, last])
+
+        _ = try await db.deleteMobileTracks(ids: [alone.id, both.id], managedDirectory: root)
+        XCTAssertEqual(try left(), ["Both.MP3", "Both.lrc", "Other.lrc"])
+        _ = try await db.deleteMobileTracks(ids: [last.id], managedDirectory: root)
+        XCTAssertEqual(try left(), ["Other.lrc"])
+    }
+
     func testMobileRemovalProtectsSiblingFoldersDirectoriesAndLinks() async throws {
         let fm = FileManager.default
         let container = try tempDirURL()
