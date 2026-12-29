@@ -84,7 +84,12 @@ final class UndoFilingPairsAndPartTests: XCTestCase {
     func testAnAlbumInOneFileKeepsTheNameItsSheetLooksFor() throws {
         let inbox = folder.appendingPathComponent("Inbox/Rip", isDirectory: true)
         try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
-        try TestAudioFixtures.writeSineWAV(to: inbox.appendingPathComponent("Artist - Album.wav"), durationSeconds: 1)
+        let song = inbox.appendingPathComponent("Artist - Album.wav")
+        try TestAudioFixtures.writeSineWAV(to: song, durationSeconds: 1)
+        var tags = try MetadataIO.readTrack(at: song).track
+        tags.title = "The Whole Album"
+        tags.artists = ["Artist"]
+        try MetadataIO.serializeUpdatedFile(originalData: Data(contentsOf: song), fileExtension: "wav", track: tags, artworks: []).write(to: song)
         try Data("""
         PERFORMER "Artist"
         TITLE "Album"
