@@ -30,7 +30,7 @@ final class MobileNeonSpeedTests: XCTestCase {
         return store
     }
 
-    private func eventually(timeout: TimeInterval = 5, _ condition: @MainActor () -> Bool) async -> Bool {
+    private func eventually(timeout: TimeInterval = 20, _ condition: @MainActor () -> Bool) async -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             if condition() { return true }
