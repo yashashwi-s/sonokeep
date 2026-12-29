@@ -37,6 +37,8 @@ typedef struct SKAPEDecoder SKAPEDecoder;
 SKVorbisDecoder *sk_vorbis_open_file(const char *path, SKCodecInfo *out_info, SKCodecError *out_err);
 int64_t sk_vorbis_read_f32(SKVorbisDecoder *dec, float *interleaved_out, int64_t max_frames, SKCodecError *out_err);
 SKCodecError sk_vorbis_seek(SKVorbisDecoder *dec, int64_t target_frame);
+/* How many damaged places have been read so far. They are played as silence, everything behind them stays in its place. */
+int64_t sk_vorbis_damaged_places(const SKVorbisDecoder *dec);
 void sk_vorbis_close(SKVorbisDecoder *dec);
 
 /* WavPack v4/v5 (.wv) */

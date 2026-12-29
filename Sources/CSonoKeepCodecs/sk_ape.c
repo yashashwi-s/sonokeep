@@ -851,8 +851,8 @@ struct SKAPEDecoder {
     int64_t total_pcm_frames;
     float pcm_scale;
 
-    /* Seektable (one byte offset per APE frame) */
-    uint32_t *seektable;
+    /* Seektable (one byte offset per APE frame). In the file it has 32 bits and starts again at 0 every 4 GB. */
+    uint64_t *seektable;
 
     /* Reusable byte-swapped frame buffer */
     uint8_t *frame_buf;
@@ -971,8 +971,8 @@ static SKCodecError ape_start_frame(SKAPEDecoder *dec, uint32_t frame_idx) {
         return SK_CODEC_ERR_CORRUPT;
     }
 
-    uint32_t st0 = dec->seektable[0];
-    uint32_t st_cur = dec->seektable[frame_idx];
+    uint64_t st0 = dec->seektable[0];
+    uint64_t st_cur = dec->seektable[frame_idx];
     if (st_cur < st0) {
         return SK_CODEC_ERR_CORRUPT;
     }
@@ -985,7 +985,7 @@ static SKCodecError ape_start_frame(SKAPEDecoder *dec, uint32_t frame_idx) {
 
     uint64_t file_end;
     if (frame_idx + 1U < dec->total_ape_frames) {
-        uint32_t st_next = dec->seektable[frame_idx + 1U];
+        uint64_t st_next = dec->seektable[frame_idx + 1U];
         if (st_next < st_cur) {
             return SK_CODEC_ERR_CORRUPT;
         }
@@ -1624,33 +1624,39 @@ SKAPEDecoder *sk_ape_open_file(const char *path, SKCodecInfo *out_info, SKCodecE
         return NULL;
     }
 
-    dec->seektable = (uint32_t *)malloc((size_t)seektable_read_bytes);
+    dec->seektable = (uint64_t *)malloc((size_t)seektable_read_bytes * 2U);
     if (!dec->seektable) {
         sk_ape_close(dec);
         set_err(out_err, SK_CODEC_ERR_OOM);
         return NULL;
     }
-    if (!seek_abs(fp, seektable_pos) || !read_exact(fp, dec->seektable, (size_t)seektable_read_bytes)) {
+    if (!seek_abs(fp, seektable_pos) || !read_exact(fp, (uint8_t *)dec->seektable + seektable_read_bytes, (size_t)seektable_read_bytes)) {
         sk_ape_close(dec);
         set_err(out_err, SK_CODEC_ERR_IO);
         return NULL;
     }
 
-    /* Convert seektable from little-endian in place */
-    const uint8_t *raw_st = (const uint8_t *)dec->seektable;
+    /* The 32-bit values were read into the second half and are widened from the front */
+    const uint8_t *raw_st = (const uint8_t *)dec->seektable + seektable_read_bytes;
+    uint64_t wrapped = 0;
     for (uint32_t i = 0; i < dec->total_ape_frames; i++) {
-        dec->seektable[i] = read_le32(raw_st + (size_t)i * 4U);
+        uint64_t entry = wrapped + read_le32(raw_st + (size_t)i * 4U);
+        if (i > 0U && entry < dec->seektable[i - 1U] && file_size - wrapped > UINT32_MAX) {
+            wrapped += (uint64_t)UINT32_MAX + 1U;
+            entry += (uint64_t)UINT32_MAX + 1U;
+        }
+        dec->seektable[i] = entry;
     }
 
     /* Determine whether seektable offsets are relative to mac_offset or file start */
-    if (mac_offset > 0 && (uint64_t)dec->seektable[0] >= expected_first_rel + mac_offset) {
+    if (mac_offset > 0 && dec->seektable[0] >= expected_first_rel + mac_offset) {
         dec->seek_base = 0;
     } else {
         dec->seek_base = mac_offset;
     }
 
     /* Validate seektable monotonicity and bounds */
-    uint64_t first_audio_pos = dec->seek_base + (uint64_t)dec->seektable[0];
+    uint64_t first_audio_pos = dec->seek_base + dec->seektable[0];
     if (first_audio_pos >= file_size) {
         sk_ape_close(dec);
         set_err(out_err, SK_CODEC_ERR_CORRUPT);
@@ -1664,7 +1670,7 @@ SKAPEDecoder *sk_ape_open_file(const char *path, SKCodecInfo *out_info, SKCodecE
             return NULL;
         }
         if (whole_ape_frames == dec->total_ape_frames &&
-            dec->seek_base + (uint64_t)dec->seektable[i] >= file_size) {
+            dec->seek_base + dec->seektable[i] >= file_size) {
             /* The file was cut off inside the frame before this one */
             whole_ape_frames = i - 1U;
         }

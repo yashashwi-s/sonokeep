@@ -122,7 +122,9 @@ public enum AudioIntegrityVerifier {
         }
 
         // Container magic sanity check for FLAC / WAV / AIFF / OGG / Opus / DSD / WavPack / APE
-        if let headerProblem = checkContainerMagic(url: url, expectedFormat: track.format) {
+        // FLAC and Opus also come inside an MP4. CoreAudio reads both there.
+        let isInMP4 = (track.format == .flac || track.format == .opus) && MetadataIO.detectMagicFormat(at: url) == .aac
+        if !isInMP4, let headerProblem = checkContainerMagic(url: url, expectedFormat: track.format) {
             return AudioIntegrityResult(
                 trackID: track.id,
                 title: track.displayTitle,
@@ -140,6 +142,7 @@ public enum AudioIntegrityVerifier {
         // or fallback cleanly to NativeSandboxAudioReader for Ogg Vorbis / Opus / WavPack / APE.
         switch track.format {
         case .ogg, .opus, .wavpack, .ape:
+            if isInMP4 { return verifyWithAVAudioFile(track: track, url: url) }
             return verifyWithNativeSandboxCodec(track: track, url: url)
         case .dsf, .dff:
             return verifyDSDContainer(track: track, url: url, fileSize: size)
@@ -333,6 +336,7 @@ public enum AudioIntegrityVerifier {
                 if got == 0 { break }
                 decodedTotal += Int64(got)
             }
+            if reader.damagedPlaces > 0 { throw reader.damageError }
             guard info.sampleRate > 0, decodedTotal > 0 else {
                 return AudioIntegrityResult(
                     trackID: track.id,
@@ -455,11 +459,11 @@ public enum AudioIntegrityVerifier {
                 return String(localized: "Invalid Ogg container signature (expected 'OggS')")
             }
         case .wavpack:
-            if magic4 != "wvpk" {
+            if magic4 != "wvpk" && !magic4.hasPrefix("ID3") {
                 return String(localized: "Invalid WavPack signature (expected 'wvpk')")
             }
         case .ape:
-            if magic4 != "MAC " {
+            if magic4 != "MAC " && !magic4.hasPrefix("ID3") {
                 return String(localized: "Invalid Monkey's Audio signature (expected 'MAC ')")
             }
         case .dsf:
