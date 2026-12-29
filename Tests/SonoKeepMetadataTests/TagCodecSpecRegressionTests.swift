@@ -207,4 +207,36 @@ final class TagCodecSpecRegressionTests: XCTestCase {
         XCTAssertEqual(dirtyTrack.title, "Kept Title")
         XCTAssertEqual(dirtyTrack.lyricsPlain, String(repeating: "a", count: 125))
     }
+
+    /// An ID3v1 tag is found by the letters "TAG" 128 bytes before the end. In an APEv2 tag they can stand there by chance, as
+    /// a part of "VINTAGE". Then the whole tag was overlooked, the song was called after its last bytes, and the next edit lost the rest.
+    func testTheLettersTAGInAnAPEv2TagAreNoID3v1Tag() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("vintage-\(UUID().uuidString).ape")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try TestAudioFixtures.writeSyntheticAPE(to: url)
+        let sound = Data(try Data(contentsOf: url).prefix(400))
+        let mp3 = Data((0..<20).flatMap { _ in [0xFF, 0xFB, 0x90, 0x00] + [UInt8](repeating: 0, count: 413) })
+        var hits = 0
+        for length in 0..<140 {
+            var track = Track(filePath: url.path, format: .ape, title: "VINTAGE", artists: ["VINTAGE"], album: "VINTAGE")
+            track.comment = String(repeating: "x", count: length)
+            track.copyright = "VINTAGE"
+            let song = APEv2Codec.writeAPEv2(originalData: sound, track: track, artworks: [])
+            guard song[(song.count - 128)..<(song.count - 125)].elementsEqual("TAG".utf8) else { continue }
+            hits += 1
+            for (name, before, data) in [("ape", sound, song), ("mp3", mp3, mp3 + song.dropFirst(sound.count))] {
+                let file = URL(fileURLWithPath: "/tmp/a.\(name)")
+                var read = try MetadataIO.readTrack(data: data, at: file).track
+                XCTAssertEqual([read.title, read.album], ["VINTAGE", "VINTAGE"], name)
+                XCTAssertEqual(read.tagTypes, [.apev2], name)
+                read.title = "Another"
+                let again = try MetadataIO.serializeUpdatedFile(originalData: data, fileExtension: name, track: read, artworks: [])
+                let after = try MetadataIO.readTrack(data: again, at: file).track
+                XCTAssertEqual([after.title, after.album], ["Another", "VINTAGE"], name)
+                XCTAssertNotNil(again.range(of: before), name)
+                XCTAssertEqual(APEv2Codec.soundEnd(in: data), before.count, name)
+            }
+        }
+        XCTAssertGreaterThan(hits, 0)
+    }
 }

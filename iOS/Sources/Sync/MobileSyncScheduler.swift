@@ -977,6 +977,8 @@ public final class MobileSyncScheduler: Sendable {
             local.playCountSyncedBaseline = plays.baseline
         } else {
             local.playCountSyncedBaseline = local.playCount
+            // The marks are of edits on the Mac. With them, the first edit here would send the Mac's own old values back as new ones.
+            local.userEditedFields = []
         }
         return local
     }

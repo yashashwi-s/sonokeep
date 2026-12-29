@@ -21,6 +21,7 @@ private actor SmallMac: SyncServerHandler {
     /// Plays and notes. A test puts an older backup in its place.
     private var history: LibraryDatabase?
     private(set) var playsSent: [Int] = []
+    private(set) var fieldsSent: [Set<String>] = []
 
     init(name: String, folder: URL) {
         serverPeerID = "mac-\(name)-\(UUID().uuidString)"
@@ -32,6 +33,12 @@ private actor SmallMac: SyncServerHandler {
     func loseNextAnswer() { losesNextAnswer = true }
     func rating(_ id: UUID) -> Int { songs[id]?.rating ?? -1 }
     func setHistory(_ new: LibraryDatabase?) { history = new }
+    /// An edit that stays in the library, because the Mac never changes files.
+    func type(comment: String, for id: UUID) {
+        songs[id]?.comment = comment
+        songs[id]?.userEditedFields = [TrackMetadataField.comment.rawValue]
+        songs[id]?.tagsUpdatedAt = Date()
+    }
     func handleSidecarSync(_ bundle: SKS3SidecarBundle, fromPeerID: String) async throws -> SKS3SidecarBundle {
         guard let history, let known = bundle.knownMark else { return SKS3SidecarBundle(originDeviceID: serverPeerID) }
         let before = try await history.sidecarMark(albumNotes: []), last = try await history.lastPlay(ofMark: known)
@@ -98,6 +105,7 @@ private actor SmallMac: SyncServerHandler {
     func handleMutationPush(_ req: SyncMutationPushMessage, fromPeerID: String) async throws -> SyncMutationAckMessage {
         pushes += 1
         let isNew = applied.insert(req.batchID).inserted
+        fieldsSent += req.tagEdits.map(\.userEditedFields)
         for delta in isNew ? req.playDeltas : [] {
             guard var song = songs[delta.trackID] else { continue }
             song.playCount += delta.playCountDelta
@@ -401,5 +409,29 @@ final class MobileTwoMacsSyncTests: XCTestCase {
         try await sync(home, listener)
         let after = await home.pushes
         XCTAssertEqual(after, pushes, "They are sent once more, not at every sync")
+    }
+
+    /// A song brings the comment along that was typed on the Mac. The phone's first own edit does not send it back as a new one:
+    /// in the meantime the Mac may have a later comment.
+    func testAnEditHereSendsOnlyWhatWasEditedHere() async throws {
+        let home = SmallMac(name: "Home", folder: folder), song = UUID()
+        try await home.put(song, file: "a", plays: 0)
+        await home.type(comment: "From the Mac", for: song)
+        let listener = try await start(home)
+        try await pair(home, listener)
+        try await sync(home, listener)
+
+        let arrived = try await database.fetchTrack(id: song)
+        var edited = try XCTUnwrap(arrived)
+        XCTAssertEqual(edited.comment, "From the Mac")
+        let time = Date()
+        edited.genres = ["Jazz"]
+        edited.userEditedFields.insert(TrackMetadataField.genres.rawValue)
+        edited.tagsUpdatedAt = time
+        try await database.upsertTracks([edited])
+        try await database.appendChangeLog(entityType: .track, entityID: song.uuidString, op: .tagEdit, updatedAt: time)
+        try await sync(home, listener)
+        let sent = await home.fieldsSent
+        XCTAssertEqual(sent, [[TrackMetadataField.genres.rawValue]])
     }
 }
