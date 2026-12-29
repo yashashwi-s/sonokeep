@@ -525,7 +525,7 @@ extension AppState {
             self?.objectWillChange.send()
         }
         manager.onCommand = { [weak self] command in
-            self?.performCommand(command, triggeredGlobally: true)
+            self?.performGlobalCommand(command, isAppInFront: NSApp?.isActive ?? true)
         }
         manager.isEnabled = preferences.globalHotkeysEnabled
         guard preferences.globalHotkeysEnabled else {
@@ -542,6 +542,21 @@ extension AppState {
         if !failed.isEmpty {
             let names = failed.map(\.title).joined(separator: ", ")
             shortcutStatusError = String(localized: "macOS could not register global shortcuts for: \(names).")
+        }
+    }
+
+    /// A shortcut that works in every app. What it opens is in a window, so the window has to come to the front with it.
+    func performGlobalCommand(_ command: SonoKeepCommandID, isAppInFront: Bool) {
+        switch command {
+        case .openCommandPalette:
+            let window = bringBrowserWindowToFront()
+            guard window.hostWindow?.attachedSheet == nil else { return }
+            // From another app the shortcut means "show it", also when it was still open here.
+            window.isCommandPalettePresented = !isAppInFront || !window.isCommandPalettePresented
+        case .toggleTheaterMode:
+            bringBrowserWindowToFront().performCommand(command, triggeredGlobally: true)
+        default:
+            performCommand(command, triggeredGlobally: true)
         }
     }
 

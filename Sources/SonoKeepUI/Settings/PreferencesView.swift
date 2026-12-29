@@ -679,7 +679,7 @@ private struct GeneralSettingsPane: View {
                 ) {
                     HStack(spacing: 8) {
                         Button("Open Setup Assistant…") {
-                            appState.openOrFrontBrowserWindow()
+                            appState.bringFirstWindowToFront()
                             appState.activeSheet = .onboarding
                         }
                         .controlSize(.small)
@@ -794,7 +794,7 @@ private struct AppearanceSettingsPane: View {
                     )
             }
             if appState.studioDraft != nil {
-                Button("View preview in library") { appState.openOrFrontBrowserWindow(); appState.studioPresented = true }
+                Button("View preview in library") { appState.bringFirstWindowToFront(); appState.studioPresented = true }
             }
         }
     }
@@ -839,7 +839,7 @@ private struct WorkspaceSettingsPane: View {
             Button("Open Live Customisation Studio…") {
                 appState.studioTab = .layout
                 appState.studioPresented = true
-                appState.openOrFrontBrowserWindow()
+                appState.bringFirstWindowToFront()
             }
             // 1. Sidebar Sections
             SettingsSectionCard(title: String(localized: "Sidebar Sections")) {
@@ -2041,8 +2041,7 @@ private struct AudioSettingsPane: View {
 
                 SettingsRow(label: String(localized: "Equalizer & DSP")) {
                     Button("Open EQ & DSP Console…") {
-                        appState.navigate(to: .eqAndDSP)
-                        appState.openOrFrontBrowserWindow()
+                        appState.bringBrowserWindowToFront().navigate(to: .eqAndDSP)
                     }
                     .controlSize(.small)
                 }
@@ -2427,8 +2426,7 @@ private struct IntegrationsSettingsPane: View {
                     subtitle: String(localized: "Opt-in AccurateRip verification and offline EAC/XLD log checking live in Library Health.")
                 ) {
                     Button("Open in Library Health") {
-                        appState.navigate(to: .libraryHealth)
-                        appState.openOrFrontBrowserWindow()
+                        appState.bringBrowserWindowToFront().navigate(to: .libraryHealth)
                     }
                     .controlSize(.small)
                 }
@@ -2768,7 +2766,7 @@ private struct LibraryAndBackupsSettingsPane: View {
                             .foregroundStyle(palette.ink)
                             .lineLimit(1)
                         Button("Manage Libraries…") {
-                            appState.openOrFrontBrowserWindow()
+                            appState.bringFirstWindowToFront()
                             appState.openLibraryManager()
                         }
                         .controlSize(.small)

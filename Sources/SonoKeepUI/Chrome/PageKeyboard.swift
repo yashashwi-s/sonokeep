@@ -38,14 +38,15 @@ enum PageKeyboard {
     }
 
     /// Call after the borrower has let go. It waits a moment for that to happen and never takes the keyboard from
-    /// something else that asked for it in the meantime, such as a sheet or another field.
-    static func giveBack(to state: AppState, in window: NSWindow? = NSApp.keyWindow, selectingFirstSong: Bool = false, tries: Int = 10) {
+    /// something else that asked for it in the meantime, such as a sheet or another field. Without `window` it is the one of
+    /// this state: what the command palette did may have brought another window to the front by now.
+    static func giveBack(to state: AppState, in window: NSWindow? = nil, selectingFirstSong: Bool = false, tries: Int = 10) {
         Task { @MainActor in
             var tries = tries
             for _ in 0..<100 where tries > 0 {
                 try? await Task.sleep(for: .milliseconds(20))
                 // A page can appear a moment before its window has the keyboard.
-                guard let window = window ?? NSApp.keyWindow else { continue }
+                guard let window = window ?? NSApp.keyWindow.map({ state.hostWindow ?? $0 }) else { continue }
                 tries -= 1
                 guard window.attachedSheet == nil, !state.isCommandPalettePresented,
                       !state.theaterPresented, !state.showsMusicWorkspace else { return }
