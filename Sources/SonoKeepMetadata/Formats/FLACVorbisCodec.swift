@@ -856,6 +856,11 @@ public enum FLACVorbisCodec {
         try parseFLACStructure(data).audioStartOffset
     }
 
+    /// The block that describes the music, with a checksum of it. Empty when there is none.
+    internal static func streamInfo(in data: Data) -> Data {
+        (try? parseFLACStructure(data).preservedBlocks.first { $0.type == 0 }?.payload) ?? Data()
+    }
+
     /// Serializes updated FLAC file bytes (used for atomic temp-file replacement).
     public static func writeFLACData(
         originalData: Data,
@@ -942,6 +947,7 @@ public enum FLACVorbisCodec {
             }
             // Clone to sibling temp file (instant APFS CoW), patch metadata region, then atomically replace
             try fm.copyItem(at: url, to: tmpURL)
+            SafeTagWriter.unlock(tmpURL)
             let handle = try FileHandle(forUpdating: tmpURL)
             do {
                 try handle.seek(toOffset: 4)

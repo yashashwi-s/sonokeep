@@ -228793,6 +228793,53 @@
         }
       }
     },
+    "“%@” holds another recording since this edit. The file was left as it is.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ enthält seit dieser Bearbeitung eine andere Aufnahme. Die Datei wurde nicht verändert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” holds another recording since this edit. The file was left as it is."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» contiene otra grabación desde esta edición. El archivo no se ha modificado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "« %@ » contient un autre enregistrement depuis cette modification. Le fichier n’a pas été modifié."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この編集のあと、「%@」は別の録音に置き換えられています。ファイルは変更していません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 편집 이후 “%@”에 다른 녹음이 들어 있습니다. 파일은 변경하지 않았습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自此次编辑以来，“%@”已换成另一段录音。文件未作改动。"
+          }
+        }
+      }
+    },
     "“%@” is not in a format SonoKeep can play.": {
       "extractionState": "manual",
       "localizations": {

@@ -937,7 +937,7 @@ extension AppState {
                 let currentTx = binding.transaction
                 let ok = await target.restoreTagTransaction(currentTx)
                 let afterRestore = target.pendingAfterRestoreCallbacks.removeValue(forKey: currentTx.id)
-                if ok {
+                if ok || target.isOver(currentTx) {
                     afterRestore?()
                 } else {
                     undoManager.removeAllActions(withTarget: redo)
@@ -1255,6 +1255,27 @@ extension AppState {
         return result
     }
 
+    /// The row an edit of a file left behind when nobody wrote it down, as after a crash. `previous` then only holds what
+    /// the file said, so whatever only the library knows (plays, ratings, hearts, edits that are not in the file) is no
+    /// part of the edit, and undo leaves it alone.
+    nonisolated static func rowOfUnknownEdit(from previous: Track, now current: Track) -> Track {
+        var fileOnly = previous
+        fileOnly.userEditedFields = current.userEditedFields
+        var row = current
+        row.copyUserEdits(from: fileOnly)
+        row.rating = previous.rating
+        row.playCount = previous.playCount
+        row.skipCount = previous.skipCount
+        row.isLoved = previous.isLoved
+        row.replayGainTrackDb = previous.replayGainTrackDb
+        row.replayGainTrackPeak = previous.replayGainTrackPeak
+        row.replayGainAlbumDb = previous.replayGainAlbumDb
+        row.replayGainAlbumPeak = previous.replayGainAlbumPeak
+        // Then the library shows the picture of the folder.
+        if previous.artworkHash?.isEmpty ?? true { copyArtworkFields(from: previous, to: &row) }
+        return row
+    }
+
     /// Takes back only what the edit from `previous` to `updated` changed in the library row `current`.
     nonisolated static func revertingTagEdit(from previous: Track, to updated: Track, in current: Track) -> Track {
         var target = applyingTagChange(from: updated, to: previous, onto: current)
@@ -1269,6 +1290,12 @@ extension AppState {
         }
         target.hasLegacyMetadataGuard = previous.hasLegacyMetadataGuard || current.hasLegacyMetadataGuard
         return target
+    }
+
+    /// Whether everything of this edit that can still be undone was undone. Then it is not offered again: a song that was
+    /// deleted or replaced since would keep all older steps from being undone.
+    func isOver(_ transaction: TagEditTransaction) -> Bool {
+        tagTransactions.first { $0.id == transaction.id }?.isRestored == true
     }
 
     @discardableResult
@@ -1303,6 +1330,7 @@ extension AppState {
             defer { runningWork.end(work) }
             var restored: [Track]
             var restoreErrors: [String] = []
+            var isDone = true
             // A song that was removed from the library since has no row. Its file is restored, but it does not come back.
             func restoredInLibrary(_ snap: TagSnapshot) -> Track? {
                 guard let current = currentTracksByID[snap.trackID] else { return nil }
@@ -1348,8 +1376,9 @@ extension AppState {
                         // The file may have been renamed or moved since the edit.
                         for index in located.snapshots.indices {
                             let snapshot = located.snapshots[index]
-                            if !FileManager.default.fileExists(atPath: snapshot.filePath),
-                               let currentPath = currentPathsByID[snapshot.trackID] {
+                            // Another song may have the old name by now, so the place in the library counts.
+                            if let currentPath = currentPathsByID[snapshot.trackID],
+                               FileManager.default.fileExists(atPath: currentPath) || !FileManager.default.fileExists(atPath: snapshot.filePath) {
                                 located.snapshots[index].filePath = currentPath
                             }
                         }
@@ -1358,6 +1387,7 @@ extension AppState {
                 }.value
                 guard self.activeLibraryGeneration == startLibraryGen else { return false }
                 restoreErrors = restoreResult.errors
+                isDone = restoreErrors.isEmpty || restoreResult.isFinal
                 let movedOnlyIDs: Set<UUID> = transaction.fileMoves.isEmpty
                     ? []
                     : Set(transaction.snapshots.filter { $0.rawTagBackupPath == nil }.map(\.trackID))
@@ -1375,7 +1405,7 @@ extension AppState {
                     }
                     let row = Self.revertingTagEdit(
                         from: previous,
-                        to: snapshotUpdatedByID[diskTrack.id] ?? current,
+                        to: snapshotUpdatedByID[diskTrack.id] ?? Self.rowOfUnknownEdit(from: previous, now: current),
                         in: current
                     )
                     merged.preserveUnrelatedLibraryOverrides(
@@ -1414,7 +1444,7 @@ extension AppState {
             }
 
             try await database.upsertTracks(restored)
-            if restoreErrors.isEmpty {
+            if isDone {
                 try await database.markTagTransactionRestored(id: transaction.id)
                 safeTagWriter.markTransactionRestored(transaction.id)
             }

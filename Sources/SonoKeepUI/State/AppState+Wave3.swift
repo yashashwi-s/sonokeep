@@ -706,15 +706,7 @@ extension AppState {
         recomputeDisplayedTracks()
 
         // Register Undo directly into SonoKeep's rollback transaction stack (tagged to current library generation)
-        let txToUndo = result.transaction
-        trackRegisteredUndoManager(undoManager)
-        undoManager?.registerUndo(withTarget: self) { target in
-            Task { @MainActor in
-                guard target.activeLibraryGeneration == startLibraryGen else { return }
-                _ = await target.restoreTagTransaction(txToUndo)
-            }
-        }
-        undoManager?.setActionName(operationName)
+        if let undoManager { registerRestoreUndo(result.transaction, named: operationName, on: undoManager) }
         showToast(String(localized: "Raw Tags Updated"), detail: String(localized: "\(countText(changes.count, "frame change")) verified on disk"))
         return result.updatedReport
     }
@@ -1543,7 +1535,8 @@ extension AppState {
         )
     }
 
-    private func registerFileMoveUndo(_ transaction: TagEditTransaction, on undoManager: UndoManager) {
+    /// Undo of a file edit or move that has no Redo.
+    private func registerRestoreUndo(_ transaction: TagEditTransaction, named name: String, on undoManager: UndoManager) {
         trackRegisteredUndoManager(undoManager)
         let expectedLibraryGen = self.activeLibraryGeneration
         let managerKey = ObjectIdentifier(undoManager)
@@ -1555,12 +1548,13 @@ extension AppState {
             }
             Task { @MainActor in
                 // The drive may be away: the undo is offered again, and all older steps stay.
-                if await !target.restoreTagTransaction(transaction), target.activeLibraryGeneration == expectedLibraryGen {
-                    target.registerFileMoveUndo(transaction, on: undoManager)
+                if await !target.restoreTagTransaction(transaction), !target.isOver(transaction),
+                   target.activeLibraryGeneration == expectedLibraryGen {
+                    target.registerRestoreUndo(transaction, named: name, on: undoManager)
                 }
             }
         }
-        undoManager.setActionName(String(localized: "Rename / Move Files"))
+        undoManager.setActionName(name)
     }
 
     /// Executes Tag Workbench file-organization moves under full H7 write exclusion and library-generation isolation
@@ -1665,7 +1659,7 @@ extension AppState {
                 self.tagTransactions = (try? await targetDB.fetchTagTransactions(limit: 100)) ?? self.tagTransactions
                 await self.reloadTracksFromDatabase()
                 if let undoManager, !completed.isEmpty {
-                    registerFileMoveUndo(finalTx, on: undoManager)
+                    registerRestoreUndo(finalTx, named: String(localized: "Rename / Move Files"), on: undoManager)
                 }
             }
             return completed.count

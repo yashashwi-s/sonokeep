@@ -405,6 +405,16 @@ public enum OggOpusCodec {
         return (headerBytes, nextSeq)
     }
 
+    /// The sound of the file without the page headers, which get new numbers and checksums with every edit.
+    internal static func soundPages(in data: Data) throws -> Data {
+        let pages = try parsePages(from: data, copyingPayload: false).pages
+        guard let bosPage = pages.first(where: { $0.isBOS }),
+              let idPacket = extractPackets(from: pages, serial: bosPage.serialNumber, maxPackets: 1).packets.first else { return Data() }
+        let isOpus = idPacket.count >= 8 && String(decoding: idPacket[0..<8], as: UTF8.self) == "OpusHead"
+        let start = extractPackets(from: pages, serial: bosPage.serialNumber, maxPackets: isOpus ? 2 : 3).nextPageIndex
+        return pages[min(start, pages.count)...].reduce(into: Data()) { $0.append($1.payload) }
+    }
+
     /// Restores saved Ogg/Opus header pages and re-sequences remaining audio pages with valid CRCs.
     internal static func spliceHeaderPagesBackup(
         into currentData: Data,
