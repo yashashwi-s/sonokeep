@@ -1135,8 +1135,12 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 latestChangeSeq: localLatestSeq,
                 availableStorageBytes: availableBytes
             ))
-            peer.lastInSeq = Self.firstChangeToAskFor(known: peer.lastInSeq, latestOnMac: answer.latestChangeSeq)
+            let known = peer.lastInSeq
+            peer.lastInSeq = Self.firstChangeToAskFor(known: known, latestOnMac: answer.latestChangeSeq)
             if try await macHasAnotherPast(session: session, peer: peer) { peer.lastInSeq = 0 }
+            // An older backup on the Mac does not have what this device has sent since then, so that is sent again. The
+            // newer edit wins, as always.
+            if peer.lastInSeq < known { peer.lastOutSeq = 0 }
             try Task.checkCancellation()
 
             // 2. Bidirectional LWW scope sync

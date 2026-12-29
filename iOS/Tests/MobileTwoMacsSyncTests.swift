@@ -15,6 +15,7 @@ private actor SmallMac: SyncServerHandler {
     private var changes: [ChangeLogEntry] = []
     private var applied = Set<UUID>()
     private var losesNextAnswer = false
+    private var backup: (songs: [UUID: Track], changes: [ChangeLogEntry]) = ([:], [])
     private(set) var pushes = 0
 
     init(name: String, folder: URL) {
@@ -25,6 +26,9 @@ private actor SmallMac: SyncServerHandler {
 
     func plays(_ id: UUID) -> Int { songs[id]?.playCount ?? -1 }
     func loseNextAnswer() { losesNextAnswer = true }
+    func rating(_ id: UUID) -> Int { songs[id]?.rating ?? -1 }
+    func makeBackup() { backup = (songs, changes) }
+    func putBackupBack() { (songs, changes) = backup }
 
     /// Adds a song, or puts another file and more plays in its place.
     func put(_ id: UUID, file: String, plays: Int) throws {
@@ -67,6 +71,15 @@ private actor SmallMac: SyncServerHandler {
         for delta in isNew ? req.playDeltas : [] {
             guard var song = songs[delta.trackID] else { continue }
             song.playCount += delta.playCountDelta
+            songs[song.id] = song
+            changes.append(ChangeLogEntry(
+                seq: Int64(changes.count + 1), entityType: .track, entityID: song.id.uuidString, op: .upsert, updatedAt: Date()
+            ))
+        }
+        for update in isNew ? req.ratingUpdates : [] {
+            guard var song = songs[update.trackID], update.updatedAt > song.ratingUpdatedAt ?? .distantPast else { continue }
+            song.rating = update.rating
+            song.ratingUpdatedAt = update.updatedAt
             songs[song.id] = song
             changes.append(ChangeLogEntry(
                 seq: Int64(changes.count + 1), entityType: .track, entityID: song.id.uuidString, op: .upsert, updatedAt: Date()
@@ -218,5 +231,30 @@ final class MobileTwoMacsSyncTests: XCTestCase {
         let row = try await database.fetchTrack(id: song)
         let counts = [row?.playCount ?? -1, await home.plays(song)]
         XCTAssertEqual(counts, [4, 4])
+    }
+
+    /// The phone asked such a Mac for everything again, but never told it once more what had been changed on the phone.
+    func testARatingReachesTheMacAgainAfterAnOlderBackupWasPutBackThere() async throws {
+        let home = SmallMac(name: "Home", folder: folder)
+        let song = UUID(), another = UUID()
+        try await home.put(song, file: "a", plays: 0)
+        try await home.put(another, file: "b", plays: 0)
+        let listener = try await start(home)
+        try await pair(home, listener)
+        try await sync(home, listener)
+        await home.makeBackup()
+        try await database.setRating(trackID: song, rating: 80)
+        for _ in 0..<2 { try await sync(home, listener) }
+        let before = await home.rating(song)
+        XCTAssertEqual(before, 80)
+
+        await home.putBackupBack()
+        for _ in 0..<2 { try await sync(home, listener) }
+        let ratings = [await home.rating(song), try await database.fetchTrack(id: song)?.rating ?? -1]
+        XCTAssertEqual(ratings, [80, 80])
+        let pushes = await home.pushes
+        try await sync(home, listener)
+        let after = await home.pushes
+        XCTAssertEqual(after, pushes, "It is sent once more, not at every sync")
     }
 }
