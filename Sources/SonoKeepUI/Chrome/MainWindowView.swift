@@ -1133,9 +1133,12 @@ public struct MainWindowView: View {
                     .scrollsSideways(below: 644)
             case .virtualTags:
                 VirtualTagsEditorView()
+                    // Else a tag of the library before stays in the editor, and Save puts it into this one.
+                    .id(appState.activeLibraryGeneration)
                     .scrollsSideways(below: 652)
             case .cueAndConverter:
                 CueAndConverterView()
+                    .id(appState.activeLibraryGeneration)
                     .scrollsSideways(below: 620)
             case .importExport:
                 ImportExportView()
