@@ -1295,6 +1295,7 @@ enum QueueListWork {
     static let immediateLimit = 500
 
     static func upcoming(in tracks: [Track], after current: Int, matching query: String) -> [Int] {
+        guard !tracks.isEmpty, current < tracks.count - 1 else { return [] }
         let first = max(0, current + 1)
         guard first < tracks.count else { return [] }
         guard !query.isEmpty else { return Array(first..<tracks.count) }
@@ -1323,7 +1324,7 @@ enum QueueListWork {
 
     /// Keeps only cached search-result indices that still point strictly after `current` and within `trackCount`.
     static func validFilteredUpcoming(_ cached: [Int], after current: Int, trackCount: Int) -> [Int] {
-        guard !cached.isEmpty, trackCount > 0 else { return [] }
+        guard !cached.isEmpty, trackCount > 0, current < trackCount - 1 else { return [] }
         let first = max(0, current + 1)
         guard first < trackCount else { return [] }
         return cached.filter { $0 >= first && $0 < trackCount }
@@ -1336,7 +1337,7 @@ enum QueueListWork {
         trackCount: Int,
         filtered: [Int]?
     ) -> IndexSet {
-        guard !offsets.isEmpty, trackCount > 0 else { return IndexSet() }
+        guard !offsets.isEmpty, trackCount > 0, current < trackCount - 1 else { return IndexSet() }
         var result = IndexSet()
         if let filtered {
             let first = max(0, current + 1)
