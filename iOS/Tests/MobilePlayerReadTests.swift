@@ -108,4 +108,38 @@ final class MobilePlayerReadTests: XCTestCase {
         XCTAssertEqual(player.currentQueueIndex, 1)
         XCTAssertTrue(player.isPlaying)
     }
+
+    // MARK: - The place in a saved queue
+
+    /// It is noted when a song begins and at a pause. Whoever cleared the queue, took the change of the queue back or saved
+    /// it under another name in the middle of an audiobook found the saved queue at the beginning of the chapter.
+    func testASavedQueueKeepsItsPlaceHoweverItIsLeft() async throws {
+        let songs = try await writeSongs("A", "B", "C", "D")
+        for way in 0..<3 {
+            let player = try makePlayer()
+            defer { player.stopPlayback() }
+            await player.play(tracks: Array(songs[2...]), startingAt: 0)
+            await player.play(tracks: Array(songs[..<2]), startingAt: 1)
+            await player.saveCurrentQueue(named: "Book \(way)")
+            let id = try XCTUnwrap(player.activeSavedQueueID)
+            player.pausePlayback()
+            try await Task.sleep(for: .milliseconds(200))
+            await player.waitForPendingQueueWrites()
+            player.currentTime = 42
+
+            switch way {
+            case 0: player.clearQueue()
+            case 1: player.undoLastQueueMutation()
+            default: await player.saveCurrentQueue(named: "Copy")
+            }
+            XCTAssertNotEqual(player.activeSavedQueueID, id)
+            await player.waitForPendingQueueWrites()
+            let fetched = try await database.fetchSavedQueue(id: id)
+            let kept = try XCTUnwrap(fetched)
+            XCTAssertEqual(kept.currentPositionSeconds, 42, "way \(way)")
+            XCTAssertEqual(kept.currentIndex, 1)
+            XCTAssertEqual(kept.trackIDs, songs[..<2].map(\.id))
+            XCTAssertEqual(kept.name, "Book \(way)")
+        }
+    }
 }

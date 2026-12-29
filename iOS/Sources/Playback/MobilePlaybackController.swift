@@ -2044,6 +2044,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     public func clearQueue() {
         if !queue.isEmpty {
             captureQueueUndoSnapshot(label: String(localized: "Clear Queue"), leaving: queue, offersToast: true)
+            storeSavedQueuePlaceBeforeLeaving()
         }
         resetQueue()
     }
@@ -2481,6 +2482,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             forSavedQueueID: snapshot.id
         )
         if snapshot.trackIDs == queue.map(\.id) {
+            storeSavedQueuePlaceBeforeLeaving()
             activeSavedQueueID = snapshot.id
             queueSourceLabel = snapshot.name
             persistImplicitSession()
@@ -2780,6 +2782,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             resetQueue()
             return
         }
+        if snap.activeSavedQueueID != activeSavedQueueID { storeSavedQueuePlaceBeforeLeaving() }
         savedQueueSwitchGeneration += 1
         let keptIndex: Int? = snap.keepsPlayingSong ? currentTrack.flatMap { playing in
             Self.occurrence(of: playing.id, in: snap.trackIDs, nearest: currentQueueIndex - snap.indexShift)
