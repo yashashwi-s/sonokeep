@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-29T18:20:00Z",
-  "now": "The twenty-fourth version is being tested on the Mac and the iPhone. It has the quicker sync. A fresh reader tries to disprove that sync at the same time.",
+  "updated": "2026-12-29T18:55:00Z",
+  "now": "The twenty-fourth version passed every test on the Mac and on the iPhone. It is the new safe version. The twenty-fifth adds the walk as a first-time user and a second reading of the sync.",
   "limits": {
-    "at": "2026-12-29T18:03:41Z",
-    "window": 79,
+    "at": "2026-12-29T18:43:00Z",
+    "window": 82,
     "reset": "2026-12-29T19:30:00Z",
-    "week": 32
+    "week": 33
   },
   "cards": [
     {
@@ -14,10 +14,11 @@
       "title": "One version of the app with everything together",
       "type": "test",
       "status": "done",
-      "note": "All parts of the app are joined into one version, and it passed every test on the Mac and on the iPhone on 27 December. That version is kept as the safe one. New repairs come on top only when they pass the same tests.",
-      "updated": "2026-12-29T11:45:00Z",
+      "note": "All parts of the app are joined into one version. The twenty-fourth version passed every test on the Mac and on the iPhone on 29 December and is kept as the safe one. New repairs come on top only when they pass the same tests.",
+      "updated": "2026-12-29T18:55:00Z",
       "commits": [
-        "4989b28e"
+        "4989b28e",
+        "134715f1"
       ],
       "media": [],
       "comments": []
@@ -305,8 +306,8 @@
       "id": "ALL-27",
       "title": "The update from the version in the store keeps everything",
       "type": "test",
-      "status": "testing",
-      "note": "The code of the version in the store made its own libraries, small ones with something of everything and large ones with 50,000 and 200,000 songs. The new version opened them, and every row was compared: no song, rating, play count, heart, playlist or folder was lost, also when the update was cut off about 90 times or the disk was full. Four small things were found and repaired: large hidden copies that could stay on the disk, one unreadable setting that reset all others, a wrong message for a damaged library, and the size of the album covers. The Mac check is running. Still open: with very large libraries the first start after the update takes a while without showing anything; that is being worked on.",
+      "status": "done",
+      "note": "The code of the version in the store made its own libraries, small ones with something of everything and large ones with 50,000 and 200,000 songs. The new version opened them, and every row was compared: no song, rating, play count, heart, playlist or folder was lost, also when the update was cut off about 90 times or the disk was full. Four small things were found and repaired: large hidden copies that could stay on the disk, one unreadable setting that reset all others, a wrong message for a damaged library, and the size of the album covers. Proved: the twenty-fourth version passed all tests on the Mac and the iPhone.",
       "commits": [
         "561dd489",
         "b61db26d",
@@ -316,14 +317,14 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-29T12:45:00Z"
+      "updated": "2026-12-29T18:55:00Z"
     },
     {
       "id": "ALL-28",
       "title": "Music goes on when the output changes, disappears or refuses",
       "type": "bug",
-      "status": "testing",
-      "note": "The real player of the Mac app was run against an imitated Mac with outputs that come, go, hang and change their rate. Twelve faults were repaired, for example: the app said it was playing but nothing was heard after an output came back; an output that cannot be opened stopped the music without a word; a hanging network drive blocked every other song; a remote Play during opening paused the song. Not tried: real Bluetooth, HDMI and AirPlay devices.",
+      "status": "done",
+      "note": "The real player of the Mac app was run against an imitated Mac with outputs that come, go, hang and change their rate. Twelve faults were repaired, for example: the app said it was playing but nothing was heard after an output came back; an output that cannot be opened stopped the music without a word; a hanging network drive blocked every other song; a remote Play during opening paused the song. Not tried: real Bluetooth, HDMI and AirPlay devices. Proved: the twenty-fourth version passed all tests on the Mac and the iPhone.",
       "commits": [
         "f791417e",
         "e9be6c7d",
@@ -336,14 +337,14 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-29T13:35:00Z"
+      "updated": "2026-12-29T18:55:00Z"
     },
     {
       "id": "ALL-29",
       "title": "Every sound number is checked against an independent calculation",
       "type": "test",
-      "status": "testing",
-      "note": "Equalizer, headphone corrections, room correction, loudness, true peak, dynamic range, dither and the bit-perfect badge were measured against references written fresh from the standards. Nearly everything was right to a tiny fraction. Repaired: mono songs played 3 dB too loud with levelling on, the suggested reduction for narrow equalizer boosts was too small, and nine explanations were wrong or hard to understand. Also repaired: a rare click with room correction.",
+      "status": "done",
+      "note": "Equalizer, headphone corrections, room correction, loudness, true peak, dynamic range, dither and the bit-perfect badge were measured against references written fresh from the standards. Nearly everything was right to a tiny fraction. Repaired: mono songs played 3 dB too loud with levelling on, the suggested reduction for narrow equalizer boosts was too small, and nine explanations were wrong or hard to understand. Also repaired: a rare click with room correction. Proved: the twenty-fourth version passed all tests on the Mac and the iPhone.",
       "commits": [
         "d9a6a19c",
         "ebe4e0c6",
@@ -353,14 +354,14 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-29T13:35:00Z"
+      "updated": "2026-12-29T18:55:00Z"
     },
     {
       "id": "ALL-30",
       "title": "Copying to a drive or player keeps the right values, also with two Macs",
       "type": "bug",
-      "status": "testing",
-      "note": "Two sync targets on one drive no longer delete each other's playlists and songs. Converted songs get the loudness, lyrics and titles of the library. Pulling the drive at any moment leaves no doubled or half files in 1,260 tries. Conversion itself is still being tested on the Mac.",
+      "status": "done",
+      "note": "Two sync targets on one drive no longer delete each other's playlists and songs. Converted songs get the loudness, lyrics and titles of the library. Pulling the drive at any moment leaves no doubled or half files in 1,260 tries. Proved: the twenty-fourth version passed all tests on the Mac and the iPhone.",
       "commits": [
         "254f29c8",
         "49b6431b",
@@ -369,14 +370,14 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-29T13:35:00Z"
+      "updated": "2026-12-29T18:55:00Z"
     },
     {
       "id": "ALL-31",
       "title": "Menus, shortcuts and lists of the Mac do what they say",
       "type": "bug",
-      "status": "testing",
-      "note": "Every menu entry, shortcut and option was followed. Repaired: commands that went to the wrong one of two windows, Copy and Queue with a selection in very large libraries, the Delete key on three pages, cut texts in German, French and Spanish, and messages that could not be read to their end.",
+      "status": "done",
+      "note": "Every menu entry, shortcut and option was followed. Repaired: commands that went to the wrong one of two windows, Copy and Queue with a selection in very large libraries, the Delete key on three pages, cut texts in German, French and Spanish, and messages that could not be read to their end. Proved: the twenty-fourth version passed all tests on the Mac and the iPhone.",
       "commits": [
         "e99b5545",
         "3db461bd",
@@ -386,14 +387,14 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-29T13:35:00Z"
+      "updated": "2026-12-29T18:55:00Z"
     },
     {
       "id": "ALL-32",
       "title": "What Apple's review asks for",
       "type": "bug",
-      "status": "testing",
-      "note": "No page promises something for later any more, the question about the local network names everything it is used for, the license of the headphone profiles is shown in full, and iPhone and iPad have a way to write to support.",
+      "status": "done",
+      "note": "No page promises something for later any more, the question about the local network names everything it is used for, the license of the headphone profiles is shown in full, and iPhone and iPad have a way to write to support. Proved: the twenty-fourth version passed all tests on the Mac and the iPhone.",
       "commits": [
         "99e10853",
         "d681b9cb",
@@ -401,14 +402,14 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-29T13:35:00Z"
+      "updated": "2026-12-29T18:55:00Z"
     },
     {
       "id": "ALL-33",
       "title": "Undo of a tag edit never damages a song and takes back only its own change",
       "type": "bug",
-      "status": "testing",
-      "note": "About 5,000 music files were changed and read again with other programs: the sound always stayed exactly the same. One serious fault was found: Undo after Permanent Gain, or after a song was replaced by a new copy, put the old beginning of the file before the new sound and broke it. That is repaired. Undoing an older edit from the list no longer takes back newer ones. The Mac check is still to come.",
+      "status": "done",
+      "note": "About 5,000 music files were changed and read again with other programs: the sound always stayed exactly the same. One serious fault was found: Undo after Permanent Gain, or after a song was replaced by a new copy, put the old beginning of the file before the new sound and broke it. That is repaired. Undoing an older edit from the list no longer takes back newer ones. Proved: the twenty-fourth version passed all tests on the Mac and the iPhone.",
       "commits": [
         "a069873d",
         "6d3a3c7d",
@@ -418,14 +419,14 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-29T13:46:00Z"
+      "updated": "2026-12-29T18:55:00Z"
     },
     {
       "id": "ALL-34",
       "title": "Songs that are moved, renamed or come back keep rating and playlists",
       "type": "bug",
-      "status": "testing",
-      "note": "The real scan ran on a real folder tree in 600 random rounds. Repaired: a song moved to another music folder lost its rating and playlists, some songs were listed twice, files renamed right after a download were not found, and different Thai and Hindi titles were taken for duplicates.",
+      "status": "done",
+      "note": "The real scan ran on a real folder tree in 600 random rounds. Repaired: a song moved to another music folder lost its rating and playlists, some songs were listed twice, files renamed right after a download were not found, and different Thai and Hindi titles were taken for duplicates. Proved: the twenty-fourth version passed all tests on the Mac and the iPhone.",
       "commits": [
         "819b3351",
         "84d35d6f",
@@ -434,14 +435,14 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-29T13:46:00Z"
+      "updated": "2026-12-29T18:55:00Z"
     },
     {
       "id": "ALL-35",
       "title": "Sync with several libraries or two Macs loses nothing",
       "type": "bug",
-      "status": "testing",
-      "note": "The real sync of phone and Mac ran against each other with cuts at any moment. With one Mac nothing was ever lost. Repaired: with two libraries on one Mac, or with two Macs, plays, ratings and edits from the phone could get lost. Still open: after an older backup is restored on the Mac, some play counts stay lower there than on the phone.",
+      "status": "done",
+      "note": "The real sync of phone and Mac ran against each other with cuts at any moment. With one Mac nothing was ever lost. Repaired: with two libraries on one Mac, or with two Macs, plays, ratings and edits from the phone could get lost. Still open: after an older backup is restored on the Mac, some play counts stay lower there than on the phone. Proved: the twenty-fourth version passed all tests on the Mac and the iPhone.",
       "commits": [
         "1f093f87",
         "c39911eb",
@@ -449,14 +450,14 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-29T13:46:00Z"
+      "updated": "2026-12-29T18:55:00Z"
     },
     {
       "id": "ALL-36",
       "title": "Damaged music files play as far as they can",
       "type": "bug",
-      "status": "testing",
-      "note": "A damaged place in an Ogg or Opus file gave loud noise or ended the song, now it is silent and the rest keeps its place. A strange tag could hold up the scan for minutes, now half a second. The decoders for WavPack, Monkey's Audio and Vorbis were compared with other programs and give the same sound.",
+      "status": "done",
+      "note": "A damaged place in an Ogg or Opus file gave loud noise or ended the song, now it is silent and the rest keeps its place. A strange tag could hold up the scan for minutes, now half a second. The decoders for WavPack, Monkey's Audio and Vorbis were compared with other programs and give the same sound. Proved: the twenty-fourth version passed all tests on the Mac and the iPhone.",
       "commits": [
         "b1f5df0d",
         "ba0cb1b8",
@@ -464,27 +465,27 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-29T13:46:00Z"
+      "updated": "2026-12-29T18:55:00Z"
     },
     {
       "id": "ALL-37",
       "title": "The first start after the update shows what it is doing",
       "type": "speed",
-      "status": "testing",
-      "note": "With a very large library the first start after the update takes some seconds. Until now nothing was to be seen in that time. Now a small window says that the library is being opened, and it is quicker. For you to look at on 2 January: the first start with a copy of a large library from the version in the store.",
+      "status": "done",
+      "note": "With a very large library the first start after the update takes some seconds. Until now nothing was to be seen in that time. Now a small window says that the library is being opened, and it is quicker. For you to look at on 2 January: the first start with a copy of a large library from the version in the store. Proved: the twenty-fourth version passed all tests on the Mac and the iPhone.",
       "commits": [
         "5e813337"
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-29T13:46:00Z"
+      "updated": "2026-12-29T18:55:00Z"
     },
     {
       "id": "ALL-38",
       "title": "Fresh eyes try to disprove today's repairs",
       "type": "test",
-      "status": "testing",
-      "note": "Four readers who had not written them attacked all repairs of the day. Most held. Four did not and are corrected: two music folders that had swapped names were taken for one, a new song under a deleted song's name took its rating, the column browser could stay empty, and changes made during a crossfade on the iPhone were forgotten. They also found older faults, for example: undoing a tag edit could overwrite later edits, your own cover picture on a drive could be replaced, and a second window opened again at launch could overwrite the saved layout.",
+      "status": "done",
+      "note": "Four readers who had not written them attacked all repairs of the day. Most held. Four did not and are corrected: two music folders that had swapped names were taken for one, a new song under a deleted song's name took its rating, the column browser could stay empty, and changes made during a crossfade on the iPhone were forgotten. They also found older faults, for example: undoing a tag edit could overwrite later edits, your own cover picture on a drive could be replaced, and a second window opened again at launch could overwrite the saved layout. Proved: the twenty-fourth version passed all tests on the Mac and the iPhone.",
       "commits": [
         "b472f845",
         "97598573",
@@ -496,14 +497,14 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-29T16:52:00Z"
+      "updated": "2026-12-29T18:55:00Z"
     },
     {
       "id": "ALL-39",
       "title": "Large libraries are as quick as in the store version or quicker",
       "type": "speed",
-      "status": "testing",
-      "note": "Measured with 200,000 songs against the version in the store. Scanning new and changed songs is now quicker than there, before it was slower. The first click on Bitrate or Track no longer sorts the whole library: 3 thousandths of a second instead of 330. Removing many songs with the way back is more than twice as quick as this morning. Still a little slower than the store version: removing songs without undo.",
+      "status": "done",
+      "note": "Measured with 200,000 songs against the version in the store. Scanning new and changed songs is now quicker than there, before it was slower. The first click on Bitrate or Track no longer sorts the whole library: 3 thousandths of a second instead of 330. Removing many songs with the way back is more than twice as quick as this morning. Still a little slower than the store version: removing songs without undo. Proved: the twenty-fourth version passed all tests on the Mac and the iPhone.",
       "commits": [
         "7c2518c9",
         "16207a20",
@@ -511,14 +512,14 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-29T16:52:00Z"
+      "updated": "2026-12-29T18:55:00Z"
     },
     {
       "id": "ALL-40",
       "title": "Import, export and backup keep what you have",
       "type": "bug",
-      "status": "testing",
-      "note": "A second import of the same iTunes library no longer replaces ratings you gave in SonoKeep, and an import says what it left out. A saved setup comes back whole. Date rules of smart playlists and the listening streak are right in countries where the clocks change at midnight.",
+      "status": "done",
+      "note": "A second import of the same iTunes library no longer replaces ratings you gave in SonoKeep, and an import says what it left out. A saved setup comes back whole. Date rules of smart playlists and the listening streak are right in countries where the clocks change at midnight. Proved: the twenty-fourth version passed all tests on the Mac and the iPhone.",
       "commits": [
         "b1a38eae",
         "f41fc872",
@@ -528,14 +529,14 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-29T17:30:00Z"
+      "updated": "2026-12-29T18:55:00Z"
     },
     {
       "id": "ALL-41",
       "title": "Everything that uses the network answers or gives up",
       "type": "bug",
-      "status": "testing",
-      "note": "Turning scrobbling off really ends it. Starting a song never waits for Last.fm. A song from a music server that is refused for a moment is asked for again. A web page is no longer saved as a cover, and server music stays out of backups.",
+      "status": "done",
+      "note": "Turning scrobbling off really ends it. Starting a song never waits for Last.fm. A song from a music server that is refused for a moment is asked for again. A web page is no longer saved as a cover, and server music stays out of backups. Proved: the twenty-fourth version passed all tests on the Mac and the iPhone.",
       "commits": [
         "c339fadf",
         "cfe82609",
@@ -544,14 +545,14 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-29T17:30:00Z"
+      "updated": "2026-12-29T18:55:00Z"
     },
     {
       "id": "ALL-42",
       "title": "Typed work is not lost on the tool pages and on the iPad",
       "type": "bug",
-      "status": "testing",
-      "note": "In libraries over 10,000 songs a tool page could disappear while you worked on it, with everything typed. It stays now. A late answer of the cover search no longer fills the next album. On the iPad a note stays open when the window changes its size, and the tag editor types without delay also with 50,000 songs chosen.",
+      "status": "done",
+      "note": "In libraries over 10,000 songs a tool page could disappear while you worked on it, with everything typed. It stays now. A late answer of the cover search no longer fills the next album. On the iPad a note stays open when the window changes its size, and the tag editor types without delay also with 50,000 songs chosen. Proved: the twenty-fourth version passed all tests on the Mac and the iPhone.",
       "commits": [
         "20f2f5ae",
         "21e8ff85",
@@ -559,14 +560,14 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-29T17:30:00Z"
+      "updated": "2026-12-29T18:55:00Z"
     },
     {
       "id": "ALL-43",
       "title": "Sync with nothing new takes no time, and a restored Mac gets its plays back",
       "type": "speed",
-      "status": "testing",
-      "note": "With 50,000 songs and 100,000 plays a sync with nothing new took 12 seconds and sent 25 MB. Now it takes a fifth of a second and sends 3 KB. When an older backup is restored on the Mac, plays the phone still knows go back to it. A heart given while the phone measures loudness is no longer lost.",
+      "status": "done",
+      "note": "With 50,000 songs and 100,000 plays a sync with nothing new took 12 seconds and sent 25 MB. Now it takes a fifth of a second and sends 3 KB. When an older backup is restored on the Mac, plays the phone still knows go back to it. A heart given while the phone measures loudness is no longer lost. Proved: the twenty-fourth version passed all tests on the Mac and the iPhone.",
       "commits": [
         "a7844c62",
         "c22fa7bf",
@@ -576,7 +577,23 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-29T18:20:00Z"
+      "updated": "2026-12-29T18:55:00Z"
+    },
+    {
+      "id": "ALL-44",
+      "title": "What a first-time user would have stumbled over",
+      "type": "bug",
+      "status": "testing",
+      "note": "Both apps were followed in the order a new person touches things. Repaired: Resume on Home could play another song, removing a music folder left the player empty while its song played on, a rule for ratings between two values could not be saved, and a radio station went on after the last window was closed.",
+      "commits": [
+        "f46ed394",
+        "ca8de750",
+        "d308e7d9",
+        "76fa64dc"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T18:55:00Z"
     }
   ],
   "replies": []
