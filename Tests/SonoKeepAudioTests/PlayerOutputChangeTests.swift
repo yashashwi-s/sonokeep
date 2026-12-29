@@ -123,21 +123,29 @@ final class PlayerOutputChangeTests: XCTestCase {
         XCTAssertEqual(player.problems, [])
     }
 
+    @MainActor private final class Report {
+        var song: UUID?
+        var seconds = 0.0
+    }
+
     /// The music stopped and nobody was told why, nor where it had been.
     func testASongThatCannotGoOnReportsItsPlace() async throws {
         let songs = try songs([120_000])
         let player = OfflinePlayer(songs: songs, speed: 1)
         defer { player.close() }
-        var reported: (song: UUID, seconds: Double)?
-        player.engine.onRestartFailed = { track, seconds, _ in reported = (track.id, seconds) }
+        let report = Report()
+        player.engine.onRestartFailed = { track, seconds, _ in
+            report.song = track.id
+            report.seconds = seconds
+        }
         await player.play(songs)
         await player.listen(30_000)
         try FileManager.default.removeItem(atPath: songs[0].track.filePath)
         reopen(player.engine)
-        await eventually { reported != nil }
+        await eventually { report.song != nil }
         XCTAssertEqual(player.engine.status, .stopped)
-        XCTAssertEqual(reported?.song, songs[0].track.id)
-        XCTAssertGreaterThan(reported?.seconds ?? 0, 0.5)
+        XCTAssertEqual(report.song, songs[0].track.id)
+        XCTAssertGreaterThan(report.seconds, 0.5)
     }
 
     /// A USB device that resets itself comes back under another number before anyone has looked.
