@@ -84,6 +84,11 @@ public struct Wave6DiscoveryLabView: View {
         .onChange(of: appState.currentTrack?.id) { _, _ in
             refreshCredits()
         }
+        // The way found before leads between other songs, but Play Journey still offered it.
+        .onChange(of: [startTrackID, endTrackID]) { _, _ in
+            journeyTask?.cancel()
+            journeySteps = []
+        }
         .onChange(of: appState.allTracks.count) { _, _ in
             bootstrapIfNeeded()
         }

@@ -24,6 +24,17 @@ final class ToolPageTests: XCTestCase {
         XCTAssertEqual(AutoTagWizardView.nearby(many, around: nil).first?.id, many[0].id)
     }
 
+    func testSaveClickedTwiceKeepsOnePracticeLoop() {
+        let song = Track(filePath: "/Music/1.flac", format: .flac, durationSeconds: 60, title: "Song")
+        let deck = RehearsalDeck()
+        deck.load(song, selection: nil)
+        XCTAssertNotNil(deck.loopToSave(song))
+        XCTAssertNil(deck.loopToSave(song))
+        deck.adjust(20, end: true, duration: 60)
+        XCTAssertNotNil(deck.loopToSave(song))
+        XCTAssertEqual(deck.loops.count, 2)
+    }
+
     func testRawTagsStayWithASongThatIsBeingEditedWhenThePlayerGoesOn() {
         let two = songs(2)
         XCTAssertEqual(TagWorkbenchView.rawTagSong(playing: two[1], edited: two[0])?.id, two[0].id)

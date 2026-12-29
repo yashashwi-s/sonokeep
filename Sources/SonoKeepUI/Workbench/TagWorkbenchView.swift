@@ -2132,7 +2132,7 @@ public struct TagWorkbenchView: View {
                                 }
                             }
                             if diffEntries.isEmpty {
-                                Text("Matches pre-edit snapshot")
+                                Text(currentTrack == nil ? "Missing" : "Matches pre-edit snapshot")
                                     .font(.caption2)
                                     .foregroundStyle(.tertiary)
                             } else {
