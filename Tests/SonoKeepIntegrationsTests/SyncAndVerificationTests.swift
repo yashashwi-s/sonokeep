@@ -393,6 +393,15 @@ final class SyncAndVerificationTests: XCTestCase {
         mockHTTP.updateHandler { _ in HTTPResponse(statusCode: 200, data: mismatchPayload) }
         let mismatchReport = try await service.verifyAlbum(trackURLs: [t1URL, t2URL, t3URL], optInToNetworkLookup: true)
         XCTAssertEqual(mismatchReport.outcome, .mismatch(tracks: [2]))
+
+        // 5. The login page of a hotel answers instead: neither a mismatch nor "not in the database"
+        mockHTTP.updateHandler { _ in HTTPResponse(statusCode: 200, data: Data(("<html>" + String(repeating: "Sign in ", count: 400)).utf8)) }
+        do {
+            let report = try await service.verifyAlbum(trackURLs: [t1URL, t2URL, t3URL], optInToNetworkLookup: true)
+            XCTFail("A web page was read as an answer: \(report.outcome)")
+        } catch let error as SonoKeepError {
+            guard case .networkError = error else { return XCTFail("\(error)") }
+        }
     }
 
     func testOfflineEACAndXLDRipLogParsing() throws {
