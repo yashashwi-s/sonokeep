@@ -264,12 +264,15 @@ public final class FolderWatcher: @unchecked Sendable {
         var hadDisconnectError = false
         var enumeratedCount = 0
 
+        // A link inside can lead back into this folder, whose files then have to get the same path again.
+        let rootAlias = RootAlias(rootURL)
+
         func add(_ found: URL, as listed: @autoclosure () -> URL) {
             if matchesAudioSource(url: found, filter: source.filter, excluded: excluded, isMacAppStore: isMacAppStore) {
-                let url = listed()
+                let url = rootAlias.asListed(listed())
                 if listedPaths.insert(url.path).inserted { discovered.append(url) }
             } else if isSkippedMacAppStoreWMA(url: found, filter: source.filter, excluded: excluded, isMacAppStore: isMacAppStore) {
-                let url = listed()
+                let url = rootAlias.asListed(listed())
                 if listedPaths.insert(url.path).inserted { skippedWMA.append(url) }
             }
         }
@@ -342,6 +345,64 @@ public final class FolderWatcher: @unchecked Sendable {
             skippedWMAURLs: sortedAsInFinder(skippedWMA),
             unreadableFolders: unreadable
         )
+    }
+
+    /// A music folder that is reached through a link has two paths. The library knows its songs under the one the folder was
+    /// added with, while messages from the system and resolved links carry the other one.
+    struct RootAlias {
+        private let root: String
+        private let resolved: String?
+
+        init(_ rootURL: URL) {
+            root = rootURL.standardizedFileURL.path
+            let real = rootURL.resolvingSymlinksInPath().standardizedFileURL.path
+            resolved = real == root || real == "/" ? nil : real
+        }
+
+        func asListed(_ url: URL) -> URL {
+            guard let resolved else { return url }
+            let path = url.path
+            if path == resolved { return URL(fileURLWithPath: root) }
+            guard path.hasPrefix(resolved + "/") else { return url }
+            return URL(fileURLWithPath: root + path.dropFirst(resolved.count))
+        }
+    }
+
+    /// Whether a scan would pass over the file, because it or a folder on the way to it is hidden, or because it lies in a
+    /// package such as a Logic project. Events from the system come for those files as well.
+    struct HiddenPlaces {
+        private let root: String
+        private let ignoresHidden: Bool
+        private var known: [String: Bool] = [:]
+
+        init(root: URL, filter: SourceFilter) {
+            self.root = root.standardizedFileURL.path
+            ignoresHidden = filter.ignoreHiddenFiles
+        }
+
+        mutating func contain(_ path: String) -> Bool {
+            var folder = (path as NSString).deletingLastPathComponent
+            guard folder.hasPrefix(root + "/") else { return false }
+            var walked: [String] = [], isHidden = false
+            while folder.count > root.count {
+                if let answer = known[folder] {
+                    isHidden = answer
+                    break
+                }
+                walked.append(folder)
+                folder = (folder as NSString).deletingLastPathComponent
+            }
+            for folder in walked.reversed() {
+                if !isHidden {
+                    if ignoresHidden, (folder as NSString).lastPathComponent.hasPrefix(".") { isHidden = true } else {
+                        let values = try? URL(fileURLWithPath: folder).resourceValues(forKeys: [.isPackageKey, .isHiddenKey])
+                        isHidden = values?.isPackage == true || (ignoresHidden && values?.isHidden == true)
+                    }
+                }
+                known[folder] = isHidden
+            }
+            return isHidden
+        }
     }
 
     private static func sortedAsInFinder(_ urls: [URL]) -> [URL] {
@@ -832,6 +893,7 @@ public final class FolderWatcher: @unchecked Sendable {
         let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .isDirectoryKey, .contentModificationDateKey]
         let keySet = Set(keys)
         let excluded = ExcludePatterns(source.filter)
+        let rootAlias = RootAlias(URL(fileURLWithPath: source.rootPath))
         var snapshot: [String: Date] = [:]
         var visitedDirs: Set<String> = [rootURL.path]
         var hadDisconnectError = false
@@ -867,7 +929,7 @@ public final class FolderWatcher: @unchecked Sendable {
                                 }
                             } else if matchesAudioSource(url: resolved, filter: source.filter, excluded: excluded) {
                                 let mtime = (try? resolved.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-                                snapshot[resolved.path] = mtime
+                                snapshot[rootAlias.asListed(resolved).path] = mtime
                             }
                         }
                     }
@@ -878,7 +940,7 @@ public final class FolderWatcher: @unchecked Sendable {
                 // Skip per-file resolvingSymlinksInPath() on regular files to avoid expensive SMB/NFS realpath RPCs
                 let canonicalURL = itemURL.standardizedFileURL
                 if matchesAudioSource(url: canonicalURL, filter: source.filter, excluded: excluded) {
-                    snapshot[canonicalURL.path] = vals?.contentModificationDate ?? .distantPast
+                    snapshot[rootAlias.asListed(canonicalURL).path] = vals?.contentModificationDate ?? .distantPast
                 }
             }
         }
@@ -1081,8 +1143,10 @@ public final class FolderWatcher: @unchecked Sendable {
         var mergedDirsByPath: [String: MergedPathEntry] = [:]
 
         let excluded = ExcludePatterns(source.filter)
+        let rootAlias = RootAlias(rootURL)
+        var hiddenPlaces = HiddenPlaces(root: rootURL, filter: source.filter)
         for item in sorted {
-            let itemURL = item.path.isEmpty ? rootURL : URL(fileURLWithPath: item.path).standardizedFileURL
+            let itemURL = item.path.isEmpty ? rootURL : rootAlias.asListed(URL(fileURLWithPath: item.path).standardizedFileURL)
 
             if (item.flags & rescanTriggerFlags) != 0 {
                 let targetDir = (item.flags & FSEventStreamEventFlags(kFSEventStreamEventFlagRootChanged)) != 0
@@ -1109,7 +1173,8 @@ public final class FolderWatcher: @unchecked Sendable {
                 continue
             }
 
-            guard Self.matchesAudioSource(url: itemURL, filter: source.filter, excluded: excluded) else { continue }
+            guard Self.matchesAudioSource(url: itemURL, filter: source.filter, excluded: excluded),
+                  !hiddenPlaces.contain(itemURL.path) else { continue }
             let cleanPath = itemURL.path
             if isPathSuppressed(cleanPath, now: now) {
                 continue
