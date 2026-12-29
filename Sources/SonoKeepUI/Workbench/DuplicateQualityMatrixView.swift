@@ -1492,11 +1492,19 @@ public struct DuplicateQualityMatrixView: View {
             )
         }
 
+        // The songs that are kept have to have the plays before the rows with them go.
+        var saveError: String?
         if !updatedKeptTracks.isEmpty {
-            try? await appState.database.upsertTracks(updatedKeptTracks)
+            do {
+                try await appState.database.upsertTracks(updatedKeptTracks)
+            } catch {
+                saveError = error.plainText
+                previousKeptTracks = []
+                updatedKeptTracks = []
+            }
         }
 
-        let removeIDs = actuallyRemovedIDs
+        let removeIDs = saveError == nil ? actuallyRemovedIDs : []
         let keptByRemoved = Dictionary(
             choices.flatMap { choice in
                 choice.duplicates.filter { removeIDs.contains($0.id) }.map { ($0.id, choice.keptID) }
@@ -1538,7 +1546,9 @@ public struct DuplicateQualityMatrixView: View {
         )
         sessionStore.add(batch, appState: appState, undoManager: undoManager)
 
-        if wasStopped, failedCount == 0 {
+        if let saveError {
+            errorBanner = "\(String(localized: "Save Failed")): \(saveError) \(String(localized: "Press ⌘Z to undo."))"
+        } else if wasStopped, failedCount == 0 {
             // The groups that were not reached stay in the list.
             appState.musicRoot.latestDuplicateGroups = previousGroups.filter { group in
                 !processedGroupIDs.contains(group.id) || !targetClusters.contains { cluster in

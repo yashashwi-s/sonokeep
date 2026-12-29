@@ -944,6 +944,13 @@ public enum MP4TagCodec {
         )
     }
 
+    /// What the boxes with the sound hold, also when there are several.
+    internal static func soundBoxes(in rawData: Data) -> [Data] {
+        let data = rawData.startIndex == 0 ? rawData : Data(rawData)
+        return parseChildAtoms(in: data, range: 0..<data.count).filter { $0.type == "mdat" && $0.end <= data.count }
+            .map { data[$0.payloadStart..<$0.end] }
+    }
+
     /// Splices previously captured pre-`mdat` and post-`mdat` MP4 container bytes around the current `mdat` atom,
     /// restoring the exact pre-edit file SHA-256 even when tag edits grew/shrank `moov`, consumed `free`, or shifted `stco`/`co64`.
     internal static func spliceContainerAroundMdat(

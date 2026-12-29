@@ -88,6 +88,49 @@ final class RandomInboxTests: XCTestCase {
         }
     }
 
+    /// The app ends in the middle of a filing, by a crash or a power cut. The next start still knows the way back.
+    func testAFilingThatWasCutOffCanBeUndone() throws {
+        let root = try TestAudioFixtures.makeTempDirectory(prefix: "InboxCutOff")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let home = root.appendingPathComponent("home", isDirectory: true), frozen = root.appendingPathComponent("frozen", isDirectory: true)
+        let downloads = home.appendingPathComponent("Downloads", isDirectory: true)
+        let library = home.appendingPathComponent("Library", isDirectory: true)
+        let journal = home.appendingPathComponent("journal.json"), pattern = "%albumartist%/%album%/%track:02d% %title%"
+        for stop in 1...4 {
+            for folder in [downloads, library] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+            for (album, titles) in [("Red", ["One", "Two"]), ("Blue", ["Three", "Four"])] {
+                for (index, title) in titles.enumerated() {
+                    let name = "Ann - \(album) - 0\(index + 1) \(title)"
+                    try "song \(title)".write(to: downloads.appendingPathComponent("\(name).flac"), atomically: true, encoding: .utf8)
+                    try "words of \(title)".write(to: downloads.appendingPathComponent("\(name).lrc"), atomically: true, encoding: .utf8)
+                }
+            }
+            let before = try files(in: downloads)
+            let service = NewMusicInboxService(journalURL: journal)
+            let groups = try service.scan(
+                watchFolders: [downloads], libraryRoot: library, organizePattern: pattern, existingLibraryTracks: []
+            ).albumGroups
+            XCTAssertThrowsError(try service.fileIntoLibrary(groups: groups, libraryRoot: library, organizePattern: pattern, library: "here") { done, _ in
+                guard done == stop else { return }
+                // What the drive holds at this moment is all that is left after a power cut.
+                try FileManager.default.copyItem(at: home, to: frozen)
+                throw Stopped()
+            })
+            XCTAssertNil(NewMusicInboxService(journalURL: journal).lastFiling(inLibrary: "here"), "it was taken back, so nothing is left to undo")
+            try FileManager.default.removeItem(at: home)
+            try FileManager.default.moveItem(at: frozen, to: home)
+            XCTAssertNotEqual(try files(in: downloads), before, "\(stop)")
+
+            let next = NewMusicInboxService(journalURL: journal)
+            let undone = try next.undoLastFiling()
+            XCTAssertEqual(undone.flatMap(\.filedTracks).count, stop, "only songs that had moved")
+            XCTAssertEqual(try files(in: downloads), before, "\(stop)")
+            XCTAssertEqual(try files(in: library), [:], "\(stop)")
+            XCTAssertNil(NewMusicInboxService(journalURL: journal).lastFiling(inLibrary: "here"))
+            try FileManager.default.removeItem(at: home)
+        }
+    }
+
     /// Two albums are filed and stopped during the second one, while something new lies in the old place of the first song.
     func testASongThatCannotGoBackIsReported() throws {
         let root = try TestAudioFixtures.makeTempDirectory(prefix: "InboxBlocked")
@@ -102,7 +145,7 @@ final class RandomInboxTests: XCTestCase {
         let groups = try service.scan(watchFolders: [downloads], libraryRoot: library, organizePattern: pattern, existingLibraryTracks: []).albumGroups
         XCTAssertEqual(groups.count, 2)
         let blocked = try XCTUnwrap(groups.first?.tracks.first?.track.filePath)
-        XCTAssertThrowsError(try service.fileIntoLibrary(groups: groups, libraryRoot: library, organizePattern: pattern) { done, _ in
+        XCTAssertThrowsError(try service.fileIntoLibrary(groups: groups, libraryRoot: library, organizePattern: pattern, library: "here") { done, _ in
             guard done == 3 else { return }
             try "new".write(toFile: blocked, atomically: true, encoding: .utf8)
             throw Stopped()

@@ -318,6 +318,12 @@ public enum FileOrganizer {
         return plannedSidecars
     }
 
+    /// `moves` and those of the lyrics that `executeMoves` takes along, to write down before the first file moves.
+    public static func withLyrics(_ moves: [FileMoveRecord]) -> [FileMoveRecord] {
+        let leaving = Set(moves.map { $0.sourcePath.lowercased() })
+        return moves + moves.flatMap { lyricsMoves(with: $0, leaving: leaving) }
+    }
+
     /// Lyrics are found by the name of their song (`Song.flac`, `Song.lrc`), so they are renamed and moved with it.
     /// They stay when another file of that name, like an MP3 copy, still needs them.
     private static func lyricsMoves(with move: FileMoveRecord, leaving movingSources: Set<String> = []) -> [FileMoveRecord] {

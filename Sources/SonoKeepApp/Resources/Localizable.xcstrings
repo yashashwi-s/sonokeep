@@ -303727,6 +303727,53 @@
         }
       }
     },
+    "The earlier cover of “%@” is no longer kept. Only the tags were put back.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das frühere Cover von „%@“ ist nicht mehr gespeichert. Nur die Tags wurden zurückgesetzt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The earlier cover of “%@” is no longer kept. Only the tags were put back."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La portada anterior de «%@» ya no se conserva. Solo se han restaurado las etiquetas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La pochette précédente de « %@ » n’est plus conservée. Seuls les tags ont été rétablis."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」の以前のカバーはもう保存されていません。元に戻したのはタグだけです。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”의 이전 커버는 더 이상 보관되어 있지 않습니다. 태그만 되돌렸습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”之前的封面已不再保留。仅恢复了标签。"
+          }
+        }
+      }
+    },
     "The edits from %@ are saved in your library only. %@": {
       "extractionState": "manual",
       "localizations": {

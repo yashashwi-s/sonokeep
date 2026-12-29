@@ -7412,11 +7412,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
             if !moves.isEmpty {
                 // Saved before the first file moves: if SonoKeep ends in between, the files can still be moved back.
+                let movesWithLyrics = await Task.detached(priority: .userInitiated) { FileOrganizer.withLyrics(planned) }.value
                 try await targetDB.saveTagTransaction(TagEditTransaction(
                     id: txID,
                     operationName: String(localized: "Rename / Move Files (in progress: \(moves.count))"),
                     snapshots: snapshots,
-                    fileMoves: moves,
+                    fileMoves: movesWithLyrics,
                     writePolicyAtCommit: policy,
                     modifiedFilesOnDisk: true
                 ))

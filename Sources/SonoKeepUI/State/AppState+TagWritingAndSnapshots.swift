@@ -1392,7 +1392,9 @@ extension AppState {
                             }
                         }
                     }
-                    return try writer.restoreTransactionCollectingErrors(located, policy: policy) { work.set(done: $0) }
+                    return try writer.restoreTransactionCollectingErrors(located, policy: policy, editedTracks: snapshotUpdatedByID) {
+                        work.set(done: $0)
+                    }
                 }.value
                 guard self.activeLibraryGeneration == startLibraryGen else { return false }
                 restoreErrors = restoreResult.errors
@@ -1422,9 +1424,13 @@ extension AppState {
                         clearedOnDiskFields: [],
                         preserveContentSHA256: false
                     )
-                    // A cover that was chosen after this edit stays in the file, so it stays here too.
-                    let isCoverNewer = snapshotUpdatedByID[diskTrack.id].map { $0.artworkHash != current.artworkHash } ?? false
-                    Self.copyArtworkFields(from: isCoverNewer ? current : row, to: &merged)
+                    // A cover that was chosen after this edit stays in the file, so it stays here too. So does the one of this
+                    // edit when the earlier one is no longer kept.
+                    let staysCover = snapshotUpdatedByID[diskTrack.id].map {
+                        $0.artworkHash != current.artworkHash
+                            || $0.artworkHash != previous.artworkHash && $0.artworkHash == diskTrack.artworkHash
+                    } ?? false
+                    Self.copyArtworkFields(from: staysCover ? current : row, to: &merged)
                     merged.relativePath = row.relativePath
                     merged.replayGainTrackDb = merged.replayGainTrackDb ?? row.replayGainTrackDb
                     merged.replayGainTrackPeak = merged.replayGainTrackPeak ?? row.replayGainTrackPeak
