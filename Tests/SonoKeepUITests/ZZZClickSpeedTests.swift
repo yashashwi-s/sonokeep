@@ -156,6 +156,18 @@ private final class MainThreadSampler: @unchecked Sendable {
 /// How long the window stands still after a click, with 50,000 songs.
 @MainActor
 final class ZZZClickSpeedTests: XCTestCase {
+    /// An unoptimised build on a shared machine: the finished app needs a fraction of this. In 57 checks on GitHub's
+    /// Macs every click stayed below its number, except on pages repaired since. A page took a third of it most of the time.
+    /// The inspector shows what all 50,000 selected songs have in common.
+    private func limit(_ click: String) -> Double {
+        switch click {
+        case "select one", "select all", "select none", "panel off", "palette off", "scroll", "next song": timeLimit(175)
+        case "sort artist", "sort title", "search", "search off", "palette", "customize off", "new tab", "love": timeLimit(200)
+        case "inspector": timeLimit(500)
+        default: timeLimit(300)
+        }
+    }
+
     private func say(_ text: String) { print("zprobe: error: \(text)") }
 
     func testStandstillAfterClicks() async throws {
@@ -196,7 +208,7 @@ final class ZZZClickSpeedTests: XCTestCase {
             for (name, page) in pages { await measure(name) { state.destination = page } }
             // Other work on the shared machine can hold up one page by chance. A page that is really slow is slow again.
             for (name, page) in pages {
-                guard let place = slow.firstIndex(where: { $0.name == name }), Double(slow[place].longest) >= timeLimit(300) else { continue }
+                guard let place = slow.firstIndex(where: { $0.name == name }), Double(slow[place].longest) >= limit(name) else { continue }
                 state.destination = page == .home ? .albums : .home
                 await robot.settle(1)
                 await measure("\(name) again") { state.destination = page }
@@ -206,7 +218,7 @@ final class ZZZClickSpeedTests: XCTestCase {
             // The same second look as for the pages. `back` puts the window into the state before the click.
             func measureTwice(_ name: String, back: () -> Void, _ action: () -> Void) async {
                 await measure(name, 1, action)
-                guard let first = slow.last, Double(first.longest) >= timeLimit(300) else { return }
+                guard let first = slow.last, Double(first.longest) >= limit(name) else { return }
                 back()
                 await robot.settle(1)
                 await measure("\(name) again", 1, action)
@@ -252,11 +264,8 @@ final class ZZZClickSpeedTests: XCTestCase {
             for start in stride(from: 0, to: lines.count, by: 10) {
                 say("speed \(count) \(start): " + lines[start..<min(start + 10, lines.count)].joined(separator: ", "))
             }
-            // An unoptimised build on a shared machine: the finished app needs a fraction of this.
-            // All 50,000 songs selected or in the queue may take longer.
             for entry in slow where !entry.name.hasPrefix("first") {
-                let limit: Double = ["inspector", "queue page, full"].contains(entry.name) ? 700 : 300
-                XCTAssertLessThan(Double(entry.longest), timeLimit(limit), "\(entry.name) makes the window stand still: \(entry.work)")
+                XCTAssertLessThan(Double(entry.longest), limit(entry.name), "\(entry.name) makes the window stand still: \(entry.work)")
             }
         }
     }
