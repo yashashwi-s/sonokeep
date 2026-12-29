@@ -7,6 +7,9 @@ import AppKit
 #endif
 
 /// Regression tests for Mac app memory safety and speed optimizations.
+///
+/// The system may hold an object that is let go until the current event is over, so the tests wait for it to go. One that
+/// is kept in a circle never goes, however long they wait.
 @MainActor
 final class NeonMemorySpeedTests: XCTestCase {
     private func makeState() async throws -> AppState {
@@ -52,7 +55,8 @@ final class NeonMemorySpeedTests: XCTestCase {
             um.endUndoGrouping()
             XCTAssertTrue(um.canUndo)
         }
-        XCTAssertNil(weakTagUndoUM, "registerTagCommitUndo must not strongly retain UndoManager")
+        let isTagUndoGone = await eventually { weakTagUndoUM == nil }
+        XCTAssertTrue(isTagUndoGone, "registerTagCommitUndo must not strongly retain UndoManager")
 
         weak var weakTagRedoUM: UndoManager?
         autoreleasepool {
@@ -72,7 +76,8 @@ final class NeonMemorySpeedTests: XCTestCase {
             um.endUndoGrouping()
             XCTAssertTrue(um.canUndo)
         }
-        XCTAssertNil(weakTagRedoUM, "registerTagCommitRedo must not strongly retain UndoManager")
+        let isTagRedoGone = await eventually { weakTagRedoUM == nil }
+        XCTAssertTrue(isTagRedoGone, "registerTagCommitRedo must not strongly retain UndoManager")
 
         weak var weakPlaylistUM: UndoManager?
         autoreleasepool {
@@ -90,7 +95,8 @@ final class NeonMemorySpeedTests: XCTestCase {
             um.endUndoGrouping()
             XCTAssertTrue(um.canUndo)
         }
-        XCTAssertNil(weakPlaylistUM, "registerManualPlaylistUndo must not strongly retain UndoManager")
+        let isPlaylistGone = await eventually { weakPlaylistUM == nil }
+        XCTAssertTrue(isPlaylistGone, "registerManualPlaylistUndo must not strongly retain UndoManager")
     }
 
     func testUndoManagerDeallocatesAfterFolderSkipAndFileMoveRegistrations() async throws {
@@ -116,9 +122,8 @@ final class NeonMemorySpeedTests: XCTestCase {
             XCTAssertTrue(um.canUndo)
         }
         await registerFolderMove()
-        await Task.yield()
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
-        XCTAssertNil(weakFolderUM, "registerFolderUndo must not strongly retain UndoManager")
+        let isFolderGone = await eventually { weakFolderUM == nil }
+        XCTAssertTrue(isFolderGone, "registerFolderUndo must not strongly retain UndoManager")
 
         weak var weakSkipUM: UndoManager?
         func registerSkipToggle() async {
@@ -133,9 +138,8 @@ final class NeonMemorySpeedTests: XCTestCase {
             XCTAssertTrue(um.canUndo)
         }
         await registerSkipToggle()
-        await Task.yield()
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
-        XCTAssertNil(weakSkipUM, "registerSkipInAutomationUndo must not strongly retain UndoManager")
+        let isSkipGone = await eventually { weakSkipUM == nil }
+        XCTAssertTrue(isSkipGone, "registerSkipInAutomationUndo must not strongly retain UndoManager")
 
         state.preferences.tagWritePolicy = .canWriteTags
         weak var weakMoveUM: UndoManager?
@@ -159,9 +163,8 @@ final class NeonMemorySpeedTests: XCTestCase {
             XCTAssertTrue(um.canUndo)
         }
         try await registerFileMove()
-        await Task.yield()
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
-        XCTAssertNil(weakMoveUM, "registerFileMoveUndo must not strongly retain UndoManager")
+        let isMoveGone = await eventually { weakMoveUM == nil }
+        XCTAssertTrue(isMoveGone, "registerFileMoveUndo must not strongly retain UndoManager")
     }
 
     #if os(macOS)

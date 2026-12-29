@@ -64,7 +64,8 @@ final class CoordinatorLifetimeSafetyTests: XCTestCase {
         coordinator = nil
 
         await inFlight.value
-        XCTAssertNil(weakCoordinator)
+        let isGone = await eventually { weakCoordinator == nil }
+        XCTAssertTrue(isGone)
     }
 
     func testMusicWorkspaceSurvivesAppStateDeallocationWithoutTrapping() async throws {
