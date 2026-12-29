@@ -1,0 +1,84 @@
+import XCTest
+@testable import SonoKeepCore
+
+/// Music folders and songs that get the place of others keep what belongs to them.
+final class FoldersThatSwapNamesTests: XCTestCase {
+    private func song(_ path: String, _ title: String, rating: Int, seconds: Double, in source: LibrarySource) -> Track {
+        var track = Track(sourceID: source.id, filePath: path, format: .mp3, title: title, artists: ["Artist"])
+        track.durationSeconds = seconds
+        track.rating = rating
+        track.ratingUpdatedAt = Date(timeIntervalSince1970: 1_700_000_000 + Double(rating))
+        return track
+    }
+
+    /// "Music" becomes "Music old" and "Music new" becomes "Music" while the app is closed. The new places are told one
+    /// after the other, and the second folder has to wait until the first one has made room.
+    func testAFolderThatGetsTheNameOfAnotherOneDoesNotTakeItsSongs() async throws {
+        let db = try LibraryDatabase(inMemory: true)
+        var first = LibrarySource(name: "Music", rootPath: "/M/Music"), second = LibrarySource(name: "Music new", rootPath: "/M/Music new")
+        for source in [first, second] { try await db.upsertSource(source) }
+        let a = song("/M/Music/01.mp3", "First", rating: 80, seconds: 200, in: first)
+        let b = song("/M/Music new/01.mp3", "Second", rating: 40, seconds: 201, in: second)
+        try await db.upsertTracks([a, b])
+
+        second.rootPath = "/M/Music"
+        do {
+            try await db.relocateSource(second, from: "/M/Music new")
+            XCTFail("two folders with one path")
+        } catch {}
+        first.rootPath = "/M/Music old"
+        try await db.relocateSource(first, from: "/M/Music")
+        try await db.relocateSource(second, from: "/M/Music new")
+
+        let sources = try await db.fetchSources()
+        XCTAssertEqual(Set(sources.map(\.rootPath)), ["/M/Music", "/M/Music old"])
+        let songs = Dictionary(uniqueKeysWithValues: try await db.fetchAllTracks().map { ($0.id, $0) })
+        XCTAssertEqual(songs.count, 2)
+        XCTAssertEqual(songs[a.id]?.filePath, "/M/Music old/01.mp3")
+        XCTAssertEqual(songs[a.id]?.rating, 80)
+        XCTAssertEqual(songs[a.id]?.sourceID, first.id)
+        XCTAssertEqual(songs[b.id]?.filePath, "/M/Music/01.mp3")
+        XCTAssertEqual(songs[b.id]?.rating, 40)
+    }
+
+    /// The folder was added at its new place before it was connected again: there it is one folder.
+    func testAFolderAddedAgainGivesItsSongsBack() async throws {
+        let db = try LibraryDatabase(inMemory: true)
+        var folder = LibrarySource(name: "Old", rootPath: "/M/Old")
+        let again = LibrarySource(name: "New", rootPath: "/M/New")
+        for source in [folder, again] { try await db.upsertSource(source) }
+        var old = song("/M/Old/01.mp3", "Song", rating: 80, seconds: 200, in: folder)
+        old.dateAdded = Date(timeIntervalSince1970: 1_600_000_000)
+        var new = song("/M/New/01.mp3", "Song", rating: 0, seconds: 200, in: again)
+        new.ratingUpdatedAt = nil
+        try await db.upsertTracks([old, new])
+        folder.rootPath = "/M/New"
+        try await db.relocateSource(folder, from: "/M/Old", takingOverSameFolder: true)
+        let sources = try await db.fetchSources().map(\.id)
+        XCTAssertEqual(sources, [folder.id])
+        let songs = try await db.fetchAllTracks()
+        XCTAssertEqual(songs.map(\.id), [old.id])
+        XCTAssertEqual(songs.first?.rating, 80)
+    }
+
+    func testAnotherSongWithTheSameFileNameGivesNothingToASongThatHasItsOwn() async throws {
+        let db = try LibraryDatabase(inMemory: true)
+        let folder = LibrarySource(name: "Music", rootPath: "/M")
+        try await db.upsertSource(folder)
+        var gone = song("/M/01.mp3", "First", rating: 100, seconds: 200, in: folder)
+        (gone.playCount, gone.userEditedFields) = (50, [TrackMetadataField.title.rawValue])
+        var kept = song("/M/01.mp3", "Second", rating: 40, seconds: 300, in: folder)
+        kept.playCount = 2
+        let better = song("/M/01.mp3", "first", rating: 20, seconds: 300, in: folder)
+        for (row, plays, rating, title) in [(kept, 2, 40, "Second"), (better, 50, 100, "First")] {
+            try await db.upsertTracks([gone, row])
+            try await db.mergeTracks([gone.id: row.id])
+            let left = try await db.fetchAllTracks()
+            XCTAssertEqual(left.map(\.id), [row.id])
+            XCTAssertEqual(left.first?.playCount, plays)
+            XCTAssertEqual(left.first?.rating, rating)
+            XCTAssertEqual(left.first?.title, title)
+            try await db.deleteTracks(ids: [row.id])
+        }
+    }
+}

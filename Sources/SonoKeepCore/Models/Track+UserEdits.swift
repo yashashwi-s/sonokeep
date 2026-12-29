@@ -18,6 +18,15 @@ public extension Track {
         moveReleaseDateToYear()
     }
 
+    /// Whether the user has rated, loved, played or edited this song, and it is clearly not `other`: both its name and its
+    /// length are different. "01 Track.mp3" of a deleted album and of another one had the same place one after the other.
+    func isUsedAndAnotherSong(than other: Track) -> Bool {
+        guard rating > 0 || ratingUpdatedAt != nil || isLoved || lovedUpdatedAt != nil || playCount > 0 || !userEditedFields.isEmpty,
+              effectiveDurationSeconds > 0, other.effectiveDurationSeconds > 0,
+              abs(effectiveDurationSeconds - other.effectiveDurationSeconds) > 5 else { return false }
+        return title.compare(other.title, options: [.caseInsensitive, .diacriticInsensitive]) != .orderedSame
+    }
+
     /// Takes over every field the user edited in `source`. All other fields keep the values they have here.
     mutating func copyUserEdits(from source: Track) {
         for fieldName in source.userEditedFields {

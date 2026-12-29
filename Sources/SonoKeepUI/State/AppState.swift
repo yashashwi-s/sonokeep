@@ -7080,6 +7080,21 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             if result.isUpdated { updatedAny = true }
             if result.isMoved { movedAny = true }
         }
+        // The new place of these was still that of another folder, which has moved as well by now.
+        var waiting = foldersWaitingForTheirPlace, count = waiting.count + 1
+        foldersWaitingForTheirPlace = []
+        while !waiting.isEmpty, waiting.count < count, activeLibraryGeneration == generation, database === db {
+            count = waiting.count
+            var left: [(source: LibrarySource, oldPath: String)] = []
+            for folder in waiting {
+                do {
+                    if try await db.relocateSource(folder.source, from: folder.oldPath) > 0 { movedAny = true }
+                } catch {
+                    left.append(folder)
+                }
+            }
+            waiting = left
+        }
         guard activeLibraryGeneration == generation, database === db else { return false }
         if updatedAny {
             let stored = try? await db.fetchSources()
@@ -7087,6 +7102,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         return movedAny
     }
+
+    private var foldersWaitingForTheirPlace: [(source: LibrarySource, oldPath: String)] = []
 
     private func take(_ found: FoundFolder, for source: LibrarySource) async -> (isUpdated: Bool, isMoved: Bool) {
         func close() {
@@ -7111,8 +7128,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return (isUpdated: false, isMoved: false)
         }
         sources[index] = updated
-        let movedCount = (try? await database.relocateSource(updated, from: source.rootPath)) ?? 0
-        return (isUpdated: true, isMoved: movedCount > 0)
+        do {
+            let movedCount = try await database.relocateSource(updated, from: source.rootPath)
+            return (isUpdated: true, isMoved: movedCount > 0)
+        } catch {
+            foldersWaitingForTheirPlace.append((updated, source.rootPath))
+            return (isUpdated: true, isMoved: false)
+        }
     }
 
     public func addSource(url: URL, name: String? = nil, mode: SourceManagementMode = .nonDestructive, filter: SourceFilter = SourceFilter(), isInbox: Bool = false) async {
@@ -7203,7 +7225,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         updated.bookmarkData = bookmarkData
 
         do {
-            try await database.relocateSource(updated, from: oldPrefix)
+            try await database.relocateSource(updated, from: oldPrefix, takingOverSameFolder: true)
         } catch {
             showToast(String(localized: "Reconnect Failed"), detail: error.plainText, isError: true)
             return
@@ -8712,11 +8734,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.tagTransactions = (try? await db.fetchTagTransactions(limit: 100)) ?? self.tagTransactions
             }
 
+            // The folder may have been changed, or removed, while the scan was running. A removed one must not come back.
+            guard var updatedSource = try await database.fetchSource(id: source.id) else {
+                self.sources = try await database.fetchSources()
+                endScanStatus()
+                await reloadTracksFromDatabase()
+                return
+            }
+
             // H2: Re-check source reachability BEFORE saving `isOnline = true` or reporting "Scan Complete".
             if scanSummary.disconnectedMidScan || !FolderWatcher.isSourceOnline(source) {
-                var offlineSource = source
-                offlineSource.isOnline = false
-                try await database.upsertSource(offlineSource)
+                // With another place by now, it is only gone from the old one.
+                updatedSource.isOnline = updatedSource.rootPath != source.rootPath
+                try await database.upsertSource(updatedSource)
                 self.sources = try await database.fetchSources()
                 self.libraryStats = try await database.fetchLibraryStats()
                 endScanStatus()
@@ -8728,8 +8758,6 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 return
             }
 
-            // The source's settings may have changed while the scan was running.
-            var updatedSource = (try? await database.fetchSource(id: source.id)) ?? source
             if !scanSummary.stopped, !mayNotBeRead { updatedSource.lastScanDate = Date() }
             updatedSource.isOnline = true
             try await database.upsertSource(updatedSource)
@@ -9778,18 +9806,21 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             guard isStillBoundLibrary() else { return }
             if existingTracks.isEmpty || !known.isEmpty {
-                // Written under a passing name, or in place of another song. The song known under the new name stays it.
+                // Written under a passing name, or in place of another song. The song known under the new name stays it,
+                // unless the renamed one is clearly another song with a rating or plays of its own.
                 var merged: [UUID: UUID] = [:]
                 for old in existingTracks {
                     let same = known.first { $0.cueTrackNumber == old.cueTrackNumber && ($0.cueSheetPath == nil) == (old.cueSheetPath == nil) }
-                    if let same { merged[old.id] = same.id }
+                    guard let same else { continue }
+                    if old.isUsedAndAnotherSong(than: same) { merged[same.id] = old.id } else { merged[old.id] = same.id }
                 }
                 if !merged.isEmpty {
                     guard beginWriteOperation() else { return }
                     defer { endWriteOperation() }
                     guard (try? await db.mergeTracks(merged)) != nil, isStillBoundLibrary() else { return }
                     // Another file by now, also when it has the size and the time of the one before.
-                    let unread = merged.values.map { ($0, (fileSize: Int64(0), dateModified: Date.distantPast)) }
+                    let renamed = Set(existingTracks.map(\.id))
+                    let unread = merged.values.filter { !renamed.contains($0) }.map { ($0, (fileSize: Int64(0), dateModified: Date.distantPast)) }
                     try? await db.updateFileStamps(Dictionary(unread, uniquingKeysWith: { first, _ in first }))
                     if spotlightEnabled { try? await spotlight.deleteTracks(ids: Array(merged.keys)) }
                     let stats = try? await db.fetchLibraryStats()
@@ -9830,6 +9861,27 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             defer { endWriteOperation() }
             // The songs in it can belong to a music folder inside this one, which only hears that they are gone.
             var updatedCount = 0
+            // The music folder inside has the new name itself. Its watcher only finds nothing at the old place.
+            let movedInside = sources.filter { $0.id != sourceID && Self.path($0.rootPath, isWithinMount: oldURL.path) }
+            for inside in movedInside {
+                var moved = inside
+                moved.rootPath = newURL.path + inside.rootPath.dropFirst(oldURL.path.count)
+                moved.isOnline = true
+                updatedCount += (try? await db.relocateSource(moved, from: inside.rootPath)) ?? 0
+                guard isStillBoundLibrary() else { return }
+                if moved.watchEnabled { try? folderWatcher.startWatching(source: moved) }
+            }
+            if !movedInside.isEmpty {
+                let stored = (try? await db.fetchSources()) ?? sources
+                guard isStillBoundLibrary() else { return }
+                sources = stored
+                Task { [weak self] in
+                    for id in movedInside.map(\.id) {
+                        guard let self, let source = self.sources.first(where: { $0.id == id }) else { continue }
+                        await self.scanSource(source)
+                    }
+                }
+            }
             for id in [sourceID] + sources.map(\.id).filter({ $0 != sourceID }) {
                 updatedCount += (try? await db.updateTrackPathsForDirectoryRename(
                     sourceID: id,
@@ -9849,6 +9901,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 if hasSongs, isStillBoundLibrary() { await scanSource(source) }
                 return
             }
+            // Rows of songs that were deleted earlier from a folder of this name, before anything here is found again.
+            let merged = (try? await db.mergeRowsOfSameSongs(in: newURL.path, sourceID: sourceID)) ?? []
+            guard isStillBoundLibrary() else { return }
             // The music folder inside may have reported them as gone a moment earlier.
             let away = (try? await db.fetchOfflineTracks(in: newURL.path)) ?? []
             let there = away.isEmpty ? [] : await Task.detached(priority: .utility) {
@@ -9861,9 +9916,6 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             guard isStillBoundLibrary() else { return }
             if !there.isEmpty { _ = try? await db.upsertScannedTracks(there) }
             let returned = Set(there.map(\.id))
-            guard isStillBoundLibrary() else { return }
-            // Rows of songs that were deleted earlier from a folder of this name.
-            let merged = (try? await db.mergeRowsOfSameSongs(in: newURL.path, sourceID: sourceID)) ?? []
             guard isStillBoundLibrary() else { return }
             if !merged.isEmpty {
                 if spotlightEnabled { try? await spotlight.deleteTracks(ids: Array(merged)) }

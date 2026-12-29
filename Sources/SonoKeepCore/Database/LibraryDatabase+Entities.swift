@@ -56,17 +56,24 @@ extension LibraryDatabase {
 
     /// Saves `source` at its new root and moves its tracks' paths along, so a source can never point to one
     /// folder and its tracks to another. Returns the number of updated tracks.
+    ///
+    /// Fails while another source has the same path. That one may have been renamed as well and be told of next: "Music new"
+    /// can be "Music" now because "Music" became "Music old". Only when the user connects the folder is it
+    /// `takingOverSameFolder`: it was then added a second time at its new place before.
     @discardableResult
-    public func relocateSource(_ source: LibrarySource, from oldRootPath: String) throws -> Int {
+    public func relocateSource(
+        _ source: LibrarySource, from oldRootPath: String, takingOverSameFolder: Bool = false
+    ) throws -> Int {
         try withTransaction {
-            // The folder may have been added at its new place before it was connected again. No two folders have one path.
-            for other in try fetchSources() where other.id != source.id && other.rootPath == source.rootPath {
-                let move = try prepare("UPDATE tracks SET source_id = ? WHERE source_id = ?;")
-                defer { sqlite3_finalize(move) }
-                Self.bindText(move, 1, source.id.uuidString)
-                Self.bindText(move, 2, other.id.uuidString)
-                guard sqlite3_step(move) == SQLITE_DONE else { throw SonoKeepError.databaseError(Self.errorMessage(try requireHandle())) }
-                try deleteSource(id: other.id)
+            if takingOverSameFolder {
+                for other in try fetchSources() where other.id != source.id && other.rootPath == source.rootPath {
+                    let move = try prepare("UPDATE tracks SET source_id = ? WHERE source_id = ?;")
+                    defer { sqlite3_finalize(move) }
+                    Self.bindText(move, 1, source.id.uuidString)
+                    Self.bindText(move, 2, other.id.uuidString)
+                    guard sqlite3_step(move) == SQLITE_DONE else { throw SonoKeepError.databaseError(Self.errorMessage(try requireHandle())) }
+                    try deleteSource(id: other.id)
+                }
             }
             try upsertSource(source)
             let count = try updateTrackPathsForDirectoryRename(
@@ -74,7 +81,9 @@ extension LibraryDatabase {
                 oldPrefix: oldRootPath,
                 newPrefix: source.rootPath
             )
-            if count > 0 { try mergeRowsOfSameSongs(in: source.rootPath, sourceID: source.id, keepingOldest: true) }
+            if takingOverSameFolder, count > 0 {
+                try mergeRowsOfSameSongs(in: source.rootPath, sourceID: source.id, keepingOldest: true)
+            }
             return count
         }
     }
