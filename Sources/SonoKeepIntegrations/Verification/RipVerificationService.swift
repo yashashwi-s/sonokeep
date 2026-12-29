@@ -387,6 +387,10 @@ public final class RipVerificationService: Sendable {
             throw SonoKeepError.networkError("AccurateRip database lookup failed with HTTP \(response.statusCode)")
         }
 
+        // The address is not encrypted, so the login page of a hotel or a train can answer instead.
+        if let first = response.data.first, Int(first) != trackURLs.count {
+            throw SonoKeepError.networkError("Failed to decode the AccurateRip answer")
+        }
         let pressings = try Self.parseAccurateRipBinaryResponse(response.data)
         return Self.matchChecksums(
             checksums,

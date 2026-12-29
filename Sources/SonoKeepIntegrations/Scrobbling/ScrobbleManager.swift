@@ -365,7 +365,7 @@ public actor ScrobbleManager {
         let config = configuration
         if !dueLastFM.isEmpty {
             let client = lastFMClient
-            let outcome = await submit(dueLastFM, batchSize: LastFMClient.maxBatchSize, at: now) { batch in
+            let outcome = await submit(dueLastFM, batchSize: LastFMClient.maxBatchSize, at: now, with: config) { batch in
                 _ = try await client.scrobbleBatch(
                     batch,
                     apiKey: config.lastFMAPIKey,
@@ -378,9 +378,10 @@ public actor ScrobbleManager {
             errors += outcome.errors
         }
 
-        if !dueListenBrainz.isEmpty {
+        // Turned off, or signed in differently, while Last.fm was answering.
+        if !dueListenBrainz.isEmpty, configuration == config {
             let client = listenBrainzClient
-            let outcome = await submit(dueListenBrainz, batchSize: ListenBrainzClient.maxImportBatchSize, at: now) { batch in
+            let outcome = await submit(dueListenBrainz, batchSize: ListenBrainzClient.maxImportBatchSize, at: now, with: config) { batch in
                 if batch.count == 1 {
                     try await client.submitSingle(batch[0], token: config.listenBrainzToken)
                 } else {
@@ -404,11 +405,13 @@ public actor ScrobbleManager {
     }
 
     /// Sends `items` in batches. When the service rejects a batch over its contents, the batch is split until only
-    /// the bad entry is left, so one bad entry does not hold back the others.
+    /// the bad entry is left, so one bad entry does not hold back the others. A change of the settings ends it: what is
+    /// left stays in the queue.
     private func submit(
         _ items: [ScrobbleQueueItem],
         batchSize: Int,
         at now: Date,
+        with config: ScrobbleConfiguration,
         send: @Sendable ([ScrobbleQueueItem]) async throws -> Void
     ) async -> (submittedCount: Int, failedCount: Int, errors: [String]) {
         var batches = stride(from: 0, to: items.count, by: batchSize).map {
@@ -418,7 +421,7 @@ public actor ScrobbleManager {
         var failedCount = 0
         var errors: [String] = []
 
-        while !batches.isEmpty {
+        while !batches.isEmpty, configuration == config {
             let batch = batches.removeFirst()
             do {
                 try await send(batch)

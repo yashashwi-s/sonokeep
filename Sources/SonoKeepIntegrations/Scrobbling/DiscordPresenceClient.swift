@@ -241,6 +241,15 @@ public actor DiscordPresenceClient {
         return try DiscordIPCFrame(opcode: .handshake, jsonObject: body)
     }
 
+    /// Discord takes texts of 2 to 128 UTF-16 units. It refuses the whole update over one that is shorter or longer,
+    /// and goes on showing the song before.
+    static func fitting(_ text: String) -> String {
+        var fitted = text
+        while fitted.utf16.count > 128 { fitted.removeLast() }
+        // Spaces would be cut off again. U+3164 counts as a letter and shows nothing.
+        return fitted.utf16.count < 2 ? fitted + "\u{3164}" : fitted
+    }
+
     public static func makeSetActivityFrame(
         track: Track,
         elapsedSeconds: Double,
@@ -275,15 +284,15 @@ public actor DiscordPresenceClient {
 
         let assets = DiscordActivityAssets(
             largeImage: "sonokeep_logo",
-            largeText: album ?? "SonoKeep",
+            largeText: Self.fitting(album ?? "SonoKeep"),
             smallImage: isPlaying ? "play" : "pause",
             smallText: isPlaying ? "Playing (\(track.formatBadge))" : "Paused"
         )
 
         let activity = DiscordActivity(
             type: 2, // Listening
-            details: String(title.prefix(128)),
-            state: String(artist.prefix(128)),
+            details: Self.fitting(title),
+            state: Self.fitting(artist),
             timestamps: timestamps,
             assets: assets
         )

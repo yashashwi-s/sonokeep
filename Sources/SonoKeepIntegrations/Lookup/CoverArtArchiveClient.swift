@@ -213,6 +213,10 @@ public actor CoverArtArchiveClient {
 
         let mime = Self.detectMimeType(data: response.data, contentTypeHeader: response.headerValue(for: "Content-Type"))
         let dimensions = Self.extractImageDimensions(from: response.data)
+        // A web page about a problem can come with "OK" as well. It must not end up as the cover in a song.
+        guard dimensions.width > 0, dimensions.height > 0 else {
+            throw SonoKeepError.networkError("Failed to decode the artwork as a picture")
+        }
 
         return EmbeddedArtwork(
             kind: kind,
