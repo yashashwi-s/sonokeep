@@ -493,6 +493,30 @@ final class PlayGoesOnTests: XCTestCase {
         XCTAssertTrue(radio.activeStation != nil || radio.lastError != nil)
     }
 
+    /// The rows of the lists come without their lyrics. The lyrics page of the theater, the gatefold and the remote control
+    /// said that a song has none.
+    func testLyricsOfAPlayingSongFromAListAreShown() async throws {
+        songs = MacRobot.songs(2)
+        songs[0].lyricsSyncedLRC = "[00:01.00]One\n[00:02.00]Two"
+        songs[0].hasLyricsFlag = true
+        try await state.database.upsertTracks(songs)
+        await state.reloadTracksFromDatabase()
+        state.currentTrack = state.tracksByID[songs[0].id]
+        XCTAssertNil(state.currentTrack?.lyricsSyncedLRC, "Then this test shows nothing")
+        XCTAssertEqual(state.currentTrack?.hasLyrics, true)
+        let shown = await state.lyricsOfShownSong()
+        XCTAssertEqual(shown.syncedLRC, songs[0].lyricsSyncedLRC)
+        XCTAssertEqual(MacRemoteControlCoordinator.snapshot(from: state).lyricsSyncedLRC, songs[0].lyricsSyncedLRC)
+
+        state.currentTrack = state.tracksByID[songs[1].id]
+        // The remote does not wait for them. It has them when it asks again.
+        XCTAssertNil(MacRemoteControlCoordinator.snapshot(from: state).lyricsSyncedLRC)
+        state.currentTrack = state.tracksByID[songs[0].id]
+        XCTAssertNil(MacRemoteControlCoordinator.snapshot(from: state).lyricsSyncedLRC)
+        await eventually { MacRemoteControlCoordinator.snapshot(from: self.state).lyricsSyncedLRC != nil }
+        XCTAssertEqual(MacRemoteControlCoordinator.snapshot(from: state).lyricsSyncedLRC, songs[0].lyricsSyncedLRC)
+    }
+
     /// The remote on the phone and in the browser showed the song that was paused for the radio, with a Play button that
     /// ended the radio.
     func testRemoteControlsShowTheStationThatIsHeard() async throws {

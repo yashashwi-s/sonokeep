@@ -66,7 +66,9 @@ struct LibrettoView: View {
             ScrollViewReader { proxy in
                 VStack(spacing: 8) {
                     if stanzas.isEmpty {
-                        Text("No lyrics for this track").font(.title)
+                        if state.songWithShownLyrics?.hasLyrics != true { // Otherwise they are being read.
+                            Text("No lyrics for this track").font(.title)
+                        }
                     } else {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 28) {
@@ -107,12 +109,21 @@ struct LibrettoView: View {
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .onChange(of: [state.currentTrack?.lyricsSyncedLRC, state.currentTrack?.lyricsPlain], initial: true) { _, _ in
+        .onChange(of: state.songWithShownLyrics?.id, initial: true) { _, _ in
             paused = false
-            let parsed = NowPlayingLyricsEngine.parseSyncedLRC(state.currentTrack?.lyricsSyncedLRC ?? "")
-            stanzas = LibrettoLayout.stanzas(lines: parsed, plainText: state.currentTrack?.lyricsPlain)
-            lines = stanzas.first?.lines.first?.timestampSeconds == nil ? [] : parsed
+            let song = state.songWithShownLyrics
+            show(LyricsData(plainText: song?.lyricsPlain, syncedLRC: song?.lyricsSyncedLRC))
         }
+        .task(id: state.shownLyricsKey) {
+            let lyrics = await state.lyricsOfShownSong()
+            if !Task.isCancelled { show(lyrics) }
+        }
+    }
+
+    private func show(_ lyrics: LyricsData) {
+        let parsed = NowPlayingLyricsEngine.parseSyncedLRC(lyrics.syncedLRC ?? "")
+        stanzas = LibrettoLayout.stanzas(lines: parsed, plainText: lyrics.plainText)
+        lines = stanzas.first?.lines.first?.timestampSeconds == nil ? [] : parsed
     }
 
     @ViewBuilder private func lyric(_ line: LibrettoLine, active: Bool,

@@ -29,6 +29,8 @@ struct GatefoldView: View {
     @Environment(\.accessibilityReduceMotion) var reduce
     @State private var dragStart: Double?
     @State private var albumNote: AlbumNoteRecord? = nil
+    /// The song comes from a list, whose rows have no lyrics.
+    @State private var lyrics: LyricsData? = nil
     private var credits: [String] {
         var seen = Set<String>()
         return (track.artists + track.performers + track.composers + track.conductors).filter { seen.insert($0).inserted }
@@ -203,10 +205,10 @@ struct GatefoldView: View {
                             Text(comment)
                         }
                         let cleanLyrics: String = {
-                            if let plain = track.lyricsPlain?.trimmingCharacters(in: .whitespacesAndNewlines), !plain.isEmpty {
+                            if let plain = (lyrics?.plainText ?? track.lyricsPlain)?.trimmingCharacters(in: .whitespacesAndNewlines), !plain.isEmpty {
                                 return plain
                             }
-                            if let synced = track.lyricsSyncedLRC, !synced.isEmpty {
+                            if let synced = lyrics?.syncedLRC ?? track.lyricsSyncedLRC, !synced.isEmpty {
                                 return LyricsManager.stripTimestamps(from: synced)
                             }
                             return ""
@@ -223,7 +225,11 @@ struct GatefoldView: View {
     }
 
     private func prepare() async {
+        lyrics = nil
         guard let db = workspace.state?.database else { return }
+        let words = await workspace.state?.loadLyrics(for: track)
+        guard !Task.isCancelled else { return }
+        lyrics = words
         let album = try? await db.fetchTracksForAlbum(album: track.album,albumArtist: AlbumGrouper.resolvedAlbumArtist(for: track))
         guard !Task.isCancelled else { return }
         deck.album = album?.filter { track.musicBrainzReleaseID == nil || $0.musicBrainzReleaseID == track.musicBrainzReleaseID } ?? []

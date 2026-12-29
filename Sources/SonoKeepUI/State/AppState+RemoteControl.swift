@@ -366,6 +366,7 @@ public final class MacRemoteControlCoordinator: ObservableObject {
             return nonEmptyOrNil(track.formatBadge)
         }()
 
+        let lyrics = appState.lyricsOfShownSongIfLoaded()
         let telemetry = appState.playbackEngine.telemetryTap.distributor.latestSnapshot
         let hasLiveTelemetry = (track != nil && appState.playbackStatus != .stopped && telemetry.isAvailable && !appState.isBlindTestRunning)
         let shortTermLUFS: Double? = (hasLiveTelemetry && telemetry.shortTermLUFS > -69.5)
@@ -397,8 +398,8 @@ public final class MacRemoteControlCoordinator: ObservableObject {
             shortTermLUFS: shortTermLUFS,
             phaseCorrelation: phaseCorrelation,
             dynamicRangeDR: track?.dynamicRangeDR.map(Double.init),
-            lyricsSyncedLRC: nonEmptyOrNil(track?.lyricsSyncedLRC),
-            lyricsPlain: nonEmptyOrNil(track?.lyricsPlain),
+            lyricsSyncedLRC: nonEmptyOrNil(lyrics?.syncedLRC ?? track?.lyricsSyncedLRC),
+            lyricsPlain: nonEmptyOrNil(lyrics?.plainText ?? track?.lyricsPlain),
             upNextTitle: upNextTrack?.displayTitle,
             upNextArtist: nonEmptyOrNil(upNextTrack?.artistDisplay),
             artworkHash: nonEmptyOrNil(track?.artworkHash)
