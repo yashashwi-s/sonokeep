@@ -1039,7 +1039,8 @@ public struct SmartPlaylistEvaluator: Sendable {
         gregorian.timeZone = timeZone
         if trimmed.count == 4, Int(trimmed) != nil { return gregorian.date(byAdding: .year, value: 1, to: start) }
         guard Double(trimmed) == nil, !trimmed.contains(":") else { return nil }
-        return gregorian.date(byAdding: .day, value: 1, to: start)
+        // Where the clocks change at midnight, a day can begin at one o'clock and still end at midnight.
+        return gregorian.date(byAdding: .day, value: 1, to: start).map { gregorian.startOfDay(for: $0) }
     }
 
     private func parseDate(_ raw: String, timeZone: TimeZone) -> Date? {
@@ -1058,10 +1059,16 @@ public struct SmartPlaylistEvaluator: Sendable {
         }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        // The day is compared in local time, so it has to start at local midnight.
-        formatter.timeZone = timeZone
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
         formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.date(from: trimmed)
+        guard let written = formatter.date(from: trimmed) else { return nil }
+        // The day is compared in local time, so it has to start at local midnight. The formatter finds no such day where the
+        // clocks are put forward at midnight, but the calendar does.
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = TimeZone(secondsFromGMT: 0) ?? timeZone
+        let day = gregorian.dateComponents([.year, .month, .day], from: written)
+        gregorian.timeZone = timeZone
+        return gregorian.date(from: day).map { gregorian.startOfDay(for: $0) }
     }
 
     // MARK: - Sorting
