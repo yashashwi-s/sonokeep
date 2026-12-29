@@ -177,7 +177,7 @@ public struct MobileEarMatchView: View {
             title: String(localized: "PROBE GENERATOR"),
             trailing: formatFrequency(config.frequencyHz),
             infoTitle: String(localized: "Probe Generator"),
-            infoMessage: String(localized: "Generates hard-limited swept sine, 1/3-octave narrowband noise, phantom center balance, and bass roll-off probes to pinpoint ear-canal resonances and balance shifts.")
+            infoMessage: String(localized: "Plays quiet test tones: a single tone, a narrow band of noise, a sound that should seem to come from the middle, and deep bass. They help you find tones your earphones make too loud, and whether one side is louder.")
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Put on headphones, choose a frequency and play the tone. Try a little higher and lower, and drop a pin where it sounds clearly louder or sharper. The pins can become a correction in the equalizer.")
@@ -459,7 +459,7 @@ public struct MobileEarMatchView: View {
             title: String(localized: "ROUTE EQ & APO"),
             trailing: playback.telemetry.outputRouteName,
             infoTitle: String(localized: "Apply & Export EqualizerAPO"),
-            infoMessage: String(localized: "Applies dropped notch pins directly to the active output route's parametric EQ or exports a standard EqualizerAPO .txt profile.")
+            infoMessage: String(localized: "Turns your pins into filters: either in the equalizer of the output you are using now, or as a .txt file that other equalizer apps such as EqualizerAPO can read.")
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 Button {

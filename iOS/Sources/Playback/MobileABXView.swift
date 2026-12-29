@@ -197,7 +197,7 @@ public struct MobileABXView: View {
                 Spacer(minLength: 4)
                 MobileInfoPopoverButton(
                     title: String(localized: "Double-Blind ABX"),
-                    message: String(localized: "Audition A, B, hidden X, and complementary Y with isolated private playback. Output sample rate and telemetry stay locked, and trial identities remain strictly sealed until the session finishes."),
+                    message: String(localized: "X is secretly either A or B, and Y is the other one. Listen as often as you like, then say which one X is. At the end you see your score and how likely it is to do that well by guessing."),
                     tint: palette.secondaryInk.color
                 )
             }

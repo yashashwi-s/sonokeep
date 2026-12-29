@@ -11168,48 +11168,48 @@
         }
       }
     },
-    "0 VU = −18 dBFS RMS (a sine with −15 dBFS peaks). Sample Peak uses 1 s hold, 20 dB/s decay, and OVER ≥ −0.1 dBFS. Goniometer displays a 45° M/S vectorscope with Pearson phase correlation (−1 to +1). Loudness follows ITU-R BS.1770-4 / EBU R128 with 4× oversampled True Peak (dBTP).": {
+    "The needles show the average level; 0 VU is −18 dBFS. Sample Peak shows the highest point, held for one second, and OVER lights up from −0.1 dBFS. In the goniometer a tall line is mono and a wide cloud is wide stereo. Phase correlation is +1 when left and right are the same; below 0 the sound can vanish in mono. Loudness follows the standards ITU-R BS.1770-4 and EBU R128.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "0 VU = −18 dBFS RMS (Sinus mit −15 dBFS Spitze). Sample Peak nutzt 1 s Haltezeit, 20 dB/s Abfall und OVER ≥ −0,1 dBFS. Das Goniometer zeigt ein 45°-M/S-Vektorskop mit Pearson-Phasenkorrelation (−1 bis +1). Die Lautheit folgt ITU-R BS.1770-4 / EBU R128 mit 4× überabgetastetem True Peak (dBTP)."
+            "value": "Die Nadeln zeigen den mittleren Pegel; 0 VU sind −18 dBFS. Die Sample-Spitze zeigt den höchsten Punkt und hält ihn eine Sekunde, OVER leuchtet ab −0,1 dBFS. Im Goniometer ist eine hohe Linie Mono und eine breite Wolke breites Stereo. Die Phasenkorrelation ist +1, wenn links und rechts gleich sind; unter 0 kann der Klang in Mono verschwinden. Die Lautheit folgt den Normen ITU-R BS.1770-4 und EBU R128."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "0 VU = −18 dBFS RMS (a sine with −15 dBFS peaks). Sample Peak uses 1 s hold, 20 dB/s decay, and OVER ≥ −0.1 dBFS. Goniometer displays a 45° M/S vectorscope with Pearson phase correlation (−1 to +1). Loudness follows ITU-R BS.1770-4 / EBU R128 with 4× oversampled True Peak (dBTP)."
+            "value": "The needles show the average level; 0 VU is −18 dBFS. Sample Peak shows the highest point, held for one second, and OVER lights up from −0.1 dBFS. In the goniometer a tall line is mono and a wide cloud is wide stereo. Phase correlation is +1 when left and right are the same; below 0 the sound can vanish in mono. Loudness follows the standards ITU-R BS.1770-4 and EBU R128."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "0 VU = −18 dBFS RMS (onda sinusoidal con picos de −15 dBFS). El pico de muestra se retiene 1 s, cae 20 dB/s y avisa (OVER) a partir de −0,1 dBFS. El goniómetro muestra un vectorscopio M/S de 45° con correlación de fase de Pearson (−1 a +1). La sonoridad sigue ITU-R BS.1770-4 / EBU R128, con pico real (dBTP) y sobremuestreo 4×."
+            "value": "Las agujas muestran el nivel medio; 0 VU son −18 dBFS. El pico de muestra indica el punto más alto y lo mantiene un segundo, y OVER se enciende desde −0,1 dBFS. En el goniómetro, una línea alta es mono y una nube ancha es estéreo amplio. La correlación de fase es +1 cuando izquierda y derecha son iguales; por debajo de 0 el sonido puede desaparecer en mono. La sonoridad sigue las normas ITU-R BS.1770-4 y EBU R128."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "0 VU = −18 dBFS RMS (sinusoïde avec crêtes à −15 dBFS). La crête d’échantillon utilise un maintien de 1 s, une décroissance de 20 dB/s et OVER ≥ −0,1 dBFS. Le goniomètre affiche un vectorscope M/S à 45° avec corrélation de phase de Pearson (−1 à +1). La sonie suit les normes ITU-R BS.1770-4 / EBU R128 avec crête vraie (dBTP) suréchantillonnée 4×."
+            "value": "Les aiguilles indiquent le niveau moyen ; 0 VU correspond à −18 dBFS. La crête d’échantillon montre le point le plus haut, maintenu une seconde, et OVER s’allume à partir de −0,1 dBFS. Dans le goniomètre, une ligne haute est du mono et un nuage large une stéréo large. La corrélation de phase vaut +1 quand la gauche et la droite sont identiques ; en dessous de 0, le son peut disparaître en mono. La sonie suit les normes ITU-R BS.1770-4 et EBU R128."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "0 VU = −18 dBFS RMS（ピーク−15 dBFSの正弦波）。サンプルピークはホールド1秒、減衰20 dB/s、OVER ≥ −0.1 dBFSです。ゴニオメーターは45° M/Sベクトルスコープとピアソン位相相関（−1〜+1）を表示します。ラウドネスはITU-R BS.1770-4 / EBU R128に準拠し、4倍オーバーサンプリングのトゥルーピーク（dBTP）を測定します。"
+            "value": "針は平均レベルを示し、0 VUは−18 dBFSです。サンプルピークは最も高い点を示して1秒間保持し、OVERは−0.1 dBFS以上で点灯します。ゴニオメーターでは縦の線がモノラル、横に広い雲が広いステレオです。位相相関は左右が同じとき+1で、0より下ではモノラル再生で音が消えることがあります。ラウドネスはITU-R BS.1770-4とEBU R128の規格に従います。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "0 VU = −18 dBFS RMS(피크 −15 dBFS 사인파). 샘플 피크는 1초 홀드, 20 dB/s 감쇠 및 OVER ≥ −0.1 dBFS를 사용합니다. 고니오미터는 피어슨 위상 상관(−1 ~ +1)이 포함된 45° M/S 벡터스코프를 표시합니다. 라우드니스는 4× 오버샘플링 트루 피크(dBTP)와 함께 ITU-R BS.1770-4 / EBU R128 표준을 따릅니다."
+            "value": "바늘은 평균 레벨을 나타내며 0 VU는 −18 dBFS입니다. 샘플 피크는 가장 높은 지점을 1초 동안 유지해 보여 주고, OVER는 −0.1 dBFS부터 켜집니다. 고니오미터에서 세로로 긴 선은 모노, 넓은 구름은 넓은 스테레오입니다. 위상 상관도는 좌우가 같으면 +1이고, 0보다 낮으면 모노에서 소리가 사라질 수 있습니다. 라우드니스는 ITU-R BS.1770-4와 EBU R128 표준을 따릅니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "0 VU = −18 dBFS RMS（峰值 −15 dBFS 的正弦波）。采样峰值采用 1 秒保持、20 dB/s 衰减，过载阈值 OVER ≥ −0.1 dBFS。矢量示波器以 45° M/S 方式显示，并附带皮尔逊相位相关性（−1 至 +1）。响度遵循 ITU-R BS.1770-4 / EBU R128 标准，配合 4× 过采样真峰值（dBTP）。"
+            "value": "指针显示平均电平，0 VU 为 −18 dBFS。采样峰值显示最高点并保持一秒，达到 −0.1 dBFS 时 OVER 亮起。在矢量示波器中，竖直的长线是单声道，宽阔的云状是宽立体声。左右相同时相位相关为 +1，低于 0 时声音在单声道下可能消失。响度遵循 ITU-R BS.1770-4 和 EBU R128 标准。"
           }
         }
       }
@@ -24386,49 +24386,49 @@
         }
       }
     },
-    "Applies dropped notch pins directly to the active output route's parametric EQ or exports a standard EqualizerAPO .txt profile.": {
+    "Turns your pins into filters: either in the equalizer of the output you are using now, or as a .txt file that other equalizer apps such as EqualizerAPO can read.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Übernimmt die Absenkungen in den parametrischen EQ des aktiven Ausgangs oder exportiert ein EqualizerAPO-Profil als .txt."
+            "value": "Macht aus deinen Markierungen Filter: entweder im Equalizer des Ausgangs, den du gerade nutzt, oder als .txt-Datei, die andere Equalizer-Apps wie EqualizerAPO lesen können."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Applies dropped notch pins directly to the active output route's parametric EQ or exports a standard EqualizerAPO .txt profile."
+            "value": "Turns your pins into filters: either in the equalizer of the output you are using now, or as a .txt file that other equalizer apps such as EqualizerAPO can read."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aplica las marcas de muesca al ecualizador paramétrico de la salida activa o exporta un perfil .txt de EqualizerAPO."
+            "value": "Convierte tus marcas en filtros: en el ecualizador de la salida que usas ahora o en un archivo .txt que pueden leer otras apps de ecualización como EqualizerAPO."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Applique les atténuations à l’égaliseur paramétrique de la sortie active ou exporte un profil EqualizerAPO .txt."
+            "value": "Transforme vos repères en filtres : soit dans l’égaliseur de la sortie que vous utilisez, soit dans un fichier .txt lisible par d’autres apps d’égalisation comme EqualizerAPO."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "設定したノッチを使用中の出力のパラメトリックEQに適用するか、EqualizerAPO用の.txtとして書き出します。"
+            "value": "付けたピンをフィルタに変えます。今使っている出力のイコライザに追加するか、EqualizerAPOなど他のイコライザAppで読める.txtファイルとして書き出します。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "꽂은 노치 핀을 현재 출력의 파라메트릭 EQ에 바로 적용하거나 표준 EqualizerAPO .txt 프로필로 내보냅니다."
+            "value": "표시한 핀을 필터로 바꿉니다. 지금 사용하는 출력의 이퀄라이저에 넣거나, EqualizerAPO 같은 다른 이퀄라이저 앱이 읽을 수 있는 .txt 파일로 내보냅니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "将陷波标记直接应用到当前输出的参量均衡器，或导出标准 EqualizerAPO .txt 配置文件。"
+            "value": "把你的标记变成滤波器：加入当前输出的均衡器，或导出为 .txt 文件，供 EqualizerAPO 等其他均衡器 App 读取。"
           }
         }
       }
@@ -28765,48 +28765,48 @@
         }
       }
     },
-    "Audition A, B, hidden X, and complementary Y with isolated private playback. Output sample rate and telemetry stay locked, and trial identities remain strictly sealed until the session finishes.": {
+    "X is secretly either A or B, and Y is the other one. Listen as often as you like, then say which one X is. At the end you see your score and how likely it is to do that well by guessing.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vergleiche A, B, das verborgene X und sein Gegenstück Y. Die Abtastrate der Ausgabe bleibt während des Tests gleich, und welcher Titel welcher war, bleibt bis zum Ende verborgen."
+            "value": "X ist heimlich entweder A oder B, und Y ist das andere. Hör so oft du willst und sag dann, was X ist. Am Ende siehst du dein Ergebnis und wie wahrscheinlich man es durch bloßes Raten erreicht."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Audition A, B, hidden X, and complementary Y with isolated private playback. Output sample rate and telemetry stay locked, and trial identities remain strictly sealed until the session finishes."
+            "value": "X is secretly either A or B, and Y is the other one. Listen as often as you like, then say which one X is. At the end you see your score and how likely it is to do that well by guessing."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compara A, B, la X oculta y su opuesta Y. La frecuencia de muestreo de salida no cambia durante la prueba, y qué canción era cada una no se revela hasta el final."
+            "value": "X es en secreto A o B, e Y es la otra. Escucha tantas veces como quieras y luego di cuál es X. Al final verás tu puntuación y la probabilidad de acertar tanto adivinando."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Comparez A, B, le X masqué et son pendant Y. La fréquence d’échantillonnage de sortie ne change pas pendant le test, et l’identité de chaque morceau reste masquée jusqu’à la fin."
+            "value": "X est en secret A ou B, et Y est l’autre. Écoutez autant de fois que vous voulez, puis dites lequel est X. À la fin, vous voyez votre score et la probabilité d’en obtenir un aussi bon au hasard."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "A、B、非公開のX、その反対のYを聴き比べます。テスト中は出力サンプルレートが変わらず、どれがどの曲だったかはテストが終わるまで表示されません。"
+            "value": "XはAかBのどちらかで、どちらなのかは伏せられています。Yはもう一方です。何度でも聴いてから、Xがどちらかを答えてください。最後に、正解数と、当て推量でその成績になる確率が表示されます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "독립된 비공개 재생으로 A, B, 숨겨진 X 및 X의 반대인 Y를 청음합니다. 출력 샘플레이트와 텔레메트리는 고정되며, 세션이 끝날 때까지 각 시행의 정체는 엄격하게 비공개로 유지됩니다."
+            "value": "X는 A와 B 중 하나이며 어느 쪽인지는 숨겨져 있습니다. Y는 나머지 하나입니다. 원하는 만큼 듣고 X가 어느 쪽인지 고르세요. 마지막에 점수와, 찍어서 그만큼 맞힐 확률이 표시됩니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "通过独立私密回放试听 A、B、隐藏样本 X 及与 X 相反的 Y。测试期间输出采样率与遥测信息保持锁定，样本身份严格保密直至测试结束。"
+            "value": "X 暗中是 A 或 B，Y 则是另一个。你可以反复聆听，然后说出 X 是哪一个。最后会显示你的得分，以及靠猜测取得同样成绩的概率。"
           }
         }
       }
@@ -43659,53 +43659,7 @@
         }
       }
     },
-    "Compensates bass and treble sensitivity for quiet late-night listening using ISO 226:2023 equal-loudness contours. Transparent at or above your reference SPL.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gleicht beim leisen Hören die geringere Empfindlichkeit des Ohrs für Bass und Höhen nach den Isophonen der ISO 226:2023 aus. Ab deinem Referenzpegel ändert sich nichts."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Compensates bass and treble sensitivity for quiet late-night listening using ISO 226:2023 equal-loudness contours. Transparent at or above your reference SPL."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Compensa los graves y agudos que se pierden al escuchar bajo de noche, según las curvas isofónicas ISO 226:2023. A partir de tu nivel de referencia no cambia nada."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Compense la sensibilité des graves et des aigus pour une écoute nocturne à bas volume selon les courbes isosoniques ISO 226:2023. Transparent à partir de votre niveau SPL de référence."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ISO 226:2023の等ラウドネス曲線に沿って、深夜などに小さな音で聴くときに聞こえにくくなる低音と高音を補います。基準SPL以上では何も変わりません。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "조용한 밤에 작은 소리로 들을 때 ISO 226:2023 등청감 곡선에 따라 저음과 고음을 보정합니다. 기준 음압 이상에서는 소리를 바꾸지 않습니다."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "安静的深夜聆听时，依据 ISO 226:2023 等响度曲线补偿对低音和高音减弱的听感。达到或高于参考声压级时不作任何改变。"
-          }
-        }
-      }
-    },
-    "Compilation": {
+  "Compilation": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -52501,49 +52455,49 @@
         }
       }
     },
-    "Counts post-DSP digital overs above 0 dBFS and trims upstream Stereo Matrix headroom before the detector while keeping your per-DAC fine volume trim intact.": {
+    "Shows when the equalizer or other effects make the music louder than digital sound can be (0 dBFS), which can sound harsh. The button turns the music down before the effects. Your Fine Volume Trim stays as it is.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zählt digitale Übersteuerungen über 0 dBFS nach der Klangbearbeitung und senkt den Pegel davor ab. Dein Lautstärke-Feinabgleich je DAC bleibt erhalten."
+            "value": "Zeigt an, wenn der Equalizer oder andere Effekte die Musik lauter machen, als digitaler Ton sein kann (0 dBFS). Das kann hart klingen. Die Taste senkt den Pegel vor den Effekten. Dein Lautstärke-Feinabgleich bleibt, wie er ist."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Counts post-DSP digital overs above 0 dBFS and trims upstream Stereo Matrix headroom before the detector while keeping your per-DAC fine volume trim intact."
+            "value": "Shows when the equalizer or other effects make the music louder than digital sound can be (0 dBFS), which can sound harsh. The button turns the music down before the effects. Your Fine Volume Trim stays as it is."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cuenta las saturaciones digitales por encima de 0 dBFS tras el procesado y baja el nivel antes de ese punto. El ajuste fino de cada DAC no cambia."
+            "value": "Avisa cuando el ecualizador u otros efectos hacen que la música supere el máximo del sonido digital (0 dBFS), lo que puede sonar áspero. El botón baja la música antes de los efectos. Tu ajuste fino de volumen no cambia."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compte les dépassements numériques au-dessus de 0 dBFS après traitement et baisse le niveau en amont. Le volume fin de chaque DAC reste inchangé."
+            "value": "Signale quand l’égaliseur ou d’autres effets rendent la musique plus forte que le maximum du son numérique (0 dBFS), ce qui peut sonner dur. Le bouton baisse la musique avant les effets. Votre réglage fin du volume ne change pas."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "音声処理後に0 dBFSを超えた回数を数え、その手前でレベルを下げます。DACごとの音量の微調整はそのままです。"
+            "value": "イコライザやその他のエフェクトで音楽がデジタル音声の上限（0 dBFS）を超えると表示されます。超えると音がきつく聞こえることがあります。ボタンを押すと、エフェクトの前で音量を下げます。音量の微調整はそのままです。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "DSP 처리 후 0 dBFS를 넘은 횟수를 세고, 그 앞단에 있는 스테레오 매트릭스의 헤드룸을 낮춥니다. DAC별 음량 미세 조정 값은 그대로 유지됩니다."
+            "value": "이퀄라이저나 다른 효과 때문에 음악이 디지털 음향의 최대치(0 dBFS)를 넘으면 표시합니다. 넘으면 거칠게 들릴 수 있습니다. 버튼을 누르면 효과 앞에서 음악을 줄입니다. 미세 음량 조절은 그대로 유지됩니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "统计 DSP 处理后超过 0 dBFS 的数字过载，并通过降低前面立体声矩阵的动态余量来避免。各 DAC 的音量微调保持不变。"
+            "value": "当均衡器或其他效果使音乐超过数字音频的上限（0 dBFS）时会显示提示，此时声音可能变得刺耳。按钮会在效果之前调低音乐。你的音量微调保持不变。"
           }
         }
       }
@@ -60020,48 +59974,48 @@
         }
       }
     },
-    "Detects post-DSP digital clipping with one-tap upstream headroom trim, plus 0.5 dB fine digital volume trim (−24 to 0 dB) saved per output device for sensitive IEMs and USB DACs.": {
+    "Shows when the equalizer or other effects make the music louder than digital sound can be, and turns it down with one tap. Fine Trim lowers the volume in steps of 0.5 dB, for earphones that are too loud even at low volume. It is saved for each output device.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Erkennt digitales Clipping nach dem DSP und senkt den Pegel auf Wunsch mit einem Tippen. Der digitale Lautstärke-Feinabgleich (−24 bis 0 dB in 0,5-dB-Schritten) wird pro Ausgabegerät gesichert, für empfindliche In-Ears und USB-DACs."
+            "value": "Zeigt an, wenn der Equalizer oder andere Effekte die Musik lauter machen, als digitaler Ton sein kann, und senkt sie mit einem Tippen. Der Feinabgleich senkt die Lautstärke in Schritten von 0,5 dB, für Ohrhörer, die selbst leise gestellt zu laut sind. Er wird für jedes Ausgabegerät gesichert."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Detects post-DSP digital clipping with one-tap upstream headroom trim, plus 0.5 dB fine digital volume trim (−24 to 0 dB) saved per output device for sensitive IEMs and USB DACs."
+            "value": "Shows when the equalizer or other effects make the music louder than digital sound can be, and turns it down with one tap. Fine Trim lowers the volume in steps of 0.5 dB, for earphones that are too loud even at low volume. It is saved for each output device."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Detecta la saturación digital tras el DSP y te deja bajar con un toque el nivel de entrada. Además, un ajuste fino del volumen digital en pasos de 0,5 dB (−24 a 0 dB), guardado para cada dispositivo de salida, ideal para IEM sensibles y DAC USB."
+            "value": "Avisa cuando el ecualizador u otros efectos hacen que la música supere el máximo del sonido digital, y la baja con un toque. El ajuste fino baja el volumen en pasos de 0,5 dB, para auriculares que suenan demasiado fuerte incluso con el volumen bajo. Se guarda para cada dispositivo de salida."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Signale l’écrêtage du signal traité et réduit le niveau avant traitement d’un seul geste. Le réglage fin baisse le volume numérique par pas de 0,5 dB (−24 à 0 dB), mémorisé par sortie, pour les intras sensibles et les DAC USB."
+            "value": "Signale quand l’égaliseur ou d’autres effets rendent la musique plus forte que le maximum du son numérique, et la baisse d’un toucher. Le réglage fin baisse le volume par pas de 0,5 dB, pour les écouteurs trop forts même à bas volume. Il est enregistré pour chaque appareil de sortie."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "DSP後のデジタルクリッピングを検出し、1タップで前段のヘッドルームを調整できます。高感度のイヤモニやUSB DAC向けに、0.5 dB刻みの音量の微調整（−24〜0 dB）を出力デバイスごとに保存できます。"
+            "value": "イコライザやその他のエフェクトで音楽がデジタル音声の上限を超えると表示し、タップ1回で音量を下げます。微調整は音量を0.5 dB刻みで下げます。小さい音量でも大きすぎるイヤフォン向けです。出力デバイスごとに保存されます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "DSP 처리 후의 디지털 클리핑을 감지하며, 한 번 탭하면 헤드룸을 낮춰 막을 수 있습니다. 민감한 IEM과 USB DAC를 위해 음량을 0.5 dB 단위로 미세 조정(−24~0 dB)할 수 있고, 값은 출력 기기마다 저장됩니다."
+            "value": "이퀄라이저나 다른 효과 때문에 음악이 디지털 음향의 최대치를 넘으면 표시하고, 한 번 탭하면 줄입니다. 미세 조절은 음량을 0.5 dB씩 낮춥니다. 작은 음량에서도 너무 큰 이어폰에 유용하며, 출력 기기별로 저장됩니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "检测 DSP 处理后的数字削波，轻点一下即可降低前面的动态余量。另可为高灵敏度入耳式耳机和 USB DAC 按输出设备存储以 0.5 dB 为步进的数字音量微调（−24 至 0 dB）。"
+            "value": "当均衡器或其他效果使音乐超过数字音频的上限时会提示，轻点一下即可调低。微调以 0.5 dB 为一步降低音量，适合音量很低时仍然太响的耳机。每个输出设备分别保存。"
           }
         }
       }
@@ -81181,49 +81135,49 @@
         }
       }
     },
-    "Generates hard-limited swept sine, 1/3-octave narrowband noise, phantom center balance, and bass roll-off probes to pinpoint ear-canal resonances and balance shifts.": {
+    "Plays quiet test tones: a single tone, a narrow band of noise, a sound that should seem to come from the middle, and deep bass. They help you find tones your earphones make too loud, and whether one side is louder.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Erzeugt pegelbegrenzte Testtöne: Gleitsinus, Terzrauschen, Phantommitte und Bassabfall. Damit findest du Resonanzen im Gehörgang und Ungleichgewichte zwischen links und rechts."
+            "value": "Spielt leise Testtöne: einen einzelnen Ton, ein schmales Rauschen, einen Klang, der aus der Mitte kommen sollte, und tiefen Bass. So findest du Töne, die deine Ohrhörer zu laut wiedergeben, und merkst, ob eine Seite lauter ist."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Generates hard-limited swept sine, 1/3-octave narrowband noise, phantom center balance, and bass roll-off probes to pinpoint ear-canal resonances and balance shifts."
+            "value": "Plays quiet test tones: a single tone, a narrow band of noise, a sound that should seem to come from the middle, and deep bass. They help you find tones your earphones make too loud, and whether one side is louder."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Genera tonos de prueba con volumen limitado (barrido, ruido de 1/3 de octava, balance central y caída de graves) para localizar resonancias del oído y desequilibrios."
+            "value": "Reproduce sonidos de prueba suaves: un tono, una banda estrecha de ruido, un sonido que debería parecer venir del centro y graves profundos. Te ayudan a encontrar tonos que tus auriculares suben demasiado y a notar si un lado suena más fuerte."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Génère des sons de test à niveau limité (balayage, bruit 1/3 d’octave, centre fantôme, chute des graves) pour repérer les résonances de l’oreille et les déséquilibres."
+            "value": "Joue des sons de test à bas niveau : un son pur, une bande étroite de bruit, un son qui devrait sembler venir du centre et des graves profonds. Ils aident à trouver les sons que vos écouteurs rendent trop forts, et à savoir si un côté est plus fort."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "音量を制限したスイープ、1/3オクターブノイズ、中央定位、低域減衰のテスト音で、耳の共鳴や左右の偏りを見つけます。"
+            "value": "小さめのテスト音を再生します。単音、狭い帯域のノイズ、中央から聞こえるはずの音、深い低音の4種類です。イヤフォンで大きく聞こえすぎる音の高さや、左右の音量差を見つけるのに役立ちます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "레벨을 제한한 스윕 사인파, 1/3 옥타브 노이즈, 팬텀 센터 밸런스, 저음 감쇠 테스트 톤으로 외이도 공명과 좌우 불균형을 찾습니다."
+            "value": "조용한 테스트음을 재생합니다. 단일음, 좁은 대역의 노이즈, 가운데에서 들려야 하는 소리, 깊은 저음입니다. 이어폰이 지나치게 크게 내는 음과 좌우 음량 차이를 찾는 데 도움이 됩니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "生成限幅的扫频、1/3 倍频程噪声、居中平衡和低频滚降测试音，用于找出耳道共振和左右偏差。"
+            "value": "播放较轻的测试音：单音、窄带噪声、听起来应来自正中的声音，以及深沉的低音。帮助你找出耳机放得过响的音，以及是否有一侧更响。"
           }
         }
       }
@@ -171814,48 +171768,48 @@
         }
       }
     },
-    "Six musical mastering macros stacked non-destructively onto your active EQ with automatic headroom protection.": {
+    "Six everyday tone controls on top of your equalizer, whose settings stay as they are. The level drops a little if needed so boosts don't distort.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sechs einfache Klangregler zusätzlich zu deinem aktuellen EQ. Deine EQ-Einstellungen bleiben, wie sie sind, und der Headroom wird automatisch geschützt."
+            "value": "Sechs einfache Klangregler zusätzlich zu deinem Equalizer, dessen Einstellungen bleiben, wie sie sind. Bei Bedarf sinkt der Pegel etwas, damit Anhebungen nicht verzerren."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Six musical mastering macros stacked non-destructively onto your active EQ with automatic headroom protection."
+            "value": "Six everyday tone controls on top of your equalizer, whose settings stay as they are. The level drops a little if needed so boosts don't distort."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seis controles de tono que se suman a tu EQ activo sin cambiarlo. El margen se ajusta solo para que no distorsione."
+            "value": "Seis controles de tono sencillos que se suman a tu ecualizador, cuyos ajustes no cambian. Si hace falta, el nivel baja un poco para que los realces no distorsionen."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Six réglages de tonalité simples par-dessus votre EQ actuel. Vos réglages d’EQ ne changent pas et la marge de crête est protégée automatiquement."
+            "value": "Six réglages de tonalité simples en plus de votre égaliseur, dont les réglages ne changent pas. Si nécessaire, le niveau baisse un peu pour que les renforcements ne saturent pas."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "現在のEQに重ねて使う、6つのシンプルな音質調整です。EQの設定はそのまま残り、ヘッドルームは自動で確保されます。"
+            "value": "イコライザに重ねて使える、わかりやすい6つの音質コントロールです。イコライザの設定は変わりません。必要な場合は、強調しても歪まないように音量が少し下がります。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "여섯 가지 톤 컨트롤을 현재 EQ 위에 더합니다. 원래 EQ 설정은 바뀌지 않으며, 소리가 왜곡되지 않도록 헤드룸도 자동으로 조절합니다."
+            "value": "이퀄라이저 위에 더해지는 간단한 음색 조절 여섯 가지입니다. 이퀄라이저 설정은 그대로 유지됩니다. 필요하면 부스트한 소리가 왜곡되지 않도록 음량이 조금 줄어듭니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "六项音乐母带微调宏功能，以非破坏方式叠加于当前均衡器之上，并内置自动动态余量保护。"
+            "value": "六个简单的音色调节，叠加在你的均衡器之上，均衡器设置保持不变。需要时音量会略微降低，以免提升后失真。"
           }
         }
       }
@@ -231301,49 +231255,49 @@
         }
       }
     },
-    "Convolves playback through a local WAV, AIFF, or CAF impulse response for room correction, crossfeed, or the sound of another room.": {
+    "Applies a correction file (an impulse response) to everything you play. Room-correction tools such as REW and some headphone profiles give you one as a .wav file.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Faltet die Wiedergabe mit einer lokalen Impulsantwort (WAV, AIFF oder CAF) für Raumkorrektur, Crossfeed oder den Klang eines anderen Raums."
+            "value": "Wendet eine Korrekturdatei (eine Impulsantwort) auf alles an, was du abspielst. Raumkorrektur-Tools wie REW und manche Kopfhörerprofile liefern sie als .wav-Datei."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Convolves playback through a local WAV, AIFF, or CAF impulse response for room correction, crossfeed, or the sound of another room."
+            "value": "Applies a correction file (an impulse response) to everything you play. Room-correction tools such as REW and some headphone profiles give you one as a .wav file."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Convoluciona la reproducción con una respuesta al impulso local WAV, AIFF o CAF para corregir la sala, aplicar crossfeed o recrear el sonido de otra sala."
+            "value": "Aplica un archivo de corrección (una respuesta al impulso) a todo lo que reproduces. Las herramientas de corrección de sala como REW y algunos perfiles de auriculares lo ofrecen como archivo .wav."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Applique à la lecture, par convolution, une réponse impulsionnelle locale WAV, AIFF ou CAF pour la correction de pièce, le crossfeed ou le son d’une autre pièce."
+            "value": "Applique un fichier de correction (une réponse impulsionnelle) à tout ce que vous écoutez. Des outils de correction de pièce comme REW et certains profils de casque en fournissent un au format .wav."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ローカルのWAV、AIFF、CAFのインパルス応答で再生音を畳み込みます。ルーム補正、クロスフィード、別の部屋の響きの再現に使えます。"
+            "value": "再生するすべての音に補正ファイル（インパルス応答）を適用します。REWなどのルーム補正ツールや一部のヘッドフォンプロファイルから.wavファイルとして入手できます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "로컬 WAV, AIFF, CAF 임펄스 응답으로 재생음을 컨볼루션합니다. 룸 보정, 크로스피드, 다른 공간의 울림 재현에 쓸 수 있습니다."
+            "value": "재생하는 모든 소리에 보정 파일(임펄스 응답)을 적용합니다. REW 같은 룸 보정 도구와 일부 헤드폰 프로필은 이 파일을 .wav로 제공합니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用本地 WAV、AIFF 或 CAF 脉冲响应对播放进行卷积，用于房间校正、交叉馈送或模拟其他房间的声音。"
+            "value": "对播放的所有内容应用校正文件（脉冲响应）。REW 等房间校正工具和部分耳机配置文件会提供这样的 .wav 文件。"
           }
         }
       }

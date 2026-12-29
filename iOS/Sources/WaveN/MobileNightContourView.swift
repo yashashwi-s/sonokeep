@@ -404,7 +404,7 @@ public struct MobileNightContourView: View {
             title: String(localized: "CLIP GUARD"),
             trailing: clipped ? String(localized: "OVERLOAD") : String(localized: "CLEAN"),
             infoTitle: String(localized: "Post-DSP Clip Guard"),
-            infoMessage: String(localized: "Counts post-DSP digital overs above 0 dBFS and trims upstream Stereo Matrix headroom before the detector while keeping your per-DAC fine volume trim intact.")
+            infoMessage: String(localized: "Shows when the equalizer or other effects make the music louder than digital sound can be (0 dBFS), which can sound harsh. The button turns the music down before the effects. Your Fine Volume Trim stays as it is.")
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 12) {

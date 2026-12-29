@@ -95,7 +95,7 @@ struct MobileReferenceMeterFaces: View {
                             Spacer(minLength: 4)
                             MobileInfoPopoverButton(
                                 title: String(localized: "Meter Calibration"),
-                                message: String(localized: "0 VU = −18 dBFS RMS (a sine with −15 dBFS peaks). Sample Peak uses 1 s hold, 20 dB/s decay, and OVER ≥ −0.1 dBFS. Goniometer displays a 45° M/S vectorscope with Pearson phase correlation (−1 to +1). Loudness follows ITU-R BS.1770-4 / EBU R128 with 4× oversampled True Peak (dBTP).")
+                                message: String(localized: "The needles show the average level; 0 VU is −18 dBFS. Sample Peak shows the highest point, held for one second, and OVER lights up from −0.1 dBFS. In the goniometer a tall line is mono and a wide cloud is wide stereo. Phase correlation is +1 when left and right are the same; below 0 the sound can vanish in mono. Loudness follows the standards ITU-R BS.1770-4 and EBU R128.")
                             )
                         }
                         Text(LocalizedStringKey(face.summary))

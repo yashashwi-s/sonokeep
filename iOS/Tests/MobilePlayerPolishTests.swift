@@ -33,6 +33,26 @@ final class MobilePlayerPolishTests: XCTestCase {
         XCTAssertEqual(state.changesSound, player.changesSound)
     }
 
+    /// An equalizer that was switched off came back as soon as the Tone Console was used, while its switch still said off.
+    func testTheToneConsoleDoesNotBringBackAnEqualizerThatIsOff() throws {
+        let player = try makePlayer()
+        var own = EQSettings(isEnabled: false, preampDb: -7, graphicGainsDb: [6, 5, 3, 0, 0, 0, 0, 0, 0, 0])
+        own.parametricBands = [EQBand(frequencyHz: 3_000, gainDb: 4, q: 1)]
+        own.headphoneProfileID = "sennheiser-hd650"
+        let tone = ToneConsoleSettings(isEnabled: true, air: 5)
+        let off = player.effectiveEQSettings(for: own, toneConsole: tone)
+        XCTAssertTrue(off.isEnabled)
+        XCTAssertEqual(off.graphicGainsDb, [Double](repeating: 0, count: 10))
+        XCTAssertEqual(off.parametricBands.map(\.frequencyHz), [14_500])
+        XCTAssertEqual(off.preampDb, ToneConsoleMapper.recommendedPreampDb(for: tone), accuracy: 1e-9)
+        XCTAssertEqual(off.headphoneProfileID, own.headphoneProfileID, "The headphone correction has a switch of its own")
+
+        own.isEnabled = true
+        let on = player.effectiveEQSettings(for: own, toneConsole: tone)
+        XCTAssertEqual(on.graphicGainsDb, own.graphicGainsDb)
+        XCTAssertEqual(on.parametricBands.map(\.frequencyHz), [3_000, 14_500])
+    }
+
     /// 647, 728 and 860 points are what the player gets on an iPhone SE, an iPhone 13 mini and an iPhone 16 Pro Max.
     func testTheQueueOpensWhereItsSongsHaveRoom() {
         XCTAssertEqual(QueueAndSavedQueuesSheet.openingHeight(page: 548, largeText: false), .large)
