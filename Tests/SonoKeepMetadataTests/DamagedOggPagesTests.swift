@@ -122,6 +122,41 @@ final class DamagedOggPagesTests: XCTestCase {
         }
     }
 
+    /// Damage in the tags alone, and the song with all its sound was missing in the library.
+    func testASongWithDamagedTagsIsStillShown() throws {
+        func little(_ value: Int, _ bytes: Int = 4) -> Data { Data((0..<bytes).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) }) }
+        let title = Data("TITLE=Name".utf8)
+        func all(_ parts: Data...) -> Data { parts.reduce(Data(), +) }
+        func comment(vendor: Int, count: Int) -> Data { all(little(vendor), little(count), little(title.count), title) }
+        let comments: [(Data, String, Bool)] = [
+            (comment(vendor: 0, count: 1), "Name", false),
+            (comment(vendor: 0, count: 3), "Name", false), // names more than it holds
+            (comment(vendor: 0x7FFF_FFFF, count: 1), "", true),
+            (comment(vendor: 0, count: -1), "", true),
+            (Data(), "", true)
+        ]
+        // 4,096 samples a block, 44.1 kHz, two channels, 16 bits, one second.
+        let streamInfo = all(Data([0x10, 0, 0x10, 0]), Data(count: 6), Data([0x0A, 0xC4, 0x42, 0xF0, 0, 0, 0xAC, 0x44]), Data(count: 16))
+        for (index, (comment, name, isDamaged)) in comments.enumerated() {
+            let commentHead = Data([0x84, 0, 0, UInt8(comment.count)])
+            let flac = all(Data("fLaC".utf8), Data([0, 0, 0, 34]), streamInfo, commentHead, comment, Data([0xFF, 0xF8]), Data(count: 50))
+            var files = [("flac", flac)]
+            for (kind, whole, _, _) in try songs() {
+                var pages = try OggOpusCodec.parsePages(from: whole)
+                guard kind == "opus" else { continue }
+                pages[1].payload = Data("OpusTags".utf8) + comment
+                pages[1].segmentTable = [UInt8(pages[1].payload.count)]
+                files.append((kind, Data(pages.map { $0.serializeWithValidCRC() }.joined())))
+            }
+            for (kind, data) in files {
+                let track = try MetadataIO.readTrack(at: write(data, "tags.\(kind)")).track
+                XCTAssertEqual(track.title, name, "\(kind) \(index)")
+                XCTAssertEqual(track.isCorrupt, isDamaged, "\(kind) \(index)")
+                XCTAssertEqual(track.durationSeconds, kind == "flac" ? 1 : 3, accuracy: 0.001, "\(kind) \(index)")
+            }
+        }
+    }
+
     func testADamagedTimeOnTheLastPageDoesNotChangeTheLengthMuch() throws {
         for (kind, whole, pages, sound) in try songs() {
             var data = whole

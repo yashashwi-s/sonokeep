@@ -96,6 +96,7 @@ public final class NativeOpusDecoder: @unchecked Sendable {
     private var expectedSequence: UInt32?
     private var isBehindLostPage = false
     private var _damagedPlaces = 0
+    private var silentFrames = 0
 
     /// How many damaged places have been read so far. They are played as silence.
     var damagedPlaces: Int {
@@ -177,23 +178,27 @@ public final class NativeOpusDecoder: @unchecked Sendable {
             pos += 1
         }
 
+        // The last page may say a wrong size, so the next whole one is searched right behind its beginning.
+        var lastPage = pos - 1
+        func goOnBehindDamage() -> Bool {
+            guard let next = OggOpusCodec.nextWholePage(in: data, from: lastPage + 1) else { return false }
+            pos = next
+            isBehindDamage = true
+            return true
+        }
+
         while pos + 27 <= data.count {
             guard data[pos] == 0x4F,
                   data[pos + 1] == 0x67,
                   data[pos + 2] == 0x67,
                   data[pos + 3] == 0x53 else {
-                // Resync to next OggS if trailing padding/APEv2 tag exists
-                if let nextSync = Self.findNextOggSync(in: data, from: pos + 1) {
-                    pos = nextSync
-                    isBehindDamage = true
-                    continue
-                }
+                if goOnBehindDamage() { continue }
                 break
             }
             let version = data[pos + 4]
             guard version == 0 else {
-                pos += 4
-                continue
+                if goOnBehindDamage() { continue }
+                break
             }
             let headerType = data[pos + 5]
             let granuleRaw = Self.readUInt64LE(data, at: pos + 6)
@@ -201,13 +206,20 @@ public final class NativeOpusDecoder: @unchecked Sendable {
             let serial = Self.readUInt32LE(data, at: pos + 14)
             let segCount = Int(data[pos + 26])
             let segTableEnd = pos + 27 + segCount
-            guard segTableEnd <= data.count else { break }
+            guard segTableEnd <= data.count else {
+                if goOnBehindDamage() { continue }
+                break
+            }
 
             var bodyLen = 0
             for s in 0..<segCount {
                 bodyLen += Int(data[pos + 27 + s])
             }
-            guard segTableEnd + bodyLen <= data.count else { break }
+            guard segTableEnd + bodyLen <= data.count else {
+                if goOnBehindDamage() { continue }
+                break
+            }
+            lastPage = pos
 
             if (headerType & 0x02) == 0 {
                 isPastFirstPages = true
@@ -459,6 +471,7 @@ public final class NativeOpusDecoder: @unchecked Sendable {
         pcmReadOffset = 0
         expectedSequence = nil
         isBehindLostPage = false
+        silentFrames = 0
         converterPrimed = false
         flushedTail = false
         reachedEOF = false
@@ -605,8 +618,8 @@ public final class NativeOpusDecoder: @unchecked Sendable {
             converterPrimed = true
             let absorbed = max(0, Int(expectedFrames) - producedFrames)
             measuredConverterDelay = absorbed
-            if _damagedPlaces > 0, pcmBuffer.count > 0, Int64(absorbed) > samplesToSkip {
-                // The song began with silence for lost pages, and the first sound has to come at its time.
+            if silentFrames > 0, Int64(absorbed) > samplesToSkip {
+                // The sound behind lost pages has to come at its time.
                 pcmBuffer += [Float](repeating: 0, count: (absorbed - Int(samplesToSkip)) * ch)
             }
             if absorbed > 0 && samplesToSkip > 0 {
@@ -623,6 +636,12 @@ public final class NativeOpusDecoder: @unchecked Sendable {
             for i in 0..<totalSamples {
                 tempPCM[i] *= gain
             }
+        }
+
+        if silentFrames > 0 {
+            let quiet = min(silentFrames, producedFrames)
+            for i in 0..<(quiet * ch) { tempPCM[i] = 0 }
+            silentFrames -= quiet
         }
 
         // Discard pre-skip / seek preroll frames
@@ -693,6 +712,11 @@ public final class NativeOpusDecoder: @unchecked Sendable {
         let samples = completedOnPage.reduce(Int64(0)) { $0 + Int64(Self.opusPacketFrameCount($1)) }
         if isAfterGap {
             _damagedPlaces += 1
+            // What the decoder remembers from before the gap does not fit: the first sound would be much too loud. It starts
+            // anew, and as at any other start its first 80 ms are not for listening.
+            if let conv = converter { _ = AudioConverterReset(conv) }
+            converterPrimed = false
+            silentFrames = 3_840
             // The page says where its sound ends, so everything behind the gap stays in its place. A minute is much more
             // than one page holds.
             if p.granulePosition >= 0 {
@@ -854,19 +878,6 @@ public final class NativeOpusDecoder: @unchecked Sendable {
     }
 
     // MARK: - Binary Helpers
-
-    private static func findNextOggSync(in data: Data, from start: Int) -> Int? {
-        guard start + 4 <= data.count else { return nil }
-        let limit = data.count - 4
-        var i = start
-        while i <= limit {
-            if data[i] == 0x4F && data[i + 1] == 0x67 && data[i + 2] == 0x67 && data[i + 3] == 0x53 {
-                return i
-            }
-            i += 1
-        }
-        return nil
-    }
 
     private static func matchesASCII(_ data: Data, at offset: Int, _ ascii: String) -> Bool {
         let bytes = Array(ascii.utf8)

@@ -555,10 +555,10 @@ static bool sk_ogg_page_is_whole(FILE *fp, int64_t offset, int64_t file_size) {
 static bool sk_ogg_find_next_page(FILE *fp, int64_t file_size, int64_t start_offset, int64_t *found_offset) {
     uint8_t buf[4096];
     int64_t pos = start_offset;
-    int64_t limit = start_offset + 65536;
-    if (limit > file_size) {
-        limit = file_size;
-    }
+    const int64_t limit = file_size;
+    /* An unfinished download can have megabytes of zeros in the middle. Places that only look like a page are rare in real
+     * files, and checking them is limited. */
+    int candidates_left = 512;
     while (pos + 27 <= limit) {
         size_t to_read = (size_t)((limit - pos < (int64_t)sizeof(buf)) ? (limit - pos) : (int64_t)sizeof(buf));
         if (fseeko(fp, (off_t)pos, SEEK_SET) != 0) {
@@ -574,6 +574,9 @@ static bool sk_ogg_find_next_page(FILE *fp, int64_t file_size, int64_t start_off
                 if (sk_ogg_page_is_whole(fp, cand, file_size)) {
                     *found_offset = cand;
                     return true;
+                }
+                if (--candidates_left == 0) {
+                    return false;
                 }
             }
         }
@@ -2475,6 +2478,7 @@ static bool sk_append_page_index(SKVorbisDecoder *dec, int64_t offset, int64_t g
 
 static bool sk_build_page_index(SKVorbisDecoder *dec, int64_t start_offset) {
     int64_t off = start_offset;
+    int64_t last_off = start_offset;
     uint8_t hdr[27];
     uint8_t segs[255];
     bool past_first_pages = false;
@@ -2483,19 +2487,15 @@ static bool sk_build_page_index(SKVorbisDecoder *dec, int64_t start_offset) {
     while (off + 27 <= dec->file_size) {
         size_t payload_len = 0;
         int64_t next_off = 0;
-        if (!sk_ogg_read_page_header_at(dec->fp, off, hdr, segs, &payload_len, &next_off)) {
-            int64_t resync = 0;
-            if (!sk_ogg_find_next_page(dec->fp, dec->file_size, off + 1, &resync)) {
-                break;
-            }
-            off = resync;
-            if (!sk_ogg_read_page_header_at(dec->fp, off, hdr, segs, &payload_len, &next_off)) {
+        if (!sk_ogg_read_page_header_at(dec->fp, off, hdr, segs, &payload_len, &next_off) || next_off > dec->file_size) {
+            /* This page or the one before says a wrong size, or the file was cut off here. The next whole page is
+             * searched right behind the beginning of the last one. */
+            if (!sk_ogg_find_next_page(dec->fp, dec->file_size, last_off + 1, &off) ||
+                !sk_ogg_read_page_header_at(dec->fp, off, hdr, segs, &payload_len, &next_off)) {
                 break;
             }
         }
-        if (next_off > dec->file_size) {
-            break;
-        }
+        last_off = off;
         uint32_t serial = sk_read_u32_le(hdr + 14);
         uint8_t htype = hdr[5];
         if ((htype & 0x06U) != 0U && past_first_pages && !sk_ogg_page_is_whole(dec->fp, off, dec->file_size)) {
@@ -2885,14 +2885,16 @@ static int64_t sk_ogg_end_of_song(FILE *fp, int64_t file_size, int64_t offset) {
     uint8_t hdr[27];
     uint8_t segs[255];
     bool past_first_pages = false;
+    int64_t last_off = offset;
     while (offset + 27 <= file_size) {
         int64_t next_off = 0;
-        if (!sk_ogg_read_page_header_at(fp, offset, hdr, segs, NULL, &next_off)) {
-            if (!sk_ogg_find_next_page(fp, file_size, offset + 1, &offset)) {
+        if (!sk_ogg_read_page_header_at(fp, offset, hdr, segs, NULL, &next_off) || next_off > file_size) {
+            if (!sk_ogg_find_next_page(fp, file_size, last_off + 1, &offset) ||
+                !sk_ogg_read_page_header_at(fp, offset, hdr, segs, NULL, &next_off)) {
                 break;
             }
-            continue;
         }
+        last_off = offset;
         if ((hdr[5] & 0x02U) == 0U) {
             past_first_pages = true;
         } else if (past_first_pages && sk_ogg_page_is_whole(fp, offset, file_size)) {

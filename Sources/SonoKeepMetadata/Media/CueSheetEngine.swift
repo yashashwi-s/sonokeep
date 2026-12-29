@@ -271,8 +271,9 @@ public enum CueSheetEngine {
         }
         // The number tells the songs of a file apart, so a repeated one gets the next free number.
         var numbers: [String: Set<Int>] = [:]
+        var free = tracks.map(\.number).max() ?? 0
         for i in tracks.indices where !numbers[file(of: tracks[i]), default: []].insert(tracks[i].number).inserted {
-            let free = (tracks.map(\.number).max() ?? 0) + 1
+            free += 1
             tracks[i].number = free
             numbers[file(of: tracks[i]), default: []].insert(free)
         }

@@ -97,6 +97,8 @@ public enum OggOpusCodec {
             return (pages, damage ?? reason)
         }
         var damage: String?
+        // It may say a wrong size, so the next whole page is searched right behind its beginning.
+        var lastPage = -1
 
         while reader.remaining > 0 {
             let pageStart = reader.offset
@@ -110,7 +112,7 @@ public enum OggOpusCodec {
                 if pages.isEmpty {
                     throw SonoKeepError.corruptFile("Missing OggS capture pattern")
                 }
-                guard let next = nextWholePage(in: data, from: pageStart + 1) else {
+                guard let next = nextWholePage(in: data, from: lastPage + 1) else {
                     return (pages, damage ?? "\(trailingDataReason) at offset \(pageStart) (\(data.count - pageStart) byte(s) unparsed)")
                 }
                 damage = damage ?? "Damaged Ogg page at offset \(pageStart)"
@@ -122,7 +124,7 @@ public enum OggOpusCodec {
                 let reason = "Unsupported Ogg page version \(version) at offset \(pageStart)"
                 guard !pages.isEmpty else { throw SonoKeepError.corruptFile(reason) }
                 damage = damage ?? reason
-                guard let next = nextWholePage(in: data, from: pageStart + 1) else { return (pages, damage) }
+                guard let next = nextWholePage(in: data, from: lastPage + 1) else { return (pages, damage) }
                 reader = try self.reader(of: data, at: next)
                 continue
             }
@@ -140,7 +142,7 @@ public enum OggOpusCodec {
             let payloadSize = segmentTable.reduce(0) { $0 + Int($1) }
             guard payloadSize <= reader.remaining else {
                 // A damaged size in the middle of the file looks the same as a cut.
-                if !pages.isEmpty, let next = nextWholePage(in: data, from: pageStart + 1) {
+                if !pages.isEmpty, let next = nextWholePage(in: data, from: lastPage + 1) {
                     damage = damage ?? "Damaged Ogg page at offset \(pageStart)"
                     reader = try self.reader(of: data, at: next)
                     continue
@@ -158,6 +160,7 @@ public enum OggOpusCodec {
                 try reader.skip(payloadSize)
             }
 
+            lastPage = pageStart
             pages.append(OggPage(
                 version: version,
                 headerType: headerType,
@@ -183,11 +186,14 @@ public enum OggOpusCodec {
     }
 
     /// The next place where a page begins whose checksum is right.
-    private static func nextWholePage(in data: Data, from start: Int) -> Int? {
+    static func nextWholePage(in data: Data, from start: Int) -> Int? {
         let signature = Data("OggS".utf8)
         var searchStart = data.startIndex + start
-        while searchStart < data.endIndex, let found = data.range(of: signature, in: searchStart..<data.endIndex)?.lowerBound {
+        // Places that only look like a page are rare in real files, and checking them is limited.
+        var candidatesLeft = 512
+        while candidatesLeft > 0, searchStart < data.endIndex, let found = data.range(of: signature, in: searchStart..<data.endIndex)?.lowerBound {
             searchStart = found + 1
+            candidatesLeft -= 1
             let body = found + 27
             guard body <= data.endIndex, body + Int(data[found + 26]) <= data.endIndex else { continue }
             let lacing = data[body..<(body + Int(data[found + 26]))]
@@ -361,7 +367,7 @@ public enum OggOpusCodec {
             if headerPackets.count >= 2 {
                 let tagPacket = headerPackets[1]
                 if tagPacket.count >= 8 && String(decoding: tagPacket[0..<8], as: UTF8.self) == "OpusTags" {
-                    try VorbisCommentCodec.parse(data: Data(tagPacket.dropFirst(8)), into: &track, artworks: &artworks)
+                    readComments(Data(tagPacket.dropFirst(8)), into: &track, artworks: &artworks)
                 }
             }
         } else if idPacket.count >= 30 && idPacket[0] == 0x01 && String(decoding: idPacket[1..<7], as: UTF8.self) == "vorbis" {
@@ -403,7 +409,7 @@ public enum OggOpusCodec {
             if headerPackets.count >= 2 {
                 let commentPacket = headerPackets[1]
                 if commentPacket.count >= 7 && commentPacket[0] == 0x03 && String(decoding: commentPacket[1..<7], as: UTF8.self) == "vorbis" {
-                    try VorbisCommentCodec.parse(data: Data(commentPacket.dropFirst(7)), into: &track, artworks: &artworks)
+                    readComments(Data(commentPacket.dropFirst(7)), into: &track, artworks: &artworks)
                 }
             }
         } else {
@@ -412,6 +418,16 @@ public enum OggOpusCodec {
 
         ImageInspectHelper.applyArtworkSummary(artworks: artworks, to: &track)
         return (track, artworks)
+    }
+
+    /// The sound is all there without its tags, so a song with damaged ones still belongs into the library.
+    private static func readComments(_ data: Data, into track: inout Track, artworks: inout [EmbeddedArtwork]) {
+        do {
+            try VorbisCommentCodec.parse(data: data, into: &track, artworks: &artworks)
+        } catch {
+            track.isCorrupt = true
+            track.corruptionReason = "Ogg tags are damaged: \(error.localizedDescription)"
+        }
     }
 
     private static func extractVendorString(from commentPacket: Data, prefixLength: Int) -> String? {

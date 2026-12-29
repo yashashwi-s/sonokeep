@@ -418,6 +418,13 @@ public enum MP4TagCodec {
 
             // stsd payload: 4-byte version/flags + 4-byte entryCount + sample entry boxes
             let entries = parseChildAtoms(in: data, range: (stsd.payloadStart + 8)..<stsd.end)
+            // The usual place of the sample rate ends at 65,535. The clock of the sound then runs at the real one.
+            func readHighSampleRate(_ entry: AtomSpan) {
+                guard entry.payloadSize >= 28, readUInt16BE(data, at: entry.payloadStart + 24) == 0,
+                      let mdhd = mdiaChildren.first(where: { $0.type == "mdhd" }), mdhd.payloadSize >= 24 else { return }
+                let clock = Int(readUInt32BE(data, at: mdhd.payloadStart + (data[mdhd.payloadStart] == 1 ? 20 : 12)))
+                if (65_536...768_000).contains(clock) { track.sampleRate = clock }
+            }
             for entry in entries {
                 if entry.type == "alac" {
                     track.format = .alac
@@ -433,6 +440,7 @@ public enum MP4TagCodec {
                     track.isLossless = false
                     track.isHiRes = false
                     parseAudioSampleEntry(data: data, entry: entry, track: &track)
+                    readHighSampleRate(entry)
                     parseESDSBitrate(data: data, entry: entry, track: &track)
                     break
                 } else if entry.type == "fLaC" {
@@ -440,6 +448,7 @@ public enum MP4TagCodec {
                     track.codecName = "FLAC (MP4)"
                     track.isLossless = true
                     parseAudioSampleEntry(data: data, entry: entry, track: &track)
+                    readHighSampleRate(entry)
                     track.isHiRes = track.sampleRate > 48000 || track.bitDepth > 16
                     break
                 } else if entry.type == "Opus" {
