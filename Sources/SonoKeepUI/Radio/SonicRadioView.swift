@@ -182,6 +182,10 @@ public struct SonicRadioView: View {
             bootstrapSeedIfNeeded()
             await runModeAndQueueRefresh()
         }
+        // Opened with another part of the page, nothing was put together yet.
+        .onChange(of: appState.radioWorkspaceMode) { _, mode in
+            if mode == .seed, queueItems.isEmpty { refreshModeAndQueue() }
+        }
         .onChange(of: appState.isAnalyzingSonicLibrary) { _, isAnalyzing in
             guard !isAnalyzing else { return }
             hasLoadedAnalysis = false

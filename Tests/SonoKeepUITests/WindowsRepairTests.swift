@@ -142,6 +142,75 @@ final class WindowsRepairTests: XCTestCase {
         await eventually { await one.settle(0.05); return one.window.firstResponder is SonoKeepNSTableView }
         XCTAssertTrue(one.window.firstResponder is SonoKeepNSTableView, one.focus)
     }
+
+    /// macOS opens the windows of the last time before the library is read. The second one kept the built-in columns, and the
+    /// first change there wrote them over the saved layout.
+    func testAWindowOpenedAgainAtLaunchHasTheSavedLayout() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepWindows-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let before = AppState(appDataDirectory: folder, inMemory: false, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await before.ensureBootstrapped()
+        var layout = before.activeLayout
+        layout.columns = Array(layout.columns.prefix(3))
+        layout.showColumnBrowser.toggle()
+        try await before.database.upsertSavedLayout(layout)
+        before.database.closeSynchronously()
+
+        let first = AppState(appDataDirectory: folder, inMemory: false, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        let second = first.makeSecondaryBrowserState()
+        XCTAssertFalse(first.hasCompletedBootstrap)
+        await first.ensureBootstrapped()
+        defer {
+            first.database.closeSynchronously()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        XCTAssertEqual(first.activeLayout.id, layout.id)
+        XCTAssertNotEqual(first.activeLayout.columns, before.activeLayout.columns)
+        XCTAssertEqual(second.activeLayout, first.activeLayout)
+        XCTAssertEqual(second.showColumnBrowser, first.showColumnBrowser)
+        XCTAssertEqual(second.sortSpec, first.sortSpec)
+    }
+
+    /// Leaving the page of the blind test in one window ended the test that ran in the other.
+    func testLeavingTheBlindTestPageLeavesTheTestOfAnotherWindowAlone() async throws {
+        let first = try await makeState()
+        let second = first.makeSecondaryBrowserState()
+        let page = BlindTestPage()
+        let window = RobotWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: BlindTestPageHost(page: page).environmentObject(second))
+        defer { window.contentView = nil; window.close() }
+        await eventually { window.layoutIfNeeded(); window.displayIfNeeded(); return page.appeared }
+        XCTAssertTrue(page.appeared)
+        first.startABXBlindSession()
+        page.isShown = false
+        await eventually { window.layoutIfNeeded(); window.displayIfNeeded(); return page.disappeared }
+        XCTAssertTrue(page.disappeared)
+        XCTAssertTrue(first.isABXBlindSessionActive)
+        first.endABXBlindSession()
+    }
+}
+
+@MainActor
+private final class BlindTestPage: ObservableObject {
+    @Published var isShown = true
+    var appeared = false
+    var disappeared = false
+}
+
+private struct BlindTestPageHost: View {
+    @ObservedObject var page: BlindTestPage
+
+    var body: some View {
+        VStack {
+            if page.isShown {
+                ABXComparatorView()
+                    .onAppear { page.appeared = true }
+                    .onDisappear { page.disappeared = true }
+            }
+        }
+        .frame(width: 700, height: 500)
+    }
 }
 
 @MainActor
