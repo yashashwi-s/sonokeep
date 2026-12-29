@@ -1326,9 +1326,8 @@ public actor LibraryDatabase {
                 defer { sqlite3_finalize(ps) }
                 if sqlite3_step(ps) == SQLITE_ROW {
                     let json = columnString(ps, 0)
-                    if let data = json.data(using: .utf8),
-                       let prefs = try? JSONDecoder().decode(AppPreferences.self, from: data) {
-                        shouldGuardAllTracks = (prefs.tagWritePolicy == .neverModifyFiles)
+                    if let data = json.data(using: .utf8) {
+                        shouldGuardAllTracks = decodePreferencesResiliently(from: data).tagWritePolicy == .neverModifyFiles
                     }
                 }
             }
@@ -1514,21 +1513,9 @@ public actor LibraryDatabase {
 
         let decoder = JSONDecoder()
         let encoder = JSONEncoder()
-        var storedPrefs: AppPreferences? = existingPrefsData.flatMap { try? decoder.decode(AppPreferences.self, from: $0) }
-        if storedPrefs == nil, let data = existingPrefsData,
-           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            var fallback = AppPreferences()
-            if let idStr = obj["activeLayoutID"] as? String, let uuid = UUID(uuidString: idStr) {
-                fallback.activeLayoutID = uuid
-            }
-            if let presetStr = obj["activeLayoutPreset"] as? String, let preset = SKLayoutPreset(rawValue: presetStr) {
-                fallback.activeLayoutPreset = preset
-            }
-            if let themeStr = obj["themePreset"] as? String, let theme = SKThemePreset(rawValue: themeStr) {
-                fallback.themePreset = theme
-                fallback.accentColor = SKAccentColor.defaultAccent(for: theme)
-            }
-            storedPrefs = fallback
+        // The same careful reading as at every start: one value that can't be read must not cost all the others.
+        let storedPrefs = existingPrefsData.flatMap { data in
+            (try? JSONSerialization.jsonObject(with: data)) is [String: Any] ? decodePreferencesResiliently(from: data) : nil
         }
         let activeIDBeforeMigration = storedPrefs?.activeLayoutID
 
