@@ -115,6 +115,19 @@ public actor LocalAlbumNotesStore {
         }
     }
 
+    /// Writes the notes for a library that is opened from a backup: those of the backup and those of today, and of two for one
+    /// album the newer one. So nothing written since then gets lost, and a backup from another Mac brings its own.
+    public static func writeNotes(ofBackup backup: Data?, andOf current: URL, to destination: URL) throws {
+        let today = try? Data(contentsOf: current)
+        let old = backup.flatMap { try? decodeRecords(from: $0) }, new = today.flatMap { try? decodeRecords(from: $0) }
+        guard let old, let new else {
+            // Notes that can't be read are kept as they are, too.
+            if let only = old != nil ? backup : (today ?? backup) { try only.write(to: destination, options: [.atomic]) }
+            return
+        }
+        try write(old.merging(new) { $0.updatedAt > $1.updatedAt ? $0 : $1 }, to: destination, timestamp: Date())
+    }
+
     // MARK: - Canonical Album Key Helpers
 
     /// Returns the canonical normalized album key matching `AlbumGrouper.canonicalAlbumKey(for:)`.
@@ -376,18 +389,21 @@ public actor LocalAlbumNotesStore {
     private func persistToDisk(timestamp: Date) throws {
         let parent = storageURL.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        try Self.write(recordsByKey, to: storageURL, timestamp: timestamp)
+    }
 
+    private static func write(_ records: [String: AlbumNoteRecord], to url: URL, timestamp: Date) throws {
         let archive = AlbumNotesArchive(
             schemaVersion: 1,
             updatedAt: timestamp,
-            notes: Self.sortedRecords(Array(recordsByKey.values))
+            notes: sortedRecords(Array(records.values))
         )
 
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
         let data = try encoder.encode(archive)
-        try data.write(to: storageURL, options: [.atomic])
+        try data.write(to: url, options: [.atomic])
     }
 
     private static func sortedRecords(_ records: [AlbumNoteRecord]) -> [AlbumNoteRecord] {

@@ -164,7 +164,10 @@ extension AppState {
                 try? fm.copyItem(atPath: backup.path + "-wal", toPath: library.path + "-wal")
                 try LibraryDatabase.prepareRestoredLibrary(at: library)
                 await Self.forgetPairedPhones(inCopy: library)
-                try? fm.copyItem(at: notes, to: folder.appendingPathComponent(LocalAlbumNotesStore.defaultFilename))
+                try LocalAlbumNotesStore.writeNotes(
+                    ofBackup: LibraryDatabase.takeAlbumNotes(outOf: library), andOf: notes,
+                    to: folder.appendingPathComponent(LocalAlbumNotesStore.defaultFilename)
+                )
             }.value
         } catch {
             try? FileManager.default.removeItem(at: folder)

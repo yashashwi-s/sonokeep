@@ -105,6 +105,21 @@ final class LibraryBackupAndRelinkTests: XCTestCase {
         XCTAssertNotNil(state.toast)
     }
 
+    func testOpeningABackupBringsItsAlbumNotes() async throws {
+        try await addSongs(1)
+        try await state.albumNotesStore.save(albumKey: "artist|album", albumTitle: "Album", albumArtist: "Artist", note: "From Lisbon")
+        let isSaved = await state.createDatabaseBackup()
+        XCTAssertTrue(isSaved)
+        let backups = await state.libraryBackups()
+        let backup = try XCTUnwrap(backups.first)
+        try await state.albumNotesStore.delete(forKey: "artist|album")
+
+        let outcome = await state.restoreLibraryBackup(from: backup.url)
+        XCTAssertTrue(outcome.succeeded, outcome.errorMessage ?? "")
+        let note = await state.albumNotesStore.note(forKey: "artist|album")
+        XCTAssertEqual(note?.note, "From Lisbon")
+    }
+
     // MARK: - Damage
 
     func testDamagedLibraryIsNeverKeptAsABackup() async throws {
