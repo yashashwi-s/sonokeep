@@ -411,36 +411,35 @@ public enum DuplicateFinder {
         var groups: [DuplicateGroup] = []
         for (key, bucket) in buckets where bucket.count > 1 {
             // Sub-cluster by duration tolerance so radio edits vs 12-minute live versions don't falsely merge
-            let sorted = bucket.sorted { $0.effectiveDurationSeconds < $1.effectiveDurationSeconds }
-            var currentCluster: [Track] = [sorted[0]]
-
-            for track in sorted.dropFirst() {
-                let refDur = currentCluster[0].effectiveDurationSeconds
-                let dur = track.effectiveDurationSeconds
-                let durCompatible = (refDur <= 0 || dur <= 0) || abs(dur - refDur) <= durationToleranceSeconds
-                if durCompatible {
-                    currentCluster.append(track)
-                } else {
-                    if currentCluster.count > 1 {
-                        groups.append(makeGroup(
-                            method: .tags,
-                            matchKey: key,
-                            confidence: 0.90,
-                            tracks: currentCluster,
-                            reason: String(localized: "Matching normalized artist & title within \(Int(durationToleranceSeconds))s duration")
-                        ))
+            var rest = bucket.sorted { $0.effectiveDurationSeconds < $1.effectiveDurationSeconds }.map { (track: $0, spot: spotOnAlbum($0)) }
+            while rest.count > 1 {
+                let refDur = rest[0].track.effectiveDurationSeconds
+                var cluster: [Track] = []
+                var numberOnAlbum: [String: String] = [:]
+                var others = rest
+                others.removeAll()
+                for item in rest {
+                    let track = item.track, spot = item.spot
+                    let dur = track.effectiveDurationSeconds
+                    let durCompatible = (refDur <= 0 || dur <= 0) || abs(dur - refDur) <= durationToleranceSeconds
+                    let isAnotherSong = spot.map { numberOnAlbum[$0.album] ?? $0.number != $0.number } ?? false
+                    if durCompatible && !isAnotherSong {
+                        cluster.append(track)
+                        if let spot { numberOnAlbum[spot.album] = spot.number }
+                    } else {
+                        others.append(item)
                     }
-                    currentCluster = [track]
                 }
-            }
-            if currentCluster.count > 1 {
-                groups.append(makeGroup(
-                    method: .tags,
-                    matchKey: key,
-                    confidence: 0.90,
-                    tracks: currentCluster,
-                    reason: String(localized: "Matching normalized artist & title within \(Int(durationToleranceSeconds))s duration")
-                ))
+                if cluster.count > 1 {
+                    groups.append(makeGroup(
+                        method: .tags,
+                        matchKey: key,
+                        confidence: 0.90,
+                        tracks: cluster,
+                        reason: String(localized: "Matching normalized artist & title within \(Int(durationToleranceSeconds))s duration")
+                    ))
+                }
+                rest = others
             }
         }
 
@@ -477,11 +476,23 @@ public enum DuplicateFinder {
     }
 
     private static func normalizeMatchText(_ raw: String) -> String {
-        let folded = raw.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+        // Only in these scripts is a letter without its accent the same word written differently. In others a mark makes
+        // another letter ("ハハ" and "パパ") or is a vowel, and different songs would be called the same.
+        let folded = raw.precomposedStringWithCanonicalMapping.reduce(into: "") { text, letter in
+            let accentsAreOptional = letter.unicodeScalars.first.map { $0.value < 0x530 || (0x1E00...0x1FFF).contains($0.value) } ?? false
+            text += accentsAreOptional ? String(letter).folding(options: .diacriticInsensitive, locale: nil) : String(letter)
+        }.folding(options: .caseInsensitive, locale: nil)
         let stripped = folded
             .replacingOccurrences(of: #"\s*\((remaster(ed)?|bonus track|album version|explicit|clean)[^)]*\)"#, with: "", options: .regularExpression)
-            .replacingOccurrences(of: #"[^\p{L}\p{N}]+"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"[^\p{L}\p{M}\p{N}]+"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return stripped
+    }
+
+    /// Two numbers on one album are two songs, whatever they are called: "Allegro" is on many classical albums twice.
+    private static func spotOnAlbum(_ track: Track) -> (album: String, number: String)? {
+        guard let number = track.trackNumber, number > 0 else { return nil }
+        let album = normalizeMatchText(track.album)
+        return album.isEmpty ? nil : (album, "\(track.discNumber ?? 1).\(number)")
     }
 }
