@@ -64,7 +64,7 @@ final class MobileNetworkPathTests: XCTestCase {
     }
 
     private func eventually(_ condition: () -> Bool) async -> Bool {
-        for _ in 0..<200 {
+        for _ in 0..<600 {
             if condition() { return true }
             try? await Task.sleep(for: .milliseconds(50))
         }

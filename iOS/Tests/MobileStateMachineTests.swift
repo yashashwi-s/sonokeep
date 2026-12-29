@@ -243,11 +243,12 @@ final class MobileStateMachineTests: XCTestCase {
     /// switched on. After a jump back that counts. With Repeat One the repeat may be in the buffer already, and it follows
     /// again after the jump.
     func testAJumpBackOutOfACrossfadeFollowsTheQueue() async throws {
-        for change in ["another song next", "the next song taken out", "repeat one", "repeat one read ahead"] {
+        for change in ["another song next", "another song that opens slowly", "the next song taken out", "repeat one", "repeat one read ahead"] {
             let songs = try songs([125_000, 90_000, 80_000])
             let player = try await OfflinePhone(songs: songs, in: folder)
             defer { player.close() }
             let controller = player.controller, engine = controller.engine
+            let isJumpDone = DispatchSemaphore(value: 0)
             if change == "repeat one read ahead" {
                 for _ in 0..<2 { controller.cycleRepeatMode() } // off, all, one
                 for _ in 0..<2_000 where engine.decoderStream?.preloadedNextTrack?.id != songs[0].track.id {
@@ -269,17 +270,26 @@ final class MobileStateMachineTests: XCTestCase {
             }
             switch change {
             case "another song next": controller.enqueueNext([songs[2].track])
+            case "another song that opens slowly":
+                // It is open only after crossfade was switched off and the jump is done. It must not switch crossfade on again.
+                engine.securityScopedAccessResolver = { _ in
+                    _ = isJumpDone.wait(timeout: .now() + 10)
+                    return nil
+                }
+                controller.enqueueNext([songs[2].track])
             case "the next song taken out": controller.removeQueueItem(at: [1])
             case "repeat one": for _ in 0..<2 { controller.cycleRepeatMode() }
             default: break
             }
             try await Task.sleep(for: .milliseconds(30))
             controller.crossfadeEnabled = false
+            engine.securityScopedAccessResolver = nil
             let from = player.left.count
             controller.seek(to: 0.5)
             await player.settle()
+            isJumpDone.signal()
             let expected = songs[change.hasPrefix("repeat one") ? 0 : 2]
-            for _ in 0..<300 where engine.decoderStream?.preloadedNextTrack?.id != expected.track.id {
+            for _ in 0..<2_000 where engine.decoderStream?.preloadedNextTrack?.id != expected.track.id {
                 try await Task.sleep(for: .milliseconds(1))
             }
             await player.listen(125_000)

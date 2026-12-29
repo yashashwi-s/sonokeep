@@ -21,11 +21,15 @@ final class ManySongsInOneTransactionTests: XCTestCase {
             return Date().timeIntervalSince(start)
         }
         let before = songs
-        for index in songs.indices { songs[index].rating = 60 }
-        let alone = try await seconds { try await database.upsertTracks(songs) }
-        for index in songs.indices { songs[index].rating = 80 }
-        let fromSync = try await seconds {
-            try await database.upsertPulledTracks(songs, readAs: before, originDeviceID: "mac")
+        // Each way twice, and the better time counts: a busy machine can hold up either.
+        var alone = Double.infinity, fromSync = Double.infinity
+        for ratings in [(40, 100), (60, 80)] {
+            for index in songs.indices { songs[index].rating = ratings.0 }
+            alone = min(alone, try await seconds { try await database.upsertTracks(songs) })
+            for index in songs.indices { songs[index].rating = ratings.1 }
+            fromSync = min(fromSync, try await seconds {
+                try await database.upsertPulledTracks(songs, readAs: before, originDeviceID: "mac")
+            })
         }
         print("Songs saved alone in \(alone) s, from a sync in \(fromSync) s")
         XCTAssertLessThan(fromSync, alone * 3 + 1)

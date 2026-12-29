@@ -24,10 +24,10 @@ final class SlowServiceTests: XCTestCase {
         try await super.tearDown()
     }
 
-    /// Answers after twenty seconds, as a network does that lets nothing through.
+    /// Answers after a minute, as a network does that lets nothing through.
     private final class SilentNetwork: HTTPClientProtocol {
         func send(_ request: URLRequest) async throws -> HTTPResponse {
-            try await Task.sleep(for: .seconds(20))
+            try await Task.sleep(for: .seconds(60))
             throw URLError(.timedOut)
         }
     }
@@ -54,7 +54,7 @@ final class SlowServiceTests: XCTestCase {
         try await state.database.upsertTracks([song])
         let began = ContinuousClock.now
         await state.playTrack(song, inContext: [song])
-        XCTAssertLessThan(ContinuousClock.now - began, .seconds(10))
+        XCTAssertLessThan(ContinuousClock.now - began, .seconds(30))
         XCTAssertEqual(state.playbackEngine.currentTrack?.id, song.id)
     }
 

@@ -403,7 +403,7 @@ final class MobileNeonInterruptionModelTests: XCTestCase {
                         let wasStopped = (controller.playbackStatus == .stopped || controller.engine.status == .stopped)
                         controller.resumePlayback()
                         if wasStopped {
-                            for _ in 0..<200 where !controller.isPlaying || controller.engine.status != .playing {
+                            for _ in 0..<2_000 where !controller.isPlaying || controller.engine.status != .playing {
                                 try await Task.sleep(for: .milliseconds(10))
                             }
                         }

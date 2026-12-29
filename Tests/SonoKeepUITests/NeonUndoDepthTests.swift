@@ -3,7 +3,6 @@ import XCTest
 @testable import SonoKeepCore
 @testable import SonoKeepUI
 
-/// Target: SonoKeepUITests. For fault 20, 67db8f88 on `claude/neon-speed-wip-clicks`.
 @MainActor
 final class NeonUndoDepthTests: XCTestCase {
     func testFortyRatingsCanAllBeTakenBack() async throws {

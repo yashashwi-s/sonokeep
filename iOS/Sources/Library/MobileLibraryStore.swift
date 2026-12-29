@@ -1559,10 +1559,6 @@ public final class MobileLibraryStore: ObservableObject {
         return track.effectiveDurationSeconds - position >= 15 && !track.isOffline
     }
 
-    private func isUnfinished(_ track: Track) -> Bool {
-        Self.isUnfinishedTrack(track)
-    }
-
     private func currentHomeShelfCacheKey(now: Date = Date()) -> HomeShelfCacheKey {
         HomeShelfCacheKey(
             searchIndexVersion: searchIndexVersion,

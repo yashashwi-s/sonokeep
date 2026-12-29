@@ -5,8 +5,7 @@ import XCTest
 @testable import SonoKeepCore
 @testable import SonoKeepUI
 
-/// Target: SonoKeepUITests. For numbers 79 and 65, on `claude/neon-speed-wip-memory`:
-/// with more than 10,000 songs only the first 10,000 keep their album in RAM, so Shuffle Albums
+/// With more than 10,000 songs only the first 10,000 keep their album in RAM, so Shuffle Albums
 /// must load any missing album metadata for the active queue from SQLite (both directly and after Undo).
 @MainActor
 final class NeonShuffleAlbumsLargeQueueTests: XCTestCase {
