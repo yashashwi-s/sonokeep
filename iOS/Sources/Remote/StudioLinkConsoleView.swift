@@ -199,6 +199,7 @@ public final class StudioLinkSessionController: ObservableObject {
         availableOutputDevices = []
         currentOutputUID = nil
         eqBypassed = false
+        lastError = nil
         connectionState = .disconnected
     }
 
