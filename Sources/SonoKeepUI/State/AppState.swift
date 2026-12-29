@@ -9836,6 +9836,27 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             defer { endWriteOperation() }
             // The songs in it can belong to a music folder inside this one, which only hears that they are gone.
             var updatedCount = 0
+            // The music folder inside has the new name itself. Its watcher only finds nothing at the old place.
+            let movedInside = sources.filter { $0.id != sourceID && Self.path($0.rootPath, isWithinMount: oldURL.path) }
+            for inside in movedInside {
+                var moved = inside
+                moved.rootPath = newURL.path + inside.rootPath.dropFirst(oldURL.path.count)
+                moved.isOnline = true
+                updatedCount += (try? await db.relocateSource(moved, from: inside.rootPath)) ?? 0
+                guard isStillBoundLibrary() else { return }
+                if moved.watchEnabled { try? folderWatcher.startWatching(source: moved) }
+            }
+            if !movedInside.isEmpty {
+                let stored = (try? await db.fetchSources()) ?? sources
+                guard isStillBoundLibrary() else { return }
+                sources = stored
+                Task { [weak self] in
+                    for id in movedInside.map(\.id) {
+                        guard let self, let source = self.sources.first(where: { $0.id == id }) else { continue }
+                        await self.scanSource(source)
+                    }
+                }
+            }
             for id in [sourceID] + sources.map(\.id).filter({ $0 != sourceID }) {
                 updatedCount += (try? await db.updateTrackPathsForDirectoryRename(
                     sourceID: id,
