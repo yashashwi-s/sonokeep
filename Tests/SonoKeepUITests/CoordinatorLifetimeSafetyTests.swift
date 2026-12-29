@@ -161,4 +161,44 @@ final class CoordinatorLifetimeSafetyTests: XCTestCase {
         XCTAssertNil(weakState)
         XCTAssertNil(workspace.state)
     }
+
+    func testRapidComparisonClicksDoNotCancelInFlightStartOrShowCancellationError() async throws {
+        let folder = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let state = await makeTestAppState(in: folder)
+        let coordinator = state.listeningFlight
+        await coordinator.prepare()
+        XCTAssertEqual(coordinator.phase, .ready)
+        XCTAssertTrue(coordinator.comparing)
+
+        // A cancelled start must clear `starting` without showing an error message.
+        let cancelledStart = Task { @MainActor in
+            await coordinator.start()
+        }
+        cancelledStart.cancel()
+        await cancelledStart.value
+        XCTAssertNil(coordinator.message)
+        XCTAssertFalse(coordinator.starting)
+
+        // While a comparison start is already in flight (`starting == true`), clicking the other
+        // comparison track (0 or 4) must switch `index` without cancelling the running start task.
+        let inFlight = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(5))
+        }
+        defer { inFlight.cancel() }
+        coordinator.startTask = inFlight
+        coordinator.starting = true
+
+        coordinator.select(4, play: true)
+        XCTAssertEqual(coordinator.index, 4)
+        XCTAssertFalse(inFlight.isCancelled)
+
+        coordinator.select(0, play: true)
+        XCTAssertEqual(coordinator.index, 0)
+        XCTAssertFalse(inFlight.isCancelled)
+
+        coordinator.starting = false
+        coordinator.cancel()
+    }
 }

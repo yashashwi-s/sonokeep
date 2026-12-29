@@ -134,8 +134,8 @@ final class MacListeningFlightCoordinator {
     private var output: FlightOutput?
     @ObservationIgnored private var clock: Task<Void,Never>?
     private var pair: FlightPCM?
-    private var starting = false
-    @ObservationIgnored private var startTask: Task<Void,Never>?
+    var starting = false
+    @ObservationIgnored var startTask: Task<Void,Never>?
     @ObservationIgnored private var job: Task<Void,Never>?
     var phase = Phase.idle
     var flight: ListeningFlight?
@@ -195,7 +195,7 @@ final class MacListeningFlightCoordinator {
         guard let flight, flight.tracks.indices.contains(track), phase != .keeping else { return }
         if comparing && !album && (track == 0 || track == 4) {
             index = track
-            if play && !playing { scheduleStart() }
+            if play && !playing && !starting { scheduleStart() }
             return
         }
         let resume = playing || play
@@ -264,6 +264,8 @@ final class MacListeningFlightCoordinator {
                 lease.finish(token,resume: false)
                 throw error
             }
+        } catch is CancellationError {
+            if version == generation { starting = false }
         } catch {
             if version == generation { message = error.plainText; starting = false }
         }
