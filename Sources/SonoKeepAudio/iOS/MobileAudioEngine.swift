@@ -196,6 +196,15 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
         return decDur > 0 ? decDur : primaryTrack.effectiveDurationSeconds
     }
 
+    /// The song to follow was changed while two songs were mixed already, or it has begun here. After a jump back it has to
+    /// be asked for again.
+    private var hasOutdatedNextSong = false
+    var isNextSongOutdated: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return hasOutdatedNextSong
+    }
+
     public var preloadedNextTrack: Track? {
         lock.lock()
         defer { lock.unlock() }
@@ -275,6 +284,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
         nextAccessRelease: (() -> Void)? = nil
     ) {
         lock.lock()
+        hasOutdatedNextSong = crossfadeActive
         if crossfadeActive {
             lock.unlock()
             decoder.close()
@@ -300,6 +310,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
 
     public func clearPreloadedNext() {
         lock.lock()
+        hasOutdatedNextSong = crossfadeActive
         if crossfadeActive {
             lock.unlock()
             return
@@ -567,6 +578,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                     let promotedStartSeconds = Double(nextStartFrame) / max(1.0, nDec.format.sampleRate)
                         + Double(crossfadeFramesElapsed) / max(1.0, outputSampleRate)
                     primaryTrack = nTrack
+                    hasOutdatedNextSong = true
                     primaryDecoder = nDec
                     primaryResampler = nRes
                     primaryAccessRelease = nextAccessRelease
@@ -613,6 +625,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                 let finished = primaryTrack
                 let promotedStartSeconds = Double(nextStartFrame) / max(1.0, nDec.format.sampleRate)
                 primaryTrack = nTrack
+                hasOutdatedNextSong = true
                 primaryDecoder = nDec
                 primaryResampler = nRes
                 primaryAccessRelease = nextAccessRelease
@@ -721,6 +734,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                 let finished = primaryTrack
                 let promotedStartSeconds = Double(nextStartFrame) / max(1.0, nDec.format.sampleRate)
                 primaryTrack = nTrack
+                hasOutdatedNextSong = true
                 primaryDecoder = nDec
                 primaryResampler = nRes
                 primaryAccessRelease = nextAccessRelease
@@ -2885,9 +2899,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                         self.onProgressUpdated?(target, self.currentTrackDuration)
                     }
                     // Changes of the queue wait while two songs are mixed, and a repeat that was read ahead is gone now.
-                    if stream.preloadedNextTrack?.id != self.requestedNextSong?.id {
-                        self.preloadNextTrack(self.songToFollow)
-                    }
+                    if stream.isNextSongOutdated, stream.currentTrack.id == track.id { self.preloadNextTrack(self.songToFollow) }
                     if !res.reachedEOF {
                         self.startBackgroundDecodeLoop(generation: gen, stream: stream, context: ctx)
                     }

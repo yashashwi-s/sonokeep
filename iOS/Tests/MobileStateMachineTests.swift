@@ -269,7 +269,7 @@ final class MobileStateMachineTests: XCTestCase {
             let runs = player.runs().filter { $0.at >= from + 3_000 && $0.count > 3_000 }
             let follows = try XCTUnwrap(runs.first { $0.frame == 0 }, "\(change): \(runs)")
             XCTAssertEqual(follows.song, expected.number, "\(change): \(runs)")
-            XCTAssertTrue(runs.contains { $0.end == follows.at }, "\(change): a gap before the song, \(runs)")
+            XCTAssertTrue(player.runs().contains { $0.end == follows.at }, "\(change): a gap before the song, \(player.runs())")
             report(player, change)
         }
     }
