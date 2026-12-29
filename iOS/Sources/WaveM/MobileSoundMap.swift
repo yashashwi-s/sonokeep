@@ -106,6 +106,8 @@ struct MobileSoundMap: View {
                 slots = draft.orderedIDs.map(Optional.some)
                 pins = Dictionary(draft.pinnedIndices.filter { draft.orderedIDs.indices.contains($0) }
                     .map { ($0, draft.orderedIDs[$0]) }, uniquingKeysWith: { first, _ in first })
+                // The songs that came along are pinned, and a line needs a stop for each of them.
+                length = max(2, slots.count)
             }
             if map == nil { triggerLoad() }
         }
@@ -659,23 +661,19 @@ enum SoundMapScanWait: Equatable {
     }
 }
 
-private struct MapPrint: View {
+/// Contours and the dot of every song. A layer of its own: a line being drawn changes with every touch, and with a large
+/// library these dots were all drawn again each time.
+private struct MapField: View, Equatable {
     let map: SoundMap
-    let stroke: [MapPoint]
-    let solution: PathSolution?
-    let pins: [Int: UUID]
-    let slots: [UUID?]
     let origin: CGPoint
     let edge: CGFloat
     let ink: WaveKReferencePalette
-    let solving: Bool
-
-    private func project(_ point: MapPoint) -> CGPoint {
-        CGPoint(x: origin.x + Double(point.x)*edge, y: origin.y + Double(1-point.y)*edge)
-    }
 
     var body: some View {
         Canvas { context, size in
+            func project(_ point: MapPoint) -> CGPoint {
+                CGPoint(x: origin.x + Double(point.x)*edge, y: origin.y + Double(1-point.y)*edge)
+            }
             var minor = Path(), major = Path()
             for contour in map.contours {
                 for line in contour.polylines {
@@ -692,6 +690,34 @@ private struct MapPrint: View {
                 if bounds.contains(p) { dots.addEllipse(in: CGRect(x: p.x-1, y: p.y-1, width: 2, height: 2)) }
             }
             context.fill(dots, with: .color(ink.secondaryInk.color))
+        }
+    }
+}
+
+private struct MapPrint: View {
+    let map: SoundMap
+    let stroke: [MapPoint]
+    let solution: PathSolution?
+    let pins: [Int: UUID]
+    let slots: [UUID?]
+    let origin: CGPoint
+    let edge: CGFloat
+    let ink: WaveKReferencePalette
+    let solving: Bool
+
+    private func project(_ point: MapPoint) -> CGPoint {
+        CGPoint(x: origin.x + Double(point.x)*edge, y: origin.y + Double(1-point.y)*edge)
+    }
+
+    var body: some View {
+        ZStack {
+            MapField(map: map, origin: origin, edge: edge, ink: ink).equatable()
+            route
+        }
+    }
+
+    private var route: some View {
+        Canvas { context, _ in
             var path = Path()
             path.addLines(stroke.map(project))
             context.stroke(path, with: .color(ink.instrumentPaper.color), lineWidth: 4.5)
