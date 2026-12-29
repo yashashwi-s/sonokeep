@@ -2414,6 +2414,7 @@ private struct InspectorArtworkTab: View {
             allArtworks = []
             loadedArtworkTrackID = nil
             decodedArtworkImage = nil
+            statusText = nil // it spoke of the song before
         }
         .task(id: "\(primaryTrack.id.uuidString)|\(primaryTrack.artworkHash ?? "")|\(appState.artworkCacheRevision)") {
             artworkTrackID = primaryTrack.id
