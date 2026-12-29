@@ -103,6 +103,18 @@ What the app says, what is true, how it was measured. "Lab" = the app's own Swif
 | Short-term and momentary loudness | Tech 3341 cases 9 and 12: -22.98 and -22.96 at the worst rate, wanted -23 | lab | right |
 | Loudness range | Tech 3342 cases 1 to 4: exact at 4 rates | lab | right |
 | True peak | Tech 3341 cases 15 to 19, tones with a 20 ms fade: within 0.03 dB at 44.1, 48 and 192 kHz (allowed +0.2/-0.4) | lab | right |
+| Second round, 29 December: every filter type against the published formula, level and phase | 320 set-ups, 44.1 to 384 kHz, blocks of 1 to 5,000 frames: heard within 0.0005 dB and 0.001 degrees, drawn within 0.0003 dB and 0.0002 degrees | lab against numbers from scipy; own test (IndependentReferenceTests) | right |
+| Mono files: loudness and ReplayGain | read 3.01 LU too low: a mono song comes out of both speakers, but was counted as one channel. After levelling it played 3 dB louder than stereo songs, and the meter showed another number than the scan | lab: tone and music as mono and stereo; own test, fails on the old code | fixed; stored values stay until scanned again |
+| Loudness again, with the coefficients printed in BS.1770-4 | integrated within 0.03 LU, range exact, short-term and momentary (Tech 3341 cases 1, 3, 5, 9, 12) within 0.03 LU at 44.1 to 192 kHz. The meter reads ten times a second, so a burst of 0.4 s or 3 s that starts between two readings shows up to 0.6 and 0.07 LU too low (cases 13 and 10) | lab | right |
+| True peak against the ideal curve (Fourier, 16 times the rate) | tones and pulses between the samples up to 20 kHz within 0.005 dB. Hard clipping with sound up to half the sample rate reads up to 1.5 dB too low, as four times the rate, which the standard asks for, always does near that edge | lab | right |
+| Limiter, harder signals | digitally clipped music turned up: at most +0.4 dBTP, samples never above -0.30 dBFS. The first 4 ms of a stream are limited by samples only | lab | right, the -0.15 dBTP above holds for sound up to 20 kHz without clipping |
+| Recommended preamp (Ear-Match on both apps, equalizer on the iPhone) | was read at 80 points: +9 dB with Q 16 counted as +4.7 dB; never below -12 dB | lab: 3,000 random set-ups, 44.1 to 192 kHz, against 12,000 points: at most 0.0004 dB off; own test, fails on the old code | fixed |
+| Tone Console: "the level drops a little so boosts don't distort" | on the Mac it counted only its own boosts: on top of Bass Boost it set -5.9 dB where -12.5 are needed. On the iPhone it switched an equalizer back on that was off | calculated with scipy; own tests | fixed |
+| "Set to 100% for bit-perfect" | also stood there for mono, surround and 32-bit files, DSD as PCM, another sample rate or a fine trim, where 100 % does not help | the 4,000 combinations of SignalPathTruthTests ask it too | fixed |
+| Night Contour while the Fine Trim slider moves | kept the strength of the old level until the slider was let go | own test, fails on the old code | fixed |
+| Room correction against direct convolution | 1 to 70,001 taps with both edges of a block, mix and gain, 44.1 to 384 kHz: right within 0.0005 dB, delay exactly 512 frames plus the lead shown | lab | right |
+| Headphone catalogue against its source | 180 entries drawn at random are the same number for number as in the AutoEq repository | GitHub, 29 December | right |
+| Converter through ffmpeg, measured | six pairs of rates: 0.0000 dB from 20 Hz to 20 kHz, distortion and noise below -130 dB, nothing above half the new rate over -132 dB, no delay, length exact. 16 bits: triangular dither, -96.36 dBFS (wanted -96.33), even spectrum, different on both sides, no harmonics | ffmpeg with the app's settings, numpy | right |
 
 ## What a listener from foobar2000, Roon, Audirvana or JRiver looks for (part D)
 | Looked for | SonoKeep | Decision |
@@ -138,7 +150,6 @@ Both changed `ConvolutionEngine.reset()` (here 1a56a957 and 9a61428b, there f34e
 - "About the same loudness" when comparing: the plain side is never raised, because it could clip. When the equalizer makes the music 0.5 dB or more louder, both apps now say by how much while comparing (own test, within 1 dB).
 - Night Contour switched off at 1 % volume leaves -80 dBFS (not -90) above 6 kHz with blocks of 32 frames.
 - A volume jump from very low to full on the Mac can overload for some milliseconds, because the bass boost needs 30 ms to go (reasoned, not measured).
-- OPEN, found 25 December, 18:55, by reading, not measured: on the Mac, Night Contour does not follow the Fine Trim slider while it is dragged. The panel sets `playbackEngine.fineDigitalTrimDb` at every step, but Night Contour only gets the new level on release (`setFineDigitalTrimDb` in AppState). Dragged from -24 dB up to 0, its bass boost stays at the strength for the quiet level and can overload, because it comes after the limiter. Repair: in `fineDigitalTrimDb.didSet` of AudioPlaybackEngine, when Night Contour is on and DoP is off, configure `nightContourDSP` with a copy of the settings whose `listeningVolumeLinear` is `listeningVolume(...)` at the present volume, as `previewVolume` does since e44b8e32. Test like `testNightContourFollowsAVolumeSliderThatIsStillMoving`, with the trim. Not made, because no check on a Mac fits in before the end of this task.
 - An equalizer file with 100,000 filters takes 3.7 s to read; 5,000 take 0.2 s.
 
 ## Risks of exclusive mode that stay (read, no device here)
@@ -152,7 +163,7 @@ Both changed `ConvolutionEngine.reset()` (here 1a56a957 and 9a61428b, there f34e
 - The short list keeps its ids, so a chosen headphone stays chosen; its correction changes to the measured one. DT 1990 Pro uses the entry for balanced earpads, Sundara the one for earpads since 2020, AirPods Pro 2 the HypetheSonics entry (oratory1990 has none).
 
 ## Checks on GitHub's Macs, and what is next
-One small repair is known and not made yet (see "Known limits", Fine Trim and Night Contour). Open: one try with a real DAC (exclusive mode, DSD over PCM). The limits and risks that stay are listed above.
+Open: one try with a real DAC (exclusive mode, DSD over PCM). The limits and risks that stay are listed above.
 
 1. ec9c0e1: Mac and iPhone build and all tests pass.
 2. Done: random test of all setting combinations (SignalPathTruthTests), and of changes one after another (SoundChangesInARowTests).
