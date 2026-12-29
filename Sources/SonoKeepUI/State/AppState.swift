@@ -5203,11 +5203,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         return player.playWishCount
     }
 
-    public func playTrack(_ track: Track, inContext contextTracks: [Track]? = nil) async {
-        await playTrack(track, inContext: contextTracks, wish: newPlayWish())
+    /// `place` tells which of the songs in `contextTracks` it is. Without it, a song that a playlist holds twice plays from
+    /// its first place.
+    public func playTrack(_ track: Track, inContext contextTracks: [Track]? = nil, at place: Int? = nil) async {
+        await playTrack(track, inContext: contextTracks, at: place, wish: newPlayWish())
     }
 
-    private func playTrack(_ track: Track, inContext contextTracks: [Track]?, wish: UInt64) async {
+    private func playTrack(_ track: Track, inContext contextTracks: [Track]?, at place: Int? = nil, wish: UInt64) async {
         let context = contextTracks ?? displayedTracks
         var pageIDs: [UUID]?
         if context.isEmpty && isVirtualizedLibraryMode {
@@ -5222,10 +5224,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         let player = primaryState ?? self
         guard player.playWishCount == wish else { return }
-        await player.playTrack(track, context: context, pageIDs: pageIDs)
+        await player.playTrack(track, context: context, place: place, pageIDs: pageIDs)
     }
 
-    private func playTrack(_ track: Track, context: [Track], pageIDs: [UUID]?) async {
+    private func playTrack(_ track: Track, context: [Track], place: Int?, pageIDs: [UUID]?) async {
         guard !track.isOffline else {
             showToast(String(localized: "Track Offline"), detail: String(localized: "Reconnect the drive containing \(track.displayTitle)."), isError: true)
             return
@@ -5248,8 +5250,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             // A song that is not on the page plays alone.
             let ids = context.filter { !$0.isOffline }.map(\.id)
             let metaMap = tracksByID(including: [track])
-            if let idx = ids.firstIndex(of: track.id) {
-                queueManager.replaceQueue(ids, startAt: idx, tracksByID: metaMap)
+            var start = ids.firstIndex(of: track.id)
+            if let place, context.indices.contains(place), context[place].id == track.id, !context[place].isOffline {
+                start = context[..<place].reduce(0) { $0 + ($1.isOffline ? 0 : 1) }
+            }
+            if let start {
+                queueManager.replaceQueue(ids, startAt: start, tracksByID: metaMap)
             } else {
                 queueManager.replaceQueue([track.id], startAt: 0, tracksByID: metaMap)
             }

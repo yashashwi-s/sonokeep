@@ -19,9 +19,9 @@ extension AppState {
 
     /// Dispatches double-click on an ordinary track row according to `preferences.playbackGestures.doubleClickAction`.
     /// Queue navigation, group headers, and interactive rating cells stay context-specific and do not route here.
-    public func handleTrackDoubleClick(_ track: Track, inContext contextTracks: [Track]? = nil) async {
+    public func handleTrackDoubleClick(_ track: Track, inContext contextTracks: [Track]? = nil, at place: Int? = nil) async {
         if let primary = primaryState {
-            await primary.handleTrackDoubleClick(track, inContext: contextTracks ?? displayedTracks)
+            await primary.handleTrackDoubleClick(track, inContext: contextTracks ?? displayedTracks, at: place)
             return
         }
         guard !track.isOffline else {
@@ -30,7 +30,7 @@ extension AppState {
         }
         switch preferences.playbackGestures.doubleClickAction {
         case .playFromHere:
-            await playTrack(track, inContext: contextTracks)
+            await playTrack(track, inContext: contextTracks, at: place)
         case .playNowKeepQueue:
             await playTrackNowKeepingUpcoming(track)
         case .playNowReplaceQueue:

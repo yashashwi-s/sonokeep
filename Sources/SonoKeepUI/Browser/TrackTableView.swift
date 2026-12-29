@@ -4059,10 +4059,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 return groupIndexes
             }
             var filtered = IndexSet()
-            for idx in proposedSelectionIndexes where rows.indices.contains(idx) {
-                if case .track = rows[idx] {
-                    filtered.insert(idx)
-                }
+            for idx in proposedSelectionIndexes where rows.indices.contains(idx) && !rows.isHeader(idx) {
+                filtered.insert(idx)
             }
             return filtered
         }
@@ -4718,13 +4716,12 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 }
                 return
             }
-            let selected = selectedTracksInTable()
-            guard let first = selected.first else { return }
-            let contextSnapshot = tracks
+            guard let row = tableView?.selectedRowIndexes.first(where: { rows.indices.contains($0) && !rows.isHeader($0) }),
+                  let context = rows.songs(playingFrom: row) else { return }
             pendingPlayTask?.cancel()
             pendingPlayTask = Task { [weak self] in
                 guard let self, !Task.isCancelled else { return }
-                await self.appState.playTrack(first, inContext: contextSnapshot)
+                await self.appState.playTrack(context.songs[context.place], inContext: context.songs, at: context.place)
             }
         }
 
@@ -4779,18 +4776,23 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     await self.appState.playTracks(groupTracks, startAt: 0)
                 }
             case .track(let track, _):
-                let contextSnapshot = tracks
+                let context = rows.songs(playingFrom: row)
                 pendingPlayTask?.cancel()
                 pendingPlayTask = Task { [weak self] in
                     guard let self, !Task.isCancelled else { return }
-                    await self.appState.handleTrackDoubleClick(track, inContext: contextSnapshot)
+                    await self.appState.handleTrackDoubleClick(track, inContext: context?.songs, at: context?.place)
                 }
             }
         }
 
         var hasSelectedTracks: Bool {
             if isVirtualizedMode { return (tableView?.numberOfSelectedRows ?? 0) > 0 }
-            return !selectedTracksInTable().isEmpty
+            return hasSelectedSongRow
+        }
+
+        /// Every menu shortcut asks this, so it must not take all selected songs out of the list.
+        private var hasSelectedSongRow: Bool {
+            tableView?.selectedRowIndexes.contains { rows.indices.contains($0) && !rows.isHeader($0) } ?? false
         }
 
         /// AppKit commands arrive before an uncached shift-selection has necessarily
@@ -4837,7 +4839,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
 
         var canCutSelection: Bool {
             guard case .manualPlaylist = currentDestination else { return false }
-            return !selectedTracksInTable().isEmpty
+            return hasSelectedSongRow
         }
 
         var canPasteIntoCurrentDestination: Bool {
@@ -5455,7 +5457,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 return nil
             }
             let effectiveTargets = targets.isEmpty ? [primary] : targets
-            let allDisplayedTracks = self.tracks
+            let rowsNow = self.rows
 
             let context = TrackContextMenuContext.forTracks(
                 primary: primary,
@@ -5470,7 +5472,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 resolveTargetTracks: { effectiveTargets },
                 resolvePrimaryTrack: { primary },
                 playSingle: { [weak appState] in
-                    await appState?.playTrack(primary, inContext: allDisplayedTracks)
+                    let context = rowsNow.songs(playingFrom: clickedRow)
+                    await appState?.playTrack(primary, inContext: context?.songs, at: context?.place)
                 }
             )
             return buildTrackContextMenu(context: context, resolver: resolver)
