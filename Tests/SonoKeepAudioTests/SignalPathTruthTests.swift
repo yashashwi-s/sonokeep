@@ -287,6 +287,11 @@ final class SignalPathTruthTests: XCTestCase {
                 check(isUnchanged && exclusive && direct && isVerified && !isPhysicalFloat, "bit-perfect, but samples or output differ")
                 check(device != .bluetooth && device != .airPlay && channels == 2, "bit-perfect over a lossy way")
             }
+            // "Set to 100% for bit-perfect" may only stand there when 100% really does it.
+            var atFullVolume = context
+            atFullVolume.volumeLinear = 1
+            check((SignalPathBuilder.build(context: atFullVolume).badge == .bitPerfect) == (path.isBitPerfectAtFullVolume == true),
+                  "bit-perfect at full volume: \(String(describing: path.isBitPerfectAtFullVolume))")
             if path.badge == .lossless { check(isUnchanged && hasLossless && device != .bluetooth, "lossless, but samples differ") }
             if path.badge == .unconfirmed { check(isUnchanged && device == .airPlay, "unconfirmed, but known to be changed") }
             if path.badge != .bitPerfect, isUnchanged, isDoP || isProtected, exclusive, direct, isVerified, !isPhysicalFloat,

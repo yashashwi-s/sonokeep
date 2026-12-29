@@ -917,9 +917,10 @@ public extension AppState {
         let preservedBands = playbackEngine.equalizer.parametricBands.filter { !Self.toneConsoleBandIDs.contains($0.id) }
         let mergedBands = preservedBands + toneBands
         let basePreamp = preampBeforeToneConsole()
-        let resolvedPreamp = preservedBands.isEmpty
-            ? tonePreamp
-            : min(basePreamp, tonePreamp)
+        let resolvedPreamp = Self.preampWithToneConsole(
+            basePreampDb: basePreamp, tonePreampDb: tonePreamp,
+            graphicGainsDb: playbackEngine.equalizer.graphicGainsDb, otherBands: preservedBands, toneBands: toneBands
+        )
 
         playbackEngine.equalizer.parametricBands = mergedBands
         playbackEngine.equalizer.preampDb = resolvedPreamp
@@ -951,6 +952,15 @@ public extension AppState {
         playbackEngine.equalizer.preampDb = basePreamp
         UserDefaults.standard.removeObject(forKey: WaveNDefaultsKey.toneConsolePreampPair)
         persistLiveEqualizerSettings()
+    }
+
+    /// Low enough for the tone controls and the listener's own equalizer together: their boosts add up.
+    nonisolated static func preampWithToneConsole(
+        basePreampDb: Double, tonePreampDb: Double, graphicGainsDb: [Double], otherBands: [EQBand], toneBands: [EQBand]
+    ) -> Double {
+        if otherBands.isEmpty, graphicGainsDb.allSatisfy({ abs($0) <= 1e-4 }) { return tonePreampDb }
+        let whole = EQSettings(isEnabled: true, graphicGainsDb: graphicGainsDb, parametricBands: otherBands + toneBands)
+        return min(basePreampDb, tonePreampDb, EqualizerDSP.peakBoostAndRecommendedPreamp(for: whole).recommendedPreampDb)
     }
 
     private func preampBeforeToneConsole() -> Double {

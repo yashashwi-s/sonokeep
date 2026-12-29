@@ -316,6 +316,26 @@ final class AudiophileTruthTests: XCTestCase {
         XCTAssertEqual(base(current: -6, tone: true, other: false, pair: nil), 0)
     }
 
+    /// The Tone Console promises that its boosts do not distort, but only counted its own: on top of Bass Boost it even raised
+    /// the level from -7.2 to -6 dB. Reference: scipy, the highest point of both curves together.
+    func testToneConsoleLeavesRoomForTheOwnEqualizerToo() throws {
+        let tone = ToneConsoleSettings(isEnabled: true, subBass: 10)
+        let toneBands = ToneConsoleMapper.parametricBands(for: tone)
+        let toneAlone = ToneConsoleMapper.recommendedPreampDb(for: tone)
+        func preamp(_ base: Double, _ graphic: [Double], _ bands: [EQBand]) -> Double {
+            AppState.preampWithToneConsole(
+                basePreampDb: base, tonePreampDb: toneAlone, graphicGainsDb: graphic, otherBands: bands, toneBands: toneBands
+            )
+        }
+        let flat = [Double](repeating: 0, count: 10)
+        XCTAssertEqual(preamp(0, flat, []), toneAlone, accuracy: 1e-9)
+        let bass = try XCTUnwrap(EQPreset.builtIns.first { $0.id == "bass_boost" })
+        XCTAssertEqual(preamp(bass.preampDb, bass.graphicGainsDb, []), -12.5, accuracy: 0.01)
+        let own = [EQBand(frequencyHz: 40, gainDb: 6, q: 0.7, filterType: .peaking)]
+        XCTAssertEqual(preamp(-6, flat, own), -11.0, accuracy: 0.01)
+        XCTAssertEqual(preamp(-20, flat, own), -20, accuracy: 0.01, "A lower level set by hand stays")
+    }
+
     func testPrivateListeningExplainsProtectedOutput() async throws {
         let (state, _) = try await makeState()
         state.playbackEngine.setDoPActiveForTesting(true)

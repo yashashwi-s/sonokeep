@@ -1053,10 +1053,10 @@ public struct AudioOutputPopoverView: View {
 }
 
 extension AppState {
-    /// Whether the volume is what stands between this song and bit-perfect: exclusive output without effects, a lossless
-    /// file. A lossy file or Exclusive Mode alone never gets there, so nothing may promise it.
+    /// Whether the volume is what stands between this song and bit-perfect. A lossy or mono file, one with 32 bits, another
+    /// sample rate at the output or Exclusive Mode alone never get there, so nothing may promise it.
     var fullVolumeMakesBitPerfect: Bool {
-        playbackEngine.isProtectedOutputBypassingDSP && !playbackEngine.isDoPActive && (currentTrack?.isLosslessSource ?? true)
+        signalPath.isBitPerfectAtFullVolume == true && !playbackEngine.isDoPActive
     }
 }
 

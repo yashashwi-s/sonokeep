@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-29T12:30:00Z",
-  "now": "The seventeenth version, now also with the repairs of the room correction, of the iPhone's player and of the walk through the iPhone app, is being tested on the Mac and the iPhone. Eight parts of the app are being read in depth.",
+  "updated": "2026-12-29T12:45:00Z",
+  "now": "The seventeenth version is green on the iPhone. The eighteenth adds the repairs for the update from the version in the store and is being tested on the Mac and the iPhone.",
   "limits": {
-    "at": "2026-12-29T12:19:20Z",
-    "window": 37,
+    "at": "2026-12-29T12:39:28Z",
+    "window": 49,
     "reset": "2026-12-29T14:30:00Z",
-    "week": 13
+    "week": 14
   },
   "cards": [
     {
@@ -300,6 +300,23 @@
       "commits": [],
       "media": [],
       "comments": []
+    },
+    {
+      "id": "ALL-27",
+      "title": "The update from the version in the store keeps everything",
+      "type": "test",
+      "status": "testing",
+      "note": "The code of the version in the store made its own libraries, small ones with something of everything and large ones with 50,000 and 200,000 songs. The new version opened them, and every row was compared: no song, rating, play count, heart, playlist or folder was lost, also when the update was cut off about 90 times or the disk was full. Four small things were found and repaired: large hidden copies that could stay on the disk, one unreadable setting that reset all others, a wrong message for a damaged library, and the size of the album covers. The Mac check is running. Still open: with very large libraries the first start after the update takes a while without showing anything; that is being worked on.",
+      "commits": [
+        "561dd489",
+        "b61db26d",
+        "18aeca42",
+        "828bac5b",
+        "be4afb59"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T12:45:00Z"
     }
   ],
   "replies": []

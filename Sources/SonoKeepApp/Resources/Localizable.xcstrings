@@ -227544,7 +227544,7 @@
         }
       }
     },
-    "Post-DSP Headroom Clipping Detected (%llu samples). Click to open DSP Lab.": {
+    "EQ or other effects pushed %llu samples above the digital maximum, which can sound harsh. Click to open DSP Lab.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -227553,13 +227553,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Clipping nach dem DSP erkannt (%llu Sample). Klicken, um das DSP-Labor zu öffnen."
+                  "value": "Der EQ oder andere Effekte haben %llu Sample über das digitale Maximum gehoben, das kann hart klingen. Klicken, um das DSP-Labor zu öffnen."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Clipping nach dem DSP erkannt (%llu Samples). Klicken, um das DSP-Labor zu öffnen."
+                  "value": "Der EQ oder andere Effekte haben %llu Samples über das digitale Maximum gehoben, das kann hart klingen. Klicken, um das DSP-Labor zu öffnen."
                 }
               }
             }
@@ -227571,13 +227571,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Post-DSP Headroom Clipping Detected (%llu sample). Click to open DSP Lab."
+                  "value": "EQ or other effects pushed %llu sample above the digital maximum, which can sound harsh. Click to open DSP Lab."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Post-DSP Headroom Clipping Detected (%llu samples). Click to open DSP Lab."
+                  "value": "EQ or other effects pushed %llu samples above the digital maximum, which can sound harsh. Click to open DSP Lab."
                 }
               }
             }
@@ -227589,13 +227589,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Saturación detectada tras el DSP (%llu muestra). Haz clic para abrir el laboratorio DSP."
+                  "value": "El ecualizador u otros efectos llevaron %llu muestra por encima del máximo digital, lo que puede sonar áspero. Haz clic para abrir el laboratorio DSP."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Saturación detectada tras el DSP (%llu muestras). Haz clic para abrir el laboratorio DSP."
+                  "value": "El ecualizador u otros efectos llevaron %llu muestras por encima del máximo digital, lo que puede sonar áspero. Haz clic para abrir el laboratorio DSP."
                 }
               }
             }
@@ -227607,13 +227607,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Écrêtage détecté après le DSP (%llu échantillon). Cliquez pour ouvrir le labo DSP."
+                  "value": "L’égaliseur ou d’autres effets ont poussé %llu échantillon au-dessus du maximum numérique, ce qui peut sonner dur. Cliquez pour ouvrir le labo DSP."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Écrêtage détecté après le DSP (%llu échantillons). Cliquez pour ouvrir le labo DSP."
+                  "value": "L’égaliseur ou d’autres effets ont poussé %llu échantillons au-dessus du maximum numérique, ce qui peut sonner dur. Cliquez pour ouvrir le labo DSP."
                 }
               }
             }
@@ -227622,19 +227622,19 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "DSP処理後のクリッピングを検出しました（%lluサンプル）。クリックでDSPラボを開きます。"
+            "value": "EQやその他のエフェクトにより%lluサンプルがデジタルの上限を超えました。音がきつく聞こえることがあります。クリックするとDSPラボを開きます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "DSP 처리 후 클리핑이 감지되었습니다(샘플 %llu개). DSP 랩을 열려면 클릭하세요."
+            "value": "EQ나 다른 효과 때문에 샘플 %llu개가 디지털 최대치를 넘었습니다. 거칠게 들릴 수 있습니다. 클릭하면 DSP 랩이 열립니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "检测到 DSP 处理后削波（%llu 个采样）。点按可打开 DSP 实验室。"
+            "value": "EQ 或其他效果使 %llu 个采样超过了数字上限，声音可能变得刺耳。点按打开 DSP 实验室。"
           }
         }
       }

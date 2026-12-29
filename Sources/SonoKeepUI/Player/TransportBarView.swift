@@ -1478,7 +1478,7 @@ private struct TransportClippingIndicatorView: View {
         .disabled(!isClipped)
         .allowsHitTesting(isClipped)
         .accessibilityHidden(!isClipped)
-        .help("Post-DSP Headroom Clipping Detected (\(progress.clippingMetrics.clippedSampleCount) samples). Click to open DSP Lab.")
+        .help("EQ or other effects pushed \(progress.clippingMetrics.clippedSampleCount) samples above the digital maximum, which can sound harsh. Click to open DSP Lab.")
         .accessibilityLabel("Post-DSP clipping detected, open DSP Lab")
     }
 }

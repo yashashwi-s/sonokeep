@@ -5733,6 +5733,12 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         if resolvedTone.isEffectivelyActive {
             let macroBands = ToneConsoleMapper.parametricBands(for: resolvedTone)
             let macroPreamp = ToneConsoleMapper.recommendedPreampDb(for: resolvedTone)
+            if !settings.isEnabled {
+                // The equalizer itself is switched off, so the tone controls play alone.
+                effective.graphicGainsDb = EQSettings.flat.graphicGainsDb
+                effective.parametricBands = []
+                effective.preampDb = 0
+            }
             effective.parametricBands.append(contentsOf: macroBands)
             effective.preampDb = max(-24.0, min(12.0, effective.preampDb + macroPreamp))
             effective.isEnabled = true

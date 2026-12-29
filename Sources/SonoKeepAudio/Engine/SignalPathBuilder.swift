@@ -603,8 +603,9 @@ public enum SignalPathBuilder {
         // Determine final SignalQualityBadge with honest hardware verification:
         // .bitPerfect requires Direct HAL + Hog Mode + verified signed-integer physical format
         // + verified hardware rate match + <= 24-bit source + stereo + clean DSP.
-        let isProcessingClean = !rgActive && !anyDSPActive && isUnityVolume && !showClippingWarning
+        let isCleanButForVolume = !rgActive && !anyDSPActive && !hasFineTrim
             && (isSourceDSD ? isDoP : fitsFloat32) && !losesBitsAtOutput
+        let isProcessingClean = isCleanButForVolume && isUnityVolume && !showClippingWarning
         let isStereo = (channels == 2)
         let isSourceBitDepthEligible = isSourceDSD ? context.isDoPActive : (effectiveBitDepth <= 24 && !isFloatSource)
         let isVerifiedRateMatch: Bool = {
@@ -621,7 +622,7 @@ public enum SignalPathBuilder {
             }
             return hw.physicalBitsPerChannel >= UInt32(max(16, effectiveBitDepth)) && hw.physicalChannels != 1
         }()
-        let isVerifiedBitPerfect = (
+        let isBitPerfectAtFullVolume = (
             (bitPerfectEnabled || context.isDoPActive) &&
             context.isDirectHALOutput &&
             context.isExclusiveModeActive &&
@@ -629,7 +630,8 @@ public enum SignalPathBuilder {
             isVerifiedRateMatch &&
             isSourceBitDepthEligible &&
             isStereo &&
-            isProcessingClean
+            isCleanButForVolume &&
+            isSourceLossless && !isBluetooth && !isAirPlay && !isResampling
         )
 
         let badge: SignalQualityBadge
@@ -641,7 +643,7 @@ public enum SignalPathBuilder {
             badge = .enhanced
         } else if isAirPlay {
             badge = .unconfirmed
-        } else if isVerifiedBitPerfect {
+        } else if isBitPerfectAtFullVolume {
             badge = .bitPerfect
         } else {
             badge = .lossless
@@ -654,7 +656,8 @@ public enum SignalPathBuilder {
             isResampling: isResampling,
             isExclusiveMode: context.isExclusiveModeActive,
             isDoPActive: context.isDoPActive,
-            nodes: nodes
+            nodes: nodes,
+            isBitPerfectAtFullVolume: isBitPerfectAtFullVolume
         )
     }
 
