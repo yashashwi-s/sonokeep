@@ -2018,9 +2018,19 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             }
         }
 
+        // A renamed song that is only in iCloud looks like a new one until it was downloaded. Under the name of a song that
+        // was found elsewhere it looks like that one.
+        let hasUnreadCloudFiles = evictedPaths.contains { path in
+            guard let known = existingManifest[path] else { return !removedPaths.contains(path) }
+            return known.allSatisfy { refreshedTrackIDs.contains($0.id) }
+        }
         for (fromFile, fileURL, prior) in newMusic {
+            let isFoundElsewhere = refreshedTrackIDs.contains(prior.id)
+            // Its own file may be one that could not be read this time. The next scan reads this one again.
+            if !isFoundElsewhere, report.wasStopped || hasUnreadCloudFiles || unreadableSizes.contains(prior.fileSize)
+                || unreadableNames.contains(fileURL.lastPathComponent) { continue }
             // Found elsewhere: a song was put in before it, and the others were numbered anew. Otherwise its file was edited.
-            if !refreshedTrackIDs.contains(prior.id), let refreshedID = await refreshKnownTrack(
+            if !isFoundElsewhere, let refreshedID = await refreshKnownTrack(
                 for: .imported(fromFile), at: fileURL, path: fromFile.filePath, sourceID: sourceID, linkedRootURL: linkedRootURL,
                 priorEntries: [prior], knownIDs: knownIDs, presentPaths: presentPaths, database: database
             ) {
@@ -2037,12 +2047,6 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             await Task.detached(priority: .utility) { copyNotes.save(found, folder: sourceID) }.value
         }
 
-        // A renamed song that is only in iCloud looks like a new one until it was downloaded. Under the name of a song that
-        // was found elsewhere it looks like that one.
-        let hasUnreadCloudFiles = evictedPaths.contains { path in
-            guard let known = existingManifest[path] else { return !removedPaths.contains(path) }
-            return known.allSatisfy { refreshedTrackIDs.contains($0.id) }
-        }
         let foundNothing = scan.isEmpty && evictedPaths.isEmpty && !existingManifest.isEmpty
         return DirectoryScanResult(
             report: report,

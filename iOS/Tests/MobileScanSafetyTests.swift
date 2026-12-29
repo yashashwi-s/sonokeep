@@ -34,11 +34,11 @@ final class MobileScanSafetyTests: XCTestCase {
     }
 
     /// A short tone. Every `pitch` is another song.
-    private func writeTone(_ name: String, pitch: Double, in directory: URL) throws {
+    private func writeTone(_ name: String, pitch: Double, seconds: Double = 0.25, in directory: URL) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let rate = 44_100
         var samples = Data()
-        for frame in 0..<(rate / 4) {
+        for frame in 0..<Int(Double(rate) * seconds) {
             let value = sin(2.0 * Double.pi * pitch * Double(frame) / Double(rate)) * 12_000.0
             withUnsafeBytes(of: Int16(value).littleEndian) { samples.append(contentsOf: $0) }
         }
@@ -267,6 +267,30 @@ final class MobileScanSafetyTests: XCTestCase {
             XCTAssertEqual(songs.first { $0.id == ids[1] }?.filePath.hasSuffix("/Song 0.wav"), true)
             XCTAssertEqual(songs.first { $0.id == ids[2] }?.filePath.hasSuffix("/Song 1.wav"), true)
         }
+    }
+
+    /// A song was put in front and the others were numbered anew. Every heart and play went to the song before.
+    @MainActor
+    func testASongPutInFrontDoesNotGetTheHeartOfTheNext() async throws {
+        let importer = makeImporter()
+        let (drive, ids) = try await linkNumberedSongs(3, with: importer)
+        for index in [2, 1, 0] {
+            try FileManager.default.moveItem(
+                at: drive.appendingPathComponent("Song \(index).wav"), to: drive.appendingPathComponent("Song \(index + 1).wav")
+            )
+        }
+        try writeTone("Song 0.wav", pitch: 900, seconds: 0.5, in: drive)
+        await importer.rescanLinkedFolders()
+        let songs = try await database.fetchAllTracks().sorted { $0.filePath < $1.filePath }
+        XCTAssertEqual(songs.map(\.rating), [0, 80, 80, 80])
+        XCTAssertEqual(songs.dropFirst().map(\.id), ids)
+
+        // Another file with the same name is still an edit of its song.
+        try writeTone("Song 2.wav", pitch: 1_000, seconds: 0.75, in: drive)
+        await importer.rescanLinkedFolders()
+        let edited = try await database.fetchAllTracks().sorted { $0.filePath < $1.filePath }
+        XCTAssertEqual(edited.map(\.id), songs.map(\.id))
+        XCTAssertEqual(edited.map(\.rating), [0, 80, 80, 80])
     }
 
     @MainActor
