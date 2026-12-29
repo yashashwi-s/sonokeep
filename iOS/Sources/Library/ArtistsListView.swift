@@ -343,9 +343,9 @@ public struct ArtistDetailView: View {
                 cachedTopSongs = []
                 return
             }
-            let artistTracks = currentArtist.tracks.map { store.track(by: $0.id) ?? $0 }
+            let artistSongs = currentArtist.songs
             let worker = Task.detached(priority: .userInitiated) {
-                Self.computeTopSongs(from: artistTracks)
+                Self.computeTopSongs(from: artistSongs)
             }
             let computed = await withTaskCancellationHandler {
                 await worker.value
@@ -365,8 +365,8 @@ public struct ArtistDetailView: View {
                     MobilePlayShuffleBar(
                         playTitle: "Play All",
                         regularMaxWidth: 380,
-                        onPlay: { store.play(tracks: artist.tracks, startingAt: 0) },
-                        onShuffle: { store.play(tracks: artist.tracks.shuffled(), startingAt: 0) }
+                        onPlay: { store.play(songs: artist.songs, startingAt: 0) },
+                        onShuffle: { store.play(songs: artist.songs, shuffled: true) }
                     )
 
                     Spacer()
@@ -482,8 +482,8 @@ public struct ArtistDetailView: View {
                 MobilePlayShuffleBar(
                     playTitle: "Play All",
                     regularMaxWidth: 380,
-                    onPlay: { store.play(tracks: artist.tracks, startingAt: 0) },
-                    onShuffle: { store.play(tracks: artist.tracks.shuffled(), startingAt: 0) }
+                    onPlay: { store.play(songs: artist.songs, startingAt: 0) },
+                    onShuffle: { store.play(songs: artist.songs, shuffled: true) }
                 )
                 .mobilePlayBarRow()
             }
@@ -528,12 +528,15 @@ public struct ArtistDetailView: View {
         .navigationTitle(artist.name.shownName)
     }
 
-    private nonisolated static func computeTopSongs(from tracks: [Track]) -> [Track] {
-        guard tracks.count > 1 else { return [] }
-        let ranked = tracks
-            .filter { $0.playCount > 0 || $0.isLoved || $0.rating >= 60 }
-            .sorted { ($0.playCount, $0.rating, $0.isLoved ? 1 : 0) > ($1.playCount, $1.rating, $1.isLoved ? 1 : 0) }
-        return Array(ranked.prefix(5))
+    private nonisolated static func computeTopSongs(from songs: [SharedSong]) -> [Track] {
+        guard songs.count > 1 else { return [] }
+        let ranked = songs
+            .filter { $0.song.playCount > 0 || $0.song.isLoved || $0.song.rating >= 60 }
+            .sorted {
+                ($0.song.playCount, $0.song.rating, $0.song.isLoved ? 1 : 0)
+                    > ($1.song.playCount, $1.song.rating, $1.song.isLoved ? 1 : 0)
+            }
+        return ranked.prefix(5).map(\.song)
     }
 
     private func artistTrackRow(index: Int, track snapshot: Track, tracks: @escaping () -> [Track]) -> some View {

@@ -26,23 +26,39 @@ struct PlaylistRows {
     let seconds: Double
 
     init(of trackIDs: [UUID], song: (UUID) -> SharedSong?) {
-        var counts: [UUID: Int] = [:]
+        let cap = trackIDs.count
+        var counts: [UUID: Int] = Dictionary(minimumCapacity: cap)
         var rows: [PlaylistRow] = []
-        rows.reserveCapacity(trackIDs.count)
+        rows.reserveCapacity(cap)
+        var songs: [SharedSong] = []
+        songs.reserveCapacity(cap)
+        var songIDs: [UUID] = []
+        songIDs.reserveCapacity(cap)
+        var slots: [Int] = []
+        slots.reserveCapacity(cap)
         var seconds = 0.0
         for (slot, id) in trackIDs.enumerated() {
             guard let shared = song(id) else { continue }
-            let occurrence = counts[id, default: 0]
-            counts[id] = occurrence + 1
+            let occurrence: Int
+            if let existing = counts[id] {
+                occurrence = existing
+                counts[id] = existing + 1
+            } else {
+                occurrence = 0
+                counts[id] = 1
+            }
             seconds += shared.song.effectiveDurationSeconds
             rows.append(PlaylistRow(
                 slot: slot, position: rows.count, id: PlaylistRow.ID(song: id, occurrence: occurrence), shared: shared
             ))
+            songs.append(shared)
+            songIDs.append(id)
+            slots.append(slot)
         }
         self.rows = rows
-        self.songs = rows.map(\.shared)
-        self.songIDs = rows.map(\.id.song)
-        self.slots = rows.map(\.slot)
+        self.songs = songs
+        self.songIDs = songIDs
+        self.slots = slots
         self.seconds = seconds
     }
 }
