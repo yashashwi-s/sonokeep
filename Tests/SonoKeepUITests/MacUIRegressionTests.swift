@@ -201,6 +201,53 @@ final class MacUIRegressionTests: XCTestCase {
         XCTAssertEqual(editor.plainText, "Typed by hand")
     }
 
+    /// Text pasted into the editor for timed lyrics, which opens first, was saved where no page shows it.
+    func testTextWithoutTimesInTheTimedEditorIsSavedAsPlainLyrics() {
+        let song = UUID()
+        var editor = LyricsEditorSession()
+        editor.show(song)
+        editor.applyLoaded(LyricsData(), for: song)
+        editor.syncedLRC = "First line\nSecond line"
+        XCTAssertEqual(editor.lyrics.plainText, "First line\nSecond line")
+        XCTAssertNil(editor.lyrics.syncedLRC)
+
+        editor.syncedLRC = "[00:01.00]First line"
+        XCTAssertEqual(editor.lyrics.syncedLRC, "[00:01.00]First line")
+        XCTAssertNil(editor.lyrics.plainText)
+    }
+
+    /// After an undo or a sync the inspector kept the old words, and the next save put them back.
+    func testLyricsChangedInTheLibraryAreShownUnlessSomethingIsNotSaved() {
+        let song = UUID()
+        var editor = LyricsEditorSession()
+        editor.show(song)
+        editor.applyLoaded(LyricsData(plainText: "Old"), for: song)
+        XCTAssertFalse(editor.applyChangeInLibrary(LyricsData(plainText: "Other song"), for: UUID()))
+        XCTAssertTrue(editor.applyChangeInLibrary(LyricsData(plainText: "New"), for: song))
+        XCTAssertEqual(editor.plainText, "New")
+        XCTAssertTrue(editor.isReady)
+
+        editor.plainText = "New and typed"
+        XCTAssertFalse(editor.applyChangeInLibrary(LyricsData(plainText: "Synced"), for: song))
+        XCTAssertEqual(editor.plainText, "New and typed")
+        editor.markSaved()
+        XCTAssertTrue(editor.applyChangeInLibrary(LyricsData(plainText: "New"), for: song), "Undo of what was saved here")
+        XCTAssertEqual(editor.plainText, "New")
+    }
+
+    /// Ten of forty lines timed in the Sync Studio, then "Embed in Tag": the other thirty were gone.
+    func testLinesWithoutATimeComeBackFromTheSyncStudio() {
+        let song = UUID()
+        var editor = LyricsEditorSession()
+        editor.show(song)
+        editor.applyLoaded(LyricsData(), for: song)
+        editor.syncedLRC = "[00:01.00]One"
+        XCTAssertTrue(editor.applyPlainText(savedByStudio: LyricsData(plainText: "One\nTwo", syncedLRC: "[00:01.00]One"), for: song))
+        XCTAssertEqual(editor.lyrics.plainText, "One\nTwo")
+        XCTAssertFalse(editor.applyPlainText(savedByStudio: LyricsData(plainText: "Other"), for: song), "Plain lyrics of the page stay")
+        XCTAssertEqual(editor.plainText, "One\nTwo")
+    }
+
     // MARK: - Large selections
 
     func testReplacingTracksIsOnePassOverTheLibrary() {

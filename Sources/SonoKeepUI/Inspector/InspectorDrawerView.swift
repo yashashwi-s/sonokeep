@@ -3114,9 +3114,9 @@ internal struct InspectorLyricsTab: View {
                             }
                         )
                     }
-                } else if !session.plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                } else if let plain = session.lyrics.plainText {
                     ScrollView {
-                        Text(session.plainText)
+                        Text(plain)
                             .font(.callout)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -3225,6 +3225,9 @@ internal struct InspectorLyricsTab: View {
         .onChange(of: appState.openLyricsSyncStudioNonce) { _, _ in
             openSyncStudioIfRequested()
         }
+        .onChange(of: appState.libraryDataRevision) { _, _ in
+            Task { await reloadChangedLyrics() }
+        }
         .onChange(of: session.syncedLRC) { _, newValue in
             parsedLines = LyricsManager.parseLRC(newValue).lines
         }
@@ -3235,19 +3238,12 @@ internal struct InspectorLyricsTab: View {
             ) { renderedLRC in
                 guard session.isReady, session.trackID == target.track.id else { return }
                 session.syncedLRC = renderedLRC
-                if appState.preferences.tagWritePolicy == .canWriteTags {
-                    if appState.inspectorLyricsDraft != nil {
-                        keepDraft()
-                    }
-                    statusText = String(localized: "Saved synced .lrc sidecar")
-                } else {
-                    if session.plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        session.plainText = LyricsManager.stripTimestamps(from: renderedLRC)
-                    }
-                    if appState.inspectorLyricsDraft != nil {
-                        keepDraft()
-                    }
-                    statusText = String(localized: "Saved Synced Lyrics")
+                keepDraftOrMarkSaved()
+                statusText = appState.preferences.tagWritePolicy == .canWriteTags
+                    ? String(localized: "Saved synced .lrc sidecar") : String(localized: "Saved Synced Lyrics")
+                Task {
+                    let saved = await appState.loadLyrics(for: target.track)
+                    if session.applyPlainText(savedByStudio: saved, for: target.track.id) { keepDraftOrMarkSaved() }
                 }
             }
             .environmentObject(appState)
@@ -3368,6 +3364,11 @@ internal struct InspectorLyricsTab: View {
         )
     }
 
+    /// After the Sync Studio saved: text typed before that is still not saved.
+    private func keepDraftOrMarkSaved() {
+        if appState.inspectorLyricsDraft != nil { keepDraft() } else { session.markSaved() }
+    }
+
     private func clearDraft(for trackID: UUID) {
         guard !liveOnly, appState.inspectorLyricsDraft?.track.id == trackID else { return }
         appState.inspectorLyricsDraft = nil
@@ -3421,6 +3422,15 @@ internal struct InspectorLyricsTab: View {
         let loaded = await appState.loadLyrics(for: track)
         guard !Task.isCancelled, session.applyLoaded(loaded, for: targetID) else { return }
         parsedLines = LyricsManager.parseLRC(session.syncedLRC).lines
+    }
+
+    /// Undo, a sync or another window changed the library: the old words must not stay here and be saved over the new ones.
+    private func reloadChangedLyrics() async {
+        guard let targetID = session.trackID, targetID == track.id, session.isReady, !isSaving, syncStudioTarget == nil else { return }
+        let revision = appState.libraryDataRevision
+        let loaded = await appState.loadLyrics(for: track)
+        guard revision == appState.libraryDataRevision, !isSaving, syncStudioTarget == nil else { return }
+        session.applyChangeInLibrary(loaded, for: targetID)
     }
 
     private func fetchFromLRCLIB() async {
@@ -3501,6 +3511,7 @@ internal struct InspectorLyricsTab: View {
                 }
                 appState.showToast(String(localized: "Lyrics Sidecar Saved"), detail: writtenURL.lastPathComponent)
                 if session.trackID != target.id || session.lyrics == lyrics {
+                    if session.trackID == target.id { session.markSaved() }
                     clearDraft(for: target.id)
                 }
             } catch {
@@ -3547,6 +3558,7 @@ internal struct InspectorLyricsTab: View {
             }
             // Keep holding if more was typed while the save ran.
             if session.trackID != saved.id || session.lyrics == lyrics {
+                if session.trackID == saved.id { session.markSaved() }
                 clearDraft(for: saved.id)
             }
         }

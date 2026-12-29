@@ -1,5 +1,6 @@
 import Foundation
 import SonoKeepCore
+import SonoKeepMetadata
 
 /// The text in the lyrics editor and the song it belongs to.
 ///
@@ -13,6 +14,8 @@ struct LyricsEditorSession: Equatable {
     private(set) var textTrackID: UUID?
     var syncedLRC: String = ""
     var plainText: String = ""
+    /// The text as the library has it, or nil when that is not known. Whatever differs from it is not saved yet.
+    private var saved: LyricsData?
 
     /// True once the text belongs to the song on screen. Nothing may be edited or saved before that.
     var isReady: Bool {
@@ -23,11 +26,12 @@ struct LyricsEditorSession: Equatable {
         Self.hasText(syncedLRC) || Self.hasText(plainText)
     }
 
+    /// What is saved and shown. Text without a single time in the editor for timed lyrics counts as plain lyrics.
     var lyrics: LyricsData {
-        LyricsData(
+        LyricsManager.untimedAsPlain(LyricsData(
             plainText: Self.hasText(plainText) ? plainText : nil,
             syncedLRC: Self.hasText(syncedLRC) ? syncedLRC : nil
-        )
+        ))
     }
 
     mutating func show(_ id: UUID) {
@@ -46,6 +50,28 @@ struct LyricsEditorSession: Equatable {
         textTrackID = id
         syncedLRC = lyrics.syncedLRC ?? ""
         plainText = lyrics.plainText ?? ""
+        markSaved()
+        return true
+    }
+
+    mutating func markSaved() {
+        saved = LyricsData(plainText: plainText, syncedLRC: syncedLRC)
+    }
+
+    /// The library changed, as after an undo or a sync: shows its lyrics now, unless there is text here that is not saved.
+    @discardableResult
+    mutating func applyChangeInLibrary(_ lyrics: LyricsData, for id: UUID) -> Bool {
+        guard trackID == id, isReady, saved == LyricsData(plainText: plainText, syncedLRC: syncedLRC) else { return false }
+        textTrackID = nil
+        return applyLoaded(lyrics, for: id)
+    }
+
+    /// The Sync Studio saved the whole text, but gives back only the lines with a time. Without the others as plain lyrics here,
+    /// the next save would take them out of the library.
+    @discardableResult
+    mutating func applyPlainText(savedByStudio lyrics: LyricsData, for id: UUID) -> Bool {
+        guard trackID == id, isReady, !Self.hasText(plainText), let plain = lyrics.plainText, Self.hasText(plain) else { return false }
+        plainText = plain
         return true
     }
 
@@ -63,6 +89,7 @@ struct LyricsEditorSession: Equatable {
         textTrackID = draft.track.id
         syncedLRC = draft.syncedLRC
         plainText = draft.plainText
+        saved = nil
     }
 
     private static func hasText(_ text: String) -> Bool {
