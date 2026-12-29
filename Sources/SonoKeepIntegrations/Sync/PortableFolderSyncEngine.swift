@@ -1439,7 +1439,9 @@ public final class PortableFolderSyncEngine: Sendable {
                 if let taken = takenLowerPaths[normOrphan], !Self.isAnotherSpelling(record.relativePath, of: taken, in: destinationURL) {
                     continue
                 }
-                if otherProfileLowerPaths.contains(normOrphan) {
+                if otherRecordsByPath[normOrphan]?.contains(where: {
+                    !Self.isAnotherSpelling(record.relativePath, of: $0.relativePath, in: destinationURL)
+                }) == true {
                     // Another profile still owns this file on the drive; drop it from our own list only.
                     ownEntries.removeValue(forKey: key)
                     continue
@@ -1539,8 +1541,8 @@ public final class PortableFolderSyncEngine: Sendable {
         plan: PortableSyncPlan,
         profile: PortableSyncProfile,
         destinationURL: URL,
-        lyrics: (@Sendable (UUID) async -> (plain: String?, synced: String?)?)? = nil,
-        progress: (@Sendable (Int, Int, String) -> Void)? = nil
+        progress: (@Sendable (Int, Int, String) -> Void)? = nil,
+        lyrics: (@Sendable (UUID) async -> (plain: String?, synced: String?)?)? = nil
     ) async throws -> PortableSyncReport {
         // P1 #2: Propagate parent task cancellation into the detached worker so Cancel stops promptly and saves manifest in defer.
         let worker = Task.detached(priority: .utility) {
@@ -1819,9 +1821,14 @@ public final class PortableFolderSyncEngine: Sendable {
                     let othersHere = (otherEntriesByLowerPath[initialNorm] ?? []).filter {
                         !Self.isAnotherSpelling($0.record.relativePath, of: item.relativePath, in: destinationURL)
                     }
-                    // This song goes elsewhere when another target has a different one at this path.
+                    // This song goes elsewhere when another target has a different one at this path. For the lists of another
+                    // Mac that cannot be known, so its song is replaced once. It then goes elsewhere itself.
+                    let wasReplacedHere = manifestEntries[track.id.uuidString].map {
+                        $0.sourceFileSize == Self.replacedByAnotherTarget
+                            && $0.relativePath.precomposedStringWithCanonicalMapping.lowercased() == initialNorm
+                    } ?? false
                     let belongsToAnotherSong = othersHere.contains {
-                        $0.record.trackID != track.id && targetsOfThisLibrary.contains($0.profileKey)
+                        $0.record.trackID != track.id && (wasReplacedHere || targetsOfThisLibrary.contains($0.profileKey))
                     }
                     let destIsOwnManagedFile: Bool = {
                         guard destExistsOnDisk, !belongsToAnotherSong, knownManagedLowerPaths.contains(initialNorm) else { return false }
@@ -1974,7 +1981,8 @@ public final class PortableFolderSyncEngine: Sendable {
                         // another file is counts as changed until it is there.
                         let priorRecord = manifestEntries[track.id.uuidString]
                         let isNotedHere = priorRecord.map { Self.hasExactSamePathBytes($0.relativePath, effectiveRelPath) } ?? false
-                        let replacesFile = fm.fileExists(atPath: destURL.path)
+                        // A file that somebody put here while this song was being converted is not ours. The move then fails.
+                        let replacesFile = destExistsOnDisk && effectiveRelPath == item.relativePath && fm.fileExists(atPath: destURL.path)
                         var leftovers: [(id: UUID, url: URL)] = []
                         do {
                             for path in [supersededOwnerRelPath, pendingOldManagedRelPath].compactMap({ $0 }) {
@@ -2036,10 +2044,11 @@ public final class PortableFolderSyncEngine: Sendable {
                             copied += 1
                         }
 
-                        // Another target that shared this file asked for another format. It keeps the path in its list, so
-                        // that nobody deletes the file, and its next sync writes the song again.
+                        // Another target had this file in another format, or from another file. It keeps the path in its list,
+                        // so that nobody deletes the file, and its next sync writes the song again.
                         for (index, entry) in (otherEntriesByLowerPath[writtenNorm] ?? []).enumerated()
-                        where !Self.isSameForm(entry.record, track, rule: profile.transcodeRule)
+                        where (!Self.isSameForm(entry.record, track, rule: profile.transcodeRule) || entry.record.trackID != track.id
+                            && (entry.record.sourceFileSize != srcSize || abs(entry.record.sourceModifiedEpoch - srcMtime) >= 1.5))
                             && !Self.isDifferentFileOnDisk(destinationURL.appendingPathComponent(entry.record.relativePath), destURL) {
                             guard let state = otherProfilesMap[entry.profileKey] else { continue }
                             var replaced = entry.record
@@ -2115,7 +2124,7 @@ public final class PortableFolderSyncEngine: Sendable {
             }
 
             // Files that an earlier sync could not delete. Only when all songs are there, because one of them may be the last copy.
-            if failedCount == 0, !Task.isCancelled {
+            if failedCount == 0, !Task.isCancelled, manifestEntries.values.contains(where: { $0.sourceFileSize == Self.leftover }) {
                 let paths = Dictionary(grouping: manifestEntries.values) { $0.relativePath.precomposedStringWithCanonicalMapping.lowercased() }
                 for records in paths.values {
                     for old in records where old.sourceFileSize == Self.leftover {

@@ -146,6 +146,27 @@ final class SharedDriveTests: XCTestCase {
         XCTAssertEqual(last.transcodedCount, 0)
     }
 
+    /// Two Macs have different songs under the same names. The first one is replaced once and then gets a place of its own.
+    func testSongsOfTwoMacsWithTheSameNameEndUpBesideEachOther() async throws {
+        let one = try song("One", number: 1, content: "this Mac")
+        let other = folder.appendingPathComponent("other.flac")
+        try Data("the other Mac, longer".utf8).write(to: other)
+        let two = Track(
+            filePath: other.path, format: .flac, sampleRate: 44_100, bitDepth: 16, durationSeconds: 1, isLossless: true,
+            title: "One", artists: ["Artist"], album: "Album", albumArtists: ["Artist"], trackNumber: 1
+        )
+        let first = profile(), second = profile()
+        try await sync(first, [one], list: "A")
+        try await sync(second, [two], list: "B")
+        for round in 1...2 {
+            let firstReport = try await sync(first, [one], list: "A")
+            let secondReport = try await sync(second, [two], list: "B")
+            XCTAssertEqual(firstReport.copiedCount + secondReport.copiedCount, round == 1 ? 1 : 0)
+            XCTAssertEqual(text("Music/Artist/Album/01 One (2).flac"), "this Mac")
+            XCTAssertEqual(text("Music/Artist/Album/01 One.flac"), "the other Mac, longer")
+        }
+    }
+
     /// The song was edited in the library only, between the syncs of two targets of one Mac.
     func testAnEditBetweenTwoTargetsDoublesNothing() async throws {
         var one = try song("One", number: 1)
