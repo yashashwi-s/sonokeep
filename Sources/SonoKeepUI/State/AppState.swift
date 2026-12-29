@@ -6529,7 +6529,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 await startPlaybackOfCurrentQueueTrack()
                 return
             }
-            let freshNext = tracksByID[engineTrack.id] ?? engineTrack
+            // The engine was given its copy when the song before began. In a large library only the queue knows of a heart since.
+            let freshNext = queuedTrack(for: engineTrack.id) ?? engineTrack
             stoppedBecauseSongEnded = false
             self.currentTrack = freshNext
             self.scrobbleTrackedTrackID = freshNext.id
@@ -9971,7 +9972,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         case .directoryRenamed(let oldURL, let newURL, let sourceID):
             guard var folder = sources.first(where: { $0.id == sourceID }) else { return }
             guard beginWriteOperation() else { return }
-            defer { endWriteOperation() }
+            var isWriting = true
+            defer { if isWriting { endWriteOperation() } }
             // The songs in it can belong to a music folder inside this one, which only hears that they are gone.
             var updatedCount = 0
             // The music folder inside has the new name itself. Its watcher only finds nothing at the old place.
