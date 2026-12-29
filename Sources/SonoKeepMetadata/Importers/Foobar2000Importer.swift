@@ -327,10 +327,13 @@ public enum Foobar2000Importer {
         guard firstValue <= numbers.count else { return }
         let valueCount = min(numbers[firstValue - 1], numbers.count - firstValue)
 
+        var previousEnd = 0
         for tag in 0..<tagCount {
             let start = numbers[3 + 2 * tag]
             let end = min(tag + 1 < tagCount ? numbers[3 + 2 * (tag + 1)] : valueCount, valueCount)
-            guard start < end, let name = texts.text(at: numbers[4 + 2 * tag])?.lowercased(), !name.isEmpty else { continue }
+            guard start >= previousEnd, start < end else { continue }
+            previousEnd = end
+            guard let name = texts.text(at: numbers[4 + 2 * tag])?.lowercased(), !name.isEmpty else { continue }
             for value in start..<end {
                 if let text = texts.text(at: numbers[firstValue + value]) { entry.metadata[name, default: []].append(text) }
             }

@@ -235,4 +235,34 @@ final class Foobar2000ImporterTests: XCTestCase {
         XCTAssertEqual(combined.tracks[0].rating, 100)
         XCTAssertEqual(combined.tracks[0].playCount, 51)
     }
+
+    func testOscillatingFPLTagRangesDoNotMultiplyValues() throws {
+        func u32(_ v: Int) -> Data { withUnsafeBytes(of: UInt32(v).littleEndian) { Data($0) } }
+        let texts = Data("a.mp3\0k\0val\0".utf8)
+        let tagCount = 2000
+        let valCount = 2000
+        var numbers: [Int] = [tagCount, 0, 0]
+        for i in 0..<tagCount {
+            numbers.append(i.isMultiple(of: 2) ? 0 : valCount)
+            numbers.append(6) // "k"
+        }
+        numbers.append(valCount)
+        for _ in 0..<valCount {
+            numbers.append(8) // "val"
+        }
+
+        var entry = Data()
+        entry += u32(1) // flags: has metadata
+        entry += u32(0) // path "a.mp3"
+        entry += u32(0) // subsong
+        entry += Data(repeating: 0, count: 40) // size, mtime, duration, 4x replaygain floats
+        entry += u32(numbers.count)
+        for n in numbers { entry += u32(n) }
+
+        let fpl = Foobar2000Importer.fplMagic + u32(texts.count) + texts + u32(1) + entry
+        let playlist = try Foobar2000Importer.parseFPL(data: fpl)
+        XCTAssertEqual(playlist.entries.count, 1)
+        let values = playlist.entries[0].metadata["k"] ?? []
+        XCTAssertLessThanOrEqual(values.count, valCount)
+    }
 }
