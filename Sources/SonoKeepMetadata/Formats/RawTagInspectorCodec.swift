@@ -439,6 +439,9 @@ public enum RawTagInspectorCodec {
             throw SonoKeepError.tagWriteFailure("Byte-preserving raw edits are not supported for \(preReport.containerKind.displayName).")
         }
 
+        // Without this note an undo after other edits would take those back too.
+        try? safeTagWriter.noteRawEdit(updatedData, of: url, in: snapshot)
+
         // 3. Atomic write + strict ordered raw read-back & audio SHA-256 verification
         try SafeTagWriter.atomicReplace(at: url, with: updatedData, ifStill: stamp)
 
