@@ -115,8 +115,8 @@ final class AudioBoundsSafetyTests: XCTestCase {
     }
 
     func testStreamingDecimatorHandlesUltraHighSampleRatesWithoutTrap() {
-        // 3_000_000 Hz yields factor > max kernel length (255), which previously trapped in buffer.removeFirst.
-        var decimator = HarmonicKeyAnalyzer.StreamingDecimator(inputSampleRate: 3_000_000.0)
+        // 6 MHz over 22,050 Hz is 272, more than the longest kernel (255). That trapped in buffer.removeFirst.
+        var decimator = HarmonicKeyAnalyzer.StreamingDecimator(inputSampleRate: 6_000_000.0)
         XCTAssertGreaterThan(decimator.factor, 255)
 
         var output: [Float] = []
