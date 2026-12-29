@@ -18,19 +18,17 @@ public enum SyncDeviceKind: String, Codable, Sendable, Hashable, CaseIterable, I
 
     public var displayName: String {
         switch self {
-        case .portableFolder: return String(localized: "Portable & Folder Sync")
+        case .portableFolder, .brimdropAndroid: return String(localized: "Portable & Folder Sync")
         case .iphoneCompanion: return String(localized: "iPhone & iPad")
         case .ipodClassic: return String(localized: "Rockbox / Portable")
-        case .brimdropAndroid: return String(localized: "Android (Coming Soon)")
         }
     }
 
     public var shortKindLabel: String {
         switch self {
-        case .portableFolder: return String(localized: "Portable")
+        case .portableFolder, .brimdropAndroid: return String(localized: "Portable")
         case .iphoneCompanion: return String(localized: "Wi-Fi Sync")
         case .ipodClassic: return "Rockbox"
-        case .brimdropAndroid: return String(localized: "Coming Soon")
         }
     }
 
@@ -43,6 +41,7 @@ public enum SyncDeviceKind: String, Codable, Sendable, Hashable, CaseIterable, I
         }
     }
 
+    /// Only in lists saved by early versions. Nothing makes one any more, and it is not shown.
     public var isComingSoon: Bool {
         self == .brimdropAndroid
     }
@@ -522,16 +521,10 @@ public struct DevicesSyncHubView: View {
                                         drivesChanged()
                                     }
                                 switch device.kind {
-                                case .portableFolder, .ipodClassic:
+                                case .portableFolder, .ipodClassic, .brimdropAndroid:
                                     portableFolderDevicePage(device)
                                 case .iphoneCompanion:
                                     YourIPhoneSyncPageView(controller: appState.iPhoneSyncController)
-                                case .brimdropAndroid:
-                                    comingSoonDevicePage(
-                                        device: device,
-                                        platformTitle: String(localized: "Android Sync"),
-                                        description: String(localized: "Direct Android album handoff and companion sync is coming soon. In the meantime, sync any Android SD card or folder with Portable & Folder Sync.")
-                                    )
                                 }
                             }
                             .padding(SKTokens.space24)
@@ -773,22 +766,6 @@ public struct DevicesSyncHubView: View {
                     Text(device.name)
                         .font(.system(size: textSize.bodyFontSize + 5, weight: .semibold))
                         .foregroundStyle(palette.ink)
-
-                    if device.kind.isComingSoon {
-                        Text("COMING SOON")
-                            .font(SKTokens.monoCaption(textSize, weight: .medium))
-                            .foregroundStyle(palette.secondaryInk)
-                            .padding(.horizontal, SKTokens.space8)
-                            .padding(.vertical, 2)
-                            .overlay(
-                                Capsule()
-                                    .stroke(
-                                        palette.hairline,
-                                        lineWidth: SKTokens.hairlineWidth(increaseContrast: contrast == .increased)
-                                    )
-                            )
-                            .accessibilityLabel("Coming soon")
-                    }
                 }
 
                 Text(headerSubtitle(for: device))
@@ -813,12 +790,10 @@ public struct DevicesSyncHubView: View {
 
     private func headerSubtitle(for device: PairedDeviceDescriptor) -> String {
         switch device.kind {
-        case .portableFolder, .ipodClassic:
+        case .portableFolder, .ipodClassic, .brimdropAndroid:
             return String(localized: "Portable & Folder Sync")
         case .iphoneCompanion:
             return String(localized: "Wi-Fi Sync")
-        case .brimdropAndroid:
-            return String(localized: "Android companion sync")
         }
     }
 
@@ -1136,27 +1111,6 @@ public struct DevicesSyncHubView: View {
                 .controlSize(.small)
             }
             .skCard(padding: SKTokens.space12)
-        }
-    }
-
-    // MARK: - Honest Coming Soon Page (iPhone & Android)
-
-    @ViewBuilder
-    private func comingSoonDevicePage(
-        device: PairedDeviceDescriptor,
-        platformTitle: String,
-        description: String
-    ) -> some View {
-        syncSectionCard(title: String(localized: "Status")) {
-            VStack(alignment: .leading, spacing: SKTokens.space8) {
-                Text("\(platformTitle) · Coming Soon")
-                    .font(SKTokens.bodyFont(textSize, weight: .medium))
-                    .foregroundStyle(palette.ink)
-                Text(description)
-                    .font(SKTokens.captionFont(textSize))
-                    .foregroundStyle(palette.secondaryInk)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
         }
     }
 

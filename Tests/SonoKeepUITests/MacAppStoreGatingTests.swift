@@ -85,6 +85,17 @@ final class MacAppStoreGatingTests: XCTestCase {
         #endif
     }
 
+    /// App Review refuses other phone platforms by name and pages that only announce something (2.3.10 and 2.1).
+    func testNoTextNamesAnotherPhonePlatformOrPromisesSomethingForLater() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        for catalog in ["Sources/SonoKeepApp/Resources/Localizable.xcstrings", "iOS/Sources/Resources/Localizable.xcstrings"] {
+            let texts = try String(contentsOf: root.appendingPathComponent(catalog), encoding: .utf8)
+            for words in ["Android", "coming soon"] {
+                XCTAssertNil(texts.range(of: words, options: .caseInsensitive), "\(words) in \(catalog)")
+            }
+        }
+    }
+
     /// macOS ends an app that opens the Music library without this text, and the text is what people read before they allow it.
     func testMusicLibraryPermissionTextIsPackagedInEveryLanguage() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
