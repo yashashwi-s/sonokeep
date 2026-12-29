@@ -286,4 +286,18 @@ final class MobileNeonInterruptionModelTests: XCTestCase {
         )
         XCTAssertTrue(relaunched.cachedSongPathsByID.isEmpty)
     }
+
+    func testSyncStorageGuardsTreatZeroImportantUsageBytesAsFull() {
+        XCTAssertEqual(ResumableFileWriter.resolveAvailableVolumeBytes(important: 0, regular: nil), 0)
+        XCTAssertEqual(ResumableFileWriter.resolveAvailableVolumeBytes(important: 0, regular: 0), 0)
+        XCTAssertEqual(ResumableFileWriter.resolveAvailableVolumeBytes(important: 0, regular: 4096), 4096)
+        XCTAssertEqual(ResumableFileWriter.resolveAvailableVolumeBytes(important: 8192, regular: 0), 8192)
+        XCTAssertNil(ResumableFileWriter.resolveAvailableVolumeBytes(important: nil, regular: nil))
+
+        XCTAssertEqual(MobileSyncScheduler.resolveAvailableVolumeBytes(important: 0, regular: nil), 0)
+        XCTAssertEqual(MobileSyncScheduler.resolveAvailableVolumeBytes(important: 0, regular: 0), 0)
+        XCTAssertEqual(MobileSyncScheduler.resolveAvailableVolumeBytes(important: 0, regular: 4096), 4096)
+        XCTAssertEqual(MobileSyncScheduler.resolveAvailableVolumeBytes(important: 8192, regular: 0), 8192)
+        XCTAssertNil(MobileSyncScheduler.resolveAvailableVolumeBytes(important: nil, regular: nil))
+    }
 }

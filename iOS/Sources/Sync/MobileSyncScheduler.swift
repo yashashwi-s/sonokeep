@@ -861,19 +861,23 @@ public final class MobileSyncScheduler: Sendable {
         return Self.systemVolumeAvailableBytes(at: musicDirectoryURL)
     }
 
+    internal static func resolveAvailableVolumeBytes(important: Int64?, regular: Int64?) -> Int64? {
+        if let important, important > 0 { return important }
+        if let regular, regular >= 0 { return regular }
+        if let important, important == 0 { return 0 }
+        return nil
+    }
+
     public static func systemVolumeAvailableBytes(at directoryURL: URL) -> Int64? {
         try? FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
         let values = try? directoryURL.resourceValues(forKeys: [
             .volumeAvailableCapacityForImportantUsageKey,
             .volumeAvailableCapacityKey
         ])
-        if let important = values?.volumeAvailableCapacityForImportantUsage, important > 0 {
-            return important
-        }
-        if let general = values?.volumeAvailableCapacity {
-            return Int64(general)
-        }
-        return nil
+        return resolveAvailableVolumeBytes(
+            important: values?.volumeAvailableCapacityForImportantUsage,
+            regular: values?.volumeAvailableCapacity.map(Int64.init)
+        )
     }
 
     public static func directorySizeBytes(at directoryURL: URL) -> Int64 {

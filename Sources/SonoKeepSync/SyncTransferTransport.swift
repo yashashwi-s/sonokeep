@@ -216,6 +216,13 @@ public final class ResumableFileWriter: @unchecked Sendable {
         }
     }
 
+    public static func resolveAvailableVolumeBytes(important: Int64?, regular: Int64?) -> Int64? {
+        if let important, important > 0 { return important }
+        if let regular, regular >= 0 { return regular }
+        if let important, important == 0 { return 0 }
+        return nil
+    }
+
     /// Verifies that the target volume has enough free space for the remaining bytes plus safety reserve.
     /// Preserves `.skpart` intact on disk when throwing `SyncTransferError.storageFull`.
     public func ensureStorageAvailable(
@@ -234,13 +241,10 @@ public final class ResumableFileWriter: @unchecked Sendable {
         } else {
             let dir = partFileURL.deletingLastPathComponent()
             let vals = try? dir.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
-            if let imp = vals?.volumeAvailableCapacityForImportantUsage, imp > 0 {
-                available = imp
-            } else if let cap = vals?.volumeAvailableCapacity {
-                available = Int64(cap)
-            } else {
-                available = nil
-            }
+            available = Self.resolveAvailableVolumeBytes(
+                important: vals?.volumeAvailableCapacityForImportantUsage,
+                regular: vals?.volumeAvailableCapacity.map(Int64.init)
+            )
         }
 
         if let available, available < required {
