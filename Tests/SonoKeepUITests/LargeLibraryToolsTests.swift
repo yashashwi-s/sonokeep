@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 import SonoKeepTestSupport
 @testable import SonoKeepCore
@@ -43,6 +44,31 @@ final class LargeLibraryToolsTests: XCTestCase {
 
     private func analyzed() async throws -> Set<UUID> {
         Set(try await state.database.fetchHarmonicAnalyses(trackIDs: songs.map(\.id)).keys)
+    }
+
+    /// Saving an edit of more than 500 songs or moving files reads the library again. The Tag Workbench, Genre Cleanup and
+    /// the duplicates were taken down for it, and the patterns typed and copies chosen there were gone.
+    func testAnOpenToolKeepsItsSongsWhileTheLibraryIsReadAgain() async throws {
+        state.destination = .tagWorkbench
+        await state.ensureAllTracksHydratedIfNeeded()
+        XCTAssertEqual(state.allTracks.count, 3)
+        var shown: [Int] = []
+        let watch = state.$allTracks.dropFirst().sink { shown.append($0.count) }
+        defer { watch.cancel() }
+
+        var edited = songs[0]
+        edited.title = "New"
+        try await state.database.upsertTracks([edited])
+        await state.reloadTracksFromDatabase()
+
+        XCTAssertFalse(shown.contains(0), "The page was taken down")
+        XCTAssertEqual(state.tracksByID[edited.id]?.title, "New")
+        XCTAssertTrue(state.allTracks.contains { $0.title == "New" })
+
+        // Pages that read the database themselves let the songs go, as before.
+        state.destination = .allTracks
+        await state.reloadTracksFromDatabase()
+        XCTAssertTrue(state.allTracks.isEmpty)
     }
 
     func testKeysAreFoundForTheQueueAndForTheLibrary() async throws {

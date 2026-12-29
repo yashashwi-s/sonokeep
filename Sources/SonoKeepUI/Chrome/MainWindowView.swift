@@ -1018,18 +1018,8 @@ public struct MainWindowView: View {
 
     @ViewBuilder
     private var mainContentArea: some View {
-        let needsHydrationLoading: Bool = {
-            guard !appState.studioPagesAlbums, appState.isVirtualizedLibraryMode,
-                  appState.allTracks.isEmpty,
-                  appState.libraryStats.totalTracks > 0,
-                  !appState.supportsVirtualizedTableForCurrentDestination else {
-                return false
-            }
-            if case .albums = appState.destination { return false }
-            if case .manualPlaylist = appState.destination { return false }
-            if case .inbox = appState.destination { return false }
-            return true
-        }()
+        let needsHydrationLoading = appState.pageNeedsEverySong && appState.allTracks.isEmpty
+            && appState.libraryStats.totalTracks > 0
 
         if appState.shouldShowEmptyLibrary && appState.destination.isLibraryOrBrowseDestination {
             if !appState.musicRoot.hasReadLibrary {
