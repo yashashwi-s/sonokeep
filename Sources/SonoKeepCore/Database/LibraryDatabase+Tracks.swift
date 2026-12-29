@@ -222,7 +222,7 @@ extension LibraryDatabase {
     }
 
     /// With `joinsTransaction` the caller's transaction also undoes this when something fails.
-    private func upsertTracks(_ tracks: [Track], originDeviceID: String, joinsTransaction: Bool) throws {
+    internal func upsertTracks(_ tracks: [Track], originDeviceID: String, joinsTransaction: Bool) throws {
         guard !tracks.isEmpty else { return }
         let handle = try requireHandle()
 

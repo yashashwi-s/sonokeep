@@ -1,3 +1,4 @@
+import SonoKeepCore
 import UIKit
 
 /// iOS stops an app that keeps the processor busy in the background, and the music stops with it.
@@ -19,6 +20,9 @@ enum MobileBackgroundWork {
 /// suspended seconds after it is left, in the middle of a file or a database change.
 @MainActor
 final class MobileBackgroundTime {
+    /// The library in use. A change to it that is being written ends before the app sleeps.
+    static weak var library: LibraryDatabase?
+
     private var task = UIBackgroundTaskIdentifier.invalid
     /// iOS took the time back. What is not finished has to wait for the next visit.
     private(set) var isOver = false
@@ -29,6 +33,7 @@ final class MobileBackgroundTime {
             MainActor.assumeIsolated {
                 self.isOver = true
                 whenOver()
+                Self.library?.finishRunningChange(within: 2)
                 self.end()
             }
         }

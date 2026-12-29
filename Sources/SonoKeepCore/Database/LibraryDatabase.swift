@@ -194,6 +194,16 @@ public actor LibraryDatabase {
     /// Returns when the work given to this database before has run.
     public func waitForEarlierWork() {}
 
+    /// The same for the moment before iOS puts the app to sleep, which does not wait for a task: iOS ends an app that sleeps
+    /// in the middle of a change to a file it shares with its widgets. Blocks the caller, but not longer than `seconds`.
+    /// - Returns: whether the work had ended by then.
+    @discardableResult
+    public nonisolated func finishRunningChange(within seconds: Double) -> Bool {
+        let done = DispatchSemaphore(value: 0)
+        queue.async { done.signal() }
+        return done.wait(timeout: .now() + seconds) == .success
+    }
+
     /// Cleanly checkpoints WAL (for file-backed DBs) and closes the SQLite connection.
     public func close() {
         closeConnection()

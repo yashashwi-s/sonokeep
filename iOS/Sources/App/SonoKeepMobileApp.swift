@@ -164,6 +164,7 @@ final class MobileAppContainer: ObservableObject {
         self.sharedDefaults = defaults
         self.linkedFoldersStore = foldersStore
         self.database = db
+        MobileBackgroundTime.library = db
         self.databaseOpenError = openFailureMessage
         self.openSubsonicStore = MobileOpenSubsonicStore(userDefaults: defaults, loadsSavedCatalog: false)
         self.radioStore = MobileRadioStore(userDefaults: defaults)
@@ -333,6 +334,7 @@ final class MobileAppContainer: ObservableObject {
             }
 
             self.database = durableDB
+            MobileBackgroundTime.library = durableDB
             self.libraryStore = library
             self.playbackController = playback
             self.importManager = importer

@@ -292,6 +292,10 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
     var syncedPlayBaselineByTrackID: [UUID: Int] = [:]
     /// `play_stat_changes` row IDs already acknowledged by this peer while another paired Mac still needs them.
     var acknowledgedStatChangeIDs: Set<UUID> = []
+    /// `LibraryDatabase.sidecarMark` here and on the Mac when both had the same notes, plays and queues.
+    var sidecarMarks: [String]?
+    /// How far the Mac had counted its changes, also when a sync was cut before those were fetched.
+    var latestNumberOnMac: Int64?
 
     init() {}
 
@@ -300,7 +304,7 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
         case pendingOutboundBatchID, pendingOutboundBatch, pendingOutboundQueue
         case syncedTrackIDs, lastSyncedStudioAppearanceAt, tracksToRetry, removedOnDeviceTrackIDs, lastChange, lastSelection
         case missingHashTrackIDs, lastMissingHashFullPullAt
-        case syncedPlayBaselineByTrackID, acknowledgedStatChangeIDs
+        case syncedPlayBaselineByTrackID, acknowledgedStatChangeIDs, sidecarMarks, latestNumberOnMac
     }
 
     init(from decoder: Decoder) throws {
@@ -324,6 +328,8 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
         lastMissingHashFullPullAt = try c.decodeIfPresent(Date.self, forKey: .lastMissingHashFullPullAt)
         syncedPlayBaselineByTrackID = try c.decodeIfPresent([UUID: Int].self, forKey: .syncedPlayBaselineByTrackID) ?? [:]
         acknowledgedStatChangeIDs = try c.decodeIfPresent(Set<UUID>.self, forKey: .acknowledgedStatChangeIDs) ?? []
+        sidecarMarks = try? c.decodeIfPresent([String].self, forKey: .sidecarMarks)
+        latestNumberOnMac = try? c.decodeIfPresent(Int64.self, forKey: .latestNumberOnMac)
     }
 }
 
@@ -429,6 +435,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private var activeSession: SyncClientSession?
     private var activeSyncPeerID: String?
     private var isBackgroundExpirationActive = false
+    /// A running sync is at the part in which it sends and takes over changes, before the songs arrive.
+    private var isExchangingChanges = false
     private var isAppInForeground = true
     private var isDiscoveryActive = false
     private var discoverySuspendedInBackground = false
@@ -1117,6 +1125,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         defer {
             activeSession = nil
             activeSyncPeerID = nil
+            isExchangingChanges = false
             if hasNewsForLibrary {
                 notificationCenter.post(name: .sonoKeepMobileLibraryDidChange, object: nil)
             }
@@ -1141,10 +1150,19 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             ))
             let known = peer.lastInSeq
             peer.lastInSeq = Self.firstChangeToAskFor(known: known, latestOnMac: answer.latestChangeSeq)
+            let latestBefore = persistedState.peerMetadata[peer.peerID]?.latestNumberOnMac ?? 0
+            if Self.firstChangeToAskFor(known: latestBefore, latestOnMac: answer.latestChangeSeq) < latestBefore { peer.lastInSeq = 0 }
             if try await macHasAnotherPast(session: session, peer: peer) { peer.lastInSeq = 0 }
             // An older backup on the Mac does not have what this device has sent since then, so that is sent again. The
             // newer edit wins, as always.
-            if peer.lastInSeq < known { peer.lastOutSeq = 0 }
+            if peer.lastInSeq < known {
+                peer.lastOutSeq = 0
+                persistedState.peerMetadata[peer.peerID]?.latestNumberOnMac = nil
+                // What still waits from before must not say that everything up to it has been sent.
+                if let waiting = persistedState.peerMetadata[peer.peerID]?.pendingOutboundQueue, !waiting.isEmpty {
+                    persistedState.peerMetadata[peer.peerID]?.pendingOutboundQueue = waiting.map(Self.withoutPosition)
+                }
+            }
             try Task.checkCancellation()
 
             // 2. Bidirectional LWW scope sync
@@ -1162,6 +1180,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             try Task.checkCancellation()
 
             // 3. Push mobile changes since lastOutSeq (paginated + exact-payload idempotent batchID)
+            isExchangingChanges = true
             let pushStats = try await pushOutboundMutations(
                 session: session,
                 peer: &peer
@@ -1183,9 +1202,14 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 forceFullCatalogSync: forceLosslessUpgradePull,
                 includeFullScope: pullsFullScope
             )
+            if persistedState.peerMetadata[peer.peerID]?.pendingOutboundQueue.isEmpty == false {
+                _ = try await pushOutboundMutations(session: session, peer: &peer)
+            }
             // Playlists count too: often only a playlist changed on the Mac, and its songs are here already.
             hasNewsForLibrary = pullOutcome.metadataUpdatedCount > 0 || pullOutcome.playlistsChangedCount > 0
             try Task.checkCancellation()
+
+            isExchangingChanges = false
 
             // Songs that failed last time, unless the Mac just sent a newer version or removed them. A full pull lists
             // everything that still belongs on this device, so nothing is carried over.
@@ -1469,12 +1493,13 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     /// playlist on the Mac.
     func settlePlaylists(beforeRemoving ids: Set<UUID>) async {
         for (playlistID, known) in persistedState.playlistSnapshots {
-            // A running sync changes playlists and their snapshots one after the other, so they may not fit together.
-            guard activeSyncPeerID == nil else { return }
+            // A sync changes playlists and their snapshots one after the other, so they may not fit together at that moment.
+            // While the songs arrive, which can take hours, they do.
+            guard !isExchangingChanges else { return }
             guard !ids.isDisjoint(with: known.liveTrackIDs),
                   let playlist = (try? await database.fetchManualPlaylist(id: playlistID)) ?? nil,
                   let settled = try? await buildUpdatedPlaylistSnapshot(for: playlist),
-                  activeSyncPeerID == nil, persistedState.playlistSnapshots[playlistID] == known,
+                  !isExchangingChanges, persistedState.playlistSnapshots[playlistID] == known,
                   settled != known else { continue }
             persistedState.playlistSnapshots[playlistID] = settled
         }
@@ -1491,6 +1516,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             persistedState.peerMetadata[key]?.syncedTrackIDs.subtract(ids)
             persistedState.peerMetadata[key]?.tracksToRetry.removeAll { ids.contains($0.id) }
         }
+        // Plays of a deleted song go to the Macs that are left, as they always did.
+        for key in (persistedState.removedMacs ?? [:]).keys { persistedState.removedMacs?[key]?.trackIDs?.subtract(ids) }
         savePersistedStateInBackground()
     }
 
@@ -1715,6 +1742,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         }
 
         phase = .pausedBackground(remaining: remaining)
+        // The first sync saves thousands of songs in one go. Asleep in the middle of that, iOS would end the app.
+        database.finishRunningChange(within: 2)
         endLegacyBackgroundTaskIfNeeded()
     }
 
@@ -2155,6 +2184,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         current.lastSyncedStudioAppearanceAt = meta.lastSyncedStudioAppearanceAt
         current.syncedPlayBaselineByTrackID = meta.syncedPlayBaselineByTrackID
         current.acknowledgedStatChangeIDs = meta.acknowledgedStatChangeIDs
+        current.latestNumberOnMac = meta.latestNumberOnMac
         persistedState.peerMetadata[peerID] = current
     }
 
@@ -2248,6 +2278,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 }
             }
         }
+        meta.latestNumberOnMac = max(meta.latestNumberOnMac ?? 0, ack.serverLatestSeq)
         if batch.upToOutSeq > 0 {
             peer.lastOutSeq = max(peer.lastOutSeq, batch.upToOutSeq)
             try await database.upsertSyncPeer(withNewestScope(peer))
@@ -2652,7 +2683,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
             guard let candidate else { return nil }
             let lastSynced = meta.lastSyncedStudioAppearanceAt
-            if let lastSynced, candidate.updatedAt <= lastSynced {
+            // The date loses its last digits when it is saved, and the look was sent again after every third start.
+            if let lastSynced, candidate.updatedAt.timeIntervalSince(lastSynced) < 0.001 {
                 return nil
             }
             return candidate
@@ -2848,6 +2880,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
         // If any track previously marked for removal returned to Mac scope, unqueue its deletion prompt.
         let presentRemoteIDs = Set(remoteTracksByID.keys)
+        // Such a song, or one that was removed on the Mac and came back in this very list.
+        let backOnMac = Set(pendingDeletions.map(\.trackID))
+            .union(allEntries.lazy.filter { $0.entityType == .track && $0.op == .delete }.compactMap { UUID(uuidString: $0.entityID) })
+            .intersection(presentRemoteIDs)
         if !presentRemoteIDs.isEmpty && pendingDeletions.contains(where: { presentRemoteIDs.contains($0.trackID) }) {
             pendingDeletions.removeAll { presentRemoteIDs.contains($0.trackID) }
             persistedState.pendingDeletions = pendingDeletions
@@ -2879,6 +2915,14 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             preferAAC256: peer.scope.saveSpaceTranscodeAAC256, remoteOrigin: peer.peerID, localPeerID: localPeerID,
             sharedTrackIDs: sharedTrackIDs, peerPlayBaselines: peerPlayBaselines
         )
+        let isMacPutBack = peer.lastInSeq == 0 && persistedState.peerMetadata[peer.peerID]?.lastChange != nil
+        if isMacPutBack || !backOnMac.isEmpty {
+            let songs = isMacPutBack ? remoteTracks : remoteTracks.filter { backOnMac.contains($0.id) }
+            try await queuePlaysLostByMac(
+                peer.peerID, macTracks: songs, songsHere: localTracksByID, baselines: peerPlayBaselines, shared: sharedTrackIDs
+            )
+            if !isMacPutBack { try await noteEditsLostByMac(macTracks: songs, songsHere: localTracksByID) }
+        }
         metadataUpdatesToUpsert = sorted.metadataOnly
         tracksNeedingTransfer = sorted.needingTransfer
         for merged in sorted.metadataOnly { localTracksByID[merged.id] = merged }
@@ -3106,6 +3150,54 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             playlistsChangedCount: playlistsChangedCount,
             studioApplied: studioApplied
         )
+    }
+
+    /// While a song was removed on the Mac, it did not take changes to it from here. When Undo brings it back there, those
+    /// that are newer go to it once more.
+    private func noteEditsLostByMac(macTracks: [Track], songsHere: SongTable) async throws {
+        func isNewer(_ date: Date?, than other: Date?) -> Bool { date.map { $0.timeIntervalSince(other ?? .distantPast) > 0.001 } ?? false }
+        for remote in macTracks {
+            guard let local = songsHere[remote.id] else { continue }
+            var changes: [(op: ChangeLogOperation, at: Date)] = []
+            if isNewer(local.ratingUpdatedAt, than: remote.ratingUpdatedAt), let at = local.ratingUpdatedAt { changes.append((.rating, at)) }
+            if isNewer(local.lovedUpdatedAt, than: remote.lovedUpdatedAt), let at = local.lovedUpdatedAt { changes.append((.loved, at)) }
+            if !local.userEditedFields.isEmpty, isNewer(local.tagsUpdatedAt, than: remote.tagsUpdatedAt), let at = local.tagsUpdatedAt {
+                changes.append((.tagEdit, at))
+            }
+            for change in changes {
+                try await database.appendChangeLog(entityType: .track, entityID: local.id.uuidString, op: change.op, updatedAt: change.at)
+            }
+        }
+    }
+
+    /// A Mac with an older backup, or a song that was removed there for a while, lost plays and skips that were counted
+    /// before. What the Mac knew is remembered here, so the difference goes back to it, like plays on this device.
+    private func queuePlaysLostByMac(
+        _ peerID: String, macTracks: [Track], songsHere: SongTable, baselines: [UUID: Int], shared: Set<UUID>
+    ) async throws {
+        var unsentSkips: [UUID: Int] = [:]
+        let sent = persistedState.peerMetadata[peerID]?.acknowledgedStatChangeIDs ?? []
+        for event in try await database.fetchPlayStatChanges(since: nil) where !sent.contains(event.id) {
+            unsentSkips[event.trackID, default: 0] += max(0, event.skipCountDelta)
+        }
+        let lost = macTracks.compactMap { remote -> SyncPlayCountDelta? in
+            guard let local = songsHere[remote.id] else { return nil }
+            let plays = max(local.playCountSyncedBaseline, baselines[remote.id] ?? 0) - remote.playCount
+            // Two Macs with the same song each have their own number of skips.
+            let skips = shared.contains(remote.id) ? 0 : local.skipCount - (unsentSkips[remote.id] ?? 0) - remote.skipCount
+            guard plays > 0 || skips > 0 else { return nil }
+            return SyncPlayCountDelta(
+                trackID: remote.id, playCountDelta: max(0, plays), skipCountDelta: max(0, skips), lastPlayed: local.lastPlayed
+            )
+        }
+        guard !lost.isEmpty else { return }
+        let batch = MobilePendingOutboundBatch(
+            payload: SyncMutationPushMessage(batchID: UUID(), originDeviceID: localPeerID, playDeltas: lost),
+            pushedBaselineByTrackID: [:], statChangeIDs: [], upToOutSeq: 0, studioUpdatedAt: nil
+        )
+        persistedState.peerMetadata[peerID]?.pendingOutboundQueue += Self.splitOutboundBatch(batch)
+        // On disk before it is sent, so that the Mac counts it once.
+        await savePersistedStateInBackground().value
     }
 
     /// Songs that were deleted here and come again take their places in the playlists again, before they arrive. Once they
@@ -3608,11 +3700,14 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
     /// Collects all local collector sidecar entities (including tombstones and full play-event history
     /// without truncation) into an `SKS3SidecarBundle`, optionally scoped to `scope`.
-    public func buildLocalSidecarBundle(forScope scope: SyncScopeConfiguration? = nil) async throws -> SKS3SidecarBundle {
+    public func buildLocalSidecarBundle(
+        forScope scope: SyncScopeConfiguration? = nil, playsAfter lastPlay: Int64? = nil
+    ) async throws -> SKS3SidecarBundle {
         let albumNotes = await albumNotesStore?.allNotes() ?? []
         let fullBundle = try await database.fetchLocalSidecarBundle(
             originDeviceID: localPeerID,
-            albumNotes: albumNotes
+            albumNotes: albumNotes,
+            playsAfter: lastPlay
         )
         return try await filterSidecarBundle(fullBundle, forScope: scope, referenceLocalBundle: fullBundle)
     }
@@ -3631,28 +3726,12 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
     private func applyRemoteSidecarBundleReturningScoped(
         _ remote: SKS3SidecarBundle,
-        scope: SyncScopeConfiguration? = nil
+        scope: SyncScopeConfiguration? = nil,
+        playsAfter lastPlay: Int64? = nil
     ) async throws -> (appliedCount: Int, scopedRemote: SKS3SidecarBundle) {
-        let local = try await buildLocalSidecarBundle()
+        let local = try await buildLocalSidecarBundle(playsAfter: lastPlay)
         let resolvedScope = try await Self.resolveSidecarScope(for: scope, database: database)
-        let scopedRemote: SKS3SidecarBundle
-        if resolvedScope.isScoped {
-            let allowedEntityIDsByKind = SidecarMergeEngine.allowedEntityIDsByKind(
-                from: local,
-                allowedTrackIDs: resolvedScope.allowedTrackIDs,
-                allowedAlbumKeys: resolvedScope.allowedAlbumKeys
-            )
-            scopedRemote = SidecarMergeEngine.filter(
-                bundle: remote,
-                allowedTrackIDs: resolvedScope.allowedTrackIDs,
-                allowedAlbumKeys: resolvedScope.allowedAlbumKeys,
-                includeLibraryWideRecords: resolvedScope.includeLibraryWideRecords,
-                allowedEntityIDsByKind: allowedEntityIDsByKind
-            )
-        } else {
-            scopedRemote = remote
-        }
-        let merged = SidecarMergeEngine.merge(local: local, incoming: scopedRemote)
+        let (scopedRemote, merged, newPlays) = await Self.mergeSidecar(remote, into: local, scope: resolvedScope)
 
         try await database.applyMergedSidecarBundle(
             merged,
@@ -3662,23 +3741,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         )
 
         // Backfill `play_history` UI entries for newly added play events whose tracks exist locally.
-        let localPlayEventKeys = Set(local.playEvents.map { SidecarMergeEngine.playEventDeduplicationKey(for: $0) })
-        var newPlayEventsCount = 0
-        for event in merged.playEvents {
-            let key = SidecarMergeEngine.playEventDeduplicationKey(for: event)
-            guard !localPlayEventKeys.contains(key) else { continue }
-            newPlayEventsCount += 1
-            if let track = try? await database.fetchTrack(id: event.trackID) {
-                _ = try? await database.insertPlayHistoryEntryIfAbsent(PlayHistoryEntry(
-                    trackID: event.trackID,
-                    trackTitle: track.displayTitle,
-                    artistDisplay: track.artistDisplay,
-                    album: track.album,
-                    playedAt: event.playedAt,
-                    durationPlayedSeconds: event.durationSeconds,
-                    completed: event.completed
-                ))
-            }
+        for start in stride(from: 0, to: newPlays.count, by: 1_000) {
+            try? await database.insertPlayHistory(of: Array(newPlays[start..<min(start + 1_000, newPlays.count)]))
         }
 
         // Reconcile `LocalAlbumNotesStore` with merged album notes and album-note tombstones.
@@ -3742,10 +3806,32 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         let appliedCount = Self.countAppliedChanges(
             local: local,
             merged: merged,
-            newPlayEventsCount: newPlayEventsCount,
+            newPlayEventsCount: newPlays.count,
             appliedNotesCount: appliedNotesCount
         )
         return (appliedCount: appliedCount, scopedRemote: scopedRemote)
+    }
+
+    /// With a long listening history this takes a while, so it runs away from the main thread.
+    nonisolated private static func mergeSidecar(
+        _ remote: SKS3SidecarBundle, into local: SKS3SidecarBundle, scope: ResolvedSidecarScope
+    ) async -> (scopedRemote: SKS3SidecarBundle, merged: SKS3SidecarBundle, newPlays: [PlayEventRecord]) {
+        var scopedRemote = remote
+        if scope.isScoped {
+            scopedRemote = SidecarMergeEngine.filter(
+                bundle: remote,
+                allowedTrackIDs: scope.allowedTrackIDs,
+                allowedAlbumKeys: scope.allowedAlbumKeys,
+                includeLibraryWideRecords: scope.includeLibraryWideRecords,
+                allowedEntityIDsByKind: SidecarMergeEngine.allowedEntityIDsByKind(
+                    from: local, allowedTrackIDs: scope.allowedTrackIDs, allowedAlbumKeys: scope.allowedAlbumKeys
+                )
+            )
+        }
+        let merged = SidecarMergeEngine.merge(local: local, incoming: scopedRemote)
+        let known = Set(local.playEvents.map(SidecarMergeEngine.playEventDeduplicationKey))
+        let newPlays = merged.playEvents.filter { !known.contains(SidecarMergeEngine.playEventDeduplicationKey(for: $0)) }
+        return (scopedRemote, merged, newPlays)
     }
 
     /// Exchanges SKS3 collector sidecar state over an already connected `SyncClientSession`,
@@ -3776,12 +3862,41 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         using session: SyncClientSession,
         scope: SyncScopeConfiguration?
     ) async throws -> SKS3SidecarBundle {
-        let scopedLocal = try await buildLocalSidecarBundle(forScope: scope)
+        // Most syncs find nothing new. Then only two marks are compared, and otherwise plays since the last time are enough.
+        let resolved = try await Self.resolveSidecarScope(for: scope, database: database)
+        let before = try await sidecarMark(of: resolved)
+        let mac = await session.serverPeerID
+        let marks = persistedState.peerMetadata[mac]?.sidecarMarks ?? []
+        let last = marks.count == 2 ? (here: marks[0], mac: marks[1]) : nil
+        if let last, last.here == before {
+            let answer = try await session.syncSidecarBundle(SKS3SidecarBundle(originDeviceID: localPeerID, knownMark: last.mac))
+            if answer.mark == last.mac { return answer }
+            try Task.checkCancellation()
+        }
+        let lastPlay = try await database.lastPlay(ofMark: last?.here, trackIDs: resolved.allowedTrackIDs)
+        var scopedLocal = try await buildLocalSidecarBundle(forScope: scope, playsAfter: lastPlay)
+        scopedLocal.knownMark = lastPlay == nil || scopedLocal.isEmpty ? "" : last?.mac
         try Task.checkCancellation()
         let accumulatedRemote = try await session.syncSidecarBundlePaginated(scopedLocal)
         try Task.checkCancellation()
-        let result = try await applyRemoteSidecarBundleReturningScoped(accumulatedRemote, scope: scope)
+        let result = try await applyRemoteSidecarBundleReturningScoped(
+            accumulatedRemote, scope: scope,
+            // The Mac may have sent its whole history. Then the one here says what of it is new.
+            playsAfter: accumulatedRemote.playEvents.count < 1_000 ? lastPlay : nil
+        )
+        if accumulatedRemote.mark?.isEmpty == true {
+            // An older backup is on the Mac, or plays were deleted there. The next sync sends it everything once more.
+            persistedState.peerMetadata[mac]?.sidecarMarks = nil
+        } else if let mark = accumulatedRemote.mark, try await sidecarMark(of: resolved) == before {
+            // Something played or written meanwhile was not in the exchange, and then the next sync makes another one.
+            persistedState.peerMetadata[mac]?.sidecarMarks = [before, mark]
+        }
         return result.scopedRemote
+    }
+
+    private func sidecarMark(of scope: ResolvedSidecarScope) async throws -> String {
+        let notes = await albumNotesStore?.allNotes() ?? []
+        return try await database.sidecarMark(albumNotes: notes, trackIDs: scope.allowedTrackIDs)
     }
 
     /// Connects to a paired Mac on demand and executes an SKS3 collector sidecar bundle exchange.

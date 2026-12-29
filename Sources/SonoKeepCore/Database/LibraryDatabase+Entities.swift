@@ -1521,10 +1521,15 @@ extension LibraryDatabase {
     public func fetchPlayEvents(
         from startDate: Date? = nil,
         to endDate: Date? = nil,
+        after lastID: Int64? = nil,
         limit: Int? = nil
     ) throws -> [PlayEventRecord] {
         var clauses: [String] = []
         var binds: [(OpaquePointer, Int32) -> Void] = []
+        if let lastID {
+            clauses.append("id > ?")
+            binds.append { sqlite3_bind_int64($0, $1, lastID) }
+        }
         if let startDate {
             clauses.append("played_at >= ?")
             let ts = startDate.timeIntervalSince1970

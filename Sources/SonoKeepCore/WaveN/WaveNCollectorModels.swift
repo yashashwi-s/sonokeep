@@ -686,6 +686,15 @@ public struct SKS3SidecarBundle: Codable, Sendable, Hashable {
     public var pageIndex: Int
     public var totalPages: Int
     public var requestedResponsePageIndex: Int?
+    /// `LibraryDatabase.sidecarMark` of the sender, when the receiver now knows all it has. Empty when `knownMark` did not
+    /// fit any more, so the receiver has to send everything again.
+    public var mark: String?
+    /// The mark the receiver sent last time, empty for none. Then only plays that came later are exchanged. A bundle with
+    /// nothing else in it only asks for the present mark. `nil` from versions that do not know marks.
+    public var knownMark: String?
+
+    /// Nothing to exchange in it.
+    public var isEmpty: Bool { self == SKS3SidecarBundle(originDeviceID: originDeviceID, mark: mark, knownMark: knownMark) }
 
     public init(
         originDeviceID: String = "",
@@ -701,8 +710,12 @@ public struct SKS3SidecarBundle: Codable, Sendable, Hashable {
         tombstones: [SidecarTombstone] = [],
         pageIndex: Int = 0,
         totalPages: Int = 1,
-        requestedResponsePageIndex: Int? = nil
+        requestedResponsePageIndex: Int? = nil,
+        mark: String? = nil,
+        knownMark: String? = nil
     ) {
+        self.mark = mark
+        self.knownMark = knownMark
         self.originDeviceID = originDeviceID
         self.playEvents = playEvents
         self.albumNotes = albumNotes
@@ -734,6 +747,7 @@ public struct SKS3SidecarBundle: Codable, Sendable, Hashable {
         case pageIndex
         case totalPages
         case requestedResponsePageIndex
+        case mark, knownMark
     }
 
     public init(from decoder: Decoder) throws {
@@ -752,5 +766,7 @@ public struct SKS3SidecarBundle: Codable, Sendable, Hashable {
         self.pageIndex = max(0, try c.decodeIfPresent(Int.self, forKey: .pageIndex) ?? 0)
         self.totalPages = max(0, try c.decodeIfPresent(Int.self, forKey: .totalPages) ?? 1)
         self.requestedResponsePageIndex = (try c.decodeIfPresent(Int.self, forKey: .requestedResponsePageIndex)).map { max(0, $0) }
+        self.mark = try c.decodeIfPresent(String.self, forKey: .mark)
+        self.knownMark = try c.decodeIfPresent(String.self, forKey: .knownMark)
     }
 }

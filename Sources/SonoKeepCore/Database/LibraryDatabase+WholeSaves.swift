@@ -14,7 +14,7 @@ extension LibraryDatabase {
     ) throws -> Bool {
         if let writes, try writeCount() != writes { return false }
         try withTransaction {
-            try upsertTracks(tracks)
+            try upsertTracks(tracks, originDeviceID: "local", joinsTransaction: true)
             for folder in folders { try upsertPlaylistFolder(folder) }
             for playlist in manualPlaylists { try upsertManualPlaylist(playlist) }
             for playlist in smartPlaylists { try upsertSmartPlaylist(playlist) }
