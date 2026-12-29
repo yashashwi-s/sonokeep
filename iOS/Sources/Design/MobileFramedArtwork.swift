@@ -1198,7 +1198,7 @@ public struct MobileCatalogSleeveView: View {
     public var body: some View {
         let currentImageTaskID = imageTaskID
         let currentEdgeKey = edgeInkKey
-        let syncImage = cache.cachedImage(forHash: artworkHash, maxPixelSize: maxPixelSize)
+        let syncImage = cache.cachedImage(forHash: artworkHash, trackFilePath: trackFilePath, maxPixelSize: maxPixelSize)
         let displayImage = (loadedImageTaskID == currentImageTaskID ? loadedImage : nil) ?? syncImage
 
         let missingFallbackInk = MobileArtworkCache.missingArtworkEdgeInk(
@@ -1250,7 +1250,7 @@ public struct MobileCatalogSleeveView: View {
             }
         }
         .task(id: currentImageTaskID) {
-            if cache.cachedImage(forHash: artworkHash, maxPixelSize: maxPixelSize) != nil {
+            if cache.cachedImage(forHash: artworkHash, trackFilePath: trackFilePath, maxPixelSize: maxPixelSize) != nil {
                 return
             }
 

@@ -288,7 +288,15 @@ final class MobilePlayerSecondReaderTests: XCTestCase {
         shared.scheme = .dark
         shared.zebraStyle = try XCTUnwrap(StudioZebraStyle.allCases.first { $0 != .off })
 
-        let look = StudioThemeDocument(name: "Shared", appearance: shared).mobileLook(keeping: current)
+        // An older file, which does not know these six.
+        var older = StudioThemeDocument(name: "Shared", appearance: shared)
+        older.stageStyle = nil
+        older.meterFace = nil
+        older.linerTreatment = nil
+        older.lyricsTreatment = nil
+        older.spectrogramPalette = nil
+        older.waveformPresentation = nil
+        let look = older.mobileLook(keeping: current)
         XCTAssertEqual(look.scheme, .dark)
         XCTAssertEqual(look.zebraStyle, shared.zebraStyle)
         XCTAssertEqual(look.recentCustomHexes, ["#112233"])
@@ -297,6 +305,13 @@ final class MobilePlayerSecondReaderTests: XCTestCase {
         XCTAssertEqual(look.lyricsTreatment, .libretto)
         XCTAssertEqual(look.spectrogramPalette, .thermalMastering)
         XCTAssertEqual(look.waveformPresentation, .referenceSpectral)
+
+        // A newer file says them, also when they are the standard ones.
+        let newer = StudioThemeDocument(name: "Shared", appearance: shared).mobileLook(keeping: current)
+        XCTAssertEqual(newer.stageStyle, shared.stageStyle)
+        XCTAssertEqual(newer.meterFace, shared.meterFace)
+        XCTAssertEqual(newer.waveformPresentation, shared.waveformPresentation)
+        XCTAssertEqual(newer.recentCustomHexes, ["#112233"])
     }
 
     /// While a station was on, the widget showed the song paused before it, beside a button that meant the station.

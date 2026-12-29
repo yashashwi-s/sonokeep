@@ -440,7 +440,7 @@ extension AppState {
             lastObservedPlaybackTime = 0
             updateExternalNowPlaying()
             showToast(String(localized: "Restarted Track"), detail: track.displayTitle)
-        } else if queueManager.currentTrackID == track.id {
+        } else if queueManager.playingIndex != nil, queueManager.currentTrackID == track.id {
             // Stopped in this song: only the song starts again, the queue stays.
             await startPlaybackOfCurrentQueueTrack(ignoreSavedResume: true)
         } else {

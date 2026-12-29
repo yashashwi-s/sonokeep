@@ -6,12 +6,15 @@ private struct MobileSleeveCorner: ViewModifier {
     let album: GroupedAlbum?
     /// On a thumbnail the full-size badge would hide most of the cover.
     let compact: Bool
-    @State private var presented: GroupedAlbum?
+    /// The page shows the sleeve, because the cover may be built anew while it is open.
+    let onOpen: (GroupedAlbum) -> Void
 
     func body(content: Content) -> some View {
         content.overlay(alignment: .bottomTrailing) {
-            if let album, let store {
-                Button { presented = album } label: {
+            if let album, store != nil {
+                Button {
+                    onOpen(album)
+                } label: {
                     Image(systemName: "arrow.triangle.2.circlepath")
                         .font(compact ? .system(size: 10, weight: .semibold) : .body.weight(.medium))
                         .foregroundStyle(.primary)
@@ -24,22 +27,36 @@ private struct MobileSleeveCorner: ViewModifier {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Reverse Sleeve")
-                .sheet(item: $presented) {
-                    MobileReverseSleeveView(album: $0, store: store)
-                        .mobileSheetTheme()
-                }
             }
         }
     }
 }
 
 extension View {
-    func mobileSleeveCorner(album: GroupedAlbum?, store: MobileLibraryStore?, compact: Bool = false) -> some View {
-        modifier(MobileSleeveCorner(store: store, album: album, compact: compact))
+    func mobileSleeveCorner(
+        album: GroupedAlbum?, store: MobileLibraryStore?, compact: Bool = false,
+        onOpen: @escaping (GroupedAlbum) -> Void
+    ) -> some View {
+        modifier(MobileSleeveCorner(store: store, album: album, compact: compact, onOpen: onOpen))
     }
 
-    func mobileSleeveCorner(track: Track?, store: MobileLibraryStore?, compact: Bool = false) -> some View {
-        mobileSleeveCorner(album: track.flatMap { store?.album(containing: $0.id) }, store: store, compact: compact)
+    func mobileSleeveCorner(
+        track: Track?, store: MobileLibraryStore?, compact: Bool = false,
+        onOpen: @escaping (GroupedAlbum) -> Void
+    ) -> some View {
+        mobileSleeveCorner(
+            album: track.flatMap { store?.album(containing: $0.id) }, store: store, compact: compact, onOpen: onOpen
+        )
+    }
+
+    /// The sleeve a page opened from its cover. It stays when the page is laid out anew.
+    func reverseSleeveSheet(_ album: Binding<GroupedAlbum?>, store: MobileLibraryStore?) -> some View {
+        sheet(item: album) { shown in
+            if let store {
+                MobileReverseSleeveView(album: shown, store: store)
+                    .mobileSheetTheme()
+            }
+        }
     }
 }
 

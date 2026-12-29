@@ -39,6 +39,14 @@ final class SonoKeepMobileAppDelegate: NSObject, UIApplicationDelegate {
 final class MobileScenePresentationState: ObservableObject {
     /// The sample albums are an extra. A first start always opens on "Add your music".
     @Published var showingListeningRoom = false
+
+    /// The sample songs are heard on the page of the empty library. When a sync or a shared file brings the first
+    /// songs meanwhile, that page stays until Done. It went away in the middle of a song, and was still open much
+    /// later, when all songs had been deleted.
+    func showsEmptyLibraryPage(isLoaded: Bool, isEmpty: Bool) -> Bool {
+        isLoaded && (isEmpty || showingListeningRoom)
+    }
+
     @Published var activeSheet: MobileAppContainer.ActiveUtilitySheet?
     @Published var compactNestedSheet: MobileAppContainer.ActiveUtilitySheet?
     @Published var isCompactSheetPresented = false
@@ -161,10 +169,18 @@ final class MobileAppContainer: ObservableObject {
         self.radioStore = MobileRadioStore(userDefaults: defaults)
         self.supporterManager = SupporterStoreManager(userDefaults: defaults)
 
+        let placeDefaults = isRunningUnitTests
+            ? defaults
+            : (UserDefaults(suiteName: "audio.sonokeep.mobile.place") ?? defaults)
+        let sessionStorageURL: URL? = isRunningUnitTests
+            ? nil
+            : MobileAppGroup.containerURL.appendingPathComponent("implicit-session.json", isDirectory: false)
         let playback = MobilePlaybackController(
             database: db,
             userDefaults: defaults,
-            enableSystemIntegration: !isRunningUnitTests && db != nil
+            enableSystemIntegration: !isRunningUnitTests && db != nil,
+            placeDefaults: placeDefaults,
+            sessionStorageURL: sessionStorageURL
         )
         playback.engine.securityScopedAccessResolver = scopedAccessResolver
         self.playbackController = playback
@@ -192,7 +208,10 @@ final class MobileAppContainer: ObservableObject {
 
             library.attachPlaybackController(playback)
             library.beforeTracksDeleted = { [weak sync] ids in await sync?.settlePlaylists(beforeRemoving: ids) }
-            library.onTracksDeleted = { [weak playback, weak sync] deletedIDs in
+            library.onTracksDeleted = { [weak playback, weak sync, weak library, weak importer] deletedIDs in
+                if let library, library.tracks.allSatisfy({ deletedIDs.contains($0.id) }) {
+                    importer?.forgetLastResult()
+                }
                 playback?.removeTracks(withIDs: deletedIDs)
                 sync?.noteTracksRemovedOnDevice(deletedIDs)
             }
@@ -202,7 +221,8 @@ final class MobileAppContainer: ObservableObject {
             self.syncManager = nil
         }
 
-        syncWidgetAccentDefaults(reloadTimelines: false)
+        // While the settings can't be read either, this would write the standard accent over the chosen one.
+        if openFailureMessage == nil { syncWidgetAccentDefaults(reloadTimelines: false) }
 
         if !isRunningUnitTests, openFailureMessage == nil, let db, let library = self.libraryStore,
            let importer = self.importManager, let sync = self.syncManager {
@@ -230,7 +250,7 @@ final class MobileAppContainer: ObservableObject {
             guard let self else { return }
             // C4: Do NOT fetch StoreKit products on startup; keep launch strictly zero-network.
             self.syncWidgetAccentDefaults(reloadTimelines: true)
-            if !sync.pairedPeers.isEmpty && sync.autoSyncEnabled {
+            if !sync.pairedPeers.isEmpty && sync.autoSyncEnabled && !MobileBackgroundWork.isInBackground() {
                 sync.startDiscovery()
             }
             self.hasCompletedInitialStartup = true
@@ -259,6 +279,11 @@ final class MobileAppContainer: ObservableObject {
         let isRunningUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         do {
             let durableDB = try LibraryDatabase(url: MobileAppGroup.databaseURL)
+            // iOS can start the app before the first unlock after a restart. What these read then was empty, and the
+            // next change would have been saved over the user's own stations and servers.
+            radioStore.readSavedAgain()
+            openSubsonicStore.readSavedAgain()
+            supporterManager.readSavedAgain()
             let foldersStore = self.linkedFoldersStore
             let scopedAccessResolver: @Sendable (String) -> (() -> Void)? = { path in
                 foldersStore.beginSecurityScopedAccess(forFilePath: path)
@@ -271,10 +296,18 @@ final class MobileAppContainer: ObservableObject {
                 artworkCache: .shared,
                 userDefaults: sharedDefaults
             )
+            let placeDefaults = isRunningUnitTests
+                ? sharedDefaults
+                : (UserDefaults(suiteName: "audio.sonokeep.mobile.place") ?? sharedDefaults)
+            let sessionStorageURL: URL? = isRunningUnitTests
+                ? nil
+                : MobileAppGroup.containerURL.appendingPathComponent("implicit-session.json", isDirectory: false)
             let playback = MobilePlaybackController(
                 database: durableDB,
                 userDefaults: sharedDefaults,
-                enableSystemIntegration: !isRunningUnitTests
+                enableSystemIntegration: !isRunningUnitTests,
+                placeDefaults: placeDefaults,
+                sessionStorageURL: sessionStorageURL
             )
             playback.engine.securityScopedAccessResolver = scopedAccessResolver
             let importer = MobileImportManager(
@@ -290,7 +323,10 @@ final class MobileAppContainer: ObservableObject {
             radioStore.attach(playback: playback)
             library.attachPlaybackController(playback)
             library.beforeTracksDeleted = { [weak sync] ids in await sync?.settlePlaylists(beforeRemoving: ids) }
-            library.onTracksDeleted = { [weak playback, weak sync] deletedIDs in
+            library.onTracksDeleted = { [weak playback, weak sync, weak library, weak importer] deletedIDs in
+                if let library, library.tracks.allSatisfy({ deletedIDs.contains($0.id) }) {
+                    importer?.forgetLastResult()
+                }
                 playback?.removeTracks(withIDs: deletedIDs)
                 sync?.noteTracksRemovedOnDevice(deletedIDs)
             }
@@ -645,9 +681,7 @@ private final class MainShellNowPlayingBridge: ObservableObject {
     }
 
     private static func state(of playback: MobilePlaybackController) -> IPadNowPlayingState {
-        let state = IPadNowPlayingState(from: playback)
-        guard UIDevice.current.userInterfaceIdiom == .phone else { return state }
-        return state.withoutQueue(revision: playback.queueRevision)
+        IPadNowPlayingState(from: playback).withoutQueue(revision: playback.queueRevision)
     }
 }
 
@@ -748,7 +782,9 @@ private struct SonoKeepMainSceneRoot: View {
     private var mainShellContent: some View {
         MobileAdaptiveShellView(
             isLoadingInitialLibrary: !libraryStore.hasCompletedInitialLoad,
-            isLibraryEmpty: libraryStore.hasCompletedInitialLoad && libraryStore.isEmpty,
+            isLibraryEmpty: presentation.showsEmptyLibraryPage(
+                isLoaded: libraryStore.hasCompletedInitialLoad, isEmpty: libraryStore.isEmpty
+            ),
             cosmetics: libraryStore.cosmetics,
             entitlement: supporter.entitlement,
             sidebarPlaylists: libraryStore.manualPlaylists,
@@ -1360,9 +1396,8 @@ private struct MobileDeepLinkDestinationView: View {
                 .listRowBackground(Color.clear)
             } else {
                 ForEach(recent) { album in
-                    NavigationLink {
-                        AlbumDetailView(albumID: album.id, store: store)
-                    } label: {
+                    // By value: the album stays open when an import moves its row off this list.
+                    NavigationLink(value: IPadPageRoute.album(album.id)) {
                         HStack(spacing: 12) {
                             MobileArtworkImage(
                                 artworkHash: album.artworkHash,
@@ -1634,7 +1669,7 @@ private struct IPadNowPlayingSheetHost: View {
     }
 
     var body: some View {
-        let state = IPadNowPlayingState(from: playback)
+        let state = IPadNowPlayingState(from: playback).withoutQueue(revision: playback.queueRevision)
         let actions = container.makeNowPlayingActions(
             openNowPlayingWindow: {
                 openNowPlayingWindow()
@@ -1663,6 +1698,7 @@ private struct IPadNowPlayingSheetHost: View {
             }
         )
         .environment(\.nowPlayingLibrary, libraryStore)
+        .environment(\.mobilePlaybackController, playback)
         .mobileTheme(cosmetics: libraryStore.cosmetics, entitlement: supporter.entitlement)
         .sheet(item: $localSheet) { sheet in
             switch sheet {
@@ -1716,7 +1752,7 @@ private struct SonoKeepNowPlayingSceneRoot: View {
 
     var body: some View {
         IPadNowPlayingWindowView(
-            state: IPadNowPlayingState(from: playback),
+            state: IPadNowPlayingState(from: playback).withoutQueue(revision: playback.queueRevision),
             actions: container.makeNowPlayingActions(
                 showLibraryWindow: { openWindow(id: MobileWindowID.main) },
                 onOpenEQ: { localSheet = .eq },

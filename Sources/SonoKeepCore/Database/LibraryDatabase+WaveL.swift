@@ -525,24 +525,48 @@ extension LibraryDatabase {
     public func setPhysicalEditionLinks(editionID: UUID, links: [PhysicalEditionLink]) throws {
         let handle = try requireHandle()
         try withTransaction {
+            let existingLinks = try fetchPhysicalEditionLinks(editionID: editionID)
+            let incomingLinks = links.filter { $0.editionID == editionID }
+            let incomingTrackIDs = Set(incomingLinks.map(\.trackID))
+            let removedLinks = existingLinks.filter { !incomingTrackIDs.contains($0.trackID) }
+
             let delete = try prepare("DELETE FROM physical_edition_links WHERE edition_id = ?;")
             defer { sqlite3_finalize(delete) }
             Self.bindText(delete, 1, editionID.uuidString)
             guard sqlite3_step(delete) == SQLITE_DONE else {
                 throw SonoKeepError.databaseError(Self.errorMessage(handle))
             }
+
+            if !removedLinks.isEmpty {
+                let now = Date()
+                let tombstones = removedLinks.map { removed in
+                    SidecarTombstone(
+                        entityKind: SidecarMergeEngine.EntityKind.physicalEditionLink,
+                        entityID: removed.id,
+                        deletedAt: SyncMergeEngine.nextMonotonicTimestamp(after: removed.createdAt, now: now),
+                        trackID: removed.trackID
+                    )
+                }
+                try upsertSidecarTombstones(tombstones)
+            }
+
             let insert = try prepare("""
             INSERT OR REPLACE INTO physical_edition_links (edition_id, track_id, role, created_at)
             VALUES (?, ?, ?, ?);
             """)
             defer { sqlite3_finalize(insert) }
-            for link in links where link.editionID == editionID {
+            for link in incomingLinks {
+                let createdAt = try editTime(
+                    afterDeletionOf: link.id,
+                    entityKind: SidecarMergeEngine.EntityKind.physicalEditionLink,
+                    date: link.createdAt
+                )
                 sqlite3_reset(insert)
                 sqlite3_clear_bindings(insert)
                 Self.bindText(insert, 1, editionID.uuidString)
                 Self.bindText(insert, 2, link.trackID.uuidString)
                 Self.bindText(insert, 3, link.role.rawValue)
-                sqlite3_bind_double(insert, 4, link.createdAt.timeIntervalSince1970)
+                sqlite3_bind_double(insert, 4, createdAt.timeIntervalSince1970)
                 guard sqlite3_step(insert) == SQLITE_DONE else {
                     throw SonoKeepError.databaseError(Self.errorMessage(handle))
                 }

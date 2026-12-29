@@ -3204,10 +3204,20 @@ internal struct InspectorLyricsTab: View {
             ) { renderedLRC in
                 guard session.isReady, session.trackID == target.track.id else { return }
                 session.syncedLRC = renderedLRC
-                if appState.inspectorLyricsDraft != nil {
-                    keepDraft()
+                if appState.preferences.tagWritePolicy == .canWriteTags {
+                    if appState.inspectorLyricsDraft != nil {
+                        keepDraft()
+                    }
+                    statusText = String(localized: "Saved synced .lrc sidecar")
+                } else {
+                    if session.plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        session.plainText = LyricsManager.stripTimestamps(from: renderedLRC)
+                    }
+                    if appState.inspectorLyricsDraft != nil {
+                        keepDraft()
+                    }
+                    statusText = String(localized: "Saved Synced Lyrics")
                 }
-                statusText = String(localized: "Saved synced .lrc sidecar")
             }
             .environmentObject(appState)
             .skThemedPresentation(appState: appState)
@@ -3438,17 +3448,24 @@ internal struct InspectorLyricsTab: View {
             appState.showToast(String(localized: "Library Only Mode"), detail: msg, isError: true)
             return
         }
-        do {
-            let writtenURL = try LyricsManager.writeSidecarLyrics(
-                lyrics,
-                for: URL(fileURLWithPath: target.filePath),
-                policy: appState.preferences.tagWritePolicy
-            )
-            statusText = String(localized: "Saved \(writtenURL.lastPathComponent).")
-            appState.showToast(String(localized: "Lyrics Sidecar Saved"), detail: writtenURL.lastPathComponent)
-            clearDraft(for: target.id)
-        } catch {
-            statusText = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not save lyrics sidecar file."))
+        guard !isSaving else { return }
+        isSaving = true
+        Task { @MainActor in
+            defer { isSaving = false }
+            do {
+                let writtenURL = try await appState.saveSidecarAndLibraryLyrics(lyrics, for: target)
+                if session.trackID == target.id {
+                    statusText = String(localized: "Saved \(writtenURL.lastPathComponent).")
+                }
+                appState.showToast(String(localized: "Lyrics Sidecar Saved"), detail: writtenURL.lastPathComponent)
+                if session.trackID != target.id || session.lyrics == lyrics {
+                    clearDraft(for: target.id)
+                }
+            } catch {
+                if session.trackID == target.id {
+                    statusText = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not save lyrics sidecar file."))
+                }
+            }
         }
     }
 

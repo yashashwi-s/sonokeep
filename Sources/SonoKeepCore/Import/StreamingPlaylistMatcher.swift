@@ -225,6 +225,8 @@ public enum StreamingPlaylistMatcher {
     /// RFC 4180 CSV parser supporting quoted fields, embedded commas, embedded newlines, and `""` escaped quotes.
     public static func parseCSVRecords(_ text: String) -> [[String]] {
         let input = stripUTF8BOM(text)
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
         guard !input.isEmpty else { return [] }
 
         var records: [[String]] = []
@@ -254,20 +256,13 @@ public enum StreamingPlaylistMatcher {
                 } else if ch == "," {
                     currentRow.append(currentField)
                     currentField = ""
-                } else if ch == "\r" || ch == "\n" {
+                } else if ch == "\n" {
                     currentRow.append(currentField)
                     currentField = ""
                     if !currentRow.allSatisfy({ $0.trimmingCharacters(in: .whitespaces).isEmpty }) {
                         records.append(currentRow)
                     }
                     currentRow = []
-                    if ch == "\r" {
-                        let next = input.index(after: idx)
-                        if next < input.endIndex && input[next] == "\n" {
-                            idx = input.index(after: next)
-                            continue
-                        }
-                    }
                 } else {
                     currentField.append(ch)
                 }

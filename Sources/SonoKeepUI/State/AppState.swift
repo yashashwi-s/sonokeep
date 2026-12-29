@@ -755,6 +755,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     internal func trackRegisteredUndoManager(_ manager: UndoManager?) {
         guard let manager else { return }
         if !registeredUndoManagers.contains(manager) {
+            // A new manager can get the address of one that is gone, and must not take over its steps.
+            undoTransactionStackByManager[ObjectIdentifier(manager)] = nil
             registeredUndoManagers.add(manager)
         }
         if !undoTransactionStackByManager.isEmpty {
@@ -5677,6 +5679,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             // Songs were added while nothing had been played yet.
             guard queueManager.queue.contains(where: { tracksByID[$0]?.isOffline != true }) else { return false }
             stoppedBecauseSongEnded = false
+            queueManager.stopAfterCurrent = false // as below
             Task { await advanceToNextPlayableTrack() }
             return true
         }
@@ -6687,6 +6690,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             let targetDir = appDataDirectory
             // Loaded a second time: only one music folder can stand for a place, and its playlists and plays are here.
             if let loaded = try await database.fetchSources().first(where: { isSampleFolder($0) }) {
+                // Its files were deleted in the Finder: only they are written again.
+                if !FileManager.default.fileExists(atPath: loaded.rootPath) {
+                    _ = try await Task.detached(priority: .userInitiated) { try DemoLibraryGenerator().generate(in: targetDir) }.value
+                }
                 await openSampleLibrary(again: loaded)
                 return
             }

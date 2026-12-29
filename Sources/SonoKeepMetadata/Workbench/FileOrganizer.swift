@@ -87,8 +87,12 @@ public enum FileOrganizer {
             result = "Unknown"
         }
 
-        if fat32Safe && windowsReservedNames.contains(result.uppercased()) {
-            result = "_\(result)"
+        if fat32Safe {
+            let stemBeforeDot = result.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? result
+            let normalizedStem = stemBeforeDot.trimmingCharacters(in: .whitespaces).uppercased()
+            if windowsReservedNames.contains(normalizedStem) {
+                result = "_\(result)"
+            }
         }
 
         // Keep well within 255-byte filesystem component limit
@@ -102,9 +106,17 @@ public enum FileOrganizer {
                 byteCount += len
             }
             result = truncated.trimmingCharacters(in: .whitespacesAndNewlines)
+            if fat32Safe {
+                while result.hasSuffix(".") || result.hasSuffix(" ") {
+                    result.removeLast()
+                }
+            }
         }
 
-        return result.isEmpty ? "Unknown" : result
+        if result.isEmpty || result == "." || result == ".." {
+            return "Unknown"
+        }
+        return result
     }
 
     /// Generates a dry-run preview of file moves/renames according to `pattern` under `rootDirectory`.

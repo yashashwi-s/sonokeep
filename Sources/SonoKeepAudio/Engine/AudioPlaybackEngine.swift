@@ -2697,10 +2697,11 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             let linearVol = Self.perceptualVolumeToLinear(clamped)
             renderState.setVolume(linearVol, muted: isMuted)
             if nightContourSettings.isEnabled {
-                let trimLinear = pow(10.0, max(-24.0, min(0.0, fineDigitalTrimDb)) / 20.0)
-                let linearDouble = max(0.001, min(1.0, Double(linearVol) * trimLinear))
+                let linearDouble = listeningVolume(linearVol)
                 if abs(nightContourSettings.listeningVolumeLinear - linearDouble) > 1e-4 {
                     nightContourSettings.listeningVolumeLinear = linearDouble
+                } else {
+                    nightContourDSP.configure(nightContourSettings) // A slider that came back may have left another one.
                 }
             }
             refreshBitPerfectAndSignalPath()
@@ -2710,7 +2711,18 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     /// Changes the level you hear at once, without publishing. For a slider that is still moving; set `volume` after.
     public func previewVolume(_ slider: Float) {
         guard !isDoPActive else { return }
-        renderState.setVolume(Self.perceptualVolumeToLinear(slider), muted: isMuted)
+        let linear = Self.perceptualVolumeToLinear(slider)
+        if nightContourSettings.isEnabled {
+            // Its bass boost for quiet listening would overload at the louder volume.
+            var settings = nightContourSettings
+            settings.listeningVolumeLinear = listeningVolume(linear)
+            nightContourDSP.configure(settings)
+        }
+        renderState.setVolume(linear, muted: isMuted)
+    }
+
+    private func listeningVolume(_ linear: Float) -> Double {
+        max(0.001, min(1.0, Double(linear) * pow(10.0, max(-24.0, min(0.0, fineDigitalTrimDb)) / 20.0)))
     }
 
     @Published public var isMuted: Bool = false {
@@ -2939,6 +2951,14 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         protectedOutputDSPStatus.isBypassed
     }
 
+    /// Pause gives the device free and Resume takes it back. What the reader buffers in between, seconds of it after a jump,
+    /// is heard on the untouched output again.
+    private var protectionReturnsOnResume = false
+    private var wereAudioUnitsActive = false
+    private var isReadingForProtectedOutput: Bool {
+        isProtectedOutputBypassingDSP || (protectionReturnsOnResume && status == .paused)
+    }
+
     /// Effective speed rate currently applied to the audio stream (`1.0` when bypassed on protected output).
     public var effectivePlaybackSpeedRate: Double {
         isProtectedOutputBypassingDSP ? 1.0 : playbackSpeedRate
@@ -3151,8 +3171,17 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
     private func syncLiveSpeedConfig() {
         let bypassed = isProtectedOutputBypassingDSP
-        liveSpeedConfig.update(rate: playbackSpeedRate, preservePitch: preservePitchOnSpeedChange, bypassed: bypassed)
-        livePracticeBox.setBypassed(bypassed)
+        if protectionReturnsOnResume {
+            let settings = activeOutputDevice.flatMap { perDeviceSettings[$0.uid] }
+            if settings?.exclusiveModeEnabled != true || settings?.bitPerfectEnabled != true {
+                // Switched off in pause. What was read for the untouched output is read again for the ordinary one.
+                protectionReturnsOnResume = false
+                readBufferedMusicAgain()
+            }
+        }
+        let readerBypassed = isReadingForProtectedOutput
+        liveSpeedConfig.update(rate: playbackSpeedRate, preservePitch: preservePitchOnSpeedChange, bypassed: readerBypassed)
+        livePracticeBox.setBypassed(readerBypassed)
         if bypassed {
             effectivePracticeRatios = DriveRatios(
                 coupledResampleRatio: 1.0,
@@ -3178,7 +3207,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             recomputeCurrentReplayGain()
         }
         feederLock.lock()
-        activeFeeder?.setProtectedOutputBypass(bypassed)
+        activeFeeder?.setProtectedOutputBypass(readerBypassed)
         feederLock.unlock()
     }
 
@@ -4399,6 +4428,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             return
         }
 
+        protectionReturnsOnResume = false
         if let dev = activeOutputDevice,
            (perDeviceSettings[dev.uid]?.exclusiveModeEnabled ?? false),
            dev.supportsHogMode {
@@ -4601,7 +4631,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
         let preserveCountdownFade = (sleepTimer.mode == .countdown)
         let seekMediaRate: Double = {
-            if isProtectedOutputBypassingDSP || isDoPActive { return 1.0 }
+            if isReadingForProtectedOutput || isDoPActive { return 1.0 }
             if practiceController.session.active { return effectivePracticeRatios.effectiveMediaRate }
             return effectivePlaybackSpeedRate
         }()
@@ -5102,6 +5132,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         closeFadingOutput()
         didTemporarilyResumeMainOutputForPrivateReplay = false
         isPrivateOnlyAVEngineRunning = false
+        protectionReturnsOnResume = false
         removeAVEngineConfigObserver()
 
         let output = FadingOutput(hal: halOutputStream, engine: avEngine, node: sourceNode)
@@ -5789,6 +5820,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         halOutputStream?.pause()
         avEngine?.pause()
         stopRenderEventTimer()
+        if isProtectedOutputBypassingDSP { protectionReturnsOnResume = true }
         deviceManager.releaseAllHogModes()
         isExclusiveModeActive = false
         refreshBitPerfectAndSignalPath()
@@ -6290,6 +6322,11 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         renderState.setAlgorithmicDelayFrames(Int(clamped: (totalAlgorithmicDelayMs * currentOutputSampleRate / 1000.0).rounded()))
         renderState.setCrossfadingForProbe(isCurrentlyCrossfading)
         renderState.setAudioUnitsActive(auActive)
+        if auActive != wereAudioUnitsActive {
+            wereAudioUnitsActive = auActive
+            // They run where the music is read, so what is buffered still has them, or does not have them yet.
+            if !protectionReturnsOnResume { readBufferedMusicAgain() }
+        }
         // Toggle bit-perfect bypass cleanly without closing or reopening the active HAL device mid-track!
         renderState.setBitPerfectAllowed(canBeBitPerfect || isDoPActive)
 
@@ -6493,13 +6530,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                     return
                 }
 
-                // Read wait-free atomic crossfade state without contending on feeder I/O lock
-                let xfade: Bool = {
-                    self.feederLock.lock()
-                    let feeder = self.activeFeeder
-                    self.feederLock.unlock()
-                    return feeder?.isCrossfading ?? false
-                }()
+                // What is heard, not what the reader is mixing seconds ahead of it.
+                let xfade = self.renderState.heardCrossfade.isAudible(at: self.ringBuffer.currentReadFrame)
                 if xfade != self.isCurrentlyCrossfading {
                     self.isCurrentlyCrossfading = xfade
                     self.refreshBitPerfectAndSignalPath()

@@ -86,9 +86,7 @@ public struct ArtistsListView: View {
                                 ForEach(NumberedRows(store.artists)) { row in
                                     let index = row.index
                                     let artist = row.item
-                                    NavigationLink {
-                                        ArtistDetailView(artistKey: artist.id, store: store)
-                                    } label: {
+                                    SongPageLink(.artist(artist.id)) {
                                         VStack(spacing: 10) {
                                             MobileArtworkImage(
                                                 artworkHash: artist.artworkHash,
@@ -160,9 +158,7 @@ public struct ArtistsListView: View {
                         List(NumberedRows(store.artists)) { row in
                             let index = row.index
                             let artist = row.item
-                            NavigationLink {
-                                ArtistDetailView(artistKey: artist.id, store: store)
-                            } label: {
+                            SongPageLink(.artist(artist.id), showsArrow: true) {
                                 HStack(spacing: 12) {
                                     MobileArtworkImage(
                                         artworkHash: artist.artworkHash,
@@ -287,7 +283,7 @@ public struct ArtistDetailView: View {
     @State private var trackIDsToAddToPlaylist: [UUID]?
     @State private var removal: SongRemoval?
     @State private var cachedTopSongs: [Track] = []
-    @State private var anchorTrackID: UUID?
+    @State private var place: ArtistPagePlace?
 
     public init(artistKey: String, store: MobileLibraryStore) {
         self.artistKey = artistKey
@@ -297,14 +293,7 @@ public struct ArtistDetailView: View {
     private var artist: MobileArtistGroup? {
         store.artist(byNormalizedKey: artistKey)
             ?? store.resolvedArtistKey(for: artistKey).flatMap { store.artist(byNormalizedKey: $0) }
-            ?? renamedArtist
-    }
-
-    /// The artist's key is the name itself. After the name is edited, one of the songs still leads to the artist.
-    private var renamedArtist: MobileArtistGroup? {
-        guard let anchorTrackID, let track = store.track(by: anchorTrackID) else { return nil }
-        if let listed = store.listedArtist(of: anchorTrackID) { return listed }
-        return store.resolvedArtistKey(for: track.artistDisplay).flatMap { store.artist(byNormalizedKey: $0) }
+            ?? place?.artist(in: store)
     }
 
     public var body: some View {
@@ -323,13 +312,12 @@ public struct ArtistDetailView: View {
                 )
             }
         }
-        // Asked again when the first song changes: once that one was removed, it could not lead to the artist any more.
-        .onChange(of: artist?.songs.first?.id, initial: true) { _, first in
-            if let first { anchorTrackID = first }
+        .onChange(of: artist.map { ArtistPagePlace($0) }, initial: true) { _, shown in
+            if let shown { place = shown }
         }
         .opensSongPages(store: store, from: .artist(artistKey))
         .iPadNowPlayingToolbarItem()
-        .modifier(KeepsOpenPage(route: .artist(artistKey)))
+        .modifier(KeepsOpenPage(route: .artist(artist?.id ?? artistKey)))
         .sheet(isPresented: Binding(
             get: { tracksToEditTags != nil },
             set: { if !$0 { tracksToEditTags = nil } }
@@ -421,9 +409,7 @@ public struct ArtistDetailView: View {
                                 spacing: 20
                             ) {
                                 ForEach(matching) { album in
-                                    NavigationLink {
-                                        AlbumDetailView(albumID: album.id, store: store)
-                                    } label: {
+                                    SongPageLink(.album(album.id)) {
                                         VStack(alignment: .leading, spacing: 6) {
                                             MobileArtworkImage(
                                                 artworkHash: album.artworkHash,
@@ -516,9 +502,7 @@ public struct ArtistDetailView: View {
                 if !matching.isEmpty {
                     Section(releaseType.pluralDisplayName) {
                         ForEach(matching) { album in
-                            NavigationLink {
-                                AlbumDetailView(albumID: album.id, store: store)
-                            } label: {
+                            SongPageLink(.album(album.id), showsArrow: true) {
                                 AlbumListRow(
                                     album: album,
                                     detail: album.year.map { "\($0) · \(MobileLibraryFormatting.songCountLabel(album.trackCount))" }

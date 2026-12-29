@@ -1013,7 +1013,7 @@ public struct TransportBarView: View {
                         AppVolumeFormatter.accessibilityValue(
                             for: appState.volume,
                             isMuted: appState.isMuted,
-                            isVolumeLocked: appState.playbackEngine.isDoPActive
+                            isVolumeLocked: appState.isVolumeLocked
                         )
                     )
                     .popover(isPresented: popoverBinding(for: .volume), arrowEdge: popoverArrowEdge) {

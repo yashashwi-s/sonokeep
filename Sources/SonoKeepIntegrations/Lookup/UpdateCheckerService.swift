@@ -54,7 +54,7 @@ public enum UpdateCheckerService {
         let decoded = try JSONDecoder().decode(Payload.self, from: data)
         let normalizedLatest = decoded.tag_name.trimmingCharacters(in: .whitespacesAndNewlines)
             .trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
-        let url = decoded.html_url.flatMap(URL.init(string:)) ?? releasesPageURL
+        let url = validatedReleaseURL(decoded.html_url)
         return ReleaseUpdateCheckResult(
             currentVersion: currentVersion,
             latestVersion: normalizedLatest,
@@ -62,6 +62,34 @@ public enum UpdateCheckerService {
             releaseURL: url,
             releaseNotes: decoded.body ?? ""
         )
+    }
+
+    static func validatedReleaseURL(_ raw: String?) -> URL {
+        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              let components = URLComponents(string: raw),
+              let url = components.url,
+              components.scheme?.lowercased() == "https",
+              components.host?.lowercased() == "github.com",
+              components.user == nil,
+              components.password == nil,
+              components.port == nil else {
+            return releasesPageURL
+        }
+        let path = components.path
+        let rawPercentPath = components.percentEncodedPath
+        let pathSegments = path.split(separator: "/", omittingEmptySubsequences: false)
+        let rawSegments = rawPercentPath.split(separator: "/", omittingEmptySubsequences: false)
+        guard !pathSegments.contains(".."),
+              !rawSegments.contains(".."),
+              !rawPercentPath.lowercased().contains("%2e"),
+              !path.contains("\\") else {
+            return releasesPageURL
+        }
+        let expectedPrefix = "/yashashwi-s/sonokeep/releases"
+        let standardizedPath = url.standardized.path
+        let matchesPrefix = (path == expectedPrefix || path.hasPrefix(expectedPrefix + "/"))
+            && (standardizedPath == expectedPrefix || standardizedPath.hasPrefix(expectedPrefix + "/"))
+        return matchesPrefix ? url : releasesPageURL
     }
 
     #if !MAC_APP_STORE

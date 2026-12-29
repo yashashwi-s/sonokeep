@@ -186,6 +186,418 @@ final class LibrarySafetyRegressionTests: XCTestCase {
         XCTAssertTrue(missing.isEmpty)
     }
 
+    func testDirectoryRenameRelocateAndOfflineMatchUnicodeFormsAndPrivatePrefix() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let cafeNFD = "/Volumes/Drive/Cafe\u{0301}"
+        let cafeNFC = "/Volumes/Drive/Caf\u{00E9}"
+        let source = LibrarySource(name: "Cafe", rootPath: cafeNFC)
+        try await db.upsertSource(source)
+
+        let nfdTrack = Track(
+            sourceID: source.id,
+            filePath: "\(cafeNFD)/Album/01.flac",
+            cueSheetPath: "\(cafeNFD)/Album/disc.cue",
+            title: "NFD"
+        )
+        let nfcTrack = Track(
+            sourceID: source.id,
+            filePath: "\(cafeNFC)/Album/02.flac",
+            title: "NFC"
+        )
+        let neighbour = Track(
+            sourceID: source.id,
+            filePath: "\(cafeNFC) 2/01.flac",
+            title: "Neighbour"
+        )
+        try await db.upsertTracks([nfdTrack, nfcTrack, neighbour])
+
+        // 1. relocateSource with NFC oldRoot must move BOTH NFD and NFC tracks (and cue_sheet_path), leaving neighbour untouched.
+        var relocated = source
+        relocated.rootPath = "/Volumes/Drive/Coffee"
+        let movedCount = try await db.relocateSource(relocated, from: cafeNFC)
+        XCTAssertEqual(movedCount, 2)
+        let movedNFD = try await db.fetchTrack(id: nfdTrack.id)
+        XCTAssertEqual(movedNFD?.filePath, "/Volumes/Drive/Coffee/Album/01.flac")
+        XCTAssertEqual(movedNFD?.cueSheetPath, "/Volumes/Drive/Coffee/Album/disc.cue")
+        XCTAssertEqual(movedNFD?.relativePath, "Album/01.flac")
+        let movedNFC = try await db.fetchTrack(id: nfcTrack.id)
+        XCTAssertEqual(movedNFC?.filePath, "/Volumes/Drive/Coffee/Album/02.flac")
+        let untouched = try await db.fetchTrack(id: neighbour.id)
+        XCTAssertEqual(untouched?.filePath, neighbour.filePath)
+
+        // 2. Mixed NFD+NFC nested path must still match an all-NFC rename prefix.
+        let mixedSource = LibrarySource(name: "Mixed", rootPath: "/Volumes/Drive")
+        try await db.upsertSource(mixedSource)
+        let mixedTrack = Track(
+            sourceID: mixedSource.id,
+            filePath: "/Volumes/Drive/Bjo\u{0308}rk/Caf\u{00E9}/03.flac",
+            title: "Mixed"
+        )
+        try await db.upsertTrack(mixedTrack)
+        let mixedMoved = try await db.updateTrackPathsForDirectoryRename(
+            sourceID: mixedSource.id,
+            oldPrefix: "/Volumes/Drive/Bj\u{00F6}rk/Caf\u{00E9}",
+            newPrefix: "/Volumes/Drive/Bj\u{00F6}rk/Coffee"
+        )
+        XCTAssertEqual(mixedMoved, 1)
+        let afterMixed = try await db.fetchTrack(id: mixedTrack.id)
+        XCTAssertEqual(afterMixed?.filePath, "/Volumes/Drive/Bj\u{00F6}rk/Coffee/03.flac")
+
+        // 3. FSEvents `/private/var/...` prefix on a vanished folder must match `/var/...` rows in rename, offline, and canonical lookup.
+        let varSource = LibrarySource(name: "Var", rootPath: "/var/folders/sk")
+        try await db.upsertSource(varSource)
+        let varTrack = Track(
+            sourceID: varSource.id,
+            filePath: "/var/folders/sk/Old/04.flac",
+            title: "Var"
+        )
+        try await db.upsertTrack(varTrack)
+        let varMoved = try await db.updateTrackPathsForDirectoryRename(
+            sourceID: varSource.id,
+            oldPrefix: "/private/var/folders/sk/Old",
+            newPrefix: "/var/folders/sk/New"
+        )
+        XCTAssertEqual(varMoved, 1)
+        let afterVar = try await db.fetchTrack(id: varTrack.id)
+        XCTAssertEqual(afterVar?.filePath, "/var/folders/sk/New/04.flac")
+
+        let canonicalFound = try await db.fetchTracks(canonicalFilePath: "/private/var/folders/sk/New/04.flac")
+        XCTAssertEqual(canonicalFound.map(\.id), [varTrack.id])
+
+        // 4. markDirectoryOffline must match NFD vs NFC and `/private/var` vs `/var` and update offline stats.
+        let nfdOfflineTarget = Track(
+            sourceID: mixedSource.id,
+            filePath: "/Volumes/Drive/Caf\u{00E9}Offline/05.flac",
+            title: "OfflineNFC"
+        )
+        try await db.upsertTrack(nfdOfflineTarget)
+        let markedUnicode = try await db.markDirectoryOffline(
+            sourceID: mixedSource.id,
+            dirPrefix: "/Volumes/Drive/Cafe\u{0301}Offline"
+        )
+        XCTAssertEqual(markedUnicode, 1)
+        let markedVar = try await db.markDirectoryOffline(
+            sourceID: varSource.id,
+            dirPrefix: "/private/var/folders/sk/New"
+        )
+        XCTAssertEqual(markedVar, 1)
+        let offlineTrack1 = try await db.fetchTrack(id: nfdOfflineTarget.id)
+        let offlineTrack2 = try await db.fetchTrack(id: varTrack.id)
+        XCTAssertEqual(offlineTrack1?.isOffline, true)
+        XCTAssertEqual(offlineTrack2?.isOffline, true)
+        let stats = try await db.fetchLibraryStats()
+        XCTAssertEqual(stats.offlineTrackCount, 2)
+
+        // 5. Korean Hangul (LVT/NFD) and Japanese dakuten multi-decomposable paths must match narrowed index ranges.
+        let hangulNFDTrack = Track(
+            sourceID: mixedSource.id,
+            filePath: "/Volumes/Drive/\u{1112}\u{1161}\u{11AB}\u{1100}\u{116E}\u{11A8}\u{110B}\u{1165}/\u{C568}\u{BC94}/06.flac",
+            title: "HangulNFD"
+        )
+        let jpDakutenTrack = Track(
+            sourceID: mixedSource.id,
+            filePath: "/Volumes/Drive/アーティスト/カ\u{3099}シ\u{3099}ェット/07.flac",
+            title: "JapaneseDakuten"
+        )
+        try await db.upsertTracks([hangulNFDTrack, jpDakutenTrack])
+        let hangulMoved = try await db.updateTrackPathsForDirectoryRename(
+            sourceID: mixedSource.id,
+            oldPrefix: "/Volumes/Drive/한국어/앨범",
+            newPrefix: "/Volumes/Drive/한국어/신보"
+        )
+        XCTAssertEqual(hangulMoved, 1)
+        let afterHangul = try await db.fetchTrack(id: hangulNFDTrack.id)
+        XCTAssertEqual(afterHangul?.filePath, "/Volumes/Drive/한국어/신보/06.flac")
+
+        let jpOffline = try await db.markDirectoryOffline(
+            sourceID: mixedSource.id,
+            dirPrefix: "/Volumes/Drive/アーティスト/ガジェット"
+        )
+        XCTAssertEqual(jpOffline, 1)
+        let afterJP = try await db.fetchTrack(id: jpDakutenTrack.id)
+        XCTAssertEqual(afterJP?.isOffline, true)
+    }
+
+    func testCompatibilityLettersAndDecomposableSourceRootRenameRelocateAndMarkOffline() async throws {
+        let compatNames = ["\u{FA19}\u{8056}", "\u{F9DC}", "\u{2126}", "\u{212B}ngstrom", "\u{FA19}\u{F9DC}"]
+
+        for name in compatNames {
+            // 1. Directory rename
+            let db1 = try LibraryDatabase.inMemory()
+            let s1 = LibrarySource(name: "Music", rootPath: "/Volumes/Music")
+            try await db1.upsertSource(s1)
+            let song1 = Track(sourceID: s1.id, filePath: "/Volumes/Music/\(name)/01.flac", title: "Song")
+            try await db1.upsertTracks([song1])
+            let moved1 = try await db1.updateTrackPathsForDirectoryRename(
+                sourceID: s1.id, oldPrefix: "/Volumes/Music/\(name)", newPrefix: "/Volumes/Music/Renamed"
+            )
+            XCTAssertEqual(moved1, 1, "rename \(name)")
+            let stored1 = try await db1.fetchTrack(id: song1.id)
+            XCTAssertEqual(stored1?.filePath, "/Volumes/Music/Renamed/01.flac", "rename \(name)")
+
+            // 2. Relocate source
+            let db2 = try LibraryDatabase.inMemory()
+            var s2 = LibrarySource(name: "Music", rootPath: "/Volumes/\(name)")
+            try await db2.upsertSource(s2)
+            let song2 = Track(sourceID: s2.id, filePath: "/Volumes/\(name)/Album/01.flac", title: "Song")
+            try await db2.upsertTracks([song2])
+            let old = s2.rootPath
+            s2.rootPath = "/Volumes/New"
+            let moved2 = try await db2.relocateSource(s2, from: old)
+            XCTAssertEqual(moved2, 1, "relocate \(name)")
+            let stored2 = try await db2.fetchTrack(id: song2.id)
+            XCTAssertEqual(stored2?.filePath, "/Volumes/New/Album/01.flac", "relocate \(name)")
+
+            // 3. Mark directory offline
+            let db3 = try LibraryDatabase.inMemory()
+            let s3 = LibrarySource(name: "Music", rootPath: "/Volumes/Music")
+            try await db3.upsertSource(s3)
+            try await db3.upsertTracks([
+                Track(sourceID: s3.id, filePath: "/Volumes/Music/\(name)/01.flac", title: "Song")
+            ])
+            let marked = try await db3.markDirectoryOffline(sourceID: s3.id, dirPrefix: "/Volumes/Music/\(name)")
+            XCTAssertEqual(marked, 1, "offline \(name)")
+        }
+
+        // 4. Renaming compatibility spelling to canonical spelling must compare raw UTF-8 bytes, not Swift `==`.
+        do {
+            let db = try LibraryDatabase.inMemory()
+            let s = LibrarySource(name: "Music", rootPath: "/Volumes/Music")
+            try await db.upsertSource(s)
+            let song = Track(sourceID: s.id, filePath: "/Volumes/Music/\u{FA19}/01.flac", title: "Song")
+            try await db.upsertTracks([song])
+            let moved = try await db.updateTrackPathsForDirectoryRename(
+                sourceID: s.id, oldPrefix: "/Volumes/Music/\u{FA19}", newPrefix: "/Volumes/Music/\u{795E}"
+            )
+            XCTAssertEqual(moved, 1)
+            let stored = try await db.fetchTrack(id: song.id)
+            XCTAssertTrue(stored?.filePath.utf8.elementsEqual("/Volumes/Music/\u{795E}/01.flac".utf8) == true)
+        }
+
+        // 5. Decomposable Korean sourceRoot (`/Volumes/음악`): anchored B-tree lookup handles NFC, mixed NFC+NFD root,
+        //    compatibility-letter subfolders, and decomposable subfolders while leaving sibling folders untouched.
+        do {
+            let db = try LibraryDatabase.inMemory()
+            let source = LibrarySource(name: "Korean", rootPath: "/Volumes/음악")
+            try await db.upsertSource(source)
+            let mixedRoot = "/Volumes/\u{C74C}\u{110B}\u{1161}\u{11A8}" // NFC 음 + NFD 악
+            let asciiSub = Track(sourceID: source.id, filePath: "/Volumes/음악/Artist_01/Album_01/01.flac", title: "NFC")
+            let mixedRootSub = Track(sourceID: source.id, filePath: "\(mixedRoot)/Artist_01/Album_01/02.flac", title: "MixedRoot")
+            let sibling = Track(sourceID: source.id, filePath: "/Volumes/음악/Artist_02/Album_01/01.flac", title: "Sibling")
+            let compatSub = Track(sourceID: source.id, filePath: "/Volumes/음악/\u{FA19}\u{8056}/01.flac", title: "CompatSub")
+            let koreanSub = Track(sourceID: source.id, filePath: "/Volumes/음악/\u{1112}\u{1161}\u{11AB}\u{1100}\u{116E}\u{11A8}\u{110B}\u{1165}/앨범/01.flac", title: "KoreanSub")
+            try await db.upsertTracks([asciiSub, mixedRootSub, sibling, compatSub, koreanSub])
+
+            let movedAscii = try await db.updateTrackPathsForDirectoryRename(
+                sourceID: source.id,
+                oldPrefix: "/Volumes/음악/Artist_01/Album_01",
+                newPrefix: "/Volumes/음악/Artist_01/Album_01_Renamed"
+            )
+            XCTAssertEqual(movedAscii, 2)
+            let afterAscii = try await db.fetchTrack(id: asciiSub.id)
+            let afterMixed = try await db.fetchTrack(id: mixedRootSub.id)
+            let afterSibling = try await db.fetchTrack(id: sibling.id)
+            XCTAssertEqual(afterAscii?.filePath, "/Volumes/음악/Artist_01/Album_01_Renamed/01.flac")
+            XCTAssertEqual(afterMixed?.filePath, "/Volumes/음악/Artist_01/Album_01_Renamed/02.flac")
+            XCTAssertEqual(afterSibling?.filePath, sibling.filePath)
+
+            let movedCompat = try await db.updateTrackPathsForDirectoryRename(
+                sourceID: source.id,
+                oldPrefix: "/Volumes/음악/\u{FA19}\u{8056}",
+                newPrefix: "/Volumes/음악/RenamedCompat"
+            )
+            XCTAssertEqual(movedCompat, 1)
+            let afterCompat = try await db.fetchTrack(id: compatSub.id)
+            XCTAssertEqual(afterCompat?.filePath, "/Volumes/음악/RenamedCompat/01.flac")
+
+            let markedKorean = try await db.markDirectoryOffline(
+                sourceID: source.id,
+                dirPrefix: "/Volumes/음악/한국어/앨범"
+            )
+            XCTAssertEqual(markedKorean, 1)
+            let afterKorean = try await db.fetchTrack(id: koreanSub.id)
+            XCTAssertEqual(afterKorean?.isOffline, true)
+        }
+
+        // 6. CUE album tracks sharing one audio filePath must all stay intact across folder rename.
+        do {
+            let db = try LibraryDatabase.inMemory()
+            let source = LibrarySource(name: "Music", rootPath: "/Volumes/Music")
+            try await db.upsertSource(source)
+            let tracks = (1...3).map { number in
+                Track(
+                    sourceID: source.id, filePath: "/Volumes/Music/Old/Album.flac",
+                    cueSheetPath: "/Volumes/Music/Old/Album.cue", cueTrackNumber: number,
+                    cueStartSeconds: Double(number - 1) * 60, title: "Part \(number)"
+                )
+            }
+            try await db.upsertTracks(tracks)
+            let moved = try await db.updateTrackPathsForDirectoryRename(
+                sourceID: source.id, oldPrefix: "/Volumes/Music/Old", newPrefix: "/Volumes/Music/New"
+            )
+            XCTAssertEqual(moved, 3)
+            let stored = try await db.fetchTracks(filePath: "/Volumes/Music/New/Album.flac")
+            XCTAssertEqual(stored.map(\.id), tracks.map(\.id))
+            XCTAssertEqual(stored.compactMap(\.cueTrackNumber), [1, 2, 3])
+        }
+    }
+
+    func testTwoPhonesUnwritableFileTagEditPreservesNewerTitle() async throws {
+        let database = try LibraryDatabase.inMemory()
+        let nine = Date(timeIntervalSince1970: 1_780_000_000)
+        let ten = nine.addingTimeInterval(3600)
+        let eleven = nine.addingTimeInterval(7200)
+
+        // At 9:00 the title was corrected on the Mac and written into the file.
+        let original = Track(filePath: "/music/song.flac", format: .flac, title: "Wrong Title")
+        try await database.upsertTracks([original])
+        var corrected = original
+        corrected.title = "Mac Title"
+        corrected.tagsUpdatedAt = nine
+        try await database.upsertTracks([corrected])
+        try await database.saveTagTransaction(
+            TagEditTransaction(
+                operationName: "Title",
+                createdAt: nine,
+                snapshots: [TagSnapshot(
+                    transactionID: UUID(), trackID: original.id, filePath: original.filePath,
+                    createdAt: nine, operationName: "Title", previousTrack: original
+                )],
+                writePolicyAtCommit: .canWriteTags,
+                modifiedFilesOnDisk: true
+            ),
+            updatedTracksByID: [original.id: corrected]
+        )
+
+        // Since then the file cannot be written, so the server keeps edits in the library via applyPushedTagEdits.
+        let iphoneEdit = SyncTrackTagEdit(
+            trackID: original.id, userEditedFields: [TrackMetadataField.title.rawValue],
+            updatedAt: eleven, originDeviceID: "iphone", title: "Newest Title"
+        )
+        try await database.applyPushedTagEdits(
+            [iphoneEdit], peerID: "iphone", localOriginDeviceID: "mac", writePolicy: .canWriteTags
+        )
+        var stored = try await database.fetchTrack(id: original.id)
+        XCTAssertEqual(stored?.title, "Newest Title")
+
+        // The iPad's change is an hour older (10:00), but syncs later.
+        let ipadEdit = SyncTrackTagEdit(
+            trackID: original.id, userEditedFields: [TrackMetadataField.title.rawValue],
+            updatedAt: ten, originDeviceID: "ipad", title: "Older Title"
+        )
+        try await database.applyPushedTagEdits(
+            [ipadEdit], peerID: "ipad", localOriginDeviceID: "mac", writePolicy: .canWriteTags
+        )
+        stored = try await database.fetchTrack(id: original.id)
+        XCTAssertEqual(stored?.title, "Newest Title", "The older title replaced the newer one")
+
+        // Also verify a disjoint older field (comment at 10:00) still applies without stomping title at 11:00,
+        // and records comment's timestamp as 10:00 (not 11:00) so a 10:30 comment edit wins.
+        let ipadComment = SyncTrackTagEdit(
+            trackID: original.id, userEditedFields: [TrackMetadataField.comment.rawValue],
+            updatedAt: ten, originDeviceID: "ipad", comment: "iPad Comment"
+        )
+        try await database.applyPushedTagEdits(
+            [ipadComment], peerID: "ipad", localOriginDeviceID: "mac", writePolicy: .canWriteTags
+        )
+        stored = try await database.fetchTrack(id: original.id)
+        XCTAssertEqual(stored?.title, "Newest Title")
+        XCTAssertEqual(stored?.comment, "iPad Comment")
+
+        let tenThirty = ten.addingTimeInterval(1800)
+        let thirdDeviceComment = SyncTrackTagEdit(
+            trackID: original.id, userEditedFields: [TrackMetadataField.comment.rawValue],
+            updatedAt: tenThirty, originDeviceID: "iphone2", comment: "Newer Comment"
+        )
+        try await database.applyPushedTagEdits(
+            [thirdDeviceComment], peerID: "iphone2", localOriginDeviceID: "mac", writePolicy: .canWriteTags
+        )
+        stored = try await database.fetchTrack(id: original.id)
+        XCTAssertEqual(stored?.title, "Newest Title")
+        XCTAssertEqual(stored?.comment, "Newer Comment")
+    }
+
+    func testAScanKeepsResumePositionAutomationSkipSyncBaselineAndAnalysisWrittenMeanwhile() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let stamp = Date(timeIntervalSince1970: 1_700_000_000)
+        var song = Track(
+            filePath: "/music/mix.flac",
+            fileSize: 42_000,
+            dateModified: stamp,
+            title: "Long Mix",
+            playCount: 4,
+            playCountSyncedBaseline: 2
+        )
+        song.resumePositionSeconds = nil
+        let finished = Track(
+            filePath: "/music/finished.flac",
+            fileSize: 12_000,
+            dateModified: stamp,
+            title: "Finished Mix",
+            resumePositionSeconds: 900.0
+        )
+        try await db.upsertTracks([song, finished])
+
+        // Scan reads stale snapshots before concurrent user, sync, and analysis updates.
+        let fetchedSong = try await db.fetchTrack(id: song.id)
+        let fetchedFinished = try await db.fetchTrack(id: finished.id)
+        var scannedSong = try XCTUnwrap(fetchedSong)
+        var scannedFinished = try XCTUnwrap(fetchedFinished)
+        scannedSong.title = "Long Mix (Tag)"
+        scannedFinished.title = "Finished Mix (Tag)"
+
+        // Concurrent updates while scan is in flight:
+        try await db.updateResumePosition(trackID: song.id, seconds: 2400.0)
+        try await db.updateResumePosition(trackID: finished.id, seconds: nil)
+        try await db.updateTrackSkipInAutomation(trackIDs: [song.id], isSkipped: true)
+        try await db.updateDynamicRange([song.id: (dynamicRangeDR: 11, peakToLoudnessRatio: 14.5)])
+        try await db.updateSpectralAnalysis(trackID: song.id, verdict: "lossless", effectiveCutoffHz: 22050.0)
+        try await db.updateAlbumType(trackID: song.id, albumType: "live")
+        var withIdentifiers = song
+        withIdentifiers.fileHash = "sha256-abc"
+        withIdentifiers.audioFingerprint = "fp-123"
+        try await db.updateContentIdentifiers(of: [withIdentifiers])
+        try await db.updatePlayCountSyncedBaseline(trackID: song.id, baseline: 4)
+
+        let saved = try await db.upsertScannedTracks([scannedSong, scannedFinished])
+        let savedSong = try XCTUnwrap(saved.first { $0.id == song.id })
+        let savedFinished = try XCTUnwrap(saved.first { $0.id == finished.id })
+
+        XCTAssertEqual(savedSong.resumePositionSeconds, 2400.0)
+        XCTAssertNil(savedFinished.resumePositionSeconds)
+        XCTAssertEqual(savedSong.isSkippedInAutomation, true)
+        XCTAssertEqual(savedSong.playCountSyncedBaseline, 4)
+        XCTAssertEqual(savedSong.dynamicRangeDR, 11)
+        XCTAssertEqual(savedSong.peakToLoudnessRatio, 14.5)
+        XCTAssertEqual(savedSong.spectralVerdict, "lossless")
+        XCTAssertEqual(savedSong.effectiveCutoffHz, 22050.0)
+        XCTAssertEqual(savedSong.albumType, "live")
+        XCTAssertEqual(savedSong.fileHash, "sha256-abc")
+        XCTAssertEqual(savedSong.audioFingerprint, "fp-123")
+
+        let fetchedAfter = try await db.fetchTrack(id: song.id)
+        let storedSong = try XCTUnwrap(fetchedAfter)
+        XCTAssertEqual(storedSong.resumePositionSeconds, 2400.0)
+        XCTAssertEqual(storedSong.isSkippedInAutomation, true)
+        XCTAssertEqual(storedSong.playCountSyncedBaseline, 4)
+        XCTAssertEqual(storedSong.dynamicRangeDR, 11)
+        XCTAssertEqual(storedSong.spectralVerdict, "lossless")
+        XCTAssertEqual(storedSong.albumType, "live")
+        XCTAssertEqual(storedSong.fileHash, "sha256-abc")
+        XCTAssertEqual(storedSong.audioFingerprint, "fp-123")
+
+        // When the file bytes actually changed on disk, stale fileHash/audioFingerprint must NOT be carried over.
+        var replaced = scannedSong
+        replaced.fileSize = 99_999
+        replaced.dateModified = stamp.addingTimeInterval(60)
+        replaced.fileHash = nil
+        replaced.audioFingerprint = nil
+        let afterReplace = try await db.upsertScannedTracks([replaced])
+        XCTAssertNil(afterReplace[0].fileHash)
+        XCTAssertNil(afterReplace[0].audioFingerprint)
+        XCTAssertEqual(afterReplace[0].resumePositionSeconds, 2400.0)
+    }
+
     func testSavingHashesKeepsEditsMadeDuringTheScan() async throws {
         let db = try LibraryDatabase.inMemory()
         var scanned = Track(filePath: "/music/01.flac", title: "Before")

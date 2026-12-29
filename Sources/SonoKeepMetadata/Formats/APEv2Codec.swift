@@ -144,6 +144,39 @@ public enum APEv2Codec {
         return (sampleRate, channels, dsdFactor)
     }
 
+    /// How much of the end `samplesUpToLastBlock` looks at.
+    static let lastBlockSearch = 1024 * 1024
+
+    /// Where the tags at the end begin.
+    static func soundEnd(in data: Data) -> Int {
+        var end = data.count
+        if end >= 128, data[end - 128] == 0x54, data[end - 127] == 0x41, data[end - 126] == 0x47 { end -= 128 }
+        return findTagRange(in: data, searchEnd: end)?.lowerBound ?? end
+    }
+
+    /// The length of a WavPack file whose first block does not know it, as programs write it that send the music on
+    /// through a pipe. The last block knows its place in the song. 0 when there is none.
+    private static func samplesUpToLastBlock(in data: Data) -> UInt64 {
+        let end = soundEnd(in: data)
+        var start = end - 32
+        while start >= 0, start >= end - lastBlockSearch {
+            // "wvpk", the version, and samples: blocks without them hold only a checksum.
+            if data[start] == 0x77, data[start + 1] == 0x76, data[start + 2] == 0x70, data[start + 3] == 0x6B,
+               data[start + 8] == data[8], data[start + 9] == data[9], start + 8 + Int(readUInt32LE(data, at: start + 4)) <= end {
+                let samples = UInt64(readUInt32LE(data, at: start + 20))
+                if samples > 0, samples <= 1 << 24 {
+                    func place(_ block: Int) -> UInt64 {
+                        UInt64(readUInt32LE(data, at: block + 16)) | (data[9] >= 4 && data[8] >= 0x10 ? UInt64(data[block + 10]) << 32 : 0)
+                    }
+                    let first = place(0), last = place(start)
+                    return last >= first ? last - first + samples : 0
+                }
+            }
+            start -= 1
+        }
+        return 0
+    }
+
     public static func readWavPack(data: Data, url: URL, sourceID: UUID? = nil) throws -> (track: Track, artworks: [EmbeddedArtwork]) {
         guard data.count >= 32, String(decoding: data[0..<4], as: UTF8.self) == "wvpk" else {
             throw SonoKeepError.corruptFile("Invalid WavPack file: missing wvpk header")
@@ -162,7 +195,8 @@ public enum APEv2Codec {
         let version = UInt16(data[8]) | (UInt16(data[9]) << 8)
         let totalSamplesLow = UInt64(readUInt32LE(data, at: 12))
         let totalSamplesHigh: UInt64 = (version >= 0x0410) ? UInt64(data[11]) : 0
-        let totalSamples = (totalSamplesLow == 0xFFFFFFFF) ? 0 : ((totalSamplesHigh << 32) | totalSamplesLow)
+        var totalSamples = (totalSamplesLow == 0xFFFFFFFF) ? 0 : ((totalSamplesHigh << 32) | totalSamplesLow)
+        if totalSamples == 0 { totalSamples = samplesUpToLastBlock(in: data) }
         let flags = readUInt32LE(data, at: 24)
 
         let bytesPerSample = Int((flags & 0x03) + 1)

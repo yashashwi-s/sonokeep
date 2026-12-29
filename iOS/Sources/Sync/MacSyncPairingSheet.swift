@@ -201,7 +201,12 @@ public struct MacSyncPairingSheet: View {
                 } header: {
                     Text("Nearby Macs")
                 } footer: {
-                    Text("Your Mac is found when both are on the same Wi-Fi network, or close to each other with Wi-Fi turned on. No cloud account is needed.")
+                    VStack(alignment: .leading, spacing: 8) {
+                        if syncManager.discoveredMacs.contains(where: { !$0.isPairingOpen }) {
+                            Text("In SonoKeep on your Mac, open Devices and choose Pair iPhone or iPad to get a 6-digit code.")
+                        }
+                        Text("Your Mac is found when both are on the same Wi-Fi network, or close to each other with Wi-Fi turned on. No cloud account is needed.")
+                    }
                 }
             }
         }
@@ -245,7 +250,7 @@ public struct MacSyncPairingSheet: View {
                         .font(.title3.weight(.semibold))
                         .multilineTextAlignment(.center)
 
-                    Text("Enter the 6-digit code shown on your Mac.")
+                    Text(codeInstruction(for: mac))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -309,6 +314,13 @@ public struct MacSyncPairingSheet: View {
         .onAppear {
             isCodeFieldFocused = true
         }
+    }
+
+    /// The Mac announces whether it shows a code. Without one, "the code shown on your Mac" does not exist yet.
+    private func codeInstruction(for mac: SyncDiscoveredMac) -> LocalizedStringKey {
+        let current = syncManager.discoveredMacs.first { $0.peerID == mac.peerID } ?? mac
+        if current.isPairingOpen { return "Enter the 6-digit code shown on your Mac." }
+        return "In SonoKeep on your Mac, open Devices and choose Pair iPhone or iPad to get a 6-digit code."
     }
 
     private var sixDigitCodeBoxes: some View {

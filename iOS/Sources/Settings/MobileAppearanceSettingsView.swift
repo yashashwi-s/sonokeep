@@ -196,6 +196,7 @@ public struct MobileAppearanceSettingsView: View {
                 renamingProfile = nil
                 renameProfileDraft = ""
             }
+            .disabled(renameProfileDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button("Cancel", role: .cancel) {
                 renamingProfile = nil
             }

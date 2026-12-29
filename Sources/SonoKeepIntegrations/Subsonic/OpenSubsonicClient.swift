@@ -8,24 +8,31 @@ public final class OpenSubsonicClient: @unchecked Sendable {
     public let username: String
     private let password: String
     private let session: URLSession
+    private let ownsSession: Bool
 
     public init(
         baseURL: URL,
         username: String,
         password: String,
-        session: URLSession = .shared
+        session: URLSession? = nil
     ) {
         self.baseURL = baseURL
         self.username = username
         self.password = password
-        self.session = session
+        if let session {
+            self.session = session
+            self.ownsSession = false
+        } else {
+            self.session = Self.makeDefaultSession()
+            self.ownsSession = true
+        }
     }
 
     public convenience init(
         serverURLString: String,
         username: String,
         password: String,
-        session: URLSession = .shared
+        session: URLSession? = nil
     ) throws {
         let trimmed = serverURLString.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: trimmed),
@@ -35,6 +42,12 @@ public final class OpenSubsonicClient: @unchecked Sendable {
             throw OpenSubsonicError.invalidURL(serverURLString)
         }
         self.init(baseURL: url, username: username, password: password, session: session)
+    }
+
+    deinit {
+        if ownsSession {
+            session.finishTasksAndInvalidate()
+        }
     }
 
     // MARK: - Core OpenSubsonic Endpoints
@@ -188,16 +201,132 @@ public final class OpenSubsonicClient: @unchecked Sendable {
         return makeEndpointURL(endpoint: "getCoverArt", extraQuery: extra)
     }
 
+    /// Returns a clean ASCII alphanumeric file extension, defaulting to `"flac"`.
+    public static func sanitizedFileExtension(_ suffix: String?) -> String {
+        guard let suffix else { return "flac" }
+        let filtered = String(suffix.unicodeScalars.filter { scalar in
+            (scalar.value >= 0x30 && scalar.value <= 0x39)
+                || (scalar.value >= 0x41 && scalar.value <= 0x5A)
+                || (scalar.value >= 0x61 && scalar.value <= 0x7A)
+        })
+        return filtered.isEmpty ? "flac" : filtered.lowercased()
+    }
+
+    static func cacheDestinationURLs(
+        forSongID songID: String,
+        suffix: String?,
+        inDirectory cacheDirectory: URL
+    ) throws -> (targetURL: URL, partURL: URL) {
+        let ext = sanitizedFileExtension(suffix)
+        let filteredID = songID.filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
+        let safeID = filteredID.isEmpty ? "track" : filteredID
+        let targetURL = cacheDirectory.appendingPathComponent("\(safeID).\(ext)", isDirectory: false)
+        let partURL = cacheDirectory.appendingPathComponent("\(safeID).\(ext).skpart", isDirectory: false)
+        guard isDestinationContained(targetURL, inside: cacheDirectory),
+              isDestinationContained(partURL, inside: cacheDirectory) else {
+            throw OpenSubsonicError.invalidURL(targetURL.path)
+        }
+        return (targetURL, partURL)
+    }
+
+    private static func resolvedRealURL(
+        for url: URL,
+        fileManager fm: FileManager = .default,
+        maxSymlinkHops: Int = 16
+    ) -> URL? {
+        var current = url.standardizedFileURL
+        for _ in 0...maxSymlinkHops {
+            var existing = current
+            var trailing: [String] = []
+            while !fm.fileExists(atPath: existing.path)
+                && (try? fm.destinationOfSymbolicLink(atPath: existing.path)) == nil {
+                let parent = existing.deletingLastPathComponent()
+                if parent.path == existing.path { break }
+                trailing.append(existing.lastPathComponent)
+                existing = parent
+            }
+            if let linkTarget = try? fm.destinationOfSymbolicLink(atPath: existing.path) {
+                let expanded: URL
+                if linkTarget.hasPrefix("/") {
+                    expanded = URL(fileURLWithPath: linkTarget)
+                } else {
+                    expanded = existing.deletingLastPathComponent().appendingPathComponent(linkTarget)
+                }
+                var next = expanded.standardizedFileURL
+                for segment in trailing.reversed() {
+                    next = next.appendingPathComponent(segment)
+                }
+                current = next.standardizedFileURL
+                continue
+            }
+            var resolved = existing.resolvingSymlinksInPath().standardizedFileURL
+            for segment in trailing.reversed() {
+                resolved = resolved.appendingPathComponent(segment)
+            }
+            return resolved.standardizedFileURL
+        }
+        return nil
+    }
+
+    static func isDestinationContained(_ candidateURL: URL, inside rootDirectory: URL) -> Bool {
+        let fm = FileManager.default
+        guard let resolvedRoot = resolvedRealURL(for: rootDirectory, fileManager: fm),
+              let resolvedParent = resolvedRealURL(for: candidateURL.deletingLastPathComponent(), fileManager: fm) else {
+            return false
+        }
+        let rootPath = resolvedRoot.path
+        let rootPrefix = rootPath.hasSuffix("/") ? rootPath : rootPath + "/"
+
+        guard resolvedParent.path == rootPath || resolvedParent.path.hasPrefix(rootPrefix) else {
+            return false
+        }
+
+        // Reject symbolic links at the destination path itself, including broken links.
+        if (try? fm.destinationOfSymbolicLink(atPath: candidateURL.path)) != nil {
+            return false
+        }
+
+        guard let resolvedCandidate = resolvedRealURL(for: candidateURL, fileManager: fm) else {
+            return false
+        }
+        return resolvedCandidate.path.hasPrefix(rootPrefix)
+    }
+
+    static func shouldFollowRedirect(from originalURL: URL, to targetURL: URL) -> Bool {
+        guard let originalScheme = originalURL.scheme?.lowercased(),
+              (originalScheme == "http" || originalScheme == "https"),
+              let targetScheme = targetURL.scheme?.lowercased(),
+              let originalHost = originalURL.host?.lowercased(),
+              let targetHost = targetURL.host?.lowercased(),
+              !originalHost.isEmpty else {
+            return false
+        }
+        guard originalHost == targetHost else { return false }
+        if originalScheme == "https" {
+            return targetScheme == "https"
+        }
+        return targetScheme == "http" || targetScheme == "https"
+    }
+
+    private static func makeDefaultSession() -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.httpCookieStorage = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: config, delegate: OpenSubsonicClientRedirectDelegate(), delegateQueue: nil)
+    }
+
     /// Streams the original/lossless file from the OpenSubsonic server and atomically commits it into `cacheDirectory`.
     public func downloadForOfflinePlayback(song: OpenSubsonicSong, toDirectory cacheDirectory: URL) async throws -> URL {
         guard let url = streamURL(forSongID: song.id, maxBitRateKbps: nil, format: "raw") else {
             throw OpenSubsonicError.invalidURL(baseURL.absoluteString)
         }
         try FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
-        let ext = (song.suffix?.isEmpty == false) ? song.suffix! : "flac"
-        let safeID = song.id.filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
-        let targetURL = cacheDirectory.appendingPathComponent("\(safeID).\(ext)")
-        let partURL = cacheDirectory.appendingPathComponent("\(safeID).\(ext).skpart")
+        let (targetURL, partURL) = try Self.cacheDestinationURLs(
+            forSongID: song.id,
+            suffix: song.suffix,
+            inDirectory: cacheDirectory
+        )
 
         let (data, response) = try await session.data(from: url)
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
@@ -311,5 +440,23 @@ public final class OpenSubsonicClient: @unchecked Sendable {
             duration: dict["duration"] as? Int ?? 0,
             comment: dict["comment"] as? String
         )
+    }
+}
+
+private final class OpenSubsonicClientRedirectDelegate: NSObject, URLSessionTaskDelegate, Sendable {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        guard let originalURL = task.originalRequest?.url,
+              let targetURL = request.url,
+              OpenSubsonicClient.shouldFollowRedirect(from: originalURL, to: targetURL) else {
+            completionHandler(nil)
+            return
+        }
+        completionHandler(request)
     }
 }

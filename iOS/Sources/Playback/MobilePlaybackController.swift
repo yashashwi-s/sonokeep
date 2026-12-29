@@ -206,6 +206,7 @@ public final class MobilePlaybackClock: ObservableObject {
 public final class MobileWaveformState: ObservableObject {
     @Published public private(set) var envelope: WaveformEnvelope?
     @Published public private(set) var trackID: UUID?
+    internal private(set) var loadedTrackID: UUID?
     private let cache = SpectralWaveformCache(maxBytes: 32 * 1024 * 1024)
     private var revision: UInt64 = 0
     private var analysis: Task<Void, Never>?
@@ -220,7 +221,9 @@ public final class MobileWaveformState: ObservableObject {
         previous?.cancel()
         envelope = nil
         trackID = track?.id
+        loadedTrackID = nil
         guard let track, !track.filePath.isEmpty else { return }
+        loadedTrackID = track.id
         analysis = Task(priority: .utility) { [weak self, cache] in
             // Drain the previous decoder even during rapid gapless skips.
             await previous?.value
@@ -234,6 +237,24 @@ public final class MobileWaveformState: ObservableObject {
             self.envelope = result
             self.analysis = nil
         }
+    }
+
+    fileprivate func cancel() {
+        revision &+= 1
+        analysis?.cancel()
+        analysis = nil
+        if envelope == nil {
+            loadedTrackID = nil
+        }
+    }
+
+    fileprivate func clear(for nextTrackID: UUID?) {
+        revision &+= 1
+        analysis?.cancel()
+        analysis = nil
+        envelope = nil
+        trackID = nextTrackID
+        loadedTrackID = nil
     }
 
     deinit { analysis?.cancel() }
@@ -307,7 +328,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 || oldValue?.cueStartSeconds != currentTrack?.cueStartSeconds
                 || oldValue?.cueEndSeconds != currentTrack?.cueEndSeconds
                 || oldValue?.dateModified != currentTrack?.dateModified || oldValue?.fileSize != currentTrack?.fileSize {
-                waveform.load(currentTrack, accessResolver: engine.securityScopedAccessResolver)
+                if isAppInBackground {
+                    waveform.clear(for: currentTrack?.id)
+                } else {
+                    waveform.load(currentTrack, accessResolver: engine.securityScopedAccessResolver)
+                }
             }
         }
     }
@@ -374,6 +399,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     @Published public private(set) var queueError: String?
     /// Why the last change of a bookmark or a saved loop was not kept.
     @Published private(set) var markProblem: String?
+    /// A loop, not a bookmark: the practice page says it where the tap was.
+    private(set) var markProblemIsAboutLoop = false
     private var inMemorySavedTracks: [UUID: [Track]] = [:]
     @Published public private(set) var activeSavedQueueID: UUID?
     @Published public private(set) var telemetry: MobilePlaybackTelemetry = MobilePlaybackTelemetry()
@@ -420,8 +447,16 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 isSyncingReplayGain = false
             }
             syncReplayGainSettingsToEngine()
+            loudnessBackgroundPolicy.setLevellingEnabled(loudnessLevellingEnabled)
             if loudnessLevellingEnabled {
                 startBackgroundLoudnessScan()
+            } else {
+                if enableSystemIntegration {
+                    MobileLoudnessBackgroundScanner.cancelScheduledBackgroundProcessing()
+                }
+                Task { [weak self] in
+                    await self?.stopBackgroundLoudnessScan()
+                }
             }
         }
     }
@@ -445,8 +480,17 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 isSyncingReplayGain = false
             }
             syncReplayGainSettingsToEngine()
-            if replayGainSettings.mode != .off {
+            let levellingEnabled = replayGainSettings.mode != .off
+            loudnessBackgroundPolicy.setLevellingEnabled(levellingEnabled)
+            if levellingEnabled {
                 startBackgroundLoudnessScan()
+            } else {
+                if enableSystemIntegration {
+                    MobileLoudnessBackgroundScanner.cancelScheduledBackgroundProcessing()
+                }
+                Task { [weak self] in
+                    await self?.stopBackgroundLoudnessScan()
+                }
             }
         }
     }
@@ -852,11 +896,42 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private let userDefaults: UserDefaults
     /// Settings of their own for the place in the song. iOS writes a file of settings as a whole, and the one with the
     /// queue of 50,000 songs has more than 2 MB. The place is noted every ten seconds.
-    private let placeDefaults: UserDefaults
+    internal let placeDefaults: UserDefaults
+    /// Dedicated file storing `MobileImplicitSessionSnapshot` outside App Group `UserDefaults`
+    /// so large queues (50k+ tracks) never bloat `cfprefsd` plists or trigger whole-plist rewrites.
+    internal let sessionStorageURL: URL?
     private let nowPlayingController: NowPlayingController
     /// The radio, which shares the Lock Screen, headphone buttons and sleep timer with songs.
     weak var liveRadio: MobileRadioStore?
+    private final class LoudnessBackgroundPolicyBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var levellingEnabled: Bool
+        private var stoppedByUser: Bool = false
+
+        init(levellingEnabled: Bool) {
+            self.levellingEnabled = levellingEnabled
+        }
+
+        var allowsBackgroundScheduling: Bool {
+            lock.withLock { levellingEnabled && !stoppedByUser }
+        }
+
+        func setLevellingEnabled(_ enabled: Bool) {
+            lock.withLock {
+                levellingEnabled = enabled
+                if enabled {
+                    stoppedByUser = false
+                }
+            }
+        }
+
+        func setStoppedByUser(_ stopped: Bool) {
+            lock.withLock { stoppedByUser = stopped }
+        }
+    }
+
     private let loudnessScanner: MobileLoudnessBackgroundScanner?
+    private let loudnessBackgroundPolicy: LoudnessBackgroundPolicyBox
     private var loudnessScanStart: Task<Void, Never>?
     private let enableSystemIntegration: Bool
     private let logger = Logger(subsystem: "audio.sonokeep.mac", category: "MobilePlayback")
@@ -894,7 +969,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private var sleepTimerPausedRemainingSeconds: Double?
     private var sleepTimerTickTask: Task<Void, Never>?
     private var sleepFadeTriggered: Bool = false
-    private var isAppInBackground: Bool = false
+    internal private(set) var isAppInBackground: Bool = false
 
     // Async asset loading & lifecycle observers
     private var assetLoadTask: Task<Void, Never>?
@@ -940,12 +1015,27 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         musicDirectoryURL: URL = MobileAppGroup.musicDirectoryURL,
         userDefaults: UserDefaults = .standard,
         legacyDefaults: UserDefaults? = .standard,
-        enableSystemIntegration: Bool = true
+        enableSystemIntegration: Bool = true,
+        placeDefaults: UserDefaults? = nil,
+        sessionStorageURL: URL? = nil,
+        syncInitialBackgroundState: Bool? = nil
     ) {
         self.musicDirectoryURL = musicDirectoryURL
         self.userDefaults = userDefaults
-        self.placeDefaults = userDefaults === UserDefaults.standard
-            ? (UserDefaults(suiteName: "audio.sonokeep.mobile.place") ?? userDefaults) : userDefaults
+        if let placeDefaults {
+            self.placeDefaults = placeDefaults
+        } else if userDefaults === UserDefaults.standard || enableSystemIntegration {
+            self.placeDefaults = UserDefaults(suiteName: "audio.sonokeep.mobile.place") ?? userDefaults
+        } else {
+            self.placeDefaults = userDefaults
+        }
+        if let sessionStorageURL {
+            self.sessionStorageURL = sessionStorageURL
+        } else if enableSystemIntegration {
+            self.sessionStorageURL = MobileAppGroup.containerURL.appendingPathComponent("implicit-session.json", isDirectory: false)
+        } else {
+            self.sessionStorageURL = nil
+        }
         self.enableSystemIntegration = enableSystemIntegration
 
         if let injectedDB = database {
@@ -983,11 +1073,12 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         } else {
             initialLoudnessEnabled = true
         }
+        let resolvedLoudnessEnabled: Bool
         if let storedRG = Self.loadCodable(ReplayGainSettings.self, from: userDefaults, key: DefaultsKey.replayGainSettings) {
             self.replayGainSettings = storedRG
-            self.loudnessLevellingEnabled = storedRG.mode != .off
+            resolvedLoudnessEnabled = storedRG.mode != .off
         } else {
-            self.loudnessLevellingEnabled = initialLoudnessEnabled
+            resolvedLoudnessEnabled = initialLoudnessEnabled
             self.replayGainSettings = ReplayGainSettings(
                 mode: initialLoudnessEnabled ? .auto : .off,
                 preampDb: 0.0,
@@ -995,6 +1086,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 preventClipping: true
             )
         }
+        self.loudnessLevellingEnabled = resolvedLoudnessEnabled
+        self.loudnessBackgroundPolicy = LoudnessBackgroundPolicyBox(levellingEnabled: resolvedLoudnessEnabled)
 
         self.useSkipIntervalOnLockScreen = userDefaults.bool(forKey: DefaultsKey.useSkipIntervalOnLockScreen)
         let storedSkipInterval = userDefaults.double(forKey: DefaultsKey.lockScreenSkipIntervalSeconds)
@@ -1089,10 +1182,17 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         syncEQBypassToSharedGroup()
         syncSleepTimerLiveSnapshot()
 
+        if syncInitialBackgroundState ?? enableSystemIntegration {
+            syncInitialBackgroundStateIfNeeded()
+        }
         if enableSystemIntegration {
             wireRemoteCommands()
             installLifecycleObservers()
             let capturedDB = self.database
+            let capturedPolicy = self.loudnessBackgroundPolicy
+            MobileLoudnessBackgroundScanner.isLoudnessLevelingEnabled = {
+                capturedPolicy.allowsBackgroundScheduling
+            }
             MobileLoudnessBackgroundScanner.registerBackgroundTask { capturedDB }
         }
 
@@ -1131,9 +1231,23 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         )
         let defaults = userDefaults
         let key = DefaultsKey.implicitSession
+        let fileURL = sessionStorageURL
         let workItem = DispatchWorkItem {
             guard let data = try? JSONEncoder().encode(snapshot) else { return }
-            defaults.set(data, forKey: key)
+            if let fileURL {
+                let dir = fileURL.deletingLastPathComponent()
+                try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                do {
+                    try data.write(to: fileURL, options: .atomic)
+                    if defaults.object(forKey: key) != nil {
+                        defaults.removeObject(forKey: key)
+                    }
+                } catch {
+                    defaults.set(data, forKey: key)
+                }
+            } else {
+                defaults.set(data, forKey: key)
+            }
         }
         implicitSessionPersistWorkItem = workItem
         if immediate {
@@ -1156,14 +1270,47 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         defaults.set(["track": trackID.uuidString, "seconds": seconds, "date": date], forKey: DefaultsKey.notedPosition)
     }
 
+    private static func notedPosition(
+        for trackID: UUID,
+        after cutoff: Date,
+        in defaults: UserDefaults
+    ) -> (seconds: Double, date: Date)? {
+        guard let noted = defaults.dictionary(forKey: DefaultsKey.notedPosition),
+              noted["track"] as? String == trackID.uuidString,
+              let date = noted["date"] as? Date, date > cutoff,
+              let seconds = noted["seconds"] as? Double, seconds.isFinite else { return nil }
+        return (seconds, date)
+    }
+
     /// The position to go back to: the noted one if it's newer than the saved session and belongs to the same song.
     static func elapsedToRestore(_ snapshot: MobileImplicitSessionSnapshot, in defaults: UserDefaults) -> Double {
-        guard snapshot.queueTrackIDs.indices.contains(snapshot.currentQueueIndex),
-              let noted = defaults.dictionary(forKey: DefaultsKey.notedPosition),
-              noted["track"] as? String == snapshot.queueTrackIDs[snapshot.currentQueueIndex].uuidString,
-              let date = noted["date"] as? Date, date > snapshot.updatedAt,
-              let seconds = noted["seconds"] as? Double, seconds.isFinite else { return snapshot.elapsedSeconds }
-        return seconds
+        elapsedToRestore(snapshot, in: defaults, fallbackDefaults: nil)
+    }
+
+    static func elapsedToRestore(
+        _ snapshot: MobileImplicitSessionSnapshot,
+        in placeDefaults: UserDefaults,
+        fallbackDefaults: UserDefaults?
+    ) -> Double {
+        guard snapshot.queueTrackIDs.indices.contains(snapshot.currentQueueIndex) else {
+            return snapshot.elapsedSeconds
+        }
+        let trackID = snapshot.queueTrackIDs[snapshot.currentQueueIndex]
+        let primary = notedPosition(for: trackID, after: snapshot.updatedAt, in: placeDefaults)
+        let fallback: (seconds: Double, date: Date)? = {
+            guard let fallbackDefaults, fallbackDefaults !== placeDefaults else { return nil }
+            return notedPosition(for: trackID, after: snapshot.updatedAt, in: fallbackDefaults)
+        }()
+        switch (primary, fallback) {
+        case (let p?, let f?):
+            return p.date >= f.date ? p.seconds : f.seconds
+        case (let p?, nil):
+            return p.seconds
+        case (nil, let f?):
+            return f.seconds
+        case (nil, nil):
+            return snapshot.elapsedSeconds
+        }
     }
 
     public func checkpointSession() {
@@ -1208,7 +1355,40 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     /// The last queue is so long that the library should be read first. A song takes about 40 bytes here.
     var hasLongSessionToRestore: Bool {
-        queue.isEmpty && (userDefaults.data(forKey: DefaultsKey.implicitSession)?.count ?? 0) > 100_000
+        guard queue.isEmpty else { return false }
+        if let fileURL = sessionStorageURL,
+           let attrs = try? FileManager.default.attributesOfItem(atPath: fileURL.path),
+           let size = attrs[.size] as? NSNumber,
+           size.int64Value > 100_000 {
+            return true
+        }
+        return (userDefaults.data(forKey: DefaultsKey.implicitSession)?.count ?? 0) > 100_000
+    }
+
+    /// Decodes both the file-backed implicit session and any `UserDefaults` fallback (written when
+    /// disk storage fails, e.g. device full) and returns whichever snapshot has the newer `updatedAt`.
+    internal nonisolated static func loadImplicitSessionSnapshot(
+        fileURL: URL?,
+        defaultsData: Data?
+    ) -> MobileImplicitSessionSnapshot? {
+        let decoder = JSONDecoder()
+        let fileSnapshot: MobileImplicitSessionSnapshot? = fileURL.flatMap { url in
+            guard let fileData = try? Data(contentsOf: url) else { return nil }
+            return try? decoder.decode(MobileImplicitSessionSnapshot.self, from: fileData)
+        }
+        let defaultsSnapshot: MobileImplicitSessionSnapshot? = defaultsData.flatMap { data in
+            try? decoder.decode(MobileImplicitSessionSnapshot.self, from: data)
+        }
+        switch (fileSnapshot, defaultsSnapshot) {
+        case (let file?, let defaults?):
+            return file.updatedAt >= defaults.updatedAt ? file : defaults
+        case (let file?, nil):
+            return file
+        case (nil, let defaults?):
+            return defaults
+        case (nil, nil):
+            return nil
+        }
     }
 
     /// Callers that arrive while the session is being restored wait for the same restore.
@@ -1234,10 +1414,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     private func restoreLastSession() async {
         await waitForSavedSession()
-        let stored = userDefaults.data(forKey: DefaultsKey.implicitSession)
+        let fileURL = sessionStorageURL
+        let defaultsData = userDefaults.data(forKey: DefaultsKey.implicitSession)
         // A long queue takes several frames to read.
-        let session = await Task.detached(priority: .userInitiated) { () -> MobileImplicitSessionSnapshot? in
-            stored.flatMap { try? JSONDecoder().decode(MobileImplicitSessionSnapshot.self, from: $0) }
+        let session = await Task.detached(priority: .userInitiated) {
+            Self.loadImplicitSessionSnapshot(fileURL: fileURL, defaultsData: defaultsData)
         }.value
         guard queue.isEmpty, let database, let snapshot = session, !snapshot.queueTrackIDs.isEmpty else { return }
         let generation = savedQueueSwitchGeneration
@@ -1255,7 +1436,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             let index = min(max(0, snapshot.currentQueueIndex), snapshot.queueTrackIDs.count - 1)
             let restored = min(indices.prefix { $0 < index }.count, tracks.count - 1)
             let limit = max(0, tracks[restored].effectiveDurationSeconds)
-            let elapsed = indices[restored] == index ? min(limit, max(0, Self.elapsedToRestore(snapshot, in: self.placeDefaults))) : 0
+            let elapsed = indices[restored] == index
+                ? min(limit, max(0, Self.elapsedToRestore(snapshot, in: self.placeDefaults, fallbackDefaults: self.userDefaults)))
+                : 0
             self.queue = tracks
             self.currentQueueIndex = restored
             self.currentTime = elapsed
@@ -1347,6 +1530,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     }
 
     public func playQueueIndex(_ index: Int) async {
+        await playQueueIndex(index, from: 0.0)
+    }
+
+    private func playQueueIndex(_ index: Int, from seconds: Double) async {
         guard queue.indices.contains(index) else { return }
         beginMusicRequest()
         isMiniPlayerDismissed = false
@@ -1356,7 +1543,19 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         saveResumePosition()
         currentQueueIndex = index
         lastPlaybackError = nil
-        await startPlayingCurrentQueueIndex(startAtSeconds: 0.0, startPaused: false)
+        await startPlayingCurrentQueueIndex(startAtSeconds: seconds, startPaused: false)
+    }
+
+    /// Goes back to a song that a page is still about, although the music has moved on. The queue stays as it is.
+    /// A song that has left it meanwhile comes in behind the one that plays.
+    func returnToSong(_ track: Track, at seconds: Double) async {
+        var place = Self.occurrence(of: track.id, in: queue.map(\.id), nearest: currentQueueIndex)
+        if place == nil {
+            enqueueNext([track])
+            place = Self.occurrence(of: track.id, in: queue.map(\.id), nearest: currentQueueIndex)
+        }
+        guard let place else { return }
+        await playQueueIndex(place, from: max(0.0, seconds))
     }
 
     public func togglePlayPause() {
@@ -1418,6 +1617,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             Task { @MainActor in
                 if nextTrackCandidate() != nil {
                     await handleStreamCompleted()
+                    // Between two sides an Album Session waits for Play, and that was just pressed.
+                    if albumSessionController.pendingSideBreakLabel != nil {
+                        albumSessionController.resumeAfterSideBreak(playback: self)
+                    }
                 } else {
                     await startPlayingCurrentQueueIndex(startAtSeconds: 0.0, startPaused: false)
                 }
@@ -1493,20 +1696,17 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     /// Jumps to the first track of the next distinct album in the active queue (Poweramp-style album skip).
     public func nextAlbum() async {
-        guard !queue.isEmpty, queue.indices.contains(currentQueueIndex) else { return }
+        guard let index = nextAlbumIndex else { return }
+        await playQueueIndex(index)
+    }
+
+    /// Where the next album in the queue begins, or nil when none follows.
+    var nextAlbumIndex: Int? {
+        guard queue.indices.contains(currentQueueIndex) else { return nil }
         let currentKey = AlbumGrouper.canonicalAlbumKey(for: queue[currentQueueIndex])
-        if let nextIndex = ((currentQueueIndex + 1)..<queue.count).first(where: {
-            AlbumGrouper.canonicalAlbumKey(for: queue[$0]) != currentKey
-        }) {
-            await playQueueIndex(nextIndex)
-            return
-        }
-        if repeatMode == .all,
-           let wrappedIndex = (0..<currentQueueIndex).first(where: {
-               AlbumGrouper.canonicalAlbumKey(for: queue[$0]) != currentKey
-           }) {
-            await playQueueIndex(wrappedIndex)
-        }
+        let isOther: (Int) -> Bool = { AlbumGrouper.canonicalAlbumKey(for: self.queue[$0]) != currentKey }
+        if let following = ((currentQueueIndex + 1)..<queue.count).first(where: isOther) { return following }
+        return repeatMode == .all ? (0..<currentQueueIndex).first(where: isOther) : nil
     }
 
     /// Jumps to the start of the current album (if partway through) or the first track of the preceding album in the queue.
@@ -2161,8 +2361,12 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         implicitSessionPersistWorkItem = nil
         let defaults = userDefaults
         let key = DefaultsKey.implicitSession
+        let fileURL = sessionStorageURL
         MobilePlaybackPersistenceQueue.queue.async {
             defaults.removeObject(forKey: key)
+            if let fileURL {
+                try? FileManager.default.removeItem(at: fileURL)
+            }
         }
         queueSourceLabel = nil
         savedQueueSwitchGeneration += 1
@@ -2894,6 +3098,32 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         return preset
     }
 
+    /// Many files are simply called "ParametricEQ". The second one gets a name of its own and does not take the place
+    /// of a preset that is already there. The same file again changes nothing.
+    @discardableResult
+    func saveImportedEQPreset(name: String, from settings: EQSettings) -> EQPreset {
+        func sounds(_ bands: [EQBand]) -> [EQBand] {
+            let anyID = settings.parametricBands.first?.id ?? UUID()
+            return bands.map { band in
+                var plain = band
+                plain.id = anyID
+                return plain
+            }
+        }
+        let wanted = sounds(settings.parametricBands)
+        var free = name
+        var number = 2
+        while let taken = customEQPreset(named: free) {
+            let isTheSame = taken.preampDb == settings.preampDb
+                && taken.graphicGainsDb == settings.graphicGainsDb
+                && sounds(taken.parametricBands) == wanted
+            if isTheSame { return taken }
+            free = "\(name) \(number)"
+            number += 1
+        }
+        return saveCustomEQPreset(name: free, from: settings)
+    }
+
     public func deleteCustomEQPreset(id: String) {
         customEQPresets.removeAll { $0.id == id }
     }
@@ -3411,7 +3641,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             updatedAt: now
         )
         if let database {
-            guard await keepsMark({ try await database.upsertPracticeLoop(loop) }) else { return nil }
+            guard await keepsMark(isLoop: true, { try await database.upsertPracticeLoop(loop) }) else { return nil }
             await refreshPracticeLoopsForCurrentTrack()
         } else {
             currentTrackPracticeLoops.append(loop)
@@ -3426,32 +3656,37 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     @discardableResult
     public func renamePracticeLoop(id: UUID, name: String) async -> Bool {
+        guard let loop = currentTrackPracticeLoops.first(where: { $0.id == id }) else { return false }
+        return await renamePracticeLoop(loop, name: name)
+    }
+
+    /// The song may have ended while the new name was typed. The loop is renamed all the same.
+    @discardableResult
+    func renamePracticeLoop(_ loop: TrackPracticeLoop, name: String) async -> Bool {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty,
-              let index = currentTrackPracticeLoops.firstIndex(where: { $0.id == id }) else {
-            return false
-        }
-        var updated = currentTrackPracticeLoops[index]
-        updated.name = trimmed
-        updated.updatedAt = Date()
+        guard !trimmed.isEmpty else { return false }
+        var renamed = loop
+        renamed.name = trimmed
+        renamed.updatedAt = Date()
         if let database {
-            let renamed = updated
-            guard await keepsMark({ try await database.upsertPracticeLoop(renamed) }) else { return false }
+            let saved = renamed
+            guard await keepsMark(isLoop: true, { try await database.upsertPracticeLoop(saved) }) else { return false }
             await refreshPracticeLoopsForCurrentTrack()
-        } else {
-            currentTrackPracticeLoops[index] = updated
+        } else if let index = currentTrackPracticeLoops.firstIndex(where: { $0.id == loop.id }) {
+            currentTrackPracticeLoops[index] = renamed
         }
         return true
     }
 
     /// Runs one change of the bookmarks or loops, and says so when the library could not keep it.
-    private func keepsMark(_ change: () async throws -> Void) async -> Bool {
+    private func keepsMark(isLoop: Bool = false, _ change: () async throws -> Void) async -> Bool {
         do {
             try await change()
             if markProblem != nil { markProblem = nil }
             return true
         } catch {
             logger.error("A bookmark or loop was not saved: \(error.localizedDescription, privacy: .public)")
+            markProblemIsAboutLoop = isLoop
             markProblem = String(localized: "Couldn’t save to the library.")
             return false
         }
@@ -3460,7 +3695,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     public func deletePracticeLoop(id: UUID) async {
         let trackID = currentTrackPracticeLoops.first(where: { $0.id == id })?.trackID ?? currentTrack?.id
         if let database {
-            guard await keepsMark({ try await database.deletePracticeLoop(id: id) }) else { return }
+            guard await keepsMark(isLoop: true, { try await database.deletePracticeLoop(id: id) }) else { return }
             try? await database.upsertSidecarTombstone(SidecarTombstone(
                 entityKind: SidecarMergeEngine.EntityKind.practiceLoop,
                 entityID: id.uuidString,
@@ -3717,6 +3952,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     }
 
     public func cycleRepeatMode() {
+        guard !albumSessionController.isSessionActive else { return } // locked, like shuffle
         switch repeatMode {
         case .off: repeatMode = .all
         case .all: repeatMode = .one
@@ -4158,6 +4394,12 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
     }
 
+    /// Why nothing is heard, for pages that lie over the player and hide its message.
+    var silenceReason: String? {
+        guard !isPlaying, let problem = lastPlaybackError, !problem.isEmpty else { return nil }
+        return problem
+    }
+
     public func clearPlaybackError() {
         lastPlaybackError = nil
     }
@@ -4166,7 +4408,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     public func startBackgroundLoudnessScan() {
         guard let loudnessScanner else { return }
-        if enableSystemIntegration {
+        loudnessBackgroundPolicy.setStoppedByUser(false)
+        if enableSystemIntegration && loudnessLevellingEnabled {
             MobileLoudnessBackgroundScanner.scheduleBackgroundProcessingIfNeeded()
         }
         let onProgress: @Sendable (MobileLoudnessScanProgress) -> Void = { [weak self] progress in
@@ -4204,13 +4447,23 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         guard let loudnessScanner else { return }
         Task {
             guard await loudnessScanner.isCurrentlyScanning() else { return }
-            await stopBackgroundLoudnessScan()
+            await stopBackgroundLoudnessScan(cancelScheduledBackgroundTask: false)
             startBackgroundLoudnessScan()
         }
     }
 
     public func stopBackgroundLoudnessScan() async {
+        await stopBackgroundLoudnessScan(cancelScheduledBackgroundTask: true)
+    }
+
+    private func stopBackgroundLoudnessScan(cancelScheduledBackgroundTask: Bool) async {
         loudnessScanStart?.cancel()
+        if cancelScheduledBackgroundTask {
+            loudnessBackgroundPolicy.setStoppedByUser(true)
+            if enableSystemIntegration {
+                MobileLoudnessBackgroundScanner.cancelScheduledBackgroundProcessing()
+            }
+        }
         await loudnessScanner?.cancel()
         isScanningLoudness = false
         loudnessScanProgressText = nil
@@ -4218,12 +4471,21 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     // MARK: - Memory Management
 
+    /// Synchronizes cold-launch background playback mode when iOS starts the app in `.background`
+    /// (Widget, Control Center, Lock Screen, AirPods, or CarPlay) without posting `didEnterBackgroundNotification`.
+    internal func syncInitialBackgroundStateIfNeeded() {
+        guard MobileBackgroundWork.isInBackground() else { return }
+        isAppInBackground = true
+        engine.setBackgroundPlaybackMode(true)
+    }
+
     /// Releases retained UI artwork images and switches audio engine into battery-saving
     /// background IO / poll cadence to keep screen-off RAM < 50 MB and minimize wakeups.
     public func handleEnterBackground() {
         isAppInBackground = true
         checkpointSession()
         flushPendingHearingDoseIfNeeded(force: true)
+        waveform.cancel()
         currentArtworkImage = nil
         loadedArtworkHash = nil
         engine.setBackgroundPlaybackMode(true)
@@ -4257,8 +4519,16 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 startTimedSleepTimerTickLoop()
             }
         }
-        if let track = currentTrack, currentArtworkImage == nil {
-            loadArtworkAndLyricsAsync(for: track)
+        if let track = currentTrack {
+            let needsArtworkOrLyrics = currentArtworkImage == nil
+                || lastLoadedLyricsTrackID != track.id
+                || (track.artworkHash != nil && colouredArtworkHash != track.artworkHash)
+            if needsArtworkOrLyrics {
+                loadArtworkAndLyricsAsync(for: track)
+            }
+            if waveform.loadedTrackID != track.id {
+                waveform.load(track, accessResolver: engine.securityScopedAccessResolver)
+            }
         }
         if enableSystemIntegration && isPlaying {
             syncLiveActivity()
@@ -4667,8 +4937,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                     )
                 }
                 // A repeating passage goes on past the time at which the song would have ended. Without this, the card on
-                // the Lock Screen would take the music for stopped.
-                if self.engine.isEngineLoopArmed, Date().timeIntervalSince(self.lastLoopCardRenewal) >= 30 {
+                // the Lock Screen would take the music for stopped. Jumping back by hand can do the same to the widgets.
+                let repeats = self.engine.isEngineLoopArmed || self.isABLoopActive
+                if Date().timeIntervalSince(self.lastLoopCardRenewal) >= (repeats ? 30 : 600) {
                     self.lastLoopCardRenewal = Date()
                     self.updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
                 }
@@ -4908,9 +5179,24 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
         if stopAfterCurrentTrack {
             stopAfterCurrentTrack = false
-            engine.stop()
+            if brokeOff {
+                engine.stop()
+                playbackStatus = .stopped
+            } else {
+                let endsSleepTimer = sleepTimerEndOfSong
+                    || sleepTimerMode == .endOfSong
+                    || sleepTimerRemainingSongs == 1
+                    || ((sleepTimerMode == .endOfAlbum || sleepTimerMode == .endOfQueue) && nextTrackCandidate() == nil)
+                if endsSleepTimer {
+                    completeSleepTimerStop()
+                    return
+                }
+                // As after the sleep timer: the song was heard to its end, so Play goes on with the next one.
+                engine.pause()
+                playbackStatus = currentTrack == nil ? .stopped : .paused
+                if albumSessionController.isSessionActive { albumSessionController.handlePaused() }
+            }
             isPlaying = false
-            playbackStatus = .stopped
             currentTime = place
             persistActiveSavedQueueSnapshotAsync()
             updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
@@ -5647,20 +5933,25 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     // MARK: - Artwork Downscaling, Subtle Color Tint & Local Lyrics
 
     private func loadArtworkAndLyricsAsync(for track: Track) {
+        let inBackground = isAppInBackground
         let sameTrack = (lastLoadedLyricsTrackID == track.id)
         if !sameTrack {
             currentLyrics = LyricsData()
             parsedSyncedLyrics = []
             lastLoadedLyricsTrackID = track.id
         }
-        let sameArtworkHash = (track.artworkHash != nil && track.artworkHash == loadedArtworkHash && currentArtworkImage != nil)
+        let sameArtworkHash = (!inBackground && track.artworkHash != nil && track.artworkHash == loadedArtworkHash && currentArtworkImage != nil)
         if !sameArtworkHash {
-            // A cover that a list or the mini player already drew stands in until the full-size one is ready.
-            currentArtworkImage = [600, 300, 160, 96].lazy.compactMap {
-                MobileArtworkCache.shared.cachedImage(forHash: track.artworkHash, trackFilePath: track.filePath, maxPixelSize: $0)
-            }.first
+            if inBackground {
+                currentArtworkImage = nil
+            } else {
+                // A cover that a list or the mini player already drew stands in until the full-size one is ready.
+                currentArtworkImage = [600, 300, 160, 96].lazy.compactMap {
+                    MobileArtworkCache.shared.cachedImage(forHash: track.artworkHash, trackFilePath: track.filePath, maxPixelSize: $0)
+                }.first
+            }
             // Coming back to the app only brings back the picture. Its colours are still right and must not flicker.
-            if track.artworkHash == nil || track.artworkHash != colouredArtworkHash {
+            if (track.artworkHash == nil && !sameTrack) || track.artworkHash != colouredArtworkHash {
                 artworkSeed = nil
                 currentArtworkTintColor = nil
                 currentWidgetArtworkPath = nil
@@ -5675,9 +5966,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         let artworkHash = track.artworkHash
         let db = self.database
         let accessResolver = self.engine.securityScopedAccessResolver
+        let hideLockScreenArtwork = self.hideTrackTitleOnLockScreen
 
-        // Embedded and sidecar .lrc/.txt lyrics, read off the main thread without any network. They appear as soon
-        // as they are read and never wait for the cover, its colours or the lock screen picture.
+        // Embedded and sidecar .lrc/.txt lyrics, read off the main thread without any network. They stay ready
+        // even across background track changes so unlocking never flashes missing lyrics.
         lyricsLoadTask?.cancel()
         lyricsLoadTask = Task { [weak self] in
             let (lyricsData, syncedLines) = await Task.detached(priority: .userInitiated) { () -> (LyricsData, [SyncedLyricLine]) in
@@ -5698,16 +5990,19 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             let artworkCache = MobileArtworkCache.shared
             if let db { artworkCache.configure(database: db) }
 
-            // Show the cover first. Colours and the lock screen picture can take longer.
+            // Show the cover first in foreground. In background, decode transiently for Lock Screen JPEG
+            // and tint fallback without retaining the large UI image on the controller.
             let uiImage = await artworkCache.loadImage(
                 artworkHash: artworkHash,
                 trackFilePath: fileURL.path,
                 maxPixelSize: 600
             )
             guard !Task.isCancelled else { return }
-            await MainActor.run { [weak self] in
-                guard let self, self.currentTrack?.id == trackID else { return }
-                self.currentArtworkImage = uiImage
+            if !inBackground {
+                await MainActor.run { [weak self] in
+                    guard let self, self.currentTrack?.id == trackID, !self.isAppInBackground else { return }
+                    self.currentArtworkImage = uiImage
+                }
             }
 
             let rawArtData = await artworkCache.loadOriginalData(
@@ -5725,44 +6020,51 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             }
             let seed = extracted
 
-            async let widgetPathTask = artworkCache.ensureWidgetThumbnailPath(
-                artworkHash: artworkHash,
-                trackFilePath: fileURL.path,
-                maxPixelSize: 300
-            )
-            async let tintTask = artworkCache.dominantTint(
+            let dominantUIColor = await artworkCache.dominantTint(
                 artworkHash: artworkHash,
                 trackFilePath: fileURL.path
             )
-
-            let widgetFilePath = await widgetPathTask
-            let dominantUIColor = await tintTask
             let tintColor: Color? = dominantUIColor.map { Color(uiColor: $0) }
                 ?? uiImage.flatMap { Self.extractSubtleTintColor(from: $0) }
-
-            let lockScreenData: Data? = await Task.detached(priority: .utility) {
-                uiImage?.jpegData(compressionQuality: 0.82)
-            }.value
-
-            let processedArt = (
-                image: uiImage,
-                downscaledData: lockScreenData,
-                widgetPath: widgetFilePath,
-                tint: tintColor
-            )
 
             guard !Task.isCancelled else { return }
             await MainActor.run { [weak self] in
                 guard let self, self.currentTrack?.id == trackID else { return }
                 self.artworkSeed = seed
-                self.currentArtworkImage = processedArt.image
-                self.currentArtworkTintColor = processedArt.tint
-                self.currentWidgetArtworkPath = processedArt.widgetPath
-                self.loadedArtworkHash = artworkHash
+                if !self.isAppInBackground {
+                    self.currentArtworkImage = uiImage
+                    self.loadedArtworkHash = artworkHash
+                }
+                self.currentArtworkTintColor = tintColor
                 self.colouredArtworkHash = artworkHash
+            }
+
+            async let widgetPathTask: String? = hideLockScreenArtwork
+                ? nil
+                : artworkCache.ensureWidgetThumbnailPath(
+                    artworkHash: artworkHash,
+                    trackFilePath: fileURL.path,
+                    maxPixelSize: 300
+                )
+
+            let lockScreenData: Data? = hideLockScreenArtwork
+                ? nil
+                : await Task.detached(priority: .utility) {
+                    uiImage?.jpegData(compressionQuality: 0.82)
+                }.value
+            let widgetFilePath = await widgetPathTask
+
+            guard !Task.isCancelled else { return }
+            await MainActor.run { [weak self] in
+                guard let self, self.currentTrack?.id == trackID else { return }
+                if !self.isAppInBackground {
+                    self.currentArtworkImage = uiImage
+                    self.loadedArtworkHash = artworkHash
+                }
+                self.currentWidgetArtworkPath = widgetFilePath
                 self.updateSystemNowPlaying(
-                    includeArtwork: true,
-                    artworkData: processedArt.downscaledData,
+                    includeArtwork: !hideLockScreenArtwork,
+                    artworkData: lockScreenData,
                     reloadWidget: true
                 )
             }
@@ -5886,6 +6188,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
         nowPlayingController.onChangeRepeatMode = { [weak self] mode in
             guard let self else { return }
+            guard !self.albumSessionController.isSessionActive else {
+                self.updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
+                return
+            }
             self.repeatMode = mode
             self.refreshPreloadedNextTrack()
         }

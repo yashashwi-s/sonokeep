@@ -270,6 +270,17 @@ public final class SupporterStoreManager: ObservableObject {
         transactionUpdatesTask?.cancel()
     }
 
+    /// For a start before the first unlock of the device, when nothing saved could be read.
+    func readSavedAgain() {
+        if let data = userDefaults.data(forKey: Self.cachedEntitlementDefaultsKey),
+           let saved = try? JSONDecoder().decode(SupporterEntitlement.self, from: data) {
+            entitlement = saved
+        }
+        // Without the listener this is a test, which has no App Store to ask.
+        guard transactionUpdatesTask != nil else { return }
+        Task { [weak self] in await self?.refreshEntitlement() }
+    }
+
     // MARK: - StoreKit 2 Operations
 
     public func loadProduct() async {

@@ -419,8 +419,11 @@ public struct HomeSectionEditorSheet: View {
         } header: {
             Text("Pin Playlists, Folders & Genres")
         } footer: {
-            if store.smartPlaylists.isEmpty && store.manualPlaylists.isEmpty {
+            // One grey button is enough to ask why.
+            if store.smartPlaylists.isEmpty || store.manualPlaylists.isEmpty || store.folders.isEmpty {
                 Text("Create a playlist or import folders in Library to pin them directly to Home.")
+            } else if store.genres.isEmpty {
+                Text("Genres appear once songs have genre tags.")
             }
         }
     }

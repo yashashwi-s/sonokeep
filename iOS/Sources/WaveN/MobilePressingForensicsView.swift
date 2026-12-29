@@ -75,6 +75,7 @@ public struct MobilePressingForensicsView: View {
             MobileSongPickerSheet(
                 title: "Choose Song \(slot.rawValue)",
                 tracks: store.tracks,
+                tracksVersion: store.searchIndexVersion,
                 suggestions: slot == .b ? suggestedCandidatesForB.map { .init(track: $0) } : [],
                 onSelect: { track in
                     cancelCompare()
@@ -111,6 +112,9 @@ public struct MobilePressingForensicsView: View {
             await reloadLedger()
         }
         .onDisappear {
+            // Whoever comes back, for example from the player, finds out why nothing is running any more.
+            if isComparing { compareError = String(localized: "Cancelled.") }
+            if isVerifyingVault { vaultStatusMessage = String(localized: "Cancelled.") }
             cancelCompare()
             cancelVerify()
         }

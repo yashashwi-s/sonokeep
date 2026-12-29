@@ -144,7 +144,7 @@ public struct MobileABXView: View {
                 }
             }
             .sheet(item: $pickingSlot) { source in
-                MobileSongPickerSheet(title: "Choose Song \(source.rawValue)", tracks: store.tracks) { selected in
+                MobileSongPickerSheet(title: "Choose Song \(source.rawValue)", tracks: store.tracks, tracksVersion: store.searchIndexVersion) { selected in
                     if source == .a {
                         trackA = selected
                     } else {

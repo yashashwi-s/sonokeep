@@ -44,7 +44,10 @@ final class RawAACTests: XCTestCase {
         let url = try write(data)
         XCTAssertThrowsError(try MetadataIO.serializeUpdatedFile(
             originalData: data, fileExtension: "aac", track: Track(filePath: url.path, format: .aac), artworks: []
-        ))
+        )) { error in
+            // Every other error would stop the tag edit of all chosen songs.
+            guard case SonoKeepError.unsupportedFormat = error else { return XCTFail("\(error)") }
+        }
         XCTAssertEqual(try Data(contentsOf: url), data)
     }
 }

@@ -161,7 +161,7 @@ struct RecordRackView: View {
             HStack(spacing: 0) {
                 GeometryReader { geometry in
                     let alphabet = state.studioWorkspace.showAlphabetIndex && (sort == .artist || sort == .title)
-                    let width = max(40, Int(geometry.size.width) - (alphabet ? 24 : 0))
+                    let width = max(40, Int(geometry.size.width - AlbumGridView.scrollBarWidth) - (alphabet ? 24 : 0))
                     HStack(spacing: 0) {
                         shelves
                         if alphabet {

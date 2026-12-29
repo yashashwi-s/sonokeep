@@ -68,8 +68,12 @@ public struct IPadNowPlayingState: Sendable, Equatable {
     public var isMiniPlayerVisible: Bool {
         currentTrack != nil && !isMiniPlayerDismissed
     }
+    /// Total number of songs in the queue, whether materialized in `queue` or stripped via `withoutQueue(revision:)`.
+    public var queueCount: Int {
+        leftOutSongs ?? queue.count
+    }
     public var canSkipForward: Bool {
-        currentTrack != nil && (currentQueueIndex + 1 < (leftOutSongs ?? queue.count) || repeatMode == .all)
+        currentTrack != nil && (currentQueueIndex + 1 < queueCount || repeatMode == .all)
     }
     /// How many songs the queue has when they are left out of `queue`.
     private(set) var leftOutSongs: Int?
@@ -90,14 +94,35 @@ public struct IPadNowPlayingState: Sendable, Equatable {
     private var queueMark = HiddenQueueMark()
     var markOfQueue: QueueMark? { queueMark.value }
 
-    /// For the iPhone, whose pages ask the player for its queue. This state is kept to compare it with the next one, and
-    /// a queue in it made the player copy all songs for each heart and each counted play, and compare them one by one.
+    /// Strips the materialized `queue` array while keeping its count and revision so `MainShellNowPlayingBridge`
+    /// and SwiftUI view diffs on both iPhone and iPad never retain a second reference to a 50,000-song queue
+    /// (which would force ~65 MB CoW copies on single-track edits and O(n) element-by-element equality diffs).
     func withoutQueue(revision: Int) -> IPadNowPlayingState {
         var state = self
         state.leftOutSongs = queue.count
         state.queueRevision = revision
         state.queue = []
         return state
+    }
+
+    /// Returns the live queue from `playback` when songs were stripped via `withoutQueue(revision:)`,
+    /// falling back to `queue` for previews and standalone tests where `playback` is nil or `queue` is populated.
+    @MainActor
+    func resolvedQueue(from playback: MobilePlaybackController?) -> [Track] {
+        if leftOutSongs != nil, let playback {
+            return playback.queue
+        }
+        return queue
+    }
+
+    /// Cache key for `IPadDefaultUpNextPanel.QueueRows` that works both for full snapshots and stripped snapshots
+    /// backed by a live `MobilePlaybackController`.
+    @MainActor
+    func resolvedQueueMark(from playback: MobilePlaybackController?) -> QueueMark? {
+        if leftOutSongs != nil, let playback {
+            return QueueMark(player: ObjectIdentifier(playback), revision: playback.queueRevision)
+        }
+        return markOfQueue
     }
 
     public static let empty = IPadNowPlayingState()
@@ -327,6 +352,8 @@ public struct IPadNowPlayingSplitView<
     @State private var scrubbingTime: Double = 0
     @State private var stackedSection: StackedNowPlayingSection = .player
     @State private var isCurrentlySplit = true
+    /// The layout on screen, once there is one.
+    @State private var shownSplit: Bool?
 
     private enum StackedNowPlayingSection: String, CaseIterable, Identifiable {
         case player
@@ -369,9 +396,11 @@ public struct IPadNowPlayingSplitView<
     private var listening: StudioListeningPreferences { studio.value.listening }
     private func splitWidth(_ metrics: MobileLayoutMetrics) -> CGFloat {
         let minimum: CGFloat = metrics.supportsPersistentInspector ? 360 : 320
-        return min(metrics.containerWidth - minimum - 1, max(minimum, metrics.containerWidth * listening.iPadSplitRatio))
+        let width: CGFloat = min(metrics.containerWidth - minimum - 1, max(minimum, metrics.containerWidth * listening.iPadSplitRatio))
+        return max(1, width) // behind an open sheet, two columns can stand in a window that is too narrow for them
     }
     @State private var showingInstruments = false
+    @State private var reverseSleeve: GroupedAlbum?
     @Environment(\.nowPlayingLibrary) private var library
     @Environment(\.mobilePlaybackController) private var playback
     @State private var showingSignalPath = false
@@ -454,7 +483,9 @@ public struct IPadNowPlayingSplitView<
 
             GeometryReader { proxy in
                 let metrics = MobileLayoutMetrics(size: proxy.size)
-                let useSplit = metrics.supportsDualPane && metrics.nowPlayingUsesSplitLayout(dynamicTypeSize: dynamicTypeSize)
+                let fitsSplit = metrics.supportsDualPane && metrics.nowPlayingUsesSplitLayout(dynamicTypeSize: dynamicTypeSize)
+                // Turning the iPad must not close a sheet of a panel, such as lyrics that are being set in time.
+                let useSplit = workspace?.layout(shown: shownSplit, measured: fitsSplit) ?? fitsSplit
 
                 VStack(spacing: 0) {
                     topBar(metrics: metrics)
@@ -486,8 +517,10 @@ public struct IPadNowPlayingSplitView<
                 .environment(\.mobileLayoutMetrics, metrics)
                 .environment(\.mobileThemePalette, theme.palette)
                 .environment(\.colorScheme, theme.scheme)
+                .modifier(WaitsForOpenSheet(waits: useSplit != fitsSplit, workspace: workspace))
                 .onChange(of: useSplit, initial: true) { oldSplit, split in
                     isCurrentlySplit = split
+                    shownSplit = split
                     if oldSplit == split {
                         let startsOnQueue = workspace?.opensPlayerOnQueue == true
                         opening.isForQueue = startsOnQueue
@@ -559,6 +592,7 @@ public struct IPadNowPlayingSplitView<
                 SignalPathSheet(controller: controller).mobileSheetTheme()
             }
         }
+        .reverseSleeveSheet($reverseSleeve, store: library)
         .fullScreenCover(isPresented: $showingLivingRoomDisplay) {
             if let controller = playback ?? studio.playback {
                 MobileLivingRoomDisplayView(controller: controller)
@@ -860,7 +894,7 @@ public struct IPadNowPlayingSplitView<
     }
 
     private func errorBanner(_ message: String) -> some View {
-        let canSkip = state.queueError == nil && state.canSkipForward && state.queue.count > 1
+        let canSkip = state.queueError == nil && state.canSkipForward && state.queueCount > 1
         return HStack(spacing: MobileDesignTokens.space8) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(palette.criticalColor)
@@ -958,7 +992,7 @@ public struct IPadNowPlayingSplitView<
                         preferences: gesturePrefs,
                         perform: performIPadArtworkAction
                     ))
-                    .mobileSleeveCorner(track: state.currentTrack, store: library)
+                    .mobileSleeveCorner(track: state.currentTrack, store: library) { reverseSleeve = $0 }
                 if activePlayerSkin == .compactStudio { technicalTelemetryGrid }
                 trackMetadataHeader
             }
@@ -1040,14 +1074,21 @@ public struct IPadNowPlayingSplitView<
         }
     }
 
+    private func changeOrder(_ change: () -> Void) {
+        if let workspace { workspace.changeOrder(of: playback ?? studio.playback, change) } else { change() }
+    }
+
     private func performIPadArtworkAction(_ action: MobileArtworkGestureAction, previous: Bool) {
         switch action {
         case .none:
             break
         case .nextPreviousTrack:
             // The Next button is off after the last song. Swiping the cover would stop the music there.
-            if !previous, let controller = playback ?? studio.playback,
-               !controller.artworkSwipeNavigatesAlbums, !controller.hasSongToSkipTo { return }
+            if !previous, let controller = playback ?? studio.playback {
+                let hasNext = controller.artworkSwipeNavigatesAlbums
+                    ? controller.nextAlbumIndex != nil : controller.hasSongToSkipTo
+                guard hasNext else { return }
+            }
             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
             if let controller = playback ?? studio.playback, controller.artworkSwipeNavigatesAlbums {
                 Task {
@@ -1078,7 +1119,13 @@ public struct IPadNowPlayingSplitView<
         case .addBookmark:
             if let ctrl = playback ?? studio.playback {
                 let pos = ctrl.currentTime
-                Task { _ = await ctrl.addBookmark(at: pos) }
+                Task {
+                    if let workspace {
+                        await workspace.addBookmark(at: pos, in: ctrl)
+                    } else {
+                        _ = await ctrl.addBookmark(at: pos)
+                    }
+                }
             }
         }
     }
@@ -1086,7 +1133,7 @@ public struct IPadNowPlayingSplitView<
     private func stageCover(edge: CGFloat, liveImage: UIImage?, gesturePreferences: MobileGesturePreferences) -> some View {
         framedIPadArtwork(edge: edge, cornerRadius: palette.radius, liveImage: liveImage)
             .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
-            .mobileSleeveCorner(track: state.currentTrack, store: library)
+            .mobileSleeveCorner(track: state.currentTrack, store: library) { reverseSleeve = $0 }
     }
 
     /// The width a machine and the cover share when they stand one above the other, or nil when side by side is larger.
@@ -1124,12 +1171,12 @@ public struct IPadNowPlayingSplitView<
                         .frame(width: (width - 16) * 0.62)
                     framedIPadArtwork(edge: side, cornerRadius: palette.radius, liveImage: liveImage)
                         .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
-                        .mobileSleeveCorner(track: state.currentTrack, store: library)
+                        .mobileSleeveCorner(track: state.currentTrack, store: library) { reverseSleeve = $0 }
                 }
             } else {
                 framedIPadArtwork(edge: artworkEdge, cornerRadius: palette.radius, liveImage: liveImage)
                     .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
-                    .mobileSleeveCorner(track: state.currentTrack, store: library)
+                    .mobileSleeveCorner(track: state.currentTrack, store: library) { reverseSleeve = $0 }
             }
             trackMetadataHeader
 
@@ -1142,7 +1189,7 @@ public struct IPadNowPlayingSplitView<
                 HStack(alignment: .center, spacing: 24) {
                     framedIPadArtwork(edge: splitArtEdge, cornerRadius: palette.radius, liveImage: liveImage)
                         .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
-                        .mobileSleeveCorner(track: state.currentTrack, store: library)
+                        .mobileSleeveCorner(track: state.currentTrack, store: library) { reverseSleeve = $0 }
                     iPadEditorialMetadata(hairline: hairline)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -1159,7 +1206,7 @@ public struct IPadNowPlayingSplitView<
             VStack(spacing: 16) {
                 iPadVinylStageArtwork(width: stageW, liveImage: liveImage)
                     .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
-                    .mobileSleeveCorner(track: state.currentTrack, store: library)
+                    .mobileSleeveCorner(track: state.currentTrack, store: library) { reverseSleeve = $0 }
 
                 VStack(spacing: 4) {
                     HStack(spacing: 8) {
@@ -1189,7 +1236,7 @@ public struct IPadNowPlayingSplitView<
             VStack(spacing: 0) {
                 framedIPadArtwork(edge: printEdge, cornerRadius: palette.radius, liveImage: liveImage)
                     .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
-                    .mobileSleeveCorner(track: state.currentTrack, store: library)
+                    .mobileSleeveCorner(track: state.currentTrack, store: library) { reverseSleeve = $0 }
                     .padding(.bottom, 12)
 
                 Rectangle()
@@ -1257,7 +1304,7 @@ public struct IPadNowPlayingSplitView<
                     .frame(width: (width - 16) * 0.64)
                     framedIPadArtwork(edge: side, cornerRadius: palette.radius, liveImage: liveImage)
                         .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
-                        .mobileSleeveCorner(track: state.currentTrack, store: library)
+                        .mobileSleeveCorner(track: state.currentTrack, store: library) { reverseSleeve = $0 }
                 }
             } else {
                 VStack(spacing: 12) {
@@ -1269,7 +1316,7 @@ public struct IPadNowPlayingSplitView<
                     .frame(maxWidth: min(available, 420))
                     framedIPadArtwork(edge: min(artworkEdge, 140), cornerRadius: palette.radius, liveImage: liveImage)
                         .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
-                        .mobileSleeveCorner(track: state.currentTrack, store: library)
+                        .mobileSleeveCorner(track: state.currentTrack, store: library) { reverseSleeve = $0 }
                 }
             }
             trackMetadataHeader
@@ -1309,7 +1356,7 @@ public struct IPadNowPlayingSplitView<
                     .frame(width: discWidth)
                     framedIPadArtwork(edge: side, cornerRadius: palette.radius, liveImage: liveImage)
                         .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
-                        .mobileSleeveCorner(track: state.currentTrack, store: library)
+                        .mobileSleeveCorner(track: state.currentTrack, store: library) { reverseSleeve = $0 }
                 }
             } else {
                 VStack(spacing: 12) {
@@ -1326,7 +1373,7 @@ public struct IPadNowPlayingSplitView<
                     .frame(maxWidth: min(available, 320))
                     framedIPadArtwork(edge: min(artworkEdge, 140), cornerRadius: palette.radius, liveImage: liveImage)
                         .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
-                        .mobileSleeveCorner(track: state.currentTrack, store: library)
+                        .mobileSleeveCorner(track: state.currentTrack, store: library) { reverseSleeve = $0 }
                 }
             }
             trackMetadataHeader
@@ -1636,7 +1683,7 @@ public struct IPadNowPlayingSplitView<
     private var transportControls: some View {
         HStack(spacing: 0) {
             Button {
-                actions.onToggleShuffle()
+                changeOrder(actions.onToggleShuffle)
             } label: {
                 Image(systemName: "shuffle")
                     .font(.body)
@@ -1700,7 +1747,7 @@ public struct IPadNowPlayingSplitView<
             Spacer(minLength: 0)
 
             Button {
-                actions.onCycleRepeatMode()
+                changeOrder(actions.onCycleRepeatMode)
             } label: {
                 Image(systemName: state.repeatMode == .one ? "repeat.1" : "repeat")
                     .font(.body)
@@ -1975,6 +2022,7 @@ public struct IPadDefaultUpNextPanel: View {
     @Environment(\.playerWindowID) private var windowID
     @State private var editMode: EditMode = .inactive
     @State private var showingSavePrompt = false
+    @State private var keeping = QueueKeeping()
     @State private var showingClearConfirm = false
     @State private var newQueueName = ""
     @State private var queueRows = QueueRows()
@@ -2008,15 +2056,28 @@ public struct IPadDefaultUpNextPanel: View {
         let index: Int
     }
 
+    private var activeController: MobilePlaybackController? {
+        playback ?? studio.playback
+    }
+
     /// The rows of the queue shown last. The page is drawn again at every play, pause and change of song, and the queue
     /// is mostly the same then.
     final class QueueRows {
         private var known: (mark: IPadNowPlayingState.QueueMark, rows: [QueueRowEntry])?
 
         func rows(for state: IPadNowPlayingState) -> [QueueRowEntry] {
-            guard let mark = state.markOfQueue else { return IPadDefaultUpNextPanel.rows(for: state.queue) }
-            if let known, known.mark == mark, known.rows.count == state.queue.count { return known.rows }
-            let rows = IPadDefaultUpNextPanel.rows(for: state.queue)
+            rows(for: state.queue, mark: state.markOfQueue)
+        }
+
+        @MainActor
+        func rows(for state: IPadNowPlayingState, playback: MobilePlaybackController?) -> [QueueRowEntry] {
+            rows(for: state.resolvedQueue(from: playback), mark: state.resolvedQueueMark(from: playback))
+        }
+
+        private func rows(for queue: [Track], mark: IPadNowPlayingState.QueueMark?) -> [QueueRowEntry] {
+            guard let mark else { return IPadDefaultUpNextPanel.rows(for: queue) }
+            if let known, known.mark == mark, known.rows.count == queue.count { return known.rows }
+            let rows = IPadDefaultUpNextPanel.rows(for: queue)
             known = (mark, rows)
             return rows
         }
@@ -2035,8 +2096,19 @@ public struct IPadDefaultUpNextPanel: View {
         }
     }
 
+    /// Maps SwiftUI's 0-based `.onDelete` offsets back to queue indices for zero-copy `ArraySlice` sections.
+    nonisolated static func mappedQueueIndices(
+        for offsets: IndexSet,
+        in entries: ArraySlice<QueueRowEntry>
+    ) -> IndexSet {
+        IndexSet(offsets.compactMap { offset in
+            let sliceIndex = entries.startIndex + offset
+            return entries.indices.contains(sliceIndex) ? entries[sliceIndex].index : nil
+        })
+    }
+
     public var body: some View {
-        let entries = queueRows.rows(for: state)
+        let entries = queueRows.rows(for: state, playback: activeController)
         VStack(spacing: 0) {
             queueHeader(count: entries.count)
                 .padding(.horizontal, MobileDesignTokens.space16)
@@ -2066,9 +2138,9 @@ public struct IPadDefaultUpNextPanel: View {
                         } else {
                             let currentIdx = state.currentQueueIndex
                             let previousEnd = min(max(0, currentIdx), entries.count)
-                            let previousEntries = Array(entries[0..<previousEnd])
+                            let previousEntries = entries[0..<previousEnd]
                             let upcomingStart = min(entries.count, max(0, currentIdx + 1))
-                            let upcomingEntries = Array(entries[upcomingStart..<entries.count])
+                            let upcomingEntries = entries[upcomingStart..<entries.count]
 
                             if !previousEntries.isEmpty {
                                 Section("Before This Song") {
@@ -2076,7 +2148,7 @@ public struct IPadDefaultUpNextPanel: View {
                                         queueRow(entry: entry)
                                     }
                                     .onDelete { offsets in
-                                        let mapped = IndexSet(offsets.compactMap { previousEntries.indices.contains($0) ? previousEntries[$0].index : nil })
+                                        let mapped = Self.mappedQueueIndices(for: offsets, in: previousEntries)
                                         guard !mapped.isEmpty else { return }
                                         actions.onRemoveQueueItems(mapped)
                                     }
@@ -2095,7 +2167,7 @@ public struct IPadDefaultUpNextPanel: View {
                                         queueRow(entry: entry)
                                     }
                                     .onDelete { offsets in
-                                        let mapped = IndexSet(offsets.compactMap { upcomingEntries.indices.contains($0) ? upcomingEntries[$0].index : nil })
+                                        let mapped = Self.mappedQueueIndices(for: offsets, in: upcomingEntries)
                                         guard !mapped.isEmpty else { return }
                                         actions.onRemoveQueueItems(mapped)
                                     }
@@ -2143,17 +2215,25 @@ public struct IPadDefaultUpNextPanel: View {
             return true
         }
         .alert("Save Queue", isPresented: $showingSavePrompt) {
-            TextField("Queue name", text: $newQueueName)
-            Button("Cancel", role: .cancel) {}
-            Button("Save") {
-                let trimmed = newQueueName.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmed.isEmpty else { return }
-                MobileHaptics.queueAdded(reduceMotion: reduceMotion)
-                actions.onSaveCurrentQueue(trimmed)
+            if keeping.isImpossible {
+                Button("OK", role: .cancel) {}
+            } else {
+                TextField("Queue name", text: $newQueueName)
+                Button("Cancel", role: .cancel) {}
+                Button("Save") {
+                    let trimmed = newQueueName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !trimmed.isEmpty else { return }
+                    MobileHaptics.queueAdded(reduceMotion: reduceMotion)
+                    actions.onSaveCurrentQueue(trimmed)
+                }
+                .disabled(newQueueName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-            .disabled(newQueueName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         } message: {
-            Text("Store this song order and playback position so you can return to it later.")
+            if let note = keeping.note {
+                Text(note)
+            } else {
+                Text("Store this song order and playback position so you can return to it later.")
+            }
         }
         .confirmationDialog(
             "Clear Queue?",
@@ -2204,6 +2284,7 @@ public struct IPadDefaultUpNextPanel: View {
         Group {
             Button("Save Queue") {
                 newQueueName = defaultQueueName
+                keeping = QueueKeeping(queue: state.resolvedQueue(from: activeController), library: library)
                 showingSavePrompt = true
             }
             Button(editMode == .active ? "Done" : "Reorder") {
@@ -2222,55 +2303,60 @@ public struct IPadDefaultUpNextPanel: View {
     }
 
     private func queueRow(entry: QueueRowEntry) -> some View {
+        let queue = state.resolvedQueue(from: activeController)
         let index = entry.index
-        let track = state.queue[index]
-        let isCurrent = index == state.currentQueueIndex
-        let artist = MobileDesignTokens.artistDisplayName(for: track)
-        let album = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
-        let subtitle = album.isEmpty ? artist : "\(artist) · \(album)"
+        return HStack(spacing: 0) {
+            if queue.indices.contains(index) {
+                let track = queue[index]
+                let isCurrent = index == state.currentQueueIndex
+                let artist = MobileDesignTokens.artistDisplayName(for: track)
+                let album = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
+                let subtitle = album.isEmpty ? artist : "\(artist) · \(album)"
 
-        return Button {
-            guard state.queue.indices.contains(index) else { return }
-            actions.onSelectQueueIndex(index)
-        } label: {
-            HStack(spacing: MobileDesignTokens.space12) {
-                Image(systemName: isCurrent ? (state.isPlaying ? "waveform" : "speaker.wave.2.fill") : "music.note")
-                    .font(.caption)
-                    .foregroundStyle(isCurrent ? palette.accentColor : palette.tertiaryInk)
-                    .mobileIconColumn(20)
-                    .accessibilityHidden(true)
+                Button {
+                    guard state.resolvedQueue(from: activeController).indices.contains(index) else { return }
+                    actions.onSelectQueueIndex(index)
+                } label: {
+                    HStack(spacing: MobileDesignTokens.space12) {
+                        Image(systemName: isCurrent ? (state.isPlaying ? "waveform" : "speaker.wave.2.fill") : "music.note")
+                            .font(.caption)
+                            .foregroundStyle(isCurrent ? palette.accentColor : palette.tertiaryInk)
+                            .mobileIconColumn(20)
+                            .accessibilityHidden(true)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(MobileDesignTokens.trackDisplayTitle(for: track))
-                        .font(.body.weight(isCurrent ? .semibold : .regular))
-                        .foregroundStyle(isCurrent ? palette.accentColor : palette.primaryInk)
-                        .lineLimit(1)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(MobileDesignTokens.trackDisplayTitle(for: track))
+                                .font(.body.weight(isCurrent ? .semibold : .regular))
+                                .foregroundStyle(isCurrent ? palette.accentColor : palette.primaryInk)
+                                .lineLimit(1)
 
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(palette.secondaryInk)
-                        .lineLimit(1)
+                            Text(subtitle)
+                                .font(.caption)
+                                .foregroundStyle(palette.secondaryInk)
+                                .lineLimit(1)
+                        }
+
+                        Spacer()
+
+                        Text(MobileDesignTokens.formatDuration(track.effectiveDurationSeconds))
+                            .font(MobileDesignTokens.timestampFont)
+                            .foregroundStyle(palette.secondaryInk)
+                    }
+                    .contentShape(Rectangle())
                 }
-
-                Spacer()
-
-                Text(MobileDesignTokens.formatDuration(track.effectiveDurationSeconds))
-                    .font(MobileDesignTokens.timestampFont)
-                    .foregroundStyle(palette.secondaryInk)
+                .buttonStyle(.plain)
+                .mobilePointerHover(.highlight)
+                .mobileDraggableTrack(track, fromQueue: true)
+                .contextMenu { // a mouse cannot swipe a row
+                    IPadQueueRowMenu(index: index, state: state, actions: actions, canRemove: !isCurrent)
+                }
+                .focused($focusedQueueIndex, equals: index)
+                .accessibilityLabel("\(MobileDesignTokens.trackDisplayTitle(for: track)) by \(artist)")
+                .accessibilityValue(isCurrent ? (state.isPlaying ? "Playing" : "Current song") : "Position \(index + 1)")
             }
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
         .listRowBackground(Color.clear)
-        .mobilePointerHover(.highlight)
-        .mobileDraggableTrack(track, fromQueue: true)
-        .contextMenu { // a mouse cannot swipe a row
-            IPadQueueRowMenu(index: index, state: state, actions: actions, canRemove: !isCurrent)
-        }
-        .focused($focusedQueueIndex, equals: index)
         .id(entry.id)
-        .accessibilityLabel("\(MobileDesignTokens.trackDisplayTitle(for: track)) by \(artist)")
-        .accessibilityValue(isCurrent ? (state.isPlaying ? "Playing" : "Current song") : "Position \(index + 1)")
     }
 }
 
@@ -2281,15 +2367,21 @@ struct IPadQueueRowMenu: View {
     let actions: IPadNowPlayingActions
     var canRemove = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.mobilePlaybackController) private var playback
+    @Environment(\.mobileStudio) private var studio
+
+    private var activeController: MobilePlaybackController? {
+        playback ?? studio.playback
+    }
 
     var body: some View {
         Button("Play", systemImage: "play") {
-            guard state.queue.indices.contains(index) else { return }
+            guard state.resolvedQueue(from: activeController).indices.contains(index) else { return }
             actions.onSelectQueueIndex(index)
         }
         if QueuePlayNext.isOffered(for: index, current: state.currentQueueIndex) {
             Button("Play Next", systemImage: "text.insert") {
-                guard state.queue.indices.contains(index) else { return }
+                guard state.resolvedQueue(from: activeController).indices.contains(index) else { return }
                 actions.onMoveQueueItems(
                     IndexSet(integer: index), QueuePlayNext.destination(current: state.currentQueueIndex)
                 )
@@ -2299,7 +2391,7 @@ struct IPadQueueRowMenu: View {
         if canRemove {
             Divider()
             Button("Remove", systemImage: "trash", role: .destructive) {
-                guard state.queue.indices.contains(index) else { return }
+                guard state.resolvedQueue(from: activeController).indices.contains(index) else { return }
                 actions.onRemoveQueueItems(IndexSet(integer: index))
             }
         }
@@ -2313,6 +2405,7 @@ public struct IPadDefaultSavedQueuesPanel: View {
     public let actions: IPadNowPlayingActions
 
     @State private var showingSavePrompt = false
+    @State private var keeping = QueueKeeping()
     @State private var newQueueName = ""
     @State private var pendingDeleteQueue: SavedQueue?
     @State private var pendingRenameQueue: SavedQueue?
@@ -2320,6 +2413,13 @@ public struct IPadDefaultSavedQueuesPanel: View {
 
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.nowPlayingLibrary) private var library
+    @Environment(\.mobilePlaybackController) private var playback
+    @Environment(\.mobileStudio) private var studio
+
+    private var activeController: MobilePlaybackController? {
+        playback ?? studio.playback
+    }
 
     public init(state: IPadNowPlayingState, actions: IPadNowPlayingActions) {
         self.state = state
@@ -2340,9 +2440,10 @@ public struct IPadDefaultSavedQueuesPanel: View {
 
                 Spacer()
 
-                if !state.queue.isEmpty {
+                if state.queueCount > 0 {
                     Button {
                         newQueueName = defaultQueueName
+                        keeping = QueueKeeping(queue: state.resolvedQueue(from: activeController), library: library)
                         showingSavePrompt = true
                     } label: {
                         Label("Save Queue", systemImage: "plus")
@@ -2410,17 +2511,25 @@ public struct IPadDefaultSavedQueuesPanel: View {
             }
         }
         .alert("Save Queue", isPresented: $showingSavePrompt) {
-            TextField("Queue name", text: $newQueueName)
-            Button("Cancel", role: .cancel) {}
-            Button("Save") {
-                let trimmed = newQueueName.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmed.isEmpty else { return }
-                MobileHaptics.queueAdded(reduceMotion: reduceMotion)
-                actions.onSaveCurrentQueue(trimmed)
+            if keeping.isImpossible {
+                Button("OK", role: .cancel) {}
+            } else {
+                TextField("Queue name", text: $newQueueName)
+                Button("Cancel", role: .cancel) {}
+                Button("Save") {
+                    let trimmed = newQueueName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !trimmed.isEmpty else { return }
+                    MobileHaptics.queueAdded(reduceMotion: reduceMotion)
+                    actions.onSaveCurrentQueue(trimmed)
+                }
+                .disabled(newQueueName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-            .disabled(newQueueName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         } message: {
-            Text("Store this song order and playback position so you can return to it later.")
+            if let note = keeping.note {
+                Text(note)
+            } else {
+                Text("Store this song order and playback position so you can return to it later.")
+            }
         }
         .alert("Rename Saved Queue", isPresented: Binding(
             get: { pendingRenameQueue != nil },
@@ -2479,6 +2588,7 @@ public struct IPadDefaultLyricsPanel: View {
     @Environment(\.mobilePlaybackController) private var playback
     @Environment(\.mobileStudio) private var studio
     @State private var syncSource: MobileTapToSyncLyricsSheet.Source?
+    @State private var lyricCard: UIImage?
     public let track: Track?
     public let currentTime: Double
     public let onSeek: (Double) -> Void
@@ -2505,16 +2615,30 @@ public struct IPadDefaultLyricsPanel: View {
                     onNudgeOffset: { controller.nudgeLyricsOffset(by: $0) },
                     onResetOffset: { controller.resetLyricsOffset() },
                     onOpenTapSync: { syncSource = .init(track: track, lyrics: lyrics, syncedLines: syncedLines) },
-                    trackTitle: track.displayTitle, trackArtist: track.artistDisplay, trackID: track.id
+                    trackTitle: track.displayTitle, trackArtist: track.artistDisplay, trackID: track.id,
+                    onShareCard: { lyricCard = $0 }
                 )
-                .sheet(item: $syncSource) { source in
-                    MobileTapToSyncLyricsSheet(controller: controller, source: source).mobileSheetTheme()
-                }
             } else {
                 LyricsView(lyrics: lyrics, syncedLines: syncedLines, currentTime: currentTime, onSeek: onSeek,
-                           trackTitle: track?.displayTitle, trackArtist: track?.artistDisplay, trackID: track?.id)
+                           trackTitle: track?.displayTitle, trackArtist: track?.artistDisplay, trackID: track?.id,
+                           onShareCard: { lyricCard = $0 })
             }
         }
+        // Outside the two cases above: they change places while the next song begins, and the lines set so far would go.
+        .sheet(item: $syncSource) { source in
+            if let controller = playback ?? studio.playback {
+                MobileTapToSyncLyricsSheet(controller: controller, source: source).mobileSheetTheme()
+            }
+        }
+        .sheet(isPresented: showingLyricCard) {
+            if let lyricCard {
+                LyricShareCardSheet(image: lyricCard).modifier(HoldsWindowLayout(isActive: true))
+            }
+        }
+    }
+
+    private var showingLyricCard: Binding<Bool> {
+        Binding(get: { lyricCard != nil }, set: { if !$0 { lyricCard = nil } })
     }
 }
 
@@ -2616,6 +2740,7 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
     @State private var activeWindowSheet: ActiveWindowSheet?
     @State private var pendingPaletteCommand: IPadPaletteCommand?
     @State private var windowID = UUID()
+    @State private var workspace = IPadWorkspacePresentation()
     @Environment(\.mobilePlaybackController) private var playback
     @Environment(\.nowPlayingLibrary) private var library
     @Environment(\.mobileSyncManager) private var syncManager
@@ -2672,9 +2797,9 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
         case .love:
             if let track = state.currentTrack { actions.onToggleLove(track) }
         case .shuffle:
-            actions.onToggleShuffle()
+            workspace.changeOrder(of: activeController, actions.onToggleShuffle)
         case .repeatMode:
-            actions.onCycleRepeatMode()
+            workspace.changeOrder(of: activeController, actions.onCycleRepeatMode)
         case .inspector:
             cyclePanel()
         case .audioLab:
@@ -2730,7 +2855,9 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
             clock: clock,
             artwork: artwork
         )
+        .modifier(ShowsPlayerAnswers(workspace: workspace))
         .environment(\.playerWindowID, windowID)
+        .environment(workspace)
         .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
         .sheet(item: $activeWindowSheet, onDismiss: {
             guard let command = pendingPaletteCommand else { return }
@@ -2791,8 +2918,8 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
                 onToggleLove: {
                     if let track = state.currentTrack { actions.onToggleLove(track) }
                 },
-                onToggleShuffle: actions.onToggleShuffle,
-                onCycleRepeat: actions.onCycleRepeatMode,
+                onToggleShuffle: { workspace.changeOrder(of: controller, actions.onToggleShuffle) },
+                onCycleRepeat: { workspace.changeOrder(of: controller, actions.onCycleRepeatMode) },
                 onOpenNewWindow: {
                     openWindow(id: MobileWindowID.main)
                 },
@@ -2853,7 +2980,7 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
                     let pos = controller.currentTime
                     Task { @MainActor in
                         guard controller.currentTrack?.id == trackID else { return }
-                        await controller.addBookmark(at: pos)
+                        await workspace.addBookmark(at: pos, in: controller)
                     }
                 },
                 onJumpToPlayingTrack: {

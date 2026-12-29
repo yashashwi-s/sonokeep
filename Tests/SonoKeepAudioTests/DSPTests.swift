@@ -276,6 +276,47 @@ final class DSPTests: XCTestCase {
         }
     }
 
+    /// The higher the sample rate, the closer together lie the numbers of two bass filters. They passed for a small change,
+    /// and the new filter went on with the memory of the old one: 3.2 times the music at 384 kHz.
+    func testABassFilterThatMovesFarNeverThumpsAtAnySampleRate() throws {
+        func profile(_ id: String) throws -> HeadphoneProfile { try XCTUnwrap(HeadphoneProfile.builtIn(id: id)) }
+        func band(_ hz: Double, _ gain: Double) -> [EQBand] { [EQBand(frequencyHz: hz, gainDb: gain, q: 2, filterType: .peaking)] }
+        let changes: [(String, [EQBand], [EQBand])] = [
+            ("headphone", try profile("hifiman-sundara").bands, try profile("sennheiser-hd650").bands),
+            ("other headphone", try profile("audio-technica-ath-m50x").bands, try profile("sennheiser-hd650").bands),
+            ("one band", band(1800, 6), band(84, 6))
+        ]
+        for rate in [44_100.0, 192_000, 384_000] {
+            for (name, before, after) in changes {
+                let equalizer = EqualizerDSP(sampleRate: rate)
+                func apply(_ bands: [EQBand]) {
+                    equalizer.updateConfiguration(enabled: true, preampDb: 0, graphicGainsDb: [], parametricBands: bands, headphoneProfile: nil)
+                }
+                var frame = 0
+                func peak(_ seconds: Double) -> Float {
+                    var left = (0..<Int(rate * seconds)).map { Float(0.25 * sin(2 * .pi * 1000 * Double(frame + $0) / rate + 1.3)) }
+                    var right = left
+                    frame += left.count
+                    for start in stride(from: 0, to: left.count - 511, by: 512) {
+                        left.withUnsafeMutableBufferPointer { l in
+                            right.withUnsafeMutableBufferPointer { r in
+                                equalizer.processStereo(left: l.baseAddress! + start, right: r.baseAddress! + start, frameCount: 512)
+                            }
+                        }
+                    }
+                    return left.dropLast(left.count % 512).map(abs).max() ?? 0
+                }
+                apply(before)
+                equalizer.resetImmediate()
+                _ = peak(0.2)
+                let steadyBefore = peak(0.1)
+                apply(after)
+                let change = peak(0.2)
+                XCTAssertLessThan(change, max(steadyBefore, peak(0.1)) * 1.5, "\(name) at \(rate) Hz")
+            }
+        }
+    }
+
     func testChangingBalanceNightContourOrReplayGainNeverTicks() {
         func planar(_ process: @escaping (UnsafeMutablePointer<Float>, UnsafeMutablePointer<Float>, Int) -> Void)
             -> (UnsafeMutablePointer<Float>, Int) -> Void {

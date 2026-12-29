@@ -41,8 +41,10 @@ public struct MobileRemoteControlView: View {
             if !client.canDisconnect { nearbySection }
             connectionSection
 
-            if client.isConnected {
+            // One missed answer must not take the page away and bring it back a moment later.
+            if client.keepsMacOnPage {
                 nowPlayingSection
+                    .disabled(!client.isConnected)
                 halAndDSPQuickControlsSection
                 macSearchSection
                 if !client.snapshot.queue.isEmpty {
@@ -72,6 +74,7 @@ public struct MobileRemoteControlView: View {
                             }
                         }
                     }
+                    .disabled(!client.isConnected)
                 }
             }
         }
@@ -587,7 +590,7 @@ public struct MobileRemoteControlView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.regular)
-                .disabled(searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(!client.isConnected || searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
 
             if client.isSearching {
@@ -622,6 +625,7 @@ public struct MobileRemoteControlView: View {
                     .buttonStyle(.borderless)
                     .accessibilityLabel("Play \(item.title) next")
                 }
+                .disabled(!client.isConnected)
             }
         }
     }

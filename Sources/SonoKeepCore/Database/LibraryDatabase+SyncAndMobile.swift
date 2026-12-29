@@ -447,21 +447,64 @@ extension LibraryDatabase {
                 try fetchTracks(ids: Array(Set(edits.map(\.trackID))), includeBlobs: true).map { ($0.id, $0) },
                 uniquingKeysWith: { first, _ in first }
             )
+            var historyByTrackID: [UUID: [String: Date]] = [:]
             var changedIDs = Set<UUID>()
+            var recordedEdits: [(previous: Track, updated: Track, timestamp: Date)] = []
             for edit in edits {
                 guard let track = tracks[edit.trackID] else { continue }
+                var history: [String: Date]
+                if let cached = historyByTrackID[track.id] {
+                    history = cached
+                } else {
+                    let loaded = (try? fetchTagEditTimes(trackID: track.id)) ?? [:]
+                    historyByTrackID[track.id] = loaded
+                    history = loaded
+                }
                 let outcome = SyncMergeEngine.mergeTagEdit(
-                    local: track, localOriginDeviceID: localOriginDeviceID, incoming: edit, writePolicy: writePolicy
+                    local: track,
+                    localOriginDeviceID: localOriginDeviceID,
+                    history: history,
+                    incoming: edit,
+                    writePolicy: writePolicy
                 )
                 guard outcome.didChange else { continue }
                 tracks[track.id] = outcome.mergedTrack
                 changedIDs.insert(track.id)
+
+                var snapshotUpdated = outcome.mergedTrack
+                snapshotUpdated.tagsUpdatedAt = edit.updatedAt
+                recordedEdits.append((previous: track, updated: snapshotUpdated, timestamp: edit.updatedAt))
+
+                for field in outcome.appliedFields {
+                    history[field] = max(edit.updatedAt, history[field] ?? edit.updatedAt)
+                }
+                historyByTrackID[track.id] = history
             }
             for (id, hash) in contentSHA256ByID where tracks[id] != nil {
                 tracks[id]?.contentSHA256 = hash
                 changedIDs.insert(id)
             }
             try upsertTracks(changedIDs.compactMap { tracks[$0] }, originDeviceID: peerID)
+            for entry in recordedEdits {
+                let txID = UUID()
+                let snapshot = TagSnapshot(
+                    transactionID: txID,
+                    trackID: entry.previous.id,
+                    filePath: entry.previous.filePath,
+                    createdAt: entry.timestamp,
+                    operationName: "Phone Sync",
+                    previousTrack: entry.previous
+                )
+                let tx = TagEditTransaction(
+                    id: txID,
+                    operationName: "Phone Sync",
+                    createdAt: entry.timestamp,
+                    snapshots: [snapshot],
+                    writePolicyAtCommit: writePolicy,
+                    modifiedFilesOnDisk: false
+                )
+                try saveTagTransaction(tx, updatedTracksByID: [entry.previous.id: entry.updated])
+            }
         }
     }
 
@@ -495,10 +538,21 @@ extension LibraryDatabase {
                     track.isLoved = now.isLoved
                     track.lovedUpdatedAt = now.lovedUpdatedAt
                 }
-                if isNewer(now.tagsUpdatedAt, than: old.tagsUpdatedAt, track.tagsUpdatedAt), let edited = try fetchTrack(id: now.id) {
-                    track.copyDescriptiveTags(from: edited)
-                    track.userEditedFields = edited.userEditedFields
-                    track.tagsUpdatedAt = edited.tagsUpdatedAt
+                let localTagEditedDuringPull = now.tagsUpdatedAt != old.tagsUpdatedAt
+                    && (now.tagsUpdatedAt ?? .distantPast) > (old.tagsUpdatedAt ?? .distantPast)
+                if (isNewer(now.tagsUpdatedAt, than: old.tagsUpdatedAt, track.tagsUpdatedAt)
+                    || (localTagEditedDuringPull && !now.userEditedFields.isEmpty)),
+                   let edited = try fetchTrack(id: now.id) {
+                    if !edited.userEditedFields.isEmpty {
+                        track.copyUserEdits(from: edited)
+                        track.userEditedFields.formUnion(edited.userEditedFields)
+                    } else {
+                        track.copyDescriptiveTags(from: edited)
+                        track.userEditedFields = edited.userEditedFields
+                    }
+                    if let editedAt = edited.tagsUpdatedAt {
+                        track.tagsUpdatedAt = max(editedAt, track.tagsUpdatedAt ?? editedAt)
+                    }
                 }
                 return track
             }, originDeviceID: originDeviceID)
@@ -541,6 +595,75 @@ extension LibraryDatabase {
             try upsertSmartPlaylist(playlist, originDeviceID: originDeviceID)
             return true
         }
+    }
+
+    /// Deletes a manual playlist only if no unpushed local edit exists in `change_log` after `afterChangeLogSeq`.
+    /// Immune to clock skew between Mac and iPhone because it checks local monotonic `change_log` sequence numbers.
+    @discardableResult
+    public func deleteManualPlaylistIfNoLocalEdits(
+        id: UUID,
+        afterChangeLogSeq: Int64,
+        localPeerID: String = "local",
+        originDeviceID: String
+    ) throws -> Bool {
+        try withTransaction {
+            guard try !hasLocalPlaylistEdit(
+                entityType: .manualPlaylist,
+                id: id,
+                afterChangeLogSeq: afterChangeLogSeq,
+                localPeerID: localPeerID
+            ) else {
+                return false
+            }
+            try deleteManualPlaylist(id: id, originDeviceID: originDeviceID)
+            return true
+        }
+    }
+
+    /// Deletes a smart playlist only if no unpushed local edit exists in `change_log` after `afterChangeLogSeq`.
+    @discardableResult
+    public func deleteSmartPlaylistIfNoLocalEdits(
+        id: UUID,
+        afterChangeLogSeq: Int64,
+        localPeerID: String = "local",
+        originDeviceID: String
+    ) throws -> Bool {
+        try withTransaction {
+            guard try !hasLocalPlaylistEdit(
+                entityType: .smartPlaylist,
+                id: id,
+                afterChangeLogSeq: afterChangeLogSeq,
+                localPeerID: localPeerID
+            ) else {
+                return false
+            }
+            try deleteSmartPlaylist(id: id, originDeviceID: originDeviceID)
+            return true
+        }
+    }
+
+    private func hasLocalPlaylistEdit(
+        entityType: ChangeLogEntityType,
+        id: UUID,
+        afterChangeLogSeq: Int64,
+        localPeerID: String
+    ) throws -> Bool {
+        let stmt = try prepare("""
+        SELECT 1 FROM change_log
+        WHERE seq > ?
+          AND entity_type = ?
+          AND LOWER(entity_id) = LOWER(?)
+          AND origin_device_id IN ('local', ?)
+          AND op != ?
+        LIMIT 1;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_int64(stmt, 1, afterChangeLogSeq)
+        Self.bindText(stmt, 2, entityType.rawValue)
+        Self.bindText(stmt, 3, id.uuidString)
+        Self.bindText(stmt, 4, localPeerID)
+        Self.bindText(stmt, 5, ChangeLogOperation.delete.rawValue)
+        return sqlite3_step(stmt) == SQLITE_ROW
     }
 
     private static func readSyncPeer(from stmt: OpaquePointer) -> SyncPeerRecord {
@@ -922,7 +1045,7 @@ extension LibraryDatabase {
 
     public func updatePlayCountSyncedBaseline(trackID: UUID, baseline: Int) throws {
         let handle = try requireHandle()
-        let stmt = try prepare("UPDATE tracks SET play_count_synced_baseline = ? WHERE id = ?;")
+        let stmt = try prepare("UPDATE tracks SET play_count_synced_baseline = MAX(COALESCE(play_count_synced_baseline, 0), ?) WHERE id = ?;")
         defer { sqlite3_finalize(stmt) }
         sqlite3_bind_int(stmt, 1, Int32(clamping: max(0, baseline)))
         Self.bindText(stmt, 2, trackID.uuidString)
