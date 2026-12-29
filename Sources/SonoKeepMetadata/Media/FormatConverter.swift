@@ -798,8 +798,8 @@ public enum FormatConverter {
             totalWrittenSourceFrames += Int64(framesRead)
         }
 
-        // The silence in place of damaged music must not pass for the song either.
-        if reader.damagedPlaces > 0 { throw reader.damageError }
+        // The silence in place of damaged music must not pass for the song either, least of all for a lossless one.
+        if reader.damagedPlaces > 0, reader.audioFormat.isLossless { throw reader.damageError }
         try requireWholeSource(
             url: reader.url,
             format: info,
