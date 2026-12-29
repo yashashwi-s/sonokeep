@@ -1938,12 +1938,20 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         of fromFile: Track, path: String, database: LibraryDatabase
     ) async -> [TrackScanFingerprint] {
         let songs = (try? await database.fetchTracks(filePath: path)) ?? []
-        return songs.filter { abs($0.durationSeconds - fromFile.durationSeconds) < 2 }.map { song in
+        return songs.filter { Self.isEarlierVersion($0, of: fromFile) }.map { song in
             TrackScanFingerprint(
                 id: song.id, filePath: song.filePath, fileSize: song.fileSize, dateModified: song.dateModified,
                 cueTrackNumber: song.cueTrackNumber, sourceID: song.sourceID
             )
         }
+    }
+
+    /// Older versions of the app read the wrong length from some files, for example an MP3 whose bitrate varies, and none
+    /// from others. Then the title and the album say whether it is the same song.
+    nonisolated static func isEarlierVersion(_ song: Track, of fromFile: Track) -> Bool {
+        if abs(song.durationSeconds - fromFile.durationSeconds) < 2 { return true }
+        guard song.cueTrackNumber == nil else { return false }
+        return song.durationSeconds <= 0 || (song.title == fromFile.title && song.album == fromFile.album)
     }
 
     /// The song of the library with the same music as a file that did not change since it was read.

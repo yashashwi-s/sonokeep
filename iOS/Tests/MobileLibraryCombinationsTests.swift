@@ -203,6 +203,39 @@ final class MobileLibraryCombinationsTests: XCTestCase {
         XCTAssertNotEqual(songs.first?.contentSHA256, song.contentSHA256)
     }
 
+    /// Older versions of the app read some files with a wrong length, or with none.
+    @MainActor
+    func testChoosingAFolderAgainKeepsASongThatWasStoredWithAWrongLength() async throws {
+        let importer = makeImporter()
+        let drive = folder.appendingPathComponent("Drive", isDirectory: true)
+        try writeTone("Song.wav", pitch: 300, in: drive)
+        await importer.importFileURLs([drive], linkFolderIfPossible: true)
+        let first = try await database.fetchAllTracks()
+        let song = try XCTUnwrap(first.first)
+        try await database.setRating(trackID: song.id, rating: 80)
+
+        try await database.changeMobileTracks([song.id]) { stored in
+            stored.durationSeconds = 57
+            return true
+        }
+
+        try change("Song.wav", pitch: 900, in: drive)
+        await importer.importFileURLs([drive], linkFolderIfPossible: true)
+        let songs = try await database.fetchAllTracks()
+        XCTAssertEqual(songs.map(\.id), [song.id])
+        XCTAssertEqual(songs.first?.rating, 80)
+        XCTAssertEqual(songs.first?.durationSeconds ?? 0, song.durationSeconds, accuracy: 0.5)
+
+        // Another song that was put in the place of the old one is a new song.
+        let other = Track(filePath: "/a.mp3", title: "Other", album: "Album", durationSeconds: 20)
+        var stored = Track(filePath: "/a.mp3", title: "Song", album: "Album", durationSeconds: 57)
+        XCTAssertFalse(MobileImportManager.isEarlierVersion(stored, of: other))
+        stored.durationSeconds = 0
+        XCTAssertTrue(MobileImportManager.isEarlierVersion(stored, of: other))
+        stored.cueTrackNumber = 3
+        XCTAssertFalse(MobileImportManager.isEarlierVersion(stored, of: other), "One song of several in this file")
+    }
+
     @MainActor
     func testUnlinkingAFolderAroundAnotherKeepsTheSongsThatAreStillLinked() async throws {
         let importer = makeImporter()

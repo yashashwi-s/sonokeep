@@ -3383,13 +3383,18 @@ public final class MobileLibraryStore: ObservableObject {
                   await albumNotesStore.note(forKey: album.new) == nil else { continue }
             let copy = try? await albumNotesStore.save(
                 albumKey: album.new, albumTitle: album.title, albumArtist: album.artist,
-                note: note.note, acquiredNote: note.acquiredNote
+                note: note.note, acquiredNote: note.acquiredNote, updatedAt: await dateForNote(at: album.new)
             )
             guard copy != nil else { continue }
             try? await database.deleteSidecarTombstone(
                 entityKind: SidecarMergeEngine.EntityKind.albumNote, entityID: album.new
             )
         }
+    }
+
+    /// Later than a note deleted there, also by a Mac whose clock runs ahead. Otherwise the next sync deletes this one too.
+    private func dateForNote(at key: String) async -> Date {
+        (try? await database.editTime(afterDeletionOf: key, entityKind: SidecarMergeEngine.EntityKind.albumNote)) ?? Date()
     }
 
     /// A note that was written while the album had the other name would be gone from its page after Undo. Of two notes
@@ -3406,7 +3411,7 @@ public final class MobileLibraryStore: ObservableObject {
             }
             let copy = try? await albumNotesStore.save(
                 albumKey: album.id, albumTitle: album.title, albumArtist: album.albumArtist,
-                note: written.note, acquiredNote: written.acquiredNote
+                note: written.note, acquiredNote: written.acquiredNote, updatedAt: await dateForNote(at: album.id)
             )
             guard copy != nil else { continue }
             try? await database.deleteSidecarTombstone(

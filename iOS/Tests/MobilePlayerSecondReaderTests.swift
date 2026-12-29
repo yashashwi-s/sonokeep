@@ -314,6 +314,22 @@ final class MobilePlayerSecondReaderTests: XCTestCase {
         XCTAssertEqual(newer.recentCustomHexes, ["#112233"])
     }
 
+    /// The Mac writes the frame around the cover into a look file. The iPhone neither read nor wrote it.
+    @MainActor
+    func testALookFileBringsItsFrameAroundTheCover() throws {
+        var shared = MobileStudioSettings()
+        shared.artworkFrame = .sleeve
+        let file = try StudioThemeDocument.decodeValidated(from: shared.themeDocument.encodeValidated())
+        XCTAssertEqual(file.artworkFrame, .sleeve)
+
+        var mine = MobileStudioSettings()
+        mine.open(file)
+        XCTAssertEqual(mine.artworkFrame, .sleeve)
+        // An older file says nothing about the frame.
+        mine.open(StudioThemeDocument(name: "Older", appearance: .default))
+        XCTAssertEqual(mine.artworkFrame, .sleeve)
+    }
+
     /// While a station was on, the widget showed the song paused before it, beside a button that meant the station.
     @MainActor
     func testTheWidgetShowsTheStation() {
