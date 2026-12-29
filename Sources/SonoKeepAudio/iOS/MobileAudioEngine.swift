@@ -2143,7 +2143,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         isPrivateOnlyEngineRunning = false
         isSeeking = false
         if currentTrack?.id != track.id {
-            disarmPracticeInternal(resetDrive: false)
+            // The practice page is about one song. Its button for the normal speed can't be pressed once another one plays.
+            disarmPracticeInternal(resetDrive: true)
         }
         isPrivateAuditionActive = privateAudition
         setAuditionGainTrimDb(auditionGainTrimDb)
