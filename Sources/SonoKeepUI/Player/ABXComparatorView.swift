@@ -119,7 +119,8 @@ public struct ABXComparatorView: View {
             auditionTask = nil
             activeAuditionSlot = nil
             lastAuditionedTrackID = nil
-            if appState.isABXBlindSessionActive {
+            // Only its own test: another window can be in the middle of one.
+            if engine.phase == .running {
                 appState.endABXBlindSession()
             }
         }
