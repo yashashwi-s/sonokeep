@@ -1137,19 +1137,6 @@ public struct DevicesSyncHubView: View {
             }
             .skCard(padding: SKTokens.space12)
         }
-
-        // Honest compact Android roadmap note
-        HStack(spacing: SKTokens.space8) {
-            Image(systemName: "smartphone")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(palette.tertiaryInk)
-            Text("Android companion sync: Coming soon. Sync any Android SD card or folder above today.")
-                .font(SKTokens.captionFont(textSize))
-                .foregroundStyle(palette.secondaryInk)
-            Spacer()
-        }
-        .padding(.horizontal, SKTokens.space12)
-        .padding(.vertical, SKTokens.space8)
     }
 
     // MARK: - Honest Coming Soon Page (iPhone & Android)
@@ -1661,7 +1648,7 @@ public struct DevicesSyncHubView: View {
                 .font(.system(size: textSize.bodyFontSize + 4, weight: .semibold))
                 .foregroundStyle(palette.ink)
 
-            Text("Sync directly with SonoKeep on your iPhone or iPad over local Wi-Fi, or choose a portable drive or folder. Android companion sync is coming soon.")
+            Text("Sync directly with SonoKeep on your iPhone or iPad over local Wi-Fi, or choose a portable drive or folder.")
                 .font(SKTokens.captionFont(textSize))
                 .foregroundStyle(palette.secondaryInk)
                 .fixedSize(horizontal: false, vertical: true)
