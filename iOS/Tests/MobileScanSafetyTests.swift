@@ -401,6 +401,42 @@ final class MobileScanSafetyTests: XCTestCase {
         }
     }
 
+    /// Every start of the app looks at the folder. A song that is only in iCloud came back and went again each time, so the
+    /// whole library was loaded once more and the Mac was told of the song.
+    @MainActor
+    func testASongInICloudIsNoNewsWithEveryLook() async throws {
+        let importer = makeImporter()
+        let (drive, _) = try await linkNumberedSongs(3, with: importer)
+        let file = drive.appendingPathComponent("Song 1.wav"), away = folder.appendingPathComponent("Away.wav")
+        let standIn = drive.appendingPathComponent(".Song 1.wav.icloud")
+        var messages = 0
+        let observer = NotificationCenter.default.addObserver(
+            forName: .sonoKeepMobileLibraryDidChange, object: nil, queue: nil
+        ) { _ in MainActor.assumeIsolated { messages += 1 } }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        func offline() async throws -> [String] {
+            try await database.fetchAllTracks().filter(\.isOffline).map { URL(fileURLWithPath: $0.filePath).lastPathComponent }
+        }
+
+        try FileManager.default.moveItem(at: file, to: away)
+        try Data("stand-in".utf8).write(to: standIn)
+        await importer.rescanLinkedFolders()
+        var names = try await offline()
+        XCTAssertEqual(names, ["Song 1.wav"])
+        XCTAssertEqual(messages, 1)
+        for _ in 0..<3 { await importer.rescanLinkedFolders() }
+        names = try await offline()
+        XCTAssertEqual(names, ["Song 1.wav"])
+        XCTAssertEqual(messages, 1, "Nothing changed, so nothing is loaded again")
+
+        try FileManager.default.removeItem(at: standIn)
+        try FileManager.default.moveItem(at: away, to: file)
+        await importer.rescanLinkedFolders()
+        names = try await offline()
+        XCTAssertEqual(names, [])
+        XCTAssertEqual(messages, 2)
+    }
+
     @MainActor
     func testASongRemovedWhileItsChangedFileIsReadStaysRemoved() async throws {
         let importer = makeImporter()

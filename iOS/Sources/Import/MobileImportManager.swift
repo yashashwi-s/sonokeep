@@ -783,6 +783,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         var sawEveryFolder = true
 
         let knownSources = (try? await database.fetchSources()) ?? []
+        let awayFolders = Set(knownSources.filter { !$0.isOnline }.map(\.id))
         let knownRoots = Dictionary(knownSources.map { ($0.id, $0.rootPath) }, uniquingKeysWith: { first, _ in first })
         let folders = linkedFoldersStore
         for record in currentFolders {
@@ -803,7 +804,11 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 continue
             }
 
-            if await setSource(record.id, isOffline: false, in: database) { updatedOfflineState = true }
+            // The drive is back, and all of its songs with it. In a folder that was there all the time a song can still be
+            // away, because it is only in iCloud. Each of them came back here and went again with every start of the app.
+            if awayFolders.contains(record.id), await setSource(record.id, isOffline: false, in: database) {
+                updatedOfflineState = true
+            }
 
             let newRoot = resolved.record.rootPath
             if await follow(resolved.record, from: knownRoots[record.id], in: database) { updatedOfflineState = true }
@@ -866,7 +871,11 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 }
             }
             if !folderResult.refreshedTrackIDs.isEmpty { updatedOfflineState = true }
-            if await markOffline(evictedTrackIDs, in: database) { updatedOfflineState = true }
+            let alreadyAway = Set(existingManifest.values.joined().filter(\.isOffline).map(\.id))
+            if await markOffline(evictedTrackIDs.filter { !alreadyAway.contains($0) }, in: database) { updatedOfflineState = true }
+            let backAgain = alreadyAway.subtracting(evictedTrackIDs).subtracting(staleTrackIDs)
+                .subtracting(folderResult.refreshedTrackIDs)
+            if await markOffline(Array(backAgain), isOffline: false, in: database) { updatedOfflineState = true }
             missingTrackIDs.append(contentsOf: staleTrackIDs)
             if !isStillThere {
                 try? await database.markSourceOffline(sourceID: record.id, isOffline: true)
@@ -986,11 +995,11 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     }
 
     /// Songs that can't be found now keep their hearts, ratings, plays and playlists. Returns whether anything changed.
-    private func markOffline(_ ids: [UUID], in database: LibraryDatabase) async -> Bool {
+    private func markOffline(_ ids: [UUID], isOffline: Bool = true, in database: LibraryDatabase) async -> Bool {
         guard !ids.isEmpty else { return false }
         let changed = try? await database.changeMobileTracks(ids) { track in
-            guard !track.isOffline else { return false }
-            track.isOffline = true
+            guard track.isOffline != isOffline else { return false }
+            track.isOffline = isOffline
             return true
         }
         return changed?.isEmpty == false
