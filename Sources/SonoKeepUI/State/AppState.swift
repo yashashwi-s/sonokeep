@@ -2346,14 +2346,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             self.databaseOpenError = nil
         } else {
             do {
-                self.database = try LibraryDatabase(url: dbURL)
+                self.database = try LibraryOpening.open(dbURL)
                 self.isUsingInMemoryDatabase = false
                 self.databaseOpenError = nil
             } catch {
                 // If an alternate library failed on launch, fall back to Main Library BEFORE deriving notes/snapshots paths!
                 let fallbackURL = resolvedDir.appendingPathComponent("library.sqlite")
                 if initialLibraryDir.standardizedFileURL.path != resolvedDir.standardizedFileURL.path,
-                   let mainDB = try? LibraryDatabase(url: fallbackURL) {
+                   let mainDB = try? LibraryOpening.open(fallbackURL) {
                     self.database = mainDB
                     self.activeLibraryDirectory = resolvedDir
                     self.isUsingInMemoryDatabase = false

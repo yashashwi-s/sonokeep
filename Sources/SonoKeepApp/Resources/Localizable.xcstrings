@@ -303539,6 +303539,53 @@
         }
       }
     },
+    "The first time after an update, this can take a minute.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beim ersten Mal nach einem Update kann das eine Minute dauern."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The first time after an update, this can take a minute."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La primera vez después de una actualización, esto puede tardar un minuto."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La première fois après une mise à jour, cela peut prendre une minute."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アップデート後の初回は、1分ほどかかることがあります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "업데이트 후 처음에는 1분 정도 걸릴 수 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新后首次打开时，可能需要一分钟。"
+          }
+        }
+      }
+    },
     "The file couldn't be found.": {
       "extractionState": "manual",
       "localizations": {

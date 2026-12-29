@@ -118,6 +118,20 @@ final class UpdateFromVersion1Tests: XCTestCase {
         await database.close()
     }
 
+    /// The first start after the update shows a small window while it works. Later starts and new libraries do not need it.
+    func testOnlyTheFirstOpeningNeedsPreparation() async throws {
+        XCTAssertTrue(LibraryDatabase.needsPreparation(at: library))
+        try await LibraryDatabase(url: library).close()
+        XCTAssertFalse(LibraryDatabase.needsPreparation(at: library))
+        XCTAssertFalse(LibraryDatabase.needsPreparation(at: folder.appendingPathComponent("none.sqlite")))
+
+        // After an update of the system the order of the names has to be looked at again.
+        try run("PRAGMA user_version = 1;", on: library)
+        XCTAssertTrue(LibraryDatabase.needsPreparation(at: library))
+        try await LibraryDatabase(url: library).close()
+        XCTAssertFalse(LibraryDatabase.needsPreparation(at: library))
+    }
+
     /// One setting that this version can't read used to cost all the others in the update.
     func testOneUnreadableSettingCostsNoOther() async throws {
         try run("UPDATE app_preferences SET value_json = replace(value_json, 'braunGraphite', 'gone');", on: library)

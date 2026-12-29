@@ -890,7 +890,8 @@ extension AppState {
             throw SonoKeepError.databaseError("No SonoKeep library.sqlite database found in \(stdDir.lastPathComponent).")
         }
         // Validate DB can open cleanly before registering
-        let probe = try LibraryDatabase(url: dbURL)
+        let isOpen = stdDir.path == activeLibraryDirectory.standardizedFileURL.path
+        let probe = isOpen ? try LibraryDatabase(url: dbURL) : try LibraryOpening.open(dbURL)
         probe.closeSynchronously()
 
         if let existingIdx = libraryCatalog.firstIndex(where: {
@@ -945,7 +946,7 @@ extension AppState {
             guard fm.fileExists(atPath: srcDB.path) else {
                 throw SonoKeepError.databaseError(String(localized: "Source library database not found at \(entry.abbreviatedPath)."))
             }
-            let opened = try LibraryDatabase(url: srcDB)
+            let opened = try LibraryOpening.open(srcDB)
             try await opened.createBackup(to: destDBURL)
             await opened.close()
         }
@@ -1100,7 +1101,7 @@ extension AppState {
             guard FileManager.default.fileExists(atPath: srcDB.path) else {
                 throw SonoKeepError.databaseError("Cannot back up \"\(entry.name)\": library.sqlite does not exist at \(entry.abbreviatedPath).")
             }
-            let opened = try LibraryDatabase(url: srcDB)
+            let opened = try LibraryOpening.open(srcDB)
             defer {
                 Task { await opened.close() }
             }
@@ -1316,7 +1317,7 @@ extension AppState {
             if let validator = libraryOpenValidatorOverride {
                 try validator(targetDir)
             }
-            let newDB = try LibraryDatabase(url: targetDBURL)
+            let newDB = try LibraryOpening.open(targetDBURL)
             openedNewDB = newDB
 
             // Strictly read ALL destination tables & stats (never swallow SQLite corruption!)
