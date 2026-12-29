@@ -1742,6 +1742,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         }
 
         phase = .pausedBackground(remaining: remaining)
+        // The first sync saves thousands of songs in one go. Asleep in the middle of that, iOS would end the app.
+        database.finishRunningChange(within: 2)
         endLegacyBackgroundTaskIfNeeded()
     }
 
