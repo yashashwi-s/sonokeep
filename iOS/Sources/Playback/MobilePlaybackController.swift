@@ -3841,8 +3841,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             try lrcText.write(to: lrcURL, atomically: true, encoding: .utf8)
         }
         // The lyrics in the library go before the file, so the old times there must not come back.
+        // Saved like an edit in the tag editor: without that mark the next sync took the Mac's old times for newer ones.
         if let database, let row = try await database.fetchTrack(id: track.id) {
-            try await database.updateLyrics(trackID: row.id, plain: row.lyricsPlain, syncedLRC: lrcText)
+            var edit = MobileTagEditDraft()
+            edit.lyricsSyncedLRC = .set(lrcText)
+            _ = try await database.commitMobileTagEdit(
+                edit, cover: nil, releaseTypes: [row.id: row.albumReleaseType], to: [row.id], originDeviceID: "local", onProgress: { _ in }
+            )
         }
 
         if currentTrack?.id == track.id {

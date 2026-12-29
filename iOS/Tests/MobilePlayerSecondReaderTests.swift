@@ -201,6 +201,29 @@ final class MobilePlayerSecondReaderTests: XCTestCase {
         XCTAssertEqual(kept.plain, "Words")
     }
 
+    /// The next sync with the Mac brought its old times back, and the Mac never heard of the new ones.
+    func testTheTimesOfTapToSyncOutlastASyncWithTheMac() async throws {
+        let database = try LibraryDatabase(inMemory: true)
+        var song = try writeSong("Timed here")
+        song.lyricsPlain = "Words"
+        song.lyricsSyncedLRC = "[00:09.00]Words"
+        song.tagsUpdatedAt = Date(timeIntervalSinceNow: -3_600)
+        try await database.upsertTracks([song])
+        let player = try makePlayer(database: database)
+        defer { player.stopPlayback() }
+        try await player.saveSyncedLRC("[00:02.00]Words", for: song)
+
+        let kept = try await database.fetchTrack(id: song.id)
+        let row = try XCTUnwrap(kept)
+        XCTAssertEqual(row.lyricsSyncedLRC, "[00:02.00]Words")
+        XCTAssertEqual(row.userEditedFields, [TrackMetadataField.lyrics.rawValue])
+        let log = try await database.fetchChangeLog(afterSeq: 0)
+        XCTAssertTrue(log.contains { $0.op == .tagEdit && $0.entityID == song.id.uuidString }, "The Mac has to hear of it")
+        let merged = SyncMergeEngine.mergePulledTrack(local: row, localPeerID: "phone", remote: song, remoteOrigin: "mac")
+        XCTAssertEqual(merged.lyricsSyncedLRC, "[00:02.00]Words")
+        XCTAssertEqual(merged.lyricsPlain, "Words")
+    }
+
     /// The songs of a CUE album are one file on the phone. The words of one were shown with all the others.
     func testTimesOfASongInACueAlbumStayWithThatSong() async throws {
         let database = try LibraryDatabase(inMemory: true)
