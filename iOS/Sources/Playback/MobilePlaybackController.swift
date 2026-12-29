@@ -2255,7 +2255,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             return token
         }
         if activeAuditionSnapshot == nil {
-            recordListeningWallClockTick()
+            finalizePlaySessionDurationIfNeeded()
             pauseSleepTimerCountdownIfNeeded()
             if albumSessionController.isSessionActive {
                 albumSessionController.handlePaused()
@@ -2359,10 +2359,20 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
         let resolution = resolvePlayableTrack(snapshot.queue[safeIndex], queueIndex: safeIndex)
         if resolution.existsOnDisk {
+            let heard = (id: playSessionTrackID, seconds: playSessionAccumulatedSeconds, isCounted: playSessionHasRecordedPlay,
+                         countedAt: playSessionRecordedAt, isSent: hasScrobbledCurrentPlay, unsent: scrobbleBaseline)
             await startPlayingCurrentQueueIndex(
                 startAtSeconds: restoredPosition,
                 startPaused: true
             )
+            // The song goes on where it was. Counted anew, one play of it became two, here and on Last.fm.
+            if let id = heard.id, id == playSessionTrackID, playSessionAccumulatedSeconds == 0 {
+                playSessionAccumulatedSeconds = heard.seconds
+                playSessionHasRecordedPlay = heard.isCounted
+                playSessionRecordedAt = heard.countedAt
+                hasScrobbledCurrentPlay = heard.isSent
+                scrobbleBaseline = heard.unsent
+            }
             if albumSessionController.isSessionActive {
                 albumSessionController.handlePaused()
             }
@@ -2830,6 +2840,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private func schedulePlayback(at elapsed: Double, playing: Bool) {
         playbackGeneration += 1
         let generation = playbackGeneration
+        finalizePlaySessionDurationIfNeeded()
         engine.stop()
         currentTrack = queue[currentQueueIndex]
         currentTime = elapsed
@@ -5704,12 +5715,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             updated.lastPlayed = playedAt
             currentTrack = updated
         }
-        if queue.indices.contains(currentQueueIndex) && queue[currentQueueIndex].id == track.id {
-            // One assignment: each one copies the whole queue.
-            var played = queue[currentQueueIndex]
-            played.playCount += 1
-            played.lastPlayed = playedAt
-            queue[currentQueueIndex] = played
+        // Every copy of it in the queue: the next one would tell the library the same number again.
+        let copies = queue.indices.filter { queue[$0].id == track.id }
+        for place in copies {
+            queue[place].playCount = track.playCount + 1
+            queue[place].lastPlayed = playedAt
         }
 
         guard let database else { return }

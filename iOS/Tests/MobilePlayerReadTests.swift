@@ -182,4 +182,65 @@ final class MobilePlayerReadTests: XCTestCase {
             }
         }
     }
+
+    // MARK: - Counting plays
+
+    /// The journal knows how long a song was heard. When the song was removed from the queue, a change of the queue was
+    /// taken back or a preview was opened, only the half minute was kept after which a play counts.
+    func testTheTimeASongWasHeardIsKeptHoweverItEnds() async throws {
+        let songs = try await writeSongs("A", "B")
+        for way in 0..<3 {
+            try await database.clearPlayHistory()
+            let player = try makePlayer()
+            defer { player.stopPlayback() }
+            await player.play(tracks: [songs[1]], startingAt: 0)
+            await player.play(tracks: songs, startingAt: 0)
+            await player.recordListeningElapsedForTesting(seconds: 31)
+            await player.recordListeningElapsedForTesting(seconds: 20)
+            switch way {
+            case 0: player.removeQueueItem(at: [0])
+            case 1: player.undoLastQueueMutation()
+            default: _ = player.beginPrivateAudition()
+            }
+            await player.waitForPendingQueueWrites()
+            let plays = try await database.fetchPlayHistory(limit: 5)
+            XCTAssertEqual(plays.map(\.trackTitle), ["A"], "way \(way)")
+            XCTAssertEqual(plays.first?.durationPlayedSeconds ?? 0, 51, accuracy: 1, "way \(way)")
+        }
+    }
+
+    /// Half a song, a preview of another one, and the other half: that is one play, not two.
+    func testASongInterruptedByAPreviewIsCountedOnce() async throws {
+        let songs = try await writeSongs("A", "B")
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        await player.play(tracks: songs, startingAt: 0)
+        await player.recordListeningElapsedForTesting(seconds: 31)
+        await player.endPrivateAudition(token: player.beginPrivateAudition())
+        XCTAssertEqual(player.currentTrack?.title, "A")
+        await player.recordListeningElapsedForTesting(seconds: 31)
+        await player.nextTrack()
+        await player.waitForPendingQueueWrites()
+        let plays = try await database.fetchPlayHistory(limit: 5)
+        XCTAssertEqual(plays.count, 1)
+        XCTAssertEqual(plays.first?.durationPlayedSeconds ?? 0, 62, accuracy: 1)
+        let counted = try await database.fetchTrack(id: songs[0].id)
+        XCTAssertEqual(counted?.playCount, 1)
+    }
+
+    /// A song that is in the queue twice was told to the library with the same number of plays twice.
+    func testBothCopiesOfASongCount() async throws {
+        let one = try await writeSongs("A")[0]
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        await player.play(tracks: [one, one], startingAt: 0)
+        await player.recordListeningElapsedForTesting(seconds: 31)
+        XCTAssertEqual(player.queue.map(\.playCount), [1, 1])
+        await player.nextTrack()
+        await player.recordListeningElapsedForTesting(seconds: 31)
+        XCTAssertEqual(player.currentTrack?.playCount, 2)
+        XCTAssertEqual(player.queue.map(\.playCount), [2, 2])
+        let counted = try await database.fetchTrack(id: one.id)
+        XCTAssertEqual(counted?.playCount, 2)
+    }
 }
