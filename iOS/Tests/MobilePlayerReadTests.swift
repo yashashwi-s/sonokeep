@@ -266,4 +266,23 @@ final class MobilePlayerReadTests: XCTestCase {
         player.handleRouteChange(kind: .carPlay, name: "Car", reason: .newDeviceAvailable)
         XCTAssertTrue(player.isPlaying)
     }
+
+    // MARK: - Practice
+
+    /// Next on the Lock Screen while a passage was practised slowly: all the songs after it stayed slow, and the button that
+    /// brings back the normal speed was gone.
+    func testTheNextSongIsNotSlowAfterPractising() async throws {
+        let songs = try await writeSongs("A", "B")
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        await player.play(tracks: songs, startingAt: 0)
+        let loop = TrackPracticeLoop(trackID: songs[0].id, trackPath: songs[0].filePath, name: "Solo", startSeconds: 5, endSeconds: 10)
+        try await player.armPractice(loop, drive: PracticeDrive(mode: .lock, rate: 0.7), plan: nil)
+        XCTAssertEqual(player.engine.practiceDrive.rate, 0.7)
+        await player.nextTrack()
+        XCTAssertEqual(player.currentTrack?.title, "B")
+        XCTAssertFalse(player.engine.isEngineLoopArmed)
+        XCTAssertEqual(player.engine.practiceDrive, .unity)
+        XCTAssertEqual(player.engine.effectivePracticeRatios.effectiveMediaRate, 1)
+    }
 }
