@@ -2269,6 +2269,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     internal var savedLayoutsTask: Task<Void, Never>?
     internal var watcherTask: Task<Void, Never>?
     internal var backupTask: Task<Void, Never>?
+    /// A failed automatic backup is said once, and again only after one that worked.
+    internal var hasSaidFailedBackup = false
     var autoDJTopUpTask: Task<Void, Never>?
     var cancellables: Set<AnyCancellable> = []
     var activeSecurityScopedURLs: [UUID: URL] = [:]

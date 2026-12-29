@@ -85,13 +85,15 @@ extension AppState {
                     try? FileManager.default.removeItem(at: old.url)
                 }
             }.value
+            hasSaidFailedBackup = false
             if !silent { showToast(String(localized: "Backup Created"), detail: destination.lastPathComponent) }
             return true
         } catch {
             if error is LibraryFileDamagedError, activeLibraryGeneration == generation {
                 await offerLibraryBackup(.damaged)
-            } else if !silent {
-                showToast(String(localized: "Backup Failed"), detail: error.plainText, isError: true)
+            } else if !silent || (!hasSaidFailedBackup && activeLibraryGeneration == generation) {
+                hasSaidFailedBackup = true
+                showToast(String(localized: "Backup Failed"), detail: error.plainText, isError: true, durationSeconds: silent ? 12 : 3.5)
             }
             return false
         }
