@@ -642,7 +642,20 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         guard isSecondaryWindow else { return }
         hasUnsavedInspectorChanges = false
         inspectorLyricsDraft = nil
+        inspectorTagsDraftCoordinator.detachHandlers()
         discardPendingDeferredEditPrompts()
+    }
+
+    /// Releases view-owned closures when a window closes so secondary window states cannot be retained in cycles.
+    public func releaseWindowViewClosures() {
+        inspectorUnsavedTransitionHandler = nil
+        pendingInspectorGuardedAction = nil
+        inspectorTagsDraftCoordinator.detachHandlers()
+        if isSecondaryWindow {
+            inspectorTagsDraftCoordinator.savedSnapshot = nil
+        }
+        activeCoverPreviewOnApplied = nil
+        toastActionHandler = nil
     }
 
     /// The same for Close All, asked of every window.

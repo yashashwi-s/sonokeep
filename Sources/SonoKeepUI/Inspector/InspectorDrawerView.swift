@@ -339,6 +339,13 @@ internal final class InspectorTagsDraftCoordinator: ObservableObject {
         discardHandler?()
         hasUnsavedChanges = false
     }
+
+    func detachHandlers() {
+        applyHandler = nil
+        discardHandler = nil
+        buildCommitPayload = nil
+        currentDraft = nil
+    }
 }
 
 public struct InspectorDrawerView: View {
@@ -532,9 +539,16 @@ public struct InspectorDrawerView: View {
                 heldLyricsTrack = draft.track
             }
             appState.hasUnsavedInspectorChanges = tagsDraftCoordinator.hasUnsavedChanges
-            appState.inspectorUnsavedTransitionHandler = { continuation in
-                if appState.inspectorTab == .tags && tagsDraftCoordinator.hasUnsavedChanges && !allowLeaveWithoutPrompt {
-                    pendingUnsavedAction = .externalTransition(continuation)
+            let pendingActionBinding = $pendingUnsavedAction
+            let allowLeaveBinding = $allowLeaveWithoutPrompt
+            appState.inspectorUnsavedTransitionHandler = { [weak appState, weak coordinator = tagsDraftCoordinator] continuation in
+                if let appState,
+                   let coordinator,
+                   appState.inspectorTab == .tags,
+                   coordinator.hasUnsavedChanges,
+                   !allowLeaveBinding.wrappedValue
+                {
+                    pendingActionBinding.wrappedValue = .externalTransition(continuation)
                 } else {
                     continuation()
                 }
@@ -589,6 +603,7 @@ public struct InspectorDrawerView: View {
                 {
                     handleUnexpectedCloseWithUnsavedEdits()
                 }
+                tagsDraftCoordinator.detachHandlers()
             }
         }
         .alert(
@@ -644,7 +659,7 @@ public struct InspectorDrawerView: View {
     }
 
     private func handleUnexpectedCloseWithUnsavedEdits() {
-        let draft = tagsDraftCoordinator.currentDraft?()
+        let draft = tagsDraftCoordinator.currentDraft?() ?? tagsDraftCoordinator.savedSnapshot
         let alert = NSAlert()
         alert.messageText = String(localized: "Apply Unsaved Tag Changes?")
         alert.informativeText = String(localized: "You have unsaved tag edits. Apply them before closing the inspector, or discard your changes.")
@@ -1271,6 +1286,7 @@ private struct InspectorTagsEditorTab: View {
                 draftCoordinator.savedSnapshot = captureDraftSnapshot()
             } else {
                 draftCoordinator.savedSnapshot = nil
+                draftCoordinator.detachHandlers()
             }
             heldTracksForHeader = nil
             valuesReader.stop()
@@ -4218,7 +4234,7 @@ struct InspectorAlbumNotesSection: View {
         }
         let identity = await withTaskCancellationHandler { await scan.value } onCancel: { scan.cancel() }
         guard !Task.isCancelled else { return identity }
-        if identityCache.revision != revision { identityCache = (revision, [:]) }
+        if identityCache.revision != revision || identityCache.entries.count >= 512 { identityCache = (revision, [:]) }
         identityCache.entries[cacheKey] = identity
         return identity
     }
