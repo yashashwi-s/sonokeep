@@ -970,6 +970,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private var sleepTimerTickTask: Task<Void, Never>?
     private var sleepFadeTriggered: Bool = false
     internal private(set) var isAppInBackground: Bool = false
+    internal private(set) var backgroundSaveTask: Task<Void, Never>?
 
     // Async asset loading & lifecycle observers
     private var assetLoadTask: Task<Void, Never>?
@@ -4495,10 +4496,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
         // The library lies in a folder shared with the widgets. iOS ends an app that is suspended while it writes there.
         let time = MobileBackgroundTime("Save")
-        Task { @MainActor in
+        backgroundSaveTask = Task { @MainActor in
             await persistActiveSavedQueueSnapshotIfNeeded()
             await waitForPendingQueueWrites()
             await database?.waitForEarlierWork()
+            await waitForSavedSession()
             time.end()
         }
     }

@@ -180,4 +180,69 @@ final class MobileNeonInterruptionModelTests: XCTestCase {
         XCTAssertTrue(controller.isPlaying)
         XCTAssertFalse(engine.isInterrupted, "Explicit play() starting playback must clear stale isInterrupted when iOS omitted .ended")
     }
+
+    func testHandleEnterBackgroundFlushesImplicitSessionBeforeBackgroundSaveCompletes() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let defaults = makeIsolatedDefaults("bg-flush")
+        let placeDefaults = makeIsolatedDefaults("bg-flush-place")
+        let sessionFile = tempDir.appendingPathComponent("bg-flush-session.json")
+
+        var tracks: [Track] = []
+        for idx in 0..<3 {
+            let wav = tempDir.appendingPathComponent("bg-\(idx).wav")
+            try writeWAV(to: wav, durationSeconds: 3.0, frequencyHz: 330 + Double(idx) * 110)
+            tracks.append(makeTrack(url: wav, title: "BG Song \(idx)", durationSeconds: 3.0))
+        }
+        try await db.upsertTracks(tracks)
+
+        let engine = MobileAudioEngine(enableAudioSession: false)
+        let first = MobilePlaybackController(
+            database: db,
+            engine: engine,
+            userDefaults: defaults,
+            enableSystemIntegration: false,
+            placeDefaults: placeDefaults,
+            sessionStorageURL: sessionFile
+        )
+
+        await first.play(tracks: tracks, startingAt: 1, sourceLabel: "BG Queue", elapsedSeconds: 0.0, startPaused: false)
+        first.seek(to: 1.25)
+        engine.handleInterruptionNotification(
+            typeRaw: AVAudioSession.InterruptionType.began.rawValue,
+            optionsRaw: nil
+        )
+        XCTAssertFalse(first.isPlaying)
+
+        first.handleEnterBackground()
+        // Awaiting backgroundSaveTask alone (without calling waitForSavedSession) must guarantee the session file is written.
+        await first.backgroundSaveTask?.value
+
+        let savedSnapshot = MobilePlaybackController.loadImplicitSessionSnapshot(
+            fileURL: sessionFile,
+            defaultsData: defaults.data(forKey: "audio.sonokeep.mobile.implicitSession.v1")
+        )
+        XCTAssertEqual(savedSnapshot?.queueTrackIDs, tracks.map(\.id))
+        XCTAssertEqual(savedSnapshot?.currentQueueIndex, 1)
+        XCTAssertEqual(savedSnapshot?.elapsedSeconds ?? -1, 1.25, accuracy: 0.25)
+
+        // Simulate iOS terminating the backgrounded app (without calling stopPlayback's checkpoint)
+        // and cold relaunching a fresh controller.
+        first.engine.stop()
+        let relaunched = MobilePlaybackController(
+            database: db,
+            engine: MobileAudioEngine(enableAudioSession: false),
+            userDefaults: defaults,
+            enableSystemIntegration: false,
+            placeDefaults: placeDefaults,
+            sessionStorageURL: sessionFile
+        )
+        defer { relaunched.stopPlayback() }
+        await relaunched.restoreLastSessionIfNeeded()
+
+        XCTAssertEqual(relaunched.queue.map(\.id), tracks.map(\.id))
+        XCTAssertEqual(relaunched.currentQueueIndex, 1)
+        XCTAssertEqual(relaunched.currentTrack?.id, tracks[1].id)
+        XCTAssertEqual(relaunched.currentTime, 1.25, accuracy: 0.25)
+        XCTAssertFalse(relaunched.isPlaying, "Cold relaunch after system termination must stay paused at the saved position")
+    }
 }
