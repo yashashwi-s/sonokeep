@@ -66,11 +66,7 @@ public struct LyricsSyncStudioSheet: View {
 
             HStack(spacing: 8) {
                 Button {
-                    if appState.currentTrack?.id == track.id {
-                        appState.togglePlayPause()
-                    } else {
-                        Task { await appState.playTrack(track) }
-                    }
+                    appState.togglePlayPause(ofShown: track)
                 } label: {
                     Label(
                         appState.currentTrack?.id == track.id && appState.playbackStatus == .playing ? "Pause" : "Play Track",

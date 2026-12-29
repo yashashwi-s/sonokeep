@@ -333,6 +333,52 @@ final class PlayGoesOnTests: XCTestCase {
         XCTAssertEqual(state.currentTimeSeconds, 42, accuracy: 0.1)
     }
 
+    /// Home names a song and offers to resume it. After the last song of the queue the button played the first song of the library.
+    func testResumeOnHomePlaysTheSongItNamesAfterTheQueueEnded() async throws {
+        try await addSilentRows(3)
+        state.queueManager.replaceQueue([songs[2].id], startAt: 0)
+        state.syncQueueSnapshot()
+        state.currentTrack = songs[2]
+        await state.handleTrackDidFinish(songs[2])
+        state.togglePlayPause(ofShown: songs[2], inContext: [songs[2]])
+        await pause(0.4)
+        XCTAssertEqual(state.queueManager.queue, [songs[2].id])
+        XCTAssertEqual(state.currentTrack?.id, songs[2].id)
+    }
+
+    /// With another song selected in a list, the same button played that one.
+    func testResumeOnHomePlaysTheSongItNamesWhateverIsSelected() async throws {
+        try await addSilentRows(3)
+        state.queueManager.replaceQueue(songs.map(\.id), startAt: 1)
+        state.syncQueueSnapshot()
+        state.currentTrack = songs[1]
+        state.selectedTrackIDs = [songs[0].id]
+        XCTAssertTrue(state.selectionChangedSinceStop)
+        state.togglePlayPause(ofShown: songs[1], inContext: [songs[1]])
+        await pause(0.4)
+        XCTAssertEqual(state.queueManager.queue, songs.map(\.id))
+        XCTAssertEqual(state.queueManager.currentIndex, 1)
+        XCTAssertEqual(state.currentTrack?.id, songs[1].id)
+    }
+
+    /// The playlists kept the removed songs in memory, and the next song added wrote them back into the database.
+    func testRemovingAMusicFolderEmptiesThePlaylistsToo() async throws {
+        try await addSilentRows(2)
+        let source = LibrarySource(name: "Drive", rootPath: "/Volumes/Walk/Music")
+        try await state.database.upsertSource(source)
+        state.sources = try await state.database.fetchSources()
+        let going = Track(sourceID: source.id, filePath: "/Volumes/Walk/Music/1.flac", title: "Going")
+        try await state.database.upsertTracks([going])
+        await state.reloadTracksFromDatabase()
+        await state.createManualPlaylist(name: "Mix", trackIDs: [going.id, songs[0].id])
+        let playlist = try XCTUnwrap(state.manualPlaylists.first { $0.name == "Mix" })
+        await state.removeSource(source, deleteTracks: true)
+        XCTAssertEqual(state.manualPlaylists.first { $0.id == playlist.id }?.trackIDs, [songs[0].id])
+        await state.addTracks([songs[1].id], toManualPlaylist: playlist.id)
+        let saved = try await state.database.fetchManualPlaylists().first { $0.id == playlist.id }
+        XCTAssertEqual(saved?.trackIDs, [songs[0].id, songs[1].id])
+    }
+
     // MARK: With real sound
 
     func testARestoredSessionWaitsAtItsPlace() async throws {
@@ -409,5 +455,35 @@ final class PlayGoesOnTests: XCTestCase {
         // This station cannot be reached and may have given up by itself. Switched off by the song, it says no error.
         let radio = state.internetRadioPlayer
         XCTAssertTrue(radio.activeStation != nil || radio.lastError != nil)
+    }
+
+    /// The player went empty, but the music of the removed folder played on.
+    func testRemovingAMusicFolderStopsItsSong() async throws {
+        try await addRealSongs(seconds: [20])
+        let source = LibrarySource(name: "Songs", rootPath: folder.path)
+        try await state.database.upsertSource(source)
+        state.sources = try await state.database.fetchSources()
+        songs[0].sourceID = source.id
+        try await state.database.upsertTracks(songs)
+        await state.reloadTracksFromDatabase()
+        await state.playTracks(songs)
+        await eventually { self.state.playbackEngine.status == .playing }
+        XCTAssertEqual(state.playbackEngine.status, .playing)
+        await state.removeSource(source, deleteTracks: true)
+        XCTAssertEqual(state.playbackEngine.status, .stopped)
+        XCTAssertNil(state.currentTrack)
+        XCTAssertTrue(state.queueManager.queue.isEmpty)
+    }
+
+    /// Nothing comes before the first song, so Previous begins it again, also in its first three seconds.
+    func testPreviousInTheFirstSongBeginsItAgain() async throws {
+        try await addRealSongs(seconds: [20])
+        await state.playTracks(songs)
+        await eventually { self.state.currentTimeSeconds > 1.5 }
+        try XCTSkipIf(state.currentTimeSeconds > 2.5, "This machine is too slow for the first three seconds")
+        await state.previousTrack()
+        let isAtTheBeginning = await eventually(within: 1) { self.state.playbackEngine.liveCurrentTimeSeconds < 1 }
+        XCTAssertTrue(isAtTheBeginning)
+        XCTAssertEqual(state.playbackEngine.currentTrack?.id, songs[0].id)
     }
 }
