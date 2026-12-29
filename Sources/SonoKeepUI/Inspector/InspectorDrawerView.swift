@@ -3148,8 +3148,11 @@ internal struct InspectorLyricsTab: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .frame(maxWidth: .infinity)
-                    .disabled(isLibraryOnly || !hasEditedLyricsContent)
-                    .help(isLibraryOnly ? "Turn on Safe Tag Writing in Settings ▸ General" : "Save sidecar lyrics file next to the audio file")
+                    .disabled(isLibraryOnly || !hasEditedLyricsContent || !Self.canHaveOwnFile(track))
+                    .help(
+                        isLibraryOnly ? "Turn on Safe Tag Writing in Settings ▸ General"
+                            : Self.canHaveOwnFile(track) ? "Save sidecar lyrics file next to the audio file" : "CUE tracks save to Library only"
+                    )
 
                     Button {
                         guard session.isReady else { return }
@@ -3450,8 +3453,12 @@ internal struct InspectorLyricsTab: View {
         isFetching = false
     }
 
+    /// The songs of a CUE album share one file, so words beside it would show with every other song too. "Embed in Tag" keeps
+    /// them in the library.
+    static func canHaveOwnFile(_ track: Track) -> Bool { track.cueSheetPath == nil && track.cueTrackNumber == nil }
+
     private func requestSaveSidecarFile() {
-        guard session.isReady else { return }
+        guard session.isReady, Self.canHaveOwnFile(track) else { return }
         guard appState.preferences.tagWritePolicy == .canWriteTags else {
             let msg = String(localized: "Turn on Safe Tag Writing in Settings ▸ General.")
             statusText = msg

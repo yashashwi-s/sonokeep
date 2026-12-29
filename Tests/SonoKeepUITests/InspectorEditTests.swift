@@ -21,6 +21,15 @@ final class InspectorEditTests: XCTestCase {
         XCTAssertEqual(InspectorTagsDraftSnapshot.customKey(for: "New", among: ["Mood Color"]), "New")
     }
 
+    /// The songs of a CUE album share one file. "Save .lrc" put the words of one beside it, and every other song showed them.
+    func testWordsOfASongInACueAlbumGetNoFileOfTheirOwn() {
+        var song = Track(filePath: "/Music/Album.flac", format: .flac, title: "Song")
+        XCTAssertTrue(InspectorLyricsTab.canHaveOwnFile(song))
+        song.cueSheetPath = "/Music/Album.cue"
+        song.cueTrackNumber = 2
+        XCTAssertFalse(InspectorLyricsTab.canHaveOwnFile(song))
+    }
+
     // MARK: - While the files are written
 
     func testOnlyWhatWasTypedAfterSavingStaysUnsaved() throws {

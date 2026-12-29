@@ -191,6 +191,29 @@ final class MobilePlayerSecondReaderTests: XCTestCase {
         XCTAssertEqual(kept.plain, "Words")
     }
 
+    /// The songs of a CUE album are one file on the phone. The words of one were shown with all the others.
+    func testTimesOfASongInACueAlbumStayWithThatSong() async throws {
+        let database = try LibraryDatabase(inMemory: true)
+        var first = try writeSong("Album")
+        first.cueSheetPath = "/Mac/Album.cue"
+        first.cueTrackNumber = 1
+        first.cueStartSeconds = 0
+        first.cueEndSeconds = 0.5
+        var second = first
+        second.id = UUID()
+        second.title = "Second"
+        second.cueTrackNumber = 2
+        second.cueStartSeconds = 0.5
+        second.cueEndSeconds = nil
+        try await database.upsertTracks([first, second])
+        let player = try makePlayer(database: database)
+        defer { player.stopPlayback() }
+        try await player.saveSyncedLRC("[00:02.00]Words", for: first)
+        let kept = try await database.fetchLyrics(trackID: first.id)
+        XCTAssertEqual(kept.syncedLRC, "[00:02.00]Words")
+        XCTAssertTrue(LyricsManager.loadLyrics(for: URL(fileURLWithPath: second.filePath), track: second).isEmpty)
+    }
+
     // MARK: - The radio
 
     /// Heart, bookmark and Play/Pause in Control Center, widgets and CarPlay meant the song paused before the radio.
