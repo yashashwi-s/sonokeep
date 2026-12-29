@@ -285,4 +285,38 @@ final class MobilePlayerReadTests: XCTestCase {
         XCTAssertEqual(player.engine.practiceDrive, .unity)
         XCTAssertEqual(player.engine.effectivePracticeRatios.effectiveMediaRate, 1)
     }
+
+    // MARK: - Undo
+
+    /// The song kept the heart, the tags and the path from before it was removed. After its folder had moved it could not
+    /// be played any more.
+    func testUndoBringsASongBackAsItIsNow() async throws {
+        let songs = try await writeSongs("A", "B", "C")
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        await player.play(tracks: songs, startingAt: 0)
+        player.removeQueueItem(at: [1])
+        var changed = songs[1]
+        changed.title = "New"
+        changed.isLoved = true
+        changed.filePath = folder.appendingPathComponent("Elsewhere.wav").path
+        try FileManager.default.moveItem(atPath: songs[1].filePath, toPath: changed.filePath)
+        player.syncUpdatedTracks([changed])
+        player.undoLastQueueMutation()
+        XCTAssertEqual(titles(player), ["A", "New", "C"])
+        XCTAssertTrue(player.queue[1].isLoved)
+        await player.nextTrack()
+        XCTAssertTrue(player.isPlaying)
+        XCTAssertNil(player.lastPlaybackError)
+        XCTAssertTrue(player.isCurrentTrackLoved)
+
+        // The same for Redo.
+        player.undoLastQueueMutation()
+        player.enqueueNext([changed])
+        player.undoLastQueueMutation()
+        changed.title = "Newest"
+        player.syncUpdatedTracks([changed])
+        player.redoLastQueueMutation()
+        XCTAssertTrue(player.queue.filter { $0.id == changed.id }.allSatisfy { $0.title == "Newest" })
+    }
 }

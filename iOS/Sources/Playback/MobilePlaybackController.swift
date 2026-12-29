@@ -4126,6 +4126,15 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
         let newest = Dictionary(songs.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
         let changed = Set(newest.keys)
+        // A song that Undo brings back has the heart, the tags and the place on the disk it has now.
+        for step in undoStack.indices {
+            let old = undoStack[step].leaving.indices.filter { changed.contains(undoStack[step].leaving[$0].id) }
+            Self.replace(old, in: &undoStack[step].leaving, with: newest)
+        }
+        for step in redoStack.indices {
+            let old = redoStack[step].leaving.indices.filter { changed.contains(redoStack[step].leaving[$0].id) }
+            Self.replace(old, in: &redoStack[step].leaving, with: newest)
+        }
         let places = queue.indices.filter { changed.contains(queue[$0].id) }
         guard !places.isEmpty else { return }
         Self.replace(places, in: &queue, with: newest)
