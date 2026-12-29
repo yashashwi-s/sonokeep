@@ -128,14 +128,15 @@ private final class FlightOutput {
 @MainActor @Observable
 final class MacListeningFlightCoordinator {
     enum Phase { case idle, preparing, ready, listening, keeping, kept, failed }
-    unowned let state: AppState
+    @ObservationIgnored weak var state: AppState?
     private let owner = UUID()
     private var generation = 0
     private var output: FlightOutput?
-    private var clock: Task<Void,Never>?
+    @ObservationIgnored private var clock: Task<Void,Never>?
     private var pair: FlightPCM?
     private var starting = false
-    private var job: Task<Void,Never>?
+    @ObservationIgnored private var startTask: Task<Void,Never>?
+    @ObservationIgnored private var job: Task<Void,Never>?
     var phase = Phase.idle
     var flight: ListeningFlight?
     var images: [String:NSImage] = [:]
@@ -158,6 +159,12 @@ final class MacListeningFlightCoordinator {
 
     init(state: AppState) { self.state = state }
 
+    deinit {
+        startTask?.cancel()
+        clock?.cancel()
+        job?.cancel()
+    }
+
     func prepare() async {
         guard phase == .idle || phase == .failed else { return }
         generation += 1
@@ -177,11 +184,18 @@ final class MacListeningFlightCoordinator {
         }
     }
 
+    private func scheduleStart() {
+        startTask?.cancel()
+        startTask = Task { [weak self] in
+            await self?.start()
+        }
+    }
+
     func select(_ track: Int, play: Bool = false, album: Bool = false) {
         guard let flight, flight.tracks.indices.contains(track), phase != .keeping else { return }
         if comparing && !album && (track == 0 || track == 4) {
             index = track
-            if play && !playing { Task { await start() } }
+            if play && !playing { scheduleStart() }
             return
         }
         let resume = playing || play
@@ -189,34 +203,45 @@ final class MacListeningFlightCoordinator {
         index = track
         self.album = album
         seconds = 0
-        if resume { Task { await start() } }
+        if resume { scheduleStart() }
     }
 
     func seek(_ seconds: Double) {
         let resume = playing
         pause()
         self.seconds = max(0,min(seconds,max(0,duration-0.01)))
-        if resume { Task { await start() } }
+        if resume { scheduleStart() }
     }
 
     func start() async {
         guard let flight, !starting, phase == .ready || phase == .kept else { return }
+        guard let initialState = state else { return }
         starting = true
         generation += 1
         let version = generation
         message = nil
-        let root = state.musicRoot
-        let lease = root.privateListen
+        let lease = initialState.musicRoot.privateListen
         let selected = index, full = album
         do {
             let pcm: FlightPCM
             if comparing, let pair { pcm = pair }
             else { pcm = try await Task.detached { try FlightPCM.decode(flight,index: selected,album: full) }.value }
-            guard version == generation else { return }
-            let token = try await lease.acquire(root,owner: owner) { [weak self] in self?.stopOutput() }
-            guard version == generation else { lease.finish(token,resume: false); return }
+            guard version == generation, !Task.isCancelled else {
+                if version == generation { starting = false }
+                return
+            }
+            guard let liveRoot = self.state?.musicRoot else {
+                if version == generation { starting = false }
+                return
+            }
+            let token = try await lease.acquire(liveRoot,owner: owner) { [weak self] in self?.stopOutput() }
+            guard version == generation, !Task.isCancelled, let activeRoot = self.state?.musicRoot else {
+                lease.finish(token,resume: false)
+                if version == generation { starting = false }
+                return
+            }
             do {
-                let player = try FlightOutput(pcm,at: seconds,remaster: index == 4,state: root)
+                let player = try FlightOutput(pcm,at: seconds,remaster: index == 4,state: activeRoot)
                 output = player
                 try tick(player)
                 player.node.play()
@@ -245,6 +270,10 @@ final class MacListeningFlightCoordinator {
     }
 
     private func tick(_ player: FlightOutput) throws {
+        guard let state else {
+            pause()
+            return
+        }
         player.node.volume = state.isMuted ? 0 : AudioPlaybackEngine.perceptualVolumeToLinear(state.volume)
         let value = try player.feed(remaster: index == 4,repeating: !album && repeating,
                                     gain: instrument == 2 && !bypass ? gain : 0)
@@ -261,15 +290,20 @@ final class MacListeningFlightCoordinator {
     }
 
     func pause() {
+        startTask?.cancel()
+        startTask = nil
         guard starting || playing else { return }
         generation += 1
-        state.musicRoot.privateListen.stop(owner: owner,resume: false)
+        state?.musicRoot.privateListen.stop(owner: owner,resume: false)
         stopOutput()
     }
 
     func cancel() {
         pause()
+        startTask?.cancel()
+        startTask = nil
         job?.cancel()
+        job = nil
         generation += 1
         phase = .idle
         flight = nil
@@ -282,11 +316,14 @@ final class MacListeningFlightCoordinator {
 
     func requestKeep(completion: @escaping @MainActor () -> Void) {
         guard phase != .keeping else { return }
-        job = Task { if await keep() { completion() } }
+        job = Task { [weak self] in
+            guard let self else { return }
+            if await self.keep() { completion() }
+        }
     }
 
     func keep() async -> Bool {
-        let root = state.musicRoot
+        guard let root = state?.musicRoot else { return false }
         guard let flight, phase != .keeping, root.databaseOpenError == nil,
               root.beginWriteOperation() else { message = MusicWorkspaceError.unavailable.localizedDescription; return false }
         defer { root.endWriteOperation() }
