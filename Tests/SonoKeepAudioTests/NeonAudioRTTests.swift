@@ -74,6 +74,29 @@ final class NeonAudioRTTests: XCTestCase {
         engine.updateSettings(settings)
     }
 
+    /// A file chosen while music plays waits for the old one to fade out. A song or place that starts first has nothing to
+    /// fade out, so it begins with the new file at once, although the audio thread does the change now.
+    func testAFileChosenWhileMusicPlaysIsInUseFromTheFirstSampleAfterAJump() throws {
+        let engine = ConvolutionEngine(sampleRate: Self.sampleRate)
+        engine.updateSettings(ConvolutionSettings(
+            isEnabled: true, impulseFilePath: "memory://first.wav", wetDryMix: 1, gainDb: 0, autoNormalizeGain: false
+        ))
+        try engine.loadRawImpulse(left: [0.9], sampleRate: Self.sampleRate)
+        let block = ConvolutionEngine.blockSize
+        var left = [Float](repeating: 0.5, count: block * 4)
+        var right = left
+        engine.processStereo(left: &left, right: &right, frameCount: left.count)
+
+        try engine.loadRawImpulse(left: [0.25], sampleRate: Self.sampleRate)
+        engine.reset() // the player does this at every start and jump
+        left = [Float](repeating: 0.5, count: block * 4)
+        right = left
+        engine.processStereo(left: &left, right: &right, frameCount: left.count)
+        XCTAssertTrue(left.prefix(block).allSatisfy { abs($0) < 1e-6 }, "nothing of the old sound is left")
+        XCTAssertTrue(left.dropFirst(block).allSatisfy { abs($0 - 0.125) < 1e-5 }, "\(left[block])")
+        XCTAssertEqual(left, right)
+    }
+
     func testConcurrentResetDuringProcessStereoNeverDropsBlocksOrEmitsDryBurst() throws {
         let engine = ConvolutionEngine(sampleRate: Self.sampleRate)
         // Use a multi-partition IR (65,536 frames = 128 partitions) so synchronous reset under lock would be slow.
