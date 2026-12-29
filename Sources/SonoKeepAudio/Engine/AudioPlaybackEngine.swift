@@ -3681,7 +3681,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                 Task { @MainActor [weak self] in
                     guard let self, self.currentTrack?.id == track.id, self.status == .playing else { return }
                     do {
-                        try await self.playInternal(track: track, startAt: resumeAt, isPrivateAudition: isPrivate)
+                        try await self.playInternal(track: track, startAt: resumeAt, isPrivateAudition: isPrivate, keepsNext: true)
                     } catch {
                         self.refreshBitPerfectAndSignalPath()
                     }
@@ -3757,10 +3757,18 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     /// Reopens `track` on the current output, keeping a private ABX audition private.
     private func restartPlayback(track: Track, at seconds: Double) {
         let isPrivate = isPrivateABXAuditionActive
+        let before = status
+        let generation = playbackGeneration
         Task { @MainActor [weak self] in
             guard let self else { return }
+            // Unplugged, paused or another song chosen in the moment before this runs: then nothing may start here.
+            if before == .playing, self.status == .paused, !self.needsOutputRebuildOnResume {
+                self.teardownOutputStreamsOnly(releaseHog: true)
+                self.needsOutputRebuildOnResume = true
+            }
+            guard self.status == before, before != .loading || self.playbackGeneration == generation else { return }
             do {
-                try await self.playInternal(track: track, startAt: seconds, isPrivateAudition: isPrivate)
+                try await self.playInternal(track: track, startAt: seconds, isPrivateAudition: isPrivate, keepsNext: true)
             } catch {
                 self.stop()
             }
@@ -3770,15 +3778,18 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     /// Restarts a track that was still loading for an output that has since been replaced.
     private func restartInterruptedLoad(_ request: LoadingRequest) {
         let seconds = pendingLoadSeekSeconds ?? request.startSeconds
-        let shouldPause = isPauseRequestedWhileLoading
+        let generation = playbackGeneration
         Task { @MainActor [weak self] in
-            guard let self else { return }
+            // Another song or Stop came first. A song that is opened now finds the new output by itself.
+            guard let self, self.playbackGeneration == generation else { return }
+            let shouldPause = self.status == .loading ? self.isPauseRequestedWhileLoading : self.status == .paused
             do {
                 try await self.playInternal(
                     track: request.track,
                     startAt: seconds,
                     isPrivateAudition: request.isPrivateAudition,
-                    pauseWhenReady: shouldPause
+                    pauseWhenReady: shouldPause,
+                    keepsNext: true
                 )
             } catch {
                 self.stop()
@@ -3816,7 +3827,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         track: Track,
         startAt seconds: Double,
         isPrivateAudition: Bool,
-        pauseWhenReady: Bool = false
+        pauseWhenReady: Bool = false,
+        keepsNext: Bool = false
     ) async throws {
         benchProbe.stopListening()
         loadingRequest = LoadingRequest(track: track, startSeconds: seconds, isPrivateAudition: isPrivateAudition)
@@ -3980,6 +3992,9 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             isDoPActive = decFormat.isDoP
             directHALRejectedForCurrentTrack = false
 
+            // Only the output is new, not the song. The app announced what follows once and does not do it again.
+            let queuedNext = keepsNext && (currentTrack?.id == track.id || nextTrack?.id != track.id) ? nextTrack : nil
+
             // Configure ring buffer, DSP, ReplayGain, feeder, and render state, then pre-fill
             try await configureAndStartPipeline(
                 track: track,
@@ -4090,6 +4105,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             }
             startRenderEventTimer()
             startPositionTimer()
+
+            if let queuedNext, nextTrack == nil { preloadNext(track: queuedNext) }
 
             let pendingSeek = pendingLoadSeekSeconds
             let shouldPause = isPauseRequestedWhileLoading
@@ -4415,15 +4432,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         if needsOutputRebuildOnResume || (halOutputStream == nil && avEngine == nil) {
             needsOutputRebuildOnResume = false
             didTemporarilyResumeMainOutputForPrivateReplay = false
-            let resumePos = currentTimeSeconds
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                do {
-                    try await self.play(track: track, startAt: resumePos)
-                } catch {
-                    self.stop()
-                }
-            }
+            restartPlayback(track: track, at: currentTimeSeconds)
             return
         }
 
@@ -4438,15 +4447,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         // Never resume DoP if Exclusive/Hog Mode could not be re-acquired -> reopen cleanly via play().
         // While paused, anyone could change the device. Fewer than 24 bits or another rate would turn DoP into noise.
         if isDoPActive, !isExclusiveModeActive || !(halOutputStream?.deviceStillTakesDoP ?? false) {
-            let resumePos = currentTimeSeconds
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                do {
-                    try await self.play(track: track, startAt: resumePos)
-                } catch {
-                    self.stop()
-                }
-            }
+            restartPlayback(track: track, at: currentTimeSeconds)
             return
         }
 
@@ -4454,30 +4455,14 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             do {
                 try hal.start()
             } catch {
-                let resumePos = currentTimeSeconds
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    do {
-                        try await self.play(track: track, startAt: resumePos)
-                    } catch {
-                        self.stop()
-                    }
-                }
+                restartPlayback(track: track, at: currentTimeSeconds)
                 return
             }
         } else if let engine = avEngine, !engine.isRunning {
             do {
                 try engine.start()
             } catch {
-                let resumePos = currentTimeSeconds
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    do {
-                        try await self.play(track: track, startAt: resumePos)
-                    } catch {
-                        self.stop()
-                    }
-                }
+                restartPlayback(track: track, at: currentTimeSeconds)
                 return
             }
         }
@@ -4595,7 +4580,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         guard let feeder = currentActiveFeeder(), feeder.currentTrack.id == track.id else {
             // The status is read now, not before the waits above: Pause or Play may have been pressed in between.
             try await playInternal(
-                track: track, startAt: clamped, isPrivateAudition: isPrivateABXAuditionActive, pauseWhenReady: status != .playing
+                track: track, startAt: clamped, isPrivateAudition: isPrivateABXAuditionActive, pauseWhenReady: status != .playing,
+                keepsNext: true
             )
             return
         }
