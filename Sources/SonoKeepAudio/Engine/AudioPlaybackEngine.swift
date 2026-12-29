@@ -4665,6 +4665,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         notifyPositionUpdated(clamped, durationSeconds)
 
         startReaderLoop(feeder: feeder, generation: generation, sampleRate: currentOutputSampleRate, initialMediaSeconds: clamped)
+        // With Repeat One the song that was read here may be the repeat already. Then nothing is queued behind it any more.
+        if let next = nextTrack, next.id == track.id { preloadNext(track: next) }
         if isPlayingNow {
             try? await Task.sleep(nanoseconds: 10_000_000)
             guard generation == playbackGeneration, status == .playing else { return }
