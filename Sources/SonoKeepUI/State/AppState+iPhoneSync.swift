@@ -377,6 +377,10 @@ public final class MacIPhoneSyncController: ObservableObject {
                     )
                 }
             },
+            albumNotesProvider: {
+                let store = await MainActor.run { weakState.value?.albumNotesStore }
+                return await store?.allNotes() ?? []
+            },
             onUnexpectedStop: { error in
                 await MainActor.run {
                     if let controller = weakController.value { controller.serverDidStop(error) }

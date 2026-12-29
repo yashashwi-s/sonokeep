@@ -2262,23 +2262,24 @@ public extension AppState {
         )
         try verifyActiveLibraryUnchanged()
 
-        let allowedByKind = SidecarMergeEngine.allowedEntityIDsByKind(
-            from: localBundle,
-            allowedTrackIDs: allowedTrackIDs,
-            allowedAlbumKeys: allowedAlbumKeys
-        )
-
         // H1 + Astra Bug B: Enforce peer sync scope & authorized entity IDs on incoming bundle before merging.
-        let scopedIncoming = SidecarMergeEngine.filter(
-            bundle: incoming,
-            allowedTrackIDs: allowedTrackIDs,
-            allowedAlbumKeys: allowedAlbumKeys,
-            includeLibraryWideRecords: includeLibraryWide,
-            allowedEntityIDsByKind: allowedByKind
-        )
-
         // C2 + H2: Timestamp-precedence, union-link, tombstone-honoring, play-event-dedup merge.
-        let merged = SidecarMergeEngine.merge(local: localBundle, incoming: scopedIncoming)
+        // With a long listening history this takes a while, and every sync of a phone would stop the windows for that time.
+        let (allowedByKind, merged) = await Task.detached(priority: .userInitiated) {
+            let allowedByKind = SidecarMergeEngine.allowedEntityIDsByKind(
+                from: localBundle,
+                allowedTrackIDs: allowedTrackIDs,
+                allowedAlbumKeys: allowedAlbumKeys
+            )
+            let scopedIncoming = SidecarMergeEngine.filter(
+                bundle: incoming,
+                allowedTrackIDs: allowedTrackIDs,
+                allowedAlbumKeys: allowedAlbumKeys,
+                includeLibraryWideRecords: includeLibraryWide,
+                allowedEntityIDsByKind: allowedByKind
+            )
+            return (allowedByKind, SidecarMergeEngine.merge(local: localBundle, incoming: scopedIncoming))
+        }.value
 
         if let hook = onBeforeSidecarMergeApplyForTesting {
             await hook()

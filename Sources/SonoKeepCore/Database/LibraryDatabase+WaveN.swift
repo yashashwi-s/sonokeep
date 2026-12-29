@@ -667,9 +667,10 @@ extension LibraryDatabase {
     /// Exports the local SQLite sidecar state (including tombstones and all play events) as an `SKS3SidecarBundle`.
     public func fetchLocalSidecarBundle(
         originDeviceID: String = "",
-        albumNotes: [AlbumNoteRecord] = []
+        albumNotes: [AlbumNoteRecord] = [],
+        withPlays: Bool = true
     ) throws -> SKS3SidecarBundle {
-        let playEvents = try fetchPlayEvents(limit: nil)
+        let playEvents = withPlays ? try fetchPlayEvents(limit: nil) : []
         let marginalia = try fetchAllTrackMarginalia()
         let dose = try fetchHearingDoseDailyHistory(limit: 3_650)
         let editions = try fetchAllPhysicalEditions()
@@ -694,6 +695,30 @@ extension LibraryDatabase {
             hearingDoseRecords: dose,
             tombstones: tombstones
         )
+    }
+
+    /// Stands for everything `fetchLocalSidecarBundle` returns. When it is the same as before, nothing has changed, and two
+    /// devices need not send each other the whole listening history to find that out. The plays are only added up.
+    /// - Parameter trackIDs: the songs chosen for the other device, `nil` for all.
+    public func sidecarMark(albumNotes: [AlbumNoteRecord], trackIDs: Set<UUID>? = nil) throws -> String {
+        var mark: UInt64 = 0xcbf2_9ce4_8422_2325
+        func add(_ bytes: some Sequence<UInt8>) { for byte in bytes { mark = (mark ^ UInt64(byte)) &* 0x100_0000_01b3 } }
+
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        add(try encoder.encode(fetchLocalSidecarBundle(
+            albumNotes: albumNotes.sorted { $0.albumKey < $1.albumKey }, withPlays: false
+        )))
+        for id in (trackIDs ?? []).map(\.uuidString).sorted() { add(id.utf8) }
+
+        let stmt = try prepare("""
+        SELECT COUNT(*), COALESCE(MAX(id), 0), TOTAL(played_at), TOTAL(duration_seconds), TOTAL(completed) FROM play_events;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        guard sqlite3_step(stmt) == SQLITE_ROW else { throw SonoKeepError.databaseError("Could not add up the plays.") }
+        let sums = (2...4).map { String(Self.columnDouble(stmt, Int32($0)).bitPattern, radix: 16) }
+        return "\(Self.columnInt64(stmt, 0))-\(Self.columnInt64(stmt, 1))-\(sums.joined(separator: "-"))"
+            + "-\(trackIDs?.count ?? -1)-\(String(mark, radix: 16))"
     }
 
     /// Atomically applies a merged `SKS3SidecarBundle` inside a single SQLite transaction:
@@ -1177,7 +1202,19 @@ extension LibraryDatabase {
             }
 
             // 10. Deduplicated play event insertion.
+            // Nearly all of them are here already, and looking for each one in the database took seconds at every sync.
+            struct Play: Hashable { let trackID: UUID, second: Int64 }
+            var here: [Play: PlayEventRecord] = [:]
+            if effectiveBundle.playEvents.count > 100 {
+                for event in try fetchPlayEvents() {
+                    here[Play(trackID: event.trackID, second: SidecarMergeEngine.safeInt64(event.playedAt.timeIntervalSince1970))] = event
+                }
+            }
             for event in effectiveBundle.playEvents {
+                let play = Play(trackID: event.trackID, second: SidecarMergeEngine.safeInt64(event.playedAt.timeIntervalSince1970))
+                if let known = here[play], known.durationSeconds >= event.durationSeconds, known.completed || !event.completed {
+                    continue
+                }
                 _ = try insertPlayEventIfAbsent(event)
             }
         }

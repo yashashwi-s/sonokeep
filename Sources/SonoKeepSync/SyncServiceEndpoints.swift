@@ -1275,6 +1275,7 @@ public actor SyncClientSession {
         accumulated.pageIndex = 0
         accumulated.totalPages = 1
         accumulated.requestedResponsePageIndex = nil
+        accumulated.mark = firstResp.mark
         return accumulated
     }
 

@@ -840,6 +840,21 @@ extension LibraryDatabase {
         }
     }
 
+    /// Notes plays that came from another device in the history, for songs that exist here.
+    public func insertPlayHistory(of plays: [PlayEventRecord]) throws {
+        guard !plays.isEmpty else { return }
+        let songs = Dictionary(try fetchTracks(ids: Array(Set(plays.map(\.trackID)))).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        try withTransaction {
+            for play in plays {
+                guard let song = songs[play.trackID] else { continue }
+                try insertPlayHistoryEntryIfAbsent(PlayHistoryEntry(
+                    trackID: song.id, trackTitle: song.displayTitle, artistDisplay: song.artistDisplay, album: song.album,
+                    playedAt: play.playedAt, durationPlayedSeconds: play.durationSeconds, completed: play.completed
+                ))
+            }
+        }
+    }
+
     /// Atomically deduplicates a play-history entry on `(LOWER(track_id), ABS(played_at - ?) < 1.0)`:
     /// upgrades `duration_played_seconds` / `completed` if a matching row exists and incoming is higher/newly completed,
     /// returns `false` if an equal or newer duplicate already exists, or inserts cleanly and returns `true`.
@@ -854,7 +869,7 @@ extension LibraryDatabase {
             let checkStmt = try prepare("""
             SELECT id, duration_played_seconds, completed
             FROM play_history
-            WHERE LOWER(track_id) = LOWER(?) AND ABS(played_at - ?) < 1.0
+            WHERE LOWER(track_id) = LOWER(?1) AND played_at > ?2 - 1.0 AND played_at < ?2 + 1.0
             LIMIT 1;
             """)
             defer { sqlite3_finalize(checkStmt) }

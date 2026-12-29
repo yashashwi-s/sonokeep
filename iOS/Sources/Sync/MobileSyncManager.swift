@@ -292,6 +292,10 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
     var syncedPlayBaselineByTrackID: [UUID: Int] = [:]
     /// `play_stat_changes` row IDs already acknowledged by this peer while another paired Mac still needs them.
     var acknowledgedStatChangeIDs: Set<UUID> = []
+    /// `LibraryDatabase.sidecarMark` here and on the Mac when both had the same notes, plays and queues.
+    var sidecarMarks: [String]?
+    /// How far the Mac had counted its changes, also when a sync was cut before those were fetched.
+    var latestNumberOnMac: Int64?
 
     init() {}
 
@@ -300,7 +304,7 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
         case pendingOutboundBatchID, pendingOutboundBatch, pendingOutboundQueue
         case syncedTrackIDs, lastSyncedStudioAppearanceAt, tracksToRetry, removedOnDeviceTrackIDs, lastChange, lastSelection
         case missingHashTrackIDs, lastMissingHashFullPullAt
-        case syncedPlayBaselineByTrackID, acknowledgedStatChangeIDs
+        case syncedPlayBaselineByTrackID, acknowledgedStatChangeIDs, sidecarMarks, latestNumberOnMac
     }
 
     init(from decoder: Decoder) throws {
@@ -324,6 +328,8 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
         lastMissingHashFullPullAt = try c.decodeIfPresent(Date.self, forKey: .lastMissingHashFullPullAt)
         syncedPlayBaselineByTrackID = try c.decodeIfPresent([UUID: Int].self, forKey: .syncedPlayBaselineByTrackID) ?? [:]
         acknowledgedStatChangeIDs = try c.decodeIfPresent(Set<UUID>.self, forKey: .acknowledgedStatChangeIDs) ?? []
+        sidecarMarks = try? c.decodeIfPresent([String].self, forKey: .sidecarMarks)
+        latestNumberOnMac = try? c.decodeIfPresent(Int64.self, forKey: .latestNumberOnMac)
     }
 }
 
@@ -3635,24 +3641,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     ) async throws -> (appliedCount: Int, scopedRemote: SKS3SidecarBundle) {
         let local = try await buildLocalSidecarBundle()
         let resolvedScope = try await Self.resolveSidecarScope(for: scope, database: database)
-        let scopedRemote: SKS3SidecarBundle
-        if resolvedScope.isScoped {
-            let allowedEntityIDsByKind = SidecarMergeEngine.allowedEntityIDsByKind(
-                from: local,
-                allowedTrackIDs: resolvedScope.allowedTrackIDs,
-                allowedAlbumKeys: resolvedScope.allowedAlbumKeys
-            )
-            scopedRemote = SidecarMergeEngine.filter(
-                bundle: remote,
-                allowedTrackIDs: resolvedScope.allowedTrackIDs,
-                allowedAlbumKeys: resolvedScope.allowedAlbumKeys,
-                includeLibraryWideRecords: resolvedScope.includeLibraryWideRecords,
-                allowedEntityIDsByKind: allowedEntityIDsByKind
-            )
-        } else {
-            scopedRemote = remote
-        }
-        let merged = SidecarMergeEngine.merge(local: local, incoming: scopedRemote)
+        let (scopedRemote, merged, newPlays) = await Self.mergeSidecar(remote, into: local, scope: resolvedScope)
 
         try await database.applyMergedSidecarBundle(
             merged,
@@ -3662,23 +3651,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         )
 
         // Backfill `play_history` UI entries for newly added play events whose tracks exist locally.
-        let localPlayEventKeys = Set(local.playEvents.map { SidecarMergeEngine.playEventDeduplicationKey(for: $0) })
-        var newPlayEventsCount = 0
-        for event in merged.playEvents {
-            let key = SidecarMergeEngine.playEventDeduplicationKey(for: event)
-            guard !localPlayEventKeys.contains(key) else { continue }
-            newPlayEventsCount += 1
-            if let track = try? await database.fetchTrack(id: event.trackID) {
-                _ = try? await database.insertPlayHistoryEntryIfAbsent(PlayHistoryEntry(
-                    trackID: event.trackID,
-                    trackTitle: track.displayTitle,
-                    artistDisplay: track.artistDisplay,
-                    album: track.album,
-                    playedAt: event.playedAt,
-                    durationPlayedSeconds: event.durationSeconds,
-                    completed: event.completed
-                ))
-            }
+        for start in stride(from: 0, to: newPlays.count, by: 1_000) {
+            try? await database.insertPlayHistory(of: Array(newPlays[start..<min(start + 1_000, newPlays.count)]))
         }
 
         // Reconcile `LocalAlbumNotesStore` with merged album notes and album-note tombstones.
@@ -3742,10 +3716,32 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         let appliedCount = Self.countAppliedChanges(
             local: local,
             merged: merged,
-            newPlayEventsCount: newPlayEventsCount,
+            newPlayEventsCount: newPlays.count,
             appliedNotesCount: appliedNotesCount
         )
         return (appliedCount: appliedCount, scopedRemote: scopedRemote)
+    }
+
+    /// With a long listening history this takes a while, so it runs away from the main thread.
+    nonisolated private static func mergeSidecar(
+        _ remote: SKS3SidecarBundle, into local: SKS3SidecarBundle, scope: ResolvedSidecarScope
+    ) async -> (scopedRemote: SKS3SidecarBundle, merged: SKS3SidecarBundle, newPlays: [PlayEventRecord]) {
+        var scopedRemote = remote
+        if scope.isScoped {
+            scopedRemote = SidecarMergeEngine.filter(
+                bundle: remote,
+                allowedTrackIDs: scope.allowedTrackIDs,
+                allowedAlbumKeys: scope.allowedAlbumKeys,
+                includeLibraryWideRecords: scope.includeLibraryWideRecords,
+                allowedEntityIDsByKind: SidecarMergeEngine.allowedEntityIDsByKind(
+                    from: local, allowedTrackIDs: scope.allowedTrackIDs, allowedAlbumKeys: scope.allowedAlbumKeys
+                )
+            )
+        }
+        let merged = SidecarMergeEngine.merge(local: local, incoming: scopedRemote)
+        let known = Set(local.playEvents.map(SidecarMergeEngine.playEventDeduplicationKey))
+        let newPlays = merged.playEvents.filter { !known.contains(SidecarMergeEngine.playEventDeduplicationKey(for: $0)) }
+        return (scopedRemote, merged, newPlays)
     }
 
     /// Exchanges SKS3 collector sidecar state over an already connected `SyncClientSession`,
@@ -3776,12 +3772,30 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         using session: SyncClientSession,
         scope: SyncScopeConfiguration?
     ) async throws -> SKS3SidecarBundle {
-        let scopedLocal = try await buildLocalSidecarBundle(forScope: scope)
+        // Most syncs find nothing new here. Then only two marks are compared.
+        let before = try await sidecarMark(forScope: scope)
+        let mac = await session.serverPeerID
+        let last = persistedState.peerMetadata[mac]?.sidecarMarks
+        let isKnownToMac = last?.count == 2 && last?.first == before
+        var scopedLocal = isKnownToMac
+            ? SKS3SidecarBundle(originDeviceID: localPeerID) : try await buildLocalSidecarBundle(forScope: scope)
+        scopedLocal.knownMark = isKnownToMac ? last?.last : ""
         try Task.checkCancellation()
         let accumulatedRemote = try await session.syncSidecarBundlePaginated(scopedLocal)
         try Task.checkCancellation()
+        if isKnownToMac, let mark = accumulatedRemote.mark, mark == last?.last { return accumulatedRemote }
         let result = try await applyRemoteSidecarBundleReturningScoped(accumulatedRemote, scope: scope)
+        // Something played or written meanwhile was not in the exchange, and then the next sync makes a full one again.
+        if let mark = accumulatedRemote.mark, try await sidecarMark(forScope: scope) == before {
+            persistedState.peerMetadata[mac]?.sidecarMarks = [before, mark]
+        }
         return result.scopedRemote
+    }
+
+    private func sidecarMark(forScope scope: SyncScopeConfiguration?) async throws -> String {
+        let notes = await albumNotesStore?.allNotes() ?? []
+        let resolved = try await Self.resolveSidecarScope(for: scope, database: database)
+        return try await database.sidecarMark(albumNotes: notes, trackIDs: resolved.allowedTrackIDs)
     }
 
     /// Connects to a paired Mac on demand and executes an SKS3 collector sidecar bundle exchange.

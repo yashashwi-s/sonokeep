@@ -305,6 +305,8 @@ public actor MacCompanionSyncServer: SyncServerHandler {
     private let onStudioLinkHandoff: (@Sendable (StudioLinkHandoffPayload, String) async throws -> StudioLinkHandoffPayload)?
     private let onSidecarSync: (@Sendable (SKS3SidecarBundle, String, Set<UUID>?, Set<String>?, Bool) async throws -> SKS3SidecarBundle)?
 
+    /// The album notes, which are not in the database. Without them and with `onSidecarSync` everything is always exchanged.
+    private let albumNotesProvider: (@Sendable () async -> [AlbumNoteRecord])?
     private let onUnexpectedStop: (@Sendable (Error) async -> Void)?
 
     private var listener: SyncServerListener?
@@ -345,6 +347,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
     private var completedTrackHashesInBurst: Set<String> = []
     private var throughputSamples: [(timestamp: TimeInterval, bytes: Int64)] = []
     private var idleResetTask: Task<Void, Never>?
+    private var wholeLibraryResponse: (latest: Int64, stats: LibraryStats, response: SyncScopeResponseMessage)?
 
     public init(
         database: LibraryDatabase,
@@ -367,8 +370,10 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         studioLinkMetersProvider: (@Sendable (String) async throws -> StudioLinkMeterPayload)? = nil,
         onStudioLinkHandoff: (@Sendable (StudioLinkHandoffPayload, String) async throws -> StudioLinkHandoffPayload)? = nil,
         onSidecarSync: (@Sendable (SKS3SidecarBundle, String, Set<UUID>?, Set<String>?, Bool) async throws -> SKS3SidecarBundle)? = nil,
+        albumNotesProvider: (@Sendable () async -> [AlbumNoteRecord])? = nil,
         onUnexpectedStop: (@Sendable (Error) async -> Void)? = nil
     ) {
+        self.albumNotesProvider = albumNotesProvider
         let resolvedStateDir: URL
         if let stateDirectory {
             resolvedStateDir = stateDirectory.standardizedFileURL
@@ -556,8 +561,15 @@ public actor MacCompanionSyncServer: SyncServerHandler {
 
     /// Evaluates scope membership, transfer byte estimate, and skipped DSD/WMA counts for `scope`.
     public func computeScopeResponse(for scope: SyncScopeConfiguration) async throws -> SyncScopeResponseMessage {
+        // Every sync asks. For the whole library the answer only has its size, which needs no second reading of all songs
+        // when nothing has changed.
+        let isWholeLibrary = scope.syncEntireLibrary && (scope.spaceLimitBytes ?? 0) <= 0
+        let latest = try await database.latestChangeLogSeq(), stats = try await database.fetchLibraryStats()
+        if isWholeLibrary, let last = wholeLibraryResponse, last.latest == latest, last.stats == stats, last.response.scope == scope {
+            return last.response
+        }
         let resolved = try await resolveScopedLibrary(scope: scope)
-        return SyncScopeResponseMessage(
+        let response = SyncScopeResponseMessage(
             scope: scope,
             matchedTrackCount: resolved.tracks.count,
             estimatedTransferBytes: resolved.estimatedTransferBytes,
@@ -565,6 +577,8 @@ public actor MacCompanionSyncServer: SyncServerHandler {
             skippedUnsupportedSummary: resolved.skippedUnsupportedSummary,
             selection: scope.selectionMark(for: resolved.tracks.lazy.map(\.id), limitLeftSongsOut: resolved.limitLeftSongsOut)
         )
+        if isWholeLibrary { wholeLibraryResponse = (latest, stats, response) }
+        return response
     }
 
     // MARK: - SyncServerHandler Implementation
@@ -1480,61 +1494,85 @@ public actor MacCompanionSyncServer: SyncServerHandler {
             let (allowedTrackIDs, allowedAlbumKeys, includeLibraryWideRecords) = try await resolveSidecarScope(
                 forPeerID: fromPeerID
             )
-            let localBundle = try await database.fetchLocalSidecarBundle(
-                originDeviceID: serverPeerID,
-                albumNotes: []
-            )
-            let allowedByKind = SidecarMergeEngine.allowedEntityIDsByKind(
-                from: localBundle,
-                allowedTrackIDs: allowedTrackIDs,
-                allowedAlbumKeys: allowedAlbumKeys
-            )
-            let scopedIncoming = SidecarMergeEngine.filter(
-                bundle: bundle,
-                allowedTrackIDs: allowedTrackIDs,
-                allowedAlbumKeys: allowedAlbumKeys,
-                includeLibraryWideRecords: includeLibraryWideRecords,
-                allowedEntityIDsByKind: allowedByKind
-            )
-
-            if let onSidecarSync {
-                let rawExport = try await onSidecarSync(
-                    scopedIncoming,
-                    fromPeerID,
-                    allowedTrackIDs,
-                    allowedAlbumKeys,
-                    includeLibraryWideRecords
-                )
-                return SidecarMergeEngine.filter(
-                    bundle: rawExport,
-                    allowedTrackIDs: allowedTrackIDs,
-                    allowedAlbumKeys: allowedAlbumKeys,
-                    includeLibraryWideRecords: includeLibraryWideRecords,
-                    allowedEntityIDsByKind: allowedByKind
+            guard let known = bundle.knownMark, onSidecarSync == nil || albumNotesProvider != nil else {
+                return try await mergeSidecar(
+                    bundle, fromPeerID: fromPeerID, allowedTrackIDs: allowedTrackIDs, allowedAlbumKeys: allowedAlbumKeys,
+                    includeLibraryWideRecords: includeLibraryWideRecords
                 )
             }
-
-            // Direct-SQLite fallback when no AppState callback is attached (e.g., headless server or unit tests):
-            // enforces full peer scope, timestamp-precedence + link/tombstone merge, durable play-event dedup,
-            // and single-transaction atomic commit without swallowing errors.
-            let merged = SidecarMergeEngine.merge(local: localBundle, incoming: scopedIncoming)
-            try await database.applyMergedSidecarBundle(
-                merged,
-                allowedTrackIDs: allowedTrackIDs,
-                allowedAlbumKeys: allowedAlbumKeys,
+            let before = try await database.sidecarMark(albumNotes: await albumNotesProvider?() ?? [], trackIDs: allowedTrackIDs)
+            if known == before, bundle == SKS3SidecarBundle(originDeviceID: bundle.originDeviceID, knownMark: known) {
+                return SKS3SidecarBundle(originDeviceID: serverPeerID, mark: before)
+            }
+            var answer = try await mergeSidecar(
+                bundle, fromPeerID: fromPeerID, allowedTrackIDs: allowedTrackIDs, allowedAlbumKeys: allowedAlbumKeys,
                 includeLibraryWideRecords: includeLibraryWideRecords
             )
+            // Only when nothing has changed meanwhile, the mark stands for exactly what is in the answer.
+            let after = try await database.sidecarMark(albumNotes: await albumNotesProvider?() ?? [], trackIDs: allowedTrackIDs)
+            if after == before { answer.mark = after }
+            return answer
+        }
+    }
 
-            var exportBundle = merged
-            exportBundle.originDeviceID = serverPeerID
+    private func mergeSidecar(
+        _ bundle: SKS3SidecarBundle, fromPeerID: String, allowedTrackIDs: Set<UUID>?, allowedAlbumKeys: Set<String>?,
+        includeLibraryWideRecords: Bool
+    ) async throws -> SKS3SidecarBundle {
+        let localBundle = try await database.fetchLocalSidecarBundle(
+            originDeviceID: serverPeerID,
+            albumNotes: []
+        )
+        let allowedByKind = SidecarMergeEngine.allowedEntityIDsByKind(
+            from: localBundle,
+            allowedTrackIDs: allowedTrackIDs,
+            allowedAlbumKeys: allowedAlbumKeys
+        )
+        let scopedIncoming = SidecarMergeEngine.filter(
+            bundle: bundle,
+            allowedTrackIDs: allowedTrackIDs,
+            allowedAlbumKeys: allowedAlbumKeys,
+            includeLibraryWideRecords: includeLibraryWideRecords,
+            allowedEntityIDsByKind: allowedByKind
+        )
+
+        if let onSidecarSync {
+            let rawExport = try await onSidecarSync(
+                scopedIncoming,
+                fromPeerID,
+                allowedTrackIDs,
+                allowedAlbumKeys,
+                includeLibraryWideRecords
+            )
             return SidecarMergeEngine.filter(
-                bundle: exportBundle,
+                bundle: rawExport,
                 allowedTrackIDs: allowedTrackIDs,
                 allowedAlbumKeys: allowedAlbumKeys,
                 includeLibraryWideRecords: includeLibraryWideRecords,
                 allowedEntityIDsByKind: allowedByKind
             )
         }
+
+        // Direct-SQLite fallback when no AppState callback is attached (e.g., headless server or unit tests):
+        // enforces full peer scope, timestamp-precedence + link/tombstone merge, durable play-event dedup,
+        // and single-transaction atomic commit without swallowing errors.
+        let merged = SidecarMergeEngine.merge(local: localBundle, incoming: scopedIncoming)
+        try await database.applyMergedSidecarBundle(
+            merged,
+            allowedTrackIDs: allowedTrackIDs,
+            allowedAlbumKeys: allowedAlbumKeys,
+            includeLibraryWideRecords: includeLibraryWideRecords
+        )
+
+        var exportBundle = merged
+        exportBundle.originDeviceID = serverPeerID
+        return SidecarMergeEngine.filter(
+            bundle: exportBundle,
+            allowedTrackIDs: allowedTrackIDs,
+            allowedAlbumKeys: allowedAlbumKeys,
+            includeLibraryWideRecords: includeLibraryWideRecords,
+            allowedEntityIDsByKind: allowedByKind
+        )
     }
 
     private func resolveSidecarScope(

@@ -705,6 +705,8 @@ public enum SidecarMergeEngine: Sendable {
             pages[idx].pageIndex = idx
             pages[idx].totalPages = total
         }
+        pages[0].mark = bundle.mark
+        pages[0].knownMark = bundle.knownMark
         return pages
     }
 
