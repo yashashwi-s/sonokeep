@@ -8088,8 +8088,16 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             handedOver = Set(((try? await database.fetchTracks(ids: removedTrackIDs)) ?? []).map(\.id))
             removedTrackIDs.removeAll { handedOver.contains($0) }
         }
+        // As when the songs are removed one by one: the music must not go on with an empty player, and the playlists
+        // must not write the removed songs back with the next edit.
+        if deleteTracks, let playing = currentTrack?.id, removedTrackIDs.contains(playing) {
+            playbackEngine.stop()
+            currentTrack = nil
+            endAlbumSessionOnInterrupt()
+        }
         if deleteTracks { await forgetSampleListening(of: source, trackIDs: removedTrackIDs) }
         if deleteTracks && !removedTrackIDs.isEmpty {
+            manualPlaylists = (try? await database.fetchManualPlaylists()) ?? manualPlaylists
             try? await spotlightIndexer.deleteTracks(ids: removedTrackIDs)
         }
         self.sources = (try? await database.fetchSources()) ?? []
