@@ -229,10 +229,28 @@ public struct ShortcutsSettingsView: View {
         public var id: String { rawValue }
     }
 
+    @MainActor
+    private final class KeyMonitorHolder: ObservableObject {
+        nonisolated(unsafe) var monitor: Any?
+
+        func remove() {
+            if let monitor {
+                NSEvent.removeMonitor(monitor)
+                self.monitor = nil
+            }
+        }
+
+        deinit {
+            if let monitor {
+                NSEvent.removeMonitor(monitor)
+            }
+        }
+    }
+
     @State private var searchText: String = ""
     @State private var filterTab: FilterTab = .all
     @State private var recordingCommand: SonoKeepCommandID? = nil
-    @State private var keyMonitor: Any? = nil
+    @StateObject private var keyMonitorHolder = KeyMonitorHolder()
     @State private var pendingConflict: ShortcutConflictPrompt? = nil
     @State private var showRestoreDefaultsAlert: Bool = false
 
@@ -712,10 +730,22 @@ public struct ShortcutsSettingsView: View {
         appState.setShortcutRecordingActive(true)
 
         let settings = NSApp.keyWindow
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+        let hadSettingsWindow = settings != nil
+        let recordingCommandBinding = $recordingCommand
+        let pendingConflictBinding = $pendingConflict
+        keyMonitorHolder.monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak settings, weak keyMonitorHolder, weak appState] event in
+            let cancelRecording = {
+                keyMonitorHolder?.remove()
+                recordingCommandBinding.wrappedValue = nil
+                appState?.setShortcutRecordingActive(false)
+            }
             // Somebody went on in another window: what is typed there is no shortcut.
-            if let settings, event.window !== settings {
-                stopRecording()
+            if hadSettingsWindow, settings == nil || event.window !== settings {
+                cancelRecording()
+                return event
+            }
+            guard let appState else {
+                cancelRecording()
                 return event
             }
             let code = UInt32(event.keyCode)
@@ -723,13 +753,13 @@ public struct ShortcutsSettingsView: View {
 
             // Escape cancels recording
             if code == 53 && mods.isEmpty {
-                stopRecording()
+                cancelRecording()
                 return nil
             }
             // Delete / Forward Delete clears assignment
             if (code == 51 || code == 117) && mods.isEmpty {
                 appState.clearShortcut(for: cmd)
-                stopRecording()
+                cancelRecording()
                 return nil
             }
             // Ignore bare modifier keys
@@ -759,12 +789,12 @@ public struct ShortcutsSettingsView: View {
             let outcome = appState.assignShortcut(combo, scope: currentScope, for: cmd, replaceConflicts: false)
             switch outcome {
             case .assigned:
-                stopRecording()
+                cancelRecording()
             case .reservedSystem:
-                stopRecording()
+                cancelRecording()
             case .conflict(let existingCmd, let existingScope):
-                stopRecording()
-                pendingConflict = ShortcutConflictPrompt(
+                cancelRecording()
+                pendingConflictBinding.wrappedValue = ShortcutConflictPrompt(
                     targetCommand: cmd,
                     proposedCombo: combo,
                     proposedScope: currentScope,
@@ -772,17 +802,14 @@ public struct ShortcutsSettingsView: View {
                     existingScope: existingScope
                 )
             case .systemRejected:
-                stopRecording()
+                cancelRecording()
             }
             return nil
         }
     }
 
     private func stopRecording() {
-        if let monitor = keyMonitor {
-            NSEvent.removeMonitor(monitor)
-            keyMonitor = nil
-        }
+        keyMonitorHolder.remove()
         recordingCommand = nil
         appState.setShortcutRecordingActive(false)
     }

@@ -61,12 +61,14 @@ extension AppState {
         await reloadTracksFromDatabase()
     }
 
-    private func registerPlayCountUndo(_ changes: [PlayCountChange], isApplied: Bool, on undoManager: UndoManager) {
+    internal func registerPlayCountUndo(_ changes: [PlayCountChange], isApplied: Bool, on undoManager: UndoManager) {
         trackRegisteredUndoManager(undoManager)
         let library = activeLibraryGeneration
-        undoManager.registerUndo(withTarget: self) { target in
+        undoManager.registerUndo(withTarget: self) { [weak undoManager] target in
             guard target.activeLibraryGeneration == library, !target.isSwitchingLibrary else { return }
-            target.registerPlayCountUndo(changes, isApplied: !isApplied, on: undoManager)
+            if let undoManager {
+                target.registerPlayCountUndo(changes, isApplied: !isApplied, on: undoManager)
+            }
             Task { @MainActor in
                 guard target.activeLibraryGeneration == library, target.beginWriteOperation() else { return }
                 defer { target.endWriteOperation() }

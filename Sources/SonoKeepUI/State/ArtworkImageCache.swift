@@ -92,8 +92,11 @@ public final class ArtworkImageCache {
         return c
     }()
 
+    private static let maxEdgeInkVersionEntries: Int = 1_024
     private var edgeInkVersionByHash: [String: Int] = [:]
     private var globalEdgeInkVersion: Int = 0
+    internal var edgeInkVersionByHashCountForTesting: Int { edgeInkVersionByHash.count }
+    internal var globalEdgeInkVersionForTesting: Int { globalEdgeInkVersion }
 
     private struct SendableImageBox: @unchecked Sendable {
         let image: NSImage?
@@ -147,6 +150,8 @@ public final class ArtworkImageCache {
         rawDataCache.removeAllObjects()
         edgeSampleCache.removeAllObjects()
         edgeInkCache.removeAllObjects()
+        edgeInkVersionByHash.removeAll()
+        globalEdgeInkVersion &+= 1
     }
 
     public func cachedThumbnail(hash: String, maxPixelSize: Int) -> NSImage? {
@@ -176,7 +181,12 @@ public final class ArtworkImageCache {
         for hash in hashes where !hash.isEmpty {
             rawDataCache.removeObject(forKey: hash as NSString)
             edgeSampleCache.removeObject(forKey: edgeSampleKey(hash: hash) as NSString)
-            edgeInkVersionByHash[hash, default: 0] += 1
+            edgeInkVersionByHash[hash, default: 0] &+= 1
+            if edgeInkVersionByHash.count >= Self.maxEdgeInkVersionEntries {
+                edgeInkVersionByHash.removeAll()
+                edgeInkCache.removeAllObjects()
+                globalEdgeInkVersion &+= 1
+            }
             for bucket in Self.allBucketSizes {
                 let key = "\(hash)@\(bucket)"
                 thumbnailCache.removeObject(forKey: key as NSString)
@@ -201,7 +211,7 @@ public final class ArtworkImageCache {
         edgeSampleCache.removeAllObjects()
         edgeInkCache.removeAllObjects()
         edgeInkVersionByHash.removeAll()
-        globalEdgeInkVersion += 1
+        globalEdgeInkVersion &+= 1
     }
 
     private func acquireLoadSlot() async -> Bool {

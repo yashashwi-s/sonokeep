@@ -39,8 +39,14 @@ public struct ListeningJournalView: View {
     @State private var lastComputedSectionsRevision: Int = -1
     @State private var lastComputedSectionsQuery: String = ""
     @State private var playTask: Task<Void, Never>?
-    /// Songs of the rows on screen, for their covers. A large library does not have them in memory.
-    @State private var loadedTracks: [UUID: Track] = [:]
+    private struct JournalTrackArtwork: Equatable {
+        let artworkHash: String?
+        let filePath: String
+    }
+
+    /// Lightweight artwork lookup for visible rows in virtualized libraries, bounded to 512 entries.
+    @State private var loadedTrackArtworks: [UUID: JournalTrackArtwork] = [:]
+    @State private var loadedTrackArtworkOrder: [UUID] = []
 
     public init() {}
 
@@ -129,11 +135,12 @@ public struct ListeningJournalView: View {
                     ForEach(sections) { section in
                         Section {
                             ForEach(section.entries) { entry in
-                                let track = appState.tracksByID[entry.trackID] ?? loadedTracks[entry.trackID]
+                                let inMemoryTrack = appState.tracksByID[entry.trackID]
+                                let cachedArtwork = inMemoryTrack == nil ? loadedTrackArtworks[entry.trackID] : nil
                                 HStack(spacing: 8) {
                                     CachedArtworkView(
-                                        hash: track?.artworkHash,
-                                        fallbackPath: track?.filePath,
+                                        hash: inMemoryTrack?.artworkHash ?? cachedArtwork?.artworkHash,
+                                        fallbackPath: inMemoryTrack?.filePath ?? cachedArtwork?.filePath,
                                         size: 28,
                                         cornerRadius: 3
                                     )
@@ -167,8 +174,20 @@ public struct ListeningJournalView: View {
                                 }
                                 .contentShape(Rectangle())
                                 .task(id: entry.trackID) {
-                                    guard track == nil, let found = await appState.resolveFullTracks(ids: [entry.trackID]).first else { return }
-                                    loadedTracks[entry.trackID] = found
+                                    guard inMemoryTrack == nil, cachedArtwork == nil,
+                                          let found = await appState.resolveFullTracks(ids: [entry.trackID]).first
+                                    else { return }
+                                    if loadedTrackArtworks[entry.trackID] == nil {
+                                        if loadedTrackArtworks.count >= 512, !loadedTrackArtworkOrder.isEmpty {
+                                            let evicted = loadedTrackArtworkOrder.removeFirst()
+                                            loadedTrackArtworks.removeValue(forKey: evicted)
+                                        }
+                                        loadedTrackArtworkOrder.append(entry.trackID)
+                                    }
+                                    loadedTrackArtworks[entry.trackID] = JournalTrackArtwork(
+                                        artworkHash: found.artworkHash,
+                                        filePath: found.filePath
+                                    )
                                 }
                                 .accessibilityElement(children: .combine)
                                 .accessibilityLabel("\(entry.trackTitle) by \(entry.artistDisplay)\(entry.completed ? "" : ", " + String(localized: "skipped"))")
@@ -236,6 +255,10 @@ public struct ListeningJournalView: View {
             cachedSections = sections
             lastComputedSectionsRevision = targetRevision
             lastComputedSectionsQuery = normalizedQuery
+        }
+        .onChange(of: appState.activeLibraryGeneration) { _, _ in
+            loadedTrackArtworks.removeAll()
+            loadedTrackArtworkOrder.removeAll()
         }
         .onDisappear {
             playTask?.cancel()

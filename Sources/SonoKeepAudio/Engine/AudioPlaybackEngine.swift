@@ -26,6 +26,44 @@ internal final class AtomicBoolFlag: @unchecked Sendable {
     }
 }
 
+/// Safe float-to-Int clamping helpers for resampled output frame and crossfade scheduling math.
+internal enum AudioFrameBoundsMath {
+    static func clampedResampledOutputFrames(
+        inputRemaining: Int64,
+        ratio: Double,
+        limit: Int
+    ) -> Int {
+        guard limit > 0 else { return 0 }
+        guard inputRemaining > 0, ratio.isFinite, ratio > 0 else { return 1 }
+        let scaled = floor(Double(inputRemaining) * ratio)
+        guard scaled.isFinite else {
+            return scaled > 0 ? limit : 1
+        }
+        guard scaled > 0 else { return 1 }
+        let capped = min(Double(limit), scaled)
+        return max(1, min(limit, Int(clamped: capped)))
+    }
+
+    static func clampedFramesUntilCrossfade(
+        secondsUntilCrossfade: Double,
+        outputSampleRate: Double,
+        limit: Int
+    ) -> Int {
+        guard limit > 0 else { return 0 }
+        guard secondsUntilCrossfade.isFinite, secondsUntilCrossfade > 0,
+              outputSampleRate.isFinite, outputSampleRate > 0 else {
+            return limit
+        }
+        let scaled = (secondsUntilCrossfade * outputSampleRate).rounded()
+        guard scaled.isFinite else {
+            return scaled > 0 ? limit : 1
+        }
+        guard scaled > 0 else { return 1 }
+        let capped = min(Double(limit), scaled)
+        return max(1, min(limit, Int(clamped: capped)))
+    }
+}
+
 /// Thread-safe (`NSLock`-protected) live ReplayGain settings box shared between `@MainActor`
 /// `AudioPlaybackEngine` and the background decode reader thread so ReplayGain changes apply
 /// immediately to upcoming gapless/crossfade transitions without stale captures.
@@ -1181,8 +1219,11 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
                     maxFramesBeforeB = Int(min(Int64(remainingInRequest), inputRemaining))
                 } else {
                     let ratio = outputSampleRate / max(1.0, primaryDecoder.format.sampleRate)
-                    let estOut = max(1, Int(floor(Double(inputRemaining) * ratio)))
-                    maxFramesBeforeB = min(remainingInRequest, estOut)
+                    maxFramesBeforeB = AudioFrameBoundsMath.clampedResampledOutputFrames(
+                        inputRemaining: inputRemaining,
+                        ratio: ratio,
+                        limit: remainingInRequest
+                    )
                 }
 
                 let framesRead = try primaryResampler.readStereoFrames(
@@ -1405,7 +1446,11 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
                     return Int(min(Int64(remainingInRequest), inputRemaining))
                 }
                 let ratio = outputSampleRate / max(1.0, primaryDecoder.format.sampleRate)
-                return min(remainingInRequest, max(1, Int(floor(Double(inputRemaining) * ratio))))
+                return AudioFrameBoundsMath.clampedResampledOutputFrames(
+                    inputRemaining: inputRemaining,
+                    ratio: ratio,
+                    limit: remainingInRequest
+                )
             }()
 
             let framesRead = try primaryResampler.readStereoFrames(

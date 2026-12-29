@@ -255,10 +255,21 @@ public actor DiscordPresenceClient {
 
         var timestamps: DiscordActivityTimestamps?
         if isPlaying {
-            let startDate = now.addingTimeInterval(-max(0, elapsedSeconds))
-            let startEpoch = Int64(startDate.timeIntervalSince1970)
+            let safeElapsed = elapsedSeconds.isFinite ? max(0, elapsedSeconds) : 0
+            let startDate = now.addingTimeInterval(-safeElapsed)
+            let startEpoch = Int64(clamped: startDate.timeIntervalSince1970)
             let duration = track.effectiveDurationSeconds
-            let endEpoch = duration > 0 ? Int64(startDate.addingTimeInterval(duration).timeIntervalSince1970) : nil
+            let endEpoch: Int64?
+            if duration.isFinite, duration > 0 {
+                let endTime = startDate.addingTimeInterval(duration).timeIntervalSince1970
+                if endTime.isFinite, endTime < Double(Int64.max), endTime >= Double(Int64.min) {
+                    endEpoch = Int64(clamped: endTime)
+                } else {
+                    endEpoch = nil
+                }
+            } else {
+                endEpoch = nil
+            }
             timestamps = DiscordActivityTimestamps(start: startEpoch, end: endEpoch)
         }
 

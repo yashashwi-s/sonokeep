@@ -729,11 +729,6 @@ public struct MobileCategoryDetailView: View {
         .confirmSongRemoval($removal, store: store)
     }
 
-    /// The songs as they are now. Only for playing: doing this for a whole genre each time the page is drawn,
-    /// for example when another song starts, costs several frames. The rows look up their own song.
-    private func live(_ songs: [SharedSong]) -> [Track] {
-        songs.map { store.track(by: $0.id) ?? $0.song }
-    }
 
     private func iPadCategoryDetailBody(_ current: MobileCategoryGroup) -> some View {
         let tracks = current.songs
@@ -744,8 +739,8 @@ public struct MobileCategoryDetailView: View {
                         playTitle: "Play All",
                         isDisabled: tracks.isEmpty,
                         regularMaxWidth: 380,
-                        onPlay: { store.play(tracks: live(tracks), startingAt: 0) },
-                        onShuffle: { store.play(tracks: live(tracks).shuffled(), startingAt: 0) }
+                        onPlay: { store.play(songs: tracks, startingAt: 0) },
+                        onShuffle: { store.play(songs: tracks, shuffled: true) }
                     )
                     Spacer()
                     Text("\(MobileLibraryFormatting.albumCountLabel(current.albums.count)) · \(MobileLibraryFormatting.songCountLabel(tracks.count))")
@@ -809,7 +804,7 @@ public struct MobileCategoryDetailView: View {
                                 isPlayingThis: store.nowPlayingTrackID == track.id,
                                 isPlaybackPlaying: store.isPlaybackPlaying,
                                 store: store,
-                                onPlay: { store.play(tracks: live(tracks), startingAt: index) },
+                                onPlay: { store.play(songs: tracks, startingAt: index) },
                                 onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },
                                 onEditTags: { tracksToEditTags = $0 },
                                 onRequestRemoval: { removal = $0 }
@@ -850,8 +845,8 @@ public struct MobileCategoryDetailView: View {
                     playTitle: "Play All",
                     isDisabled: tracks.isEmpty,
                     regularMaxWidth: 380,
-                    onPlay: { store.play(tracks: live(tracks), startingAt: 0) },
-                    onShuffle: { store.play(tracks: live(tracks).shuffled(), startingAt: 0) }
+                    onPlay: { store.play(songs: tracks, startingAt: 0) },
+                    onShuffle: { store.play(songs: tracks, shuffled: true) }
                 )
                 .mobilePlayBarRow()
             }
@@ -879,7 +874,7 @@ public struct MobileCategoryDetailView: View {
                         isPlayingThis: store.nowPlayingTrackID == track.id,
                         isPlaybackPlaying: store.isPlaybackPlaying,
                         store: store,
-                        onPlay: { store.play(tracks: live(tracks), startingAt: index) },
+                        onPlay: { store.play(songs: tracks, startingAt: index) },
                         onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },
                         onEditTags: { tracksToEditTags = $0 },
                         onRequestRemoval: { removal = $0 }

@@ -419,8 +419,11 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                     maxFramesBeforeB = Int(min(Int64(remainingInRequest), inputRemaining))
                 } else {
                     let ratio = outputSampleRate / max(1.0, primaryDecoder.format.sampleRate)
-                    let estOut = max(1, Int(floor(Double(inputRemaining) * ratio)))
-                    maxFramesBeforeB = min(remainingInRequest, estOut)
+                    maxFramesBeforeB = AudioFrameBoundsMath.clampedResampledOutputFrames(
+                        inputRemaining: inputRemaining,
+                        ratio: ratio,
+                        limit: remainingInRequest
+                    )
                 }
 
                 let framesRead = try primaryResampler.readStereoFrames(
@@ -646,8 +649,11 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                     chunkRequest = min(chunkRequest, Int(min(Int64(remainingInRequest), inputRemaining)))
                 } else {
                     let ratio = outputSampleRate / max(1.0, primaryDecoder.format.sampleRate)
-                    let estOut = max(1, Int(floor(Double(inputRemaining) * ratio)))
-                    chunkRequest = min(chunkRequest, estOut)
+                    chunkRequest = AudioFrameBoundsMath.clampedResampledOutputFrames(
+                        inputRemaining: inputRemaining,
+                        ratio: ratio,
+                        limit: chunkRequest
+                    )
                 }
             }
             if !stopAtEndOfCurrentTrack,
@@ -666,9 +672,12 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                     let remainingSec = Double(max(0, effectivePrimaryTotalFrames - primaryDecoder.currentFrame)) / primarySR
                     let effectiveXfadeSec = crossfadeSecondsLocked(primaryFrames: effectivePrimaryTotalFrames)
                     let secUntilXfade = remainingSec - effectiveXfadeSec
-                    if secUntilXfade > 0.0 {
-                        let framesUntilXfade = max(1, Int((secUntilXfade * outputSampleRate).rounded()))
-                        chunkRequest = min(chunkRequest, framesUntilXfade)
+                    if secUntilXfade.isFinite && secUntilXfade > 0.0 {
+                        chunkRequest = AudioFrameBoundsMath.clampedFramesUntilCrossfade(
+                            secondsUntilCrossfade: secUntilXfade,
+                            outputSampleRate: outputSampleRate,
+                            limit: chunkRequest
+                        )
                     }
                 }
             }
@@ -2055,8 +2064,34 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         privateAudition: Bool = false,
         auditionGainTrimDb: Double = 0.0
     ) async throws {
+        try await playInternal(
+            track: track,
+            nextTrack: nextTrack,
+            startAtSeconds: startAtSeconds,
+            startPaused: startPaused,
+            privateAudition: privateAudition,
+            auditionGainTrimDb: auditionGainTrimDb,
+            preserveInterruptionState: false
+        )
+    }
+
+    private func playInternal(
+        track: Track,
+        nextTrack: Track? = nil,
+        startAtSeconds: Double = 0.0,
+        startPaused: Bool = false,
+        privateAudition: Bool = false,
+        auditionGainTrimDb: Double = 0.0,
+        preserveInterruptionState: Bool
+    ) async throws {
         let tapStart = CFAbsoluteTimeGetCurrent()
         benchProbe.stopListening()
+        if !preserveInterruptionState {
+            resumeRetry?.cancel()
+            resumeRetry = nil
+            wasPlayingBeforeInterruption = false
+            outputLeftDuringInterruption = false
+        }
         resetClippingCounter()
         isPrivateOnlyEngineRunning = false
         isSeeking = false
@@ -2073,9 +2108,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         validationLease?()
 
         if case .refused(_, let reason) = decision {
-            status = .stopped
-            isPrivateAuditionActive = false
-            setAuditionGainTrimDb(0.0)
+            // The song before must not go on sounding while the player says that it has stopped.
+            stop()
             if !privateAudition {
                 onError?(reason)
             }
@@ -2084,9 +2118,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
         guard existsOnDisk else {
             let msg = String(localized: "Audio file not found for \(track.displayTitle).")
-            status = .stopped
-            isPrivateAuditionActive = false
-            setAuditionGainTrimDb(0.0)
+            stop()
             if !privateAudition {
                 onError?(msg)
             }
@@ -2247,6 +2279,13 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                         // A fresh start begins with the correction, not with the plain sound that then jumps back by its delay.
                         convolution.reset()
 
+                        // Skipped or stopped meanwhile: the sound buffer is not this song's any more.
+                        guard wantedSong.load(ordering: .acquiring) == gen else {
+                            stream.close()
+                            continuation.resume(returning: nil)
+                            return
+                        }
+
                         // Flush old audio and prime an immediate ~85 ms burst
                         let originFrame = ctx.flushRing(isOutputRunning: isOutputRunning)
                         ctx.resetForNewStream(generation: gen, originRingFrame: originFrame, baseSeconds: effectiveStart)
@@ -2380,10 +2419,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             }
         } catch {
             if gen == currentGeneration {
-                openingGeneration = nil
-                status = .stopped
-                isPrivateAuditionActive = false
-                setAuditionGainTrimDb(0.0)
+                stop()
                 if !privateAudition {
                     onError?(error.localizedDescription)
                 }
@@ -2467,6 +2503,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             }
             ctx.isPlayingFlag.store(true, ordering: .releasing)
             if startAudioEngineIfNeeded() {
+                // iOS does not promise to say when an interruption is over.
+                isInterrupted = false
                 status = .playing
                 startPollTimer()
             } else {
@@ -2561,6 +2599,11 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         pendingEnginePauseTask = nil
         if isSeeking {
             // Honor latest playback intent without unmuting pre-seek ring frames; seek completion will arm output.
+            resumeRetry?.cancel()
+            resumeRetry = nil
+            wasPlayingBeforeInterruption = false
+            outputLeftDuringInterruption = false
+            isInterrupted = false
             status = .playing
             return
         }
@@ -2576,6 +2619,10 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         ctx.isPlayingFlag.store(true, ordering: .releasing)
         if startAudioEngineIfNeeded() {
             // iOS does not promise to say when an interruption is over.
+            resumeRetry?.cancel()
+            resumeRetry = nil
+            wasPlayingBeforeInterruption = false
+            outputLeftDuringInterruption = false
             isInterrupted = false
             status = .playing
             startPollTimer()
@@ -2589,7 +2636,9 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
     public func stop() {
         resumeRetry?.cancel()
+        resumeRetry = nil
         wasPlayingBeforeInterruption = false
+        outputLeftDuringInterruption = false
         pendingEnginePauseTask?.cancel()
         pendingEnginePauseTask = nil
         isPrivateOnlyEngineRunning = false
@@ -2667,7 +2716,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         let pendingTransitions = self.pendingTransitionsBox
 
         decodeQueue.async { [weak self] in
-            guard let self else { return }
+            guard let self, self.decodeCancelGeneration.load(ordering: .acquiring) == gen else { return }
             do {
                 guard try stream.seekPrimary(toSeconds: target, in: track) else {
                     // The decoder has gone on to the next song since the check above.
@@ -2679,6 +2728,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     }
                     return
                 }
+                // Another jump, another song or Stop came meanwhile.
+                guard self.decodeCancelGeneration.load(ordering: .acquiring) == gen else { return }
                 let origin = ctx.flushRing(isOutputRunning: isOutputRunning)
                 ctx.resetForNewStream(generation: gen, originRingFrame: origin, baseSeconds: target)
                 decodePractice.reset()
@@ -2805,6 +2856,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     if self.status == .playing {
                         ctx.isPlayingFlag.store(true, ordering: .releasing)
                         if self.startAudioEngineIfNeeded() {
+                            self.isInterrupted = false
                             self.status = .playing
                             self.startPollTimer()
                         } else {
@@ -2840,6 +2892,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                         if self.status == .playing {
                             ctx.isPlayingFlag.store(true, ordering: .releasing)
                             if self.startAudioEngineIfNeeded() {
+                                self.isInterrupted = false
                                 self.startPollTimer()
                             } else {
                                 ctx.isPlayingFlag.store(false, ordering: .releasing)
@@ -2847,8 +2900,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                                 self.stopPollTimer()
                             }
                         }
+                        self.onError?(message)
                     }
-                    self.onError?(message)
                 }
             }
         }
@@ -2897,13 +2950,14 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         let trimDb = auditionGainTrimDb
         Task { @MainActor [weak self] in
             guard let self, self.currentGeneration == generation else { return }
-            try? await self.play(
+            try? await self.playInternal(
                 track: track,
                 nextTrack: wasPrivate ? nil : next,
                 startAtSeconds: seconds,
                 startPaused: !resumePlaying,
                 privateAudition: wasPrivate,
-                auditionGainTrimDb: trimDb
+                auditionGainTrimDb: trimDb,
+                preserveInterruptionState: true
             )
         }
     }
@@ -4261,13 +4315,14 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                 self.outputRateWhileOpening = clamped
                 return
             }
-            try? await self.play(
+            try? await self.playInternal(
                 track: track,
                 nextTrack: wasPrivate ? nil : preloaded,
                 startAtSeconds: savedTime,
                 startPaused: !wasPlaying,
                 privateAudition: wasPrivate,
-                auditionGainTrimDb: savedTrimDb
+                auditionGainTrimDb: savedTrimDb,
+                preserveInterruptionState: true
             )
         }
     }
@@ -4341,13 +4396,14 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         if let track = savedTrack {
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                try? await self.play(
+                try? await self.playInternal(
                     track: track,
                     nextTrack: wasPrivate ? nil : savedPreloaded,
                     startAtSeconds: savedTime,
                     startPaused: !wasPlaying,
                     privateAudition: wasPrivate,
-                    auditionGainTrimDb: savedTrimDb
+                    auditionGainTrimDb: savedTrimDb,
+                    preserveInterruptionState: true
                 )
                 self.onMediaServicesReset?()
             }

@@ -975,18 +975,28 @@ extension AutoDJEngine {
             return AutoDJMixResult(tracks: [], warnings: [String(localized: "Add at least one source with weight above 0%.")], emptyReason: String(localized: "No matching tracks"))
         }
 
-        let weightTotal = max(1, activeSources.reduce(0) { $0 + $1.weightPercent })
+        let weightTotal = max(1.0, activeSources.reduce(0.0) { $0 + Double($1.weightPercent) })
         // Largest-remainder quotas summing to targetCount
         var rawQuotas: [(index: Int, floorQ: Int, frac: Double)] = []
         var quotaSum = 0
         for (i, src) in activeSources.enumerated() {
-            let exact = Double(src.weightPercent) * Double(targetCount) / Double(weightTotal)
-            let fl = Int(floor(exact))
-            rawQuotas.append((i, fl, exact - Double(fl)))
+            let ratio = Double(src.weightPercent) / weightTotal
+            let exact = ratio * Double(targetCount)
+            let remainingBudget = max(0, targetCount - quotaSum)
+            let fl: Int
+            if !exact.isFinite || exact <= 0 {
+                fl = 0
+            } else if exact >= Double(remainingBudget) {
+                fl = remainingBudget
+            } else {
+                fl = min(remainingBudget, Int(floor(exact)))
+            }
+            let frac = exact.isFinite ? max(0.0, exact - Double(fl)) : 0.0
+            rawQuotas.append((i, fl, frac))
             quotaSum += fl
         }
         var quotas = rawQuotas.map(\.floorQ)
-        var rem = targetCount - quotaSum
+        var rem = max(0, targetCount - quotaSum)
         for item in rawQuotas.sorted(by: { $0.frac > $1.frac }) where rem > 0 {
             quotas[item.index] += 1
             rem -= 1
@@ -1032,7 +1042,8 @@ extension AutoDJEngine {
         var recentArtists = recentArtistNames.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
         var usedIDs = excludedTrackIDs
         var picked: [Track] = []
-        picked.reserveCapacity(targetCount)
+        let maxPossibleCandidates = lanes.reduce(0) { $0 + $1.candidates.count }
+        picked.reserveCapacity(min(targetCount, maxPossibleCandidates))
 
         func nextCandidate(in laneIndex: Int) -> Track? {
             var c = lanes[laneIndex].cursor

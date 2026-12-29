@@ -399,7 +399,18 @@ extension AppState {
     }
 
     func updateInMemoryResumePosition(trackID: UUID, seconds: Double?) {
-        placesInRecordings.updateValue(seconds, forKey: trackID)
+        if tracksByID[trackID] != nil {
+            placesInRecordings.removeValue(forKey: trackID)
+        } else {
+            let wasAlreadyTombstone = placesInRecordings[trackID].map { $0 == nil } ?? false
+            placesInRecordings.updateValue(seconds, forKey: trackID)
+            if seconds == nil && !wasAlreadyTombstone {
+                placesInRecordingsClearedOrder.append(trackID)
+            }
+            if isVirtualizedLibraryMode, placesInRecordings.count > 2_048 {
+                evictOldestClearedResumePositions(maxEntries: 2_048)
+            }
+        }
         if currentTrack?.id == trackID, currentTrack?.resumePositionSeconds != seconds {
             currentTrack?.resumePositionSeconds = seconds
         }
@@ -414,6 +425,26 @@ extension AppState {
                 displayedTracks[idx] = local
             }
             displayedTracksRevision &+= 1
+        }
+    }
+
+    private func evictOldestClearedResumePositions(maxEntries: Int) {
+        var cursor = 0
+        while placesInRecordings.count > maxEntries && cursor < placesInRecordingsClearedOrder.count {
+            let candidate = placesInRecordingsClearedOrder[cursor]
+            cursor += 1
+            if let stored = placesInRecordings[candidate], stored == nil {
+                placesInRecordings.removeValue(forKey: candidate)
+            }
+        }
+        if cursor > 0 {
+            placesInRecordingsClearedOrder.removeFirst(cursor)
+        }
+        if placesInRecordings.count > maxEntries {
+            for (id, value) in placesInRecordings where value == nil {
+                placesInRecordings.removeValue(forKey: id)
+                if placesInRecordings.count <= maxEntries { break }
+            }
         }
     }
 

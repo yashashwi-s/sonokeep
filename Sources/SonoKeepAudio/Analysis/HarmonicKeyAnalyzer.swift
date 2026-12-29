@@ -171,7 +171,8 @@ public struct HarmonicKeyAnalyzer: Sendable {
         defer { decoder.close() }
 
         let fmt = decoder.format
-        let sampleRate = max(8_000.0, fmt.sampleRate)
+        let rawSampleRate = fmt.sampleRate.isFinite ? fmt.sampleRate : 44_100.0
+        let sampleRate = min(11_289_600.0, max(8_000.0, rawSampleRate))
         let channels = max(1, fmt.channels)
         let totalFrames = fmt.totalFrames
 
@@ -706,7 +707,7 @@ public struct HarmonicKeyAnalyzer: Sendable {
 
     // MARK: - Anti-Aliased Windowed-Sinc Streaming Decimator (vDSP_desamp)
 
-    private struct StreamingDecimator {
+    struct StreamingDecimator {
         let factor: Int
         let outputSampleRate: Double
         private let kernel: [Float]
@@ -715,17 +716,18 @@ public struct HarmonicKeyAnalyzer: Sendable {
         private var scratchOut: [Float] = []
 
         init(inputSampleRate: Double) {
-            if inputSampleRate > HarmonicKeyAnalyzer.targetSampleRateMaxHz {
-                let f = max(2, Int(floor(inputSampleRate / HarmonicKeyAnalyzer.targetSampleRateNominalHz)))
+            let safeRate = inputSampleRate.isFinite ? max(1.0, inputSampleRate) : HarmonicKeyAnalyzer.targetSampleRateNominalHz
+            if safeRate > HarmonicKeyAnalyzer.targetSampleRateMaxHz {
+                let f = max(2, Int(clamped: floor(safeRate / HarmonicKeyAnalyzer.targetSampleRateNominalHz)))
                 self.factor = f
-                self.outputSampleRate = inputSampleRate / Double(f)
+                self.outputSampleRate = safeRate / Double(f)
                 let kern = Self.makeLowpassKernel(factor: f)
                 self.kernel = kern
                 self.halfP = kern.count / 2
                 self.buffer = [Float](repeating: 0, count: kern.count / 2)
             } else {
                 self.factor = 1
-                self.outputSampleRate = inputSampleRate
+                self.outputSampleRate = safeRate
                 self.kernel = []
                 self.halfP = 0
                 self.buffer = []
@@ -751,8 +753,10 @@ public struct HarmonicKeyAnalyzer: Sendable {
 
         private mutating func emitAvailable(into output: inout [Float]) {
             let p = kernel.count
-            guard p > 0, buffer.count >= p else { return }
-            let available = (buffer.count - p) / factor + 1
+            guard p > 0, factor > 0, buffer.count >= max(p, factor) else { return }
+            let availableByWindow = (buffer.count - p) / factor + 1
+            let availableByStep = buffer.count / factor
+            let available = min(availableByWindow, availableByStep)
             guard available > 0 else { return }
 
             if scratchOut.count < available {
@@ -775,11 +779,11 @@ public struct HarmonicKeyAnalyzer: Sendable {
             }
 
             output.append(contentsOf: scratchOut.prefix(available))
-            buffer.removeFirst(available * factor)
+            buffer.removeFirst(min(buffer.count, available * factor))
         }
 
         private static func makeLowpassKernel(factor: Int) -> [Float] {
-            var p = min(255, max(31, factor * 16 + 1))
+            var p = factor >= 16 ? 255 : min(255, max(31, factor * 16 + 1))
             if p % 2 == 0 { p += 1 }
             let mid = p / 2
             let fc = 0.42 / Double(factor)

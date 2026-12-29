@@ -2986,6 +2986,7 @@ public struct StudioThemeDocument: Codable, Sendable, Hashable {
         }
         let doc: StudioThemeDocument
         do {
+            try PortableSetupBundle.validateJSONTextBytes(data)
             doc = try JSONDecoder().decode(StudioThemeDocument.self, from: data)
         } catch {
             throw StudioDocumentError.decodingFailed(error.localizedDescription)
@@ -3124,6 +3125,7 @@ public struct StudioLayoutDocument: Codable, Sendable, Hashable {
         }
         let doc: StudioLayoutDocument
         do {
+            try PortableSetupBundle.validateJSONTextBytes(data)
             doc = try JSONDecoder().decode(StudioLayoutDocument.self, from: data)
         } catch {
             throw StudioDocumentError.decodingFailed(error.localizedDescription)
