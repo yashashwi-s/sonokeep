@@ -3090,6 +3090,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             if loadedLayouts.isEmpty {
                 loadedLayouts = WorkspaceLayout.builtIns
             }
+            await takeOverAlbumCoverSize(into: &loadedLayouts)
 
             var shouldPersistPreferences = false
             if !loadedPrefs.hasMigratedBuiltInInspectorDefaults {
