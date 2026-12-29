@@ -2658,7 +2658,6 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         ctx?.cancelSleepFade()
         audioEngine?.pause()
         isAudioEngineRunning.store(false, ordering: .releasing)
-        _ = ctx?.ringBuffer.flush(consumerIsStopped: true)
 
         let oldStream = activeStreamBox.swap(nil)
         if oldStream != nil || ctx != nil {
