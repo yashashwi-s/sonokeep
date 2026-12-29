@@ -4363,6 +4363,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         sleepTimerRemainingSongs = nil
         sleepTimerEndOfSong = true
         sleepTimerMode = .endOfSong
+        // Chosen in the last seconds of a countdown, whose fade would still stop the music in the middle of the song.
+        cancelSleepFade()
 
         // Prevent gapless advance and apply gentle fade-out at the end of the current track
         engine.setStopAtEndOfCurrentTrack(true, fadeOutSeconds: sleepTimerFadeOutSeconds)

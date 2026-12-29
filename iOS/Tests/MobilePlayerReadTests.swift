@@ -1,0 +1,76 @@
+import XCTest
+@testable import SonoKeepAudio
+import SonoKeepCore
+@testable import SonoKeep
+
+/// Found by reading the whole player as one piece: what one part leaves behind for the next.
+@MainActor
+final class MobilePlayerReadTests: XCTestCase {
+    private var folder: URL!
+    private var database: LibraryDatabase!
+
+    override func setUp() async throws {
+        try await super.setUp()
+        folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SonoKeepPlayerRead-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        database = try LibraryDatabase(inMemory: true)
+    }
+
+    override func tearDown() async throws {
+        try? FileManager.default.removeItem(at: folder)
+        try await super.tearDown()
+    }
+
+    private func makePlayer() throws -> MobilePlaybackController {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "audio.sonokeep.tests.playerread.\(UUID().uuidString)"))
+        return MobilePlaybackController(
+            database: database, engine: MobileAudioEngine(enableAudioSession: false),
+            musicDirectoryURL: folder, userDefaults: defaults, enableSystemIntegration: false
+        )
+    }
+
+    private func song(_ title: String) -> Track {
+        Track(filePath: folder.appendingPathComponent("\(title).wav").path, format: .wav, sampleRate: 8_000,
+              bitDepth: 32, channels: 1, durationSeconds: 60, title: title, artists: ["Artist"], album: "Album")
+    }
+
+    /// A minute of silence for each title, known to the library.
+    private func writeSongs(_ titles: String...) async throws -> [Track] {
+        let size = 60 * 32_000
+        var file = Data()
+        func text(_ value: String) { file.append(contentsOf: Array(value.utf8)) }
+        func number<T: FixedWidthInteger>(_ value: T) {
+            withUnsafeBytes(of: value.littleEndian) { file.append(contentsOf: $0) }
+        }
+        text("RIFF"); number(UInt32(36 + size)); text("WAVE")
+        text("fmt "); number(UInt32(16)); number(UInt16(3)); number(UInt16(1))
+        number(UInt32(8_000)); number(UInt32(32_000)); number(UInt16(4)); number(UInt16(32))
+        text("data"); number(UInt32(size))
+        file.append(Data(count: size))
+        let songs = titles.map { song($0) }
+        for song in songs { try file.write(to: URL(fileURLWithPath: song.filePath)) }
+        try await database.upsertTracks(songs)
+        return songs
+    }
+
+    private func titles(_ player: MobilePlaybackController) -> [String] { player.queue.map(\.title) }
+
+    // MARK: - Sleep timer
+
+    /// The countdown is in its last seconds and the music fades already. Whoever then wants to hear this song to its end
+    /// chose "End of This Song", and the music stopped a moment later all the same.
+    func testTheEndOfThisSongIsHeardWhenChosenDuringTheFade() async throws {
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        await player.play(tracks: try await writeSongs("One"), startingAt: 0)
+        let context = try XCTUnwrap(player.engine.renderContext)
+        player.setSleepTimer(minutes: 1)
+        player.engine.beginSleepFadeOut(durationSeconds: 5) // as the countdown does
+        XCTAssertTrue(context.isSleepFading)
+        player.setSleepTimerEndOfSong()
+        XCTAssertFalse(context.isSleepFading)
+        XCTAssertEqual(player.sleepTimerMode, .endOfSong)
+        XCTAssertTrue(player.isPlaying)
+    }
+}
