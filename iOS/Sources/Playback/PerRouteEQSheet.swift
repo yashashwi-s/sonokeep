@@ -1261,7 +1261,7 @@ private struct ToneConsoleSection: View {
                 Text("Tone Console")
                 MobileInfoPopoverButton(
                     title: String(localized: "Tone Console"),
-                    message: String(localized: "Six musical mastering macros stacked non-destructively onto your active EQ with automatic headroom protection.")
+                    message: String(localized: "Six everyday tone controls on top of your equalizer, whose settings stay as they are. The level drops a little if needed so boosts don't distort.")
                 )
             }
         }
@@ -1362,7 +1362,7 @@ private struct AudioLabSections: View {
                 Text("Clip Guard & Fine Trim")
                 MobileInfoPopoverButton(
                     title: String(localized: "Clip Guard & Fine Trim"),
-                    message: String(localized: "Detects post-DSP digital clipping with one-tap upstream headroom trim, plus 0.5 dB fine digital volume trim (−24 to 0 dB) saved per output device for sensitive IEMs and USB DACs.")
+                    message: String(localized: "Shows when the equalizer or other effects make the music louder than digital sound can be, and turns it down with one tap. Fine Trim lowers the volume in steps of 0.5 dB, for earphones that are too loud even at low volume. It is saved for each output device.")
                 )
             }
         }
@@ -1406,7 +1406,7 @@ private struct AudioLabSections: View {
                 Text("Night Contour")
                 MobileInfoPopoverButton(
                     title: String(localized: "Night Contour"),
-                    message: String(localized: "Compensates bass and treble sensitivity for quiet late-night listening using ISO 226:2023 equal-loudness contours. Transparent at or above your reference SPL.")
+                    message: String(localized: "Raises bass (80 Hz) and treble (10 kHz) when you listen more quietly than your reference level, following the equal-loudness curves of ISO 226:2023. At or above that level nothing is changed. With loud songs the limiter can take back part of the bass.")
                 )
             }
         }
@@ -1539,7 +1539,7 @@ private struct AudioLabSections: View {
                 Text("Convolution IR")
                 MobileInfoPopoverButton(
                     title: String(localized: "Convolution IR"),
-                    message: String(localized: "Convolves playback through a local WAV, AIFF, or CAF impulse response for room correction, crossfeed, or the sound of another room.")
+                    message: String(localized: "Applies a correction file (an impulse response) to everything you play. Room-correction tools such as REW and some headphone profiles give you one as a .wav file.")
                 )
             }
         }
