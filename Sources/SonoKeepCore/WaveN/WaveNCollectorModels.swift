@@ -686,11 +686,15 @@ public struct SKS3SidecarBundle: Codable, Sendable, Hashable {
     public var pageIndex: Int
     public var totalPages: Int
     public var requestedResponsePageIndex: Int?
-    /// `LibraryDatabase.sidecarMark` of the sender, when what it sends is all it has.
+    /// `LibraryDatabase.sidecarMark` of the sender, when the receiver now knows all it has. Empty when `knownMark` did not
+    /// fit any more, so the receiver has to send everything again.
     public var mark: String?
-    /// The mark the receiver sent last time, empty for none. When it still fits and this bundle is empty, there is nothing
-    /// to exchange. `nil` from versions that do not know marks.
+    /// The mark the receiver sent last time, empty for none. Then only plays that came later are exchanged. A bundle with
+    /// nothing else in it only asks for the present mark. `nil` from versions that do not know marks.
     public var knownMark: String?
+
+    /// Nothing to exchange in it.
+    public var isEmpty: Bool { self == SKS3SidecarBundle(originDeviceID: originDeviceID, mark: mark, knownMark: knownMark) }
 
     public init(
         originDeviceID: String = "",

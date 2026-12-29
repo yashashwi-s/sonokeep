@@ -665,12 +665,13 @@ extension LibraryDatabase {
     }
 
     /// Exports the local SQLite sidecar state (including tombstones and all play events) as an `SKS3SidecarBundle`.
+    /// - Parameter last: from `lastPlay(ofMark:)`, for the plays that were added after it only.
     public func fetchLocalSidecarBundle(
         originDeviceID: String = "",
         albumNotes: [AlbumNoteRecord] = [],
-        withPlays: Bool = true
+        playsAfter last: Int64? = nil
     ) throws -> SKS3SidecarBundle {
-        let playEvents = withPlays ? try fetchPlayEvents(limit: nil) : []
+        let playEvents = try fetchPlayEvents(after: last)
         let marginalia = try fetchAllTrackMarginalia()
         let dose = try fetchHearingDoseDailyHistory(limit: 3_650)
         let editions = try fetchAllPhysicalEditions()
@@ -701,24 +702,44 @@ extension LibraryDatabase {
     /// devices need not send each other the whole listening history to find that out. The plays are only added up.
     /// - Parameter trackIDs: the songs chosen for the other device, `nil` for all.
     public func sidecarMark(albumNotes: [AlbumNoteRecord], trackIDs: Set<UUID>? = nil) throws -> String {
-        var mark: UInt64 = 0xcbf2_9ce4_8422_2325
-        func add(_ bytes: some Sequence<UInt8>) { for byte in bytes { mark = (mark ^ UInt64(byte)) &* 0x100_0000_01b3 } }
-
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        add(try encoder.encode(fetchLocalSidecarBundle(
-            albumNotes: albumNotes.sorted { $0.albumKey < $1.albumKey }, withPlays: false
-        )))
-        for id in (trackIDs ?? []).map(\.uuidString).sorted() { add(id.utf8) }
+        let rest = try encoder.encode(fetchLocalSidecarBundle(
+            albumNotes: albumNotes.sorted { $0.albumKey < $1.albumKey }, playsAfter: .max
+        ))
+        return [try sumOfPlays(upTo: .max), Self.markOfSongs(trackIDs), Self.stableHash(rest)].joined(separator: "|")
+    }
 
+    /// The last play that `mark` knew. What is later is all that is new, because the plays up to it and the choice of songs
+    /// are still the same. Otherwise `nil`.
+    public func lastPlay(ofMark mark: String?, trackIDs: Set<UUID>? = nil) throws -> Int64? {
+        let parts = (mark ?? "").split(separator: "|").map(String.init)
+        guard parts.count == 3, parts[1] == Self.markOfSongs(trackIDs),
+              let last = parts[0].split(separator: ".").dropFirst().first.flatMap({ Int64($0) }),
+              try sumOfPlays(upTo: last) == parts[0] else { return nil }
+        return last
+    }
+
+    private func sumOfPlays(upTo last: Int64) throws -> String {
         let stmt = try prepare("""
-        SELECT COUNT(*), COALESCE(MAX(id), 0), TOTAL(played_at), TOTAL(duration_seconds), TOTAL(completed) FROM play_events;
+        SELECT COUNT(*), COALESCE(MAX(id), 0), TOTAL(played_at), TOTAL(duration_seconds), TOTAL(completed)
+        FROM play_events WHERE id <= ?;
         """)
         defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_int64(stmt, 1, last)
         guard sqlite3_step(stmt) == SQLITE_ROW else { throw SonoKeepError.databaseError("Could not add up the plays.") }
         let sums = (2...4).map { String(Self.columnDouble(stmt, Int32($0)).bitPattern, radix: 16) }
-        return "\(Self.columnInt64(stmt, 0))-\(Self.columnInt64(stmt, 1))-\(sums.joined(separator: "-"))"
-            + "-\(trackIDs?.count ?? -1)-\(String(mark, radix: 16))"
+        return (["\(Self.columnInt64(stmt, 0))", "\(Self.columnInt64(stmt, 1))"] + sums).joined(separator: ".")
+    }
+
+    private static func markOfSongs(_ trackIDs: Set<UUID>?) -> String {
+        guard let trackIDs else { return "all" }
+        return "\(trackIDs.count).\(stableHash(trackIDs.map(\.uuidString).sorted().joined().utf8))"
+    }
+
+    /// `hashValue` differs at every start.
+    private static func stableHash(_ bytes: some Sequence<UInt8>) -> String {
+        String(bytes.reduce(UInt64(0xcbf2_9ce4_8422_2325)) { ($0 ^ UInt64($1)) &* 0x100_0000_01b3 }, radix: 16)
     }
 
     /// Atomically applies a merged `SKS3SidecarBundle` inside a single SQLite transaction:

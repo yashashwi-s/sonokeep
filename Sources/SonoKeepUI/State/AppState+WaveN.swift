@@ -2258,7 +2258,9 @@ public extension AppState {
         try verifyActiveLibraryUnchanged()
         let localBundle = try await capturedDB.fetchLocalSidecarBundle(
             originDeviceID: originDeviceID,
-            albumNotes: localNotes
+            albumNotes: localNotes,
+            // A phone that was here before gets the plays that came since then.
+            playsAfter: try await capturedDB.lastPlay(ofMark: incoming.knownMark, trackIDs: allowedTrackIDs)
         )
         try verifyActiveLibraryUnchanged()
 

@@ -3700,11 +3700,14 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
     /// Collects all local collector sidecar entities (including tombstones and full play-event history
     /// without truncation) into an `SKS3SidecarBundle`, optionally scoped to `scope`.
-    public func buildLocalSidecarBundle(forScope scope: SyncScopeConfiguration? = nil) async throws -> SKS3SidecarBundle {
+    public func buildLocalSidecarBundle(
+        forScope scope: SyncScopeConfiguration? = nil, playsAfter lastPlay: Int64? = nil
+    ) async throws -> SKS3SidecarBundle {
         let albumNotes = await albumNotesStore?.allNotes() ?? []
         let fullBundle = try await database.fetchLocalSidecarBundle(
             originDeviceID: localPeerID,
-            albumNotes: albumNotes
+            albumNotes: albumNotes,
+            playsAfter: lastPlay
         )
         return try await filterSidecarBundle(fullBundle, forScope: scope, referenceLocalBundle: fullBundle)
     }
@@ -3723,9 +3726,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
     private func applyRemoteSidecarBundleReturningScoped(
         _ remote: SKS3SidecarBundle,
-        scope: SyncScopeConfiguration? = nil
+        scope: SyncScopeConfiguration? = nil,
+        playsAfter lastPlay: Int64? = nil
     ) async throws -> (appliedCount: Int, scopedRemote: SKS3SidecarBundle) {
-        let local = try await buildLocalSidecarBundle()
+        let local = try await buildLocalSidecarBundle(playsAfter: lastPlay)
         let resolvedScope = try await Self.resolveSidecarScope(for: scope, database: database)
         let (scopedRemote, merged, newPlays) = await Self.mergeSidecar(remote, into: local, scope: resolvedScope)
 
@@ -3858,30 +3862,41 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         using session: SyncClientSession,
         scope: SyncScopeConfiguration?
     ) async throws -> SKS3SidecarBundle {
-        // Most syncs find nothing new here. Then only two marks are compared.
-        let before = try await sidecarMark(forScope: scope)
+        // Most syncs find nothing new. Then only two marks are compared, and otherwise plays since the last time are enough.
+        let resolved = try await Self.resolveSidecarScope(for: scope, database: database)
+        let before = try await sidecarMark(of: resolved)
         let mac = await session.serverPeerID
-        let last = persistedState.peerMetadata[mac]?.sidecarMarks
-        let isKnownToMac = last?.count == 2 && last?.first == before
-        var scopedLocal = isKnownToMac
-            ? SKS3SidecarBundle(originDeviceID: localPeerID) : try await buildLocalSidecarBundle(forScope: scope)
-        scopedLocal.knownMark = isKnownToMac ? last?.last : ""
+        let marks = persistedState.peerMetadata[mac]?.sidecarMarks ?? []
+        let last = marks.count == 2 ? (here: marks[0], mac: marks[1]) : nil
+        if let last, last.here == before {
+            let answer = try await session.syncSidecarBundle(SKS3SidecarBundle(originDeviceID: localPeerID, knownMark: last.mac))
+            if answer.mark == last.mac { return answer }
+            try Task.checkCancellation()
+        }
+        let lastPlay = try await database.lastPlay(ofMark: last?.here, trackIDs: resolved.allowedTrackIDs)
+        var scopedLocal = try await buildLocalSidecarBundle(forScope: scope, playsAfter: lastPlay)
+        scopedLocal.knownMark = lastPlay == nil || scopedLocal.isEmpty ? "" : last?.mac
         try Task.checkCancellation()
         let accumulatedRemote = try await session.syncSidecarBundlePaginated(scopedLocal)
         try Task.checkCancellation()
-        if isKnownToMac, let mark = accumulatedRemote.mark, mark == last?.last { return accumulatedRemote }
-        let result = try await applyRemoteSidecarBundleReturningScoped(accumulatedRemote, scope: scope)
-        // Something played or written meanwhile was not in the exchange, and then the next sync makes a full one again.
-        if let mark = accumulatedRemote.mark, try await sidecarMark(forScope: scope) == before {
+        let result = try await applyRemoteSidecarBundleReturningScoped(
+            accumulatedRemote, scope: scope,
+            // The Mac may have sent its whole history. Then the one here says what of it is new.
+            playsAfter: accumulatedRemote.playEvents.count < 1_000 ? lastPlay : nil
+        )
+        if accumulatedRemote.mark?.isEmpty == true {
+            // An older backup is on the Mac, or plays were deleted there. The next sync sends it everything once more.
+            persistedState.peerMetadata[mac]?.sidecarMarks = nil
+        } else if let mark = accumulatedRemote.mark, try await sidecarMark(of: resolved) == before {
+            // Something played or written meanwhile was not in the exchange, and then the next sync makes another one.
             persistedState.peerMetadata[mac]?.sidecarMarks = [before, mark]
         }
         return result.scopedRemote
     }
 
-    private func sidecarMark(forScope scope: SyncScopeConfiguration?) async throws -> String {
+    private func sidecarMark(of scope: ResolvedSidecarScope) async throws -> String {
         let notes = await albumNotesStore?.allNotes() ?? []
-        let resolved = try await Self.resolveSidecarScope(for: scope, database: database)
-        return try await database.sidecarMark(albumNotes: notes, trackIDs: resolved.allowedTrackIDs)
+        return try await database.sidecarMark(albumNotes: notes, trackIDs: scope.allowedTrackIDs)
     }
 
     /// Connects to a paired Mac on demand and executes an SKS3 collector sidecar bundle exchange.

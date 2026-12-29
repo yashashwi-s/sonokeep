@@ -34,6 +34,14 @@ final class SidecarMarkTests: XCTestCase {
         try await server.handleSidecarSync(SKS3SidecarBundle(originDeviceID: phone, knownMark: mark), fromPeerID: phone)
     }
 
+    /// As `ask`, from a phone that has something to tell: a record without a song.
+    private func tell(_ mark: String?) async throws -> SKS3SidecarBundle {
+        let known = SidecarTombstone(entityKind: "bookmark", entityID: "gone", deletedAt: Date(timeIntervalSince1970: 1))
+        return try await server.handleSidecarSync(
+            SKS3SidecarBundle(originDeviceID: phone, tombstones: [known], knownMark: mark), fromPeerID: phone
+        )
+    }
+
     func testEveryChangeIsNoticedAndNothingElseIsSent() async throws {
         let song = song, start = Date(timeIntervalSince1970: 1_780_000_000)
         let loop = TrackPracticeLoop(
@@ -44,33 +52,39 @@ final class SidecarMarkTests: XCTestCase {
         var changed = loop
         changed.name = "Other name"
         changed.updatedAt = start.addingTimeInterval(9)
-        let steps: [(String, @Sendable (LibraryDatabase) async throws -> Void)] = [
-            ("a play", { try await $0.recordPlay(trackID: song, durationPlayed: 20, playedAt: start) }),
-            ("a longer play", {
+        let steps: [(String, plays: Int, @Sendable (LibraryDatabase) async throws -> Void)] = [
+            ("a play", 1, { try await $0.recordPlay(trackID: song, durationPlayed: 20, playedAt: start) }),
+            ("a longer play", 1, {
                 _ = try await $0.insertPlayEventIfAbsent(PlayEventRecord(trackID: song, playedAt: start, durationSeconds: 90, completed: true))
             }),
-            ("a loop", { try await $0.upsertPracticeLoop(loop) }),
-            ("a new name", { [changed] in try await $0.upsertPracticeLoop(changed) }),
-            ("a bookmark", { try await $0.upsertBookmark(bookmark) }),
-            ("a queue", { try await $0.upsertSavedQueue(queue) }),
-            ("a loop that is gone", { try await $0.deletePracticeLoop(id: loop.id, now: start.addingTimeInterval(20)) })
+            ("another play", 1, { try await $0.recordPlay(trackID: song, durationPlayed: 20, playedAt: start.addingTimeInterval(500)) }),
+            ("a loop", 0, { try await $0.upsertPracticeLoop(loop) }),
+            ("a new name", 0, { [changed] in try await $0.upsertPracticeLoop(changed) }),
+            ("a bookmark", 0, { try await $0.upsertBookmark(bookmark) }),
+            ("a queue", 0, { try await $0.upsertSavedQueue(queue) }),
+            ("a loop that is gone", 0, { try await $0.deletePracticeLoop(id: loop.id, now: start.addingTimeInterval(20)) })
         ]
-        let first = try await ask("")
+        _ = try await tell("")
+        let first = try await tell("")
         var mark = try XCTUnwrap(first.mark)
-        for (name, change) in steps {
+        for (name, plays, change) in steps {
             let quiet = try await ask(mark)
             XCTAssertEqual(quiet, SKS3SidecarBundle(originDeviceID: "mac", mark: mark), "before \(name)")
             try await change(database)
-            let news = try await ask(mark)
-            let next = try XCTUnwrap(news.mark, name)
+            let asked = try await ask(mark)
+            let next = try XCTUnwrap(asked.mark, name)
             XCTAssertNotEqual(next, mark, name)
-            XCTAssertFalse(news.playEvents.isEmpty, name)
+            let news = try await tell(mark)
+            // An old play that has changed cannot be named, so everything comes, and the phone has to send everything too.
+            XCTAssertEqual(news.mark, name == "a longer play" ? "" : next, name)
+            // Plays that the phone has already are not sent again, unless an old one has changed.
+            XCTAssertEqual(news.playEvents.count, plays, name)
             mark = next
         }
         // A phone of an older version asks without a mark and always gets everything.
         let old = try await ask(nil)
         XCTAssertNil(old.mark)
-        XCTAssertEqual(old.playEvents.count, 1)
+        XCTAssertEqual(old.playEvents.count, 2)
         XCTAssertEqual(old.savedQueues.map(\.id), [queue.id])
     }
 

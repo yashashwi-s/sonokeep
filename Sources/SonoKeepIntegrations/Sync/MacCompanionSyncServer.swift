@@ -1501,34 +1501,37 @@ public actor MacCompanionSyncServer: SyncServerHandler {
                 )
             }
             let before = try await database.sidecarMark(albumNotes: await albumNotesProvider?() ?? [], trackIDs: allowedTrackIDs)
-            if known == before, bundle == SKS3SidecarBundle(originDeviceID: bundle.originDeviceID, knownMark: known) {
-                return SKS3SidecarBundle(originDeviceID: serverPeerID, mark: before)
-            }
+            if !known.isEmpty, bundle.isEmpty { return SKS3SidecarBundle(originDeviceID: serverPeerID, mark: before) }
+            // A phone that was here before knows all plays up to then.
+            let last = try await database.lastPlay(ofMark: known, trackIDs: allowedTrackIDs)
+            var bundle = bundle
+            if last == nil { bundle.knownMark = nil }
             var answer = try await mergeSidecar(
                 bundle, fromPeerID: fromPeerID, allowedTrackIDs: allowedTrackIDs, allowedAlbumKeys: allowedAlbumKeys,
-                includeLibraryWideRecords: includeLibraryWideRecords
+                includeLibraryWideRecords: includeLibraryWideRecords, playsAfter: last
             )
             // Only when nothing has changed meanwhile, the mark stands for exactly what is in the answer.
             let after = try await database.sidecarMark(albumNotes: await albumNotesProvider?() ?? [], trackIDs: allowedTrackIDs)
-            if after == before { answer.mark = after }
+            answer.mark = last == nil && !known.isEmpty ? "" : after == before ? after : nil
             return answer
         }
     }
 
     private func mergeSidecar(
         _ bundle: SKS3SidecarBundle, fromPeerID: String, allowedTrackIDs: Set<UUID>?, allowedAlbumKeys: Set<String>?,
-        includeLibraryWideRecords: Bool
+        includeLibraryWideRecords: Bool, playsAfter last: Int64? = nil
     ) async throws -> SKS3SidecarBundle {
         let localBundle = try await database.fetchLocalSidecarBundle(
             originDeviceID: serverPeerID,
-            albumNotes: []
+            albumNotes: [],
+            playsAfter: onSidecarSync == nil ? last : .max
         )
         let allowedByKind = SidecarMergeEngine.allowedEntityIDsByKind(
             from: localBundle,
             allowedTrackIDs: allowedTrackIDs,
             allowedAlbumKeys: allowedAlbumKeys
         )
-        let scopedIncoming = SidecarMergeEngine.filter(
+        var scopedIncoming = SidecarMergeEngine.filter(
             bundle: bundle,
             allowedTrackIDs: allowedTrackIDs,
             allowedAlbumKeys: allowedAlbumKeys,
@@ -1536,6 +1539,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
             allowedEntityIDsByKind: allowedByKind
         )
 
+        scopedIncoming.knownMark = bundle.knownMark
         if let onSidecarSync {
             let rawExport = try await onSidecarSync(
                 scopedIncoming,
