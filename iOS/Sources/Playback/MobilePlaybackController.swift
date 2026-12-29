@@ -943,6 +943,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private let logger = Logger(subsystem: "audio.sonokeep.mac", category: "MobilePlayback")
 
     @Published private(set) var scrobbleSettings = MobileScrobbleSettings()
+    /// Keys that were typed but not saved, until the page is open again. Never written anywhere.
+    @Published var unsavedScrobbleSettings: MobileScrobbleSettings?
     @Published public private(set) var pendingScrobbles: [ScrobbleQueueItem] = []
     @Published public private(set) var syncingScrobbles = false
     @Published private(set) var scrobbleMessage: String?

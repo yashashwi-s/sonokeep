@@ -1066,7 +1066,7 @@ private struct MobileScrobblePreferences: View {
 
     init(playback: MobilePlaybackController) {
         self.playback = playback
-        _draft = State(initialValue: playback.scrobbleSettings)
+        _draft = State(initialValue: playback.unsavedScrobbleSettings ?? playback.scrobbleSettings)
     }
 
     var body: some View {
@@ -1165,12 +1165,20 @@ private struct MobileScrobblePreferences: View {
         .toolbar {
             if hasChanges {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") {
+                        draft = playback.scrobbleSettings
+                        dismiss()
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save(draft) }
                 }
             }
+        }
+        // The sidebar of the iPad leads to another page without asking. What was typed is there again on the way back.
+        .onDisappear {
+            let unsaved = hasChanges ? draft : nil
+            if playback.unsavedScrobbleSettings != unsaved { playback.unsavedScrobbleSettings = unsaved }
         }
     }
 
