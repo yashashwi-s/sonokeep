@@ -205,6 +205,41 @@ final class SoundChangesInARowTests: XCTestCase {
         XCTAssertLessThan(sharpestCorner(sound, from: 1_100), 0.003)
     }
 
+    /// The page and a conversion in the background ask the room correction for values while music plays. Each such moment let
+    /// one block through without the correction, about 40 of 100 in this test.
+    func testAskingForValuesLetsNoBlockThroughWithoutTheRoomCorrection() throws {
+        let room = ConvolutionEngine(sampleRate: Self.rate)
+        try room.loadRawImpulse(left: [0], sampleRate: Self.rate) // with this filter everything is silent
+        var settings = room.currentSettings
+        settings.isEnabled = true
+        room.updateSettings(settings)
+        room.reset()
+        let blocks = 20_000
+        let isDone = CompatAtomicBool(false)
+        let asking = expectation(description: "two others ask")
+        asking.expectedFulfillmentCount = 2
+        for _ in 0..<2 {
+            DispatchQueue.global().async {
+                while !isDone.load(ordering: .acquiring) {
+                    _ = room.latencyMilliseconds
+                    usleep(50)
+                }
+                asking.fulfill()
+            }
+        }
+        var letThrough = 0
+        for block in 0..<blocks {
+            var left = [Float](repeating: 0.25, count: 256)
+            var right = left
+            room.processStereo(left: &left, right: &right, frameCount: 256)
+            if block > 20, left[100] != 0 { letThrough += 1 }
+        }
+        isDone.store(true, ordering: .releasing)
+        wait(for: [asking], timeout: 30)
+        // One in a thousand is allowed: the system may stop a thread at the very moment it holds the lock.
+        XCTAssertLessThan(letThrough, blocks / 1_000)
+    }
+
     func testReplayGainSwitchedOffOrMetAtAJoinIsAMoveAlsoWithoutOtherEffects() {
         for isJoin in [false, true] {
             let ring = StereoPCMRingBuffer(capacityPowerOfTwo: 16_384)

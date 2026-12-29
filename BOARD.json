@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-29T12:45:00Z",
-  "now": "The seventeenth version is green on the iPhone. The eighteenth adds the repairs for the update from the version in the store and is being tested on the Mac and the iPhone.",
+  "updated": "2026-12-29T13:35:00Z",
+  "now": "The nineteenth version goes to the Macs: repairs for playback on the Mac, copying to players, the measured sound numbers, menus and shortcuts, and what Apple's review asks for. Six parts of the app are still being read in depth.",
   "limits": {
-    "at": "2026-12-29T12:39:28Z",
-    "window": 49,
+    "at": "2026-12-29T13:30:00Z",
+    "window": 87,
     "reset": "2026-12-29T14:30:00Z",
-    "week": 14
+    "week": 20
   },
   "cards": [
     {
@@ -317,6 +317,91 @@
       "media": [],
       "comments": [],
       "updated": "2026-12-29T12:45:00Z"
+    },
+    {
+      "id": "ALL-28",
+      "title": "Music goes on when the output changes, disappears or refuses",
+      "type": "bug",
+      "status": "testing",
+      "note": "The real player of the Mac app was run against an imitated Mac with outputs that come, go, hang and change their rate. Twelve faults were repaired, for example: the app said it was playing but nothing was heard after an output came back; an output that cannot be opened stopped the music without a word; a hanging network drive blocked every other song; a remote Play during opening paused the song. Not tried: real Bluetooth, HDMI and AirPlay devices.",
+      "commits": [
+        "f791417e",
+        "e9be6c7d",
+        "56cfd8ad",
+        "7c74ca43",
+        "c1a9b21b",
+        "ec02e4ec",
+        "3f45227d",
+        "e92fbeb2"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T13:35:00Z"
+    },
+    {
+      "id": "ALL-29",
+      "title": "Every sound number is checked against an independent calculation",
+      "type": "test",
+      "status": "testing",
+      "note": "Equalizer, headphone corrections, room correction, loudness, true peak, dynamic range, dither and the bit-perfect badge were measured against references written fresh from the standards. Nearly everything was right to a tiny fraction. Repaired: mono songs played 3 dB too loud with levelling on, the suggested reduction for narrow equalizer boosts was too small, and nine explanations were wrong or hard to understand. Also repaired: a rare click with room correction.",
+      "commits": [
+        "d9a6a19c",
+        "ebe4e0c6",
+        "37d0d577",
+        "0ee96ccb",
+        "9886ea1d"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T13:35:00Z"
+    },
+    {
+      "id": "ALL-30",
+      "title": "Copying to a drive or player keeps the right values, also with two Macs",
+      "type": "bug",
+      "status": "testing",
+      "note": "Two sync targets on one drive no longer delete each other's playlists and songs. Converted songs get the loudness, lyrics and titles of the library. Pulling the drive at any moment leaves no doubled or half files in 1,260 tries. Conversion itself is still being tested on the Mac.",
+      "commits": [
+        "254f29c8",
+        "49b6431b",
+        "c2cff798",
+        "ebfa3885"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T13:35:00Z"
+    },
+    {
+      "id": "ALL-31",
+      "title": "Menus, shortcuts and lists of the Mac do what they say",
+      "type": "bug",
+      "status": "testing",
+      "note": "Every menu entry, shortcut and option was followed. Repaired: commands that went to the wrong one of two windows, Copy and Queue with a selection in very large libraries, the Delete key on three pages, cut texts in German, French and Spanish, and messages that could not be read to their end.",
+      "commits": [
+        "e99b5545",
+        "3db461bd",
+        "063b7e68",
+        "6145772d",
+        "f3e69e5c"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T13:35:00Z"
+    },
+    {
+      "id": "ALL-32",
+      "title": "What Apple's review asks for",
+      "type": "bug",
+      "status": "testing",
+      "note": "No page promises something for later any more, the question about the local network names everything it is used for, the license of the headphone profiles is shown in full, and iPhone and iPad have a way to write to support.",
+      "commits": [
+        "99e10853",
+        "d681b9cb",
+        "4e2bbd1e"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T13:35:00Z"
     }
   ],
   "replies": []

@@ -60,8 +60,8 @@ public enum ConvolutionError: LocalizedError, Sendable {
 /// Design invariants:
 /// - **Zero heap allocations on the audio thread (`processStereo`)**: all FFT scratch buffers, delay lines,
 ///   and overlap-add accumulators are pre-allocated inside the active `CompiledKernel` snapshot before swapping.
-/// - **Non-blocking audio thread**: uses `os_unfair_lock_trylock`; if the UI thread is mid-swap, passes audio dry
-///   for that single callback rather than ever priority-inverting.
+/// - **Non-blocking audio thread**: uses `os_unfair_lock_trylock` and asks again for some millionths of a second. Only if another
+///   thread was stopped while holding the lock, that single callback passes dry rather than ever priority-inverting.
 /// - **Automatic resampling & energy normalization**: loads mono or stereo `.wav`/`.aiff`/`.caf` IRs (REW, AutoEQ
 ///   convolution exports, room correction filters) and adapts seamlessly to stream sample rate changes (`44.1–192 kHz`).
 public final class ConvolutionEngine: @unchecked Sendable {
@@ -786,7 +786,12 @@ public final class ConvolutionEngine: @unchecked Sendable {
         frameCount: Int
     ) {
         guard frameCount > 0, isAudioThreadEngaged else { return }
-        guard os_unfair_lock_trylock(&lock) else { return }
+        // Others hold the lock only to read or swap a value. A block let through without the correction would click.
+        var attempts = 0
+        while !os_unfair_lock_trylock(&lock) {
+            attempts += 1
+            guard attempts < 2_000 else { return }
+        }
         defer { os_unfair_lock_unlock(&lock) }
 
         guard !isProtectedBypassed, var kernel = self.kernel else {
