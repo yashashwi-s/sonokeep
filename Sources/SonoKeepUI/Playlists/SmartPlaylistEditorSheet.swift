@@ -706,7 +706,7 @@ private struct PredicateRowEditor: View {
                     if newField == .rating && Double(updated.value.trimmingCharacters(in: .whitespaces)) == nil {
                         updated.value = "80"
                     }
-                    predicate = updated
+                    predicate = updated.withRatingRangeAsShown
                 }
             )) {
                 Section("Core Tags") {
@@ -783,7 +783,14 @@ private struct PredicateRowEditor: View {
                 }
             }
 
-            Picker("Operator", selection: $predicate.op) {
+            Picker("Operator", selection: Binding(
+                get: { predicate.op },
+                set: { newOp in
+                    var updated = predicate
+                    updated.op = newOp
+                    predicate = updated.withRatingRangeAsShown
+                }
+            )) {
                 Section("Recommended") {
                     ForEach(predicate.field.preferredOperators, id: \.self) { op in
                         Text(op.displayLabel).tag(op)
@@ -918,6 +925,18 @@ private struct PredicateRowEditor: View {
         case .format: return String(localized: "FLAC, ALAC, DSD, MP3…")
         default: return String(localized: "Value…")
         }
+    }
+}
+
+extension SmartRulePredicate {
+    /// The star menu shows 5 stars for the upper end of a range nobody has chosen yet. The rule has to say it too,
+    /// or the sheet asks for a value that is on the screen and cannot be saved.
+    var withRatingRangeAsShown: SmartRulePredicate {
+        guard field == .rating, op == .between,
+              Double((secondaryValue ?? "").trimmingCharacters(in: .whitespaces)) == nil else { return self }
+        var shown = self
+        shown.secondaryValue = "100"
+        return shown
     }
 }
 
