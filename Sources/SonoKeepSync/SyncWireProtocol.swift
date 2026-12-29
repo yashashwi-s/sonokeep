@@ -259,6 +259,7 @@ public struct SyncFrame: Sendable, Hashable {
 
     public func decodeJSON<T: Decodable>(_ type: T.Type) throws -> T {
         do {
+            try PortableSetupBundle.validateJSONTextBytes(payload)
             return try Self.makeJSONDecoder().decode(type, from: payload)
         } catch {
             throw SyncWireError.decodingFailed(error.localizedDescription)
@@ -310,6 +311,7 @@ public struct SyncFrame: Sendable, Hashable {
         let rawBytes = Data(payload[metaEnd..<payload.endIndex])
         let meta: Meta
         do {
+            try PortableSetupBundle.validateJSONTextBytes(metaData)
             meta = try Self.makeJSONDecoder().decode(metaType, from: metaData)
         } catch {
             throw SyncWireError.decodingFailed(error.localizedDescription)
