@@ -2,6 +2,7 @@ import CryptoKit
 import Darwin
 import Foundation
 import SonoKeepCore
+import SonoKeepTestSupport
 import XCTest
 @testable import SonoKeepIntegrations
 
@@ -672,16 +673,18 @@ final class ScrobblingTests: XCTestCase {
             clientID: "timeout-app-id",
             isEnabled: true,
             socketDirectories: [sockDir],
-            ioTimeoutSeconds: 0.35
+            ioTimeoutSeconds: 2
         )
 
         let start = Date()
+        let isOver = LockedBox(false)
         let connectTask = Task {
-            await client.connect()
+            let result = await client.connect()
+            isOver.withValue { $0 = true }
+            return result
         }
 
         // Verify the Swift concurrency cooperative pool remains completely responsive while Darwin.recv waits on ioQueue
-        let poolProbeStart = Date()
         let probeSum = await withTaskGroup(of: Int.self) { group -> Int in
             for i in 1...8 {
                 group.addTask {
@@ -693,9 +696,9 @@ final class ScrobblingTests: XCTestCase {
             for await val in group { total += val }
             return total
         }
-        let probeElapsed = Date().timeIntervalSince(poolProbeStart)
         XCTAssertEqual(probeSum, 36)
-        XCTAssertLessThan(probeElapsed, 0.25, "Cooperative thread pool must not block during Discord socket I/O")
+        // The order says it, not the clock: other work on a shared machine can hold up both.
+        XCTAssertFalse(isOver.value, "Cooperative thread pool must not block during Discord socket I/O")
 
         let didConnect = await connectTask.value
         let totalElapsed = Date().timeIntervalSince(start)
@@ -703,8 +706,8 @@ final class ScrobblingTests: XCTestCase {
         XCTAssertFalse(didConnect, "Stalled Discord socket must time out cleanly and return false")
         let stillConnected = await client.isConnectedToDiscord()
         XCTAssertFalse(stillConnected)
-        XCTAssertGreaterThanOrEqual(totalElapsed, 0.25)
-        XCTAssertLessThan(totalElapsed, 1.5)
+        XCTAssertGreaterThanOrEqual(totalElapsed, 1.9)
+        XCTAssertLessThan(totalElapsed, 2 + timeLimit(2))
         #endif
     }
 

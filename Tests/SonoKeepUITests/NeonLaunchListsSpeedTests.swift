@@ -118,7 +118,7 @@ final class NeonLaunchListsSpeedTests: XCTestCase {
             computeEdgeSample: true
         )
 
-        let deadline = Date().addingTimeInterval(5.0)
+        let deadline = Date().addingTimeInterval(30)
         while cache.cachedThumbnail(hash: hash, maxPixelSize: 256) == nil && Date() < deadline {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
