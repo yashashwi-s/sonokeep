@@ -69,7 +69,8 @@ final class InteractionSpeedTests: XCTestCase {
     private func report(_ name: String, _ samples: [Double], limit: Double) {
         let sorted = samples.sorted()
         let median = sorted[sorted.count / 2]
-        print(String(format: "SPEED %@: median %.0f ms, worst %.0f ms", name, median, sorted.last ?? 0))
+        // The check keeps only lines with this beginning, so the times can be compared from one version to the next.
+        print(String(format: "zprobe: error: click %@: median %.0f ms, worst %.0f ms", name, median, sorted.last ?? 0))
         XCTAssertLessThan(median, timeLimit(limit), name)
     }
 

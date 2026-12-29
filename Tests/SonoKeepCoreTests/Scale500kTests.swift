@@ -226,7 +226,10 @@ final class Scale500kTests: XCTestCase {
             TrackSortSpec(field: "artist", ascending: true),
             TrackSortSpec(field: "year", ascending: false),
             TrackSortSpec(field: "rating", ascending: false),
-            TrackSortSpec(field: "duration", ascending: false)
+            TrackSortSpec(field: "duration", ascending: false),
+            TrackSortSpec(field: "album", ascending: false),
+            TrackSortSpec(field: "bitrate", ascending: true),
+            TrackSortSpec(field: "trackNumber", ascending: true)
         ]
         var browseMs: [Double] = []
         for sortSpec in browseSorts {
