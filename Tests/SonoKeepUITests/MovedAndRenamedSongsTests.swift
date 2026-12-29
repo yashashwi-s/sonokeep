@@ -270,6 +270,13 @@ final class MovedAndRenamedSongsTests: XCTestCase {
         let before = try await rows()
         try FileManager.default.moveItem(at: place("Music"), to: place("Music old"))
         try FileManager.default.moveItem(at: place("Music new"), to: place("Music"))
+        // macOS may look at the old path of a bookmark first and take the folder that is there now. SonoKeep cannot know better.
+        var isStale = false
+        let found = try URL(
+            resolvingBookmarkData: XCTUnwrap(folders[0].bookmarkData), options: [.withSecurityScope], relativeTo: nil,
+            bookmarkDataIsStale: &isStale
+        )
+        try XCTSkipIf(found.lastPathComponent != "Music old", "This macOS finds a folder by its path first: \(found.path)")
         // The answer for the second folder comes first, when the library still has the first one in its place.
         let first = folders[0].id
         state.onFolderLookupForTesting = { if $0 == first { Thread.sleep(forTimeInterval: 0.3) } }

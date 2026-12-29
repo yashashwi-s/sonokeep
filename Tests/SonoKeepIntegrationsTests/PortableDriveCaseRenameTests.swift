@@ -674,10 +674,9 @@ final class PortableDriveCaseRenameTests: XCTestCase {
         let targetURL = drive.appendingPathComponent(targetRel)
         let originalBytes = try Data(contentsOf: targetURL)
 
-        // Force replaceItemAt to fail cleanly by temporarily putting a non-empty directory at targetURL.
-        try FileManager.default.removeItem(at: targetURL)
-        try FileManager.default.createDirectory(at: targetURL, withIntermediateDirectories: true)
-        try Data("blocker".utf8).write(to: targetURL.appendingPathComponent("keep"))
+        // Locked in the Finder, the file refuses to be replaced. (A folder in its place does not: the Mac replaces that too.)
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: targetURL.path)
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: targetURL.path) }
 
         // Re-added track (new ID) with edited source bytes tries to replace targetURL and fails.
         try Data("version-2-edited".utf8).write(to: sourceFile)
@@ -695,9 +694,10 @@ final class PortableDriveCaseRenameTests: XCTestCase {
         let manifestAfterFail = try XCTUnwrap(engine.readManifest(at: drive))
         XCTAssertNotNil(manifestAfterFail.entries[track1.id.uuidString], "Earlier owner must be restored after replace failure")
 
-        // Restore the original regular file (simulating transient I/O error clearing) and sync again.
-        try FileManager.default.removeItem(at: targetURL)
-        try originalBytes.write(to: targetURL)
+        XCTAssertEqual(try Data(contentsOf: targetURL), originalBytes)
+
+        // Unlocked again, the next sync replaces it.
+        try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: targetURL.path)
 
         let plan3 = engine.planSync(profile: profile, tracks: [track2], playlists: [], destinationURL: drive)
         let rep3 = try await engine.executeSync(plan: plan3, profile: profile, destinationURL: drive)

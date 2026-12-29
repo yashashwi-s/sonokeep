@@ -69,6 +69,10 @@ enum LibraryOpening {
         stack.spacing = 10
         stack.edgeInsets = NSEdgeInsets(top: 4, left: 20, bottom: 20, right: 20)
         bar.widthAnchor.constraint(equalToConstant: 320).isActive = true
+        // The stack keeps its left margin only: the bar and long lines went up to the right edge of the window.
+        for view in stack.arrangedSubviews {
+            view.trailingAnchor.constraint(lessThanOrEqualTo: stack.trailingAnchor, constant: -20).isActive = true
+        }
 
         let panel = NSPanel(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
         panel.title = "SonoKeep"
