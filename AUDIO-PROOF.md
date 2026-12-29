@@ -114,6 +114,9 @@ What the app says, what is true, how it was measured. "Lab" = the app's own Swif
 | Night Contour while the Fine Trim slider moves | kept the strength of the old level until the slider was let go | own test, fails on the old code | fixed |
 | Room correction against direct convolution | 1 to 70,001 taps with both edges of a block, mix and gain, 44.1 to 384 kHz: right within 0.0005 dB, delay exactly 512 frames plus the lead shown | lab | right |
 | Headphone catalogue against its source | 180 entries drawn at random are the same number for number as in the AutoEq repository | GitHub, 29 December | right |
+| The joined version (ce8fe8d9) | equalizer, loudness, true peak, room correction and dynamic range measured once more after the faster meters and the new room correction came in: the same numbers; a programme of five minutes too. Dynamic range within 0.005 dB of an own version in numpy | lab; 76 tests of this repository pass there | right |
+| ReplayGain and blind test | 4,000 random combinations of tags and settings: within 0.000001 dB; the chance of guessing equals scipy's binomial to 12 digits | lab | right |
+| Known, left: surround files with ReplayGain | the loudness is that of all channels, but the mix to stereo turns them down by up to 7.7 dB so that it can never clip. Levelled surround files therefore play quieter than stereo ones | calculated | not changed |
 | Converter through ffmpeg, measured | six pairs of rates: 0.0000 dB from 20 Hz to 20 kHz, distortion and noise below -130 dB, nothing above half the new rate over -132 dB, no delay, length exact. 16 bits: triangular dither, -96.36 dBFS (wanted -96.33), even spectrum, different on both sides, no harmonics | ffmpeg with the app's settings, numpy | right |
 
 ## What a listener from foobar2000, Roon, Audirvana or JRiver looks for (part D)
