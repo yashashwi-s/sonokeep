@@ -259,6 +259,17 @@ final class NeonBatterySpeedTests: XCTestCase {
             XCTAssertGreaterThan(panel.frame.width, widthBeforeResize)
         }
 
+        // A display was added or removed and macOS moved the panel: it stays docked. Dragged away it floats again.
+        let displays = controller.displaysWhenDocked
+        let dockedOrigin = panel.frame.origin
+        controller.displaysWhenDocked = displays + [NSRect(x: 9_000, y: 0, width: 800, height: 600)]
+        panel.setFrameOrigin(NSPoint(x: dockedOrigin.x, y: dockedOrigin.y - 200))
+        controller.windowDidMove(Notification(name: NSWindow.didMoveNotification, object: panel))
+        XCTAssertEqual(state.studioListening.miniPlayerDock, .topEdge)
+        controller.resizePanelForTesting()
+        XCTAssertEqual(panel.frame.origin.y, dockedOrigin.y, accuracy: 1.0)
+        XCTAssertEqual(controller.displaysWhenDocked, displays)
+
         // Now genuinely close the mini player -> contentViewController becomes nil -> both must be no-ops.
         controller.close()
         XCTAssertFalse(controller.hasAttachedContentForTesting)
