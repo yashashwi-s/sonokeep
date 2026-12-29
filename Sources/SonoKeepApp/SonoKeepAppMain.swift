@@ -243,10 +243,8 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
                 || window.title == String(localized: "SonoKeep Browser")
             let isHelp = id.contains("help") || window.title == String(localized: "SonoKeep Help")
             if isBrowser {
+                // Not tracked here: `bind` does that, together with watching when the window closes.
                 window.titlebarSeparatorStyle = .none
-                if !trackedBrowserWindows.contains(window) {
-                    trackedBrowserWindows.add(window)
-                }
             } else if isHelp {
                 window.titlebarSeparatorStyle = .none
             }
