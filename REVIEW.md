@@ -1,6 +1,7 @@
 # Second pair of eyes: what the other runs broke or missed
 
 **Last green commit of claude/all: 4989b28e, the fifteenth version. Mac and iPhone build and pass ALL tests, for the first time (27 December).** This is the safe version; claude/all must never be worse than this for more than one check.
+**Newer: 4c49cc49, the twenty-second version (29 December).** The Mac builds and passes ALL tests with everything of the first and second reading. The iPhone builds; two tests were red, one of them a mistake in the test, the other an extra message in the sync with two Macs (all counts right).
 
 How to use this file: the runs read it and repair their own area; this branch checks the repair afterwards.
 States: open, fixed in <commit>, wrong (looked like a fault and is none).

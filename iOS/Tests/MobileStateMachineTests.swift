@@ -249,7 +249,7 @@ final class MobileStateMachineTests: XCTestCase {
             defer { player.close() }
             let controller = player.controller, engine = controller.engine
             if change == "repeat one read ahead" {
-                controller.repeatMode = .one
+                for _ in 0..<2 { controller.cycleRepeatMode() } // off, all, one
                 for _ in 0..<2_000 where engine.decoderStream?.preloadedNextTrack?.id != songs[0].track.id {
                     try await Task.sleep(for: .milliseconds(1))
                 }
@@ -270,7 +270,7 @@ final class MobileStateMachineTests: XCTestCase {
             switch change {
             case "another song next": controller.enqueueNext([songs[2].track])
             case "the next song taken out": controller.removeQueueItem(at: [1])
-            case "repeat one": controller.repeatMode = .one
+            case "repeat one": for _ in 0..<2 { controller.cycleRepeatMode() }
             default: break
             }
             try await Task.sleep(for: .milliseconds(30))

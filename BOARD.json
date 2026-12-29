@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-29T16:52:00Z",
-  "now": "The twenty-second version goes to the Macs. Fresh readers tried to disprove today's repairs and corrected what did not hold. The Mac app builds with everything together.",
+  "updated": "2026-12-29T17:30:00Z",
+  "now": "The Mac passed every test with all repairs up to the evening. The twenty-third version adds import and backup, network, the tool pages and the iPad, and is being tested on both.",
   "limits": {
-    "at": "2026-12-29T16:43:10Z",
-    "window": 60,
+    "at": "2026-12-29T17:23:20Z",
+    "window": 72,
     "reset": "2026-12-29T19:30:00Z",
-    "week": 30
+    "week": 31
   },
   "cards": [
     {
@@ -512,6 +512,54 @@
       "media": [],
       "comments": [],
       "updated": "2026-12-29T16:52:00Z"
+    },
+    {
+      "id": "ALL-40",
+      "title": "Import, export and backup keep what you have",
+      "type": "bug",
+      "status": "testing",
+      "note": "A second import of the same iTunes library no longer replaces ratings you gave in SonoKeep, and an import says what it left out. A saved setup comes back whole. Date rules of smart playlists and the listening streak are right in countries where the clocks change at midnight.",
+      "commits": [
+        "b1a38eae",
+        "f41fc872",
+        "a8a6adca",
+        "ec65fab5",
+        "ca7722e2"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T17:30:00Z"
+    },
+    {
+      "id": "ALL-41",
+      "title": "Everything that uses the network answers or gives up",
+      "type": "bug",
+      "status": "testing",
+      "note": "Turning scrobbling off really ends it. Starting a song never waits for Last.fm. A song from a music server that is refused for a moment is asked for again. A web page is no longer saved as a cover, and server music stays out of backups.",
+      "commits": [
+        "c339fadf",
+        "cfe82609",
+        "d1611148",
+        "967590ae"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T17:30:00Z"
+    },
+    {
+      "id": "ALL-42",
+      "title": "Typed work is not lost on the tool pages and on the iPad",
+      "type": "bug",
+      "status": "testing",
+      "note": "In libraries over 10,000 songs a tool page could disappear while you worked on it, with everything typed. It stays now. A late answer of the cover search no longer fills the next album. On the iPad a note stays open when the window changes its size, and the tag editor types without delay also with 50,000 songs chosen.",
+      "commits": [
+        "20f2f5ae",
+        "21e8ff85",
+        "f882e20d"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T17:30:00Z"
     }
   ],
   "replies": []
