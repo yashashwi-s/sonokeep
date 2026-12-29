@@ -36,7 +36,7 @@ final class MobileToolPolishTests: XCTestCase {
     @MainActor
     func testTheTagEditorKnowsOneAlbumFromSeveral() {
         func song(_ album: String, cover: String? = nil) -> Track {
-            Track(filePath: "/tmp/\(UUID().uuidString).flac", format: .flac, title: "Song", album: album, artworkHash: cover)
+            Track(filePath: "/tmp/\(UUID().uuidString).flac", format: .flac, artworkHash: cover, title: "Song", album: album)
         }
         XCTAssertTrue(MobileTagEditorSheet.areOneAlbum([song("Blue"), song(" Blue "), song("")]))
         XCTAssertFalse(MobileTagEditorSheet.areOneAlbum([song("Blue"), song("Green")]))
