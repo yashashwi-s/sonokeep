@@ -145,9 +145,18 @@ struct DuplicateTrashPlan {
         return (before, after)
     }
 
+    /// Where a file really is, links followed, in the spelling the disk has for it.
+    private static func realPath(_ path: String) -> String? {
+        guard let real = realpath(path, nil) else { return nil }
+        defer { free(real) }
+        return String(cString: real)
+    }
+
     static func make(kept: [Track], duplicates: [Track], database: LibraryDatabase) async -> DuplicateTrashPlan {
         var plan = DuplicateTrashPlan()
         let keptPaths = Set(kept.map { CanonicalPath.key($0.filePath) })
+        // One file can be in the library under two paths, as when a folder was added and also a link to it.
+        let keptFiles = Set(kept.compactMap { realPath($0.filePath) })
         let removableIDs = Set(duplicates.filter { $0.cueSheetPath == nil }.map(\.id))
         var seenPaths: Set<String> = []
         for duplicate in duplicates {
@@ -160,7 +169,8 @@ struct DuplicateTrashPlan {
                 plan.leftInPlace.append(duplicate)
                 continue
             }
-            if !keptPaths.contains(CanonicalPath.key(duplicate.filePath)) {
+            if !keptPaths.contains(CanonicalPath.key(duplicate.filePath)),
+               !(realPath(duplicate.filePath).map(keptFiles.contains) ?? false) {
                 guard let rows = try? await database.fetchTracks(filePath: duplicate.filePath),
                       rows.allSatisfy({ removableIDs.contains($0.id) }) else {
                     plan.leftInPlace.append(duplicate)
