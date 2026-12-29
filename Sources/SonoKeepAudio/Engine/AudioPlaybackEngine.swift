@@ -4989,6 +4989,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         sleepTimer = SleepTimerState(mode: .endOfAlbum, targetDate: nil, fadeOutSeconds: max(0.5, fadeOutSeconds))
         endRunningSleepFade()
         updateFeederTransitionAllowance()
+        if let current = currentTrack, let next = nextTrack, !Self.isSameAlbum(current, next) { dropBufferedTransition() }
     }
 
     public func cancelSleepTimer() {
