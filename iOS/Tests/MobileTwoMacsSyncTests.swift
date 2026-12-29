@@ -1,0 +1,222 @@
+import Foundation
+import Network
+import SonoKeepCore
+import SonoKeepSync
+import XCTest
+@testable import SonoKeep
+
+/// A Mac with a few songs that counts plays the way the real one does.
+private actor SmallMac: SyncServerHandler {
+    let serverPeerID: String
+    let serverDisplayName: String
+    let serverDeviceModel = "Mac15,10"
+    private let folder: URL
+    private var songs: [UUID: Track] = [:]
+    private var changes: [ChangeLogEntry] = []
+    private var applied = Set<UUID>()
+    private var losesNextAnswer = false
+    private(set) var pushes = 0
+
+    init(name: String, folder: URL) {
+        serverPeerID = "mac-\(name)-\(UUID().uuidString)"
+        serverDisplayName = name
+        self.folder = folder.appendingPathComponent(name, isDirectory: true)
+    }
+
+    func plays(_ id: UUID) -> Int { songs[id]?.playCount ?? -1 }
+    func loseNextAnswer() { losesNextAnswer = true }
+
+    /// Adds a song, or puts another file and more plays in its place.
+    func put(_ id: UUID, file: String, plays: Int) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let data = Data(file.utf8), url = folder.appendingPathComponent("\(id.uuidString).flac")
+        try data.write(to: url)
+        songs[id] = Track(
+            id: id, filePath: url.path, fileSize: Int64(data.count), format: .flac, title: "Song",
+            playCount: plays, contentSHA256: SyncSHA256.hashData(data)
+        )
+        changes.append(ChangeLogEntry(
+            seq: Int64(changes.count + 1), entityType: .track, entityID: id.uuidString, op: .upsert, updatedAt: Date()
+        ))
+    }
+
+    func handleHello(_ hello: SyncHelloMessage, fromPeerID: String) async throws -> SyncHelloMessage {
+        SyncHelloMessage(
+            peerID: serverPeerID, displayName: serverDisplayName, deviceModel: serverDeviceModel,
+            latestChangeSeq: Int64(changes.count)
+        )
+    }
+    func handleScopeGet(_ req: SyncScopeGetMessage, fromPeerID: String) async throws -> SyncScopeResponseMessage {
+        SyncScopeResponseMessage(scope: SyncScopeConfiguration(syncEntireLibrary: true), matchedTrackCount: songs.count)
+    }
+    func handleScopeUpdate(_ req: SyncScopeUpdateMessage, fromPeerID: String) async throws -> SyncScopeResponseMessage {
+        SyncScopeResponseMessage(scope: SyncScopeConfiguration(syncEntireLibrary: true), matchedTrackCount: songs.count)
+    }
+    func handleChangeLog(_ req: SyncChangeLogRequestMessage, fromPeerID: String) async throws -> SyncChangeLogResponseMessage {
+        let entries = Array(changes.filter { $0.seq > req.afterSeq }.prefix(req.limit))
+        let changed = Set(entries.map(\.entityID))
+        let everything = req.afterSeq == 0 || req.snapshotCursor != nil
+        return SyncChangeLogResponseMessage(
+            entries: entries, latestSeq: Int64(changes.count),
+            tracks: songs.values.filter { everything || changed.contains($0.id.uuidString) }
+        )
+    }
+    func handleMutationPush(_ req: SyncMutationPushMessage, fromPeerID: String) async throws -> SyncMutationAckMessage {
+        pushes += 1
+        let isNew = applied.insert(req.batchID).inserted
+        for delta in isNew ? req.playDeltas : [] {
+            guard var song = songs[delta.trackID] else { continue }
+            song.playCount += delta.playCountDelta
+            songs[song.id] = song
+            changes.append(ChangeLogEntry(
+                seq: Int64(changes.count + 1), entityType: .track, entityID: song.id.uuidString, op: .upsert, updatedAt: Date()
+            ))
+        }
+        if losesNextAnswer {
+            losesNextAnswer = false
+            throw SyncErrorMessage(code: .protocolViolation, message: "The answer got lost")
+        }
+        return SyncMutationAckMessage(
+            batchID: req.batchID, alreadyApplied: !isNew, appliedCount: isNew ? req.playDeltas.count : 0,
+            serverLatestSeq: Int64(changes.count)
+        )
+    }
+    func handleFileChunk(_ req: SyncFileChunkRequestMessage, fromPeerID: String) async throws -> SyncFileChunkResponseMessage {
+        guard let song = songs.values.first(where: { $0.contentSHA256 == req.contentSHA256 }) else {
+            throw SyncErrorMessage(code: .fileNotFound, message: "No such file")
+        }
+        return try FileChunkReader(fileURL: URL(fileURLWithPath: song.filePath), contentSHA256: req.contentSHA256)
+            .readChunk(byteOffset: req.byteOffset, maxLength: req.maxLength)
+    }
+    func handleArtwork(_ req: SyncArtworkRequestMessage, fromPeerID: String) async throws -> SyncArtworkResponseMessage {
+        throw SyncErrorMessage(code: .artworkNotFound, message: "No cover")
+    }
+}
+
+/// One phone with two Macs. What is played on the phone belongs to each Mac that has the song, once.
+@MainActor
+final class MobileTwoMacsSyncTests: XCTestCase {
+    private var folder: URL!
+    private var database: LibraryDatabase!
+    private var manager: MobileSyncManager!
+    private var listeners: [SyncServerListener] = []
+
+    override func setUp() async throws {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("MobileTwoMacs-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        database = try LibraryDatabase(url: folder.appendingPathComponent("phone.sqlite"))
+        let center = NotificationCenter()
+        manager = MobileSyncManager(
+            database: database, pskStore: InMemorySyncPSKStore(),
+            scheduler: MobileSyncScheduler(
+                database: database, musicDirectoryURL: folder.appendingPathComponent("Music"),
+                stagingDirectoryURL: folder.appendingPathComponent("Staging"),
+                artworkCacheDirectoryURL: folder.appendingPathComponent("Artwork"), transportMode: .tcpPool(lanes: 1),
+                safetyReserveBytes: 0, availableBytesProvider: { 1 << 40 }, notificationCenter: center
+            ),
+            backgroundTasks: MobileSyncBackgroundTasks(
+                checkpointStore: MobileSyncCheckpointStore(checkpointURL: folder.appendingPathComponent("checkpoint.json"))
+            ),
+            stateDirectoryURL: folder, localPeerID: "phone", localDisplayName: "Phone", localDeviceModel: "iPhone17,1",
+            notificationCenter: center, observeAppLifecycle: false
+        )
+        manager.autoSyncEnabled = false
+    }
+
+    override func tearDown() async throws {
+        for listener in listeners { await listener.stopAll() }
+        listeners = []
+        manager = nil
+        await database.close()
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    private func start(_ mac: SmallMac) async throws -> SyncServerListener {
+        let listener = SyncServerListener(handler: mac, pskStore: InMemorySyncPSKStore())
+        _ = try await listener.startSyncListener(advertiseBonjour: false)
+        listeners.append(listener)
+        return listener
+    }
+
+    private func pair(_ mac: SmallMac, _ listener: SyncServerListener) async throws {
+        let window = try await listener.startPairingWindow()
+        let port = try XCTUnwrap(NWEndpoint.Port(rawValue: window.pairingPort))
+        try await manager.pair(with: SyncDiscoveredMac(
+            peerID: mac.serverPeerID, displayName: mac.serverDisplayName, endpoint: .hostPort(host: "127.0.0.1", port: port),
+            txtRecords: ["pairPort": "\(window.pairingPort)"]
+        ), sixDigitCode: window.session.code)
+    }
+
+    private func sync(_ mac: SmallMac, _ listener: SyncServerListener) async throws {
+        let number = await listener.syncPort
+        let port = try XCTUnwrap(number.flatMap(NWEndpoint.Port.init(rawValue:)))
+        try await manager.syncWithPeer(peerID: mac.serverPeerID, endpoint: .hostPort(host: "127.0.0.1", port: port))
+    }
+
+    func testPlaysReachTheMacThatHasTheSong() async throws {
+        let home = SmallMac(name: "Home", folder: folder), office = SmallMac(name: "Office", folder: folder)
+        let atHome = UUID(), atOffice = UUID(), onBoth = UUID()
+        try await home.put(atHome, file: "a", plays: 3)
+        try await office.put(atOffice, file: "b", plays: 5)
+        for mac in [home, office] { try await mac.put(onBoth, file: "c", plays: 10) }
+        let first = try await start(home), second = try await start(office)
+        try await pair(home, first)
+        try await pair(office, second)
+        try await sync(home, first)
+        try await sync(office, second)
+
+        for id in [atHome, atOffice, onBoth] { try await database.recordPlay(trackID: id, durationPlayed: 30) }
+        for _ in 0..<2 {
+            try await sync(home, first)
+            try await sync(office, second)
+        }
+        let counts = [await home.plays(atHome), await office.plays(atOffice), await home.plays(onBoth), await office.plays(onBoth)]
+        XCTAssertEqual(counts, [4, 6, 11, 11])
+        let pushes = [await home.pushes, await office.pushes]
+        XCTAssertEqual(pushes, [1, 1], "What has arrived is not sent again")
+    }
+
+    /// The new file of a song takes its own way into the library, and the plays that came with it got lost or counted twice.
+    func testPlaysCountOnceWhenTheFileOfASongOnBothMacsIsReplaced() async throws {
+        let home = SmallMac(name: "Home", folder: folder), office = SmallMac(name: "Office", folder: folder)
+        let song = UUID()
+        for mac in [home, office] { try await mac.put(song, file: "old", plays: 10) }
+        let first = try await start(home), second = try await start(office)
+        try await pair(home, first)
+        try await pair(office, second)
+        try await sync(home, first)
+        try await sync(office, second)
+
+        try await office.put(song, file: "a better master", plays: 12)
+        try await database.recordPlay(trackID: song, durationPlayed: 30)
+        for _ in 0..<2 {
+            try await sync(office, second)
+            try await sync(home, first)
+        }
+        let row = try await database.fetchTrack(id: song)
+        let counts = [row?.playCount ?? -1, await home.plays(song), await office.plays(song)]
+        XCTAssertEqual(counts, [13, 13, 13])
+    }
+
+    func testPlaysCountOnceWhenAMacIsRemovedAndPairedAgain() async throws {
+        let home = SmallMac(name: "Home", folder: folder)
+        let song = UUID()
+        try await home.put(song, file: "a", plays: 3)
+        let listener = try await start(home)
+        try await pair(home, listener)
+        try await sync(home, listener)
+        try await database.recordPlay(trackID: song, durationPlayed: 30)
+        await home.loseNextAnswer()
+        do {
+            try await sync(home, listener)
+            XCTFail("The answer was lost")
+        } catch {}
+
+        await manager.unpair(peerIDString: home.serverPeerID)
+        try await pair(home, listener)
+        try await sync(home, listener)
+        let row = try await database.fetchTrack(id: song)
+        let counts = [row?.playCount ?? -1, await home.plays(song)]
+        XCTAssertEqual(counts, [4, 4])
+    }
+}

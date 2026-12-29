@@ -191,6 +191,17 @@ private struct MobilePersistedSyncState: Codable, Sendable {
     var pendingDeletions: [MobilePendingDeletion] = []
     var playlistSnapshots: [UUID: SyncPlaylistSnapshot] = [:]
     var lastSyncReceipt: MobileLastSyncReceipt? = nil
+    /// Optional, because state saved by older versions does not have it.
+    var removedMacs: [String: MobileRemovedMac]? = nil
+}
+
+/// What a Mac already knows about the plays on this device, kept when it is removed here. If it is paired again, the same
+/// plays must not count twice.
+private struct MobileRemovedMac: Codable, Sendable {
+    var playBaselines: [UUID: Int] = [:]
+    var acknowledgedStatChangeIDs: Set<UUID> = []
+    /// Batches whose answer never came. The Mac may have counted their plays.
+    var pendingPlays: [MobilePendingOutboundBatch] = []
 }
 
 internal struct MobilePendingOutboundBatch: Codable, Sendable {
@@ -274,6 +285,11 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
     var missingHashTrackIDs: Set<UUID> = []
     /// When the last full-scope retry pull ran for `missingHashTrackIDs`. Nil means one retry is still due.
     var lastMissingHashFullPullAt: Date?
+    /// Per-peer play-count baselines used when multiple Macs are paired so syncing one Mac never wipes
+    /// pending play deltas destined for another Mac (and shared tracks never double-count on pull).
+    var syncedPlayBaselineByTrackID: [UUID: Int] = [:]
+    /// `play_stat_changes` row IDs already acknowledged by this peer while another paired Mac still needs them.
+    var acknowledgedStatChangeIDs: Set<UUID> = []
 
     init() {}
 
@@ -282,6 +298,7 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
         case pendingOutboundBatchID, pendingOutboundBatch, pendingOutboundQueue
         case syncedTrackIDs, lastSyncedStudioAppearanceAt, tracksToRetry, removedOnDeviceTrackIDs, lastChange, lastSelection
         case missingHashTrackIDs, lastMissingHashFullPullAt
+        case syncedPlayBaselineByTrackID, acknowledgedStatChangeIDs
     }
 
     init(from decoder: Decoder) throws {
@@ -303,6 +320,8 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
         lastChange = try? c.decodeIfPresent(MacChange.self, forKey: .lastChange)
         missingHashTrackIDs = try c.decodeIfPresent(Set<UUID>.self, forKey: .missingHashTrackIDs) ?? []
         lastMissingHashFullPullAt = try c.decodeIfPresent(Date.self, forKey: .lastMissingHashFullPullAt)
+        syncedPlayBaselineByTrackID = try c.decodeIfPresent([UUID: Int].self, forKey: .syncedPlayBaselineByTrackID) ?? [:]
+        acknowledgedStatChangeIDs = try c.decodeIfPresent(Set<UUID>.self, forKey: .acknowledgedStatChangeIDs) ?? []
     }
 }
 
@@ -650,30 +669,19 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 // (Mac preserves appliedBatchIDs on re-pair), while `lastOutSeq` resets to 0 so phone edits
                 // made since an older Mac backup still sync to a restored Mac. Clear `upToOutSeq` on each
                 // preserved parcel so acknowledging it does not advance `lastOutSeq` past older local edits.
-                meta.pendingOutboundQueue = meta.pendingOutboundQueue.map {
-                    MobilePendingOutboundBatch(
-                        payload: $0.payload,
-                        pushedBaselineByTrackID: $0.pushedBaselineByTrackID,
-                        statChangeIDs: $0.statChangeIDs,
-                        upToOutSeq: 0,
-                        studioUpdatedAt: $0.studioUpdatedAt
-                    )
-                }
-                if let pendingBatch = meta.pendingOutboundBatch {
-                    meta.pendingOutboundBatch = MobilePendingOutboundBatch(
-                        payload: pendingBatch.payload,
-                        pushedBaselineByTrackID: pendingBatch.pushedBaselineByTrackID,
-                        statChangeIDs: pendingBatch.statChangeIDs,
-                        upToOutSeq: 0,
-                        studioUpdatedAt: pendingBatch.studioUpdatedAt
-                    )
-                }
+                meta.pendingOutboundQueue = meta.pendingOutboundQueue.map(Self.withoutPosition)
+                meta.pendingOutboundBatch = meta.pendingOutboundBatch.map(Self.withoutPosition)
                 meta.scopeUpdatedAt = SyncMergeEngine.nextMonotonicTimestamp(after: meta.scopeUpdatedAt)
                 meta.hasUnpushedScopeChange = true
             } else {
                 meta.pendingOutboundBatch = nil
                 meta.pendingOutboundBatchID = nil
                 meta.pendingOutboundQueue = []
+                if let before = persistedState.removedMacs?.removeValue(forKey: result.peerID) {
+                    meta.syncedPlayBaselineByTrackID = before.playBaselines
+                    meta.acknowledgedStatChangeIDs = before.acknowledgedStatChangeIDs
+                    meta.pendingOutboundQueue = before.pendingPlays
+                }
             }
             persistedState.peerMetadata[result.peerID] = meta
             savePersistedState()
@@ -714,6 +722,18 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         }
     }
 
+    /// The batch of a Mac that is paired again. It starts from the beginning of the change log, so the batch must not move
+    /// the position past older edits.
+    nonisolated private static func withoutPosition(_ batch: MobilePendingOutboundBatch) -> MobilePendingOutboundBatch {
+        MobilePendingOutboundBatch(
+            payload: batch.payload,
+            pushedBaselineByTrackID: batch.pushedBaselineByTrackID,
+            statChangeIDs: batch.statChangeIDs,
+            upToOutSeq: 0,
+            studioUpdatedAt: batch.studioUpdatedAt
+        )
+    }
+
     // MARK: - Unpair
 
     public func unpair(peerID: UUID) async {
@@ -733,10 +753,27 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         try? pskStore.deletePSK(forPeerID: peerIDString)
         try? await database.deleteSyncPeer(peerID: peerIDString)
         cachedEndpointsByPeerID.removeValue(forKey: peerIDString)
-        persistedState.peerMetadata.removeValue(forKey: peerIDString)
+        if let meta = persistedState.peerMetadata.removeValue(forKey: peerIDString) {
+            let queue = [meta.pendingOutboundBatch].compactMap { $0 } + meta.pendingOutboundQueue
+            persistedState.removedMacs = (persistedState.removedMacs ?? [:]).merging([peerIDString: MobileRemovedMac(
+                playBaselines: meta.syncedPlayBaselineByTrackID,
+                acknowledgedStatChangeIDs: meta.acknowledgedStatChangeIDs,
+                pendingPlays: queue.filter { !$0.payload.playDeltas.isEmpty }.map {
+                    // Everything else is sent again from the change log.
+                    MobilePendingOutboundBatch(
+                        payload: SyncMutationPushMessage(
+                            batchID: $0.payload.batchID, originDeviceID: $0.payload.originDeviceID, playDeltas: $0.payload.playDeltas
+                        ),
+                        pushedBaselineByTrackID: $0.pushedBaselineByTrackID, statChangeIDs: $0.statChangeIDs,
+                        upToOutSeq: 0, studioUpdatedAt: nil
+                    )
+                }
+            )]) { _, new in new }
+        }
         chosenScopes.removeValue(forKey: peerIDString)
         lastAutoSyncCompletedAtByPeer.removeValue(forKey: peerIDString)
         lastAutoSyncStartedAtByPeer.removeValue(forKey: peerIDString)
+        await reconcilePeerStatsAfterUnpair()
         savePersistedState()
 
         if activeCheckpoint?.peerID == peerIDString {
@@ -749,6 +786,79 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             await backgroundTasks.updateOvernightTopUpSchedule(enabled: false)
         }
         if !isActivelySyncing { phase = .idle }
+    }
+
+    /// Reconciles per-peer play baselines and acknowledged `play_stat_changes` after a peer is removed,
+    /// preventing already-acknowledged skips or plays from being double-counted on remaining peers.
+    private func reconcilePeerStatsAfterUnpair() async {
+        let remainingPeerIDs = Set((try? await database.fetchSyncPeers().map(\.peerID)) ?? [])
+        guard !remainingPeerIDs.isEmpty else { return }
+
+        if let allEvents = try? await database.fetchPlayStatChanges(since: nil) {
+            if allEvents.isEmpty {
+                for peerID in remainingPeerIDs {
+                    persistedState.peerMetadata[peerID]?.acknowledgedStatChangeIDs.removeAll()
+                }
+            } else {
+                var readyToClearIDs: [UUID] = []
+                for ev in allEvents {
+                    let owners = owningPeerIDs(forTrackID: ev.trackID, activePeerIDs: remainingPeerIDs)
+                    let allAcked = !owners.isEmpty && owners.allSatisfy { ownerID in
+                        persistedState.peerMetadata[ownerID]?.acknowledgedStatChangeIDs.contains(ev.id) == true
+                    }
+                    if allAcked {
+                        readyToClearIDs.append(ev.id)
+                    }
+                }
+                var clearedSet = Set<UUID>()
+                if !readyToClearIDs.isEmpty {
+                    if (try? await database.clearPlayStatChanges(ids: readyToClearIDs)) != nil {
+                        clearedSet = Set(readyToClearIDs)
+                    }
+                }
+                let survivingIDs = Set(allEvents.map(\.id)).subtracting(clearedSet)
+                for peerID in remainingPeerIDs {
+                    persistedState.peerMetadata[peerID]?.acknowledgedStatChangeIDs.formIntersection(survivingIDs)
+                }
+            }
+        }
+
+        var candidateTrackIDs = Set<UUID>()
+        for peerID in remainingPeerIDs {
+            if let baselines = persistedState.peerMetadata[peerID]?.syncedPlayBaselineByTrackID {
+                candidateTrackIDs.formUnion(baselines.keys)
+            }
+        }
+        if !candidateTrackIDs.isEmpty,
+           let currentTracks = try? await database.fetchTracks(ids: Array(candidateTrackIDs)) {
+            let globalBaseByID = Dictionary(
+                currentTracks.map { ($0.id, $0.playCountSyncedBaseline) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            for trackID in candidateTrackIDs {
+                guard let globalBase = globalBaseByID[trackID] else {
+                    for peerID in remainingPeerIDs {
+                        persistedState.peerMetadata[peerID]?.syncedPlayBaselineByTrackID.removeValue(forKey: trackID)
+                    }
+                    continue
+                }
+                let owners = owningPeerIDs(forTrackID: trackID, activePeerIDs: remainingPeerIDs)
+                let minOwnerBase = owners.map { ownerID -> Int in
+                    max(globalBase, persistedState.peerMetadata[ownerID]?.syncedPlayBaselineByTrackID[trackID] ?? 0)
+                }.min() ?? globalBase
+                var effectiveGlobal = globalBase
+                if minOwnerBase > globalBase {
+                    if (try? await database.updatePlayCountSyncedBaseline(trackID: trackID, baseline: minOwnerBase)) != nil {
+                        effectiveGlobal = minOwnerBase
+                    }
+                }
+                for peerID in remainingPeerIDs {
+                    if (persistedState.peerMetadata[peerID]?.syncedPlayBaselineByTrackID[trackID] ?? 0) <= effectiveGlobal {
+                        persistedState.peerMetadata[peerID]?.syncedPlayBaselineByTrackID.removeValue(forKey: trackID)
+                    }
+                }
+            }
+        }
     }
 
     // MARK: - Bidirectional Scope Editing
@@ -1196,8 +1306,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             lastSyncReceipt = receipt
             persistedState.lastSyncReceipt = receipt
 
-            backgroundTasks.checkpointStore.clear()
-            activeCheckpoint = nil
+            if activeCheckpoint == nil || activeCheckpoint?.peerID == peerID {
+                backgroundTasks.checkpointStore.clear()
+                activeCheckpoint = nil
+            }
             let allFailedTracks = execution.failedTracks + plan.missingHashTracks
             lastSyncDate = peer.lastSyncAt
             lastAutoSyncCompletedAtByPeer[peerID] = Date()
@@ -2005,6 +2117,24 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         return chunks
     }
 
+    /// Returns the paired peers known to own `trackID`, falling back to all active paired peers
+    /// when ownership is unknown (e.g., deleted tracks or rows synced before per-peer ownership tracking).
+    private func owningPeerIDs(forTrackID trackID: UUID, activePeerIDs: Set<String>) -> Set<String> {
+        guard activePeerIDs.count > 1 else { return activePeerIDs }
+        var owners = Set<String>()
+        for peerID in activePeerIDs where persistedState.peerMetadata[peerID]?.syncedTrackIDs.contains(trackID) == true {
+            owners.insert(peerID)
+        }
+        return owners.isEmpty ? activePeerIDs : owners
+    }
+
+    private func fetchActivePeerIDs(including peerID: String) async -> Set<String> {
+        let stored = (try? await database.fetchSyncPeers().map(\.peerID)) ?? pairedPeers.map(\.peerID)
+        var ids = Set(stored)
+        ids.insert(peerID)
+        return ids
+    }
+
     /// Saves only what belongs to outgoing changes. While they are sent, the user can delete songs or choose other
     /// music, and an older copy of everything would undo that.
     private func storeOutboundState(_ meta: MobilePeerSyncMetadata, forPeerID peerID: String) {
@@ -2013,6 +2143,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         current.pendingOutboundBatchID = meta.pendingOutboundBatchID
         current.pendingOutboundQueue = meta.pendingOutboundQueue
         current.lastSyncedStudioAppearanceAt = meta.lastSyncedStudioAppearanceAt
+        current.syncedPlayBaselineByTrackID = meta.syncedPlayBaselineByTrackID
+        current.acknowledgedStatChangeIDs = meta.acknowledgedStatChangeIDs
         persistedState.peerMetadata[peerID] = current
     }
 
@@ -2023,11 +2155,85 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         meta: inout MobilePeerSyncMetadata,
         stats: inout OutboundPushStats
     ) async throws {
-        for (trackID, baseline) in batch.pushedBaselineByTrackID {
-            try await database.updatePlayCountSyncedBaseline(trackID: trackID, baseline: baseline)
-        }
-        if !batch.statChangeIDs.isEmpty {
-            try await database.clearPlayStatChanges(ids: batch.statChangeIDs)
+        let activePeerIDs = await fetchActivePeerIDs(including: peer.peerID)
+        if activePeerIDs.count <= 1 {
+            var baselinesToCommit = meta.syncedPlayBaselineByTrackID
+            for (trackID, baseline) in batch.pushedBaselineByTrackID {
+                baselinesToCommit[trackID] = max(baselinesToCommit[trackID] ?? 0, baseline)
+            }
+            for (trackID, baseline) in baselinesToCommit {
+                try await database.updatePlayCountSyncedBaseline(trackID: trackID, baseline: baseline)
+            }
+            meta.syncedPlayBaselineByTrackID.removeAll()
+
+            let statIDsToClear = Array(Set(batch.statChangeIDs).union(meta.acknowledgedStatChangeIDs))
+            if !statIDsToClear.isEmpty {
+                try await database.clearPlayStatChanges(ids: statIDsToClear)
+            }
+            meta.acknowledgedStatChangeIDs.removeAll()
+        } else {
+            if !batch.pushedBaselineByTrackID.isEmpty {
+                let currentTracks = try await database.fetchTracks(ids: Array(batch.pushedBaselineByTrackID.keys))
+                let globalBaseByID = Dictionary(
+                    currentTracks.map { ($0.id, $0.playCountSyncedBaseline) },
+                    uniquingKeysWith: { first, _ in first }
+                )
+                for (trackID, baseline) in batch.pushedBaselineByTrackID {
+                    let updatedPeerBase = max(meta.syncedPlayBaselineByTrackID[trackID] ?? 0, baseline)
+                    meta.syncedPlayBaselineByTrackID[trackID] = updatedPeerBase
+                    let owners = owningPeerIDs(forTrackID: trackID, activePeerIDs: activePeerIDs)
+                    if owners.count <= 1 {
+                        try await database.updatePlayCountSyncedBaseline(trackID: trackID, baseline: updatedPeerBase)
+                        meta.syncedPlayBaselineByTrackID.removeValue(forKey: trackID)
+                    } else {
+                        let globalBase = globalBaseByID[trackID] ?? 0
+                        let minOwnerBase = owners.map { ownerID -> Int in
+                            let perPeer = ownerID == peer.peerID
+                                ? updatedPeerBase
+                                : (persistedState.peerMetadata[ownerID]?.syncedPlayBaselineByTrackID[trackID] ?? 0)
+                            return max(globalBase, perPeer)
+                        }.min() ?? globalBase
+                        if minOwnerBase > globalBase {
+                            try await database.updatePlayCountSyncedBaseline(trackID: trackID, baseline: minOwnerBase)
+                        }
+                        let effectiveGlobal = max(globalBase, minOwnerBase)
+                        for ownerID in owners {
+                            if ownerID == peer.peerID {
+                                if (meta.syncedPlayBaselineByTrackID[trackID] ?? 0) <= effectiveGlobal {
+                                    meta.syncedPlayBaselineByTrackID.removeValue(forKey: trackID)
+                                }
+                            } else if (persistedState.peerMetadata[ownerID]?.syncedPlayBaselineByTrackID[trackID] ?? 0) <= effectiveGlobal {
+                                persistedState.peerMetadata[ownerID]?.syncedPlayBaselineByTrackID.removeValue(forKey: trackID)
+                            }
+                        }
+                    }
+                }
+            }
+            if !batch.statChangeIDs.isEmpty {
+                meta.acknowledgedStatChangeIDs.formUnion(batch.statChangeIDs)
+                storeOutboundState(meta, forPeerID: peer.peerID)
+                let allEvents = try await database.fetchPlayStatChanges(since: nil)
+                var readyToClearIDs: [UUID] = []
+                for ev in allEvents {
+                    let owners = owningPeerIDs(forTrackID: ev.trackID, activePeerIDs: activePeerIDs)
+                    let allAcked = owners.allSatisfy { ownerID in
+                        ownerID == peer.peerID
+                            ? meta.acknowledgedStatChangeIDs.contains(ev.id)
+                            : (persistedState.peerMetadata[ownerID]?.acknowledgedStatChangeIDs.contains(ev.id) == true)
+                    }
+                    if allAcked {
+                        readyToClearIDs.append(ev.id)
+                    }
+                }
+                if !readyToClearIDs.isEmpty {
+                    try await database.clearPlayStatChanges(ids: readyToClearIDs)
+                }
+                let remainingIDs = Set(allEvents.map(\.id)).subtracting(readyToClearIDs)
+                meta.acknowledgedStatChangeIDs.formIntersection(remainingIDs)
+                for otherID in activePeerIDs where otherID != peer.peerID {
+                    persistedState.peerMetadata[otherID]?.acknowledgedStatChangeIDs.formIntersection(remainingIDs)
+                }
+            }
         }
         if batch.upToOutSeq > 0 {
             peer.lastOutSeq = max(peer.lastOutSeq, batch.upToOutSeq)
@@ -2169,8 +2375,15 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         }
         let scannedUpToSeq = max(peer.lastOutSeq, cursor)
 
-        let statChanges = try await database.fetchPlayStatChanges(since: nil)
-        let tracksWithPlayDelta = try await database.fetchTracksWithPendingPlayCountDelta()
+        let activePeerIDs = await fetchActivePeerIDs(including: peer.peerID)
+        let allStatChanges = try await database.fetchPlayStatChanges(since: nil)
+        let statChanges = allStatChanges.filter { ev in
+            !meta.acknowledgedStatChangeIDs.contains(ev.id)
+                && owningPeerIDs(forTrackID: ev.trackID, activePeerIDs: activePeerIDs).contains(peer.peerID)
+        }
+        let tracksWithPlayDelta = try await database.fetchTracksWithPendingPlayCountDelta().filter { track in
+            owningPeerIDs(forTrackID: track.id, activePeerIDs: activePeerIDs).contains(peer.peerID)
+        }
 
         var skipDeltaByTrackID: [UUID: Int] = [:]
         var statChangeIDs: [UUID] = []
@@ -2210,7 +2423,11 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         playCandidateIDs.formUnion(skipDeltaByTrackID.keys)
         for trackID in playCandidateIDs {
             guard let track = tracksByID[trackID] else { continue }
-            let pDelta = SyncMergeEngine.pendingPlayCountDelta(for: track)
+            let effectiveBaseline = max(
+                track.playCountSyncedBaseline,
+                meta.syncedPlayBaselineByTrackID[track.id] ?? 0
+            )
+            let pDelta = max(0, track.playCount - effectiveBaseline)
             let sDelta = skipDeltaByTrackID[track.id] ?? 0
             if pDelta > 0 || sDelta > 0 {
                 playDeltas.append(SyncPlayCountDelta(
@@ -2625,6 +2842,19 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         }
 
         // 1. Reconcile full track records returned by Mac.
+        let activePeerIDs = await fetchActivePeerIDs(including: peer.peerID)
+        let localPresentRemoteIDs = presentRemoteIDs.intersection(localTracksByID.ids)
+        if !localPresentRemoteIDs.isEmpty {
+            persistedState.peerMetadata[peer.peerID, default: MobilePeerSyncMetadata()]
+                .syncedTrackIDs.formUnion(localPresentRemoteIDs)
+        }
+        var sharedTrackIDs = Set<UUID>()
+        if activePeerIDs.count > 1 {
+            for id in localPresentRemoteIDs where owningPeerIDs(forTrackID: id, activePeerIDs: activePeerIDs).count > 1 {
+                sharedTrackIDs.insert(id)
+            }
+        }
+        let peerPlayBaselines = persistedState.peerMetadata[peer.peerID]?.syncedPlayBaselineByTrackID ?? [:]
         let removedHere = persistedState.peerMetadata[peer.peerID]?.removedOnDeviceTrackIDs ?? []
         // The first sync brings every song, and a table of 50,000 of them takes 170 MB. Only their IDs are asked for below.
         let remoteTracks = Array(remoteTracksByID.values)
@@ -2633,7 +2863,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             remoteTracks, localTracksByID: localTracksByID,
             // A song that was played on the Mac but has no room here only gets in when the Mac chooses it.
             removedHere: removedHere.union(leftOutByLimit),
-            preferAAC256: peer.scope.saveSpaceTranscodeAAC256, remoteOrigin: peer.peerID, localPeerID: localPeerID
+            preferAAC256: peer.scope.saveSpaceTranscodeAAC256, remoteOrigin: peer.peerID, localPeerID: localPeerID,
+            sharedTrackIDs: sharedTrackIDs, peerPlayBaselines: peerPlayBaselines
         )
         metadataUpdatesToUpsert = sorted.metadataOnly
         tracksNeedingTransfer = sorted.needingTransfer
@@ -2715,6 +2946,15 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             try await database.upsertPulledTracks(
                 Array(uniqueByID.values), readAs: localTracks, originDeviceID: peer.peerID
             )
+            if !sorted.updatedPeerPlayBaselines.isEmpty {
+                // Only once the counts are saved, and then at once. Otherwise a sync that breaks off here would lose these
+                // plays, or send them back to the Mac they came from.
+                for (trackID, base) in sorted.updatedPeerPlayBaselines {
+                    persistedState.peerMetadata[peer.peerID, default: MobilePeerSyncMetadata()]
+                        .syncedPlayBaselineByTrackID[trackID] = base
+                }
+                savePersistedState()
+            }
         }
 
         // 3. Evaluate deletions strictly under zero-silent-delete rules.
@@ -3053,11 +3293,13 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     /// Looks at every file once, so it runs away from the main thread.
     nonisolated private static func sortRemoteTracks(
         _ remoteTracks: [Track], localTracksByID: SongTable, removedHere: Set<UUID>,
-        preferAAC256: Bool, remoteOrigin: String, localPeerID: String
-    ) async -> (metadataOnly: [Track], needingTransfer: [Track]) {
+        preferAAC256: Bool, remoteOrigin: String, localPeerID: String,
+        sharedTrackIDs: Set<UUID> = [], peerPlayBaselines: [UUID: Int] = [:]
+    ) async -> (metadataOnly: [Track], needingTransfer: [Track], updatedPeerPlayBaselines: [UUID: Int]) {
         let fm = FileManager.default
         var metadataOnly: [Track] = []
         var needingTransfer: [Track] = []
+        var updatedPeerPlayBaselines: [UUID: Int] = [:]
         for remoteTrack in remoteTracks {
             if removedHere.contains(remoteTrack.id), !localTracksByID.contains(remoteTrack.id) { continue }
             guard SupportedMobileFormats.isSupported(format: remoteTrack.format) else {
@@ -3066,9 +3308,20 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
 
             if let local = localTracksByID[remoteTrack.id] {
-                let merged = SyncMergeEngine.mergePulledTrack(
-                    local: local, localPeerID: localPeerID, remote: remoteTrack, remoteOrigin: remoteOrigin
+                let isShared = sharedTrackIDs.contains(local.id)
+                let peerBase = max(local.playCountSyncedBaseline, peerPlayBaselines[local.id] ?? 0)
+                var localForMerge = local
+                if isShared || peerBase > local.playCountSyncedBaseline {
+                    localForMerge.playCountSyncedBaseline = peerBase
+                }
+                var merged = SyncMergeEngine.mergePulledTrack(
+                    local: localForMerge, localPeerID: localPeerID, remote: remoteTrack, remoteOrigin: remoteOrigin
                 )
+                if isShared {
+                    updatedPeerPlayBaselines[local.id] = max(peerBase, merged.playCountSyncedBaseline)
+                    // Keep the global baseline at the lower cross-Mac watermark so other owning Macs still push/pull deltas.
+                    merged.playCountSyncedBaseline = local.playCountSyncedBaseline
+                }
                 let remoteSHA = (remoteTrack.contentSHA256?.isEmpty == false ? remoteTrack.contentSHA256 : remoteTrack.fileHash)
                 let localSHA = (local.contentSHA256?.isEmpty == false ? local.contentSHA256 : local.fileHash)
                 let transcodeMatches = MobileSyncScheduler.localFileMatchesTranscodePreference(
@@ -3098,13 +3351,22 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                     transferTrack.channels = remoteTrack.channels
                     transferTrack.fileSize = remoteTrack.fileSize
                     transferTrack.durationSeconds = remoteTrack.durationSeconds
+                    if isShared || peerBase > local.playCountSyncedBaseline {
+                        // The file can take long to arrive, or never does. What this Mac has counted is noted before.
+                        var counted = local
+                        counted.playCountSyncedBaseline = merged.playCountSyncedBaseline
+                        counted.playCount = merged.playCount
+                        counted.skipCount = merged.skipCount
+                        counted.lastPlayed = merged.lastPlayed
+                        metadataOnly.append(counted)
+                    }
                     needingTransfer.append(transferTrack)
                 }
             } else {
                 needingTransfer.append(remoteTrack)
             }
         }
-        return (metadataOnly, needingTransfer)
+        return (metadataOnly, needingTransfer, updatedPeerPlayBaselines)
     }
 
     private func buildUpdatedPlaylistSnapshot(for playlist: ManualPlaylist) async throws -> SyncPlaylistSnapshot {
