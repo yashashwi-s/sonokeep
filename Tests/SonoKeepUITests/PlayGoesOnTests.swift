@@ -234,6 +234,90 @@ final class PlayGoesOnTests: XCTestCase {
         state.volume = 0
     }
 
+    /// Opening a pipe waits until somebody writes to it, as with a drive that has to start first.
+    private func addSongsThatOpenSlowly(_ count: Int) async throws {
+        songs = MacRobot.songs(count)
+        for index in songs.indices {
+            songs[index].filePath = folder.appendingPathComponent("\(index).flac").path
+            XCTAssertEqual(mkfifo(songs[index].filePath, 0o600), 0)
+        }
+        try await state.database.upsertTracks(songs)
+        await state.reloadTracksFromDatabase()
+    }
+
+    private func letOpen(_ song: Track) {
+        let pipe = open(song.filePath, O_RDWR)
+        try? FileManager.default.removeItem(atPath: song.filePath)
+        close(pipe)
+    }
+
+    /// Stop was pressed while the next song was still opening. The player took that for a damaged song and went on with the one after it.
+    func testStopWhileTheNextSongOpensStays() async throws {
+        try await addSongsThatOpenSlowly(3)
+        state.queueManager.replaceQueue(songs.map(\.id), startAt: 0)
+        state.syncQueueSnapshot()
+        state.currentTrack = songs[0]
+        let goingOn = Task { await state.handleTrackDidFinish(songs[0]) }
+        await eventually { self.state.playbackEngine.status == .loading }
+        await pause(0.2)
+        guard state.playbackEngine.status == .loading else { throw XCTSkip("Opening the pipe did not wait") }
+        XCTAssertEqual(state.queueManager.currentIndex, 1)
+        await state.handleStop()
+        letOpen(songs[1])
+        await goingOn.value
+        await pause(0.2)
+        XCTAssertEqual(state.playbackEngine.status, .stopped)
+        XCTAssertEqual(state.queueManager.currentIndex, 1, "No other song is tried after Stop")
+        letOpen(songs[2])
+    }
+
+    /// Play on a remote control while a song was still opening made it start paused.
+    func testPlayFromARemoteWhileASongOpensDoesNotPauseIt() async throws {
+        try await addSongsThatOpenSlowly(1)
+        let playing = Task { await state.playTracks(songs) }
+        await eventually { self.state.playbackStatus == .loading }
+        guard state.playbackEngine.status == .loading else { throw XCTSkip("Opening the pipe did not wait") }
+        state.answerPress(.play)
+        XCTAssertFalse(state.playbackEngine.isPauseRequestedWhileLoading)
+        state.answerPress(.pause)
+        XCTAssertTrue(state.playbackEngine.isPauseRequestedWhileLoading)
+        state.answerPress(.play)
+        XCTAssertFalse(state.playbackEngine.isPauseRequestedWhileLoading)
+        letOpen(songs[0])
+        await playing.value
+    }
+
+    /// A restored song waits at its beginning. The slider then opened the song that had played before it.
+    func testTheSliderOfAWaitingSongMeansThatSong() async throws {
+        try await addSilentRows(2)
+        songs[1].durationSeconds = 200
+        try await state.database.upsertTracks(songs)
+        state.playbackEngine.setCurrentTrackForTesting(songs[0], durationSeconds: 100)
+        let session = SavedQueue(name: "Evening", trackIDs: songs.map(\.id), currentIndex: 1, currentPositionSeconds: 0)
+        try await state.database.upsertSavedQueue(session)
+        await state.restoreListeningSession(id: session.id, autoPlay: false)
+        state.seek(to: 50)
+        await pause(0.3)
+        XCTAssertEqual(state.playbackEngine.status, .stopped)
+        XCTAssertEqual(state.currentTrack?.id, songs[1].id)
+        XCTAssertEqual(state.currentTimeSeconds, 50, accuracy: 0.1)
+    }
+
+    /// The new output could not be opened: the music stopped without a word and began again at 0:00.
+    func testASongThatCannotGoOnWaitsAtItsPlace() async throws {
+        try await addSilentRows(2)
+        songs[1].durationSeconds = 200
+        try await state.database.upsertTracks(songs)
+        state.queueManager.replaceQueue(songs.map(\.id), startAt: 1)
+        state.syncQueueSnapshot()
+        state.currentTrack = songs[1]
+        state.playbackEngine.onRestartFailed?(songs[1], 42, CocoaError(.fileReadUnknown))
+        XCTAssertEqual(state.currentTimeSeconds, 42, accuracy: 0.1)
+        XCTAssertEqual(state.toast?.isError, true)
+        await pause(0.2)
+        XCTAssertEqual(state.currentTimeSeconds, 42, accuracy: 0.1)
+    }
+
     // MARK: With real sound
 
     func testARestoredSessionWaitsAtItsPlace() async throws {
