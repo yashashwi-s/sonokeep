@@ -340,9 +340,9 @@ public final class WaveformAnalyzer: Sendable {
                 var cursor = 0
                 while cursor < framesRead {
                     let absFrame = globalFrame + Int64(cursor)
-                    let binIdx = min(bins - 1, Int(Double(absFrame) * Double(bins) / totalFrames))
-                    let nextBinStartFrame = Int64(ceil(Double(binIdx + 1) * totalFrames / Double(bins)))
-                    let framesUntilNextBin = max(1, Int(nextBinStartFrame - absFrame))
+                    let binIdx = max(0, min(bins - 1, Int(min(Double(bins - 1), max(0.0, Double(absFrame) * Double(bins) / totalFrames)))))
+                    let nextBinStartFrame = Self.nextBinBoundaryFrame(binIndex: binIdx, binCount: bins, totalFrames: fmt.totalFrames)
+                    let framesUntilNextBin = max(1, Int(clamping: nextBinStartFrame - absFrame))
                     let sliceCount = min(framesRead - cursor, framesUntilNextBin)
 
                     var slicePeak: Float = 0
@@ -367,9 +367,9 @@ public final class WaveformAnalyzer: Sendable {
                     var legCursor = 0
                     while legCursor < framesRead {
                         let absFrame = globalFrame + Int64(legCursor)
-                        let binIdx = min(legacyCount - 1, Int(Double(absFrame) * Double(legacyCount) / totalFrames))
-                        let nextBinStart = Int64(ceil(Double(binIdx + 1) * totalFrames / Double(legacyCount)))
-                        let untilNext = max(1, Int(nextBinStart - absFrame))
+                        let binIdx = max(0, min(legacyCount - 1, Int(min(Double(legacyCount - 1), max(0.0, Double(absFrame) * Double(legacyCount) / totalFrames)))))
+                        let nextBinStart = Self.nextBinBoundaryFrame(binIndex: binIdx, binCount: legacyCount, totalFrames: fmt.totalFrames)
+                        let untilNext = max(1, Int(clamping: nextBinStart - absFrame))
                         let sliceCount = min(framesRead - legCursor, untilNext)
                         var slicePeak: Float = 0
                         monoMag.withUnsafeBufferPointer { buf in
@@ -499,5 +499,21 @@ public final class WaveformAnalyzer: Sendable {
             output[i] = maxV
         }
         return output
+    }
+
+    /// Safely computes the exclusive end frame boundary for `binIndex` in `0..<binCount`
+    /// without allowing `Double(Int64.max)` (`2^63`) or floating-point rounding to trap `Int64(_:)`.
+    internal static func nextBinBoundaryFrame(binIndex: Int, binCount: Int, totalFrames: Int64) -> Int64 {
+        guard totalFrames > 0, binCount > 0 else { return 0 }
+        if binIndex + 1 >= binCount {
+            return totalFrames
+        }
+        let ratio = min(1.0, max(0.0, Double(binIndex + 1) / Double(binCount)))
+        let raw = ceil(ratio * Double(totalFrames))
+        guard raw.isFinite, raw > 0 else { return 0 }
+        if raw >= Double(Int64.max) {
+            return totalFrames
+        }
+        return min(totalFrames, max(0, Int64(raw)))
     }
 }
