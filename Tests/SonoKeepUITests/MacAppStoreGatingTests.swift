@@ -96,6 +96,8 @@ final class MacAppStoreGatingTests: XCTestCase {
             XCTAssertTrue(script.contains("<key>\(key)</key>"), "\(key) is missing from Info.plist")
             let languages = try XCTUnwrap(strings[key]?["localizations"] as? [String: Any])
             XCTAssertEqual(Set(languages.keys), ["de", "en", "es", "fr", "ja", "ko", "zh-Hans"])
+            let english = ((languages["en"] as? [String: Any])?["stringUnit"] as? [String: Any])?["value"] as? String
+            XCTAssertTrue(script.contains("<string>\(try XCTUnwrap(english))</string>"), "\(key) says something else in Info.plist")
         }
     }
 }

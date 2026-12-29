@@ -662,7 +662,7 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
     <key>NSAppleMusicUsageDescription</key>
     <string>SonoKeep reads your Music library to import your songs, playlists, ratings and play counts. This happens only on your Mac.</string>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>SonoKeep uses your local network only when you explicitly discover AirPlay, UPnP/DLNA, or Cast speakers, pair and sync with SonoKeep on iPhone or iPad, or enable SonoKeep Remote Control.</string>
+    <string>SonoKeep uses your local network only when you look for AirPlay, UPnP/DLNA or Cast speakers, sync with SonoKeep on iPhone or iPad, turn on Remote Control, share your library with other music apps, or connect to a music server or radio station on it.</string>
     <key>NSBonjourServices</key>
     <array>
         <string>_airplay._tcp</string>
