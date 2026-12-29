@@ -120,6 +120,30 @@ final class LeanIndexTests: XCTestCase {
         await db.close()
     }
 
+    /// Version 1.0 opens a library of this one, but knows nothing of the index of the lyrics. A song it removes leaves its
+    /// lyrics there, and the next new song gets the number of that one.
+    func testASongRemovedByVersion1LeavesNoLyricsToTheNextOne() async throws {
+        for lyrics in [nil, "thunder at noon"] {
+            let db = try LibraryDatabase(url: url)
+            let old = Track(filePath: "/Music/old.flac", format: .flac, lyricsPlain: "lanterns over water", title: "Old")
+            try await db.upsertTracks([old])
+            await db.close()
+            try run("""
+            DELETE FROM tracks_fts WHERE rowid = (SELECT rowid FROM tracks WHERE id = '\(old.id.uuidString)');
+            DELETE FROM tracks WHERE id = '\(old.id.uuidString)';
+            """)
+            let again = try LibraryDatabase(url: url)
+            let new = Track(filePath: "/Music/new.flac", format: .flac, lyricsPlain: lyrics, title: "New")
+            _ = try await again.upsertScannedTracks([new])
+            await again.close()
+            let found = try texts("""
+            SELECT t.title || ': ' || f.lyrics_text FROM tracks_lyrics_fts f JOIN tracks t ON t.rowid = f.rowid;
+            """, column: 0)
+            XCTAssertEqual(found, lyrics.map { ["New: \($0)"] } ?? [])
+            try run("DELETE FROM tracks; DELETE FROM tracks_fts; DELETE FROM tracks_lyrics_fts;")
+        }
+    }
+
     func testArtistsAndOwnFieldsFollowEveryScan() async throws {
         let db = try LibraryDatabase(url: url)
         var song = Track(filePath: "/Music/a.flac", format: .flac, title: "A", artists: ["One", "Two"], album: "C", genres: ["Jazz"])

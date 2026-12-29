@@ -434,9 +434,16 @@ extension LibraryDatabase {
                     throw SonoKeepError.databaseError("FTS5 insert failed: \(Self.errorMessage(handle))")
                 }
             }
+            // Version 1.0 knows nothing of this index. A song it removed left its lyrics here, and a new song can get its number.
+            var lastLyricsRow: Int64 = 0
+            if searchRows.contains(where: { !$0.isKnown }) {
+                let last = try prepare("SELECT COALESCE(MAX(id), 0) FROM tracks_lyrics_fts_content;")
+                defer { sqlite3_finalize(last) }
+                if sqlite3_step(last) == SQLITE_ROW { lastLyricsRow = sqlite3_column_int64(last, 0) }
+            }
             for row in searchRows where !row.keepsLyrics {
                 let track = row.track
-                if row.isKnown {
+                if row.isKnown || row.rowID <= lastLyricsRow {
                     sqlite3_reset(delLyricsFtsStmt)
                     sqlite3_clear_bindings(delLyricsFtsStmt)
                     sqlite3_bind_int64(delLyricsFtsStmt, 1, row.rowID)
