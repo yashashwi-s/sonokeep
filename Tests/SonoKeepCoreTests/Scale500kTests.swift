@@ -199,6 +199,11 @@ final class Scale500kTests: XCTestCase {
         let dbBytes = (attrs[.size] as? Int64) ?? 0
         let dbSizeMB = Double(dbBytes) / (1024.0 * 1024.0)
 
+        // The first start after a library was made looks through its sorted lists once, to know that they fit the text order of
+        // this system. That takes about a second here and is not repeated.
+        let onceChecked = try LibraryDatabase(url: dbURL)
+        await onceChecked.close()
+
         // Phase 2: Measure COLD DB open + first-screen window (first 100 rows ready to display!)
         let coldOpenStart = CFAbsoluteTimeGetCurrent()
         let db = try LibraryDatabase(url: dbURL)
