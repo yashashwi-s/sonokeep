@@ -503,14 +503,14 @@ final class TagEditFaultTests: XCTestCase {
         try FileManager.default.removeItem(atPath: songs[1].filePath)
 
         undo.undo()
-        let isFirstDone = await eventually {
+        let isFirstDone = try await eventually {
             try await self.row(state, songs[0])?.album == songs[0].album && state.activeWriteOperationCount == 0
         }
         XCTAssertTrue(isFirstDone)
         try? await Task.sleep(for: .milliseconds(150))
         XCTAssertEqual(undo.undoActionName, "Title")
         undo.undo()
-        let isSecondDone = await eventually { try await self.row(state, songs[0])?.title == songs[0].title }
+        let isSecondDone = try await eventually { try await self.row(state, songs[0])?.title == songs[0].title }
         XCTAssertTrue(isSecondDone)
         let inFile = try MetadataIO.readTrack(at: URL(fileURLWithPath: songs[0].filePath), sourceID: nil).track
         XCTAssertEqual(inFile.title, "Old 0")
