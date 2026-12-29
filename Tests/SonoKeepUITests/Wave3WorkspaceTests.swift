@@ -311,6 +311,41 @@ final class Wave3WorkspaceTests: XCTestCase {
 
     // MARK: - C3: Raw Tag Inspector AppState Round-Trip & Undo
 
+    /// Writing a big file on a network drive takes seconds. The row of before was saved afterwards, without the new heart.
+    func testAHeartGivenWhileARawTagIsWrittenStays() async throws {
+        let dir = try makeIsolatedDir(prefix: "RawTagHeart")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let state = await makeDiskState(rootDir: dir)
+        let url = dir.appendingPathComponent("heart.flac")
+        try makeTestFLAC(at: url)
+        let song = Track(filePath: url.path, format: .flac, title: "Midnight Waltz")
+        try await state.database.upsertTracks([song])
+        await state.reloadTracksFromDatabase()
+        state.preferences.tagWritePolicy = .canWriteTags
+        state.onBeforeSavingTagsForTesting = { [weak state] in
+            state?.onBeforeSavingTagsForTesting = nil
+            await state?.setTrackLoved(trackID: song.id, isLoved: true)
+            await state?.setTrackRating(trackID: song.id, rating: 80)
+        }
+        _ = try await state.applyRawTagChanges(for: song, changes: [
+            RawTagStagedChange(kind: .modify, frameIdentifier: "TITLE", occurrenceIndex: 1, beforeValue: "Midnight Waltz", afterValue: "New")
+        ])
+        XCTAssertNil(state.onBeforeSavingTagsForTesting, "the file was written")
+        let written = try await state.database.fetchTracks(ids: [song.id]).first
+        XCTAssertEqual(written?.title, "New")
+        XCTAssertEqual(written?.isLoved, true)
+        XCTAssertEqual(written?.rating, 80)
+        XCTAssertEqual(state.tracksByID[song.id]?.isLoved, true)
+
+        let transaction = try XCTUnwrap(state.tagTransactions.first)
+        let isBack = await state.restoreTagTransaction(transaction)
+        XCTAssertTrue(isBack)
+        let undone = try await state.database.fetchTracks(ids: [song.id]).first
+        XCTAssertEqual(undone?.title, "Midnight Waltz")
+        XCTAssertEqual(undone?.isLoved, true)
+        XCTAssertEqual(undone?.rating, 80)
+    }
+
     func testC3RawTagInspectorReadOnlySafeWriteAndUndo() async throws {
         let dir = try makeIsolatedDir(prefix: "Wave3-C3")
         defer { try? FileManager.default.removeItem(at: dir) }
