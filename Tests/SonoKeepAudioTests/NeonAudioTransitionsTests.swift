@@ -49,7 +49,7 @@ final class NeonAudioTransitionsTests: XCTestCase {
         }
     }
 
-    private func renderNonInterleaved(state: AudioRenderState, left: inout [Float], right: inout [Float]) {
+    private static func renderNonInterleaved(state: AudioRenderState, left: inout [Float], right: inout [Float]) {
         let frames = left.count
         left.withUnsafeMutableBufferPointer { lOut in
             right.withUnsafeMutableBufferPointer { rOut in
@@ -68,6 +68,10 @@ final class NeonAudioTransitionsTests: XCTestCase {
                 state.render(into: abl.unsafeMutablePointer, frameCount: frames)
             }
         }
+    }
+
+    private func renderNonInterleaved(state: AudioRenderState, left: inout [Float], right: inout [Float]) {
+        Self.renderNonInterleaved(state: state, left: &left, right: &right)
     }
 
     // MARK: - Fade & Sleep Writeback Revision Guards
@@ -261,14 +265,83 @@ final class NeonAudioTransitionsTests: XCTestCase {
 
         XCTAssertTrue(sleepFinishedGenerations.isEmpty, "Cancelled sleep timer must not emit sleepFadeFinished")
         XCTAssertFalse(state.isSleepStopPending)
-        XCTAssertGreaterThan(state.currentSleepFadeGain, 0.45, "Stale sleep writeback must not overwrite sleepFadeGain with 0.0")
 
         var nextL = [Float](repeating: 0, count: 64)
         var nextR = [Float](repeating: 0, count: 64)
         renderNonInterleaved(state: state, left: &nextL, right: &nextR)
 
-        XCTAssertGreaterThan(nextL[0], 0.22, "Audio should recover smoothly from ~0.5 sleep gain rather than dropping to silence")
+        // Seamless continuation from the end of `finishL` (no level jump / click) while ramping back up toward unity.
+        XCTAssertEqual(nextL[0], finishL[1535], accuracy: 0.01, "Cancelled sleep fade must continue smoothly from block end without a click")
         XCTAssertGreaterThan(nextL[63], nextL[0], "Cancelled sleep fade should ramp back toward unity")
+    }
+
+    func testPauseDuringFadeInDoesNotJump() {
+        // Fault #100: pressing Pause during a fade-in block must continue from the level reached by
+        // that block rather than snapping back to where the block began (click).
+        let (ring, state) = makePCMRenderState()
+        let track = makeTrack("pause-during-fade-in")
+
+        state.setVolume(1.0, muted: false)
+        state.resetForNewStream(
+            track: track,
+            startSeconds: 0,
+            sampleRate: 48_000,
+            isDoP: false,
+            fadeInMs: 25.0,
+            startRingFrame: 0,
+            generation: 1
+        )
+        writeConstant(0.5, frames: 4_096, to: ring)
+
+        var firstL = [Float](repeating: 0, count: 512), firstR = firstL
+        renderNonInterleaved(state: state, left: &firstL, right: &firstR)
+
+        state.onBeforeFadeWritebackForTesting = {
+            state.onBeforeFadeWritebackForTesting = nil
+            state.startFade(to: 0.0, durationMs: 35.0, actionOnComplete: .pauseWhenSilent)
+        }
+        var secondL = [Float](repeating: 0, count: 512), secondR = secondL
+        var thirdL = [Float](repeating: 0, count: 512), thirdR = thirdL
+        renderNonInterleaved(state: state, left: &secondL, right: &secondR)
+        renderNonInterleaved(state: state, left: &thirdL, right: &thirdR)
+
+        XCTAssertEqual(
+            thirdL[0],
+            secondL[511],
+            accuracy: 0.01,
+            "Level jumped between blocks when Pause arrived during fade-in (\(secondL[511]) -> \(thirdL[0]))"
+        )
+        XCTAssertLessThan(thirdL[511], thirdL[0], "Fade-out must ramp monotonically downward from block-2 end level")
+
+        // Also verify Pause arriving during the very first fade-in block (when stored currentFadeGain is still 0.0):
+        // fadeStepPerSample must be recomputed from cFade so block 2 ramps smoothly down instead of snapping to 0.
+        ring.reset()
+        state.resetForNewStream(
+            track: track,
+            startSeconds: 0,
+            sampleRate: 48_000,
+            isDoP: false,
+            fadeInMs: 25.0,
+            startRingFrame: 0,
+            generation: 2
+        )
+        writeConstant(0.5, frames: 4_096, to: ring)
+        state.onBeforeFadeWritebackForTesting = {
+            state.onBeforeFadeWritebackForTesting = nil
+            state.startFade(to: 0.0, durationMs: 35.0, actionOnComplete: .pauseWhenSilent)
+        }
+        var b1L = [Float](repeating: 0, count: 512), b1R = b1L
+        var b2L = [Float](repeating: 0, count: 512), b2R = b2L
+        renderNonInterleaved(state: state, left: &b1L, right: &b1R)
+        renderNonInterleaved(state: state, left: &b2L, right: &b2R)
+
+        XCTAssertEqual(
+            b2L[0],
+            b1L[511],
+            accuracy: 0.01,
+            "Block-1 Pause fade-out must not snap to zero (\(b1L[511]) -> \(b2L[0]))"
+        )
+        XCTAssertLessThan(b2L[511], b2L[0], "Block-1 Pause fade-out must ramp downward after recomputing fade step")
     }
 
     func testVolumeDragDoesNotStallFadeOutProgress() {
@@ -476,7 +549,7 @@ final class NeonAudioTransitionsTests: XCTestCase {
             var outL = [Float](repeating: 0, count: 128)
             var outR = [Float](repeating: 0, count: 128)
             for _ in 0..<200 {
-                self.renderNonInterleaved(state: state, left: &outL, right: &outR)
+                Self.renderNonInterleaved(state: state, left: &outL, right: &outR)
                 for sample in outL {
                     XCTAssertTrue(sample.isFinite)
                 }

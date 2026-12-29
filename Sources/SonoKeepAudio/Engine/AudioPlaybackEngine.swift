@@ -1569,17 +1569,24 @@ internal final class AudioRenderState: @unchecked Sendable {
     private var currentFadeGain: Float = 0.0
     private var targetFadeGain: Float = 1.0
     private var fadeStepPerSample: Float = 0.0
+    private var fadeDurationFrames: Double = 1.0
     private var pendingFadeAction: FadeAction = .none
-    /// Monotonic revision incremented on fade/sleep/stream-reset control mutations (never on volume drags)
-    /// so an in-flight render block cannot write back stale fade/sleep gains or fire cancelled actions.
-    private var fadeControlRevision: UInt64 = 0
+    /// Incremented only when `currentFadeGain` is explicitly hard-set (new stream or 0 ms / DoP instant fade).
+    private var fadeGainResetRevision: UInt64 = 0
+    /// Incremented on any fade target/action mutation so superseded fade-out actions never fire.
+    private var fadeActionRevision: UInt64 = 0
 
     // Sleep timer fade multiplier (0.0...1.0) + DoP silence pad counter
     private var sleepFadeGain: Float = 1.0
     private var sleepTargetGain: Float = 1.0
     private var sleepFadeStepPerSample: Float = 0.0
+    private var sleepFadeDurationFrames: Double = 1.0
     private var sleepExpiryPending: Bool = false
     private var dopSleepSilenceFramesRemaining: Int = 0
+    /// Incremented only when `sleepFadeGain` is explicitly hard-set (new stream not preserving sleep fade).
+    private var sleepGainResetRevision: UInt64 = 0
+    /// Incremented on any sleep-fade target/expiry mutation so cancelled sleep expirations never fire.
+    private var sleepActionRevision: UInt64 = 0
 
     // Stream position & boundary tracking (all POD; consumed frames derived monotonically from ringBuffer.currentReadFrame)
     private var activeSegmentStartRingFrame: UInt64 = 0
@@ -1731,7 +1738,9 @@ internal final class AudioRenderState: @unchecked Sendable {
 
         let clampedRate = max(8000.0, sampleRate)
         os_unfair_lock_lock(&controlLock)
-        fadeControlRevision &+= 1
+        fadeGainResetRevision &+= 1
+        fadeActionRevision &+= 1
+        sleepActionRevision &+= 1
         self.sampleRate = clampedRate
         self.streamGeneration = generation
         self.activeSegmentStartRingFrame = startRingFrame
@@ -1756,12 +1765,15 @@ internal final class AudioRenderState: @unchecked Sendable {
                 let remSec = max(0.05, remainingSleepFadeSeconds ?? 0.5)
                 let frames = max(1.0, remSec * clampedRate)
                 self.sleepTargetGain = 0.0
+                self.sleepFadeDurationFrames = frames
                 self.sleepFadeStepPerSample = Float(Double(self.sleepFadeGain) / frames)
             }
         } else {
+            self.sleepGainResetRevision &+= 1
             self.sleepFadeGain = 1.0
             self.sleepTargetGain = 1.0
             self.sleepFadeStepPerSample = 0.0
+            self.sleepFadeDurationFrames = 1.0
             self.sleepExpiryPending = false
             self.dopSleepSilenceFramesRemaining = 0
         }
@@ -1770,10 +1782,12 @@ internal final class AudioRenderState: @unchecked Sendable {
             self.currentFadeGain = 1.0
             self.targetFadeGain = 1.0
             self.fadeStepPerSample = 0.0
+            self.fadeDurationFrames = 1.0
         } else {
             self.currentFadeGain = 0.0
             self.targetFadeGain = 1.0
             let frames = max(1.0, (fadeInMs / 1000.0) * clampedRate)
+            self.fadeDurationFrames = frames
             self.fadeStepPerSample = Float(1.0 / frames)
         }
 
@@ -1812,14 +1826,16 @@ internal final class AudioRenderState: @unchecked Sendable {
 
     func startFade(to target: Float, durationMs: Double, actionOnComplete: FadeAction = .none) {
         os_unfair_lock_lock(&controlLock)
-        fadeControlRevision &+= 1
+        fadeActionRevision &+= 1
         let clamped = max(0.0, min(1.0, target))
         let gen = streamGeneration
         targetFadeGain = clamped
         pendingFadeAction = actionOnComplete
         if activeIsDoP || durationMs <= 0.5 {
+            fadeGainResetRevision &+= 1
             currentFadeGain = clamped
             fadeStepPerSample = 0.0
+            fadeDurationFrames = 1.0
             atomicFadeGainBits.store(clamped.bitPattern, ordering: .releasing)
             if actionOnComplete != .none && clamped <= 0.0001 {
                 let act = actionOnComplete
@@ -1832,6 +1848,7 @@ internal final class AudioRenderState: @unchecked Sendable {
             }
         } else {
             let frames = max(1.0, (durationMs / 1000.0) * sampleRate)
+            fadeDurationFrames = frames
             fadeStepPerSample = Float(abs(Double(clamped - currentFadeGain)) / frames)
         }
         os_unfair_lock_unlock(&controlLock)
@@ -1839,15 +1856,17 @@ internal final class AudioRenderState: @unchecked Sendable {
 
     func startSleepFadeOut(durationSeconds: Double) {
         os_unfair_lock_lock(&controlLock)
-        fadeControlRevision &+= 1
+        sleepActionRevision &+= 1
         sleepTargetGain = 0.0
         sleepExpiryPending = true
         if activeIsDoP {
             // Pad ~30 ms of valid alternating DoP silence frames before stopping DoP cleanly
             dopSleepSilenceFramesRemaining = max(1, Int((0.030 * sampleRate).rounded()))
             sleepFadeStepPerSample = 0.0
+            sleepFadeDurationFrames = 1.0
         } else {
             let frames = max(1.0, max(0.05, durationSeconds) * sampleRate)
+            sleepFadeDurationFrames = frames
             sleepFadeStepPerSample = Float(Double(sleepFadeGain) / frames)
             dopSleepSilenceFramesRemaining = 0
         }
@@ -1862,11 +1881,12 @@ internal final class AudioRenderState: @unchecked Sendable {
 
     func cancelSleepFade() {
         os_unfair_lock_lock(&controlLock)
-        fadeControlRevision &+= 1
+        sleepActionRevision &+= 1
         sleepTargetGain = 1.0
         sleepExpiryPending = false
         dopSleepSilenceFramesRemaining = 0
         let frames = max(1.0, 0.05 * sampleRate)
+        sleepFadeDurationFrames = frames
         sleepFadeStepPerSample = Float(Double(1.0 - sleepFadeGain) / frames)
         os_unfair_lock_unlock(&controlLock)
     }
@@ -2340,7 +2360,10 @@ internal final class AudioRenderState: @unchecked Sendable {
                     let sStep = sleepFadeStepPerSample
                     let pAction = pendingFadeAction
                     let sPending = sleepExpiryPending
-                    let startFadeRevision = fadeControlRevision
+                    let startFadeGainResetRevision = fadeGainResetRevision
+                    let startFadeActionRevision = fadeActionRevision
+                    let startSleepGainResetRevision = sleepGainResetRevision
+                    let startSleepActionRevision = sleepActionRevision
                     os_unfair_lock_unlock(&controlLock)
 
                     let isFading = abs(effectiveTargetVol - cVol) > 1e-5
@@ -2422,26 +2445,37 @@ internal final class AudioRenderState: @unchecked Sendable {
                     onBeforeFadeWritebackForTesting?()
 
                     // Always mirror volume into atomics for busy-lock safety.
-                    // Fade/sleep atomics and control fields are only written back when no concurrent
-                    // control mutation (reset/fade/sleep change) bumped `fadeControlRevision`.
+                    // Timed fades started mid-block continue seamlessly from cFade/cSleep (preventing clicks),
+                    // while hard resets (new stream or 0 ms instant fade) discard stale block gains, and
+                    // superseded fade/sleep completion actions never fire.
                     atomicVolumeBits.store(cVol.bitPattern, ordering: .releasing)
 
                     var completedAction: FadeAction = .none
                     var completedSleep = false
                     if os_unfair_lock_trylock(&controlLock) {
                         currentVolume = cVol
-                        if fadeControlRevision == startFadeRevision {
+                        if fadeGainResetRevision == startFadeGainResetRevision {
                             currentFadeGain = cFade
-                            sleepFadeGain = cSleep
                             atomicFadeGainBits.store(cFade.bitPattern, ordering: .releasing)
-                            atomicSleepGainBits.store(cSleep.bitPattern, ordering: .releasing)
-                            if pAction != .none && cFade <= 0.0005 && tFade <= 0.0005 {
-                                completedAction = pAction
-                                pendingFadeAction = .none
+                            if fadeActionRevision == startFadeActionRevision {
+                                if pAction != .none && cFade <= 0.0005 && tFade <= 0.0005 {
+                                    completedAction = pAction
+                                    pendingFadeAction = .none
+                                }
+                            } else {
+                                fadeStepPerSample = Float(abs(Double(targetFadeGain - cFade)) / max(1.0, fadeDurationFrames))
                             }
-                            if sPending && cSleep <= 0.0005 && tSleep <= 0.0005 {
-                                completedSleep = true
-                                sleepExpiryPending = false
+                        }
+                        if sleepGainResetRevision == startSleepGainResetRevision {
+                            sleepFadeGain = cSleep
+                            atomicSleepGainBits.store(cSleep.bitPattern, ordering: .releasing)
+                            if sleepActionRevision == startSleepActionRevision {
+                                if sPending && cSleep <= 0.0005 && tSleep <= 0.0005 {
+                                    completedSleep = true
+                                    sleepExpiryPending = false
+                                }
+                            } else if !activeIsDoP {
+                                sleepFadeStepPerSample = Float(abs(Double(sleepTargetGain - cSleep)) / max(1.0, sleepFadeDurationFrames))
                             }
                         }
                         os_unfair_lock_unlock(&controlLock)
