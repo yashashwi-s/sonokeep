@@ -172,6 +172,34 @@ final class PhoneSyncRuleTests: XCTestCase {
         XCTAssertEqual(again.physicalEditions.map(\.title), ["E"])
     }
 
+    /// A sync ran between Delete and Undo, and the clock of the other device runs ahead.
+    func testWhatUndoBringsBackIsNotDeletedAgainByTheNextSync() async throws {
+        let mac = try LibraryDatabase.inMemory(), phone = try LibraryDatabase.inMemory()
+        let mark = TrackBookmark(trackID: UUID(), trackPath: "", positionSeconds: 3, name: "Solo", createdAt: ahead)
+        try await mac.upsertBookmark(mark)
+        try await phone.upsertBookmark(mark)
+        try await mac.deleteBookmark(id: mark.id, now: early)
+        func sync() async throws {
+            let macSide = try await mac.fetchLocalSidecarBundle(), phoneSide = try await phone.fetchLocalSidecarBundle()
+            try await phone.applyMergedSidecarBundle(SidecarMergeEngine.merge(local: phoneSide, incoming: macSide))
+            try await mac.applyMergedSidecarBundle(SidecarMergeEngine.merge(local: macSide, incoming: phoneSide))
+        }
+        try await sync()
+        let gone = try await phone.fetchAllBookmarks()
+        XCTAssertTrue(gone.isEmpty)
+
+        var back = mark
+        back.createdAt = try await mac.takeBackDeletion(
+            of: mark.id.uuidString, entityKind: SidecarMergeEngine.EntityKind.bookmark, now: early.addingTimeInterval(60)
+        )
+        try await mac.upsertBookmark(back)
+        try await sync()
+        try await sync()
+        let onMac = try await mac.fetchAllBookmarks(), onPhone = try await phone.fetchAllBookmarks()
+        XCTAssertEqual(onMac.map(\.name), ["Solo"])
+        XCTAssertEqual(onPhone.map(\.name), ["Solo"])
+    }
+
     private func list(_ songs: [UUID]) -> SyncPlaylistSnapshot {
         SyncPlaylistSnapshot(
             playlistID: UUID(), name: "List", metadataUpdatedAt: early, originDeviceID: "mac",

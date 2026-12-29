@@ -519,6 +519,16 @@ final class EverydayUseRegressionTests: XCTestCase {
         undo.undo()
         let bookmarkIsBack = await eventually { state.allBookmarks.contains { $0.id == bookmark.id && $0.createdAt >= deleted } }
         XCTAssertTrue(bookmarkIsBack)
+
+        // Deleted a second time by an iPhone whose clock is five minutes ahead, before Undo was chosen here.
+        let ahead = Date().addingTimeInterval(300)
+        await state.deletePracticeLoop(id: loop.id)
+        try await state.database.upsertSidecarTombstone(SidecarTombstone(
+            entityKind: SidecarMergeEngine.EntityKind.practiceLoop, entityID: loop.id.uuidString, deletedAt: ahead, trackID: songs[0].id
+        ))
+        undo.undo()
+        let isLaterThanThePhone = await eventually { state.currentTrackPracticeLoops.contains { $0.id == loop.id && $0.updatedAt > ahead } }
+        XCTAssertTrue(isLaterThanThePhone)
     }
 
     func testUndoOfADeletedPresetKeepsRulesMadeSince() async throws {

@@ -810,7 +810,7 @@ extension LiveSpectrogramPalette: MobileListeningChoice {}
     func importStudioDocument(data: Data, pathExtension: String) throws {
         if pathExtension == StudioThemeDocument.kindIdentifier {
             let theme = try StudioThemeDocument.decodeValidated(from: data)
-            edit({ $0.look = theme.mobileLook(keeping: $0.look) }, label: theme.name)
+            edit({ $0.open(theme) }, label: theme.name)
         } else {
             let layout = try StudioLayoutDocument.decodeValidated(from: data)
             struct ImportedMobileExtras: Decodable {
@@ -857,6 +857,19 @@ extension StudioThemeDocument {
     /// lyrics, stays as it is.
     func mobileLook(keeping current: StudioAppearancePreferences) -> StudioAppearancePreferences {
         toAppearancePreferences(keeping: current)
+    }
+}
+
+extension MobileStudioSettings {
+    /// This look as a file. The Mac writes the frame around the cover into it as well, and reads it.
+    var themeDocument: StudioThemeDocument {
+        StudioThemeDocument(name: look.skin.shortName, appearance: look, artworkFrame: artworkFrame)
+    }
+
+    /// Takes the look of a file. A file without a frame leaves the present one alone.
+    mutating func open(_ theme: StudioThemeDocument) {
+        look = theme.mobileLook(keeping: look)
+        if let frame = theme.artworkFrame { artworkFrame = frame }
     }
 }
 

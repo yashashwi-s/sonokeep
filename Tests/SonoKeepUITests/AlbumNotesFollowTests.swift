@@ -52,6 +52,26 @@ final class AlbumNotesFollowTests: XCTestCase {
         XCTAssertEqual(back?.note, "Mono pressing")
     }
 
+    /// The note was written on an iPhone whose clock is five minutes ahead. Its place under the wrong name is deleted later
+    /// than that, so the note that Undo puts back there has to be later still.
+    func testUndoKeepsTheNoteOfAPhoneWhoseClockRunsAhead() async throws {
+        let (state, songs) = try await library()
+        let key = LocalAlbumNotesStore.albumKey(for: songs[0])
+        _ = try await state.albumNotesStore.save(
+            albumKey: key, albumTitle: "Knd of Blue", albumArtist: "Miles Davis", note: "From the phone", updatedAt: Date().addingTimeInterval(300)
+        )
+        let done = await state.commitTagEdits(updatedTracks: renamed(songs, "Kind of Blue"), operationName: "Edit Album")
+        XCTAssertTrue(done)
+        let transaction = try XCTUnwrap(state.tagTransactions.first)
+        let undone = await state.restoreTagTransaction(transaction)
+        XCTAssertTrue(undone)
+        let note = await state.albumNotesStore.note(forKey: key)
+        let deletions = try await state.database.fetchSidecarTombstones()
+        let deletion = try XCTUnwrap(deletions.first { $0.entityID == key.lowercased() })
+        XCTAssertEqual(note?.note, "From the phone")
+        XCTAssertGreaterThan(try XCTUnwrap(note).updatedAt, deletion.deletedAt)
+    }
+
     func testTheNoteStaysUntilTheLastSongHasTheNewName() async throws {
         let (state, songs) = try await library()
         let new = renamed(songs, "Kind of Blue")
