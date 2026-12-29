@@ -1020,25 +1020,11 @@ public struct ImportWizardSheet: View {
         let work = appState.musicRoot.runningWork.begin(String(localized: "Importing…"), canStop: false)
         defer { appState.musicRoot.runningWork.end(work) }
 
-        let existingManual = appState.manualPlaylists
-        let existingSmart = appState.smartPlaylists
-        let existingFolders = appState.playlistFolders
         let options = importOptions
         let incoming = summary.incomingLibrary
 
         do {
-            let existingTracks = try await Self.tracksToMatch(in: appState)
-            let result = await Task.detached(priority: .userInitiated) {
-                AppleMusicIncrementalImporter.applyIncrementalImport(
-                    importedLibrary: incoming,
-                    existingTracks: existingTracks,
-                    existingManualPlaylists: existingManual,
-                    existingSmartPlaylists: existingSmart,
-                    existingFolders: existingFolders,
-                    options: options
-                )
-            }.value
-            try await appState.saveLibraryImport(result)
+            let result = try await appState.mergeAndSaveImport(incoming, options: options) { try await $0.fetchAllTracks() }
             if state.source == .appleMusic {
                 // Only once everything is saved, or the next import would take unsaved songs for ones the user changed.
                 _ = try? AppleMusicImportBookmarkStore.shared.saveLastImportedXML(

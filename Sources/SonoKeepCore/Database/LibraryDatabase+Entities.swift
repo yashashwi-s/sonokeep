@@ -531,6 +531,8 @@ extension LibraryDatabase {
                 after: stored.dateModified, now: playlist.dateModified
             )
         }
+        // A folder of another library, or one that was deleted meanwhile. The table refuses the whole playlist with it.
+        if let folderID = playlist.folderID, try !playlistFolderExists(folderID) { playlist.folderID = nil }
         let jsonData = try JSONEncoder().encode(playlist)
         let json = String(data: jsonData, encoding: .utf8) ?? "{}"
 
@@ -566,6 +568,13 @@ extension LibraryDatabase {
         )
     }
 
+    private func playlistFolderExists(_ id: UUID) throws -> Bool {
+        let stmt = try prepare("SELECT 1 FROM playlist_folders WHERE id = ?;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, id.uuidString)
+        return sqlite3_step(stmt) == SQLITE_ROW
+    }
+
     public func deleteSmartPlaylist(id: UUID, originDeviceID: String = "local") throws {
         let handle = try requireHandle()
         try withTransaction {
@@ -588,13 +597,15 @@ extension LibraryDatabase {
     }
 
     public func fetchSmartPlaylists() throws -> [SmartPlaylist] {
-        let stmt = try prepare("SELECT definition_json FROM smart_playlists ORDER BY name COLLATE MAC_LOCALIZED ASC;")
+        let stmt = try prepare("SELECT definition_json, folder_id FROM smart_playlists ORDER BY name COLLATE MAC_LOCALIZED ASC;")
         defer { sqlite3_finalize(stmt) }
         let decoder = JSONDecoder()
         var results: [SmartPlaylist] = []
         while sqlite3_step(stmt) == SQLITE_ROW {
             if let data = Self.columnString(stmt, 0).data(using: .utf8),
-               let decoded = try? decoder.decode(SmartPlaylist.self, from: data) {
+               var decoded = try? decoder.decode(SmartPlaylist.self, from: data) {
+                // The definition still names a folder after it was deleted.
+                decoded.folderID = Self.columnOptionalString(stmt, 1).flatMap(UUID.init(uuidString:))
                 results.append(decoded)
             }
         }
@@ -602,12 +613,14 @@ extension LibraryDatabase {
     }
 
     public func fetchSmartPlaylist(id: UUID) throws -> SmartPlaylist? {
-        let stmt = try prepare("SELECT definition_json FROM smart_playlists WHERE id = ? LIMIT 1;")
+        let stmt = try prepare("SELECT definition_json, folder_id FROM smart_playlists WHERE id = ? LIMIT 1;")
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, id.uuidString)
         guard sqlite3_step(stmt) == SQLITE_ROW,
               let data = Self.columnString(stmt, 0).data(using: .utf8) else { return nil }
-        return try JSONDecoder().decode(SmartPlaylist.self, from: data)
+        var playlist = try JSONDecoder().decode(SmartPlaylist.self, from: data)
+        playlist.folderID = Self.columnOptionalString(stmt, 1).flatMap(UUID.init(uuidString:))
+        return playlist
     }
 
     // MARK: - Virtual Tags

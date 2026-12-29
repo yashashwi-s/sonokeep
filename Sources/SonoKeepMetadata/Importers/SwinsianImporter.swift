@@ -124,7 +124,9 @@ public enum SwinsianImporter {
         }
         defer { sqlite3_finalize(trackStmt) }
 
-        while sqlite3_step(trackStmt) == SQLITE_ROW {
+        var step = sqlite3_step(trackStmt)
+        while step == SQLITE_ROW {
+            defer { step = sqlite3_step(trackStmt) }
             let swinsianID = sqlite3_column_int64(trackStmt, 0)
             guard let rawPath = readString(trackStmt, 1), !rawPath.isEmpty else { continue }
 
@@ -201,6 +203,10 @@ public enum SwinsianImporter {
             trackIDMap[swinsianID] = track.id
             result.tracks.append(track)
         }
+        // Half a library must not pass for a whole one.
+        guard step == SQLITE_DONE else {
+            throw SonoKeepError.tagParseFailure("Failed to query Swinsian tracks: \(String(cString: sqlite3_errmsg(db)))")
+        }
 
         // Read manual playlists & playlist tracks if present
         if let playlistTable = findTable(named: ["playlist", "playlists"], in: tables) {
@@ -212,6 +218,7 @@ public enum SwinsianImporter {
 
             if let plNameCol {
                 var playlistRows: [(id: Int64, name: String)] = []
+                var leftOutCount = 0
                 let plSQL = "SELECT \(plIDCol), \(plNameCol), \(plFolderCol ?? "0"), \(plSmartCol ?? "0") FROM \(playlistTable) ORDER BY \(plIDCol) ASC"
                 var plStmt: OpaquePointer?
                 if sqlite3_prepare_v2(db, plSQL, -1, &plStmt, nil) == SQLITE_OK, let plStmt {
@@ -221,10 +228,16 @@ public enum SwinsianImporter {
                         let name = (readString(plStmt, 1) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                         let isFolder = (readInt(plStmt, 2) ?? 0) != 0
                         let isSmart = (readInt(plStmt, 3) ?? 0) != 0
-                        if !name.isEmpty && !isFolder && !isSmart {
+                        if isFolder || isSmart {
+                            leftOutCount += 1
+                        } else if !name.isEmpty {
                             playlistRows.append((pid, name))
                         }
                     }
+                }
+
+                if leftOutCount > 0 {
+                    result.warnings.append(String(localized: "Smart playlists and playlist folders can’t be read from Swinsian and were left out (\(leftOutCount))."))
                 }
 
                 var tracksByPlaylistID: [Int64: [UUID]] = [:]

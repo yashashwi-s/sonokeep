@@ -264,6 +264,23 @@ final class AppleMusicDirectLibraryImporterTests: XCTestCase {
         )
     }
 
+    func testPlaylistsThatAreNotTakenOverAsTheyAreAreNamed() {
+        let snapshot = AppleMusicLibrarySnapshot(
+            items: [
+                AppleMusicRawTrack(persistentID: "1", title: "Mine", location: URL(fileURLWithPath: "/Music/Mine.mp3")),
+                AppleMusicRawTrack(persistentID: "2", title: "Streamed", locationType: .remote, isCloud: true)
+            ],
+            playlists: [
+                AppleMusicRawPlaylist(persistentID: "a", name: "Streamed only", itemPersistentIDs: ["2"]),
+                AppleMusicRawPlaylist(persistentID: "b", name: "Best", kind: .smart, itemPersistentIDs: ["1", "2"]),
+                AppleMusicRawPlaylist(persistentID: "c", name: "Empty")
+            ]
+        )
+        let result = AppleMusicDirectLibraryImporter.convert(snapshot: snapshot).importResult
+        XCTAssertEqual(result.manualPlaylists.map(\.name), ["Best", "Empty"])
+        XCTAssertEqual(result.warnings.count, 2)
+    }
+
     func testFallsBackCleanlyToLibraryXMLWhenDirectITLibraryFails() throws {
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("SonoKeep-AppleMusicFallback-\(UUID().uuidString)", isDirectory: true)

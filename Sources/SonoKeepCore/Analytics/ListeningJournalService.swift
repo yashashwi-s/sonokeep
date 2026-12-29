@@ -155,7 +155,7 @@ public enum ListeningJournalService {
         var probeDay: Date?
         if daySet.contains(todayStart) {
             probeDay = todayStart
-        } else if let yesterday = calendar.date(byAdding: .day, value: -1, to: todayStart), daySet.contains(yesterday) {
+        } else if let yesterday = startOfDay(-1, after: todayStart, calendar: calendar), daySet.contains(yesterday) {
             probeDay = yesterday
         }
         while let day = probeDay, daySet.contains(day) {
@@ -176,9 +176,10 @@ public enum ListeningJournalService {
             if !alb.isEmpty { albumCounts[alb, default: 0] += 1 }
         }
 
-        let peakHour = hourCounts.max { a, b in a.value < b.value }?.key
-        let topArtist = artistCounts.max { a, b in a.value < b.value }?.key
-        let topAlbum = albumCounts.max { a, b in a.value < b.value }?.key
+        // Of several with the same number the first one, or the page would name another one every time.
+        let peakHour = hourCounts.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key
+        let topArtist = artistCounts.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key
+        let topAlbum = albumCounts.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key
 
         let completedCount = entries.reduce(0) { $0 + ($1.completed ? 1 : 0) }
         let skippedCount = entries.count - completedCount

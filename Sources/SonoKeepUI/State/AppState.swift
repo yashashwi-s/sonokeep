@@ -3478,6 +3478,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             if let databaseOpenError {
                 await offerLibraryBackup(.cannotOpen(databaseOpenError))
+            } else if let librarySwitchRecoveryError {
+                // Another library is open than the one that was open last, for example because its drive is not connected.
+                showToast(String(localized: "Library Could Not Be Opened"), detail: librarySwitchRecoveryError, isError: true, durationSeconds: 10)
             }
         } catch {
             await offerLibraryBackup(.cannotOpen(error.plainText))
@@ -9013,28 +9016,45 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         // Matched against this library, so it must not be saved into another one.
         guard beginWriteOperation() else { throw SonoKeepError.databaseError(String(localized: "Library switch in progress.")) }
         defer { endWriteOperation() }
-        let known = try await database.fetchTracksByCanonicalPaths(library.tracks.map(\.filePath))
-        let playlists = manualPlaylists, smart = smartPlaylists, folders = playlistFolders
-        let result = await Task.detached(priority: .userInitiated) {
-            AppleMusicIncrementalImporter.applyIncrementalImport(
-                importedLibrary: library,
-                existingTracks: Array(known.values),
-                existingManualPlaylists: playlists,
-                existingSmartPlaylists: smart,
-                existingFolders: folders,
-                options: options
-            )
-        }.value
-        try await saveLibraryImport(result)
-        return result
+        return try await mergeAndSaveImport(library, options: options) { database in
+            Array(try await database.fetchTracksByCanonicalPaths(library.tracks.map(\.filePath)).values)
+        }
     }
 
-    /// Saves the outcome of an import. An error reaches the caller, so an incomplete import is never reported as done.
-    public func saveLibraryImport(_ result: IncrementalImportApplyResult) async throws {
+    /// Works out what an import changes and saves it. A song that is rated or played to the end while a large library is
+    /// compared would lose that again, so then the comparison is made anew.
+    func mergeAndSaveImport(
+        _ library: ITunesImportResult,
+        options: AppleMusicIncrementalOptions,
+        existingTracks: @Sendable (LibraryDatabase) async throws -> [Track]
+    ) async throws -> IncrementalImportApplyResult {
         if let primary = primaryState {
-            try await primary.saveLibraryImport(result)
-            return
+            return try await primary.mergeAndSaveImport(library, options: options, existingTracks: existingTracks)
         }
+        var attempt = 1
+        while true {
+            // Something is saved all the time? Then the third try counts, or the import would never end.
+            let writes = attempt < 3 ? try await database.writeCount() : nil
+            let known = try await existingTracks(database)
+            let playlists = manualPlaylists, smart = smartPlaylists, folders = playlistFolders
+            let result = await Task.detached(priority: .userInitiated) {
+                AppleMusicIncrementalImporter.applyIncrementalImport(
+                    importedLibrary: library,
+                    existingTracks: known,
+                    existingManualPlaylists: playlists,
+                    existingSmartPlaylists: smart,
+                    existingFolders: folders,
+                    options: options
+                )
+            }.value
+            if try await saveLibraryImport(result, ifWriteCountIs: writes) { return result }
+            attempt += 1
+        }
+    }
+
+    /// Saves the outcome of an import, all of it or nothing. An error reaches the caller, so an incomplete import is never
+    /// reported as done. False when something else was saved since `writes`; then nothing is.
+    private func saveLibraryImport(_ result: IncrementalImportApplyResult, ifWriteCountIs writes: Int?) async throws -> Bool {
         let changed = (result.addedTracks + result.updatedTracks).map { track in
             var track = track
             if track.sourceID == nil {
@@ -9042,20 +9062,20 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             return track
         }
-        if !changed.isEmpty { try await database.upsertTracks(changed) }
         let diff = result.diff
-        for folder in diff.newFolders { try await database.upsertPlaylistFolder(folder) }
-        for playlist in diff.newPlaylists + diff.updatedPlaylists.map(\.resultingPlaylist) {
-            try await database.upsertManualPlaylist(playlist)
-        }
-        for playlist in diff.newSmartPlaylists + diff.updatedSmartPlaylists.map(\.resultingPlaylist) {
-            try await database.upsertSmartPlaylist(playlist)
-        }
+        guard try await database.saveImport(
+            tracks: changed,
+            folders: diff.newFolders,
+            manualPlaylists: diff.newPlaylists + diff.updatedPlaylists.map(\.resultingPlaylist),
+            smartPlaylists: diff.newSmartPlaylists + diff.updatedSmartPlaylists.map(\.resultingPlaylist),
+            ifWriteCountIs: writes
+        ) else { return false }
 
         playlistFolders = try await database.fetchPlaylistFolders()
         manualPlaylists = try await database.fetchManualPlaylists()
         smartPlaylists = try await database.fetchSmartPlaylists()
         await reloadTracksFromDatabase()
+        return true
     }
 
     @discardableResult

@@ -123,6 +123,39 @@ final class NativeCraftAndPortableSetupTests: XCTestCase {
         XCTAssertThrowsError(try ShareableSkinBundle.decodeJSON(oversized))
     }
 
+    /// The folders of playlists are not in the file. The database refused such a playlist, and with it the rest of the setup.
+    func testASetupWithASmartPlaylistInAFolderOpensOnAnotherMac() async throws {
+        let state = AppState(inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.ensureBootstrapped()
+        var setup = state.exportPortableSetupBundle()
+        setup.smartPlaylists = [SmartPlaylist(name: "From a folder", folderID: UUID(), rootGroup: SmartRuleGroup(children: [
+            .predicate(SmartRulePredicate(field: .isLoved, op: .isTrue))
+        ]))]
+        setup.dockProgressBadgeEnabled.toggle()
+        let summary = try await state.importPortableSetupData(setup.encodeJSON())
+        XCTAssertEqual(summary.smartPlaylistsImported, 1)
+        XCTAssertEqual(state.smartPlaylists.first { $0.name == "From a folder" }?.rootGroup, setup.smartPlaylists[0].rootGroup)
+        XCTAssertEqual(state.preferences.dockProgressBadgeEnabled, setup.dockProgressBadgeEnabled)
+    }
+
+    func testASmartPlaylistGoesBackIntoItsFolderWithUndo() async throws {
+        let state = AppState(inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.ensureBootstrapped()
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        state.undoManager = undo
+        let folder = PlaylistFolder(name: "Mixes")
+        try await state.database.upsertPlaylistFolder(folder)
+        try await state.database.upsertSmartPlaylist(SmartPlaylist(name: "Best", folderID: folder.id))
+        state.playlistFolders = [folder]
+        state.smartPlaylists = try await state.database.fetchSmartPlaylists()
+        await state.deletePlaylistFolder(id: folder.id)
+        XCTAssertNil(state.smartPlaylists.first { $0.name == "Best" }?.folderID)
+        undo.undo()
+        let isBack = await eventually { state.smartPlaylists.first { $0.name == "Best" }?.folderID == folder.id }
+        XCTAssertTrue(isBack)
+    }
+
     func testPortableSetupImportAndUndoWithDuplicateVirtualTagKey() async throws {
         let state = AppState(inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
         await state.ensureBootstrapped()

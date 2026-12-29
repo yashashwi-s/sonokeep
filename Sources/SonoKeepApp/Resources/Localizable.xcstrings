@@ -236101,6 +236101,241 @@
         }
       }
     },
+    "Songs that are not stored on this Mac were left out (%lld).": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titel, die nicht auf diesem Mac gespeichert sind, wurden ausgelassen (%lld)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Songs that are not stored on this Mac were left out (%lld)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se han omitido las canciones que no están guardadas en este Mac (%lld)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les morceaux qui ne sont pas stockés sur ce Mac ont été ignorés (%lld)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このMacに保存されていない曲は除外しました（%lld曲）。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Mac에 저장되지 않은 노래는 제외했습니다(%lld곡)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已略过未存储在此 Mac 上的歌曲（%lld 首）。"
+          }
+        }
+      }
+    },
+    "Smart playlists and playlist folders can’t be read from Swinsian and were left out (%lld).": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intelligente Playlists und Playlist-Ordner lassen sich nicht aus Swinsian lesen und wurden ausgelassen (%lld)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smart playlists and playlist folders can’t be read from Swinsian and were left out (%lld)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las listas inteligentes y las carpetas de listas no se pueden leer de Swinsian y se han omitido (%lld)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les listes de lecture intelligentes et les dossiers de listes ne peuvent pas être lus depuis Swinsian et ont été ignorés (%lld)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スマートプレイリストとプレイリストフォルダはSwinsianから読み込めないため、除外しました（%lld件）。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "스마트 플레이리스트와 플레이리스트 폴더는 Swinsian에서 읽을 수 없어 제외했습니다(%lld개)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法从 Swinsian 读取智能播放列表和播放列表文件夹，已略过（%lld 个）。"
+          }
+        }
+      }
+    },
+    "The playlist “%@” becomes the one from the other player. Songs taken out of it: %lld.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Playlist „%@“ wird durch die aus dem anderen Player ersetzt. Daraus entfernte Titel: %lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The playlist “%@” becomes the one from the other player. Songs taken out of it: %lld."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La lista «%@» pasa a ser la del otro reproductor. Canciones que se quitan de ella: %lld."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La liste de lecture « %@ » devient celle de l’autre lecteur. Morceaux retirés : %lld."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プレイリスト“%@”は、もう一方のプレーヤーの内容に置き換わります。取り除かれる曲：%lld曲"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "플레이리스트 ‘%@’이(가) 다른 플레이어의 내용으로 바뀝니다. 빠지는 노래: %lld곡"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放列表“%@”将变为另一个播放器中的版本。从中移除的歌曲：%lld 首。"
+          }
+        }
+      }
+    },
+    "Your smart playlist “%@” gets the rules from the other player.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine intelligente Playlist „%@“ erhält die Regeln aus dem anderen Player."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your smart playlist “%@” gets the rules from the other player."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu lista inteligente «%@» adopta las reglas del otro reproductor."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre liste de lecture intelligente « %@ » reprend les règles de l’autre lecteur."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スマートプレイリスト“%@”には、もう一方のプレーヤーのルールが適用されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "스마트 플레이리스트 ‘%@’에 다른 플레이어의 규칙이 적용됩니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的智能播放列表“%@”将采用另一个播放器中的规则。"
+          }
+        }
+      }
+    },
+    "Smart playlists became lists of the songs they hold now (%lld). With Library.xml they keep their rules.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus intelligenten Playlists wurden Listen mit ihren jetzigen Titeln (%lld). Mit Library.xml behalten sie ihre Regeln."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smart playlists became lists of the songs they hold now (%lld). With Library.xml they keep their rules."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las listas inteligentes pasan a ser listas con las canciones que tienen ahora (%lld). Con Library.xml conservan sus reglas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les listes intelligentes deviennent des listes contenant leurs morceaux actuels (%lld). Avec Library.xml, elles gardent leurs règles."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スマートプレイリストは、現在の曲を並べたリストになります（%lld件）。Library.xmlを使うとルールも残ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "스마트 플레이리스트는 지금 들어 있는 노래의 목록이 됩니다(%lld개). Library.xml을 사용하면 규칙이 유지됩니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能播放列表会变为其当前歌曲的列表（%lld 个）。使用 Library.xml 可保留其规则。"
+          }
+        }
+      }
+    },
     "Radio streams and files inside archives were left out: %lld.": {
       "extractionState": "manual",
       "localizations": {
