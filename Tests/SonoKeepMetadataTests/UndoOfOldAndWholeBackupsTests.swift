@@ -71,7 +71,7 @@ final class UndoOfOldAndWholeBackupsTests: XCTestCase {
         try after.write(to: url)
         let (second, _) = try edit(url, with: writer) { $0.album = "Album 2" }
         XCTAssertEqual(try writer.restoreTransactionCollectingErrors(first, policy: .canWriteTags).errors, [])
-        var (now, pictures) = try MetadataIO.readTrack(at: url)
+        let (now, pictures) = try MetadataIO.readTrack(at: url)
         XCTAssertNotEqual(now.title, "Title 1")
         XCTAssertEqual(now.album, "Album 2")
         XCTAssertEqual(pictures.count, 0)
@@ -79,14 +79,11 @@ final class UndoOfOldAndWholeBackupsTests: XCTestCase {
         XCTAssertEqual(try writer.restoreTransactionCollectingErrors(second, policy: .canWriteTags).errors, [])
         XCTAssertNotEqual(try MetadataIO.readTrack(at: url).track.album, "Album 2")
 
-        // The song was replaced, or its loudness changed for good: the new sound stays, only the tags go back.
+        // The song was replaced, or its loudness changed for good: it is left as it is.
         try writeM4A([7, 8, 9], to: url)
-        _ = try edit(url, with: SafeTagWriter(backupMode: .none)) { $0.title = "Title 1"; $0.artists = ["New Artist"] }
-        XCTAssertEqual(try writer.restoreTransactionCollectingErrors(first, policy: .canWriteTags).errors, [])
-        now = try MetadataIO.readTrack(at: url).track
-        XCTAssertNotEqual(now.title, "Title 1")
-        XCTAssertEqual(now.artists, ["New Artist"])
-        XCTAssertEqual(try sound(of: url), Data([7, 8, 9].flatMap { [UInt8](repeating: $0, count: 300) }))
+        let replacement = try Data(contentsOf: url)
+        XCTAssertEqual(try writer.restoreTransactionCollectingErrors(first, policy: .canWriteTags).errors.count, 1)
+        XCTAssertEqual(try Data(contentsOf: url), replacement)
     }
 
     /// Backups of version 1.0 say nothing about the edit. They come back only over the sound they belong to.
@@ -160,5 +157,86 @@ final class UndoOfOldAndWholeBackupsTests: XCTestCase {
         try after.write(to: url)
         XCTAssertEqual(try writer.restoreTransactionCollectingErrors(raw.transaction, policy: .canWriteTags).errors, [])
         XCTAssertEqual(try Data(contentsOf: url), start)
+    }
+
+    /// Edits here and in another program, and their undos in any order, also after a restart. Each undo takes back what its
+    /// edit wrote and nobody changed since, nothing else. The bytes of the sound never change.
+    /// `SONOKEEP_UNDO_ROUNDS` runs more rounds.
+    func testUndosInAnyOrder() throws {
+        let rounds = ProcessInfo.processInfo.environment["SONOKEEP_UNDO_ROUNDS"].flatMap(Int.init) ?? 60
+        let kinds = ["wav", "dsf", "ape", "flac", "mp3", "m4a"]
+        let folder = tempDir.appendingPathComponent("snaps", isDirectory: true)
+        for round in 0..<rounds {
+            var random = RandomTagTests.Random(round + 900)
+            let kind = kinds[round % kinds.count], url = tempDir.appendingPathComponent("\(round).\(kind)")
+            var sounds: [Data] = []
+            switch kind {
+            case "wav": try TestAudioFixtures.writeSineWAV(to: url, durationSeconds: 0.05)
+            case "dsf": try TestAudioFixtures.writeSyntheticDSF(to: url)
+            case "ape": try TestAudioFixtures.writeSyntheticAPE(to: url)
+            case "flac":
+                let info = Data([16, 0, 16, 0]) + Data(count: 6) + Data([0x0A, 0xC4, 0x42, 0xF0, 0, 0, 0x10, 0]) + Data(count: 16)
+                sounds = [Data([0xFF, 0xF8, 0x69, 0x18]) + Data(repeating: 9, count: 500)]
+                try (Data("fLaC".utf8) + Data([0x80, 0, 0, 34]) + info + sounds[0]).write(to: url)
+            case "mp3":
+                sounds = [Data((0..<4).map { _ in Data([0xFF, 0xFB, 0x90, 0x00]) + Data(count: 413) }.joined())]
+                try sounds[0].write(to: url)
+            default:
+                try writeM4A(random.chance(50) ? [1, 2] : [3], to: url)
+            }
+            if kind == "wav" {
+                let bytes = try Data(contentsOf: url)
+                sounds = [bytes.suffix(from: try XCTUnwrap(bytes.range(of: Data("data".utf8))).upperBound + 4)]
+            }
+            struct State: Equatable { var title = "", album = "", comment = "", genre = "", picture = "" }
+            func state() throws -> State {
+                let (track, pictures) = try MetadataIO.readTrack(at: url)
+                return State(
+                    title: track.title, album: track.album, comment: track.comment ?? "", genre: track.genres.first ?? "",
+                    picture: pictures.first.map { String(decoding: $0.data.dropFirst(8), as: UTF8.self) } ?? ""
+                )
+            }
+            var steps: [(transaction: TagEditTransaction, before: State, after: State)] = []
+            var story: [String] = []
+            for _ in 0..<(4 + random.below(9)) {
+                let now = try state()
+                // A restart in between: everything comes from the disk again.
+                let writer = SafeTagWriter(snapshotDirectory: folder)
+                if !steps.isEmpty, random.chance(40) {
+                    let step = steps.remove(at: random.below(steps.count))
+                    story.append("undo of \(step.after)")
+                    let kept = try XCTUnwrap(writer.loadPersistedTransaction(id: step.transaction.id))
+                    XCTAssertEqual(try writer.restoreTransactionCollectingErrors(kept, policy: .canWriteTags).errors, [])
+                    var expected = now
+                    for field in [\State.title, \.album, \.comment, \.genre, \.picture]
+                    where step.before[keyPath: field] != step.after[keyPath: field] && now[keyPath: field] == step.after[keyPath: field] {
+                        expected[keyPath: field] = step.before[keyPath: field]
+                    }
+                    XCTAssertEqual(try state(), expected, "round \(round), \(kind): \(story)")
+                } else {
+                    let cover = random.chance(30) ? [picture("p\(random.below(3))")] : random.chance(10) ? [] : nil
+                    let value = "v\(random.below(4))", field = random.below(4), isElsewhere = random.chance(30)
+                    func change(_ track: inout Track) {
+                        switch field {
+                        case 0: track.title = value
+                        case 1: track.album = value
+                        case 2: track.comment = value
+                        default: track.genres = [value]
+                        }
+                    }
+                    if isElsewhere {
+                        _ = try edit(url, with: SafeTagWriter(snapshotDirectory: folder, backupMode: .none), artworks: cover, change)
+                    } else {
+                        let transaction = try edit(url, with: writer, artworks: cover, change).0
+                        steps.append((transaction, now, try state()))
+                    }
+                    story.append("\(isElsewhere ? "elsewhere" : "edit") \(try state())")
+                }
+                let bytes = try Data(contentsOf: url)
+                for sound in sounds { XCTAssertNotNil(bytes.range(of: sound), "round \(round), \(kind): \(story)") }
+            }
+            try FileManager.default.removeItem(at: folder)
+            if testRun?.failureCount ?? 0 > 5 { return }
+        }
     }
 }

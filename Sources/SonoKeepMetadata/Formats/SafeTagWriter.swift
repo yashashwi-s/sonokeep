@@ -921,19 +921,17 @@ public final class SafeTagWriter: Sendable {
         return Data(hash.finalize()) + BinaryEncode.uint64LE(UInt64(sound.count))
     }
 
-    /// The same for a copy of a whole file that has no note, as those of version 1.0. Nil when it cannot be told.
-    private static func soundOfWholeFile(_ data: Data, fileExtension: String) -> Data? {
-        switch MetadataIO.detectFormat(data: data, fileExtension: fileExtension) {
+    /// Whether a copy of a whole file and the file now have the same sound. True also where that cannot be told.
+    private static func hasSameSound(_ copy: Data, _ now: Data, fileExtension: String) -> Bool {
+        switch MetadataIO.detectFormat(data: copy, fileExtension: fileExtension) {
         case .aac, .alac:
-            return digest(MP4TagCodec.soundBoxes(in: data))
-        case .mp3:
-            let tags = ID3TagCodec.locateMP3TagRegions(in: data)
-            return tags.leadingEnd < tags.trailingStart ? digest([data[tags.leadingEnd..<tags.trailingStart]]) : nil
+            return MP4TagCodec.soundBoxes(in: copy) == MP4TagCodec.soundBoxes(in: now)
         case .wavpack, .ape:
-            return digest([data[0..<APEv2Codec.locateTrailingTagStart(in: data)]])
+            // Where the tags begin is not always clear in such a file, but where the sound begins is.
+            let length = min(APEv2Codec.locateTrailingTagStart(in: copy), APEv2Codec.locateTrailingTagStart(in: now), 64 * 1024)
+            return copy.prefix(length) == now.prefix(length)
         default:
-            guard let regions = try? tagRegions(of: data, fileExtension: fileExtension) else { return nil }
-            return (try? soundMark(regions.kind, in: data)) ?? nil
+            return true
         }
     }
 
@@ -1036,10 +1034,7 @@ public final class SafeTagWriter: Sendable {
         if let sound = payload.sound {
             isSame = try soundMark(payload.kind, in: currentData) == sound
         } else if payload.kind == .wholeFile {
-            // With a note only the tags go back when anything is different, whatever the sound is by now.
-            isSame = payload.after != nil
-                || soundOfWholeFile(payload.leadingBytes, fileExtension: (name as NSString).pathExtension)
-                == soundOfWholeFile(currentData, fileExtension: (name as NSString).pathExtension)
+            isSame = hasSameSound(payload.leadingBytes, currentData, fileExtension: (name as NSString).pathExtension)
         } else if payload.kind == .flacHeader {
             isSame = FLACVorbisCodec.streamInfo(in: payload.leadingBytes) == FLACVorbisCodec.streamInfo(in: currentData)
         } else {
