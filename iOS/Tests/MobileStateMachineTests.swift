@@ -198,6 +198,82 @@ final class MobileStateMachineTests: XCTestCase {
         XCTAssertGreaterThan(engine.decodeLoopWaitWakeupsForTesting - before, 6)
     }
 
+    private func holdTheMainThread(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
+
+    /// At another speed the time-scaler kept all of the first piece after a jump, and the device found an empty buffer.
+    func testAJumpAtAnotherSpeedBringsMusicAtOnce() async throws {
+        let player = try await OfflinePhone(songs: try songs([130_000]), in: folder)
+        defer { player.close() }
+        let controller = player.controller, engine = controller.engine
+        for (rate, keepsPitch) in [(1.0, true), (1.25, true), (0.5, true), (2.0, true), (2.0, false)] {
+            controller.preservePitch = keepsPitch
+            controller.playbackRate = rate
+            await player.listen(20_000)
+            await player.letReaderCatchUp()
+            let ring = try XCTUnwrap(engine.renderContext?.ringBuffer)
+            controller.seek(to: 0.4)
+            // The reader has jumped, but the app has not heard of it yet, so nothing but the first piece can be there.
+            for _ in 0..<500 where !ring.isFlushPending { holdTheMainThread(0.001) }
+            holdTheMainThread(0.1)
+            XCTAssertTrue(ring.isFlushPending)
+            XCTAssertGreaterThan(ring.availableToRead, 1_900, "speed \(rate)")
+            await player.settle()
+        }
+        report(player, "speed")
+    }
+
+    /// The two songs are mixed already when another one is put next, when the next one is taken out or when Repeat One is
+    /// switched on. After a jump back that counts. With Repeat One the repeat may be in the buffer already, and it follows
+    /// again after the jump.
+    func testAJumpBackOutOfACrossfadeFollowsTheQueue() async throws {
+        for change in ["another song next", "the next song taken out", "repeat one", "repeat one read ahead"] {
+            let songs = try songs([125_000, 90_000, 80_000])
+            let player = try await OfflinePhone(songs: songs, in: folder)
+            defer { player.close() }
+            let controller = player.controller, engine = controller.engine
+            if change == "repeat one read ahead" {
+                controller.repeatMode = .one
+                for _ in 0..<2_000 where engine.decoderStream?.preloadedNextTrack?.id != songs[0].track.id {
+                    try await Task.sleep(for: .milliseconds(1))
+                }
+                XCTAssertEqual(engine.decoderStream?.currentTrack.id, songs[0].track.id)
+                for _ in 0..<400 where engine.decoderStream?.preloadedNextTrack != nil { await player.listen(512) }
+            } else {
+                for _ in 0..<2_000 where engine.decoderStream?.preloadedNextTrack == nil { try await Task.sleep(for: .milliseconds(1)) }
+                controller.crossfadeDurationSeconds = 1
+                controller.crossfadeEnabled = true
+                // This device plays faster than time, so the reader is woken for every block and stops inside the crossfade.
+                for _ in 0..<200 where engine.decoderStream?.isCrossfading != true {
+                    await player.listen(512)
+                    engine.signalDecodeWake()
+                    try await Task.sleep(for: .milliseconds(2))
+                }
+                XCTAssertEqual(engine.decoderStream?.isCrossfading, true, change)
+            }
+            switch change {
+            case "another song next": controller.enqueueNext([songs[2].track])
+            case "the next song taken out": controller.removeQueueItem(at: [1])
+            case "repeat one": controller.repeatMode = .one
+            default: break
+            }
+            try await Task.sleep(for: .milliseconds(30))
+            controller.crossfadeEnabled = false
+            let from = player.left.count
+            controller.seek(to: 0.5)
+            await player.settle()
+            let expected = songs[change.hasPrefix("repeat one") ? 0 : 2]
+            for _ in 0..<300 where engine.decoderStream?.preloadedNextTrack?.id != expected.track.id {
+                try await Task.sleep(for: .milliseconds(1))
+            }
+            await player.listen(125_000)
+            let runs = player.runs().filter { $0.at >= from + 3_000 && $0.count > 3_000 }
+            let follows = try XCTUnwrap(runs.first { $0.frame == 0 }, "\(change): \(runs)")
+            XCTAssertEqual(follows.song, expected.number, "\(change): \(runs)")
+            XCTAssertTrue(runs.contains { $0.end == follows.at }, "\(change): a gap before the song, \(runs)")
+            report(player, change)
+        }
+    }
+
     /// Any change of the queue, and switching crossfade off, reaches the decoder while two songs are already mixed.
     func testAFadeThatHasBegunIsFinished() throws {
         let songs = try songs([96_000, 96_000])

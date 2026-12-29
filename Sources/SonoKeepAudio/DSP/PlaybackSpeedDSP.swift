@@ -64,6 +64,14 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
         return max(0, inLeft.count - cursor)
     }
 
+    /// How much music has to go in after a reset until `outputFrames` come out.
+    func inputFrames(forFirst outputFrames: Int) -> Int {
+        guard !isIdentity else { return outputFrames }
+        // At its own pitch the first piece comes out only when the whole search window is filled.
+        let heldBack = preservePitch ? windowSize + searchTolerance + synthesisHop : 0
+        return max(outputFrames, Int((Double(outputFrames) * rate).rounded(.up))) + heldBack
+    }
+
     public func configure(rate: Double, preservePitch: Bool, sampleRate: Double) {
         let restarts = restarts(rate: rate, preservePitch: preservePitch, sampleRate: sampleRate)
         let clampedSR = max(8_000.0, sampleRate)
