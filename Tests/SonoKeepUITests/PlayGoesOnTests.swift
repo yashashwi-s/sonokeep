@@ -271,6 +271,21 @@ final class PlayGoesOnTests: XCTestCase {
         letOpen(songs[2])
     }
 
+    /// In a large library a song is looked up in the database first, which can take seconds during a scan. Stop was forgotten
+    /// when the answer came, and the music began.
+    func testStopWhileTheSongIsLookedUpStays() async throws {
+        songs = MacRobot.songs(1)
+        try await state.database.upsertTracks(songs)
+        state.queueManager.replaceQueue([songs[0].id], startAt: 0)
+        let before = state.playbackCommandCount
+        let starting = Task { await state.startPlaybackOfCurrentQueueTrack() }
+        while state.playbackCommandCount == before { await Task.yield() }
+        state.stopPlayback()
+        let started = await starting.value
+        XCTAssertFalse(started)
+        XCTAssertNil(state.currentTrack, "The song was opened after Stop")
+    }
+
     /// Play on a remote control while a song was still opening made it start paused.
     func testPlayFromARemoteWhileASongOpensDoesNotPauseIt() async throws {
         try await addSongsThatOpenSlowly(1)
