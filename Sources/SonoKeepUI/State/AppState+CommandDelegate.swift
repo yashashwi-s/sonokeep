@@ -540,9 +540,9 @@ extension AppState {
             await primary.handleStop()
             return
         }
+        newPlayWish()
         if internetRadioPlayer.answer(.stop) { return }
         playbackCommandCount &+= 1
-        stopCount &+= 1
         stopNeedleDrop()
         cancelFadeOutAndStop(restoreVolume: true)
         stopEarMatchProbe()
@@ -561,6 +561,7 @@ extension AppState {
     }
     /// A press on a remote control or a hotkey, answered at once.
     func answerPress(_ button: InternetRadioPlayer.SystemButton) {
+        if button == .stop { newPlayWish() } // Also when it is the radio that ends.
         if internetRadioPlayer.answer(button) { return }
         switch button {
         // While a song is still opening, Play and Pause say how it starts. Play/Pause would turn that round.

@@ -6014,7 +6014,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     // MARK: - Artwork Downscaling, Subtle Color Tint & Local Lyrics
 
     /// A song of a list comes without its lyrics. The library has them, also those that were typed, imported or synced and
-    /// are not in the file. Once someone changed or cleared them here, the file has no say any more.
+    /// are not in the file. Once someone changed or cleared them here, or cleared them on the Mac, the file has no say any more.
     nonisolated private static func lyrics(of track: Track, at file: URL, in database: LibraryDatabase?) async -> LyricsData {
         func text(_ value: String?) -> String? {
             value?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ? value : nil
@@ -6029,7 +6029,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 if track.userEditedFields.contains(TrackMetadataField.lyrics.rawValue) {
                     return LyricsData(plainText: plain, syncedLRC: synced)
                 }
-            } else if track.userEditedFields.contains(TrackMetadataField.lyrics.rawValue), !track.hasLyrics {
+            } else if track.userEditedFields.contains(TrackMetadataField.lyrics.rawValue) || track.hasLegacyMetadataGuard,
+                      !track.hasLyrics { // Cleared here or on the Mac.
                 return LyricsData()
             }
         }

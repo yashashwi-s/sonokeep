@@ -131,6 +131,25 @@ final class NeonSyncCoreTests: XCTestCase {
         XCTAssertEqual(merged.tagsUpdatedAt, macTime)
     }
 
+    /// The words were taken away on the Mac, whose files are never changed. The phone may not read the old ones from the file,
+    /// and may not say that they were taken away there.
+    func testMergePulledTrackNotesWhatWasClearedOnTheMac() {
+        let lyrics = TrackMetadataField.lyrics.rawValue, artwork = TrackMetadataField.artwork.rawValue
+        let local = Track(filePath: "/Mobile/song.flac", format: .flac, title: "Song")
+        func merged(_ marks: Set<String>, words: String? = nil, hasCover: Bool = false) -> Track {
+            var remote = local
+            remote.userEditedFields = marks
+            remote.lyricsPlain = words
+            remote.hasFrontCover = hasCover
+            return SyncMergeEngine.mergePulledTrack(local: local, localPeerID: "phone", remote: remote, remoteOrigin: "mac")
+        }
+        XCTAssertTrue(merged([lyrics], hasCover: true).hasLegacyMetadataGuard)
+        XCTAssertTrue(merged([artwork], words: "Words").hasLegacyMetadataGuard)
+        XCTAssertTrue(merged([lyrics, artwork]).userEditedFields.isEmpty)
+        XCTAssertFalse(merged([lyrics, artwork], words: "Better words", hasCover: true).hasLegacyMetadataGuard)
+        XCTAssertFalse(merged([]).hasLegacyMetadataGuard)
+    }
+
     func testUpsertPulledTracksPreservesBothRemoteAndConcurrentLocalDisjointEdits() async throws {
         let db = try LibraryDatabase.inMemory()
         let id1 = UUID()

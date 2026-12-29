@@ -574,8 +574,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     internal var playbackCommandCount: UInt64 = 0
     private var loadedLyrics: (key: [String?], lyrics: LyricsData)?
     private var lyricsBeingLoaded: [String?]?
-    /// Counts Stop alone: a song that ends meanwhile must not cancel what was asked for.
-    internal var stopCount: UInt64 = 0
+    /// Counts what was asked for: Stop, songs to be played and stations. A song that ends meanwhile is none of these.
+    private(set) var playWishCount: UInt64 = 0
     /// What was selected when the music last stopped; see `selectionChangedSinceStop`.
     private var selectionWhenStopped: Set<UUID> = []
     /// True when the current queue entry was played to its end, so Play goes on with the one after it.
@@ -5152,6 +5152,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             await primary.playTrackFromVirtualizedTable(id: id, sort: sort, query: query, sourceID: sourceID)
             return
         }
+        let wish = newPlayWish()
         guard let track = await resolveFullTrack(id: id) else { return }
         guard !track.isOffline else {
             showToast(String(localized: "Track Offline"), detail: String(localized: "Reconnect the drive containing \(track.displayTitle)."), isError: true)
@@ -5174,6 +5175,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             onlineOnly: true,
             virtualTags: virtualTags
         )) ?? [id]
+        guard playWishCount == wish else { return }
         let queueIDs = orderedIDs.isEmpty ? [id] : orderedIDs
         let startIndex = queueIDs.firstIndex(of: id) ?? 0
         let metaMap = tracksByID(including: [track])
@@ -5193,7 +5195,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         return tracksByID.merging(missing.map { ($0.id, $0) }) { known, _ in known }
     }
 
+    /// The last wish counts: what is still looked up for an earlier one is not played any more.
+    @discardableResult
+    func newPlayWish() -> UInt64 {
+        let player = primaryState ?? self
+        player.playWishCount &+= 1
+        return player.playWishCount
+    }
+
     public func playTrack(_ track: Track, inContext contextTracks: [Track]? = nil) async {
+        await playTrack(track, inContext: contextTracks, wish: newPlayWish())
+    }
+
+    private func playTrack(_ track: Track, inContext contextTracks: [Track]?, wish: UInt64) async {
         let context = contextTracks ?? displayedTracks
         var pageIDs: [UUID]?
         if context.isEmpty && isVirtualizedLibraryMode {
@@ -5206,7 +5220,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 virtualTags: virtualTags
             )
         }
-        await (primaryState ?? self).playTrack(track, context: context, pageIDs: pageIDs)
+        let player = primaryState ?? self
+        guard player.playWishCount == wish else { return }
+        await player.playTrack(track, context: context, pageIDs: pageIDs)
     }
 
     private func playTrack(_ track: Track, context: [Track], pageIDs: [UUID]?) async {
@@ -5251,6 +5267,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     public func playTracks(_ tracks: [Track], startAt index: Int = 0) async {
+        // An outdated wish found nothing. It must not take the place of the newer one.
+        if !tracks.isEmpty { newPlayWish() }
         await playTracksInternal(tracks, startAt: index, preserveAutoDJSeed: false)
     }
 
@@ -5871,6 +5889,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             endAlbumSessionOnInterrupt()
         }
         // Also a song that is still being opened: it would start in a moment and end the radio.
+        newPlayWish()
         playbackEngine.pause()
         internetRadioPlayer.play(station: station)
     }
@@ -6548,7 +6567,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             if let existingIdx = queueTrackIDs.firstIndex(of: cursorTarget.id) {
                 await jumpToQueueIndex(existingIdx)
             } else {
-                await playTrack(cursorTarget)
+                await playTrack(cursorTarget, inContext: nil, wish: playWishCount)
             }
             return
         }

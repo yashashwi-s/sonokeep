@@ -299,6 +299,57 @@ final class PlayGoesOnTests: XCTestCase {
         XCTAssertEqual(songs, found, "The song before ended")
     }
 
+    /// An album is still looked up while the radio is stopped, a station is clicked or something else begins to play. The
+    /// album came seconds later and took its place.
+    func testTheLastWishCountsWhileAnAlbumIsLookedUp() async throws {
+        let found = MacRobot.songs(2)
+        let player = state!
+        let station = InternetRadioStation(name: "Nowhere", streamURL: "https://radio.invalid/stream")
+        player.playInternetRadioStation(station)
+        var songs = await player.songsUnlessStopped { await player.handleStop(); return found }
+        XCTAssertEqual(songs, [], "Stop ended the radio")
+        player.playInternetRadioStation(station)
+        songs = await player.songsUnlessStopped { player.answerPress(.stop); return found }
+        XCTAssertEqual(songs, [], "Stop with the key ended the radio")
+        songs = await player.songsUnlessStopped { player.playInternetRadioStation(station); return found }
+        XCTAssertEqual(songs, [], "A station")
+
+        songs = await player.songsUnlessStopped {
+            // The page of the outdated wish has nothing to play and says so to the player.
+            let second = await player.songsUnlessStopped { await player.playTracks([]); return found }
+            XCTAssertEqual(second, found)
+            return found
+        }
+        XCTAssertEqual(songs, [], "Another album")
+        try await addSilentRows(3)
+        let others = self.songs
+        songs = await player.songsUnlessStopped { await player.playTracks(others); return found }
+        XCTAssertEqual(songs, [], "Songs that need no search")
+    }
+
+    /// In a large library the order of the list is looked up when one of its songs is double-clicked. Stop was forgotten there.
+    func testStopWhileASongOfALargeLibraryIsLookedUpStays() async throws {
+        let player = state!
+        player.virtualizationThreshold = 2
+        try await addSilentRows(4)
+        XCTAssertTrue(player.isVirtualizedLibraryMode)
+        let song = songs[0]
+        for isTable in [true, false] {
+            let before = player.playWishCount
+            let starting = Task {
+                if isTable {
+                    await player.playTrackFromVirtualizedTable(id: song.id, sort: TrackSortSpec(), query: "", sourceID: nil)
+                } else {
+                    await player.playTrack(song, inContext: [])
+                }
+            }
+            while player.playWishCount == before { await Task.yield() }
+            player.stopPlayback()
+            await starting.value
+            XCTAssertEqual(player.queueManager.queue, [], isTable ? "The table" : "Another list")
+        }
+    }
+
     /// Play on a remote control while a song was still opening made it start paused.
     func testPlayFromARemoteWhileASongOpensDoesNotPauseIt() async throws {
         try await addSongsThatOpenSlowly(1)

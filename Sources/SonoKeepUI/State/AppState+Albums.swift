@@ -1060,12 +1060,12 @@ public extension AppState {
         )) ?? []
     }
 
-    /// The songs that `find` looks up to be played, or none when Stop was pressed meanwhile: during a scan the database can take seconds.
+    /// The songs that `find` looks up to be played, or none when Stop was pressed or something else was started meanwhile:
+    /// during a scan the database can take seconds.
     func songsUnlessStopped(_ find: @MainActor () async -> [Track]) async -> [Track] {
-        let player = primaryState ?? self
-        let stops = player.stopCount
+        let wish = newPlayWish()
         let tracks = await find()
-        return player.stopCount == stops ? tracks : []
+        return (primaryState ?? self).playWishCount == wish ? tracks : []
     }
 
     /// Plays an album by resolving its tracks on demand from SQLite when not preloaded.

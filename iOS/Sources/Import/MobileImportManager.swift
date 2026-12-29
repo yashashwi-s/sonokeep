@@ -855,8 +855,10 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 }
             }
             // "01.mp3" was deleted and "02.mp3" has its name now. The first song played the music of the second.
+            // A file that is only in iCloud may be its own, whatever name it has.
             for known in folderResult.displacedSongs where !folderResult.refreshedTrackIDs.contains(known.id) {
-                if folderResult.isIncomplete || !isStillThere || folderResult.mayBeUnreadable(known) {
+                if folderResult.isIncomplete || !isStillThere || !folderResult.evictedPaths.isEmpty
+                    || folderResult.mayBeUnreadable(known) {
                     evictedTrackIDs.append(known.id)
                 } else {
                     staleTrackIDs.append(known.id)
@@ -1883,6 +1885,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         var discoveredPaths = scan.localPaths
         var refreshedTrackIDs = Set<UUID>()
         var displacedSongs: [TrackScanFingerprint] = []
+        // Files with other music than the song that had their name, until it is known whether that song has another name now.
+        var newMusic: [(track: Track, url: URL, prior: TrackScanFingerprint)] = []
         var duplicatePaths: [UUID: String] = [:]
         var unreadableNames = Set<String>()
         var unreadableSizes = Set<Int64>()
@@ -1961,6 +1965,13 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             if inPlace, priorEntries.isEmpty, case .imported(let fromFile) = outcome {
                 priorEntries = await earlierVersions(of: fromFile, path: standardizedPath, database: database)
             }
+            if inPlace, case .imported(let fromFile) = outcome, priorEntries.count == 1, let prior = priorEntries.first,
+               prior.cueTrackNumber == nil, existingManifest[standardizedPath] != nil,
+               let song = try? await database.fetchTrack(id: prior.id),
+               refreshedTrackIDs.contains(prior.id) || abs(song.durationSeconds - fromFile.durationSeconds) > 0.1 {
+                newMusic.append((fromFile, fileURL, prior))
+                continue
+            }
             if inPlace, let refreshedID = await refreshKnownTrack(
                 for: outcome, at: fileURL, path: standardizedPath, sourceID: sourceID, linkedRootURL: linkedRootURL,
                 priorEntries: priorEntries, knownIDs: knownIDs,
@@ -1971,6 +1982,10 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                     $0.id != refreshedID && $0.cueTrackNumber == nil
                 }
                 continue
+            }
+            // It looked like the file of a missing song and is not: the user removed this one from the library.
+            if existingManifest[standardizedPath] == nil, removedPaths.contains(standardizedPath) {
+                if case .failed = outcome {} else { continue }
             }
             // Removed from the library while its changed file was read: it would come back as a new song.
             if sourceID != nil, existingManifest[standardizedPath] != nil, !removedPaths.contains(standardizedPath),
@@ -2003,13 +2018,35 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             }
         }
 
+        // A renamed song that is only in iCloud looks like a new one until it was downloaded. Under the name of a song that
+        // was found elsewhere it looks like that one.
+        let hasUnreadCloudFiles = evictedPaths.contains { path in
+            guard let known = existingManifest[path] else { return !removedPaths.contains(path) }
+            return known.allSatisfy { refreshedTrackIDs.contains($0.id) }
+        }
+        for (fromFile, fileURL, prior) in newMusic {
+            let isFoundElsewhere = refreshedTrackIDs.contains(prior.id)
+            // Its own file may be one that could not be read this time. The next scan reads this one again.
+            if !isFoundElsewhere, report.wasStopped || hasUnreadCloudFiles || unreadableSizes.contains(prior.fileSize)
+                || unreadableNames.contains(fileURL.lastPathComponent) { continue }
+            // Found elsewhere: a song was put in before it, and the others were numbered anew. Otherwise its file was edited.
+            if !isFoundElsewhere, let refreshedID = await refreshKnownTrack(
+                for: .imported(fromFile), at: fileURL, path: fromFile.filePath, sourceID: sourceID, linkedRootURL: linkedRootURL,
+                priorEntries: [prior], knownIDs: knownIDs, presentPaths: presentPaths, database: database
+            ) {
+                refreshedTrackIDs.insert(refreshedID)
+                continue
+            }
+            if RemovedLinkedSongs.allPaths().contains(fromFile.filePath) { continue }
+            applySingleOutcome(.imported(fromFile), filename: fileURL.lastPathComponent, to: &report, newlyImported: &tracks)
+            await saveOnTheWay(&tracks, cursor: &flushCursor, in: database)
+        }
+
         if let sourceID, copies != knownCopies {
             let found = copies
             await Task.detached(priority: .utility) { copyNotes.save(found, folder: sourceID) }.value
         }
 
-        // A renamed song that is only in iCloud looks like a new one until it was downloaded.
-        let hasUnreadCloudFiles = evictedPaths.contains { existingManifest[$0] == nil && !removedPaths.contains($0) }
         let foundNothing = scan.isEmpty && evictedPaths.isEmpty && !existingManifest.isEmpty
         return DirectoryScanResult(
             report: report,
@@ -2081,17 +2118,31 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         let found = enumerateAudioCandidates(in: root)
         var scan = FolderScan()
         scan.isIncomplete = found.isIncomplete
+        // The user removed a song from the library and deleted its file later. When the others are numbered anew, one of
+        // them has its name.
+        var songsBySize: [Int64: [TrackScanFingerprint]]?
+        func isFileOfMissingSong(_ url: URL) -> Bool {
+            if songsBySize == nil {
+                songsBySize = Dictionary(grouping: manifest.values.joined().filter { $0.cueTrackNumber == nil }, by: \.fileSize)
+            }
+            guard let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize else { return false }
+            return songsBySize?[Int64(size)]?.contains {
+                isUnchanged(url, since: $0) && !isUnchanged(URL(fileURLWithPath: $0.filePath), since: $0)
+            } ?? false
+        }
         for url in found.candidates {
             // Each path leaves objects of the system behind, and nothing would free them before the last of 50,000.
             autoreleasepool {
                 let path = canonicalPath(url)
                 scan.localPaths.insert(path)
-                if let known = manifest[path]?.first {
-                    if skipsUnchanged, isUnchanged(url, since: known) {
+                if let known = manifest[path], let first = known.first {
+                    // Another song can still have this path from a scan that did not see its own file.
+                    if skipsUnchanged, isUnchanged(url, since: first),
+                       known.allSatisfy({ $0.cueTrackNumber != nil || isUnchanged(url, since: $0) }) {
                         scan.unchangedCount += 1
                         return
                     }
-                } else if removedPaths.contains(path) {
+                } else if removedPaths.contains(path), !isFileOfMissingSong(url) {
                     return
                 }
                 scan.toRead.append(FolderScan.File(url: url, path: path))

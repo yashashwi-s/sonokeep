@@ -37,10 +37,14 @@ extension AppState {
     }
 
     /// Plays files opened in Finder as one queue, in the order Finder listed them. They are read like dropped ones: new
-    /// songs with their covers, and a file with a whole album brings all its songs.
+    /// songs with their covers, and a file with a whole album brings all its songs. A CUE sheet opened together with
+    /// its songs is one of them, or everything would be in the library twice.
     public func openFiles(_ files: [URL]) async {
         let root = musicRoot
-        guard root.beginWriteOperation() else { return }
+        guard root.beginWriteOperation() else {
+            showToast(String(localized: "Files Not Added"), detail: String(localized: "Library switch in progress."), isError: true)
+            return
+        }
         let database = root.database
         let (read, missing) = await Task.detached(priority: .userInitiated) {
             let dropped = DroppedFiles(files, isMacAppStore: AppDistribution.isMacAppStore)

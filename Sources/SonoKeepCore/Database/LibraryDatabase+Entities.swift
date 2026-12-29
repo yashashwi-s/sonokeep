@@ -2077,6 +2077,10 @@ public extension Track {
         if !hasFrontCover && userEditedFields.contains(TrackMetadataField.artwork.rawValue) {
             return nil
         }
+        #if os(iOS)
+        // Taken away on the Mac: see `SyncMergeEngine.isClearedByHand`.
+        if !hasFrontCover && hasLegacyMetadataGuard { return nil }
+        #endif
         return filePath
     }
 }

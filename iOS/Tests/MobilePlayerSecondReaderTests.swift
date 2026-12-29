@@ -144,11 +144,17 @@ final class MobilePlayerSecondReaderTests: XCTestCase {
         try "[00:01.00]Words beside it".write(
             to: folder.appendingPathComponent("Untouched.lrc"), atomically: true, encoding: .utf8
         )
-        try await database.upsertTracks([typed, cleared, untouched])
-        let list = try await database.fetchTracks(ids: [typed.id, cleared.id, untouched.id])
-        let songs = [typed, cleared, untouched].compactMap { song in list.first { $0.id == song.id } }
+        var clearedOnMac = try writeSong("Cleared on the Mac")
+        clearedOnMac.hasLegacyMetadataGuard = true
+        try "[00:01.00]Words of the file".write(
+            to: folder.appendingPathComponent("Cleared on the Mac.lrc"), atomically: true, encoding: .utf8
+        )
+        let all = [typed, cleared, untouched, clearedOnMac]
+        try await database.upsertTracks(all)
+        let list = try await database.fetchTracks(ids: all.map(\.id))
+        let songs = all.compactMap { song in list.first { $0.id == song.id } }
         XCTAssertNil(songs.first?.lyricsPlain)
-        XCTAssertEqual(songs.count, 3)
+        XCTAssertEqual(songs.count, 4)
         let player = try makePlayer(database: database)
         defer { player.stopPlayback() }
 
@@ -163,6 +169,10 @@ final class MobilePlayerSecondReaderTests: XCTestCase {
         await player.nextTrack()
         let isRead = await eventually { player.parsedSyncedLyrics.map(\.text) == ["Words beside it"] }
         XCTAssertTrue(isRead)
+        await player.nextTrack()
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(player.currentTrack?.title, "Cleared on the Mac")
+        XCTAssertTrue(player.currentLyrics.isEmpty)
     }
 
     /// The times of "Tap to Sync" went only into the file beside the song. Older ones in the library came back the next time.
