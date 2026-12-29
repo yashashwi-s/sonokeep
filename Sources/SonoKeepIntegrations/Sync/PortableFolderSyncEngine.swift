@@ -1300,10 +1300,12 @@ public final class PortableFolderSyncEngine: Sendable {
 
     // MARK: - Execute Atomic Incremental Sync
 
+    /// `lyrics` reads the words of a song from the library. The rows of a list only know that there are some.
     public func executeSync(
         plan: PortableSyncPlan,
         profile: PortableSyncProfile,
         destinationURL: URL,
+        lyrics: (@Sendable (UUID) async -> (plain: String?, synced: String?)?)? = nil,
         progress: (@Sendable (Int, Int, String) -> Void)? = nil
     ) async throws -> PortableSyncReport {
         // P1 #2: Propagate parent task cancellation into the detached worker so Cancel stops promptly and saves manifest in defer.
@@ -1478,7 +1480,7 @@ public final class PortableFolderSyncEngine: Sendable {
                     progress?(currentStep, totalSteps, String(localized: "Removed: \(item.relativePath)"))
 
                 case .copyOriginal, .transcode:
-                    guard let track = item.track else { continue }
+                    guard var track = item.track else { continue }
                     guard syncPathCache.isSafeRelativePath(item.relativePath, checkLeafSymlink: true) else {
                         if Self.isSyntacticallySafeRelativePath(item.relativePath) {
                             warnings.append(String(localized: "Skipped \(track.displayTitle) because its destination is in a linked folder."))
@@ -1493,6 +1495,13 @@ public final class PortableFolderSyncEngine: Sendable {
                         warnings.append(String(localized: "Missing source file: \(track.displayTitle)"))
                         failedCount += 1
                         continue
+                    }
+
+                    if track.hasLyricsFlag == true, track.lyricsPlain == nil, track.lyricsSyncedLRC == nil,
+                       item.action == .transcode || !track.userEditedFields.isEmpty,
+                       let words = await lyrics?(track.id) {
+                        track.lyricsPlain = words.plain
+                        track.lyricsSyncedLRC = words.synced
                     }
 
                     // P2-2: Remember any old managed path for this track, but only delete it AFTER the new write/transcode succeeds!
@@ -2119,9 +2128,8 @@ public final class PortableFolderSyncEngine: Sendable {
         return true
     }
 
-    /// Resolves tags to embed in a transcoded copy on the drive:
-    /// CUE tracks keep their library row as-is; whole files take each tag present in the current source file,
-    /// fall back to the library row where the file has none, and apply library-only `userEditedFields` on top.
+    /// The tags of a converted copy. CUE tracks take them from the library. For whole files the library and the file
+    /// complete each other, and where they differ the newer one counts.
     internal static func trackForTranscodeTags(from track: Track, sourceURL: URL) -> Track {
         guard track.cueSheetPath == nil, track.cueTrackNumber == nil else {
             return track
@@ -2129,11 +2137,39 @@ public final class PortableFolderSyncEngine: Sendable {
         guard let (onDisk, _) = try? MetadataIO.readTrack(at: sourceURL) else {
             return track
         }
-        return mergeTranscodeTags(library: track, file: onDisk)
+        let attributes = try? FileManager.default.attributesOfItem(atPath: sourceURL.path)
+        let size = (attributes?[.size] as? NSNumber)?.int64Value
+        let isAsScanned = size == track.fileSize
+            && (attributes?[.modificationDate] as? Date).map { abs($0.timeIntervalSince(track.dateModified)) < 1.5 } ?? false
+        return mergeTranscodeTags(library: track, file: onDisk, fileIsAsScanned: isAsScanned)
     }
 
-    internal static func mergeTranscodeTags(library track: Track, file onDisk: Track) -> Track {
-        var merged = track
+    /// With `fileIsAsScanned` the library has seen this version of the file. A difference is then something only the library
+    /// has, such as a value found while files are not changed. The same goes for edits from version 1.0, which have no names.
+    internal static func mergeTranscodeTags(library track: Track, file onDisk: Track, fileIsAsScanned: Bool = false) -> Track {
+        var merged = taking(tagsOf: onDisk, over: track)
+        if fileIsAsScanned || track.hasLegacyMetadataGuard {
+            merged = taking(tagsOf: track, over: merged)
+        }
+        // Loudness is measured by SonoKeep and has no mark of an edit.
+        merged.replayGainTrackDb = track.replayGainTrackDb ?? onDisk.replayGainTrackDb
+        merged.replayGainTrackPeak = track.replayGainTrackPeak ?? onDisk.replayGainTrackPeak
+        merged.replayGainAlbumDb = track.replayGainAlbumDb ?? onDisk.replayGainAlbumDb
+        merged.replayGainAlbumPeak = track.replayGainAlbumPeak ?? onDisk.replayGainAlbumPeak
+
+        let fileLyricsPlain = merged.lyricsPlain
+        let fileLyricsSynced = merged.lyricsSyncedLRC
+        merged.copyUserEdits(from: track)
+        if track.hasLyricsFlag == true, track.lyricsPlain == nil, track.lyricsSyncedLRC == nil {
+            merged.lyricsPlain = fileLyricsPlain
+            merged.lyricsSyncedLRC = fileLyricsSynced
+        }
+        return merged
+    }
+
+    /// `base` with every tag that `onDisk` has.
+    private static func taking(tagsOf onDisk: Track, over base: Track) -> Track {
+        var merged = base
         if !onDisk.title.isEmpty { merged.title = onDisk.title }
         if !onDisk.artists.isEmpty { merged.artists = onDisk.artists }
         if !onDisk.album.isEmpty { merged.album = onDisk.album }
@@ -2191,18 +2227,6 @@ public final class PortableFolderSyncEngine: Sendable {
         if let v = onDisk.lyricsPlain, !v.isEmpty { merged.lyricsPlain = v }
         if let v = onDisk.lyricsSyncedLRC, !v.isEmpty { merged.lyricsSyncedLRC = v }
         if onDisk.hasLyricsFlag == true { merged.hasLyricsFlag = true }
-        if let v = onDisk.replayGainTrackDb { merged.replayGainTrackDb = v }
-        if let v = onDisk.replayGainTrackPeak { merged.replayGainTrackPeak = v }
-        if let v = onDisk.replayGainAlbumDb { merged.replayGainAlbumDb = v }
-        if let v = onDisk.replayGainAlbumPeak { merged.replayGainAlbumPeak = v }
-
-        let fileLyricsPlain = merged.lyricsPlain
-        let fileLyricsSynced = merged.lyricsSyncedLRC
-        merged.copyUserEdits(from: track)
-        if track.hasLyricsFlag == true, track.lyricsPlain == nil, track.lyricsSyncedLRC == nil {
-            merged.lyricsPlain = fileLyricsPlain
-            merged.lyricsSyncedLRC = fileLyricsSynced
-        }
         return merged
     }
 

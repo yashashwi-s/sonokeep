@@ -1485,6 +1485,7 @@ public struct DevicesSyncHubView: View {
         let work = running.begin(String(localized: "Syncing \(fallbackURL.lastPathComponent)…"), kind: .portableSync)
         portableProgressText = String(localized: "Preparing sync…")
         let engine = portableSyncEngine
+        let database = appState.database
 
         let task = Task {
             defer {
@@ -1525,9 +1526,11 @@ public struct DevicesSyncHubView: View {
                 }
                 // The numbers are in the line at the bottom of the window. One redraw of this page per file was too much.
                 await MainActor.run { portableProgressText = nil }
-                let report = try await engine.executeSync(plan: plan, profile: profile, destinationURL: url) { done, total, _ in
-                    work.set(done: done, total: total)
-                }
+                let report = try await engine.executeSync(
+                    plan: plan, profile: profile, destinationURL: url,
+                    lyrics: { id in (try? await database.fetchLyrics(trackID: id)).map { (plain: $0.plain, synced: $0.syncedLRC) } },
+                    progress: { done, total, _ in work.set(done: done, total: total) }
+                )
                 await MainActor.run {
                     isSyncingPortable = false
                     portableProgressText = nil
