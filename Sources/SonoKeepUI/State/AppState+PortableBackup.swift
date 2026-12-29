@@ -64,36 +64,14 @@ public extension AppState {
     }
 
     private func applySetup(_ bundle: PortableSetupBundle, removing: Set<UUID>) async throws -> PortableSetupImportSummary {
-        // 1. Persist database-backed entities first so no concurrent startup load can overwrite preferences afterward
-        var layoutsCount = 0
-        for layout in bundle.savedLayouts {
-            try await database.upsertSavedLayout(layout)
-            layoutsCount += 1
-        }
-        for layout in savedLayouts where removing.contains(layout.id) { try await database.deleteSavedLayout(id: layout.id) }
-        if layoutsCount > 0 {
-            savedLayouts = try await database.fetchSavedLayouts()
-        }
-
-        var smartCount = 0
-        for sp in bundle.smartPlaylists {
-            try await database.upsertSmartPlaylist(sp)
-            smartCount += 1
-        }
-        for playlist in smartPlaylists where removing.contains(playlist.id) { try await database.deleteSmartPlaylist(id: playlist.id) }
-        if smartCount > 0 || !removing.isEmpty {
-            smartPlaylists = try await database.fetchSmartPlaylists()
-        }
-
-        var vtCount = 0
-        for tag in bundle.virtualTags {
-            try await database.upsertVirtualTag(tag)
-            vtCount += 1
-        }
-        for tag in virtualTags where removing.contains(tag.id) { try await database.deleteVirtualTag(id: tag.id) }
-        if vtCount > 0 || !removing.isEmpty {
-            virtualTags = try await database.fetchVirtualTags()
-        }
+        // 1. Persist database-backed entities first so no concurrent startup load can overwrite preferences afterward.
+        // All of them or none: a setup that stops halfway would leave lists here and the settings behind.
+        try await database.saveSetup(
+            layouts: bundle.savedLayouts, smartPlaylists: bundle.smartPlaylists, virtualTags: bundle.virtualTags, removing: removing
+        )
+        if !bundle.savedLayouts.isEmpty || !removing.isEmpty { savedLayouts = try await database.fetchSavedLayouts() }
+        if !bundle.smartPlaylists.isEmpty || !removing.isEmpty { smartPlaylists = try await database.fetchSmartPlaylists() }
+        if !bundle.virtualTags.isEmpty || !removing.isEmpty { virtualTags = try await database.fetchVirtualTags() }
 
         updateTabsAfterListsChanged()
         recomputeDisplayedTracks()
@@ -135,9 +113,9 @@ public extension AppState {
         updateDockProgressBadgeIfNeeded()
 
         return PortableSetupImportSummary(
-            layoutsImported: layoutsCount,
-            smartPlaylistsImported: smartCount,
-            virtualTagsImported: vtCount,
+            layoutsImported: bundle.savedLayouts.count,
+            smartPlaylistsImported: bundle.smartPlaylists.count,
+            virtualTagsImported: bundle.virtualTags.count,
             shortcutsRestored: bundle.shortcutAssignments.count,
             appliedStudioAppearance: true
         )
