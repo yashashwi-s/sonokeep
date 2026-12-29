@@ -142,12 +142,12 @@ public enum AudioIntegrityVerifier {
         // or fallback cleanly to NativeSandboxAudioReader for Ogg Vorbis / Opus / WavPack / APE.
         switch track.format {
         case .ogg, .opus, .wavpack, .ape:
-            if isInMP4 { return verifyWithAVAudioFile(track: track, url: url) }
+            if isInMP4 { return verifyWithAVAudioFile(track: track, url: url, isInMP4: true) }
             return verifyWithNativeSandboxCodec(track: track, url: url)
         case .dsf, .dff:
             return verifyDSDContainer(track: track, url: url, fileSize: size)
         default:
-            return verifyWithAVAudioFile(track: track, url: url)
+            return verifyWithAVAudioFile(track: track, url: url, isInMP4: isInMP4)
         }
     }
 
@@ -168,10 +168,12 @@ public enum AudioIntegrityVerifier {
         return AudioIntegrityBatchReport(results: results)
     }
 
-    private static func verifyWithAVAudioFile(track: Track, url: URL) -> AudioIntegrityResult {
+    private static func verifyWithAVAudioFile(track: Track, url: URL, isInMP4: Bool) -> AudioIntegrityResult {
         do {
-            if FLACBlockSizes.read(at: url) != nil {
-                return try verifyUnevenFLAC(track: track, url: url)
+            // Apple's file class can count more samples in an MP4 than there are, and calls the end of the file an error.
+            // Healthy songs were called damaged. The reader of the player just says that there is no more.
+            if isInMP4 || FLACBlockSizes.read(at: url) != nil {
+                return try verifyAsThePlayerReads(track: track, url: url)
             }
             let file = try AVAudioFile(forReading: url)
             let format = file.processingFormat
@@ -238,8 +240,8 @@ public enum AudioIntegrityVerifier {
         }
     }
 
-    /// Decodes a FLAC file with two block sizes. Apple's own file class refuses those.
-    private static func verifyUnevenFLAC(track: Track, url: URL) throws -> AudioIntegrityResult {
+    /// Decodes with the reader of the player. Apple's own file class refuses FLAC files with two block sizes.
+    private static func verifyAsThePlayerReads(track: Track, url: URL) throws -> AudioIntegrityResult {
         let (song, status) = CoreAudioSongFile.open(url)
         guard let song else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
         defer { song.close() }
