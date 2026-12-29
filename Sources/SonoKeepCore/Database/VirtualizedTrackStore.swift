@@ -43,7 +43,11 @@ extension LibraryDatabase {
     t.conductors_json,
     t.replaygain_track_db,
     t.is_skipped_in_automation,
-    t.file_path
+    t.file_path,
+    t.disc_total,
+    t.movement_number,
+    t.replaygain_album_db,
+    t.effective_cutoff_hz
     """
 
     internal static func readTrackRowSummary(from stmt: OpaquePointer) -> (rowID: Int64, summary: TrackRowSummary) {
@@ -114,6 +118,10 @@ extension LibraryDatabase {
             replayGainTrackDb: replayGainTrackDb
         )
         summary.filePath = columnString(stmt, 32)
+        summary.discTotal = columnOptionalInt(stmt, 33)
+        summary.movementNumber = columnOptionalInt(stmt, 34)
+        summary.replayGainAlbumDb = columnOptionalDouble(stmt, 35)
+        summary.effectiveCutoffHz = columnOptionalDouble(stmt, 36)
         return (rowID, summary)
     }
 
@@ -393,6 +401,8 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
     private final class CachedPage: @unchecked Sendable {
         let rows: [TrackRowSummary]
         var accessTick: UInt64
+        /// What own tags say about each row, by their expression. Only of tags the list shows.
+        var tagTexts: [String: [String]] = [:]
 
         init(rows: [TrackRowSummary], accessTick: UInt64) {
             self.rows = rows
@@ -532,7 +542,16 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
                     rows[index].loved = track.isLoved
                     rows[index].playCount = track.playCount
                 }
-                state.pages[key] = CachedPage(rows: rows, accessTick: page.accessTick)
+                let changed = CachedPage(rows: rows, accessTick: page.accessTick)
+                changed.tagTexts = page.tagTexts
+                for (expression, var texts) in page.tagTexts where Self.looksAtMarks(expression) {
+                    guard let tag = try? VirtualTagEngine.shared.compile(expression: expression) else { continue }
+                    for index in rows.indices {
+                        if let track = marks[rows[index].id] { texts[index] = tag.evaluate(for: track) }
+                    }
+                    changed.tagTexts[expression] = texts
+                }
+                state.pages[key] = changed
             }
             state.lastHitPageKey = nil
             state.lastHitPage = nil
@@ -550,8 +569,12 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
     private static func looksAtMarks(_ sortField: String, _ virtualTags: [VirtualTagDefinition]?) -> Bool {
         guard sortField.hasPrefix("virtual:") else { return false }
         let key = sortField.dropFirst("virtual:".count)
-        guard let expression = virtualTags?.first(where: { $0.key == key })?.expression.lowercased() else { return true }
-        return ["rating", "is_loved", "play_count", "skip_count"].contains(where: expression.contains)
+        guard let expression = virtualTags?.first(where: { $0.key == key })?.expression else { return true }
+        return looksAtMarks(expression)
+    }
+
+    private static func looksAtMarks(_ expression: String) -> Bool {
+        ["rating", "is_loved", "play_count", "skip_count"].contains(where: expression.lowercased().contains)
     }
 
     /// Drops the lists made with other custom tags than the ones asked for now. Editing a tag changes what they show and in which order.
@@ -692,6 +715,19 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
         return cachedRow(at: rowIndex, queryKey: qKey)
     }
 
+    /// What an own tag says about the song at `rowIndex`. Nil until `readTagTexts` has worked it out for this page.
+    public func cachedTagText(
+        _ tag: VirtualTagDefinition, at rowIndex: Int, sort: TrackSortSpec, query: String, sourceID: UUID?
+    ) -> String? {
+        guard rowIndex >= 0 else { return nil }
+        let pKey = PageKey(queryKey: QueryKey(query: query, sort: sort, sourceID: sourceID), pageIndex: rowIndex / pageSize)
+        return lock.withLock { state in
+            let page = state.lastHitPageKey == pKey ? state.lastHitPage : state.pages[pKey]
+            guard let texts = page?.tagTexts[tag.expression], rowIndex % pageSize < texts.count else { return nil }
+            return texts[rowIndex % pageSize]
+        }
+    }
+
     /// Returns the cached total count for `(query, sourceID)` if already computed, without awaiting SQLite.
     public func cachedCount(matching query: String = "", sourceID: UUID? = nil) -> Int? {
         let cKey = CountKey(query: QueryKey.normalizeQuery(query), sourceID: sourceID)
@@ -798,6 +834,39 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
         guard pageIndex >= 0 else { return [] }
         let qKey = QueryKey(query: query, sort: sort, sourceID: sourceID)
         return try await loadOrFetchPage(pageIndex: pageIndex, queryKey: qKey, virtualTags: virtualTags)
+    }
+
+    /// Works out own tags for the songs of a loaded page, once for each song. The texts stay and go with the page, so a changed
+    /// song or tag never shows an old one. False when the page is gone or could not be read.
+    public func readTagTexts(
+        _ tags: [VirtualTagDefinition], pageIndex: Int, sort: TrackSortSpec, query: String, sourceID: UUID?
+    ) async -> Bool {
+        let pKey = PageKey(queryKey: QueryKey(query: query, sort: sort, sourceID: sourceID), pageIndex: pageIndex)
+        let expressions = Set(tags.map(\.expression))
+        // Like the page itself: a rating or a play saved meanwhile makes it read once more.
+        for _ in 0..<3 {
+            let (page, missing, generation) = lock.withLock { state -> (CachedPage?, Set<String>, UInt64) in
+                let page = state.pages[pKey]
+                return (page, page.map { expressions.subtracting($0.tagTexts.keys) } ?? [], state.generation)
+            }
+            guard let page else { return false }
+            if missing.isEmpty { return true }
+            guard let songs = try? await database.songs(page.rows.map(\.id)) else { return false }
+            let byID = Dictionary(songs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            var texts: [String: [String]] = [:]
+            for expression in missing {
+                let tag = try? VirtualTagEngine.shared.compile(expression: expression)
+                texts[expression] = page.rows.map { row in byID[row.id].flatMap { tag?.evaluate(for: $0) } ?? "" }
+            }
+            let read = texts
+            let isKept = lock.withLock { state -> Bool in
+                guard state.generation == generation, state.pages[pKey] === page else { return false }
+                page.tagTexts.merge(read) { _, new in new }
+                return true
+            }
+            if isKept { return true }
+        }
+        return false
     }
 
     /// Resolves `ids` into exact on-screen SQLite ORDER BY order matching `(query, sort, sourceID)`,

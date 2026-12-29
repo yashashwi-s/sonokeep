@@ -343,16 +343,17 @@ final class RandomListChangesTests: XCTestCase {
         }
         let row: Order = { $0.row < $1.row ? .orderedAscending : $0.row > $1.row ? .orderedDescending : .orderedSame }
         let disc = number { $0.discNumber.map(Double.init) }, place = number { $0.trackNumber.map(Double.init) }
+        let missing: Double = sort.ascending ? .infinity : -.infinity
         // First what the arrow turns around, then what always runs upwards.
         let turning: [Order], fixed: [Order]
         switch sort.field {
         case "title": (turning, fixed) = ([text(\.displayTitle)], [row])
         case "artist": (turning, fixed) = ([text(\.artistDisplay)], [row])
-        case "albumArtist": (turning, fixed) = ([text(\.albumArtistDisplay)], [text(\.album), row])
+        case "albumArtist": (turning, fixed) = ([text(\.albumArtistDisplay)], [text(\.album), disc, place, row])
         case "genre": (turning, fixed) = ([text(\.genreDisplay)], [row])
         case "composer": (turning, fixed) = ([text(\.composerDisplay)], [text { $0.work ?? "" }, row])
         case "work": (turning, fixed) = ([text { $0.work ?? "" }], [row])
-        case "year": (turning, fixed) = ([number { $0.year.map(Double.init) }], [row])
+        case "year": (turning, fixed) = ([number { $0.year.map(Double.init) ?? missing }], [row])
         case "duration": (turning, fixed) = ([number(\.durationSeconds), row], [])
         case "format": (turning, fixed) = ([{ a, b in
             let a = a.track.format.rawValue, b = b.track.format.rawValue
@@ -364,7 +365,7 @@ final class RandomListChangesTests: XCTestCase {
         case "dateAdded": (turning, fixed) = ([number { $0.dateAdded.timeIntervalSince1970 }, row], [])
         case "dateModified": (turning, fixed) = ([number { $0.dateModified.timeIntervalSince1970 }], [row])
         case "lastPlayed": (turning, fixed) = ([number { $0.lastPlayed?.timeIntervalSince1970 }, row], [])
-        case "dynamicRange": (turning, fixed) = ([number { $0.dynamicRangeDR.map(Double.init) }, row], [])
+        case "dynamicRange": (turning, fixed) = ([number { $0.dynamicRangeDR.map(Double.init) ?? missing }, row], [])
         case "filePath": (turning, fixed) = ([{ a, b in
             let a = Array(a.track.filePath.utf8), b = Array(b.track.filePath.utf8)
             return a == b ? .orderedSame : a.lexicographicallyPrecedes(b) ? .orderedAscending : .orderedDescending

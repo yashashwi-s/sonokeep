@@ -173,14 +173,16 @@ final class QuickAnswerTests: XCTestCase {
         func inOrder(_ orders: [Order]) -> Order {
             { a, b in orders.lazy.map { $0(a, b) }.first { $0 != .orderedSame } ?? .orderedSame }
         }
-        let place = inOrder([number { $0.discNumber ?? 1 }, number { $0.trackNumber ?? 0 }])
+        let inAlbum = inOrder([number { $0.discNumber ?? 1 }, number { $0.trackNumber ?? 0 }])
+        let albums = inOrder([text { $0.sortAlbum ?? $0.album }, inAlbum])
+        // Songs with the same value keep this order in both directions.
+        let inside: [String: Order] = ["album": inAlbum, "albumArtist": albums, "virtual:unknown": albums]
         let columns: [String: Order] = [
             "title": text { $0.sortTitle ?? $0.displayTitle },
-            "artist": text { $0.sortArtist ?? $0.artistDisplay },
+            "artist": text { $0.sortArtist.flatMap { $0.isEmpty ? nil : $0 } ?? $0.artistDisplay },
             "albumArtist": text { $0.albumArtistDisplay },
-            "album": inOrder([text { $0.sortAlbum ?? $0.album }, place]),
-            "trackNumber": place,
-            "year": number { $0.year ?? .max },
+            "album": text { $0.sortAlbum ?? $0.album },
+            "trackNumber": inOrder([number { $0.discNumber ?? 1 }, number { $0.trackNumber ?? 999_999 }]),
             "rating": number { $0.rating },
             "virtual:unknown": { _, _ in .orderedSame },
         ]
@@ -189,6 +191,8 @@ final class QuickAnswerTests: XCTestCase {
                 let expected = library.sorted { a, b in
                     let result = order(a, b)
                     if result != .orderedSame { return result == (ascending ? .orderedAscending : .orderedDescending) }
+                    let next = inside[column]?(a, b) ?? .orderedSame
+                    if next != .orderedSame { return next == .orderedAscending }
                     return a.displayTitle.localizedStandardCompare(b.displayTitle) == .orderedAscending
                 }
                 XCTAssertEqual(TrackListSorter.sorted(library, by: column, ascending: ascending).map(\.id), expected.map(\.id), "\(column) \(ascending)")

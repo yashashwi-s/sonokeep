@@ -198,9 +198,12 @@ extension LibraryDatabase {
     }
 
     /// The order of a sort field. Going down, songs of one album or artist still run from the first track to the last.
+    /// Songs without a year or a measured value come last in both directions. `TrackListSorter` does the same in memory.
     static func rowOrder(for sort: TrackSortSpec) -> (sql: String, source: OrderSource) {
         let dir = sort.ascending ? "ASC" : "DESC"
         let groups: OrderSource = sort.ascending ? .index : .indexedGroups
+        // Going down they come last anyway.
+        let emptyLast = sort.ascending ? " NULLS LAST" : ""
         func text(_ column: String, then rest: String = "") -> (String, OrderSource) {
             ("\(column) COLLATE MAC_LOCALIZED \(dir), \(rest)t.rowid ASC", groups)
         }
@@ -209,18 +212,27 @@ extension LibraryDatabase {
         case "title": return text("t.effective_sort_title")
         case "artist": return text("t.effective_sort_artist")
         case "albumArtist", "album_artist":
-            return text("t.effective_sort_album_artist", then: "t.effective_sort_album COLLATE MAC_LOCALIZED ASC, ")
+            // SQLite puts the few songs of each album in order, the index holds the rest.
+            return (text(
+                "t.effective_sort_album_artist", then: "t.effective_sort_album COLLATE MAC_LOCALIZED ASC, t.disc_number ASC, t.track_number ASC, "
+            ).0, .indexedGroups)
         case "genre": return text("t.genre_display")
         case "composer": return text("t.effective_sort_composer", then: "t.work COLLATE MAC_LOCALIZED ASC, ")
         case "work": return text("t.work")
-        case "year": return ("t.year \(dir), t.rowid ASC", groups)
+        case "year": return ("t.year \(dir)\(emptyLast), t.rowid ASC", groups)
         case "duration": return value("t.duration_seconds")
         case "format": return value("t.format")
         case "rating": return value("t.rating")
         case "playCount", "play_count": return value("t.play_count")
         case "dateAdded", "date_added": return value("t.date_added")
         case "lastPlayed", "last_played": return value("t.last_played")
-        case "dynamicRange", "dynamic_range", "dr": return value("t.dynamic_range_dr")
+        case "dynamicRange", "dynamic_range", "dr": return ("t.dynamic_range_dr \(dir)\(emptyLast), t.rowid \(dir)", .index)
+        case "replayGain", "replaygain":
+            // The column shows the gain of the album when the song has none of its own.
+            return ("COALESCE(t.replaygain_track_db, t.replaygain_album_db) \(dir)\(emptyLast), t.rowid ASC", .sorting)
+        case "conductor":
+            // The names as they are shown, "A; B", not the list ["A","B"] they are kept in.
+            return ("REPLACE(TRIM(t.conductors_json, '[]\"'), '\",\"', '; ') COLLATE MAC_LOCALIZED \(dir), t.rowid ASC", .sorting)
         case "albumType", "album_type": return value("t.album_type")
         case "spectralVerdict", "spectral_verdict": return value("t.spectral_verdict")
         case "filePath", "path": return value("t.file_path")
@@ -228,8 +240,8 @@ extension LibraryDatabase {
             let ranks = SpectralVerdict.allCases.map { "WHEN '\($0.rawValue)' THEN \($0.severityRank)" }.joined(separator: " ")
             return ("CASE t.spectral_verdict \(ranks) ELSE \(SpectralVerdict.unscanned.severityRank) END \(dir), t.rowid ASC", .sorting)
         case "bitrate", "trackNumber", "track_number": return (orderByClause(for: sort), groups)
-        case "movement", "conductor", "sampleRate", "sample_rate", "bitDepth", "bit_depth",
-             "skipCount", "skip_count", "dateModified", "date_modified", "replayGain", "replaygain", "peakToLoudnessRatio", "plr":
+        case "movement", "sampleRate", "sample_rate", "bitDepth", "bit_depth",
+             "skipCount", "skip_count", "dateModified", "date_modified", "peakToLoudnessRatio", "plr":
             return (orderByClause(for: sort), .sorting)
         default: return text("t.effective_sort_album", then: "t.disc_number ASC, t.track_number ASC, ")
         }
@@ -481,6 +493,12 @@ extension LibraryDatabase {
     }
 
     // MARK: Reading
+
+    /// The songs of a page, for own tags. Nobody waits for a page that was scrolled past meanwhile.
+    func songs(_ ids: [UUID]) throws -> [Track] {
+        try Task.checkCancellation()
+        return try fetchTracks(ids: ids)
+    }
 
     private func rowSummaries(_ rows: some Collection<Int64>) throws -> [TrackRowSummary] {
         guard !rows.isEmpty else { return [] }
