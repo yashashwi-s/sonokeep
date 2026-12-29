@@ -545,7 +545,7 @@ extension LibraryDatabase {
 
     /// Bookmarks and practice loops know their song by its ID and by its file, so they go along when the file has a new place.
     /// Otherwise the next song in the old place would show them, and a song that is scanned in anew would not.
-    private func moveMarks(_ moves: [MovedMarks]) throws {
+    internal func moveMarks(_ moves: [MovedMarks]) throws {
         guard !moves.isEmpty else { return }
         let handle = try requireHandle()
         for table in ["track_bookmarks", "track_practice_loops"] {
@@ -567,7 +567,7 @@ extension LibraryDatabase {
         }
     }
 
-    private struct MovedMarks {
+    internal struct MovedMarks {
         let trackID: String, oldPath: String, oldSheet: String?, newPath: String, newSheet: String?
     }
 
@@ -890,21 +890,40 @@ extension LibraryDatabase {
 
         let targetKey = CanonicalPath.key(filePath)
         let folder = (filePath as NSString).deletingLastPathComponent
-        let forms = Self.canonicalPrefixForms(folder).map { $0.hasSuffix("/") ? $0 : $0 + "/" }
-        let stmt = try prepare("SELECT id, file_path FROM tracks WHERE file_path >= ? AND file_path < ?;")
-        defer { sqlite3_finalize(stmt) }
         var matchedIDs: [UUID] = []
         var seenIDs = Set<UUID>()
-        for form in forms {
-            sqlite3_reset(stmt)
-            sqlite3_clear_bindings(stmt)
-            Self.bindText(stmt, 1, form)
-            Self.bindText(stmt, 2, String(form.dropLast()) + "0")
-            while sqlite3_step(stmt) == SQLITE_ROW {
-                if CanonicalPath.key(Self.columnString(stmt, 1)) == targetKey,
-                   let id = UUID(uuidString: Self.columnString(stmt, 0)),
-                   seenIDs.insert(id).inserted {
-                    matchedIDs.append(id)
+        if Self.mayHaveMixedUnicodeNormalization(folder) {
+            let prefixes = Self.canonicalMixedUnicodeRangePrefixes(folder, expandPrivate: true)
+            let stmt = try prepare("SELECT id, file_path FROM tracks WHERE file_path >= ? AND file_path <= ?;")
+            defer { sqlite3_finalize(stmt) }
+            for prefix in prefixes {
+                sqlite3_reset(stmt)
+                sqlite3_clear_bindings(stmt)
+                Self.bindText(stmt, 1, prefix)
+                Self.bindText(stmt, 2, prefix + "\u{10FFFF}")
+                while sqlite3_step(stmt) == SQLITE_ROW {
+                    if CanonicalPath.key(Self.columnString(stmt, 1)) == targetKey,
+                       let id = UUID(uuidString: Self.columnString(stmt, 0)),
+                       seenIDs.insert(id).inserted {
+                        matchedIDs.append(id)
+                    }
+                }
+            }
+        } else {
+            let forms = Self.canonicalPrefixForms(folder).map { $0.hasSuffix("/") ? $0 : $0 + "/" }
+            let stmt = try prepare("SELECT id, file_path FROM tracks WHERE file_path >= ? AND file_path < ?;")
+            defer { sqlite3_finalize(stmt) }
+            for form in forms {
+                sqlite3_reset(stmt)
+                sqlite3_clear_bindings(stmt)
+                Self.bindText(stmt, 1, form)
+                Self.bindText(stmt, 2, String(form.dropLast()) + "0")
+                while sqlite3_step(stmt) == SQLITE_ROW {
+                    if CanonicalPath.key(Self.columnString(stmt, 1)) == targetKey,
+                       let id = UUID(uuidString: Self.columnString(stmt, 0)),
+                       seenIDs.insert(id).inserted {
+                        matchedIDs.append(id)
+                    }
                 }
             }
         }
@@ -2757,7 +2776,7 @@ extension LibraryDatabase {
     /// Candidate UTF-8 byte prefixes for SQLite `file_path` range queries covering raw bytes
     /// (including Unicode compatibility singletons such as U+FA19, U+F9DC, U+2126, U+212B),
     /// Unicode NFC/NFD, and `/private/{var,tmp,etc}` equivalence while preserving letter case.
-    private static func canonicalPrefixForms(_ dir: String, expandPrivate: Bool = true) -> [String] {
+    internal static func canonicalPrefixForms(_ dir: String, expandPrivate: Bool = true) -> [String] {
         let normalizedDir = normalizeDirectoryPrefix(dir)
         let spelling = expandPrivate
             ? normalizeDirectoryPrefix(CanonicalPath.spelling(normalizedDir))
@@ -2808,7 +2827,7 @@ extension LibraryDatabase {
 
     /// True when `path` has at least two characters whose canonical UTF-8 encodings can vary,
     /// so a stored SQLite path could mix raw/NFC/NFD encodings across characters or components.
-    private static func mayHaveMixedUnicodeNormalization(_ path: String) -> Bool {
+    internal static func mayHaveMixedUnicodeNormalization(_ path: String) -> Bool {
         guard !path.utf8.allSatisfy({ $0 < 0x80 }) else { return false }
         var varyingCount = 0
         for ch in path where hasMultipleCanonicalUTF8Forms(ch) {
@@ -2822,7 +2841,7 @@ extension LibraryDatabase {
     /// canonically varying characters (e.g. Korean/Japanese/multi-accented/compatibility paths).
     /// Every canonically equivalent UTF-8 spelling of `dirRaw` (raw, NFC, NFD, mixed per-component,
     /// or partial Hangul LV+T) is guaranteed to start with one of these prefixes.
-    private static func canonicalMixedUnicodeRangePrefixes(_ dirRaw: String, expandPrivate: Bool = true) -> [String] {
+    internal static func canonicalMixedUnicodeRangePrefixes(_ dirRaw: String, expandPrivate: Bool = true) -> [String] {
         var invariantPrefix = ""
         var firstVarying: Character?
         for ch in dirRaw {
@@ -3213,6 +3232,8 @@ extension LibraryDatabase {
 
             // With at most one letter of a second spelling, `oldForms` already holds every way to write the folder.
             let mixedSpellings = Self.mayHaveMixedUnicodeNormalization(oldCanonical)
+            let oldSlashCount = Self.slashCount(in: oldCanonical)
+            let oldHasPrivate = Self.hasPrivateSystemPrefix(oldCanonical)
             func rewritePath(_ original: String) -> String {
                 for form in oldForms {
                     if let suffix = Self.stripUTF8DirectoryPrefix(original, directory: form) {
@@ -3221,6 +3242,18 @@ extension LibraryDatabase {
                     }
                 }
                 guard mixedSpellings else { return original }
+                if oldCanonical != "/" {
+                    let split = Self.splitAtRootDepth(original, rootSlashCount: oldSlashCount, rootHasPrivate: oldHasPrivate)
+                    if split.hasTrailingSlash {
+                        if Self.normalizeDirectoryPrefix(CanonicalPath.spelling(split.root)).utf8.elementsEqual(oldCanonical.utf8) {
+                            let suffixStart = original.utf8.index(original.utf8.startIndex, offsetBy: split.root.utf8.count)
+                            let suffix = String(original[suffixStart...])
+                            return newDir == "/" ? suffix : newDir + suffix
+                        }
+                    } else if Self.normalizeDirectoryPrefix(CanonicalPath.spelling(original)).utf8.elementsEqual(oldCanonical.utf8) {
+                        return newDir
+                    }
+                }
                 let origCanonical = CanonicalPath.spelling(original)
                 if let suffix = Self.stripUTF8DirectoryPrefix(origCanonical, directory: oldCanonical) {
                     if suffix.isEmpty { return newDir }
@@ -3229,27 +3262,41 @@ extension LibraryDatabase {
                 return original
             }
 
+            let sourceRootSlashCount = sourceRootCanonical.map(Self.slashCount(in:))
+            let sourceRootHasPrivate = sourceRootCanonical.map(Self.hasPrivateSystemPrefix) ?? false
+            func computeRelativePath(_ newFilePath: String, fallback: String?) -> String? {
+                if let root = sourceRoot,
+                   let rel = Self.stripUTF8DirectoryPrefix(newFilePath, directory: root),
+                   rel.utf8.first == UInt8(ascii: "/") {
+                    return String(rel.dropFirst())
+                } else if let rootCanonical = sourceRootCanonical {
+                    if rootCanonical != "/", let slashCount = sourceRootSlashCount {
+                        let split = Self.splitAtRootDepth(
+                            newFilePath,
+                            rootSlashCount: slashCount,
+                            rootHasPrivate: sourceRootHasPrivate
+                        )
+                        if split.hasTrailingSlash,
+                           Self.normalizeDirectoryPrefix(CanonicalPath.spelling(split.root)).utf8.elementsEqual(rootCanonical.utf8) {
+                            let afterRoot = newFilePath.utf8.index(newFilePath.utf8.startIndex, offsetBy: split.root.utf8.count + 1)
+                            return String(newFilePath[afterRoot...])
+                        }
+                    }
+                    let newCanonical = CanonicalPath.spelling(newFilePath)
+                    if let rel = Self.stripUTF8DirectoryPrefix(newCanonical, directory: rootCanonical),
+                       rel.utf8.first == UInt8(ascii: "/") {
+                        return String(rel.dropFirst())
+                    }
+                }
+                return fallback
+            }
+
             var updatedCount = 0
             var moves: [MovedMarks] = []
             for row in rows {
                 let newFilePath = rewritePath(row.filePath)
                 let newCuePath = row.cueSheetPath.map(rewritePath)
-                let newRelativePath: String?
-                if let root = sourceRoot,
-                   let rel = Self.stripUTF8DirectoryPrefix(newFilePath, directory: root),
-                   rel.utf8.first == UInt8(ascii: "/") {
-                    newRelativePath = String(rel.dropFirst())
-                } else if let rootCanonical = sourceRootCanonical {
-                    let newCanonical = CanonicalPath.spelling(newFilePath)
-                    if let rel = Self.stripUTF8DirectoryPrefix(newCanonical, directory: rootCanonical),
-                       rel.utf8.first == UInt8(ascii: "/") {
-                        newRelativePath = String(rel.dropFirst())
-                    } else {
-                        newRelativePath = row.relativePath
-                    }
-                } else {
-                    newRelativePath = row.relativePath
-                }
+                let newRelativePath = computeRelativePath(newFilePath, fallback: row.relativePath)
 
                 sqlite3_reset(updTrackStmt)
                 sqlite3_clear_bindings(updTrackStmt)
@@ -3277,8 +3324,15 @@ extension LibraryDatabase {
             // Songs that were taken out and may come back again belong to the new place as well.
             for (table, id, path, sheet) in try removedPaths(sourceID: sourceID) {
                 let newPath = rewritePath(path), newSheet = sheet.map(rewritePath)
-                guard newPath != path else { continue }
-                let relativePath = sourceRoot.flatMap { newPath.hasPrefix($0 + "/") ? String(newPath.dropFirst($0.count + 1)) : nil }
+                let pathChanged = !newPath.utf8.elementsEqual(path.utf8)
+                let sheetChanged: Bool
+                switch (sheet, newSheet) {
+                case (nil, nil): sheetChanged = false
+                case (let a?, let b?): sheetChanged = !a.utf8.elementsEqual(b.utf8)
+                default: sheetChanged = true
+                }
+                guard pathChanged || sheetChanged else { continue }
+                let relativePath = computeRelativePath(newPath, fallback: nil)
                 try setRemovedPath(table: table, id: id, path: newPath, relativePath: relativePath, sheet: newSheet)
                 moves.append(MovedMarks(trackID: id, oldPath: path, oldSheet: sheet, newPath: newPath, newSheet: newSheet))
             }

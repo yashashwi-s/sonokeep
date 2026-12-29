@@ -91,6 +91,116 @@ final class TrackRemovalUndoTests: XCTestCase {
         XCTAssertEqual(total, 4)
     }
 
+    /// A file rescanned with different letter case or NFC/NFD normalization between removal and undo must still deduplicate.
+    func testRescannedTwinWithDifferentCaseOrUnicodeSpellingDoesNotBecomeDuplicate() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let nfdTrack = Track(filePath: "/Volumes/Cafe\u{0301}/U\u{00FC}ber/01 Song.flac", format: .flac, title: "Café", rating: 80)
+        let caseTrack = Track(filePath: "/Volumes/Music/Album/02 Track.flac", format: .flac, title: "Case", rating: 100)
+        let preExistingOther = Track(filePath: "/Volumes/Music/Album/02 TRACK.flac", format: .flac, title: "PreExisting")
+        let hangulTrack = Track(
+            filePath: "/Volumes/" + "음".precomposedStringWithCanonicalMapping + "악".decomposedStringWithCanonicalMapping + "/03.flac",
+            format: .flac, title: "Hangul", rating: 60
+        )
+        try await db.upsertTracks([nfdTrack, caseTrack, preExistingOther, hangulTrack])
+
+        let removed = try await db.removeTracksKeepingRecord(ids: [nfdTrack.id, caseTrack.id, hangulTrack.id])
+        let record = try XCTUnwrap(removed)
+
+        // Rescan brings back NFC spelling for nfdTrack, different case for caseTrack, and all-NFD for hangulTrack.
+        let rescannedNFD = Track(filePath: "/Volumes/Caf\u{00E9}/U\u{00FC}ber/01 Song.flac", format: .flac, title: "Café")
+        let rescannedCase = Track(filePath: "/Volumes/Music/Album/02 track.FLAC", format: .flac, title: "Case")
+        let rescannedHangul = Track(
+            filePath: "/Volumes/" + "음악".decomposedStringWithCanonicalMapping + "/03.flac",
+            format: .flac, title: "Hangul"
+        )
+        try await db.upsertTracks([rescannedNFD, rescannedCase, rescannedHangul])
+
+        let rescanned = try await db.restoreRemovedTracks(record)
+        XCTAssertEqual(rescanned, [
+            rescannedNFD.id: nfdTrack.id,
+            rescannedCase.id: caseTrack.id,
+            rescannedHangul.id: hangulTrack.id
+        ])
+        let all = try await db.fetchAllTracks()
+        // Pre-existing row stays untouched; all 3 rescanned twins are replaced by original restored rows.
+        XCTAssertEqual(Set(all.map(\.id)), [nfdTrack.id, caseTrack.id, preExistingOther.id, hangulTrack.id])
+        XCTAssertEqual(all.first { $0.id == nfdTrack.id }?.rating, 80)
+        XCTAssertEqual(all.first { $0.id == caseTrack.id }?.rating, 100)
+        XCTAssertEqual(all.first { $0.id == hangulTrack.id }?.rating, 60)
+        // Restored tracks adopt the current on-disk spelling from the rescanned twin so case-sensitive volumes and FTS stay in sync.
+        XCTAssertTrue(
+            all.first { $0.id == nfdTrack.id }?.filePath.utf8.elementsEqual(rescannedNFD.filePath.utf8) == true,
+            "Expected restored track to adopt rescanned NFC path bytes"
+        )
+        XCTAssertTrue(
+            all.first { $0.id == caseTrack.id }?.filePath.utf8.elementsEqual(rescannedCase.filePath.utf8) == true,
+            "Expected restored track to adopt rescanned case path bytes"
+        )
+        XCTAssertTrue(
+            all.first { $0.id == hangulTrack.id }?.filePath.utf8.elementsEqual(rescannedHangul.filePath.utf8) == true,
+            "Expected restored track to adopt rescanned Hangul NFD path bytes"
+        )
+    }
+
+    /// Directory rename changing only NFC/NFD or compatibility spelling (or `/private` prefix) must also update removed tracks waiting for undo.
+    func testDirectoryRenameUpdatesRemovedTracksAcrossUnicodeSpellingsAndPrivatePrefix() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let source = LibrarySource(name: "Music", rootPath: "/var/music/Caf\u{00E9}")
+        try await db.upsertSource(source)
+
+        let nfdTrack = Track(
+            sourceID: source.id,
+            filePath: "/var/music/Caf\u{00E9}/Cafe\u{0301}/01.flac",
+            relativePath: "Cafe\u{0301}/01.flac",
+            format: .flac,
+            title: "NFD"
+        )
+        let compatTrack = Track(
+            sourceID: source.id,
+            filePath: "/var/music/Caf\u{00E9}/\u{FA19}/02.flac",
+            relativePath: "\u{FA19}/02.flac",
+            format: .flac,
+            title: "Compat"
+        )
+        try await db.upsertTracks([nfdTrack, compatTrack])
+
+        let removed = try await db.removeTracksKeepingRecord(ids: [nfdTrack.id, compatTrack.id])
+        let record = try XCTUnwrap(removed)
+
+        // Rename NFD -> NFC via /private/var prefix, and compat U+FA19 -> canonical U+795E.
+        try await db.updateTrackPathsForDirectoryRename(
+            sourceID: source.id,
+            oldPrefix: "/private/var/music/Caf\u{00E9}/Cafe\u{0301}",
+            newPrefix: "/private/var/music/Caf\u{00E9}/Caf\u{00E9}"
+        )
+        try await db.updateTrackPathsForDirectoryRename(
+            sourceID: source.id,
+            oldPrefix: "/var/music/Caf\u{00E9}/\u{FA19}",
+            newPrefix: "/var/music/Caf\u{00E9}/\u{795E}"
+        )
+
+        try await db.restoreRemovedTracks(record)
+
+        let restoredNFD = try await db.fetchTrack(id: nfdTrack.id)
+        let restoredCompat = try await db.fetchTrack(id: compatTrack.id)
+        XCTAssertTrue(
+            restoredNFD?.filePath.utf8.elementsEqual("/private/var/music/Caf\u{00E9}/Caf\u{00E9}/01.flac".utf8) == true,
+            "Expected NFC UTF-8 bytes after rename, got \(String(describing: restoredNFD?.filePath))"
+        )
+        XCTAssertTrue(
+            restoredNFD?.relativePath?.utf8.elementsEqual("Caf\u{00E9}/01.flac".utf8) == true,
+            "Expected NFC relativePath UTF-8 bytes after /private rename, got \(String(describing: restoredNFD?.relativePath))"
+        )
+        XCTAssertTrue(
+            restoredCompat?.filePath.utf8.elementsEqual("/var/music/Caf\u{00E9}/\u{795E}/02.flac".utf8) == true,
+            "Expected canonical U+795E UTF-8 bytes after rename, got \(String(describing: restoredCompat?.filePath))"
+        )
+        XCTAssertTrue(
+            restoredCompat?.relativePath?.utf8.elementsEqual("\u{795E}/02.flac".utf8) == true,
+            "Expected canonical U+795E relativePath UTF-8 bytes after rename, got \(String(describing: restoredCompat?.relativePath))"
+        )
+    }
+
     /// SQLite gives the number of the last row that was deleted to the next new one.
     func testNewSongsInTheOldPlaceStayWhereTheyAre() async throws {
         let (db, tracks) = try await library(songs: 5)

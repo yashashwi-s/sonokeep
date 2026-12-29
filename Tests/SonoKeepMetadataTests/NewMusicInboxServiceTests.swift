@@ -585,4 +585,60 @@ final class NewMusicInboxServiceTests: XCTestCase {
         XCTAssertEqual(partial.localizedDescription, partial.underlyingError.localizedDescription)
         XCTAssertEqual(service.undoStackCount, 1, "Blocked album must remain on undo stack")
     }
+
+    func testUndoTransactionHandlesCollisionsMissingSongsAndVanishedDrive() throws {
+        let fm = FileManager.default
+        let root = try TestAudioFixtures.makeTempDirectory(prefix: "InboxUndoTxResilient")
+        defer { try? fm.removeItem(at: root) }
+
+        let inboxDir = root.appendingPathComponent("Inbox/Album", isDirectory: true)
+        let driveMount = root.appendingPathComponent("ExternalDrive", isDirectory: true)
+        let hiddenDrive = root.appendingPathComponent("HiddenDrive", isDirectory: true)
+        try fm.createDirectory(at: inboxDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: driveMount, withIntermediateDirectories: true)
+
+        let song1 = inboxDir.appendingPathComponent("01 First.wav")
+        let song1Lrc = inboxDir.appendingPathComponent("01 First.lrc")
+        let song2 = inboxDir.appendingPathComponent("02 Second.wav")
+        try Data("orig-song-1".utf8).write(to: song1)
+        try Data("orig-lrc-1".utf8).write(to: song1Lrc)
+        try Data("orig-song-2".utf8).write(to: song2)
+
+        let t1 = Track(filePath: song1.path, format: .wav, title: "First", artists: ["Art"], album: "Alb", albumArtists: ["Art"], trackNumber: 1)
+        let t2 = Track(filePath: song2.path, format: .wav, title: "Second", artists: ["Art"], album: "Alb", albumArtists: ["Art"], trackNumber: 2)
+        let group = InboxAlbumGroup(
+            artist: "Art",
+            album: "Alb",
+            sourceDirectory: inboxDir,
+            tracks: [
+                InboxTrackItem(track: t1, sourceURL: song1, proposedDestinationURL: song1),
+                InboxTrackItem(track: t2, sourceURL: song2, proposedDestinationURL: song2)
+            ]
+        )
+
+        let service = NewMusicInboxService()
+        let filed = try service.fileIntoLibrary(groups: [group], libraryRoot: driveMount, organizePattern: "%album%/%title%")
+        let tx = try XCTUnwrap(filed.first)
+
+        // 1. External drive vanishes -> undoTransaction must throw and keep tx on undo stack.
+        try fm.moveItem(at: driveMount, to: hiddenDrive)
+        XCTAssertThrowsError(try service.undoTransaction(id: tx.id))
+        XCTAssertEqual(service.undoStackCount, 1)
+
+        // 2. Drive returns, user deleted song2 from library, and a new download collides at song1's Inbox path!
+        try fm.moveItem(at: hiddenDrive, to: driveMount)
+        if let song2Move = tx.trackMoves.first(where: { $0.trackID == t2.id }) {
+            try fm.removeItem(atPath: song2Move.destinationPath)
+        }
+        try Data("new-download".utf8).write(to: song1)
+
+        let undone = try service.undoTransaction(id: tx.id)
+        XCTAssertTrue(undone.isUndone)
+        XCTAssertEqual(undone.restoredUnderOtherNames, true)
+        XCTAssertEqual(service.undoStackCount, 0)
+        // New download at song1 was NOT overwritten; original song1 + lyrics restored side-by-side as (2)!
+        XCTAssertEqual(try Data(contentsOf: song1), Data("new-download".utf8))
+        XCTAssertEqual(try Data(contentsOf: inboxDir.appendingPathComponent("01 First (2).wav")), Data("orig-song-1".utf8))
+        XCTAssertEqual(try Data(contentsOf: inboxDir.appendingPathComponent("01 First (2).lrc")), Data("orig-lrc-1".utf8))
+    }
 }
