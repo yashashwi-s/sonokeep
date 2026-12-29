@@ -70,6 +70,7 @@
 #define APE_FRAME_TAIL_PAD          16U
 #define APE_SEEK_DISCARD_CHUNK      4096
 #define APE_ROUNDING_LOOK_AHEAD     16384U
+#define APE_MAX_DAMAGED_IN_A_ROW    3
 
 /* Cumulative frequency tables for overflow symbols (v3.97/v3.98 and v3.99+) */
 static const uint32_t k_counts_3970[22] = {
@@ -881,6 +882,11 @@ struct SKAPEDecoder {
     bool wide_sums;
     bool sums_known;
     APESnapshot *snapshot;
+
+    /* Damaged data: the rest of the frame is silent. A file that is damaged everywhere ends with an error. */
+    bool frame_damaged;
+    int damaged_in_a_row;
+    int64_t damaged_places;
 };
 
 /* -------------------------------------------------------------------------- */
@@ -970,6 +976,13 @@ static SKCodecError ape_start_frame(SKAPEDecoder *dec, uint32_t frame_idx) {
     if (frame_idx >= dec->total_ape_frames) {
         return SK_CODEC_ERR_CORRUPT;
     }
+
+    dec->current_ape_frame = frame_idx;
+    dec->frame_blocks_total = (frame_idx + 1U == dec->total_ape_frames)
+                            ? dec->final_frame_blocks
+                            : dec->blocks_per_frame;
+    dec->frame_blocks_decoded = 0;
+    dec->frame_damaged = false;
 
     uint64_t st0 = dec->seektable[0];
     uint64_t st_cur = dec->seektable[frame_idx];
@@ -1074,14 +1087,9 @@ static SKCodecError ape_start_frame(SKAPEDecoder *dec, uint32_t frame_idx) {
         raw_crc &= 0x7FFFFFFFU;
     }
 
-    dec->current_ape_frame = frame_idx;
     dec->frame_flags = flags;
     dec->expected_crc = raw_crc;
     dec->running_crc = 0xFFFFFFFFU;
-    dec->frame_blocks_total = (frame_idx + 1U == dec->total_ape_frames)
-                            ? dec->final_frame_blocks
-                            : dec->blocks_per_frame;
-    dec->frame_blocks_decoded = 0;
 
     if (dec->channels == 1) {
         dec->frame_silence = (flags & APE_FRAMECODE_MONO_SILENCE) != 0U;
@@ -1112,6 +1120,27 @@ static SKCodecError ape_start_frame(SKAPEDecoder *dec, uint32_t frame_idx) {
 
     dec->frame_active = true;
     return SK_CODEC_OK;
+}
+
+static SKCodecError ape_note_damage(SKAPEDecoder *dec) {
+    dec->frame_damaged = true;
+    dec->sums_known = false; /* what a damaged frame said about it counts for nothing */
+    dec->damaged_places++;
+    if (++dec->damaged_in_a_row < APE_MAX_DAMAGED_IN_A_ROW) {
+        return SK_CODEC_OK;
+    }
+    dec->frame_active = false;
+    return SK_CODEC_ERR_CORRUPT;
+}
+
+/* Like ape_start_frame, but a damaged frame is silent, so that the rest of the song is still heard in its place */
+static SKCodecError ape_enter_frame(SKAPEDecoder *dec, uint32_t frame_idx) {
+    SKCodecError err = ape_start_frame(dec, frame_idx);
+    if (err != SK_CODEC_ERR_CORRUPT || frame_idx >= dec->total_ape_frames) {
+        return err;
+    }
+    dec->frame_active = true;
+    return ape_note_damage(dec);
 }
 
 typedef struct {
@@ -1307,7 +1336,11 @@ static SKCodecError ape_decode_blocks(SKAPEDecoder *dec,
     float *out = discard ? NULL : interleaved_out;
     APEPass pass = { .crc = dec->running_crc };
 
-    if (dec->frame_silence) {
+    if (dec->frame_damaged) {
+        if (!discard) {
+            memset(interleaved_out, 0, (size_t)count * (size_t)channels * sizeof(float));
+        }
+    } else if (dec->frame_silence) {
         if (!discard) {
             memset(interleaved_out, 0, (size_t)count * (size_t)channels * sizeof(float));
         }
@@ -1324,9 +1357,15 @@ static SKCodecError ape_decode_blocks(SKAPEDecoder *dec,
             pass = (APEPass){ .crc = dec->running_crc };
             ok = ape_decode_pass(dec, out, count, dec->wide_sums, &pass);
         }
-        if (!ok) {
-            dec->frame_active = false;
-            return SK_CODEC_ERR_CORRUPT;
+        /* After a wrong bit the decoder gives loud noise, which soon leaves the range that real samples keep to */
+        if (!ok || pass.out_of_range) {
+            if (!discard) {
+                memset(interleaved_out, 0, (size_t)count * (size_t)channels * sizeof(float));
+            }
+            SKCodecError err = ape_note_damage(dec);
+            if (err != SK_CODEC_OK) {
+                return err;
+            }
         }
     }
 
@@ -1336,11 +1375,15 @@ static SKCodecError ape_decode_blocks(SKAPEDecoder *dec,
 
     if (dec->frame_blocks_decoded >= dec->frame_blocks_total) {
         dec->frame_active = false;
+        if (dec->frame_damaged) {
+            return SK_CODEC_OK;
+        }
         uint32_t actual_crc = (pass.crc ^ 0xFFFFFFFFU) >> 1;
         bool skip_silence_zero_crc = (dec->frame_silence && dec->expected_crc == 0U);
         if (!skip_silence_zero_crc && actual_crc != dec->expected_crc) {
-            return SK_CODEC_ERR_CORRUPT;
+            return ape_note_damage(dec);
         }
+        dec->damaged_in_a_row = 0;
     }
 
     return SK_CODEC_OK;
@@ -1754,7 +1797,7 @@ int64_t sk_ape_read_f32(SKAPEDecoder *dec,
     while (frames_written < max_frames && dec->current_pcm_frame < dec->readable_pcm_frames) {
         if (!dec->frame_active) {
             uint32_t next_frame = (uint32_t)((uint64_t)dec->current_pcm_frame / (uint64_t)dec->blocks_per_frame);
-            SKCodecError err = ape_start_frame(dec, next_frame);
+            SKCodecError err = ape_enter_frame(dec, next_frame);
             if (err != SK_CODEC_OK) {
                 set_err(out_err, err);
                 return -1;
@@ -1795,7 +1838,8 @@ SKCodecError sk_ape_seek(SKAPEDecoder *dec, int64_t target_frame) {
     uint32_t ape_frame_idx = (uint32_t)((uint64_t)target_frame / (uint64_t)dec->blocks_per_frame);
     uint32_t intra_offset = (uint32_t)((uint64_t)target_frame % (uint64_t)dec->blocks_per_frame);
 
-    SKCodecError err = ape_start_frame(dec, ape_frame_idx);
+    dec->damaged_in_a_row = 0;
+    SKCodecError err = ape_enter_frame(dec, ape_frame_idx);
     if (err != SK_CODEC_OK) {
         dec->frame_active = false;
         return (err == SK_CODEC_ERR_IO) ? SK_CODEC_ERR_SEEK : err;
@@ -1815,6 +1859,10 @@ SKCodecError sk_ape_seek(SKAPEDecoder *dec, int64_t target_frame) {
     }
 
     return SK_CODEC_OK;
+}
+
+int64_t sk_ape_damaged_places(const SKAPEDecoder *dec) {
+    return dec != NULL ? dec->damaged_places : 0;
 }
 
 void sk_ape_close(SKAPEDecoder *dec) {
