@@ -173,13 +173,16 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
             win !== closingWindow && win.isVisible && isBrowserWindow(win)
         }
         guard !otherVisibleBrowser else { return }
+        // A radio station is music too, but the player says "stopped" or "paused" while it plays.
+        let radioPlays = appState.internetRadioPlayer.isOn
         if appState.keepPlayingInMenuBarOnClose {
-            if appState.playbackStatus == .playing,
+            if appState.playbackStatus == .playing || radioPlays,
                !appState.preferences.menuBarMiniPlayerEnabled {
                 miniPlayerController?.setEnabled(true)
             }
-        } else if appState.playbackStatus != .stopped {
-            appState.stopPlayback()
+        } else {
+            if radioPlays { appState.stopInternetRadio() }
+            if appState.playbackStatus != .stopped { appState.stopPlayback() }
         }
     }
 
