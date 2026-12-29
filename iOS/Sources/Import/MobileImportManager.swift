@@ -527,8 +527,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         retryableFileCount = stagedFiles(in: retryDirectory).count
     }
 
-    /// Copies an earlier version left behind, or iOS ended the app before the song was added. A file that arrived a moment
-    /// ago is just being opened.
+    /// Copies that stayed because iOS ended the app before the song was added. A file that arrived a moment ago is just
+    /// being opened.
     func clearHandedOverFiles(olderThan age: TimeInterval = 3_600) async {
         guard acceptsSharedFiles, let database, let folder = handedOverDirectoryURL else { return }
         await runSerializedImport {
@@ -2845,11 +2845,16 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: tempCopy.path
         )
 
+        /// "01 Intro.mp3" of one album has its lyrics in "01 Intro.lrc". "01 Intro.flac" of another would show them too.
+        func isTaken(_ url: URL) -> Bool {
+            fm.fileExists(atPath: url.path)
+                || fm.fileExists(atPath: url.deletingPathExtension().appendingPathExtension("lrc").path)
+        }
         var candidate = musicDirectoryURL.appendingPathComponent(safeFileName)
         var counter = 2
         var finalURL: URL?
         for _ in 0..<100 {
-            while fm.fileExists(atPath: candidate.path) {
+            while isTaken(candidate) {
                 let nextName = ext.isEmpty ? "\(safeStem)-\(counter)" : "\(safeStem)-\(counter).\(ext)"
                 candidate = musicDirectoryURL.appendingPathComponent(nextName)
                 counter += 1

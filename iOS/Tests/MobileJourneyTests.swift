@@ -1,4 +1,5 @@
 import SonoKeepCore
+import SonoKeepMetadata
 import XCTest
 @testable import SonoKeep
 
@@ -250,7 +251,7 @@ final class MobileJourneyTests: XCTestCase {
         XCTAssertNotNil(third)
         XCTAssertTrue(FileManager.default.fileExists(atPath: outside.path))
 
-        // What an earlier version left behind goes too, except a file that is just being opened.
+        // What stayed when iOS ended the app goes too, except a file that is just being opened.
         try writeTone("Old.wav", pitch: 440, in: inbox)
         try writeTone("Unknown.wav", pitch: 770, in: inbox)
         await importer.clearHandedOverFiles()
@@ -260,6 +261,44 @@ final class MobileJourneyTests: XCTestCase {
         XCTAssertEqual(importer.retryableFileCount, 1, "A song the library does not have waits to be tried again")
         count = try await database.fetchTrackCount()
         XCTAssertEqual(count, 3)
+    }
+
+    // MARK: - Songs with the same file name
+
+    /// The words of a song lie beside it in the Music folder, under the same name. They stayed when it was removed, and
+    /// the next "01 Intro" showed them as its own. So did "01 Intro.flac" beside "01 Intro.mp3" of another album.
+    @MainActor
+    func testASongDoesNotShowTheLyricsOfAnotherWithTheSameFileName() async throws {
+        let importer = makeImporter()
+        let first = folder.appendingPathComponent("First", isDirectory: true)
+        let song = try writeTone("01 Intro.wav", pitch: 440, in: first)
+        try "[00:01.00]Words of the first song".write(
+            to: first.appendingPathComponent("01 Intro.lrc"), atomically: true, encoding: .utf8
+        )
+        await importer.importFileURLs([song], linkFolderIfPossible: false)
+        let added = try await database.fetchAllTracks()
+        XCTAssertEqual(added.count, 1)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: music.appendingPathComponent("01 Intro.lrc").path))
+
+        // Another song, with another ending, while the first is still there. The name of a file does not say what is in it.
+        let second = try writeTone("01 Intro.wave", pitch: 550, in: folder.appendingPathComponent("Second"))
+        await importer.importFileURLs([second], linkFolderIfPossible: false)
+        var others = try await database.fetchAllTracks().filter { $0.id != added.first?.id }
+        XCTAssertEqual(others.count, 1)
+        XCTAssertNil(others.first?.lyricsSyncedLRC)
+        let path = try XCTUnwrap(others.first?.filePath)
+        XCTAssertNil(LyricsManager.readSidecarLyrics(for: URL(fileURLWithPath: path)))
+
+        // The first song is removed, and a third one comes under its name.
+        let left = try await database.deleteMobileTracks(ids: added.map(\.id), managedDirectory: music)
+        XCTAssertEqual(left, 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: music.appendingPathComponent("01 Intro.lrc").path))
+        let third = try writeTone("01 Intro.wav", pitch: 660, in: folder.appendingPathComponent("Third"))
+        await importer.importFileURLs([third], linkFolderIfPossible: false)
+        let known = Set(others.map(\.id))
+        others = try await database.fetchAllTracks().filter { !known.contains($0.id) }
+        XCTAssertEqual(others.count, 1)
+        XCTAssertNil(others.first?.lyricsSyncedLRC)
     }
 
     // MARK: - A locked device
