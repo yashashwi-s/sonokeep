@@ -483,6 +483,8 @@ struct SKWavPackDecoder {
     size_t raw_block_cap;
     int32_t *chan_buf;
     size_t chan_buf_cap;
+
+    int64_t damaged_places;
 };
 
 /* -------------------------------------------------------------------------
@@ -1771,6 +1773,26 @@ static SKCodecError wp_decode_block_group(SKWavPackDecoder *dec, size_t block_id
     return SK_CODEC_OK;
 }
 
+/* Like wp_decode_block_group, but a damaged stretch is silent, so that the rest of the song is still heard in its place */
+static SKCodecError wp_load_block_group(SKWavPackDecoder *dec, size_t block_idx) {
+    SKCodecError err = wp_decode_block_group(dec, block_idx);
+    if (err != SK_CODEC_ERR_CORRUPT || block_idx >= dec->index_count) {
+        return err;
+    }
+    size_t frames = dec->index[block_idx].block_samples;
+    size_t channels = (size_t)dec->info.channels;
+    err = wp_ensure_pcm_buf(dec, frames * channels);
+    if (err != SK_CODEC_OK) {
+        return err;
+    }
+    memset(dec->pcm_buf, 0, frames * channels * sizeof(float));
+    dec->pcm_frames_total = frames;
+    dec->pcm_frames_consumed = 0;
+    dec->next_block_idx = block_idx + 1u;
+    dec->damaged_places++;
+    return SK_CODEC_OK;
+}
+
 /* -------------------------------------------------------------------------
  * File scanning & seek index construction
  * ------------------------------------------------------------------------- */
@@ -2018,8 +2040,11 @@ static SKCodecError wp_build_index(SKWavPackDecoder *dec) {
     memset(dec->info.codec_name, 0, sizeof(dec->info.codec_name));
     memcpy(dec->info.codec_name, "WavPack", 7u);
 
-    /* Validate first block decodes cleanly so corrupt files fail early on open */
+    /* A file that cannot be decoded at all fails on open. With a good second block only the first one is damaged. */
     err = wp_decode_block_group(dec, 0u);
+    if (err == SK_CODEC_ERR_CORRUPT && dec->index_count > 1u && wp_decode_block_group(dec, 1u) == SK_CODEC_OK) {
+        err = wp_load_block_group(dec, 0u);
+    }
     if (err != SK_CODEC_OK) {
         return err;
     }
@@ -2124,7 +2149,7 @@ int64_t sk_wavpack_read_f32(
             if (dec->next_block_idx >= dec->index_count) {
                 break;
             }
-            SKCodecError err = wp_decode_block_group(dec, dec->next_block_idx);
+            SKCodecError err = wp_load_block_group(dec, dec->next_block_idx);
             if (err != SK_CODEC_OK) {
                 if (out_err != NULL) {
                     *out_err = err;
@@ -2186,7 +2211,7 @@ SKCodecError sk_wavpack_seek(SKWavPackDecoder *dec, int64_t target_frame) {
     }
 
     const SKWPBlockEntry *entry = &dec->index[lo];
-    SKCodecError err = wp_decode_block_group(dec, lo);
+    SKCodecError err = wp_load_block_group(dec, lo);
     if (err != SK_CODEC_OK) {
         return err;
     }
@@ -2202,6 +2227,10 @@ SKCodecError sk_wavpack_seek(SKWavPackDecoder *dec, int64_t target_frame) {
     dec->pcm_frames_consumed = (size_t)offset_in_block;
     dec->current_frame = entry->sample_index + offset_in_block;
     return SK_CODEC_OK;
+}
+
+int64_t sk_wavpack_damaged_places(const SKWavPackDecoder *dec) {
+    return dec != NULL ? dec->damaged_places : 0;
 }
 
 void sk_wavpack_close(SKWavPackDecoder *dec) {

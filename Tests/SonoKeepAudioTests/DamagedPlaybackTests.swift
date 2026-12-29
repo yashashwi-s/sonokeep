@@ -178,6 +178,28 @@ final class DamagedPlaybackTests: XCTestCase {
         decoder.close()
     }
 
+    /// Each of these samples made the limiter turn the music down for a third of a second.
+    func testInfiniteSamplesInAWavPackFileAreSilent() throws {
+        // 64 frames of a tone, where samples 20 and 40 are infinite and sample 50 is not a number.
+        let song = """
+            d3Zwa3QBAAAQBAAAQAAAAAAAAABAAAAAhxjkENVe8N5oAndhdgAhFlJJRkYkAQAAV0FWRWZtdCAQAAAAAwABAEAfAAAAfQAABAAgAGRhdGEAAQAAQgNXV0dW
+            SABDAwsMBgsDAAQCH+uJ6gUDkxpqG9gbCAIsAH5/ZQIAAAAAKgCKYAAAluuBKGVbkJOdfqAMjFMLGH8++u6XZsUGV7S541zNSLTfIyIR4upQ4q9rVOVK27+6
+            cjpizSul3XTCXhccTi1PF35W8RshDv+SybY4+EJ1T6oNvvYTj/s7vXER2NkpN1TYuAf4ia3OZQ7bi8AR8McUMY/a31ZYMvJBs4DfNFLWyNGQdg/ozBOMisl4
+            2JV0Uw3UIR8CFFX7RGt80s+wh/2v9y5IAJa6UaEWbuHPLhq69RA9g1BfNFkXbFAr3p8GMjX/jBcAALjLDi8McB63FBIDnMctldQAzyrxJzHAedxSSg0wAzyr
+            xK/UAQCAwOmAKEsM8P8vAoe2PQQ=
+            """
+        let url = tempDir.appendingPathComponent("infinite.wv")
+        try XCTUnwrap(Data(base64Encoded: song, options: .ignoreUnknownCharacters)).write(to: url)
+        let decoder = try AudioDecoderFactory.open(url: url)
+        defer { decoder.close() }
+        var samples = [Float](repeating: 1, count: 64)
+        XCTAssertEqual(try samples.withUnsafeMutableBufferPointer { try decoder.readFrames(into: $0.baseAddress!, maxFrames: 64) }, 64)
+        XCTAssertEqual([samples[20], samples[40], samples[50]], [0, 0, 0])
+        for index in 0..<64 where ![20, 40, 50].contains(index) {
+            XCTAssertEqual(samples[index], 0.3 * sin(2 * .pi * Float(index) / 16), accuracy: 0.000_01)
+        }
+    }
+
     func testPlayingDamagedFilesNeverCrashes() async throws {
         let environment = ProcessInfo.processInfo.environment
         let rounds = environment["SONOKEEP_DAMAGE_ROUNDS"].flatMap(Int.init) ?? 16

@@ -61,6 +61,25 @@ final class PhoneCutFadeTests: XCTestCase {
         }
     }
 
+    /// The next song took longer to open than the buffer lasts, and the old one broke off in the middle of a wave.
+    func testMusicFadesOutWhenTheNextSongTakesTooLongToOpen() {
+        for (left, late) in [(24_000, 30_000), (300, 2_000), (24_000, 23_800), (24_000, 23_520), (300, 100), (24_000, 9_000)] {
+            let ring = MobileGaplessRingBuffer(capacityPowerOfTwo: 131_072, fadeFrames: Self.fade)
+            write(tone(60, Self.cut + left), to: ring)
+            var heard = read(Self.cut, from: ring, block: 512)
+            ring.fadeOutAtTheEnd()
+            heard += read(late, from: ring, block: 512)
+            if late > left { XCTAssertEqual(heard.last, 0) }
+            ring.requestFlush()
+            write(tone(97, 48_000, phase: 1.2), to: ring)
+            heard += read(9_600, from: ring, block: 512)
+            XCTAssertLessThan(biggestStep(heard), 0.02, "\(left) frames left, \(late) frames late")
+            // What follows is whole again.
+            let rest = read(24_000, from: ring, block: 512)
+            XCTAssertEqual(rest, Array(tone(97, 48_000, phase: 1.2)[9_600..<33_600]))
+        }
+    }
+
     /// The song was over, or its file too slow, and then a place in it is chosen.
     func testMusicFadesInAfterTheBufferHasRunDry() {
         let ring = MobileGaplessRingBuffer(capacityPowerOfTwo: 131_072, fadeFrames: Self.fade)

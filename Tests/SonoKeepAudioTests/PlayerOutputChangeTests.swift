@@ -22,16 +22,31 @@ final class PlayerOutputChangeTests: XCTestCase {
     }
 
     /// An output that no Mac has, under a number of its own.
-    private func output(_ uid: String, number: UInt32, isDefault: Bool = false) -> AudioDeviceInfo {
+    private func output(_ uid: String, number: UInt32, isDefault: Bool = false, channels: Int = 2) -> AudioDeviceInfo {
         AudioDeviceInfo(
             deviceID: number, uid: uid, name: uid, manufacturer: "", transportType: .usb, nominalSampleRate: 44_100,
-            supportedSampleRates: [44_100], outputChannels: 2, supportsHogMode: false, isDefault: isDefault
+            supportedSampleRates: [44_100], outputChannels: channels, supportsHogMode: false, isDefault: isDefault
         )
     }
 
     private func eventually(within seconds: Double = 20, _ condition: () -> Bool) async {
         let end = ContinuousClock.now + .seconds(seconds)
         while !condition(), .now < end { try? await Task.sleep(for: .milliseconds(5)) }
+    }
+
+    /// Bit-Perfect hands the samples to the output as they are. An output with one speaker then played the left side alone.
+    func testAnOutputWithOneSpeakerGetsBothSides() {
+        let engine = AudioPlaybackEngine()
+        let bitPerfect = PerDeviceAudioSettings(deviceUID: "Test DAC", bitPerfectEnabled: true)
+        func direct(_ channels: Int, _ settings: PerDeviceAudioSettings?) -> Bool {
+            engine.shouldUseDirectHALOutput(
+                device: output("Test DAC", number: 900_001, channels: channels), devSettings: settings
+            )
+        }
+        XCTAssertFalse(direct(1, bitPerfect))
+        XCTAssertTrue(direct(2, bitPerfect))
+        XCTAssertTrue(direct(8, bitPerfect))
+        XCTAssertFalse(direct(2, PerDeviceAudioSettings(deviceUID: "Test DAC", bitPerfectEnabled: false)))
     }
 
     /// Opens the same song again at its place, as a new output or another rate does.

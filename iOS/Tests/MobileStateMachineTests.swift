@@ -239,6 +239,31 @@ final class MobileStateMachineTests: XCTestCase {
         report(player, "speed")
     }
 
+    /// The first piece of a song was read at one setting and the rest at another. What the time-scaler still held of the first
+    /// piece was dropped, and the music jumped by 70 ms with a click.
+    func testSpeedChangedWhileASongOpensLosesNothing() async throws {
+        let player = try await OfflinePhone(songs: try songs([100_000, 130_000]), in: folder)
+        defer { player.close() }
+        let controller = player.controller, engine = controller.engine
+        controller.playbackRate = 0.8
+        await player.listen(20_000)
+        await player.letReaderCatchUp()
+        let ring = try XCTUnwrap(engine.renderContext?.ringBuffer)
+        engine.securityScopedAccessResolver = { _ in
+            if !Thread.isMainThread { Thread.sleep(forTimeInterval: 0.03) }
+            return nil
+        }
+        player.press("tap 1") { await controller.playQueueIndex(1) }
+        for _ in 0..<2_000 where engine.status != .loading { try await Task.sleep(for: .milliseconds(1)) }
+        for _ in 0..<500 where !ring.isFlushPending { holdTheMainThread(0.001) }
+        holdTheMainThread(0.1)
+        controller.preservePitch = false
+        await player.settle()
+        await player.listen(30_000)
+        player.checkSteps(below: 0.09)
+        report(player, "pitch")
+    }
+
     /// The two songs are mixed already when another one is put next, when the next one is taken out or when Repeat One is
     /// switched on. After a jump back that counts. With Repeat One the repeat may be in the buffer already, and it follows
     /// again after the jump.

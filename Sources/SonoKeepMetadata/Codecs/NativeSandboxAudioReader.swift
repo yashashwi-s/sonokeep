@@ -134,15 +134,16 @@ public final class NativeSandboxAudioReader: @unchecked Sendable {
         return closed || reachedEOF
     }
 
-    /// How many damaged places of an Ogg Vorbis or Opus file have been read so far. They are played as silence, so that the
-    /// rest of the song is still heard. Damage in the other formats ends the reading with an error.
+    /// How many damaged places have been read so far. They are played as silence, so that the rest of the song is still heard.
     var damagedPlaces: Int {
         lock.lock()
         defer { lock.unlock() }
         switch backend {
         case .opus(let dec): return leftOpusDamage + dec.damagedPlaces
         case .vorbis(let ptr): return Int(sk_vorbis_damaged_places(ptr))
-        default: return 0
+        case .wavpack(let ptr): return Int(sk_wavpack_damaged_places(ptr))
+        case .ape(let ptr): return Int(sk_ape_damaged_places(ptr))
+        case nil: return 0
         }
     }
 
