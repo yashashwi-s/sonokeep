@@ -361,7 +361,8 @@ public struct LyricsSyncStudioSheet: View {
         let targetTrack = track
 
         isSaving = true
-        if appState.preferences.tagWritePolicy != .canWriteTags {
+        // The songs of a CUE album share one file, so a text file beside it would only hold the words of the last one saved.
+        if appState.preferences.tagWritePolicy != .canWriteTags || targetTrack.cueSheetPath != nil || targetTrack.cueTrackNumber != nil {
             Task { @MainActor in
                 defer { isSaving = false }
                 let saved = await appState.saveSyncedLyricsToLibrary(
