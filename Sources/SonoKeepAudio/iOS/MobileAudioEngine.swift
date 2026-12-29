@@ -3656,7 +3656,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     wakeCondition.lock()
                     if cancelGen.load(ordering: .acquiring) == generation {
                         if context.isPlayingFlag.load(ordering: .acquiring) {
-                            _ = wakeCondition.wait(until: Date().addingTimeInterval(0.20))
+                            // At 352.8 kHz and more the first music after a jump is over in less than a fifth of a second.
+                            _ = wakeCondition.wait(until: Date().addingTimeInterval(context.ringBuffer.isFlushPending ? 0.01 : 0.20))
                         } else {
                             wakeCondition.wait()
                         }

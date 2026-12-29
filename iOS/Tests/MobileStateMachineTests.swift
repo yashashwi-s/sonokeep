@@ -180,6 +180,24 @@ final class MobileStateMachineTests: XCTestCase {
         report(player, "jump")
     }
 
+    /// At 384 kHz the music put in after a jump lasts 0.17 seconds, and the reader slept for 0.2. Then a hole was heard.
+    func testTheReaderLooksOftenUntilAJumpIsHeard() async throws {
+        let player = try await OfflinePhone(songs: try songs([130_000]), in: folder)
+        defer { player.close() }
+        let engine = player.controller.engine
+        await player.listen(20_000)
+        try await Task.sleep(for: .milliseconds(250)) // The buffer is full.
+        player.controller.seek(to: 0.3)
+        for _ in 0..<2_000 where engine.renderContext?.isPlayingFlag.load(ordering: .acquiring) != true {
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(engine.renderContext?.ringBuffer.isFlushPending, true, "Nobody has taken a block since")
+        let before = engine.decodeLoopWaitWakeupsForTesting
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertGreaterThan(engine.decodeLoopWaitWakeupsForTesting - before, 6)
+    }
+
     /// Any change of the queue, and switching crossfade off, reaches the decoder while two songs are already mixed.
     func testAFadeThatHasBegunIsFinished() throws {
         let songs = try songs([96_000, 96_000])
