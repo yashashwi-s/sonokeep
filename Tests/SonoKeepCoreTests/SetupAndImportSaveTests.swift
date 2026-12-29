@@ -23,6 +23,20 @@ final class SetupAndImportSaveTests: XCTestCase {
         XCTAssertFalse(tags.contains(tag.id))
     }
 
+    func testASetupReadTwiceLeavesASmartPlaylistInTheFolderItWasPutInto() async throws {
+        let database = try LibraryDatabase(inMemory: true)
+        var playlist = smart("Best", in: UUID())
+        let fromTheOtherMac = playlist
+        try await database.saveSetup(layouts: [], smartPlaylists: [fromTheOtherMac], virtualTags: [])
+        let folder = PlaylistFolder(name: "Mixes")
+        try await database.upsertPlaylistFolder(folder)
+        playlist.folderID = folder.id
+        try await database.upsertSmartPlaylist(playlist)
+        try await database.saveSetup(layouts: [], smartPlaylists: [fromTheOtherMac], virtualTags: [])
+        let stored = try await database.fetchSmartPlaylists()
+        XCTAssertEqual(stored.map(\.folderID), [folder.id])
+    }
+
     func testASmartPlaylistCanBeChangedAfterItsFolderWasDeleted() async throws {
         let database = try LibraryDatabase(inMemory: true)
         let folder = PlaylistFolder(name: "Mixes")
