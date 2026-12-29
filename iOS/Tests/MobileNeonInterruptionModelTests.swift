@@ -245,4 +245,45 @@ final class MobileNeonInterruptionModelTests: XCTestCase {
         XCTAssertEqual(relaunched.currentTime, 1.25, accuracy: 0.25)
         XCTAssertFalse(relaunched.isPlaying, "Cold relaunch after system termination must stay paused at the saved position")
     }
+
+    func testOpenSubsonicSweepsFreshOrphanedSkpartOnRelaunchWhenIdle() async throws {
+        let defaults = makeIsolatedDefaults("subsonic-skpart-relaunch")
+        let cacheDir = tempDir.appendingPathComponent("SubsonicOrphanCache", isDirectory: true)
+        let first = MobileOpenSubsonicStore(
+            userDefaults: defaults,
+            cacheDirectory: cacheDir,
+            networkClassProvider: { .wifi }
+        )
+        let profile = try first.addOrUpdateProfile(
+            name: "OrphanTestServer",
+            serverURL: "https://music.example.local:4533",
+            username: "tester",
+            password: "secret"
+        )
+        defer { first.deleteProfile(profile.id) }
+
+        // Simulate a process kill right after staging .skpart files (fresh mtime, < 1 second old).
+        try FileManager.default.createDirectory(at: first.pinnedCacheDirectory, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: first.rollingCacheDirectory, withIntermediateDirectories: true)
+        let pinnedOrphan = first.pinnedCacheDirectory.appendingPathComponent("abc123.\(UUID().uuidString).skpart")
+        let rollingOrphan = first.rollingCacheDirectory.appendingPathComponent("def456.\(UUID().uuidString).skpart")
+        try Data(repeating: 0xAA, count: 128).write(to: pinnedOrphan)
+        try Data(repeating: 0xBB, count: 128).write(to: rollingOrphan)
+
+        // Cold relaunch creates a fresh store with downloadingSongIDs == [] and scans cache inventory.
+        let relaunched = MobileOpenSubsonicStore(
+            userDefaults: defaults,
+            cacheDirectory: cacheDir,
+            networkClassProvider: { .wifi }
+        )
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: pinnedOrphan.path),
+            "Fresh orphaned .skpart in Pinned/ must be swept immediately on relaunch when idle"
+        )
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: rollingOrphan.path),
+            "Fresh orphaned .skpart in Rolling/ must be swept immediately on relaunch when idle"
+        )
+        XCTAssertTrue(relaunched.cachedSongPathsByID.isEmpty)
+    }
 }
