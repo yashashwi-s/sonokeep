@@ -1,6 +1,6 @@
 {
  "area": "all",
- "updated": "2026-12-25T13:22:44Z",
+ "updated": "2026-12-29T11:38:28Z",
  "now": "Four new warnings about copying to a drive are read twice and corrected in all six languages. Nothing else is new.",
  "limits": {
   "at": "2026-12-25T13:22:32Z",
@@ -101,9 +101,9 @@
    "id": "LANG-9",
    "title": "The iPhone app promised to play DSD files, but refused them",
    "type": "bug",
-   "status": "testing",
-   "note": "Found while reading the texts: the settings and import pages promised DSD, the app refused every DSD file. You do not have to decide anything any more: the iPhone work has since made the app play them, so the promise in the texts is meant to stay. Not proved yet: its check on a Mac is still to come.",
-   "updated": "2026-12-24T20:24:18Z",
+   "status": "done",
+   "note": "Found while reading the texts: the settings and import pages promised DSD, the app refused every DSD file. The app now plays them, so the promise in the texts is true. The joined version of the whole app passed all tests on the Mac and the iPhone on 27 December.",
+   "updated": "2026-12-29T11:38:28Z",
    "commits": [],
    "media": [],
    "comments": []
