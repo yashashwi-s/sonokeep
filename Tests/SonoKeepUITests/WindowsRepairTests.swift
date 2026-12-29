@@ -106,6 +106,27 @@ final class WindowsRepairTests: XCTestCase {
         XCTAssertGreaterThan(heard.count, 0)
     }
 
+    /// Shift-Command-F and Shift-Command-B on the radio changed only the next page with songs, without a sign of it.
+    func testTheBarsOfTheSongsAreOnlyOfferedThere() async throws {
+        let state = try await makeState()
+        state.destination = .radio
+        XCTAssertFalse(state.canToggleFilterBar)
+        XCTAssertFalse(state.canToggleColumnBrowser)
+        let before = state.studioFilters
+        state.performCommand(.toggleColumnBrowser)
+        XCTAssertEqual(state.studioFilters, before)
+
+        state.destination = .allTracks
+        XCTAssertTrue(state.canToggleFilterBar)
+        XCTAssertTrue(state.canToggleColumnBrowser)
+        state.performCommand(.toggleColumnBrowser)
+        XCTAssertNotEqual(state.studioFilters, before)
+
+        state.focusFilter.minRatingStars = 3
+        XCTAssertTrue(state.isFilterBarShown, "It holds a filter")
+        XCTAssertFalse(state.canToggleFilterBar, "and cannot be hidden")
+    }
+
     /// The palette can open another window. The keyboard goes back to the songs of the window the palette was in.
     func testTheKeyboardGoesBackToTheWindowItCameFrom() async throws {
         let one = try await MacRobot(tracks: MacRobot.songs(60)) { $0.destination = .allTracks }

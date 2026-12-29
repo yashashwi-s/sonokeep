@@ -42,8 +42,10 @@ public final class MenuBarModel: ObservableObject {
         var theaterPresented: Bool
         var workspaceComplexityMode: WorkspaceComplexityPreset
         var quickPeekHUDEnabled: Bool
-        var showFocusBar: Bool
+        var isFilterBarShown: Bool
+        var canToggleFilterBar: Bool
         var studioFilters: Bool
+        var canToggleColumnBrowser: Bool
         var browserFacetKeys: [String]
         var virtualTags: [VirtualTagDefinition]
         var hasColumnBrowserSelections: Bool
@@ -211,8 +213,10 @@ extension MenuBarModel.Contents {
             theaterPresented: state.theaterPresented || state.destination == .theater,
             workspaceComplexityMode: state.preferences.workspaceComplexityMode,
             quickPeekHUDEnabled: state.preferences.quickPeekHUDEnabled,
-            showFocusBar: state.showFocusBar,
+            isFilterBarShown: state.isFilterBarShown,
+            canToggleFilterBar: state.canToggleFilterBar,
             studioFilters: state.studioFilters,
+            canToggleColumnBrowser: state.canToggleColumnBrowser,
             browserFacetKeys: workspace.browserFacetKeys,
             virtualTags: state.virtualTags,
             hasColumnBrowserSelections: state.hasAnyColumnBrowserFilterSelections,

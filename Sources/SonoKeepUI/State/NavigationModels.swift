@@ -89,6 +89,16 @@ public enum SidebarDestination: Hashable, Sendable {
         }
     }
 
+    /// Pages with the search field, and the filter bar below it.
+    var supportsFilterBar: Bool {
+        switch self {
+        case .allTracks, .recentlyAdded, .albums, .manualPlaylist, .smartPlaylist, .source, .yearsAndDecades, .hiResAndFormats:
+            return true
+        default:
+            return false
+        }
+    }
+
     public var isLibraryOrBrowseDestination: Bool {
         switch self {
         case .home, .allTracks, .recentlyAdded, .albums, .artists, .genres, .classical,

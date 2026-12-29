@@ -1105,11 +1105,12 @@ struct SonoKeepCommands: Commands {
             .keyboardShortcut("k", modifiers: .command)
             .disabled(keyWindow.hasSheet)
 
-            Button(targetState.showFocusBar ? "Hide Filter Bar" : "Show Filter Bar") {
+            Button(targetState.isFilterBarShown ? "Hide Filter Bar" : "Show Filter Bar") {
                 appDelegate.openOrFrontBrowserWindow()
                 targetState.showFocusBar.toggle()
             }
             .keyboardShortcut("f", modifiers: [.command, .shift])
+            .disabled(!targetState.canToggleFilterBar)
 
             Button("Go to Current Track") {
                 appDelegate.openOrFrontBrowserWindow()
@@ -1125,6 +1126,7 @@ struct SonoKeepCommands: Commands {
                 targetState.toggleStudioColumnBrowser()
             }
             .commandShortcut(.toggleColumnBrowser, appState: appState)
+            .disabled(!targetState.canToggleColumnBrowser)
 
             Menu("Column Browser") {
                 let currentKeys = targetState.studioWorkspace.browserFacetKeys
@@ -1163,6 +1165,7 @@ struct SonoKeepCommands: Commands {
                 }
                 .disabled(!targetState.hasAnyColumnBrowserFilterSelections)
             }
+            .disabled(!targetState.canToggleColumnBrowser)
 
             Button("Get Info") {
                 appDelegate.openOrFrontBrowserWindow()

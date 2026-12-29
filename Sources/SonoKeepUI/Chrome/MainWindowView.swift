@@ -47,7 +47,7 @@ public struct MainWindowView: View {
     }
 
     private var isFilterBarVisible: Bool {
-        appState.showFocusBar || appState.focusFilter.isActive || hasActiveColumnFilters || !appState.metadataPivotFilters.isEmpty
+        appState.isFilterBarShown
     }
 
     private var focusFacetSignature: FocusFacetSignature {
@@ -221,12 +221,7 @@ public struct MainWindowView: View {
     }
 
     private var destinationSupportsLibrarySearch: Bool {
-        switch appState.destination {
-        case .allTracks, .recentlyAdded, .albums, .manualPlaylist, .smartPlaylist, .source, .yearsAndDecades, .hiResAndFormats:
-            return true
-        default:
-            return false
-        }
+        appState.destination.supportsFilterBar
     }
 
     private var destinationSupportsFilterBar: Bool {

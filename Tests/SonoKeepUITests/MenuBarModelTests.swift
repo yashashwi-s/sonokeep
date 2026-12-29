@@ -73,7 +73,7 @@ final class MenuBarModelTests: XCTestCase {
         await expect("Sleep timer", {
             state.sleepTimer = SleepTimerState(mode: .endOfTrack)
         }, { $0.sleepTimerMode == .endOfTrack })
-        await expect("Filter bar", { state.showFocusBar.toggle() }, { $0.showFocusBar == state.showFocusBar })
+        await expect("Filter bar", { state.showFocusBar.toggle() }, { $0.isFilterBarShown == state.isFilterBarShown })
         await expect("Theater", { state.theaterPresented = true }, { $0.theaterPresented })
         await expect("A second tab", { state.openNewTab() }, { $0.tabCount == 2 })
         await expect("A selection", {
