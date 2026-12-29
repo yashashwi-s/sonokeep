@@ -139,6 +139,41 @@ final class ToolFaultTests: XCTestCase {
         XCTAssertTrue(again.isLoved)
     }
 
+    /// A sheet opened in Finder reset hearts, ratings and plays of its songs, and one without its audio file said nothing.
+    func testOpeningACueSheetInFinderKeepsHeartsAndSaysWhatIsMissing() async throws {
+        let folder = try makeFolder()
+        let state = AppState(inMemory: true)
+        await state.ensureBootstrapped()
+        let audio = folder.appendingPathComponent("album.wav")
+        let cue = folder.appendingPathComponent("album.cue")
+        let sheet = CueSheet(
+            sheetPath: cue.path, audioFileName: "album.wav",
+            tracks: [CueTrack(number: 1, title: "One", index01Seconds: 0), CueTrack(number: 2, title: "Two", index01Seconds: 2)]
+        )
+        try CueSheetEngine.serialize(sheet).write(to: cue, atomically: true, encoding: .utf8)
+
+        await state.openCueSheet(at: cue)
+        XCTAssertEqual(state.toast?.isError, true)
+        XCTAssertTrue(state.allTracks.isEmpty)
+
+        try TestFixtures.writeTaggedWAV(to: audio, title: "", durationSeconds: 4)
+        await state.openCueSheet(at: cue)
+        XCTAssertEqual(state.queueTrackIDs.count, 2)
+        var one = try XCTUnwrap(state.allTracks.first { $0.cueTrackNumber == 1 })
+        one.rating = 80
+        one.playCount = 7
+        one.isLoved = true
+        try await state.database.upsertTracks([one])
+
+        await state.openCueSheet(at: cue)
+        let rows = try await state.database.fetchAllTracks()
+        XCTAssertEqual(rows.count, 2)
+        let again = try XCTUnwrap(rows.first { $0.id == one.id })
+        XCTAssertGreaterThanOrEqual(again.playCount, 7)
+        XCTAssertEqual(again.rating, 80)
+        XCTAssertTrue(again.isLoved)
+    }
+
     /// "3:25" was saved as 00:00:00, over the old sheet.
     func testACueTimeThatCannotBeReadIsNamed() {
         XCTAssertEqual(firstCueTrackWithUnreadableTime([(1, "00:00:00", ""), (2, "3:25", ""), (3, "x", "")]), 2)

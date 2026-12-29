@@ -393,16 +393,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
             } else if ext == "cue" {
                 Task { @MainActor in
                     await appState.ensureBootstrapped()
-                    if let sheet = try? CueSheetEngine.parse(url: url) {
-                        let audioURL = url.deletingLastPathComponent().appendingPathComponent(sheet.audioFileName)
-                        if FileManager.default.fileExists(atPath: audioURL.path),
-                           let cueTracks = try? CueSheetEngine.expandToVirtualTracks(sheet, audioURL: audioURL, sourceID: nil),
-                           !cueTracks.isEmpty {
-                            try? await appState.database.upsertTracks(cueTracks)
-                            await appState.reloadTracksFromDatabase()
-                            await appState.playTracks(cueTracks, startAt: 0)
-                        }
-                    }
+                    await appState.openCueSheet(at: url)
                 }
             } else if ["m3u", "m3u8", "pls", "xspf"].contains(ext) {
                 Task { @MainActor in
@@ -453,6 +444,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
         } else if !tracks.isEmpty {
             await appState.playTracks(tracks)
         }
+        if tracks.count < files.count { appState.sayOpenedFilesNotRead(files.count - tracks.count) }
     }
 
     private func installGetURLEventHandler() {
