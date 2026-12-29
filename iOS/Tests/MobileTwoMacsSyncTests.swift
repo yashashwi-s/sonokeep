@@ -15,6 +15,7 @@ private actor SmallMac: SyncServerHandler {
     private var changes: [ChangeLogEntry] = []
     private var applied = Set<UUID>()
     private var losesNextAnswer = false
+    private var removed: [UUID: Track] = [:]
     private var backup: (songs: [UUID: Track], changes: [ChangeLogEntry]) = ([:], [])
     private(set) var pushes = 0
 
@@ -29,6 +30,20 @@ private actor SmallMac: SyncServerHandler {
     func rating(_ id: UUID) -> Int { songs[id]?.rating ?? -1 }
     func makeBackup() { backup = (songs, changes) }
     func putBackupBack() { (songs, changes) = backup }
+    /// Takes a song out of the library, and brings it back as it was, like Undo.
+    func remove(_ id: UUID) {
+        removed[id] = songs.removeValue(forKey: id)
+        note(id, .delete)
+    }
+    func undoRemoval(_ id: UUID) {
+        songs[id] = removed.removeValue(forKey: id)
+        note(id, .upsert)
+    }
+    private func note(_ id: UUID, _ op: ChangeLogOperation) {
+        changes.append(ChangeLogEntry(
+            seq: Int64(changes.count + 1), entityType: .track, entityID: id.uuidString, op: op, updatedAt: Date()
+        ))
+    }
 
     /// Adds a song, or puts another file and more plays in its place.
     func put(_ id: UUID, file: String, plays: Int) throws {
@@ -287,5 +302,60 @@ final class MobileTwoMacsSyncTests: XCTestCase {
         try await sync(home, listener)
         let after = await home.pushes
         XCTAssertEqual(after, pushes, "It is sent once more, not at every sync")
+    }
+
+    /// The Mac counted from its old number on, and what the phone had told it since the backup was lost for good.
+    func testPlaysReachTheMacAgainAfterAnOlderBackupWasPutBackThere() async throws {
+        let home = SmallMac(name: "Home", folder: folder), work = SmallMac(name: "Work", folder: folder)
+        let song = UUID(), another = UUID()
+        var listenerOf: [String: SyncServerListener] = [:]
+        for mac in [home, work] {
+            try await mac.put(song, file: "a", plays: 3)
+            try await mac.put(another, file: "b", plays: 0)
+            let listener = try await start(mac)
+            listenerOf[mac.serverPeerID] = listener
+            try await pair(mac, listener)
+            try await sync(mac, listener)
+        }
+        await home.makeBackup()
+        for _ in 0..<2 { try await database.recordPlay(trackID: song, durationPlayed: 30, playedAt: Date()) }
+        for mac in [home, work] { try await sync(mac, listenerOf[mac.serverPeerID]!) }
+        let before = [await home.plays(song), await work.plays(song)]
+        XCTAssertEqual(before, [5, 5])
+
+        await home.putBackupBack()
+        try await database.recordPlay(trackID: song, durationPlayed: 30, playedAt: Date())
+        for _ in 0..<2 { for mac in [home, work] { try await sync(mac, listenerOf[mac.serverPeerID]!) } }
+        let counts = [await home.plays(song), await work.plays(song), try await database.fetchTrack(id: song)?.playCount ?? -1]
+        XCTAssertEqual(counts, [6, 6, 6])
+    }
+
+    /// A Mac does not take changes to a song that it has just removed. After Undo there, the phone had told it already.
+    func testChangesToASongReachTheMacAfterItsRemovalWasUndoneThere() async throws {
+        let home = SmallMac(name: "Home", folder: folder)
+        let song = UUID(), another = UUID()
+        try await home.put(song, file: "a", plays: 2)
+        try await home.put(another, file: "b", plays: 0)
+        let listener = try await start(home)
+        try await pair(home, listener)
+        try await sync(home, listener)
+        await home.remove(song)
+        try await sync(home, listener)
+        XCTAssertEqual(manager.pendingDeletions.map(\.trackID), [song])
+
+        try await database.recordPlay(trackID: song, durationPlayed: 30)
+        try await database.setRating(trackID: song, rating: 80)
+        try await sync(home, listener)
+        await home.undoRemoval(song)
+        for _ in 0..<2 { try await sync(home, listener) }
+        let onMac = [await home.plays(song), await home.rating(song)]
+        XCTAssertEqual(onMac, [3, 80])
+        let row = try await database.fetchTrack(id: song)
+        XCTAssertEqual([row?.playCount, row?.rating], [3, 80])
+        XCTAssertEqual(manager.pendingDeletions.map(\.trackID), [])
+        let pushes = await home.pushes
+        try await sync(home, listener)
+        let after = await home.pushes
+        XCTAssertEqual(after, pushes, "They are sent once more, not at every sync")
     }
 }
