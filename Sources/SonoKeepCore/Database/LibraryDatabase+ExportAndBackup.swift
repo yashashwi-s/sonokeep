@@ -63,7 +63,6 @@ extension LibraryDatabase {
             if finishRC != SQLITE_OK {
                 throw SonoKeepError.databaseError("sqlite3_backup_finish failed (code \(finishRC)): \(Self.errorMessage(dest))")
             }
-            if let own = databaseURL { try Self.putAlbumNotes(of: own, into: dest) }
         } catch {
             backupError = error
         }
@@ -74,6 +73,7 @@ extension LibraryDatabase {
         }
         // A copy of a damaged library must not take the place of an earlier good backup.
         guard Self.isIntactLibrary(at: tempURL) else { throw LibraryFileDamagedError() }
+        if let own = databaseURL { try Self.putAlbumNotes(of: own, into: tempURL) }
 
         if FileManager.default.fileExists(atPath: destinationURL.path) {
             // Keeps the old backup until the new one is in place.
@@ -108,9 +108,9 @@ extension LibraryDatabase {
             sqlite3_backup_finish(backup)
             if result == SQLITE_CORRUPT || result == SQLITE_NOTADB { throw LibraryFileDamagedError() }
             guard result == SQLITE_DONE else { throw SonoKeepError.databaseError(errorMessage(to)) }
-            try putAlbumNotes(of: source, into: to)
         }
         guard isIntactLibrary(at: temporary) else { throw LibraryFileDamagedError() }
+        try putAlbumNotes(of: source, into: temporary)
         if FileManager.default.fileExists(atPath: destination.path) {
             _ = try FileManager.default.replaceItemAt(destination, withItemAt: temporary)
         } else {
@@ -120,11 +120,14 @@ extension LibraryDatabase {
 
     /// The album notes live in a file beside the library, so a backup, which is one file, takes them along in a table of its own.
     /// Versions that don't know the table leave it alone.
-    private nonisolated static func putAlbumNotes(of library: URL, into copy: OpaquePointer) throws {
+    /// Only for a copy that is known to be intact: writing into a damaged one fails with a message that says something else.
+    private nonisolated static func putAlbumNotes(of library: URL, into file: URL) throws {
+        let copy = try openFile(file, flags: SQLITE_OPEN_READWRITE)
+        defer { sqlite3_close_v2(copy) }
         // A library that was once opened from a backup by an older version may still hold the notes of that day.
         try executeRaw(copy, sql: "DROP TABLE IF EXISTS \(albumNotesTable);")
-        let file = library.deletingLastPathComponent().appendingPathComponent(LocalAlbumNotesStore.defaultFilename)
-        guard let notes = try? Data(contentsOf: file), !notes.isEmpty else { return }
+        let notesFile = library.deletingLastPathComponent().appendingPathComponent(LocalAlbumNotesStore.defaultFilename)
+        guard let notes = try? Data(contentsOf: notesFile), !notes.isEmpty else { return }
         try executeRaw(copy, sql: "CREATE TABLE \(albumNotesTable) (notes BLOB);")
         var statement: OpaquePointer?
         guard sqlite3_prepare_v2(copy, "INSERT INTO \(albumNotesTable) VALUES (?);", -1, &statement, nil) == SQLITE_OK, let statement else {
