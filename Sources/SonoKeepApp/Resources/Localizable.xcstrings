@@ -11482,53 +11482,6 @@
         }
       }
     },
-    "%@ · Coming Soon": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · Demnächst"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · Coming Soon"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · Próximamente"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · Bientôt disponible"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · 近日対応"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · 출시 예정"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · 即将推出"
-          }
-        }
-      }
-    },
     "%@ · Estimated %@": {
       "extractionState": "manual",
       "localizations": {
@@ -46171,194 +46124,6 @@
         }
       }
     },
-    "Android (Coming Soon)": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Android (demnächst)"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Android (Coming Soon)"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Android (próximamente)"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Android (bientôt)"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Android（近日対応）"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Android(출시 예정)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Android（即将推出）"
-          }
-        }
-      }
-    },
-    "Android Sync": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Android-Sync"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Android Sync"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sincronización con Android"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Synchro Android"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Android同期"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Android 동기화"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Android 同步"
-          }
-        }
-      }
-    },
-    "Android companion sync": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Android-Companion-Sync"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Android companion sync"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sincronización con la app para Android"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Synchro compagnon Android"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Androidアプリとの同期"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Android 컴패니언 동기화"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Android 配套同步"
-          }
-        }
-      }
-    },
-    "Android companion sync: Coming soon. Sync any Android SD card or folder above today.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Android-Synchronisierung: demnächst. Du kannst schon jetzt jede Android-SD-Karte oder jeden Ordner oben synchronisieren."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Android companion sync: Coming soon. Sync any Android SD card or folder above today."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sincronización con la app para Android: próximamente. Mientras tanto, arriba puedes sincronizar cualquier tarjeta SD o carpeta de Android."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Synchro compagnon Android : bientôt disponible. Vous pouvez dès aujourd’hui synchroniser toute carte SD Android ou tout dossier ci-dessus."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Androidアプリとの同期は近日対応予定です。AndroidのSDカードやフォルダは、今すぐ上で同期できます。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Android 컴패니언 동기화는 출시 예정입니다. Android SD 카드나 폴더는 지금도 위에서 동기화할 수 있습니다."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Android 配套同步即将推出。现在即可在上方同步任意 Android SD 卡或文件夹。"
-          }
-        }
-      }
-    },
     "Anniversaries & memories from this date": {
       "extractionState": "manual",
       "localizations": {
@@ -63759,53 +63524,6 @@
         }
       }
     },
-    "COMING SOON": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DEMNÄCHST"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "COMING SOON"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "PRÓXIMAMENTE"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "BIENTÔT DISPONIBLE"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "近日対応"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "출시 예정"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "即将推出"
-          }
-        }
-      }
-    },
     "COMPARED FRAMES": {
       "extractionState": "manual",
       "localizations": {
@@ -79299,100 +79017,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "宽松"
-          }
-        }
-      }
-    },
-    "Coming Soon": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Demnächst"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Coming Soon"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Próximamente"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bientôt disponible"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "近日対応"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "출시 예정"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "即将推出"
-          }
-        }
-      }
-    },
-    "Coming soon": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Demnächst"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Coming soon"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Próximamente"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bientôt disponible"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "近日対応"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "출시 예정"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "即将推出"
           }
         }
       }
@@ -103754,53 +103378,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "暗光夜间模式（N）"
-          }
-        }
-      }
-    },
-    "Direct Android album handoff and companion sync is coming soon. In the meantime, sync any Android SD card or folder with Portable & Folder Sync.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die direkte Albumübergabe und Companion-Synchronisierung für Android folgen demnächst. Bis dahin kannst du jede Android-SD-Karte oder jeden Ordner mit „Player- & Ordner-Sync“ synchronisieren."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Direct Android album handoff and companion sync is coming soon. In the meantime, sync any Android SD card or folder with Portable & Folder Sync."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El envío directo de álbumes a Android y la sincronización con su app llegarán pronto. Mientras tanto, puedes sincronizar cualquier tarjeta SD o carpeta de Android con Sincronización de reproductores y carpetas."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Le transfert direct d’albums et la synchro compagnon pour Android arrivent bientôt. En attendant, synchronisez n’importe quelle carte SD ou n’importe quel dossier Android avec Synchro baladeurs et dossiers."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Androidへのアルバムの直接転送と、Androidアプリとの同期は近日対応予定です。それまでは「ポータブル機器とフォルダの同期」で、AndroidのSDカードやフォルダを同期できます。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Android로 앨범을 바로 보내는 기능과 컴패니언 동기화는 곧 제공됩니다. 그때까지는 ‘휴대 기기 및 폴더 동기화’로 Android SD 카드나 폴더를 동기화하세요."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "直接向 Android 传输专辑和配套同步功能即将推出。在此之前，你可以用“便携设备与文件夹同步”同步任意 Android SD 卡或文件夹。"
           }
         }
       }
@@ -298470,49 +298047,49 @@
         }
       }
     },
-    "Sync directly with SonoKeep on your iPhone or iPad over local Wi-Fi, or choose a portable drive or folder. Android companion sync is coming soon.": {
+    "Sync directly with SonoKeep on your iPhone or iPad over local Wi-Fi, or choose a portable drive or folder.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Synchronisiere direkt mit SonoKeep auf iPhone oder iPad über lokales WLAN oder wähle ein tragbares Laufwerk oder einen Ordner. Android-Synchronisierung folgt demnächst."
+            "value": "Synchronisiere direkt mit SonoKeep auf iPhone oder iPad über lokales WLAN oder wähle ein tragbares Laufwerk oder einen Ordner."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sync directly with SonoKeep on your iPhone or iPad over local Wi-Fi, or choose a portable drive or folder. Android companion sync is coming soon."
+            "value": "Sync directly with SonoKeep on your iPhone or iPad over local Wi-Fi, or choose a portable drive or folder."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sincroniza directamente con SonoKeep en tu iPhone o iPad por Wi-Fi local, o elige una unidad portátil o una carpeta. La sincronización con la app para Android llegará pronto."
+            "value": "Sincroniza directamente con SonoKeep en tu iPhone o iPad por Wi-Fi local, o elige una unidad portátil o una carpeta."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Synchronisez directement avec SonoKeep sur votre iPhone ou iPad en Wi-Fi local, ou choisissez un disque ou un dossier. La synchro Android arrive bientôt."
+            "value": "Synchronisez directement avec SonoKeep sur votre iPhone ou iPad en Wi-Fi local, ou choisissez un disque ou un dossier."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ローカルWi-Fi経由でiPhoneやiPadのSonoKeepと直接同期するか、ポータブルドライブまたはフォルダを選択してください。Androidアプリとの同期は近日対応予定です。"
+            "value": "ローカルWi-Fi経由でiPhoneやiPadのSonoKeepと直接同期するか、ポータブルドライブまたはフォルダを選択してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "로컬 Wi-Fi로 iPhone이나 iPad의 SonoKeep과 직접 동기화하거나 휴대용 드라이브 또는 폴더를 선택하세요. Android 컴패니언 동기화는 출시 예정입니다."
+            "value": "로컬 Wi-Fi로 iPhone이나 iPad의 SonoKeep과 직접 동기화하거나 휴대용 드라이브 또는 폴더를 선택하세요."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "通过本地 Wi-Fi 直接与 iPhone 或 iPad 上的 SonoKeep 同步，或选取便携驱动器或文件夹。Android 配套同步即将推出。"
+            "value": "通过本地 Wi-Fi 直接与 iPhone 或 iPad 上的 SonoKeep 同步，或选取便携驱动器或文件夹。"
           }
         }
       }

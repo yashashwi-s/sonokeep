@@ -3291,6 +3291,17 @@ private struct AboutAndCharterSettingsPane: View {
                     .controlSize(.small)
                     .help("Open the SonoKeep repository on GitHub")
                 }
+
+                SettingsCardDivider()
+
+                Text(verbatim: ThirdPartyNotices.autoEq)
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
             }
         }
     }

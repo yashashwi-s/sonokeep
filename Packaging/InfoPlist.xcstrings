@@ -52,43 +52,43 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeep nutzt dein lokales Netzwerk nur, wenn du nach AirPlay-, UPnP/DLNA- oder Cast-Lautsprechern suchst, mit SonoKeep auf iPhone oder iPad koppelst und synchronisierst oder die Fernsteuerung einschaltest."
+            "value": "SonoKeep nutzt dein lokales Netzwerk nur, wenn du nach AirPlay-, UPnP/DLNA- oder Cast-Lautsprechern suchst, mit SonoKeep auf iPhone oder iPad synchronisierst, die Fernsteuerung einschaltest, deine Mediathek für andere Musik-Apps freigibst oder dich mit einem Musikserver oder Radiosender darin verbindest."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeep uses your local network only when you explicitly discover AirPlay, UPnP/DLNA, or Cast speakers, pair and sync with SonoKeep on iPhone or iPad, or enable SonoKeep Remote Control."
+            "value": "SonoKeep uses your local network only when you look for AirPlay, UPnP/DLNA or Cast speakers, sync with SonoKeep on iPhone or iPad, turn on Remote Control, share your library with other music apps, or connect to a music server or radio station on it."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeep solo usa tu red local cuando buscas altavoces AirPlay, UPnP/DLNA o Cast, enlazas y sincronizas SonoKeep en el iPhone o iPad, o activas el control remoto."
+            "value": "SonoKeep solo usa tu red local cuando buscas altavoces AirPlay, UPnP/DLNA o Cast, sincronizas con SonoKeep en el iPhone o iPad, activas el control remoto, compartes tu biblioteca con otras apps de música o te conectas a un servidor de música o una emisora de radio en ella."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeep n’utilise votre réseau local que lorsque vous cherchez des enceintes AirPlay, UPnP/DLNA ou Cast, jumelez et synchronisez SonoKeep sur iPhone ou iPad, ou activez la télécommande."
+            "value": "SonoKeep n’utilise votre réseau local que lorsque vous cherchez des enceintes AirPlay, UPnP/DLNA ou Cast, synchronisez avec SonoKeep sur iPhone ou iPad, activez la télécommande, partagez votre bibliothèque avec d’autres apps de musique ou vous connectez à un serveur de musique ou à une station de radio qui s’y trouve."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeepがローカルネットワークを使うのは、AirPlay、UPnP/DLNA、Cast対応スピーカーを探すとき、iPhoneやiPadのSonoKeepとペアリングして同期するとき、リモートコントロールをオンにしたときだけです。"
+            "value": "SonoKeepがローカルネットワークを使うのは、AirPlay、UPnP/DLNA、Cast対応スピーカーを探すとき、iPhoneやiPadのSonoKeepと同期するとき、リモートコントロールをオンにしたとき、ほかの音楽アプリとライブラリを共有するとき、ネットワーク上のミュージックサーバやラジオ局に接続するときだけです。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeep은 AirPlay, UPnP/DLNA 또는 Cast 스피커를 찾거나, iPhone 또는 iPad의 SonoKeep과 페어링하여 동기화하거나, 원격 제어를 켰을 때만 로컬 네트워크를 사용합니다."
+            "value": "SonoKeep은 AirPlay, UPnP/DLNA 또는 Cast 스피커를 찾거나, iPhone 또는 iPad의 SonoKeep과 동기화하거나, 원격 제어를 켜거나, 다른 음악 앱과 보관함을 공유하거나, 네트워크에 있는 음악 서버나 라디오 방송에 연결할 때만 로컬 네트워크를 사용합니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "只有当你查找 AirPlay、UPnP/DLNA 或 Cast 扬声器，与 iPhone 或 iPad 上的 SonoKeep 配对并同步，或打开遥控时，SonoKeep 才会使用你的本地网络。"
+            "value": "只有当你查找 AirPlay、UPnP/DLNA 或 Cast 扬声器，与 iPhone 或 iPad 上的 SonoKeep 同步，打开遥控，与其他音乐 App 共享资料库，或连接其中的音乐服务器和电台时，SonoKeep 才会使用你的本地网络。"
           }
         }
       }
