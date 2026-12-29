@@ -102,6 +102,7 @@ public struct TagWorkbenchView: View {
     @State private var organizeRemoveEmptyDirs: Bool = false
     @State private var organizeShowUnchanged: Bool = false
     @State private var organizePlan: [OrganizePlanItem] = []
+    @State private var listsMovesNext: Bool = false
     @State private var isExecutingMoves: Bool = false
     @State private var showExecuteMovesConfirmation: Bool = false
 
@@ -124,6 +125,9 @@ public struct TagWorkbenchView: View {
     @State private var permanentGainTotal: Int = 0
     @State private var permanentGainStatusText: String = ""
     @State private var permanentGainTask: Task<Void, Never>?
+
+    // Tab 7: Raw Tags
+    @State private var rawTagEditedTrack: Track?
 
     // Tab 8: Snapshots & Undo
     @State private var expandedTransactionIDs: Set<UUID> = []
@@ -426,7 +430,7 @@ public struct TagWorkbenchView: View {
         case .replayGain:
             replayGainTab
         case .rawTags:
-            RawTagsWorkbenchView(targetTrack: focusedRawTagTrack)
+            RawTagsWorkbenchView(targetTrack: focusedRawTagTrack, onEditing: { rawTagEditedTrack = $0 })
         case .snapshots:
             snapshotsTab
         }
@@ -436,10 +440,15 @@ public struct TagWorkbenchView: View {
         if let selected = appState.selectedTracks.first {
             return selected
         }
-        if let current = appState.currentTrack {
+        if let current = Self.rawTagSong(playing: appState.currentTrack, edited: rawTagEditedTrack) {
             return current
         }
         return targetTracks.first ?? appState.displayedTracks.first ?? appState.allTracks.first
+    }
+
+    /// With nothing selected the raw tags follow the player, but not away from a song with changes that are not written yet.
+    static func rawTagSong(playing: Track?, edited: Track?) -> Track? {
+        edited ?? playing
     }
 
     // MARK: - Tab 0: Action Groups (Reusable Multi-Step Tag Pipelines)
@@ -1469,14 +1478,14 @@ public struct TagWorkbenchView: View {
                     fat32Safe: true,
                     showApplyControls: true,
                     canUndo: false,
-                    onApply: { plan in
+                    // The rule was tried with 200 songs only. The list below is made for all of them.
+                    onApply: { _ in
                         let backendPattern = OrganizationRuleEngine.toBackendPattern(appState.preferences.organizationRuleTemplate)
+                        guard organizePattern != backendPattern || organizeRootPath.isEmpty else { return previewOrganizeMoves() }
+                        listsMovesNext = true
                         organizePattern = backendPattern
                         if organizeRootPath.isEmpty {
                             organizeRootPath = effectiveRootPath
-                        }
-                        if !plan.isEmpty {
-                            appState.showToast(String(localized: "Organization Rule Applied"), detail: String(localized: "\(countText(plan.count, "track")) planned"))
                         }
                     }
                 )
@@ -1518,6 +1527,10 @@ public struct TagWorkbenchView: View {
                     .onChange(of: [organizeRootPath, organizePattern, organizeFat32Safe ? "1" : "0"]) { _, _ in
                         organizePlan = []
                         clearPreview() // One still being worked out is for the old ones, too.
+                        if listsMovesNext {
+                            listsMovesNext = false
+                            previewOrganizeMoves()
+                        }
                     }
 
                     ViewThatFits(in: .horizontal) {

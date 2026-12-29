@@ -341,6 +341,9 @@ public final class DuplicateUndoSessionStore: ObservableObject {
     @Published public var hasScanned: Bool = false
     /// The files go on moving while the page is closed or another window shows it.
     @Published var isTrashing: Bool = false
+    /// The copy to keep that was chosen by hand, for each group. With the page alone these would be forgotten when it is
+    /// closed, while the groups stay: the next move to the Trash would take the chosen copies.
+    @Published var keepOverrides: [UUID: UUID] = [:]
     public init() {}
 
     /// Stands for one batch in Edit > Undo.
@@ -538,7 +541,6 @@ public struct DuplicateQualityMatrixView: View {
     @State private var durationToleranceSeconds: Double = 3.0
     @State private var isScanning: Bool = false
 
-    @State private var keepOverrides: [UUID: UUID] = [:]
     @State private var focusedClusterIndex: Int = 0
     @State private var focusedCopyIndex: Int = 0
     @State private var mergePlayStatsIntoKept: Bool = true
@@ -562,6 +564,11 @@ public struct DuplicateQualityMatrixView: View {
     }
 
     private var isTrashing: Bool { sessionStore.isTrashing }
+
+    private var keepOverrides: [UUID: UUID] {
+        get { sessionStore.keepOverrides }
+        nonmutating set { sessionStore.keepOverrides = newValue }
+    }
 
     private let rowLabelWidth: CGFloat = 112
     private let copyColumnWidth: CGFloat = 186

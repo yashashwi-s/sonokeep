@@ -82,23 +82,27 @@ public struct AutoTagWizardView: View {
         return Array(pool.prefix(25))
     }
 
-    private var activeTrack: Track? {
-        if let id = activeTrackID, let t = targetTracks.first(where: { $0.id == id }) {
+    private var activeTrack: Track? { chosenTrack(in: targetTracks) }
+
+    private func chosenTrack(in songs: [Track]) -> Track? {
+        if let id = activeTrackID, let t = songs.first(where: { $0.id == id }) {
             return t
         }
-        return targetTracks.first
+        return songs.first
     }
 
     public var body: some View {
+        // Asked for once: with a whole library each time copies every song, for every letter typed in the search.
+        let songs = targetTracks
         VStack(spacing: 0) {
             headerBar
             Divider()
 
-            if let track = activeTrack {
+            if let track = chosenTrack(in: songs) {
                 HSplitView {
                     VStack(spacing: 10) {
-                        if targetTracks.count > 1 {
-                            trackSwitcherStrip
+                        if songs.count > 1 {
+                            trackSwitcherStrip(songs: songs, active: track)
                         }
                         lookupControlsCard(for: track)
                         candidateListPanel
@@ -188,16 +192,25 @@ public struct AutoTagWizardView: View {
 
     // MARK: - Track Switcher
 
-    private var trackSwitcherStrip: some View {
+    /// The songs of the menu. Each one is a menu item, and a whole library of them would stop the window for a long time.
+    static func nearby(_ songs: [Track], around chosen: UUID?) -> ArraySlice<Track> {
+        let reach = 100
+        guard songs.count > 2 * reach + 1 else { return songs[...] }
+        let place = songs.firstIndex { $0.id == chosen } ?? 0
+        let start = min(max(0, place - reach), songs.count - 2 * reach - 1)
+        return songs[start...(start + 2 * reach)]
+    }
+
+    private func trackSwitcherStrip(songs: [Track], active: Track) -> some View {
         HStack(spacing: 6) {
             Text("Track:")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Picker("Track", selection: Binding(
-                get: { activeTrack?.id ?? targetTracks.first?.id ?? UUID() },
+                get: { active.id },
                 set: { activeTrackID = $0 }
             )) {
-                ForEach(targetTracks) { track in
+                ForEach(Self.nearby(songs, around: active.id)) { track in
                     Text("\(track.displayTitle) · \(track.artistDisplay.isEmpty ? String(localized: "Unknown Artist") : track.artistDisplay)")
                         .tag(track.id)
                 }
@@ -206,13 +219,13 @@ public struct AutoTagWizardView: View {
             .accessibilityLabel("Select track to auto-tag")
             .controlSize(.small)
 
-            if let track = activeTrack, let idx = targetTracks.firstIndex(where: { $0.id == track.id }) {
-                Text("\(idx + 1)/\(targetTracks.count)")
+            if let idx = songs.firstIndex(where: { $0.id == active.id }) {
+                Text("\(idx + 1)/\(songs.count)")
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(palette.secondaryInk)
 
                 Button {
-                    if idx > 0 { activeTrackID = targetTracks[idx - 1].id }
+                    if idx > 0 { activeTrackID = songs[idx - 1].id }
                 } label: {
                     Image(systemName: "chevron.left")
                 }
@@ -222,13 +235,13 @@ public struct AutoTagWizardView: View {
                 .accessibilityLabel("Previous track")
 
                 Button {
-                    if idx + 1 < targetTracks.count { activeTrackID = targetTracks[idx + 1].id }
+                    if idx + 1 < songs.count { activeTrackID = songs[idx + 1].id }
                 } label: {
                     Image(systemName: "chevron.right")
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .disabled(idx + 1 >= targetTracks.count)
+                .disabled(idx + 1 >= songs.count)
                 .accessibilityLabel("Next track")
             }
         }

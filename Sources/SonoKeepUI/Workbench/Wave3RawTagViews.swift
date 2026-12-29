@@ -190,6 +190,8 @@ public struct RawTagsWorkbenchView: View {
     /// Optional preview injection for deterministic Retina render tests (Read-Only, Edit, Confirmation).
     public let previewReport: RawTagInspectionReport?
     public let previewStagedChanges: [RawTagStagedChange]?
+    /// Told which song has changes that are not written, and `nil` once there are none.
+    private let onEditing: (Track?) -> Void
 
     private enum RawTagSortColumn: String {
         case originalOrder
@@ -221,11 +223,13 @@ public struct RawTagsWorkbenchView: View {
     public init(
         targetTrack: Track?,
         previewReport: RawTagInspectionReport? = nil,
-        previewStagedChanges: [RawTagStagedChange]? = nil
+        previewStagedChanges: [RawTagStagedChange]? = nil,
+        onEditing: @escaping (Track?) -> Void = { _ in }
     ) {
         self.targetTrack = targetTrack
         self.previewReport = previewReport
         self.previewStagedChanges = previewStagedChanges
+        self.onEditing = onEditing
     }
 
     private var activeReport: RawTagInspectionReport? {
@@ -369,8 +373,12 @@ public struct RawTagsWorkbenchView: View {
         .onChange(of: stagedChanges.count) { _, count in
             appState.hasUnsavedWorkbenchDrafts = (count > 0)
         }
+        .onChange(of: !stagedChanges.isEmpty || editingFrame != nil || showAddFramePopover) { _, isEditing in
+            onEditing(isEditing ? targetTrack : nil)
+        }
         .onDisappear {
             appState.hasUnsavedWorkbenchDrafts = false
+            onEditing(nil)
         }
         .sheet(isPresented: $showReviewChangesSheet) {
             if let track = targetTrack, let activeReport {
