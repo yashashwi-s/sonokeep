@@ -457,12 +457,15 @@ public struct MainWindowView: View {
                         .font(.caption.weight(.medium))
                         .foregroundStyle(palette.ink)
                         .lineLimit(1)
+                        .layoutPriority(1)
                     if let detail = toast.detail, !detail.isEmpty {
+                        // Many of these say what to do next, and in French or German they take two lines.
                         Text("· \(detail)")
                             .font(.caption)
                             .foregroundStyle(palette.secondaryInk)
-                            .lineLimit(1)
+                            .lineLimit(3)
                             .truncationMode(.middle)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     if let actionTitle = toast.actionTitle {
                         Button(actionTitle) {
