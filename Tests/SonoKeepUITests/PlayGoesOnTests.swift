@@ -340,7 +340,7 @@ final class PlayGoesOnTests: XCTestCase {
                 if isTable {
                     await player.playTrackFromVirtualizedTable(id: song.id, sort: TrackSortSpec(), query: "", sourceID: nil)
                 } else {
-                    await player.playTrack(song)
+                    await player.playTrack(song, inContext: [])
                 }
             }
             while player.playWishCount == before { await Task.yield() }
