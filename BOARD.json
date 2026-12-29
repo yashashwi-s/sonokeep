@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-29T22:00:00Z",
-  "now": "The iPhone passed all tests with the twenty-seventh version, on the Mac one test about damaged backups was red and is repaired. The twenty-eighth version is being tested on both.",
+  "updated": "2026-12-29T22:45:00Z",
+  "now": "The Mac passed all tests with the twenty-eighth version. On the iPhone one test was too impatient. The twenty-ninth version adds what the test benches found on the app as it is joined now, and is being tested on both.",
   "limits": {
-    "at": "2026-12-29T21:43:00Z",
-    "window": 24,
+    "at": "2026-12-29T22:23:00Z",
+    "window": 31,
     "reset": "2026-12-30T00:30:00Z",
-    "week": 36
+    "week": 37
   },
   "cards": [
     {
@@ -644,6 +644,22 @@
       "media": [],
       "comments": [],
       "updated": "2026-12-29T22:00:00Z"
+    },
+    {
+      "id": "ALL-48",
+      "title": "All test benches run once more on the finished app",
+      "type": "test",
+      "status": "testing",
+      "note": "After everything was joined, all test benches of the last day ran again on it with new random numbers. The update from the version in the store was cut off 285 times and the disk was full in 48 runs: nothing was lost. 5,000 music files were changed and read again by other programs. With all effects off the sound is bit for bit the same as before. 132 measurements with 200,000 songs take 37 seconds together, in the store version 68. Four faults were found and repaired: a tag edited on the phone could bring back older values of other tags on the Mac, one typed during a sync could be lost, songs with TAG at one certain place in their text could lose tags, and Stop pressed twice clicked. A little slower than in the store version: searching a single letter (19 thousandths of a second instead of 2) and removing 2,000 songs (0.9 seconds instead of 0.7).",
+      "commits": [
+        "e4bf4dc5",
+        "c3965cfb",
+        "16252607",
+        "d472c7e2"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T22:45:00Z"
     }
   ],
   "replies": []
