@@ -1161,6 +1161,7 @@ private struct MobileScrobblePreferences: View {
         .navigationTitle("Scrobbling")
         // Going back would throw typed keys away without a word. Cancel and Save say what happens.
         .navigationBarBackButtonHidden(hasChanges)
+        .interactiveDismissDisabled(hasChanges)
         .toolbar {
             if hasChanges {
                 ToolbarItem(placement: .cancellationAction) {
