@@ -777,21 +777,40 @@ extension LibraryDatabase {
 
         let targetKey = CanonicalPath.key(filePath)
         let folder = (filePath as NSString).deletingLastPathComponent
-        let forms = Self.canonicalPrefixForms(folder).map { $0.hasSuffix("/") ? $0 : $0 + "/" }
-        let stmt = try prepare("SELECT id, file_path FROM tracks WHERE file_path >= ? AND file_path < ?;")
-        defer { sqlite3_finalize(stmt) }
         var matchedIDs: [UUID] = []
         var seenIDs = Set<UUID>()
-        for form in forms {
-            sqlite3_reset(stmt)
-            sqlite3_clear_bindings(stmt)
-            Self.bindText(stmt, 1, form)
-            Self.bindText(stmt, 2, String(form.dropLast()) + "0")
-            while sqlite3_step(stmt) == SQLITE_ROW {
-                if CanonicalPath.key(Self.columnString(stmt, 1)) == targetKey,
-                   let id = UUID(uuidString: Self.columnString(stmt, 0)),
-                   seenIDs.insert(id).inserted {
-                    matchedIDs.append(id)
+        if Self.mayHaveMixedUnicodeNormalization(folder) {
+            let prefixes = Self.canonicalMixedUnicodeRangePrefixes(folder, expandPrivate: true)
+            let stmt = try prepare("SELECT id, file_path FROM tracks WHERE file_path >= ? AND file_path <= ?;")
+            defer { sqlite3_finalize(stmt) }
+            for prefix in prefixes {
+                sqlite3_reset(stmt)
+                sqlite3_clear_bindings(stmt)
+                Self.bindText(stmt, 1, prefix)
+                Self.bindText(stmt, 2, prefix + "\u{10FFFF}")
+                while sqlite3_step(stmt) == SQLITE_ROW {
+                    if CanonicalPath.key(Self.columnString(stmt, 1)) == targetKey,
+                       let id = UUID(uuidString: Self.columnString(stmt, 0)),
+                       seenIDs.insert(id).inserted {
+                        matchedIDs.append(id)
+                    }
+                }
+            }
+        } else {
+            let forms = Self.canonicalPrefixForms(folder).map { $0.hasSuffix("/") ? $0 : $0 + "/" }
+            let stmt = try prepare("SELECT id, file_path FROM tracks WHERE file_path >= ? AND file_path < ?;")
+            defer { sqlite3_finalize(stmt) }
+            for form in forms {
+                sqlite3_reset(stmt)
+                sqlite3_clear_bindings(stmt)
+                Self.bindText(stmt, 1, form)
+                Self.bindText(stmt, 2, String(form.dropLast()) + "0")
+                while sqlite3_step(stmt) == SQLITE_ROW {
+                    if CanonicalPath.key(Self.columnString(stmt, 1)) == targetKey,
+                       let id = UUID(uuidString: Self.columnString(stmt, 0)),
+                       seenIDs.insert(id).inserted {
+                        matchedIDs.append(id)
+                    }
                 }
             }
         }

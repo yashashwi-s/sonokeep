@@ -186,6 +186,29 @@ final class LibrarySafetyRegressionTests: XCTestCase {
         XCTAssertTrue(missing.isEmpty)
     }
 
+    func testCanonicalFilePathLookupFindsMixedUnicodeFolderSpellings() async throws {
+        let db = try LibraryDatabase.inMemory()
+        // Mixed NFD + NFC parent directories (e.g. external HFS+ volume root + NFC subfolder)
+        let mixedLatin = Track(filePath: "/Volumes/Cafe\u{0301}/U\u{00FC}ber/01.flac", title: "Latin")
+        let mixedHangul = Track(
+            filePath: "/Volumes/" + "음".precomposedStringWithCanonicalMapping + "악".decomposedStringWithCanonicalMapping + "/가나다/02.flac",
+            title: "Hangul"
+        )
+        let mixedKana = Track(filePath: "/Volumes/音楽/か\u{3099}っこう/ドラえもん/03.flac", title: "Kana")
+        try await db.upsertTracks([mixedLatin, mixedHangul, mixedKana])
+
+        let foundLatin = try await db.fetchTracks(canonicalFilePath: "/Volumes/Caf\u{00E9}/U\u{00FC}ber/01.flac")
+        XCTAssertEqual(foundLatin.map(\.id), [mixedLatin.id])
+
+        let foundHangul = try await db.fetchTracks(
+            canonicalFilePath: "/Volumes/" + "음악".decomposedStringWithCanonicalMapping + "/" + "가나다".decomposedStringWithCanonicalMapping + "/02.flac"
+        )
+        XCTAssertEqual(foundHangul.map(\.id), [mixedHangul.id])
+
+        let foundKana = try await db.fetchTracks(canonicalFilePath: "/Volumes/音楽/がっこう/ト\u{3099}ラえもん/03.flac")
+        XCTAssertEqual(foundKana.map(\.id), [mixedKana.id])
+    }
+
     func testDirectoryRenameRelocateAndOfflineMatchUnicodeFormsAndPrivatePrefix() async throws {
         let db = try LibraryDatabase.inMemory()
         let cafeNFD = "/Volumes/Drive/Cafe\u{0301}"
