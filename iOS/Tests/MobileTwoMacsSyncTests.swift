@@ -233,6 +233,31 @@ final class MobileTwoMacsSyncTests: XCTestCase {
         XCTAssertEqual(counts, [4, 4])
     }
 
+    /// The other Mac was told of the plays in the meantime, and then they counted as told to the one that has the song.
+    func testPlaysWaitForAMacThatIsRemovedAndPairedAgain() async throws {
+        let home = SmallMac(name: "Home", folder: folder), office = SmallMac(name: "Office", folder: folder)
+        let song = UUID(), other = UUID()
+        try await home.put(song, file: "a", plays: 3)
+        try await office.put(other, file: "b", plays: 5)
+        let first = try await start(home), second = try await start(office)
+        try await pair(home, first)
+        try await pair(office, second)
+        try await sync(home, first)
+        try await sync(office, second)
+
+        try await database.recordPlay(trackID: song, durationPlayed: 30)
+        await manager.unpair(peerIDString: home.serverPeerID)
+        try await database.recordPlay(trackID: other, durationPlayed: 30)
+        for _ in 0..<2 { try await sync(office, second) }
+        try await pair(home, first)
+        for _ in 0..<2 {
+            try await sync(home, first)
+            try await sync(office, second)
+        }
+        let counts = [await home.plays(song), await office.plays(other)]
+        XCTAssertEqual(counts, [4, 6])
+    }
+
     /// The phone asked such a Mac for everything again, but never told it once more what had been changed on the phone.
     func testARatingReachesTheMacAgainAfterAnOlderBackupWasPutBackThere() async throws {
         let home = SmallMac(name: "Home", folder: folder)
