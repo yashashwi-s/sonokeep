@@ -235,11 +235,28 @@ public struct MobileTagEditorSheet: View {
 
     private var sheetTitle: String {
         if !isBatchEdit { return String(localized: "Edit Tags") }
-        let uniqueAlbums = Set(tracks.map { $0.album.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })
-        if uniqueAlbums.count == 1 {
+        if Self.areOneAlbum(tracks) {
             return String(localized: "Edit Album (\(tracks.count) Songs)")
         }
         return String(localized: "Edit \(tracks.count) Songs")
+    }
+
+    /// Whether all songs that name an album name the same one. Asked at every letter typed, also when the whole library
+    /// is selected, so it stops at the first song that differs.
+    static func areOneAlbum(_ tracks: [Track]) -> Bool {
+        var known: String?
+        for track in tracks {
+            let album = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
+            if album.isEmpty { continue }
+            if let known, known != album { return false }
+            known = album
+        }
+        return known != nil
+    }
+
+    static func haveDifferentCovers(_ tracks: [Track]) -> Bool {
+        guard let known = tracks.lazy.compactMap(\.artworkHash).first else { return false }
+        return tracks.contains { $0.artworkHash != nil && $0.artworkHash != known }
     }
 
     public var body: some View {
@@ -438,7 +455,7 @@ public struct MobileTagEditorSheet: View {
     /// The picture is the one of the first song, so the page says when others have a different one.
     private var artworkTitle: LocalizedStringKey {
         if removeArtwork { return "No Cover Artwork" }
-        let isMixed = replacementArtworkData == nil && Set(tracks.compactMap(\.artworkHash)).count > 1
+        let isMixed = replacementArtworkData == nil && Self.haveDifferentCovers(tracks)
         return isMixed ? "Different Covers" : "Cover Artwork"
     }
 
