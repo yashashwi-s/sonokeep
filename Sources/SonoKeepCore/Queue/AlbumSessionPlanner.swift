@@ -193,12 +193,22 @@ public enum AlbumSessionPlanner {
     /// When no split fits (a single track longer than a side), every track gets its own side.
     static func partitionFitting(durations: [Double], capacity: Double, minimumSides: Int) -> [Range<Int>] {
         let n = durations.count
-        let total = durations.reduce(0, +)
-        let lowerBound = max(1, Int((total / max(1, capacity)).rounded(.up)))
+        guard n > 0 else { return [] }
+        let safeCapacity = (capacity.isFinite && capacity > 1) ? capacity : 1.0
+        let total = durations.reduce(0.0) { $0 + ($1.isFinite ? max(0, $1) : 0) }
+        let ratio = (total / safeCapacity).rounded(.up)
+        let lowerBound: Int
+        if !ratio.isFinite || ratio >= Double(n) {
+            lowerBound = n
+        } else if ratio <= 1 {
+            lowerBound = 1
+        } else {
+            lowerBound = Int(ratio)
+        }
         var k = min(n, max(minimumSides, lowerBound))
         while k <= n {
             let bounds = linearPartition(durations: durations, parts: k)
-            if maxPartSum(durations: durations, bounds: bounds) <= capacity + 1e-9 {
+            if maxPartSum(durations: durations, bounds: bounds) <= safeCapacity + 1e-9 {
                 return bounds
             }
             k += 1

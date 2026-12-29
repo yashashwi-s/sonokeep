@@ -101,4 +101,25 @@ final class CoreCrashSafetyTests: XCTestCase {
         )
         XCTAssertEqual(hugeCountResult.tracks.count, 2)
     }
+
+    func testAlbumSessionPlannerExtremeAndNonFiniteDurationsNeverTrap() {
+        let entries = [
+            AlbumSessionEntry(trackID: UUID(), durationSeconds: 1e30),
+            AlbumSessionEntry(trackID: UUID(), durationSeconds: .greatestFiniteMagnitude),
+            AlbumSessionEntry(trackID: UUID(), durationSeconds: .infinity),
+            AlbumSessionEntry(trackID: UUID(), durationSeconds: .nan)
+        ]
+
+        for medium in AlbumSideMedium.allCases {
+            let plan = AlbumSessionPlanner.plan(entries: entries, medium: medium)
+            XCTAssertFalse(plan.sides.isEmpty)
+        }
+
+        let bounds = AlbumSessionPlanner.partitionFitting(
+            durations: [1e30, .infinity, .nan, -50.0],
+            capacity: AlbumSideMedium.vinylMaxSideSeconds,
+            minimumSides: 2
+        )
+        XCTAssertEqual(bounds.count, 4)
+    }
 }
