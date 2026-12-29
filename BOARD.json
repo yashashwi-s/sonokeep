@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-29T18:55:00Z",
-  "now": "The twenty-fourth version passed every test on the Mac and on the iPhone. It is the new safe version. The twenty-fifth adds the walk as a first-time user and a second reading of the sync.",
+  "updated": "2026-12-29T19:55:00Z",
+  "now": "The Mac passed all tests again with the twenty-fifth version. The one red test on the iPhone was a real small fault and is repaired. The twenty-sixth version is being tested on both, and all test benches run once more on the app as it is joined now.",
   "limits": {
-    "at": "2026-12-29T18:43:00Z",
-    "window": 82,
-    "reset": "2026-12-29T19:30:00Z",
-    "week": 33
+    "at": "2026-12-29T19:42:00Z",
+    "window": 3,
+    "reset": "2026-12-30T00:30:00Z",
+    "week": 34
   },
   "cards": [
     {
@@ -584,16 +584,17 @@
       "title": "What a first-time user would have stumbled over",
       "type": "bug",
       "status": "testing",
-      "note": "Both apps were followed in the order a new person touches things. Repaired: Resume on Home could play another song, removing a music folder left the player empty while its song played on, a rule for ratings between two values could not be saved, and a radio station went on after the last window was closed.",
+      "note": "Both apps were followed twice in the order a new person touches things. Repaired: Resume on Home could play another song, removing a music folder left the player empty while its song played on, a rule for ratings between two values could not be saved, a radio station went on after the last window was closed, and opening a CUE sheet from the Finder reset the ratings of songs already in the library.",
       "commits": [
         "f46ed394",
         "ca8de750",
         "d308e7d9",
-        "76fa64dc"
+        "76fa64dc",
+        "d0ed5554"
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-29T18:55:00Z"
+      "updated": "2026-12-29T19:55:00Z"
     }
   ],
   "replies": []
