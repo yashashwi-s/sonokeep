@@ -6743,17 +6743,16 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     }
 
     private func storeSavedQueueSnapshot(_ saved: SavedQueue) async {
-        let activeID = saved.id
         if let database {
             do {
-                let updated = try await database.updateSavedQueuePlayback(saved)
+                _ = try await database.updateSavedQueuePlayback(saved)
                 guard !Task.isCancelled else { return }
-                if !updated && activeSavedQueueID == activeID { activeSavedQueueID = nil }
+                // This also notices when the saved queue is gone, and takes its name off the page.
                 await refreshSavedQueues()
             } catch {
                 if !Task.isCancelled { queueError = String(localized: "Couldn’t save your place in this queue.") }
             }
-        } else if let idx = savedQueues.firstIndex(where: { $0.id == activeID }) {
+        } else if let idx = savedQueues.firstIndex(where: { $0.id == saved.id }) {
             savedQueues[idx] = saved
         }
     }

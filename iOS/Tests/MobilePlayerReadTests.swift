@@ -341,4 +341,25 @@ final class MobilePlayerReadTests: XCTestCase {
         XCTAssertFalse(player.albumSessionController.isSessionActive)
         XCTAssertTrue(player.crossfadeEnabled)
     }
+
+    // MARK: - A saved queue deleted elsewhere
+
+    /// Deleted on the Mac and synced: its name stayed over the songs, also after the next start of the app.
+    func testTheNameOfADeletedSavedQueueLeavesThePlayer() async throws {
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        await player.play(tracks: try await writeSongs("A", "B"), startingAt: 0)
+        await player.saveCurrentQueue(named: "Drive")
+        let id = try XCTUnwrap(player.activeSavedQueueID)
+        try await Task.sleep(for: .milliseconds(200))
+        try await database.deleteSavedQueue(id: id)
+        await player.nextTrack()
+        for _ in 0..<200 where player.activeSavedQueueID != nil || player.queueSourceLabel != nil {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertNil(player.activeSavedQueueID)
+        XCTAssertNil(player.queueSourceLabel)
+        XCTAssertTrue(player.savedQueues.isEmpty)
+        XCTAssertEqual(titles(player), ["A", "B"])
+    }
 }
