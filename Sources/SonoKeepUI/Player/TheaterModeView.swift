@@ -29,7 +29,20 @@ struct TheaterModeView: View {
     @FocusState private var focused: Bool
     private var listening: StudioListeningPreferences { state.studioListening }
     private var stageStyle: StudioStageStyle { state.studioAppearance.stageStyle }
-    private var track: Track? { state.currentTrack }
+    /// The radio is heard instead of the song that was paused for it.
+    private var track: Track? { state.isRadioPlayingInMenuBar ? nil : state.currentTrack }
+    private var shownTitle: String {
+        if let track { return track.displayTitle }
+        let radio = state.internetRadioPlayer
+        guard state.isRadioPlayingInMenuBar, let station = radio.activeStation else { return String(localized: "Not Playing") }
+        return radio.liveTitle.isEmpty ? station.name : radio.liveTitle
+    }
+    private var shownArtist: String {
+        if let track { return track.artistDisplay }
+        guard state.isRadioPlayingInMenuBar else { return "SonoKeep" }
+        let artist = state.internetRadioPlayer.liveArtist
+        return artist.isEmpty ? String(localized: "Live Radio") : artist
+    }
     private var show: Bool { chrome || hovered || focused || sleeveFocused || showSignalPath || scrubbing || showPracticePopover || voiceOver }
     private var stageVisible: Bool {
         embedded ? (visible && !state.theaterPresented && !state.showsMusicWorkspace) : visible
@@ -298,14 +311,14 @@ struct TheaterModeView: View {
         let titleTracking: CGFloat = p.resolved?.typography == .editorialSerif ? 0 : -0.35
 
         let metadataColumn = VStack(alignment: .leading, spacing: 8) {
-            Text(track?.displayTitle ?? String(localized: "Not Playing"))
+            Text(shownTitle)
                 .font(titleFont)
                 .tracking(titleTracking)
                 .foregroundStyle(p.ink)
                 .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
 
-            Text(track?.artistDisplay ?? "SonoKeep")
+            Text(shownArtist)
                 .font(.system(size: isHorizontal ? 20 : 18, weight: .medium))
                 .foregroundStyle(p.playerAccent)
                 .lineLimit(2)
@@ -372,13 +385,13 @@ struct TheaterModeView: View {
             .onHover { sleeveHovered = $0 }
 
             VStack(spacing: 4) {
-                Text(track?.displayTitle ?? String(localized: "Not Playing"))
+                Text(shownTitle)
                     .font(p.resolved?.typography == .editorialSerif
                           ? .system(size: 24, weight: .semibold, design: .serif)
                           : .system(size: 24, weight: .semibold))
                     .foregroundStyle(p.ink)
                     .lineLimit(1)
-                Text(track?.artistDisplay ?? "SonoKeep")
+                Text(shownArtist)
                     .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(p.playerAccent)
                     .lineLimit(1)
@@ -406,11 +419,11 @@ struct TheaterModeView: View {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .center, spacing: 16) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(track?.displayTitle ?? String(localized: "Not Playing"))
+                            Text(shownTitle)
                                 .font(.system(size: 22, weight: .semibold))
                                 .foregroundStyle(p.ink)
                                 .lineLimit(1)
-                            Text(track?.artistDisplay ?? "SonoKeep")
+                            Text(shownArtist)
                                 .font(.system(size: 15, weight: .regular))
                                 .foregroundStyle(p.secondaryInk)
                                 .lineLimit(1)
@@ -427,11 +440,11 @@ struct TheaterModeView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(track?.displayTitle ?? String(localized: "Not Playing"))
+                        Text(shownTitle)
                             .font(.system(size: 20, weight: .semibold))
                             .foregroundStyle(p.ink)
                             .lineLimit(1)
-                        Text(track?.artistDisplay ?? "SonoKeep")
+                        Text(shownArtist)
                             .font(.system(size: 15, weight: .regular))
                             .foregroundStyle(p.secondaryInk)
                             .lineLimit(1)
@@ -484,8 +497,8 @@ struct TheaterModeView: View {
     private var albumReadout: some View {
         let template = state.studioWorkspace.transportMetadata
         let metadata = track.map { template.resolve(for: $0, virtualTags: state.virtualTags) }
-        let title = template.preset == .custom && template.line1Tokens.isEmpty ? "" : metadata?.line1 ?? String(localized: "Not Playing")
-        let byline = metadata?.line2 ?? "SonoKeep"
+        let title = template.preset == .custom && template.line1Tokens.isEmpty ? "" : metadata?.line1 ?? shownTitle
+        let byline = metadata?.line2 ?? shownArtist
         return VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 if !title.isEmpty {
@@ -535,9 +548,9 @@ struct TheaterModeView: View {
 
     private func credits(alignment: HorizontalAlignment, titleLines: Int = 1) -> some View {
         VStack(alignment: alignment, spacing: 4) {
-            Text(track?.displayTitle ?? String(localized: "Not Playing")).font(.system(size: titleLines > 1 ? 24 : 28, weight: .bold))
-                .lineLimit(titleLines).multilineTextAlignment(alignment == .leading ? .leading : .center).help(track?.displayTitle ?? "")
-            Text(track?.artistDisplay ?? "SonoKeep").font(.title3.weight(.medium)).foregroundStyle(p.playerAccent)
+            Text(shownTitle).font(.system(size: titleLines > 1 ? 24 : 28, weight: .bold))
+                .lineLimit(titleLines).multilineTextAlignment(alignment == .leading ? .leading : .center).help(track == nil ? "" : shownTitle)
+            Text(shownArtist).font(.title3.weight(.medium)).foregroundStyle(p.playerAccent)
             if let album = track?.album { Text(album).font(.body).foregroundStyle(p.secondaryInk) }
         }.lineLimit(1)
     }
@@ -582,6 +595,10 @@ struct TheaterModeView: View {
     private var seekBar: some View {
         NowPlayingScrubBarView(progress: state.playbackProgress, fallbackDurationSeconds: track?.effectiveDurationSeconds ?? 0,
                                onSeek: { state.seek(to: $0) }, editingChanged: { scrubbing = $0 })
+            // The radio has no place to go to, and this would be the place of the song that waits.
+            .opacity(state.isRadioPlayingInMenuBar ? 0 : 1)
+            .disabled(state.isRadioPlayingInMenuBar)
+            .accessibilityHidden(state.isRadioPlayingInMenuBar)
     }
 
     private var transport: some View {
