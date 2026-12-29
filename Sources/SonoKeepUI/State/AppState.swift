@@ -3636,6 +3636,16 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
         }
 
+        // A new output that cannot be opened, for one. Play goes on in the same song from where it stopped.
+        playbackEngine.onRestartFailed = { [weak self] track, seconds, error in
+            guard let self else { return }
+            self.endAlbumSessionOnInterrupt()
+            self.showToast(String(localized: "Playback Error"), detail: "\(track.displayTitle): \(error.plainText)", isError: true)
+            if let shown = self.currentTrack, shown.id == track.id, self.queueManager.currentTrackID == track.id {
+                self.wait(in: shown, at: seconds)
+            }
+        }
+
         playbackEngine.onReadError = { [weak self] failedTrack, error in
             Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -6007,9 +6017,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             stopNeedleDrop()
         }
         cancelFadeOutAndStop(restoreVolume: true)
-        if let waiting = placeToStart, waiting.trackID == currentTrack?.id, playbackEngine.status == .stopped {
-            // The engine still has the song from before.
-            placeToStart = (waiting.trackID, max(0, seconds))
+        if playbackEngine.status == .stopped, let track = currentTrack,
+           placeToStart?.trackID == track.id || playbackEngine.currentTrack?.id != track.id {
+            // The engine still has the song from before, or none.
+            placeToStart = (track.id, max(0, seconds))
             playbackProgress.currentTimeSeconds = max(0, seconds)
             return
         }
@@ -6031,7 +6042,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     @discardableResult
     internal func startPlaybackOfCurrentQueueTrack(ignoreSavedResume: Bool = false, startAt place: Double? = nil) async -> Bool {
+        await startCurrentQueueTrack(ignoreSavedResume: ignoreSavedResume, startAt: place) == .started
+    }
+
+    /// `overtaken`: another song, Stop or the sleep timer came while this one was still being opened.
+    private enum SongStart { case started, failed, overtaken }
+
+    private func startCurrentQueueTrack(ignoreSavedResume: Bool = false, startAt place: Double? = nil) async -> SongStart {
         playbackCommandCount &+= 1
+        let commandCount = playbackCommandCount
         placeToStart = nil
         stoppedBecauseSongEnded = false
         // A fade-out belongs to the music it was asked for. It must not stop what is started now.
@@ -6053,7 +6072,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         guard let tid = queueManager.currentTrackID,
               var track = await resolveFullTrack(id: tid),
               // In a large library a song may come from the database. Next was pressed again meanwhile, and that song has started.
-              queueManager.currentTrackID == tid else { return false }
+              queueManager.currentTrackID == tid else { return .failed }
         // In a smaller library the song itself knows it, also a newer place that came from the phone.
         if tracksByID[tid] == nil, let place = placesInRecordings[tid] { track.resumePositionSeconds = place }
         self.currentTrack = track
@@ -6075,6 +6094,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
         do {
             try await playbackEngine.play(track: track, startAt: start)
+            guard playbackCommandCount == commandCount, playbackEngine.status != .stopped else { return .overtaken }
             if start > 0 { self.lastObservedPlaybackTime = start }
             if place == nil, shouldResume, let pos = savedResume {
                 let formatted = ResumePlaybackHelper.formattedTimestamp(pos)
@@ -6095,13 +6115,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 await discordPresence.updatePresence(track: track, elapsedSeconds: start, isPlaying: true)
             }
             #endif
-            return playbackEngine.currentTrack?.id == track.id
+            return playbackEngine.currentTrack?.id == track.id ? .started : .overtaken
         } catch {
             playbackEngine.stop()
             playbackStatus = .stopped
             endAlbumSessionOnInterrupt()
             showToast(String(localized: "Playback Error"), detail: error.plainText, isError: true)
-            return false
+            return .failed
         }
     }
 
@@ -6415,9 +6435,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 continue
             }
             syncQueueSnapshot()
-            if await startPlaybackOfCurrentQueueTrack() {
+            switch await startCurrentQueueTrack() {
+            case .started:
                 scheduleAutoDJTopUpIfNeeded()
                 return
+            case .overtaken:
+                return
+            case .failed:
+                break
             }
             // Not a failure when the user picked something else in the meantime.
             guard playbackEngine.status == .stopped, queueManager.currentTrackID == nextID else { return }

@@ -3371,6 +3371,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     public var onSleepTimerExpired: (() -> Void)?
     /// Playback stopped because of an error.
     public var onPlaybackError: ((Track?, Error) -> Void)?
+    /// The song could not go on at `seconds` on a new output, or after the output had been away. Playback has stopped.
+    public var onRestartFailed: (@MainActor (_ track: Track, _ seconds: Double, Error) -> Void)?
     /// A song could not be read to its end. What came before the damage still plays, then `onTrackFinished` follows.
     public var onReadError: ((Track?, Error) -> Void)?
     /// Invoked on the main actor when an isolated private preview (EarMatch sweep or Bench excerpt) finishes naturally at EOF.
@@ -3427,7 +3429,11 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     /// to drop stale async continuations, reader events, and render callbacks.
     internal private(set) var playbackGeneration: UInt64 = 0
 
-    private let readerQueue = DispatchQueue(label: "audio.sonokeep.audio.reader", qos: .userInteractive)
+    /// Replaced when a read never comes back from a drive that is gone, see `waitForReaderQueueDrainAsync`.
+    internal private(set) var readerQueue = AudioPlaybackEngine.makeReaderQueue()
+    private static func makeReaderQueue() -> DispatchQueue {
+        DispatchQueue(label: "audio.sonokeep.audio.reader", qos: .userInteractive)
+    }
     private var activeReaderSession: ReaderSession?
     private let feederLock = NSLock()
     private var activeFeeder: GaplessStreamFeeder?
@@ -3502,7 +3508,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     var sleepFadeTriggered: Bool = false {
         didSet { if sleepFadeTriggered != oldValue { refreshBitPerfectAndSignalPath() } }
     }
-    /// The last song ended with "sleep at the end of the track (or album)" set, so nothing may follow it.
+    /// The sleep timer has stopped the music, so nothing may follow the last song.
     public private(set) var didStopForSleepTimer = false
     private var isDoPSleepStopPending: Bool = false
 
@@ -3515,12 +3521,15 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     }
     private var loadingRequest: LoadingRequest?
     private var pendingLoadSeekSeconds: Double?
-    private var isPauseRequestedWhileLoading: Bool = false
+    internal private(set) var isPauseRequestedWhileLoading: Bool = false
     private var lastExternalRateRestart: Date?
     private var externalRateRestartTask: Task<Void, Never>?
     /// End of stream reached while paused with the last samples still in the output latency window.
     private var pendingStreamCompletion: (track: Track?, generation: UInt64)?
-    private let feederControlQueue = DispatchQueue(label: "audio.sonokeep.audio.feeder-control", qos: .userInitiated)
+    private var feederControlQueue = AudioPlaybackEngine.makeFeederControlQueue()
+    private static func makeFeederControlQueue() -> DispatchQueue {
+        DispatchQueue(label: "audio.sonokeep.audio.feeder-control", qos: .userInitiated)
+    }
     #if os(macOS)
     private var wakeObserver: NSObjectProtocol?
     #endif
@@ -3791,9 +3800,10 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                 Task { @MainActor [weak self] in
                     guard let self, self.currentTrack?.id == track.id, self.status == .playing else { return }
                     do {
-                        try await self.playInternal(track: track, startAt: resumeAt, isPrivateAudition: isPrivate)
+                        try await self.playInternal(track: track, startAt: resumeAt, isPrivateAudition: isPrivate, keepsNext: true)
                     } catch {
                         self.refreshBitPerfectAndSignalPath()
+                        if !isPrivate { self.onRestartFailed?(track, resumeAt, error) }
                     }
                 }
                 return
@@ -3867,12 +3877,21 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     /// Reopens `track` on the current output, keeping a private ABX audition private.
     private func restartPlayback(track: Track, at seconds: Double) {
         let isPrivate = isPrivateABXAuditionActive
+        let before = status
+        let generation = playbackGeneration
         Task { @MainActor [weak self] in
             guard let self else { return }
+            // Unplugged, paused or another song chosen in the moment before this runs: then nothing may start here.
+            if before == .playing, self.status == .paused, !self.needsOutputRebuildOnResume {
+                self.teardownOutputStreamsOnly(releaseHog: true)
+                self.needsOutputRebuildOnResume = true
+            }
+            guard self.status == before, before != .loading || self.playbackGeneration == generation else { return }
             do {
-                try await self.playInternal(track: track, startAt: seconds, isPrivateAudition: isPrivate)
+                try await self.playInternal(track: track, startAt: seconds, isPrivateAudition: isPrivate, keepsNext: true)
             } catch {
                 self.stop()
+                if !isPrivate { self.onRestartFailed?(track, seconds, error) }
             }
         }
     }
@@ -3880,18 +3899,22 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     /// Restarts a track that was still loading for an output that has since been replaced.
     private func restartInterruptedLoad(_ request: LoadingRequest) {
         let seconds = pendingLoadSeekSeconds ?? request.startSeconds
-        let shouldPause = isPauseRequestedWhileLoading
+        let generation = playbackGeneration
         Task { @MainActor [weak self] in
-            guard let self else { return }
+            // Another song or Stop came first. A song that is opened now finds the new output by itself.
+            guard let self, self.playbackGeneration == generation else { return }
+            let shouldPause = self.status == .loading ? self.isPauseRequestedWhileLoading : self.status == .paused
             do {
                 try await self.playInternal(
                     track: request.track,
                     startAt: seconds,
                     isPrivateAudition: request.isPrivateAudition,
-                    pauseWhenReady: shouldPause
+                    pauseWhenReady: shouldPause,
+                    keepsNext: true
                 )
             } catch {
                 self.stop()
+                if !request.isPrivateAudition { self.onRestartFailed?(request.track, seconds, error) }
             }
         }
     }
@@ -3926,7 +3949,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         track: Track,
         startAt seconds: Double,
         isPrivateAudition: Bool,
-        pauseWhenReady: Bool = false
+        pauseWhenReady: Bool = false,
+        keepsNext: Bool = false
     ) async throws {
         benchProbe.stopListening()
         loadingRequest = LoadingRequest(track: track, startSeconds: seconds, isPrivateAudition: isPrivateAudition)
@@ -4090,6 +4114,9 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             isDoPActive = decFormat.isDoP
             directHALRejectedForCurrentTrack = false
 
+            // Only the output is new, not the song. The app announced what follows once and does not do it again.
+            let queuedNext = keepsNext && (currentTrack?.id == track.id || nextTrack?.id != track.id) ? nextTrack : nil
+
             // Configure ring buffer, DSP, ReplayGain, feeder, and render state, then pre-fill
             try await configureAndStartPipeline(
                 track: track,
@@ -4099,6 +4126,10 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             )
 
             guard generation == playbackGeneration else { return }
+
+            // It is only opened to wait at its place, so nothing of it may be heard yet.
+            let startsSilent = isPauseRequestedWhileLoading
+            if startsSilent { renderState.startFade(to: 0.0, durationMs: 0.0) }
 
             // Start hardware output stream
             if decFormat.isDoP {
@@ -4201,24 +4232,30 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             startRenderEventTimer()
             startPositionTimer()
 
+            if let queuedNext, nextTrack == nil { preloadNext(track: queuedNext) }
+
             let pendingSeek = pendingLoadSeekSeconds
             let shouldPause = isPauseRequestedWhileLoading
             pendingLoadSeekSeconds = nil
             isPauseRequestedWhileLoading = false
-            if shouldPause { pause() }
+            if shouldPause {
+                pause()
+                currentTimeSeconds = max(0.0, effectiveStartSeconds)
+            } else if startsSilent {
+                renderState.startFade(to: 1.0, durationMs: min(25.0, pauseFadeMilliseconds))
+            }
             if let pendingSeek { try? await seek(to: pendingSeek) }
         } catch {
-            // Reset status from .loading to .stopped on failure if still the active generation
-            if generation == playbackGeneration {
-                loadingRequest = nil
-                pendingLoadSeekSeconds = nil
-                isPauseRequestedWhileLoading = false
-                stopReaderAndEngine(releaseHog: true)
-                isDoPActive = false
-                isCurrentlyCrossfading = false
-                setStatus(.stopped)
-                refreshBitPerfectAndSignalPath()
-            }
+            // Another song was chosen or the music was stopped meanwhile. A caller told of this error would stop that song.
+            guard generation == playbackGeneration else { return }
+            loadingRequest = nil
+            pendingLoadSeekSeconds = nil
+            isPauseRequestedWhileLoading = false
+            stopReaderAndEngine(releaseHog: true)
+            isDoPActive = false
+            isCurrentlyCrossfading = false
+            setStatus(.stopped)
+            refreshBitPerfectAndSignalPath()
             throw error
         }
     }
@@ -4504,8 +4541,12 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             return
         }
         guard status == .playing else { return }
+        // The clock is up to a quarter of a second behind. Resuming on another output would play that much again.
+        let place = positionForRestart
         setStatus(.paused)
         stopPositionTimer()
+        currentTimeSeconds = place
+        notifyPositionUpdated(place, durationSeconds)
         renderState.startFade(to: 0.0, durationMs: pauseFadeMilliseconds, actionOnComplete: .pauseWhenSilent)
     }
 
@@ -4528,15 +4569,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         if needsOutputRebuildOnResume || (halOutputStream == nil && avEngine == nil) {
             needsOutputRebuildOnResume = false
             didTemporarilyResumeMainOutputForPrivateReplay = false
-            let resumePos = currentTimeSeconds
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                do {
-                    try await self.play(track: track, startAt: resumePos)
-                } catch {
-                    self.stop()
-                }
-            }
+            restartPlayback(track: track, at: currentTimeSeconds)
             return
         }
 
@@ -4551,15 +4584,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         // Never resume DoP if Exclusive/Hog Mode could not be re-acquired -> reopen cleanly via play().
         // While paused, anyone could change the device. Fewer than 24 bits or another rate would turn DoP into noise.
         if isDoPActive, !isExclusiveModeActive || !(halOutputStream?.deviceStillTakesDoP ?? false) {
-            let resumePos = currentTimeSeconds
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                do {
-                    try await self.play(track: track, startAt: resumePos)
-                } catch {
-                    self.stop()
-                }
-            }
+            restartPlayback(track: track, at: currentTimeSeconds)
             return
         }
 
@@ -4567,30 +4592,14 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             do {
                 try hal.start()
             } catch {
-                let resumePos = currentTimeSeconds
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    do {
-                        try await self.play(track: track, startAt: resumePos)
-                    } catch {
-                        self.stop()
-                    }
-                }
+                restartPlayback(track: track, at: currentTimeSeconds)
                 return
             }
         } else if let engine = avEngine, !engine.isRunning {
             do {
                 try engine.start()
             } catch {
-                let resumePos = currentTimeSeconds
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    do {
-                        try await self.play(track: track, startAt: resumePos)
-                    } catch {
-                        self.stop()
-                    }
-                }
+                restartPlayback(track: track, at: currentTimeSeconds)
                 return
             }
         }
@@ -4700,15 +4709,16 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         // Stop current reader asynchronously (never blocking @MainActor with readerQueue.sync)
         activeReaderSession?.cancel()
         activeReaderSession = nil
-        await waitForReaderQueueDrainAsync()
+        let isReaderFree = await waitForReaderQueueDrainAsync()
         guard generation == playbackGeneration else { return }
 
         // If the reader already promoted to the next track near track end (or feeder is absent),
         // fall back to full play(track:startAt:) instead of seeking inside the next track's decoder!
-        guard let feeder = currentActiveFeeder(), feeder.currentTrack.id == track.id else {
+        guard isReaderFree, let feeder = currentActiveFeeder(), feeder.currentTrack.id == track.id else {
             // The status is read now, not before the waits above: Pause or Play may have been pressed in between.
             try await playInternal(
-                track: track, startAt: clamped, isPrivateAudition: isPrivateABXAuditionActive, pauseWhenReady: status != .playing
+                track: track, startAt: clamped, isPrivateAudition: isPrivateABXAuditionActive, pauseWhenReady: status != .playing,
+                keepsNext: true
             )
             return
         }
@@ -4768,6 +4778,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         notifyPositionUpdated(clamped, durationSeconds)
 
         startReaderLoop(feeder: feeder, generation: generation, sampleRate: currentOutputSampleRate, initialMediaSeconds: clamped)
+        // With Repeat One the song that was read here may be the repeat already. Then nothing is queued behind it any more.
+        if let next = nextTrack, next.id == track.id { preloadNext(track: next) }
         if isPlayingNow {
             try? await Task.sleep(nanoseconds: 10_000_000)
             guard generation == playbackGeneration, status == .playing else { return }
@@ -5092,6 +5104,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         sleepTimer = SleepTimerState(mode: .endOfAlbum, targetDate: nil, fadeOutSeconds: max(0.5, fadeOutSeconds))
         endRunningSleepFade()
         updateFeederTransitionAllowance()
+        if let current = currentTrack, let next = nextTrack, !Self.isSameAlbum(current, next) { dropBufferedTransition() }
     }
 
     public func cancelSleepTimer() {
@@ -5316,7 +5329,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     }
 
     private func closeFeederOffMainActor(_ feeder: GaplessStreamFeeder) {
-        readerQueue.async {
+        // Not on the reader's queue: this waits for a read that may never come back.
+        DispatchQueue.global(qos: .utility).async {
             feeder.closeAll()
         }
     }
@@ -5327,13 +5341,29 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         }
     }
 
-    private func waitForReaderQueueDrainAsync() async {
+    /// Waits until the reader that was cancelled has left its queue. A read from a network drive that is gone can hang for
+    /// minutes, and no other song would play until then. After two seconds the queue is left to it: once the read comes
+    /// back, the reader sees that it was cancelled and touches nothing any more. Returns `false` in that case.
+    @discardableResult
+    private func waitForReaderQueueDrainAsync() async -> Bool {
         let queue = readerQueue
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            queue.async {
-                continuation.resume()
+        let isAnswered = OSAllocatedUnfairLock(initialState: false)
+        let drained = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            @Sendable func answer(_ drained: Bool) {
+                let isFirst = isAnswered.withLock { answered in
+                    defer { answered = true }
+                    return !answered
+                }
+                if isFirst { continuation.resume(returning: drained) }
             }
+            queue.async { answer(true) }
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 2) { answer(false) }
         }
+        if !drained, queue === readerQueue {
+            readerQueue = Self.makeReaderQueue()
+            feederControlQueue = Self.makeFeederControlQueue()
+        }
+        return drained
     }
 
     private func seekFeederOffMainActor(feeder: GaplessStreamFeeder, toSeconds seconds: Double) async throws {
@@ -5942,7 +5972,13 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     private func handleSleepFadeFinished(generation: UInt64) {
         guard generation == playbackGeneration else { return }
         isDoPSleepStopPending = false
-        stop(fadingOut: false)
+        stopForSleepTimer(fadingOut: false)
+    }
+
+    /// Remembered in `didStopForSleepTimer`: the app may just be choosing the next song, and none may start any more.
+    private func stopForSleepTimer(fadingOut: Bool = true) {
+        stop(fadingOut: fadingOut)
+        didStopForSleepTimer = true
         cancelSleepTimer()
         onSleepTimerExpired?()
     }
@@ -5967,7 +6003,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     private func wireDeviceHotPlug() {
         deviceManager.onDefaultDeviceChanged = { [weak self] newDefault in
             Task { @MainActor in
-                guard let self, self.pinnedOutputDeviceUID == nil else { return }
+                // While the output picked in SonoKeep is away, the Mac's default stands in for it, also when it changes.
+                guard let self, self.chosenOutputDeviceUID == nil else { return }
                 let isActive = (self.status == .playing || self.status == .loading)
                 // Taking exclusive access can make macOS move the system default elsewhere. That is not a request to switch.
                 if isActive, self.isExclusiveModeActive, !self.activeOutputDeviceHasDisappeared { return }
@@ -5979,7 +6016,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                     // Unplugged headphones move the default a moment before they vanish from the device list.
                     // Wait for that, so music is paused rather than carried on through the speakers.
                     try? await Task.sleep(nanoseconds: 250_000_000)
-                    guard self.pinnedOutputDeviceUID == nil else { return }
+                    guard self.chosenOutputDeviceUID == nil else { return }
                     target = self.deviceManager.defaultOutputDevice()
                 }
                 self.applyResolvedOutputDeviceChange(target)
@@ -6036,7 +6073,12 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                 guard let self else { return }
                 if let activeUID = self.activeOutputDeviceUID {
                     if let refreshed = devices.first(where: { $0.uid == activeUID }) {
-                        self.activeOutputDevice = refreshed
+                        if let known = self.activeOutputDevice, known.deviceID != refreshed.deviceID {
+                            // Gone and back before anyone looked. The stream still belongs to the old number, so it is silent.
+                            self.applyResolvedOutputDeviceChange(refreshed)
+                        } else {
+                            self.activeOutputDevice = refreshed
+                        }
                     } else {
                         self.handleActiveDeviceLost()
                     }
@@ -6304,7 +6346,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     /// The reader works seconds ahead, so the next song may already be buffered or mixed in when the listener asks to
     /// stop after this one. Reading the current song again from here leaves the next one out.
     public func dropBufferedTransition() {
-        guard status == .playing, let track = currentTrack, let feeder = currentActiveFeeder() else { return }
+        guard status == .playing || status == .paused, let track = currentTrack, let feeder = currentActiveFeeder() else { return }
         let generation = playbackGeneration
         feederControlQueue.async { [weak self] in
             guard feeder.isCrossfading || feeder.currentTrack.id != track.id else { return }
@@ -6684,9 +6726,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                             try? await Task.sleep(nanoseconds: 40_000_000)
                             guard let self, self.isDoPSleepStopPending, self.playbackGeneration == gen else { return }
                             self.isDoPSleepStopPending = false
-                            self.stop()
-                            self.cancelSleepTimer()
-                            self.onSleepTimerExpired?()
+                            self.stopForSleepTimer()
                         }
                     }
                     return
@@ -6697,14 +6737,10 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                     if self.status == .playing {
                         self.renderState.startSleepFadeOut(durationSeconds: max(0.5, remaining))
                     } else {
-                        self.stop()
-                        self.cancelSleepTimer()
-                        self.onSleepTimerExpired?()
+                        self.stopForSleepTimer()
                     }
                 } else if remaining <= 0 {
-                    self.stop()
-                    self.cancelSleepTimer()
-                    self.onSleepTimerExpired?()
+                    self.stopForSleepTimer()
                 }
             }
         }
