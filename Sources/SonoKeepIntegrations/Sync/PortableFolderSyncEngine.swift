@@ -1218,27 +1218,40 @@ public final class PortableFolderSyncEngine: Sendable {
                 if !destinationInsideDrive {
                     estBytes = 0
                 } else if willTranscode {
+                    let duration = track.effectiveDurationSeconds
                     switch Self.effectiveRule(for: track, rule: profile.transcodeRule) {
                     case .transcodeLosslessToAAC(let kbps):
-                        estBytes = Int64(max(64_000, track.effectiveDurationSeconds * Double(kbps) * 125.0))
+                        let rawEst = duration.isFinite ? duration * Double(max(0, kbps)) * 125.0 : .nan
+                        if rawEst.isFinite, rawEst < Double(Int64.max) {
+                            estBytes = max(64_000, Int64(clamped: rawEst))
+                        } else {
+                            estBytes = max(64_000, srcSize)
+                        }
                     case _ where Self.cueSection(of: track) != nil:
                         // Only this track's share of the album file, at a typical lossless ratio.
-                        let pcmBytesPerSecond = Double(track.sampleRate) * Double(max(1, track.channels)) * Double(max(16, track.bitDepth)) / 8.0
-                        estBytes = Int64(max(128_000, track.effectiveDurationSeconds * pcmBytesPerSecond * 0.7))
+                        let pcmBytesPerSecond = Double(max(0, track.sampleRate)) * Double(max(1, track.channels)) * Double(max(16, track.bitDepth)) / 8.0
+                        let rawEst = duration.isFinite ? duration * pcmBytesPerSecond * 0.7 : .nan
+                        if rawEst.isFinite, rawEst < Double(Int64.max) {
+                            estBytes = max(128_000, Int64(clamped: rawEst))
+                        } else {
+                            estBytes = max(128_000, srcSize)
+                        }
                     case .transcodeHiResToALAC16_44:
-                        estBytes = Int64(max(128_000, Double(srcSize) * 0.45))
+                        estBytes = max(128_000, Int64(clamped: Double(max(0, srcSize)) * 0.45))
                     default:
                         estBytes = max(128_000, srcSize)
                     }
                 } else {
                     estBytes = max(0, srcSize)
                 }
-                bytesToWrite += estBytes
+                let (nextBytesToWrite, writeOverflow) = bytesToWrite.addingReportingOverflow(estBytes)
+                bytesToWrite = writeOverflow ? Int64.max : nextBytesToWrite
                 if destinationInsideDrive,
                    let previous = existingManifest?.entries[key],
                    planPathCache.isSafeRelativePath(previous.relativePath, checkLeafSymlink: true),
                    fm.fileExists(atPath: destinationURL.appendingPathComponent(previous.relativePath).path) {
-                    bytesToFree += max(0, previous.syncedByteSize)
+                    let (nextBytesToFree, freeOverflow) = bytesToFree.addingReportingOverflow(max(0, previous.syncedByteSize))
+                    bytesToFree = freeOverflow ? Int64.max : nextBytesToFree
                 }
                 items.append(PortableSyncItem(
                     trackID: track.id,

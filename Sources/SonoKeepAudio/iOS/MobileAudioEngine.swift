@@ -419,8 +419,11 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                     maxFramesBeforeB = Int(min(Int64(remainingInRequest), inputRemaining))
                 } else {
                     let ratio = outputSampleRate / max(1.0, primaryDecoder.format.sampleRate)
-                    let estOut = max(1, Int(floor(Double(inputRemaining) * ratio)))
-                    maxFramesBeforeB = min(remainingInRequest, estOut)
+                    maxFramesBeforeB = AudioFrameBoundsMath.clampedResampledOutputFrames(
+                        inputRemaining: inputRemaining,
+                        ratio: ratio,
+                        limit: remainingInRequest
+                    )
                 }
 
                 let framesRead = try primaryResampler.readStereoFrames(
@@ -646,8 +649,11 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                     chunkRequest = min(chunkRequest, Int(min(Int64(remainingInRequest), inputRemaining)))
                 } else {
                     let ratio = outputSampleRate / max(1.0, primaryDecoder.format.sampleRate)
-                    let estOut = max(1, Int(floor(Double(inputRemaining) * ratio)))
-                    chunkRequest = min(chunkRequest, estOut)
+                    chunkRequest = AudioFrameBoundsMath.clampedResampledOutputFrames(
+                        inputRemaining: inputRemaining,
+                        ratio: ratio,
+                        limit: chunkRequest
+                    )
                 }
             }
             if !stopAtEndOfCurrentTrack,
@@ -666,9 +672,12 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                     let remainingSec = Double(max(0, effectivePrimaryTotalFrames - primaryDecoder.currentFrame)) / primarySR
                     let effectiveXfadeSec = crossfadeSecondsLocked(primaryFrames: effectivePrimaryTotalFrames)
                     let secUntilXfade = remainingSec - effectiveXfadeSec
-                    if secUntilXfade > 0.0 {
-                        let framesUntilXfade = max(1, Int((secUntilXfade * outputSampleRate).rounded()))
-                        chunkRequest = min(chunkRequest, framesUntilXfade)
+                    if secUntilXfade.isFinite && secUntilXfade > 0.0 {
+                        chunkRequest = AudioFrameBoundsMath.clampedFramesUntilCrossfade(
+                            secondsUntilCrossfade: secUntilXfade,
+                            outputSampleRate: outputSampleRate,
+                            limit: chunkRequest
+                        )
                     }
                 }
             }

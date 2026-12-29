@@ -325,7 +325,7 @@ public enum HarmonicFlowPlanner {
             parts.append(String(localized: "key unknown"))
         }
         if let fromBPM = from.bpm, let toBPM = to.bpm {
-            var text = String(localized: "\(Int(fromBPM.rounded())) → \(Int(toBPM.rounded())) BPM")
+            var text = String(localized: "\(Int(clamped: fromBPM.rounded())) → \(Int(clamped: toBPM.rounded())) BPM")
             switch tempo?.relation {
             case .halfTime: text += String(localized: " (half-time)")
             case .doubleTime: text += String(localized: " (double-time)")
