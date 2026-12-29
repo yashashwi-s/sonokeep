@@ -2356,10 +2356,11 @@ public final class PortableFolderSyncEngine: Sendable {
     }
 
     /// Resolves tags to embed in a transcoded copy on the drive:
-    /// CUE tracks keep their library row as-is; whole files take each tag present in the current source file,
-    /// fall back to the library row where the file has none, and apply library-only `userEditedFields` on top.
+    /// CUE tracks and version 1.0 legacy-guarded rows keep their library row as-is;
+    /// whole files take tags from the current source file, fall back to the library row where the file has none,
+    /// keep library-present ReplayGain loudness/peak and library lyrics, and apply `userEditedFields` on top.
     internal static func trackForTranscodeTags(from track: Track, sourceURL: URL) -> Track {
-        guard track.cueSheetPath == nil, track.cueTrackNumber == nil else {
+        guard track.cueSheetPath == nil, track.cueTrackNumber == nil, !track.hasLegacyMetadataGuard else {
             return track
         }
         guard let (onDisk, _) = try? MetadataIO.readTrack(at: sourceURL) else {
@@ -2369,6 +2370,9 @@ public final class PortableFolderSyncEngine: Sendable {
     }
 
     internal static func mergeTranscodeTags(library track: Track, file onDisk: Track) -> Track {
+        if track.hasLegacyMetadataGuard {
+            return track
+        }
         var merged = track
         if !onDisk.title.isEmpty { merged.title = onDisk.title }
         if !onDisk.artists.isEmpty { merged.artists = onDisk.artists }
@@ -2424,20 +2428,30 @@ public final class PortableFolderSyncEngine: Sendable {
         if let v = onDisk.musicBrainzReleaseID, !v.isEmpty { merged.musicBrainzReleaseID = v }
         if let v = onDisk.musicBrainzArtistID, !v.isEmpty { merged.musicBrainzArtistID = v }
         if let v = onDisk.discogsReleaseID, !v.isEmpty { merged.discogsReleaseID = v }
-        if let v = onDisk.lyricsPlain, !v.isEmpty { merged.lyricsPlain = v }
-        if let v = onDisk.lyricsSyncedLRC, !v.isEmpty { merged.lyricsSyncedLRC = v }
-        if onDisk.hasLyricsFlag == true { merged.hasLyricsFlag = true }
-        if let v = onDisk.replayGainTrackDb { merged.replayGainTrackDb = v }
-        if let v = onDisk.replayGainTrackPeak { merged.replayGainTrackPeak = v }
-        if let v = onDisk.replayGainAlbumDb { merged.replayGainAlbumDb = v }
-        if let v = onDisk.replayGainAlbumPeak { merged.replayGainAlbumPeak = v }
 
-        let fileLyricsPlain = merged.lyricsPlain
-        let fileLyricsSynced = merged.lyricsSyncedLRC
+        // Loudness, peak, and lyrics may exist only in the library (e.g. Library Only mode,
+        // ReplayGain scanning, or database-only lyrics without writing to source audio files);
+        // keep library values when present and only fall back to the file when the library has none.
+        if (merged.lyricsPlain?.isEmpty ?? true), let v = onDisk.lyricsPlain, !v.isEmpty {
+            merged.lyricsPlain = v
+        }
+        if (merged.lyricsSyncedLRC?.isEmpty ?? true), let v = onDisk.lyricsSyncedLRC, !v.isEmpty {
+            merged.lyricsSyncedLRC = v
+        }
+        if onDisk.hasLyricsFlag == true || !(merged.lyricsPlain?.isEmpty ?? true) || !(merged.lyricsSyncedLRC?.isEmpty ?? true) {
+            merged.hasLyricsFlag = true
+        }
+        if merged.replayGainTrackDb == nil, let v = onDisk.replayGainTrackDb { merged.replayGainTrackDb = v }
+        if merged.replayGainTrackPeak == nil, let v = onDisk.replayGainTrackPeak { merged.replayGainTrackPeak = v }
+        if merged.replayGainAlbumDb == nil, let v = onDisk.replayGainAlbumDb { merged.replayGainAlbumDb = v }
+        if merged.replayGainAlbumPeak == nil, let v = onDisk.replayGainAlbumPeak { merged.replayGainAlbumPeak = v }
+
+        let resolvedLyricsPlain = merged.lyricsPlain
+        let resolvedLyricsSynced = merged.lyricsSyncedLRC
         merged.copyUserEdits(from: track)
         if track.hasLyricsFlag == true, track.lyricsPlain == nil, track.lyricsSyncedLRC == nil {
-            merged.lyricsPlain = fileLyricsPlain
-            merged.lyricsSyncedLRC = fileLyricsSynced
+            merged.lyricsPlain = resolvedLyricsPlain
+            merged.lyricsSyncedLRC = resolvedLyricsSynced
         }
         return merged
     }
