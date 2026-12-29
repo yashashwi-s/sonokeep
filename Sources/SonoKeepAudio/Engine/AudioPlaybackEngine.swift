@@ -3261,6 +3261,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     public var onSleepTimerExpired: (() -> Void)?
     /// Playback stopped because of an error.
     public var onPlaybackError: ((Track?, Error) -> Void)?
+    /// The song could not go on at `seconds` on a new output, or after the output had been away. Playback has stopped.
+    public var onRestartFailed: (@MainActor (_ track: Track, _ seconds: Double, Error) -> Void)?
     /// A song could not be read to its end. What came before the damage still plays, then `onTrackFinished` follows.
     public var onReadError: ((Track?, Error) -> Void)?
     /// Invoked on the main actor when an isolated private preview (EarMatch sweep or Bench excerpt) finishes naturally at EOF.
@@ -3684,6 +3686,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                         try await self.playInternal(track: track, startAt: resumeAt, isPrivateAudition: isPrivate, keepsNext: true)
                     } catch {
                         self.refreshBitPerfectAndSignalPath()
+                        if !isPrivate { self.onRestartFailed?(track, resumeAt, error) }
                     }
                 }
                 return
@@ -3771,6 +3774,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                 try await self.playInternal(track: track, startAt: seconds, isPrivateAudition: isPrivate, keepsNext: true)
             } catch {
                 self.stop()
+                if !isPrivate { self.onRestartFailed?(track, seconds, error) }
             }
         }
     }
@@ -3793,6 +3797,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                 )
             } catch {
                 self.stop()
+                if !request.isPrivateAudition { self.onRestartFailed?(request.track, seconds, error) }
             }
         }
     }

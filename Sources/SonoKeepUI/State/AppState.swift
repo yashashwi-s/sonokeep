@@ -3512,6 +3512,16 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
         }
 
+        // A new output that cannot be opened, for one. Play goes on in the same song from where it stopped.
+        playbackEngine.onRestartFailed = { [weak self] track, seconds, error in
+            guard let self else { return }
+            self.endAlbumSessionOnInterrupt()
+            self.showToast(String(localized: "Playback Error"), detail: "\(track.displayTitle): \(error.plainText)", isError: true)
+            if let shown = self.currentTrack, shown.id == track.id, self.queueManager.currentTrackID == track.id {
+                self.wait(in: shown, at: seconds)
+            }
+        }
+
         playbackEngine.onReadError = { [weak self] failedTrack, error in
             Task { @MainActor [weak self] in
                 guard let self else { return }
