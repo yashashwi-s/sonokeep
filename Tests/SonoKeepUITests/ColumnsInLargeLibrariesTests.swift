@@ -128,7 +128,10 @@ final class ColumnsInLargeLibrariesTests: XCTestCase {
             _ = try await state.virtualizedTrackStore.fetchPage(offset: 0, sort: sort, virtualTags: tags)
             large.show(count: songs.count, sort: sort, columns: columns, tags: tags)
             for column in columns.map(\.id) {
-                let expected = songs.indices.map { small.text(column, $0) }
+                // By album a large library shows the track numbers, as it always has; a small one counts the rows.
+                let expected = column == "trackNumber" && sort.field == "album"
+                    ? sorted.map { TrackNumberColumnPolicy.formattedTrackNumber(for: $0, displayIndex: 0, useAlbumTrackNumbers: true) }
+                    : songs.indices.map { small.text(column, $0) }
                 XCTAssertFalse(expected.contains { $0.isEmpty || $0 == "no cell" || $0 == "no text" }, "\(column): \(expected)")
                 let isSame = await eventually { songs.indices.allSatisfy { large.text(column, $0) == expected[$0] } }
                 XCTAssertTrue(isSame, "\(column) by \(sort.field): \(songs.indices.map { large.text(column, $0) }) instead of \(expected)")

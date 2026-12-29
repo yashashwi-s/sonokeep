@@ -4484,7 +4484,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 return TrackNumberColumnPolicy.formattedTrackNumber(
                     summary.trackNumber, disc: summary.discNumber, of: summary.discTotal,
                     displayIndex: displayIndex,
-                    useAlbumTrackNumbers: shouldUseAlbumTrackNumbers
+                    // A large library in the order of its albums has always shown the track numbers here.
+                    useAlbumTrackNumbers: shouldUseAlbumTrackNumbers || lastSortSpec.field == "album"
                 )
             case "title":
                 if let badge = ResumePlaybackHelper.formattedRemainingBadge(
