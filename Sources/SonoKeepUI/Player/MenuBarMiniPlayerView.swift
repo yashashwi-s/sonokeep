@@ -1157,6 +1157,8 @@ public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
 
     private var previousStyle: StudioMiniPlayerStyle?
     private var previousDock: StudioMiniPlayerDock = .floating
+    /// The displays when the panel was docked. macOS moves it itself when one is added, removed or changed.
+    internal var displaysWhenDocked: [NSRect] = []
     private var lastFloatingFrame: NSRect?
     private var savedPanelFrameOnDetach: NSRect?
 
@@ -1184,6 +1186,8 @@ public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
             persistFloatingFrame(panel.frame)
             return
         }
+        // `resizePanel` docks it again as soon as macOS has reported the change.
+        guard displaysWhenDocked == NSScreen.screens.map(\.frame) else { return }
         // Drag-away undocking (A7): dragging > 24 pt away from the docked screen edge restores Floating mode.
         let visible = (panel.screen ?? NSScreen.main)?.visibleFrame ?? panel.frame
         let dockedY = dock == .topEdge ? (visible.maxY - 52) : visible.minY
@@ -1292,6 +1296,7 @@ public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
                 panel.contentMinSize = dockedMin
                 panel.contentMaxSize = dockedMax
                 let y = dock == .topEdge ? (visible.maxY - dockedHeight) : visible.minY
+                displaysWhenDocked = NSScreen.screens.map(\.frame)
                 panel.setFrame(NSRect(x: visible.minX, y: y, width: visible.width, height: dockedHeight), display: true)
                 panel.level = settings.miniPlayerAlwaysOnTop ? .floating : .normal
                 previousDock = dock

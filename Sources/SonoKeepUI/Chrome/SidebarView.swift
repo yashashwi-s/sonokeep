@@ -25,6 +25,7 @@ public struct SidebarView: View {
         case deleteManualPlaylist(ManualPlaylist)
         case deleteSmartPlaylist(SmartPlaylist)
         case deletePlaylistFolder(PlaylistFolder)
+        case removeSource(LibrarySource)
         case removeSourceAndDeleteTracks(LibrarySource)
 
         var id: String {
@@ -32,6 +33,7 @@ public struct SidebarView: View {
             case .deleteManualPlaylist(let p): return "mp-\(p.id.uuidString)"
             case .deleteSmartPlaylist(let sp): return "sp-\(sp.id.uuidString)"
             case .deletePlaylistFolder(let f): return "pf-\(f.id.uuidString)"
+            case .removeSource(let s): return "keep-\(s.id.uuidString)"
             case .removeSourceAndDeleteTracks(let s): return "src-\(s.id.uuidString)"
             }
         }
@@ -41,6 +43,7 @@ public struct SidebarView: View {
             case .deleteManualPlaylist(let p): return String(localized: "Delete Playlist “\(p.name)”?")
             case .deleteSmartPlaylist(let sp): return String(localized: "Delete Smart Playlist “\(sp.name)”?")
             case .deletePlaylistFolder(let f): return String(localized: "Delete Folder “\(f.name)”?")
+            case .removeSource(let s): return String(localized: "Remove Source \"\(s.name)\"?")
             case .removeSourceAndDeleteTracks(let s): return String(localized: "Remove “\(s.name)” and Remove Tracks from Library?")
             }
         }
@@ -53,6 +56,8 @@ public struct SidebarView: View {
                 return String(localized: "This deletes the smart playlist rules. Your audio files and library tracks will not be removed.")
             case .deletePlaylistFolder:
                 return String(localized: "This deletes the playlist folder. Playlists inside it will remain in your library.")
+            case .removeSource(let s):
+                return String(localized: "Songs from “\(s.name)” stay in the library. New files in the folder are no longer added.")
             case .removeSourceAndDeleteTracks:
                 return String(localized: "This removes the source and removes all of its indexed track entries from SonoKeep’s library. Audio files on disk will not be deleted.")
             }
@@ -63,6 +68,7 @@ public struct SidebarView: View {
             case .deleteManualPlaylist: return String(localized: "Delete Playlist")
             case .deleteSmartPlaylist: return String(localized: "Delete Smart Playlist")
             case .deletePlaylistFolder: return String(localized: "Delete Folder")
+            case .removeSource: return String(localized: "Remove Source & Keep Indexed Tracks")
             case .removeSourceAndDeleteTracks: return String(localized: "Remove Source & Remove Tracks")
             }
         }
@@ -686,7 +692,8 @@ public struct SidebarView: View {
                         .disabled(!source.isOnline)
                         Divider()
                         Button("Remove Source (Keep Tracks)") {
-                            Task { await appState.removeSource(source, deleteTracks: false) }
+                            // The folder's name, filters, file rules and permission go with it.
+                            pendingDestructiveAction = .removeSource(source)
                         }
                         Button("Remove Source & Remove Tracks from Library", role: .destructive) {
                             pendingDestructiveAction = .removeSourceAndDeleteTracks(source)
@@ -1056,6 +1063,8 @@ public struct SidebarView: View {
             Task { await appState.deleteSmartPlaylist(id: sp.id) }
         case .deletePlaylistFolder(let folder):
             Task { await appState.deletePlaylistFolder(id: folder.id) }
+        case .removeSource(let source):
+            Task { await appState.removeSource(source, deleteTracks: false) }
         case .removeSourceAndDeleteTracks(let source):
             Task { await appState.removeSource(source, deleteTracks: true) }
         }

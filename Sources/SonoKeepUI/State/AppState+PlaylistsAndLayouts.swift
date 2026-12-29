@@ -342,7 +342,7 @@ extension AppState {
         return (songs: after.songs, wasStopped: wasStopped || after.wasStopped)
     }
 
-    private static func dropNote(unreadable: Int, skippedWMA: Int) -> String {
+    static func dropNote(unreadable: Int, skippedWMA: Int) -> String {
         var notes: [String] = []
         if unreadable > 0 { notes.append(String(localized: "Could not be read: \(countText(unreadable, "file")).")) }
         if let wmaNotice = AudioFormat.macAppStoreSkippedWMAMessage(count: skippedWMA) { notes.append(wmaNotice) }

@@ -436,6 +436,9 @@ final class MobileConnectTests: XCTestCase {
         XCTAssertNil(ack)
         XCTAssertFalse(console.connectionState.isConnected, "The page offers to connect again")
         XCTAssertNotNil(console.lastError)
+
+        console.disconnect()
+        XCTAssertNil(console.lastError, "The red message goes with the connection it speaks of")
     }
 
     /// While it connected there was only a grey button, and no way to stop.
