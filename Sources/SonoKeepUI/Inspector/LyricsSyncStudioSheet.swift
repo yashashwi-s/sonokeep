@@ -340,6 +340,13 @@ public struct LyricsSyncStudioSheet: View {
         performSaveSidecar()
     }
 
+    /// The lyrics may be shown earlier or later than their old times say. That must not move the new times as well.
+    private func resetOffsetForNewTimes(_ saved: [LRCSyncLine]) {
+        guard appState.currentTrack?.id == track.id,
+              LRCBuilderEngine.parseLines(from: initialText).map(\.timestampSeconds) != saved.map(\.timestampSeconds) else { return }
+        appState.resetLyricsSyncOffset()
+    }
+
     private func performSaveSidecar() {
         guard !isSaving else { return }
         let savedLines = lines
@@ -373,6 +380,7 @@ public struct LyricsSyncStudioSheet: View {
                 if lines == savedLines {
                     hasUnsavedChanges = false
                 }
+                resetOffsetForNewTimes(savedLines)
                 onSavedLRC?(rendered)
                 statusMessage = String(localized: "Saved Synced Lyrics")
                 appState.showToast(String(localized: "Saved Synced Lyrics"), detail: targetTrack.displayTitle)
@@ -394,6 +402,7 @@ public struct LyricsSyncStudioSheet: View {
                 if lines == savedLines {
                     hasUnsavedChanges = false
                 }
+                resetOffsetForNewTimes(savedLines)
                 onSavedLRC?(rendered)
                 statusMessage = String(localized: "Saved \(dest.lastPathComponent)")
                 appState.showToast(String(localized: "Saved Synced Lyrics"), detail: dest.lastPathComponent)
