@@ -1421,19 +1421,22 @@ public struct CommandPaletteView: View {
             appState.activeSheet = .newManualPlaylist
         })
 
-        list.append(ResolvedEntry(
-            item: CommandPaletteItem(
-                id: "act-toggle-browser",
-                title: appState.studioFilters ? String(localized: "Hide Column Browser") : String(localized: "Show Column Browser"),
-                subtitle: String(localized: "Toggle cascading column browser panes"),
-                category: String(localized: "Action"),
-                systemImage: "rectangle.split.3x1",
-                shortcutHint: dynamicShortcutHint(.toggleColumnBrowser)
-            ),
-            score: 0
-        ) {
-            appState.toggleStudioColumnBrowser()
-        })
+        // Not on pages without them: there they would open or close on the next page with songs.
+        if appState.canToggleColumnBrowser {
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "act-toggle-browser",
+                    title: appState.studioFilters ? String(localized: "Hide Column Browser") : String(localized: "Show Column Browser"),
+                    subtitle: String(localized: "Toggle cascading column browser panes"),
+                    category: String(localized: "Action"),
+                    systemImage: "rectangle.split.3x1",
+                    shortcutHint: dynamicShortcutHint(.toggleColumnBrowser)
+                ),
+                score: 0
+            ) {
+                appState.toggleStudioColumnBrowser()
+            })
+        }
 
         let inspectorActive = appState.studioWorkspace.hasInspectorTab
         list.append(ResolvedEntry(
@@ -1450,19 +1453,21 @@ public struct CommandPaletteView: View {
             appState.setStudioRightPanel(inspectorActive ? .none : .artworkInspector)
         })
 
-        list.append(ResolvedEntry(
-            item: CommandPaletteItem(
-                id: "act-toggle-focus",
-                title: String(localized: "Toggle Filter Bar"),
-                subtitle: appState.showFocusBar ? String(localized: "Hide filter bar") : String(localized: "Show filter bar"),
-                category: String(localized: "Action"),
-                systemImage: "line.3.horizontal.decrease.circle",
-                shortcutHint: "⇧⌘F"
-            ),
-            score: 0
-        ) {
-            appState.showFocusBar.toggle()
-        })
+        if appState.canToggleFilterBar {
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "act-toggle-focus",
+                    title: String(localized: "Toggle Filter Bar"),
+                    subtitle: appState.isFilterBarShown ? String(localized: "Hide filter bar") : String(localized: "Show filter bar"),
+                    category: String(localized: "Action"),
+                    systemImage: "line.3.horizontal.decrease.circle",
+                    shortcutHint: "⇧⌘F"
+                ),
+                score: 0
+            ) {
+                appState.showFocusBar.toggle()
+            })
+        }
 
         list.append(ResolvedEntry(
             item: CommandPaletteItem(

@@ -711,7 +711,7 @@ public final class AlbumGridViewModel: ObservableObject {
     /// Plays an album cleanly by loading its tracks on demand (or using cached tracks).
     @discardableResult
     public func playAlbum(_ album: AlbumSummaryCardModel, appState: AppState) async -> [Track] {
-        let tracks = await loadTracks(for: album, appState: appState)
+        let tracks = await appState.songsUnlessStopped { await loadTracks(for: album, appState: appState) }
         guard !tracks.isEmpty else { return [] }
         await appState.playTracks(tracks)
         return tracks
@@ -1060,6 +1060,14 @@ public extension AppState {
         )) ?? []
     }
 
+    /// The songs that `find` looks up to be played, or none when Stop was pressed meanwhile: during a scan the database can take seconds.
+    func songsUnlessStopped(_ find: @MainActor () async -> [Track]) async -> [Track] {
+        let player = primaryState ?? self
+        let stops = player.stopCount
+        let tracks = await find()
+        return player.stopCount == stops ? tracks : []
+    }
+
     /// Plays an album by resolving its tracks on demand from SQLite when not preloaded.
     @discardableResult
     func playAlbum(
@@ -1071,7 +1079,9 @@ public extension AppState {
         if let preloadedTracks, !preloadedTracks.isEmpty {
             tracks = preloadedTracks
         } else {
-            tracks = await fetchTracksForAlbum(album: album, albumArtist: albumArtist, includeOffline: false)
+            tracks = await songsUnlessStopped {
+                await fetchTracksForAlbum(album: album, albumArtist: albumArtist, includeOffline: false)
+            }
         }
         guard !tracks.isEmpty else { return [] }
         await playTracks(tracks)

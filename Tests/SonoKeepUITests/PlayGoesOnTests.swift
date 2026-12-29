@@ -286,6 +286,19 @@ final class PlayGoesOnTests: XCTestCase {
         XCTAssertNil(state.currentTrack, "The song was opened after Stop")
     }
 
+    /// An album or a playlist is looked up too before it plays, and Stop was forgotten there. A song that ends meanwhile
+    /// must not cancel it.
+    func testStopWhileAnAlbumIsLookedUpStays() async throws {
+        let found = MacRobot.songs(2)
+        let player = state!
+        var songs = await player.songsUnlessStopped { player.stopPlayback(); return found }
+        XCTAssertEqual(songs, [], "Stop")
+        songs = await player.songsUnlessStopped { await player.handleStop(); return found }
+        XCTAssertEqual(songs, [], "Stop in the menu")
+        songs = await player.songsUnlessStopped { player.playbackCommandCount &+= 1; return found }
+        XCTAssertEqual(songs, found, "The song before ended")
+    }
+
     /// Play on a remote control while a song was still opening made it start paused.
     func testPlayFromARemoteWhileASongOpensDoesNotPauseIt() async throws {
         try await addSongsThatOpenSlowly(1)
@@ -478,6 +491,31 @@ final class PlayGoesOnTests: XCTestCase {
         // This station cannot be reached and may have given up by itself. Switched off by the song, it says no error.
         let radio = state.internetRadioPlayer
         XCTAssertTrue(radio.activeStation != nil || radio.lastError != nil)
+    }
+
+    /// The rows of the lists come without their lyrics. The lyrics page of the theater, the gatefold and the remote control
+    /// said that a song has none.
+    func testLyricsOfAPlayingSongFromAListAreShown() async throws {
+        songs = MacRobot.songs(2)
+        songs[0].lyricsSyncedLRC = "[00:01.00]One\n[00:02.00]Two"
+        songs[0].hasLyricsFlag = true
+        try await state.database.upsertTracks(songs)
+        await state.reloadTracksFromDatabase()
+        state.currentTrack = state.tracksByID[songs[0].id]
+        XCTAssertNil(state.currentTrack?.lyricsSyncedLRC, "Then this test shows nothing")
+        XCTAssertEqual(state.currentTrack?.hasLyrics, true)
+        let shown = await state.lyricsOfShownSong()
+        XCTAssertEqual(shown.syncedLRC, songs[0].lyricsSyncedLRC)
+        XCTAssertEqual(MacRemoteControlCoordinator.snapshot(from: state).lyricsSyncedLRC, songs[0].lyricsSyncedLRC)
+
+        state.currentTrack = state.tracksByID[songs[1].id]
+        // The remote does not wait for them. It has them when it asks again.
+        XCTAssertNil(MacRemoteControlCoordinator.snapshot(from: state).lyricsSyncedLRC)
+        _ = await state.lyricsOfShownSong()
+        state.currentTrack = state.tracksByID[songs[0].id]
+        XCTAssertNil(MacRemoteControlCoordinator.snapshot(from: state).lyricsSyncedLRC)
+        await eventually { MacRemoteControlCoordinator.snapshot(from: self.state).lyricsSyncedLRC != nil }
+        XCTAssertEqual(MacRemoteControlCoordinator.snapshot(from: state).lyricsSyncedLRC, songs[0].lyricsSyncedLRC)
     }
 
     /// The remote on the phone and in the browser showed the song that was paused for the radio, with a Play button that

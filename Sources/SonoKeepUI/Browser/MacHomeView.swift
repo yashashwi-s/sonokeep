@@ -686,8 +686,9 @@ public struct MacHomeView: View {
                                 Button("Play Now") {
                                     playTask?.cancel()
                                     playTask = Task {
-                                        let resolved = await appState.resolveFullTracks(ids: playlist.trackIDs)
-                                            .filter { !$0.isOffline }
+                                        let resolved = await appState.songsUnlessStopped {
+                                            await appState.resolveFullTracks(ids: playlist.trackIDs)
+                                        }.filter { !$0.isOffline }
                                         guard !Task.isCancelled, !resolved.isEmpty else { return }
                                         await appState.playTracks(resolved)
                                     }

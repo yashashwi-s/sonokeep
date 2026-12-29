@@ -435,14 +435,24 @@ public struct MainWindowView: View {
             .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: appState.isCommandPalettePresented)
         }
         .overlay(alignment: .bottom) {
-            VStack(spacing: 8) {
-                if let bm = appState.lastBookmarkConfirmation {
-                    BookmarkConfirmationBanner(bookmark: bm)
-                        .environmentObject(appState)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
+            messages(palette)
+            .padding(.bottom, bottomDockHeight + 12)
+            .modifier(AboveRunningWork(work: appState.musicRoot.runningWork))
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: appState.toast?.id)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: appState.lastBookmarkConfirmation?.id)
+        }
+    }
+
+    /// What the app says for a few seconds: over the library, and over the theater, which covers the library.
+    private func messages(_ palette: SKTokens.Palette) -> some View {
+        VStack(spacing: 8) {
+            if let bm = appState.lastBookmarkConfirmation {
+                BookmarkConfirmationBanner(bookmark: bm)
+                    .environmentObject(appState)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
             // Quiet native status toast anchored above the transport bar (P1-8: Inbox hosts its own toast above its rule bar)
-            if let toast = appState.toast, appState.destination != .inbox {
+            if let toast = appState.toast, appState.destination != .inbox || appState.theaterPresented {
                 HStack(spacing: 8) {
                     Image(systemName: toast.isError ? "exclamationmark.triangle" : "checkmark")
                         .font(.caption.weight(.semibold))
@@ -492,11 +502,6 @@ public struct MainWindowView: View {
                     }
                 }
             }
-            }
-            .padding(.bottom, bottomDockHeight + 12)
-            .modifier(AboveRunningWork(work: appState.musicRoot.runningWork))
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: appState.toast?.id)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: appState.lastBookmarkConfirmation?.id)
         }
     }
 
@@ -505,7 +510,17 @@ public struct MainWindowView: View {
         return libraryFrame
         .disabled(appState.theaterPresented)
         .accessibilityHidden(appState.theaterPresented)
-        .overlay { if appState.theaterPresented { TheaterModeView() } }
+        .overlay {
+            if appState.theaterPresented {
+                // Above its controls, and higher while the bar of a look that is tried out is there too.
+                TheaterModeView().overlay(alignment: .bottom) {
+                    messages(palette)
+                        .padding(.bottom, appState.studioDraft == nil ? 94 : 136)
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: appState.toast?.id)
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: appState.lastBookmarkConfirmation?.id)
+                }
+            }
+        }
         .environment(\.skPalette, palette)
         .environment(\.skArtworkContext, SonoKeepArtworkContext(cache: appState.artworkCache, database: appState.database))
         .environment(\.skArtworkRevision, appState.artworkCacheRevision)
@@ -748,6 +763,8 @@ public struct MainWindowView: View {
         }
         .onChange(of: appState.isCommandPalettePresented) { _, isOpen in
             if !isOpen { PageKeyboard.giveBack(to: appState) }
+            // It opens over the library and would be hidden behind the theater, as the search field would.
+            if isOpen, appState.theaterPresented { appState.theaterPresented = false }
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("audio.sonokeep.showSearchSyntax"))) { note in
             if let stateID = note.userInfo?["stateID"] as? ObjectIdentifier,

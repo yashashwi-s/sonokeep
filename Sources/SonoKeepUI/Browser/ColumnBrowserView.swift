@@ -216,10 +216,11 @@ public struct ColumnBrowserView: View {
         return []
     }
 
-    private func runFacetAction(_ operation: @escaping @MainActor ([Track]) async -> Void) {
+    private func runFacetAction(plays: Bool = false, _ operation: @escaping @MainActor ([Track]) async -> Void) {
         actionTask?.cancel()
         actionTask = Task { @MainActor in
-            let tracks = await resolveTracksForFacetAction()
+            let tracks = plays ? await appState.songsUnlessStopped { await resolveTracksForFacetAction() }
+                : await resolveTracksForFacetAction()
             guard !Task.isCancelled, !tracks.isEmpty else { return }
             await operation(tracks)
         }
@@ -258,12 +259,12 @@ public struct ColumnBrowserView: View {
             onDoubleClickItem: { value in
                 focusedPaneIndex = paneIndex
                 handleItemSelect(keyIndex: keyIndex, field: field, value: value, additive: false, rangeValues: nil, toggleOffIfSingle: false)
-                runFacetAction { tracks in
+                runFacetAction(plays: true) { tracks in
                     await appState.playTracks(tracks)
                 }
             },
             onPlayCurrentSelection: {
-                runFacetAction { tracks in
+                runFacetAction(plays: true) { tracks in
                     await appState.playTracks(tracks)
                 }
             },

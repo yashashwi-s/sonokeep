@@ -572,6 +572,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     internal var fadeOutStopTask: Task<Void, Never>? = nil
     /// Counts every time something other than the end of a song starts or stops playback.
     internal var playbackCommandCount: UInt64 = 0
+    private var loadedLyrics: (key: [String?], lyrics: LyricsData)?
+    private var lyricsBeingLoaded: [String?]?
+    /// Counts Stop alone: a song that ends meanwhile must not cancel what was asked for.
+    internal var stopCount: UInt64 = 0
     /// What was selected when the music last stopped; see `selectionChangedSinceStop`.
     private var selectionWhenStopped: Set<UUID> = []
     /// True when the current queue entry was played to its end, so Play goes on with the one after it.
@@ -1532,12 +1536,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         query: String? = nil,
         sourceID: UUID? = nil
     ) async {
-        let ordered = await resolveOrderedTracks(
-            matching: ids,
-            sort: sort,
-            query: query,
-            sourceID: sourceID
-        )
+        let ordered = await songsUnlessStopped {
+            await resolveOrderedTracks(matching: ids, sort: sort, query: query, sourceID: sourceID)
+        }
         guard !ordered.isEmpty else { return }
         await playTracks(ordered)
     }
@@ -6314,6 +6315,41 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         return await Task.detached(priority: .userInitiated) {
             LyricsManager.loadLyrics(for: URL(fileURLWithPath: target.filePath), track: target)
         }.value
+    }
+
+    /// The song whose words the theater and the remote control show: none while the radio is heard instead.
+    var songWithShownLyrics: Track? { isRadioPlayingInMenuBar ? nil : currentTrack }
+
+    /// Changes with that song and when something in the library was edited.
+    var shownLyricsKey: [String?] {
+        let song = songWithShownLyrics
+        return [song?.id.uuidString, "\(libraryDataRevision)", song?.lyricsSyncedLRC, song?.lyricsPlain]
+    }
+
+    /// The words of the song in the player. It comes from a list, and the rows of the lists have no lyrics, only the note that
+    /// there are some.
+    func lyricsOfShownSong() async -> LyricsData {
+        guard let song = songWithShownLyrics else { return LyricsData() }
+        let key = shownLyricsKey
+        if let loadedLyrics, loadedLyrics.key == key { return loadedLyrics.lyrics }
+        let lyrics = await loadLyrics(for: song)
+        if key == shownLyricsKey, !Task.isCancelled { loadedLyrics = (key, lyrics) }
+        return lyrics
+    }
+
+    /// The same for the remote control, which asks every second and must not wait: nil until they are read.
+    func lyricsOfShownSongIfLoaded() -> LyricsData? {
+        let key = shownLyricsKey
+        if let loadedLyrics, loadedLyrics.key == key { return loadedLyrics.lyrics }
+        if songWithShownLyrics != nil, lyricsBeingLoaded != key {
+            lyricsBeingLoaded = key
+            Task { [weak self] in
+                _ = await self?.lyricsOfShownSong()
+                if self?.lyricsBeingLoaded == key { self?.lyricsBeingLoaded = nil }
+            }
+        }
+        // During a scan the library changes all the time. The words of the same song stay until they are read again.
+        return loadedLyrics?.key.first == key.first ? loadedLyrics?.lyrics : nil
     }
 
     func isSampleLibrarySource(_ source: LibrarySource) -> Bool {
