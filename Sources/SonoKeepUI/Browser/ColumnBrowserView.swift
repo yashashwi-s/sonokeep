@@ -80,6 +80,8 @@ public struct ColumnBrowserView: View {
     @State private var cachedPaneFields: [BrowserPaneField] = []
     @State private var cachedArtworkIncluded: Bool = false
     @State private var effectivePresentation: StudioBrowserPresentation = .text
+    /// The entries for the present songs and choices are still being looked up. That work must not be stopped for a new look only.
+    @State private var itemsAreStale = false
     @State private var computeTask: Task<Void, Never>?
     @State private var actionTask: Task<Void, Never>?
 
@@ -164,11 +166,12 @@ public struct ColumnBrowserView: View {
         .accessibilityIdentifier("columnBrowser")
         .onAppear {
             effectivePresentation = appState.studioWorkspace.browserPresentation
+            itemsAreStale = true
             recomputeCachedPanes()
         }
         .onChange(of: cacheKey) { oldKey, newKey in
             if Self.isPresentationOnlyChange(from: oldKey, to: newKey) {
-                if newKey.browserPresentation == .text {
+                if newKey.browserPresentation == .text, !itemsAreStale {
                     // Cancel any in-flight thumbnail load so it cannot flip presentation back to `.thumbnails`.
                     computeTask?.cancel()
                     computeTask = nil
@@ -181,6 +184,8 @@ public struct ColumnBrowserView: View {
                     return
                 }
                 // Keep `.text` visible while representative covers load so blank cover cards never flash.
+            } else {
+                itemsAreStale = true
             }
             recomputeCachedPanes()
         }
@@ -350,6 +355,7 @@ public struct ColumnBrowserView: View {
                     await MainActor.run {
                         guard !Task.isCancelled else { return }
                         cachedPaneItems = computed
+                        itemsAreStale = false
                         cachedPaneArtwork = mappedArtwork
                         cachedPaneFields = currentPanes
                         cachedArtworkIncluded = includeArtwork
@@ -380,6 +386,7 @@ public struct ColumnBrowserView: View {
                     }.value
                     guard !Task.isCancelled else { return }
                     cachedPaneItems = computed.items
+                    itemsAreStale = false
                     cachedPaneArtwork = computed.artwork
                     cachedPaneFields = currentPanes
                     cachedArtworkIncluded = includeArtwork
@@ -403,6 +410,7 @@ public struct ColumnBrowserView: View {
                 includeArtwork: includeArtwork
             )
             cachedPaneItems = computed.items
+            itemsAreStale = false
             cachedPaneArtwork = computed.artwork
             cachedPaneFields = currentPanes
             cachedArtworkIncluded = includeArtwork
@@ -425,6 +433,7 @@ public struct ColumnBrowserView: View {
             await MainActor.run {
                 guard !Task.isCancelled else { return }
                 cachedPaneItems = computed.items
+                itemsAreStale = false
                 cachedPaneArtwork = computed.artwork
                 cachedPaneFields = currentPanes
                 cachedArtworkIncluded = includeArtwork
