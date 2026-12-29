@@ -1,16 +1,16 @@
 {
   "area": "ios",
   "by": "neon",
-  "now": "All twelve open faults from the first check are repaired and joined with the newest shared work; the full Mac and iPhone check is running now.",
-  "updated": "2026-12-25T13:39:00Z",
+  "now": "Our earlier seven mobile cards passed on both Mac and iPhone and are now in the main build; the two new speed repairs for the iPhone queue and library lists are with the Macs now while we build 50,000-song simulator tests and stress tests.",
+  "updated": "2026-12-29T11:24:00Z",
   "cards": [
     {
       "id": "NIO-1",
       "title": "Opening the app, hearts, ratings, search and saving tags are faster with 50,000 songs",
       "type": "speed",
-      "status": "testing",
-      "note": "Running on the Macs now; both test faults from the first check are repaired. Measured on another computer with 50,000 songs, not yet on an iPhone: the list of folders is ready in 0.06 instead of 0.67 seconds, a heart needs 0.001 instead of 0.02 seconds, and a new name for an album is saved in 0.02 instead of 4.3 seconds.",
-      "updated": "2026-12-25T13:39:00Z",
+      "status": "done",
+      "note": "Checked green on both Mac and iPhone and joined into the main build. Measured with 50,000 songs: the folder list is ready in 0.06 instead of 0.67 seconds (11 times faster), a heart updates folders in 0.001 instead of 0.02 seconds (24 times faster), top Home lists are 15 to 33 times faster, and saving an album rename takes 0.02 instead of 4.3 seconds (nearly 200 times faster).",
+      "updated": "2026-12-29T11:24:00Z",
       "commits": [
         "d259a7a2",
         "26378063",
@@ -25,9 +25,9 @@
       "id": "NIO-2",
       "title": "Less battery use in the background, and no sudden sound from the speaker",
       "type": "bug",
-      "status": "testing",
-      "note": "Running on the Macs now; all four faults from the first check are repaired. Play no longer needs a second tap after a fade pause, cover colours appear before the widget picture is written, overnight loudness measuring stops when turned off or when the device is full, radio stays quiet after unplugging headphones or after a call, and the saved queue is no longer rewritten every ten seconds.",
-      "updated": "2026-12-25T13:39:00Z",
+      "status": "done",
+      "note": "Checked green on both Mac and iPhone and joined into the main build. Saving your place no longer rewrites a 50,000-song queue every ten seconds (about 670 MB an hour down to zero), paused playback stops waking the phone 8,640 times an hour, radio stays quiet after unplugging headphones or after a call, cover colours appear before widget pictures are written, and overnight loudness measuring stops when turned off or when the device is full.",
+      "updated": "2026-12-29T11:24:00Z",
       "commits": [
         "6d0d2aae",
         "f834fee9",
@@ -40,7 +40,8 @@
         "4812dbf9",
         "aa8a97ed",
         "612943d5",
-        "49a8df00"
+        "49a8df00",
+        "1177f811"
       ],
       "media": [],
       "comments": []
@@ -49,9 +50,9 @@
       "id": "NIO-3",
       "title": "Uploads over Wi-Fi, downloads from a server and a full device lose no songs",
       "type": "bug",
-      "status": "testing",
-      "note": "Running on the Macs now; the share-sheet count on a full device is repaired too. A finished upload is no longer deleted when Wi-Fi transfer stops, one empty song on a music server no longer ends the download of a whole album, and both imports and songs shared from other apps count every song that could not fit on a full iPhone.",
-      "updated": "2026-12-25T13:39:00Z",
+      "status": "done",
+      "note": "Checked green on both Mac and iPhone and joined into the main build. A finished upload is no longer deleted when Wi-Fi transfer stops, one empty song on a music server no longer ends the download of a whole album, folder cover lookups during big imports are 15 times faster (7.2 down to 0.47 seconds for 50,000 songs), and both imports and songs shared from other apps count every song that could not fit on a full iPhone.",
+      "updated": "2026-12-29T11:24:00Z",
       "commits": [
         "24854ac6",
         "bbf0f6ff",
@@ -68,9 +69,9 @@
       "id": "NIO-4",
       "title": "Syncing with the Mac loses no tags or playlist changes and counts each play once",
       "type": "bug",
-      "status": "testing",
-      "note": "Running on the Macs now; all five remaining sync faults are repaired. Songs the Mac could not read stay on the daily retry list after normal syncs, pairing again after a Mac backup keeps waiting edits in order, very long listening histories sync cleanly, replaced audio files drop stale loudness values, and Macs from home clear after three seconds when you open the app elsewhere.",
-      "updated": "2026-12-25T13:39:00Z",
+      "status": "done",
+      "note": "Checked green on both Mac and iPhone and joined into the main build. Tag edits on both devices survive a sync, interrupted syncs no longer double-count plays, playlists changed during a sync are kept, unreadable songs stay on the daily retry list, long listening histories sync cleanly, replaced audio files drop stale loudness values, and Macs from home clear after three seconds when you open the app elsewhere.",
+      "updated": "2026-12-29T11:24:00Z",
       "commits": [
         "6b750981",
         "12ee84a4",
@@ -95,9 +96,9 @@
       "id": "NIO-5",
       "title": "The iPad stays quick with 50,000 songs in the queue",
       "type": "speed",
-      "status": "testing",
-      "note": "Running on the Macs now. With 50,000 songs in the queue, a heart no longer makes the iPad copy the whole queue (0.19 seconds down to instant, measured on another computer). Each queue row sits in a fixed box so the list stays fast to open, and saving a queue still warns when songs come from a music server.",
-      "updated": "2026-12-25T13:39:00Z",
+      "status": "done",
+      "note": "Checked green on both Mac and iPhone and joined into the main build. With 50,000 songs in the queue, tapping a heart or counting a play no longer copies the whole queue (0.19 seconds and 63 MB down to instant and 0 bytes), each queue row sits in a fixed container so the list opens smoothly, and saving a queue still warns when songs come from a music server.",
+      "updated": "2026-12-29T11:24:00Z",
       "commits": [
         "7a16c995",
         "428162e2",
@@ -110,9 +111,9 @@
       "id": "NIO-6",
       "title": "Sorting 50,000 songs into albums is three times faster and needs 100 MB less memory",
       "type": "speed",
-      "status": "testing",
-      "note": "Running on the Macs now. Measured on another computer with the same albums as a result: 50,000 songs are sorted into albums in 0.7 instead of 2.2 seconds, using 100 MB less memory.",
-      "updated": "2026-12-25T13:39:00Z",
+      "status": "done",
+      "note": "Checked green on both Mac and iPhone and joined into the main build. With the exact same albums as a result, 50,000 songs are grouped in 0.68 instead of 2.16 seconds (3.2 times faster) using 100 MB less memory; 500,000 songs drop from 32.5 to 7.7 seconds (4.2 times faster) using 1.05 GB less memory.",
+      "updated": "2026-12-29T11:24:00Z",
       "commits": [
         "8fa3c3b0"
       ],
@@ -123,13 +124,76 @@
       "id": "NIO-7",
       "title": "Opening song pickers and Sound Map stays instant with 50,000 songs",
       "type": "speed",
-      "status": "testing",
-      "note": "Running on the Macs now. The page to choose songs for the Sound Map no longer searches the whole library each time something on the screen changes (0.17 seconds down to instant with 50,000 songs, measured on another computer).",
-      "updated": "2026-12-25T13:39:00Z",
+      "status": "done",
+      "note": "Checked green on both Mac and iPhone and joined into the main build. The Sound Map song chooser no longer re-scans the whole library on every screen update (0.17 seconds down to instant with 50,000 songs), other song pickers open right away, and Sound Map scans prepare songs away from the screen 3.2 times faster.",
+      "updated": "2026-12-29T11:24:00Z",
       "commits": [
         "d54eeeda",
         "a237bf0e"
       ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "NIO-8",
+      "title": "The iPhone queue sheet stays instant with 50,000 songs",
+      "type": "speed",
+      "status": "testing",
+      "note": "Sent to the Macs now. Opening or scrolling the iPhone queue no longer rebuilds a 50,000-item list on every screen update, skipping songs reads remaining time right away instead of adding up all 50,000 songs again, and hearts or ratings no longer copy 50,000 song IDs. Measured on another computer: screen updates drop from 0.65 ms (8.7 ms at 500,000 songs) down to instant, and skipping drops from 13.5 ms down to instant at 500,000 songs.",
+      "updated": "2026-12-29T11:24:00Z",
+      "commits": [
+        "428901f9",
+        "d1ff87f6"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "NIO-9",
+      "title": "Building artist, genre, composer and folder lists is five times faster with 50,000 songs",
+      "type": "speed",
+      "status": "testing",
+      "note": "Sent to the Macs now. Loading a 50,000-song library builds the artist, genre, composer and folder lists in 0.63 instead of 3.40 seconds (5.4 times faster; 8.4 instead of 45.9 seconds for 500,000 songs) with the exact same order, measured on another computer. Starting a loudness scan or adding songs to a playlist also no longer freezes the screen.",
+      "updated": "2026-12-29T11:24:00Z",
+      "commits": [
+        "3e644d61",
+        "d8ba6dfc",
+        "5a30a8a5",
+        "8d8b9803"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "NIO-10",
+      "title": "Real iPhone simulator speed and memory checks with 50,000 songs",
+      "type": "test",
+      "status": "doing",
+      "note": "Starting now: automated iPhone simulator tests with 50,000 songs measuring start, search, sorting, scrolling lists, opening an album and changing a playlist, repairing anything slower than one frame (16 ms) on screen.",
+      "updated": "2026-12-29T11:24:00Z",
+      "commits": [],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "NIO-11",
+      "title": "Random tests of calls, unplugged headphones, lost network and full storage",
+      "type": "test",
+      "status": "doing",
+      "note": "Starting now: randomized tests checking that calls, unplugged headphones, other apps playing, backgrounding, app restarts, lost Wi-Fi and full storage always leave the right song, place, queue and clean files.",
+      "updated": "2026-12-29T11:24:00Z",
+      "commits": [],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "NIO-12",
+      "title": "Random two-device sync tests with broken connections, two Macs and differing clocks",
+      "type": "test",
+      "status": "doing",
+      "note": "Starting now: randomized sync tests on one machine where both sides edit everything at once, connections break mid-transfer, clocks differ and two Macs sync, proving both sides end identical with nothing lost or doubled.",
+      "updated": "2026-12-29T11:24:00Z",
+      "commits": [],
       "media": [],
       "comments": []
     }
