@@ -16,8 +16,25 @@ public struct VirtualTagsEditorView: View {
     @State private var editIsBuiltIn: Bool = false
     @State private var searchText: String = ""
     @State private var confirmDeleteTag: Bool = false
+    /// The editor as it was when the tag was opened or saved.
+    @State private var unchanged: VirtualTagDefinition?
+    /// What the user wanted when the editor still held changes.
+    @State private var afterDiscarding: (() -> Void)?
 
     public init() {}
+
+    private var edited: VirtualTagDefinition {
+        VirtualTagDefinition(
+            id: editID, key: editKey, displayName: editDisplayName, expression: editExpression,
+            isBuiltIn: editIsBuiltIn, description: editDescription
+        )
+    }
+
+    private var hasUnsavedChanges: Bool { unchanged.map { $0 != edited } ?? false }
+
+    private func discardingChanges(_ next: @escaping () -> Void) {
+        if hasUnsavedChanges { afterDiscarding = next } else { next() }
+    }
 
     private var filteredTags: [VirtualTagDefinition] {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -86,7 +103,7 @@ public struct VirtualTagsEditorView: View {
                     .foregroundStyle(palette.ink)
                 Spacer()
                 Button("New Virtual Tag") {
-                    beginNewVirtualTag()
+                    discardingChanges { beginNewVirtualTag() }
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(palette.buttonTint)
@@ -159,15 +176,40 @@ public struct VirtualTagsEditorView: View {
         } message: {
             Text("Any Smart Playlists or table columns referencing v:\(sanitizedKey) will stop matching this virtual tag.")
         }
+        .alert("Discard Unsaved Changes?", isPresented: Binding(
+            get: { afterDiscarding != nil }, set: { if !$0 { afterDiscarding = nil } }
+        )) {
+            Button("Cancel", role: .cancel) { afterDiscarding = nil }
+            Button("Discard Changes", role: .destructive) {
+                let next = afterDiscarding
+                afterDiscarding = nil
+                next?()
+            }
+        }
         .onAppear {
-            if selectedTagID == nil, let first = appState.virtualTags.first {
+            if let draft = appState.virtualTagDraft {
+                appState.virtualTagDraft = nil
+                if appState.virtualTags.contains(where: { $0.id == draft.edited.id }) { selectedTagID = draft.edited.id }
+                loadIntoEditor(draft.edited)
+                unchanged = draft.unchanged
+            } else if selectedTagID == nil, let first = appState.virtualTags.first {
                 selectedTagID = first.id
                 loadIntoEditor(first)
             }
         }
-        .onChange(of: selectedTagID) { newID in
-            if let id = newID, let tag = appState.virtualTags.first(where: { $0.id == id }) {
+        .onChange(of: hasUnsavedChanges, initial: true) { _, unsaved in appState.setUnsavedInput(unsaved, on: .virtualTags) }
+        .onDisappear {
+            guard appState.pagesWithUnsavedInput.remove(.virtualTags) != nil, let unchanged else { return }
+            appState.virtualTagDraft = VirtualTagDraft(unchanged: unchanged, edited: edited)
+        }
+        .onChange(of: selectedTagID) { oldID, newID in
+            // The one in the editor, too, when the list goes back to it below.
+            guard let id = newID, id != editID, let tag = appState.virtualTags.first(where: { $0.id == id }) else { return }
+            guard hasUnsavedChanges else { return loadIntoEditor(tag) }
+            selectedTagID = oldID == editID ? oldID : nil
+            afterDiscarding = {
                 loadIntoEditor(tag)
+                selectedTagID = tag.id
             }
         }
     }
@@ -389,6 +431,7 @@ public struct VirtualTagsEditorView: View {
         editDescription = def.description
         editExpression = def.expression
         editIsBuiltIn = def.isBuiltIn
+        unchanged = def
     }
 
     private func beginNewVirtualTag() {
@@ -399,6 +442,7 @@ public struct VirtualTagsEditorView: View {
         editDescription = ""
         editExpression = #"if(is_hires, concat("Hi-Res ", format), format)"#
         editIsBuiltIn = false
+        unchanged = edited
     }
 
     private func cloneCurrentAsCustom() {
@@ -407,10 +451,12 @@ public struct VirtualTagsEditorView: View {
         editKey = freeVirtualTagKey("\(sanitizedKey)_custom", for: editID, among: appState.virtualTags)
         editDisplayName = String(localized: "\(editDisplayName) (Custom)")
         editIsBuiltIn = false
+        unchanged = edited
     }
 
     private func saveCurrentVirtualTag(isValid: Bool) async {
         guard isValid, !sanitizedKey.isEmpty else { return }
+        var typed = edited
         let def = VirtualTagDefinition(
             id: editID,
             key: freeVirtualTagKey(sanitizedKey, for: editID, among: appState.virtualTags),
@@ -424,8 +470,13 @@ public struct VirtualTagsEditorView: View {
             appState.showToast(String(localized: "Save Failed"), isError: true)
             return
         }
-        editKey = def.key
-        selectedTagID = def.id
+        // More can have been typed while it was saved.
+        if editID == def.id {
+            editKey = def.key
+            typed.key = def.key
+            unchanged = typed
+            selectedTagID = def.id
+        }
         appState.showToast(String(localized: "Virtual Tag Saved"), detail: "\(def.displayName) (v:\(def.key))")
     }
 
@@ -439,6 +490,12 @@ public struct VirtualTagsEditorView: View {
         }
         appState.showToast(String(localized: "Virtual Tag Deleted"))
     }
+}
+
+/// A virtual tag with changes that are not saved, kept while another page is open.
+struct VirtualTagDraft {
+    let unchanged: VirtualTagDefinition
+    let edited: VirtualTagDefinition
 }
 
 /// Each key exists once, because searches and columns find a virtual tag by it. A second one could not be saved.

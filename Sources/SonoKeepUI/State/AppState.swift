@@ -484,6 +484,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
     @Published public var activeAlbumSessionPauseAtSideBreak: Bool = false
     @Published public var heardInFullSessions: [AlbumSessionRecord] = []
+    /// What was typed on a tool page of this window and not saved when the page was left.
+    var cueSheetDraft: CueSheetDraft?
+    var virtualTagDraft: VirtualTagDraft?
+    /// The open pages with such changes. Emptied when the user gives them up.
+    var pagesWithUnsavedInput: Set<SidebarDestination> = []
+    /// The year `heardInFullSessions` was asked for last, nil for this one.
+    var heardInFullYear: Int?
     @Published public var physicalEditions: [PhysicalEdition] = []
     @Published public var physicalEditionLinksByEditionID: [UUID: [PhysicalEditionLink]] = [:]
     @Published public var isDiscogsImportSheetPresented: Bool = false
@@ -630,18 +637,33 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     /// Tags or lyrics typed in this window and not saved, or an edit that waits for an answer.
     private var hasUnsavedEditsHere: Bool {
-        hasUnsavedInspectorChanges || hasUnsavedWorkbenchDrafts || pendingFirstTagEditPrompt != nil
+        hasUnsavedInspectorChanges || hasUnsavedPages || pendingFirstTagEditPrompt != nil
             || inspectorLyricsDraft?.libraryGeneration == activeLibraryGeneration
+    }
+
+    private var hasUnsavedPages: Bool {
+        hasUnsavedWorkbenchDrafts || !pagesWithUnsavedInput.isEmpty || cueSheetDraft != nil || virtualTagDraft != nil
+    }
+
+    func setUnsavedInput(_ isUnsaved: Bool, on page: SidebarDestination) {
+        if isUnsaved { pagesWithUnsavedInput.insert(page) } else { pagesWithUnsavedInput.remove(page) }
+    }
+
+    func forgetUnsavedPages() {
+        if hasUnsavedWorkbenchDrafts { hasUnsavedWorkbenchDrafts = false }
+        pagesWithUnsavedInput = []
+        cueSheetDraft = nil
+        virtualTagDraft = nil
     }
 
     /// The first window keeps what was typed in the inspector while it is closed. Every other window forgets it.
     public var losesEditsWhenClosed: Bool {
-        isSecondaryWindow ? hasUnsavedEditsHere : hasUnsavedWorkbenchDrafts
+        isSecondaryWindow ? hasUnsavedEditsHere : hasUnsavedPages
     }
 
     /// The question before closing the window was answered with yes.
     public func discardEditsOfClosingWindow() {
-        hasUnsavedWorkbenchDrafts = false
+        forgetUnsavedPages()
         guard isSecondaryWindow else { return }
         hasUnsavedInspectorChanges = false
         inspectorLyricsDraft = nil
@@ -3208,7 +3230,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.isUsingInMemoryDatabase = primary.isUsingInMemoryDatabase
                 self.forgetSelectionAndFilters()
                 self.hasUnsavedInspectorChanges = false
-                self.hasUnsavedWorkbenchDrafts = false
+                self.forgetUnsavedPages()
                 self.discardPendingDeferredEditPrompts()
                 self.invalidateAllRegisteredUndoManagers()
                 self.resetWaveLStateForLibrarySwitch()

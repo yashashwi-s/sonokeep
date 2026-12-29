@@ -17,7 +17,7 @@ public struct CueAndConverterView: View {
         var id: String { rawValue }
     }
 
-    private struct EditableCueTrackRow: Identifiable, Equatable {
+    struct EditableCueTrackRow: Identifiable, Equatable {
         let id = UUID()
         /// The track as read from the file, so what the editor does not show (its FILE, INDEX 00, REM lines) is kept.
         var source: CueTrack? = nil
@@ -131,7 +131,15 @@ public struct CueAndConverterView: View {
             }
         }
         .background(palette.background)
+        .onChange(of: hasUnsavedCueChanges, initial: true) { _, unsaved in appState.setUnsavedInput(unsaved, on: .cueAndConverter) }
+        .onDisappear {
+            guard appState.pagesWithUnsavedInput.remove(.cueAndConverter) != nil else { return }
+            appState.cueSheetDraft = CueSheetDraft(
+                sheet: loadedCueSheet, edited: buildCueSheet(), rows: cueRows, saved: lastSavedCueSnapshot
+            )
+        }
         .onAppear {
+            if let draft = appState.cueSheetDraft, cueRows.isEmpty { show(draft) }
             if converterTracks.isEmpty {
                 converterTracks = appState.selectedTracks.filter { !$0.isOffline }
             }
@@ -842,6 +850,23 @@ public struct CueAndConverterView: View {
         }
     }
 
+    private func show(_ draft: CueSheetDraft) {
+        appState.cueSheetDraft = nil
+        loadedCueSheet = draft.sheet
+        cueSheetPath = draft.edited.sheetPath
+        cueAudioFileName = draft.edited.audioFileName
+        cueAudioFileType = draft.edited.audioFileType
+        cueAlbumTitle = draft.edited.albumTitle
+        cueAlbumPerformer = draft.edited.albumPerformer
+        cueGenre = draft.edited.genre ?? ""
+        cueDate = draft.edited.date ?? ""
+        cueCatalog = draft.edited.catalog ?? ""
+        cueComment = draft.edited.comment ?? ""
+        cueRows = draft.rows
+        lastSavedCueSnapshot = draft.saved
+        statusBanner = String(localized: "Unsaved changes")
+    }
+
     private func createBlankCueSheet() {
         loadedCueSheet = nil
         cueSheetPath = nil
@@ -1102,6 +1127,16 @@ public struct CueAndConverterView: View {
             state.showToast(String(localized: "Conversion Complete"), detail: String(localized: "\(countText(completedResults.count, "file")) converted"))
         }
     }
+}
+
+/// A CUE sheet with changes that are not saved, kept while another page is open.
+struct CueSheetDraft {
+    /// As it was read, nil for a new one.
+    let sheet: CueSheet?
+    let edited: CueSheet
+    /// As typed: a time that cannot be read is not in `edited`.
+    let rows: [CueAndConverterView.EditableCueTrackRow]
+    let saved: String
 }
 
 /// Every CUE sheet the songs of the library come from.
