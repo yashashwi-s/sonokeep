@@ -2103,8 +2103,12 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
         if !queue.isEmpty {
             captureQueueUndoSnapshot(label: String(localized: "Album Session"), leaving: queue)
-            undoStack[undoStack.count - 1].startsAlbumSession = true
+        } else {
+            redoStack.removeAll()
+            queueRedoDescription = nil
         }
+        // Without a queue before it, Undo leads to the change that emptied it, and that ends the session as well.
+        if let last = undoStack.indices.last { undoStack[last].startsAlbumSession = true }
         // Only now: the saved queue and Undo have noted the order, shuffle and repeat of the queue that is left.
         persistCodable(currentAlbumSessionPlaybackState(), forKey: DefaultsKey.settingsBeforeAlbumSession)
         applyAlbumSessionPlaybackState(.sessionLocked)

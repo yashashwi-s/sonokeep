@@ -1,6 +1,7 @@
 import XCTest
 @testable import SonoKeepAudio
 import SonoKeepCore
+import SonoKeepIntegrations
 @testable import SonoKeep
 
 /// Found by reading the whole player as one piece: what one part leaves behind for the next.
@@ -318,5 +319,26 @@ final class MobilePlayerReadTests: XCTestCase {
         player.syncUpdatedTracks([changed])
         player.redoLastQueueMutation()
         XCTAssertTrue(player.queue.filter { $0.id == changed.id }.allSatisfy { $0.title == "Newest" })
+    }
+
+    /// An album session that begins with an empty queue. Undo brought the cleared queue back, and the session went on over
+    /// it: shuffle, repeat and crossfade stayed locked for music that has nothing to do with the album.
+    func testUndoOfAClearedQueueEndsTheAlbumSessionThatCameAfterIt() async throws {
+        let songs = try await writeSongs("A", "B", "C", "D")
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        player.crossfadeEnabled = true
+        await player.play(tracks: Array(songs[..<2]), startingAt: 0)
+        player.clearQueue()
+        await player.albumSessionController.startSession(
+            albumKey: "key", albumTitle: "Album", albumArtist: "Artist", tracks: Array(songs[2...]), playback: player
+        )
+        XCTAssertTrue(player.albumSessionController.isSessionActive)
+        XCTAssertFalse(player.crossfadeEnabled)
+        XCTAssertFalse(player.canRedoQueueMutation)
+        player.undoLastQueueMutation()
+        XCTAssertEqual(titles(player), ["A", "B"])
+        XCTAssertFalse(player.albumSessionController.isSessionActive)
+        XCTAssertTrue(player.crossfadeEnabled)
     }
 }
