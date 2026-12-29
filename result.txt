@@ -1,0 +1,4 @@
+mac: build failure, tests skipped
+    |                                                    `- error: type 'SyncMessageType' has no member 'fileChunkResponse'
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepSyncTests/RandomWireTests.swift:155:52: error: type 'SyncMessageType' has no member 'fileChunkResponse'
+No crash report was written: the tests failed without a crash.
