@@ -269852,49 +269852,49 @@
         }
       }
     },
-    "Select a playlist or folder in the sidebar and press Return to rename it, or press Delete to remove it with confirmation.": {
+    "Select a playlist or folder in the sidebar and press Return to open it, or press Delete to remove it with confirmation. To rename it, right-click it.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wähle eine Playlist oder einen Ordner in der Seitenleiste und drücke den Zeilenschalter zum Umbenennen oder die Löschtaste zum Entfernen mit Bestätigung."
+            "value": "Wähle eine Playlist oder einen Ordner in der Seitenleiste und drücke den Zeilenschalter zum Öffnen oder die Löschtaste zum Entfernen mit Bestätigung. Zum Umbenennen klicke mit der rechten Maustaste darauf."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Select a playlist or folder in the sidebar and press Return to rename it, or press Delete to remove it with confirmation."
+            "value": "Select a playlist or folder in the sidebar and press Return to open it, or press Delete to remove it with confirmation. To rename it, right-click it."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Selecciona una lista o carpeta en la barra lateral y pulsa Retorno para renombrarla, o Suprimir para eliminarla (se pide confirmación)."
+            "value": "Selecciona una lista o carpeta en la barra lateral y pulsa Retorno para abrirla, o Suprimir para eliminarla (se pide confirmación). Para renombrarla, haz clic en ella con el botón derecho."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sélectionnez une liste ou un dossier dans la barre latérale et appuyez sur Retour pour le renommer, ou sur Supprimer pour le retirer après confirmation."
+            "value": "Sélectionnez une liste ou un dossier dans la barre latérale et appuyez sur Retour pour l’ouvrir, ou sur Supprimer pour le retirer après confirmation. Pour le renommer, faites un clic droit dessus."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "サイドバーでプレイリストやフォルダを選び、Returnキーで名前を変更、Deleteキーで確認のうえ削除します。"
+            "value": "サイドバーでプレイリストやフォルダを選び、Returnキーで開き、Deleteキーで確認のうえ削除します。名前を変更するには右クリックします。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "사이드바에서 플레이리스트나 폴더를 선택하고 Return 키를 누르면 이름을 바꿀 수 있습니다. Delete 키를 누르면 확인한 후 삭제합니다."
+            "value": "사이드바에서 플레이리스트나 폴더를 선택하고 Return 키를 누르면 열립니다. Delete 키를 누르면 확인한 후 삭제합니다. 이름을 바꾸려면 오른쪽 버튼으로 클릭하세요."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在边栏中选择播放列表或文件夹，按 Return 键重命名，或按 Delete 键并确认后移除。"
+            "value": "在边栏中选择播放列表或文件夹，按 Return 键打开，或按 Delete 键并确认后移除。要重命名，请右键点按它。"
           }
         }
       }
