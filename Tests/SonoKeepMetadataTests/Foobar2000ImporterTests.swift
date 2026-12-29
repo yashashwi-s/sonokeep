@@ -259,7 +259,12 @@ final class Foobar2000ImporterTests: XCTestCase {
         entry += u32(numbers.count)
         for n in numbers { entry += u32(n) }
 
-        let fpl = Foobar2000Importer.fplMagic + u32(texts.count) + texts + u32(1) + entry
+        // One step at a time: the compiler takes very long for one long sum.
+        var fpl = Data(Foobar2000Importer.fplMagic)
+        fpl += u32(texts.count)
+        fpl += texts
+        fpl += u32(1)
+        fpl += entry
         let playlist = try Foobar2000Importer.parseFPL(data: fpl)
         XCTAssertEqual(playlist.entries.count, 1)
         let values = playlist.entries[0].metadata["k"] ?? []
