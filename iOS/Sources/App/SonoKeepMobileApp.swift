@@ -256,6 +256,7 @@ final class MobileAppContainer: ObservableObject {
             self.hasCompletedInitialStartup = true
             await self.addWaitingMusic(importer)
             await importer.addCopiesLeftBehind()
+            await importer.clearHandedOverFiles()
             if playback.loudnessLevellingEnabled {
                 playback.startBackgroundLoudnessScan()
             }

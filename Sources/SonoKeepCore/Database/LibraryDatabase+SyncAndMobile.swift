@@ -62,6 +62,7 @@ extension LibraryDatabase {
                 let values = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
                 guard values.isRegularFile == true, values.isSymbolicLink != true else { continue }
                 try FileManager.default.removeItem(at: file)
+                Self.removeLyricsFile(of: file)
             } catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile {
                 continue
             } catch {
@@ -69,6 +70,19 @@ extension LibraryDatabase {
             }
         }
         return failed
+    }
+
+    /// The words beside a song that is gone. The next song with this file name would show them as its own.
+    private static func removeLyricsFile(of song: URL) {
+        let stem = song.deletingPathExtension()
+        let lyrics = stem.appendingPathExtension("lrc")
+        let files = FileManager.default
+        guard files.fileExists(atPath: lyrics.path) else { return }
+        // They can belong to the same song in another format.
+        let isShared = SupportedMobileFormats.supportedExtensions.contains { ending in
+            [ending, ending.uppercased()].contains { files.fileExists(atPath: stem.appendingPathExtension($0).path) }
+        }
+        if !isShared { try? files.removeItem(at: lyrics) }
     }
 
     // MARK: - Schema v6 Change Log (Fast Delta Sync)
