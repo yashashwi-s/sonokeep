@@ -550,24 +550,21 @@ public final class ConvolutionEngine: @unchecked Sendable {
             return
         }
         os_unfair_lock_lock(&lock)
-<<<<<<< HEAD
+        let previous: CompiledKernel?
         if isAudioThreadEngaged {
             pendingResetFlag.store(true, ordering: .releasing)
+            previous = nil
         } else {
             pendingResetFlag.store(false, ordering: .releasing)
+            // A new stream has nothing left to fade out, so a filter chosen meanwhile is in use from its first sample.
+            previous = kernel
+            if let next = nextKernel {
+                kernel = next
+                nextKernel = nil
+            }
             // Switched off, it stays ready to fade in: at full strength it would begin with the silence of an empty filter.
             kernel?.resetState(engaged: activeFlag.load(ordering: .acquiring))
         }
-=======
-        // A new stream has nothing left to fade out, so a filter chosen meanwhile is in use from its first sample.
-        let previous = kernel
-        if let next = nextKernel {
-            kernel = next
-            nextKernel = nil
-        }
-        // Switched off, it stays ready to fade in: at full strength it would begin with the silence of an empty filter.
-        kernel?.resetState(engaged: activeFlag.load(ordering: .acquiring))
->>>>>>> origin/claude/all
         os_unfair_lock_unlock(&lock)
         withExtendedLifetime(previous) {}
     }

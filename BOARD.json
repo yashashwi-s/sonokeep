@@ -1,16 +1,16 @@
 {
   "area": "sound",
   "by": "neon",
-  "now": "Neon's time ended at 08:00 Indian time on 27 December. This part is not joined with the app yet, because joining it needs one careful change by hand in the room correction. Everything is saved.",
-  "updated": "2026-12-27T02:48:40Z",
+  "now": "Joined the latest app changes and handed in four sound repairs for the Mac and iPhone check: room correction when a song starts during conversion, slowed practice ends at high sample rates, faster loudness and key checks, and click-free fades when pausing mid-fade.",
+  "updated": "2026-12-29T11:29:00Z",
   "cards": [
     {
       "id": "NAU-1",
       "title": "Room correction no longer grabs memory or stutters during a jump",
       "type": "bug",
-      "status": "done",
-      "note": "Room correction could leave out a tiny piece of sound when you jumped within a song. It no longer does, and it needs no new memory while music plays. Tested on Mac and iPhone.",
-      "updated": "2026-12-25T15:57:38Z",
+      "status": "testing",
+      "note": "Room correction could leave out a tiny piece of sound when you jumped within a song, and a new song started while converting a filter needed the new sample rate right away. Both now work together cleanly and wait for the Mac and iPhone check.",
+      "updated": "2026-12-29T11:29:00Z",
       "commits": [
         "f34e1707"
       ],
@@ -19,35 +19,52 @@
     },
     {
       "id": "NAU-2",
-      "title": "Equalizer, room correction, DSD and loudness need less computing power",
+      "title": "Loudness and musical key checks run faster with the same numbers",
       "type": "speed",
       "status": "testing",
-      "note": "Measuring the loudness of long sessions and finding the key of a song are written to need less work, with the same results as before. Not on the Macs yet. Not started: the equalizer, DSD files and waveforms.",
-      "updated": "2026-12-27T02:48:40Z",
-      "commits": [],
+      "note": "Measuring loudness over an hour now takes 9.16 s instead of 10.46 s (measured on Linux) and catches loud peaks in the final samples of a song. Finding the musical key of a 90-second song is 1.45 to 1.64 times faster with the exact same key, confidence and tuning. Sent to the Mac and iPhone check.",
+      "updated": "2026-12-29T11:29:00Z",
+      "commits": [
+        "47cbe0d5",
+        "030db04b"
+      ],
       "media": [],
       "comments": []
     },
     {
       "id": "NAU-3",
-      "title": "Slowed practice playback at 352.8 and 384 kHz no longer cuts off the end",
+      "title": "Slowed practice playback no longer leaves a silent gap at the end",
       "type": "bug",
       "status": "testing",
-      "note": "The end of a slowed song was nearly silent for a moment. The first repair was not enough on a Mac. The second one keeps the sound to the end; it was compared on another computer with several kinds of music and speeds and waits for the next Mac check.",
-      "updated": "2026-12-27T02:48:40Z",
+      "note": "Slowing a song to 0.75x could leave the final moments nearly silent at 44.1, 352.8 and 384 kHz because the sound matcher drifted into silence added after the end. It now stays inside real music with full volume to the very last sample and no clicks. Original strict test limits are restored and sent to the Mac and iPhone check.",
+      "updated": "2026-12-29T11:29:00Z",
       "commits": [
-        "7c1b0674"
+        "da75d834"
       ],
       "media": [],
       "comments": []
     },
     {
       "id": "NAU-4",
-      "title": "No clicks or stuck music when songs change, you skip fast or switch the speaker",
+      "title": "No clicks when pausing or switching songs during a fade",
       "type": "bug",
-      "status": "todo",
-      "note": "The first repair is written on a side branch: a jump no longer disturbs a fade that is running. The review found that Pause during a fade could make a small click; that has to be repaired before it goes to the Macs. Not started: the same subjects on the iPhone.",
-      "updated": "2026-12-27T02:48:40Z",
+      "status": "testing",
+      "note": "Skipping, pausing, resuming or cancelling a sleep fade while a fade was already running could snap the volume back or lose sync on DSD output. Timed fades now continue smoothly from the exact level reached, with tests sent to the Mac and iPhone check.",
+      "updated": "2026-12-29T11:29:00Z",
+      "commits": [
+        "921008ac",
+        "8e239c13"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "NAU-5",
+      "title": "Check every sound step against independent standards and verify zero audio-thread stalls",
+      "type": "test",
+      "status": "doing",
+      "note": "Building a full fresh reference check for equalizer curves, resampling, dither, EBU R128 loudness, true peak, crossfeed, crossfade, DSD and DoP, proving zero memory allocations on the audio path, and running thousands of random change tests for clicks.",
+      "updated": "2026-12-29T11:29:00Z",
       "commits": [],
       "media": [],
       "comments": []
