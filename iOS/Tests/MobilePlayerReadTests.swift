@@ -73,4 +73,39 @@ final class MobilePlayerReadTests: XCTestCase {
         XCTAssertEqual(player.sleepTimerMode, .endOfSong)
         XCTAssertTrue(player.isPlaying)
     }
+
+    // MARK: - A drive that goes away
+
+    /// Every missing song was started on its own, and each start wrote down the whole queue: 8,000 songs took 46 seconds,
+    /// 20,000 more than three minutes, in which nothing on screen moved.
+    func testALongQueueWithoutItsDriveIsPassedAtOnce() async throws {
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        let there = try await writeSongs("First", "Last")
+        let gone = (0..<3_000).map { song("Gone \($0)") }
+        await player.play(tracks: [there[0]] + gone + [there[1]], startingAt: 0)
+        let revision = player.queueRevision
+        let start = ContinuousClock.now
+        await player.handleStreamCompleted()
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(3))
+        XCTAssertEqual(player.currentTrack?.title, "Last")
+        XCTAssertEqual(player.currentQueueIndex, 3_001)
+        XCTAssertEqual(player.queueRevision, revision)
+        XCTAssertTrue(player.isPlaying)
+
+        // None is left: the queue waits at the first one that is missing.
+        await player.play(tracks: [there[0]] + gone, startingAt: 0)
+        await player.handleStreamCompleted()
+        XCTAssertEqual(player.currentQueueIndex, 1)
+        XCTAssertEqual(player.currentTrack?.title, "Gone 0")
+        XCTAssertEqual(player.playbackStatus, .stopped)
+        XCTAssertNotNil(player.lastPlaybackError)
+
+        // Repeat goes on from the beginning.
+        player.repeatMode = .all
+        await player.play(tracks: [gone[0], there[0], there[1], gone[1], gone[2]], startingAt: 2)
+        await player.handleStreamCompleted()
+        XCTAssertEqual(player.currentQueueIndex, 1)
+        XCTAssertTrue(player.isPlaying)
+    }
 }

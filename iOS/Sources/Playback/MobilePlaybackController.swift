@@ -4659,9 +4659,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         waitingPlace: QueuePlace? = nil
     ) async {
         guard queue.indices.contains(currentQueueIndex) else { return }
+        var skipsLeft = autoSkipMissingCount
         /// When music is moving on by itself, a missing, damaged or unsupported song is skipped so the music goes on.
         func skippedToNextSong() async -> Bool {
-            guard autoSkipMissingCount > 0 else { return false }
+            guard skipsLeft > 0 else { return false }
             if currentQueueIndex + 1 < queue.count {
                 currentQueueIndex += 1
             } else if repeatMode == .all, sleepTimerMode != .endOfQueue {
@@ -4672,7 +4673,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             await startPlayingCurrentQueueIndex(
                 startAtSeconds: 0.0,
                 startPaused: startPaused,
-                autoSkipMissingCount: autoSkipMissingCount - 1,
+                autoSkipMissingCount: skipsLeft - 1,
                 waitingPlace: waitingPlace
             )
             return true
@@ -4685,6 +4686,20 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             await waitForStoredImpulse()
             guard generation == playbackGeneration, queue.indices.contains(currentQueueIndex) else { return }
         }
+        // A drive that goes away takes thousands of songs with it. They are passed in one go: a start of its own for each,
+        // which writes down the whole queue every time, held up the app for minutes.
+        var place = currentQueueIndex
+        while skipsLeft > 0, !resolvePlayableTrack(queue[place], queueIndex: place).existsOnDisk {
+            if place + 1 < queue.count {
+                place += 1
+            } else if repeatMode == .all, sleepTimerMode != .endOfQueue {
+                place = 0
+            } else {
+                break
+            }
+            skipsLeft -= 1
+        }
+        if place != currentQueueIndex { currentQueueIndex = place }
         let resolution = resolvePlayableTrack(queue[currentQueueIndex], queueIndex: currentQueueIndex)
         let track = withMeasuredLoudness(resolution.track)
         let limit = track.effectiveDurationSeconds
