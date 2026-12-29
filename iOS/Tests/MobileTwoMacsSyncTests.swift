@@ -131,7 +131,9 @@ final class MobileTwoMacsSyncTests: XCTestCase {
                 checkpointStore: MobileSyncCheckpointStore(checkpointURL: folder.appendingPathComponent("checkpoint.json"))
             ),
             stateDirectoryURL: folder, localPeerID: "phone", localDisplayName: "Phone", localDeviceModel: "iPhone17,1",
-            notificationCenter: center, observeAppLifecycle: false
+            notificationCenter: center, observeAppLifecycle: false,
+            // A look of the player that another test has saved would be sent to each Mac once.
+            studioDefaults: try XCTUnwrap(UserDefaults(suiteName: folder.lastPathComponent))
         )
         manager.autoSyncEnabled = false
     }
@@ -141,6 +143,7 @@ final class MobileTwoMacsSyncTests: XCTestCase {
         listeners = []
         manager = nil
         await database.close()
+        UserDefaults.standard.removePersistentDomain(forName: folder.lastPathComponent)
         try? FileManager.default.removeItem(at: folder)
     }
 
@@ -187,6 +190,9 @@ final class MobileTwoMacsSyncTests: XCTestCase {
         XCTAssertEqual(counts, [4, 6, 11, 11])
         let pushes = [await home.pushes, await office.pushes]
         XCTAssertEqual(pushes, [1, 1], "What has arrived is not sent again")
+        try await sync(home, first)
+        let afterAQuietSync = await home.pushes
+        XCTAssertEqual(afterAQuietSync, 1, "A sync without news sends nothing")
     }
 
     /// The new file of a song takes its own way into the library, and the plays that came with it got lost or counted twice.
