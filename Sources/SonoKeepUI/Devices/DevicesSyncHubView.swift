@@ -590,6 +590,7 @@ public struct DevicesSyncHubView: View {
                     selectedDeviceID = newValue.first?.id
                     if let dev = selectedDevice {
                         hydratePortableProfile(from: dev)
+                        schedulePortablePlanRecompute(immediate: true)
                     }
                 }
             }
@@ -1293,7 +1294,13 @@ public struct DevicesSyncHubView: View {
         } else {
             targetFreeBytes = nil
         }
-        lastManifestSyncDate = portableSyncEngine.readManifest(at: url)?.lastSyncedAt
+        // The plan reads the list on the drive, which is several megabytes for a large library, and brings the date along.
+        lastManifestSyncDate = nil
+    }
+
+    /// The numbers under which the other targets keep their lists on a drive.
+    private func otherPortableTargets(than device: PairedDeviceDescriptor) -> Set<UUID> {
+        Set(activeDevices.filter { $0.id != device.id }.map { $0.portableProfile?.id ?? $0.id })
     }
 
     private func persistCurrentPortableProfile() {
@@ -1422,6 +1429,7 @@ public struct DevicesSyncHubView: View {
             id: device.portableProfile?.id ?? device.id
         )
         let engine = portableSyncEngine
+        let otherTargets = otherPortableTargets(than: device)
         isPlanningPortable = true
 
         portablePlanTask = Task {
@@ -1429,7 +1437,7 @@ public struct DevicesSyncHubView: View {
                 try? await Task.sleep(nanoseconds: 180_000_000)
                 guard !Task.isCancelled else { return }
             }
-            let result = await Task.detached(priority: .userInitiated) { () -> (PortableSyncPlan?, Bool, Bool, Int64?, Date?) in
+            let result = await Task.detached(priority: .userInitiated) { () -> (PortableSyncPlan?, Bool, Bool, Int64?) in
                 let resolved = device.resolveAccessibleURL()
                 let url = resolved?.url ?? fallbackURL!
                 defer {
@@ -1441,15 +1449,15 @@ public struct DevicesSyncHubView: View {
                 let exists = fm.fileExists(atPath: url.path)
                 let hasRockbox = fm.fileExists(atPath: url.appendingPathComponent(".rockbox").path)
                 let free: Int64? = (try? url.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity).map(Int64.init)
-                let lastSync = engine.readManifest(at: url)?.lastSyncedAt
-                guard exists else { return (nil, false, hasRockbox, free, lastSync) }
+                guard exists else { return (nil, false, hasRockbox, free) }
                 let plan = engine.planSync(
                     profile: profileSnapshot,
                     tracks: tracks,
                     playlists: playlists,
-                    destinationURL: url
+                    destinationURL: url,
+                    otherTargets: otherTargets
                 )
-                return (plan, true, hasRockbox, free, lastSync)
+                return (plan, true, hasRockbox, free)
             }.value
 
             guard !Task.isCancelled else { return }
@@ -1457,7 +1465,7 @@ public struct DevicesSyncHubView: View {
             self.targetExistsOnDisk = result.1
             self.targetHasRockboxFolder = result.2
             self.targetFreeBytes = result.3
-            self.lastManifestSyncDate = result.4
+            self.lastManifestSyncDate = result.0?.lastOwnSync
             self.isPlanningPortable = false
         }
     }
@@ -1486,6 +1494,7 @@ public struct DevicesSyncHubView: View {
         portableProgressText = String(localized: "Preparing sync…")
         let engine = portableSyncEngine
         let database = appState.database
+        let otherTargets = otherPortableTargets(than: device)
 
         let task = Task {
             defer {
@@ -1503,7 +1512,9 @@ public struct DevicesSyncHubView: View {
             }
             do {
                 let plan = await Task.detached(priority: .userInitiated) {
-                    engine.planSync(profile: profile, tracks: tracks, playlists: playlists, destinationURL: url)
+                    engine.planSync(
+                        profile: profile, tracks: tracks, playlists: playlists, destinationURL: url, otherTargets: otherTargets
+                    )
                 }.value
                 await MainActor.run {
                     self.currentPortablePlan = plan

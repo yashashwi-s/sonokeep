@@ -380,6 +380,25 @@ public struct PortableSyncManifest: Codable, Sendable, Hashable {
         self.otherProfiles = try c.decodeIfPresent([String: PortableSyncProfileState].self, forKey: .otherProfiles)
     }
 
+    /// Keeps syntactically valid relative paths, also those whose folder later became a link; whether they lead out of the
+    /// drive is asked before every write or delete.
+    fileprivate func withSafePathsOnly() -> PortableSyncManifest {
+        let isSafe = PortableFolderSyncEngine.isSyntacticallySafeRelativePath
+        var safe = self
+        safe.entries = entries.filter { isSafe($0.value.relativePath) }
+        safe.playlistPaths = playlistPaths.filter(isSafe)
+        safe.coverPaths = coverPaths.filter(isSafe)
+        var others: [String: PortableSyncProfileState] = [:]
+        for var state in (otherProfiles ?? [:]).values where state.profileID != profileID {
+            state.entries = state.entries.filter { isSafe($0.value.relativePath) }
+            state.playlistPaths = state.playlistPaths.filter(isSafe)
+            state.coverPaths = state.coverPaths.filter(isSafe)
+            others[state.profileID.uuidString] = state
+        }
+        safe.otherProfiles = others.isEmpty ? nil : others
+        return safe
+    }
+
     public func state(for targetProfileID: UUID) -> PortableSyncProfileState? {
         if self.profileID == targetProfileID {
             return PortableSyncProfileState(
@@ -488,6 +507,8 @@ public struct PortableSyncPlan: Sendable {
     public let estimatedBytesToWrite: Int64
     public let estimatedBytesToFree: Int64
     public let availableVolumeBytes: Int64?
+    /// When this target was synced last, not another one on the same drive.
+    public var lastOwnSync: Date? = nil
 
     public var copyCount: Int { items.filter { $0.action == .copyOriginal }.count }
     public var transcodeCount: Int { items.filter { $0.action == .transcode }.count }
@@ -943,34 +964,14 @@ public final class PortableFolderSyncEngine: Sendable {
         for name in [PortableSyncManifest.filename, PortableSyncManifest.copyFilename] where manifest == nil {
             guard let data = try? Data(contentsOf: destinationURL.appendingPathComponent(name)),
                   var decoded = try? decoder.decode(PortableSyncManifest.self, from: data) else { continue }
-            // Keep syntactically valid relative paths (including entries whose folder later became a link);
-            // symlink containment is enforced before every write or delete.
-            decoded.entries = decoded.entries.filter { _, rec in
-                Self.isSyntacticallySafeRelativePath(rec.relativePath)
+            // Version 1.0 keeps only the list of the last target when it writes, and it does not know the second copy.
+            // The lists of the others are still in there.
+            if decoded.otherProfiles == nil, name == PortableSyncManifest.filename,
+               let data = try? Data(contentsOf: destinationURL.appendingPathComponent(PortableSyncManifest.copyFilename)),
+               let copy = try? decoder.decode(PortableSyncManifest.self, from: data) {
+                decoded.otherProfiles = copy.otherProfileStates(excluding: decoded.profileID)
             }
-            decoded.playlistPaths = decoded.playlistPaths.filter {
-                Self.isSyntacticallySafeRelativePath($0)
-            }
-            decoded.coverPaths = decoded.coverPaths.filter {
-                Self.isSyntacticallySafeRelativePath($0)
-            }
-            if let others = decoded.otherProfiles {
-                var sanitizedOthers: [String: PortableSyncProfileState] = [:]
-                for (_, var state) in others where state.profileID != decoded.profileID {
-                    state.entries = state.entries.filter { _, rec in
-                        Self.isSyntacticallySafeRelativePath(rec.relativePath)
-                    }
-                    state.playlistPaths = state.playlistPaths.filter {
-                        Self.isSyntacticallySafeRelativePath($0)
-                    }
-                    state.coverPaths = state.coverPaths.filter {
-                        Self.isSyntacticallySafeRelativePath($0)
-                    }
-                    sanitizedOthers[state.profileID.uuidString] = state
-                }
-                decoded.otherProfiles = sanitizedOthers.isEmpty ? nil : sanitizedOthers
-            }
-            manifest = decoded
+            manifest = decoded.withSafePathsOnly()
         }
 
         // M1: Replay append-only recovery journal so files committed before a mid-sync crash
@@ -1046,6 +1047,9 @@ public final class PortableFolderSyncEngine: Sendable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
+        var manifest = manifest
+        // Always there, so that a list without it is known to come from version 1.0.
+        manifest.otherProfiles = manifest.otherProfiles ?? [:]
         let data = try encoder.encode(manifest)
         func write(as name: String) throws {
             let url = destinationURL.appendingPathComponent(name)
@@ -1245,23 +1249,33 @@ public final class PortableFolderSyncEngine: Sendable {
 
     // MARK: - Dry-Run Incremental Sync Planner
 
+    /// `otherTargets` are the numbers of the other sync targets of this Mac. A list of the same library that belongs to none
+    /// of them is from a target that was removed and added again, and is continued.
     public func planSync(
         profile: PortableSyncProfile,
         tracks: [Track],
         playlists: [PortablePlaylistExportSpec],
-        destinationURL: URL
+        destinationURL: URL,
+        otherTargets: Set<UUID>? = nil
     ) -> PortableSyncPlan {
         let fm = FileManager.default
         let rawManifest = readManifest(at: destinationURL)
-        let ownPriorState = rawManifest?.state(for: profile.id)
+        var ownPriorState = rawManifest?.state(for: profile.id)
+        var otherProfilesMap = rawManifest?.otherProfileStates(excluding: profile.id) ?? [:]
+        // Songs added to the library again have new IDs. Their files on the device are recognized by path.
+        let wantedKeys = Set(tracks.map(\.id.uuidString))
+        if ownPriorState == nil, let otherTargets,
+           let former = otherProfilesMap.values
+               .filter({ state in !otherTargets.contains(state.profileID) && state.entries.keys.contains(where: wantedKeys.contains) })
+               .max(by: { $0.lastSyncedAt < $1.lastSyncedAt }) {
+            ownPriorState = former
+            otherProfilesMap[former.profileID.uuidString] = nil
+        }
         var ownEntries = ownPriorState?.entries ?? [:]
         let ownPlaylists = ownPriorState?.playlistPaths ?? []
         let ownCovers = ownPriorState?.coverPaths ?? []
-        let otherProfilesMap = rawManifest?.otherProfileStates(excluding: profile.id) ?? [:]
         var planPathCache = Self.PathContainmentCache(destinationURL: destinationURL)
         let normalized: (String) -> String = { $0.precomposedStringWithCanonicalMapping.lowercased() }
-        // Songs added to the library again have new IDs. Their files on the device are recognized by path.
-        let wantedKeys = Set(tracks.map(\.id.uuidString))
         var unclaimedByPath: [String: String] = [:]
         for (key, record) in ownEntries where !wantedKeys.contains(key) {
             unclaimedByPath[normalized(record.relativePath)] = key
@@ -1314,37 +1328,28 @@ public final class PortableFolderSyncEngine: Sendable {
                 ownEntries[key] = record
                 unclaimedByPath[normalized(plannedRelPath)] = nil
             }
-            // If a recreated profile or second target wants the exact same untouched file at the exact same path
-            // and format that another profile already wrote, adopt a reference to it without re-copying.
-            if ownEntries[key] == nil,
-               let match = otherRecordsByPath[normalized(plannedRelPath)]?.first(where: { rec in
-                   rec.sourceFileSize == srcSize
-                       && abs(rec.sourceModifiedEpoch - srcMtime) < 1.5
-                       && rec.transcodeRuleKey == trackRuleKey
-                       && fm.fileExists(atPath: destinationURL.appendingPathComponent(rec.relativePath).path)
-               }) {
-                var adopted = match
-                adopted.trackID = track.id
-                ownEntries[key] = adopted
+            // Another target already put this very file where it belongs.
+            if ownEntries[key] == nil {
+                let candidates = (otherRecordsByPath[normalized(plannedRelPath)] ?? []) + otherProfilesMap.values.compactMap { $0.entries[key] }
+                if var adopted = candidates.first(where: { rec in
+                    rec.sourceFileSize == srcSize
+                        && abs(rec.sourceModifiedEpoch - srcMtime) < 1.5
+                        && Self.isMadeAlike(rec, track, rule: profile.transcodeRule)
+                        && Self.isSameOrDisambiguated(rec.relativePath, planned: plannedRelPath)
+                        && !takenLowerPaths.contains(normalized(rec.relativePath))
+                        && fm.fileExists(atPath: destinationURL.appendingPathComponent(rec.relativePath).path)
+                }) {
+                    adopted.trackID = track.id
+                    adopted.transcodeRuleKey = trackRuleKey
+                    ownEntries[key] = adopted
+                }
             }
             if let prev = ownEntries[key],
                prev.sourceFileSize == srcSize,
                abs(prev.sourceModifiedEpoch - srcMtime) < 1.5,
                prev.transcodeRuleKey == trackRuleKey {
-                let prevIsSameOrDisambiguated: Bool = {
-                    if prev.relativePath == plannedRelPath { return true }
-                    let plannedURL = URL(fileURLWithPath: plannedRelPath)
-                    let prevURL = URL(fileURLWithPath: prev.relativePath)
-                    guard plannedURL.deletingLastPathComponent().path == prevURL.deletingLastPathComponent().path,
-                          plannedURL.pathExtension.lowercased() == prevURL.pathExtension.lowercased() else {
-                        return false
-                    }
-                    let plannedBase = plannedURL.deletingPathExtension().lastPathComponent
-                    let prevBase = prevURL.deletingPathExtension().lastPathComponent
-                    return prevBase.hasPrefix("\(plannedBase) (") && prevBase.hasSuffix(")")
-                }()
                 // "Song (2)" can be the second "Song" or a song of that title, which may have got the name in this plan.
-                if prevIsSameOrDisambiguated, !takenLowerPaths.contains(normalized(prev.relativePath)) {
+                if Self.isSameOrDisambiguated(prev.relativePath, planned: plannedRelPath), !takenLowerPaths.contains(normalized(prev.relativePath)) {
                     let prevDestURL = destinationURL.appendingPathComponent(prev.relativePath)
                     if fm.fileExists(atPath: prevDestURL.path) {
                         effectivePlanPath = prev.relativePath
@@ -1450,7 +1455,7 @@ public final class PortableFolderSyncEngine: Sendable {
         let plannedManifest: PortableSyncManifest? = rawManifest == nil ? nil : PortableSyncManifest(
             profileID: profile.id,
             deviceKind: profile.deviceKind,
-            lastSyncedAt: ownPriorState?.lastSyncedAt ?? rawManifest?.lastSyncedAt ?? Date(),
+            lastSyncedAt: ownPriorState?.lastSyncedAt ?? .distantPast,
             entries: ownEntries,
             playlistPaths: ownPlaylists,
             coverPaths: ownCovers,
@@ -1464,8 +1469,45 @@ public final class PortableFolderSyncEngine: Sendable {
             existingManifest: plannedManifest,
             estimatedBytesToWrite: bytesToWrite,
             estimatedBytesToFree: bytesToFree,
-            availableVolumeBytes: availBytes
+            availableVolumeBytes: availBytes,
+            lastOwnSync: ownPriorState?.lastSyncedAt
         )
+    }
+
+    /// "Song (2).flac" is where a second "Song.flac" went.
+    private static func isSameOrDisambiguated(_ path: String, planned plannedRelPath: String) -> Bool {
+        if path == plannedRelPath { return true }
+        let plannedURL = URL(fileURLWithPath: plannedRelPath)
+        let prevURL = URL(fileURLWithPath: path)
+        guard plannedURL.deletingLastPathComponent().path == prevURL.deletingLastPathComponent().path,
+              plannedURL.pathExtension.lowercased() == prevURL.pathExtension.lowercased() else {
+            return false
+        }
+        let plannedBase = plannedURL.deletingPathExtension().lastPathComponent
+        let prevBase = prevURL.deletingPathExtension().lastPathComponent
+        return prevBase.hasPrefix("\(plannedBase) (") && prevBase.hasSuffix(")")
+    }
+
+    /// Stands in place of the size of the source when another target wrote its own version over the file.
+    private static let replacedByAnotherTarget: Int64 = -1
+
+    /// Whether the file another target wrote is the one this target would write now, given the same source file.
+    private static func isMadeAlike(_ record: SyncedTrackRecord, _ track: Track, rule: PortableTranscodeRule) -> Bool {
+        if record.transcodeRuleKey == manifestRuleKey(for: track, rule: rule) { return true }
+        // Two rules that both leave this song as it is. A converted file has another ending or another size.
+        let sourceExtension = URL(fileURLWithPath: track.filePath).pathExtension.lowercased()
+        return track.userEditedFields.isEmpty && !shouldTranscode(track: track, rule: rule).transcode
+            && !record.transcodeRuleKey.contains("_edits_") && !record.transcodeRuleKey.contains("_cue_")
+            && record.syncedByteSize == record.sourceFileSize
+            && URL(fileURLWithPath: record.relativePath).pathExtension.lowercased() == sourceExtension
+    }
+
+    /// Whether this target may write its version over the file of another target: the same song in the same format.
+    private static func isSameForm(_ record: SyncedTrackRecord, _ track: Track, rule: PortableTranscodeRule) -> Bool {
+        guard record.sourceFileSize != replacedByAnotherTarget else { return false }
+        func format(_ key: String) -> Substring { key.range(of: "_edits_").map { key[..<$0.lowerBound] } ?? key[...] }
+        return isMadeAlike(record, track, rule: rule)
+            || record.trackID == track.id && format(record.transcodeRuleKey) == format(manifestRuleKey(for: track, rule: rule))
     }
 
     // MARK: - Execute Atomic Incremental Sync
@@ -1498,6 +1540,12 @@ public final class PortableFolderSyncEngine: Sendable {
                     otherEntriesByLowerPath[norm, default: []].append((pKey, tKey, rec))
                 }
             }
+            // Another Mac has its own number for the same song. In the lists of one library, another number is another song.
+            let targetsOfThisLibrary = Set(otherProfilesMap.filter { _, state in
+                state.entries.values.contains {
+                    plan.trackRelativePathsByID[$0.trackID] != nil || ownInitialState?.entries[$0.trackID.uuidString] != nil
+                }
+            }.keys)
             func isOwnedByOtherProfile(_ lowerPath: String) -> Bool {
                 !(otherEntriesByLowerPath[lowerPath]?.isEmpty ?? true)
             }
@@ -1718,23 +1766,27 @@ public final class PortableFolderSyncEngine: Sendable {
                     var effectiveRelPath = item.relativePath
                     var destURL = destinationURL.appendingPathComponent(effectiveRelPath)
                     let initialNorm = effectiveRelPath.precomposedStringWithCanonicalMapping.lowercased()
-                    let itemRuleKey = Self.manifestRuleKey(for: track, rule: profile.transcodeRule)
                     let destExistsOnDisk = fm.fileExists(atPath: destURL.path)
+                    let othersHere = otherEntriesByLowerPath[initialNorm] ?? []
+                    // This song goes elsewhere when another target has a different one at this path.
+                    let belongsToAnotherSong = othersHere.contains {
+                        $0.record.trackID != track.id && targetsOfThisLibrary.contains($0.profileKey)
+                    }
                     let destIsOwnManagedFile: Bool = {
-                        guard destExistsOnDisk, knownManagedLowerPaths.contains(initialNorm) else { return false }
+                        guard destExistsOnDisk, !belongsToAnotherSong, knownManagedLowerPaths.contains(initialNorm) else { return false }
                         guard let owner = ownerByLowerPath[initialNorm],
                               let ownerRecord = manifestEntries[owner],
+                              othersHere.isEmpty || ownerRecord.sourceFileSize != Self.replacedByAnotherTarget,
                               Self.isSafeRelativePath(ownerRecord.relativePath, inside: destinationURL) else {
                             return false
                         }
                         return Self.isSameFileOnDisk(destinationURL.appendingPathComponent(ownerRecord.relativePath), destURL)
                     }()
                     let destIsOtherSameRuleManagedFile: Bool = {
-                        guard destExistsOnDisk, !destIsOwnManagedFile,
-                              let matches = otherEntriesByLowerPath[initialNorm] else { return false }
-                        for entry in matches {
+                        guard destExistsOnDisk, !destIsOwnManagedFile, !belongsToAnotherSong else { return false }
+                        for entry in othersHere {
                             let rec = entry.record
-                            guard rec.transcodeRuleKey == itemRuleKey,
+                            guard Self.isSameForm(rec, track, rule: profile.transcodeRule),
                                   Self.isSafeRelativePath(rec.relativePath, inside: destinationURL) else {
                                 continue
                             }
@@ -1917,47 +1969,25 @@ public final class PortableFolderSyncEngine: Sendable {
                                 companions.removeCompanion(of: supersededURL)
                                 pruneEmptyAncestorsAndOrphanCover(startingAt: supersededURL.deletingLastPathComponent())
                             }
-                        } else if supersededOwnerRelPath == nil,
-                                  let candidates = otherEntriesByLowerPath[writtenNorm] {
-                            // If a recreated profile retitled a track and another song in this same plan took its
-                            // case-folded path in the same format, remove the superseded case-variant left behind on a
-                            // case-sensitive drive without touching unrelated tracks of other profiles.
-                            var supersededOther: [(profileKey: String, trackKey: String, relPath: String)] = []
-                            var keptForNorm: [(profileKey: String, trackKey: String, record: SyncedTrackRecord)] = []
-                            for entry in candidates {
-                                let rec = entry.record
-                                if !Self.hasExactSamePathBytes(rec.relativePath, effectiveRelPath),
-                                   rec.transcodeRuleKey == itemRuleKey,
-                                   let otherID = UUID(uuidString: entry.trackKey),
-                                   otherID != track.id,
-                                   plan.trackRelativePathsByID[otherID] != nil {
-                                    supersededOther.append((entry.profileKey, entry.trackKey, rec.relativePath))
-                                } else {
-                                    keptForNorm.append(entry)
-                                }
-                            }
-                            if !supersededOther.isEmpty {
-                                for itemSup in supersededOther {
-                                    otherProfilesMap[itemSup.profileKey]?.entries.removeValue(forKey: itemSup.trackKey)
-                                }
-                                if keptForNorm.isEmpty {
-                                    otherEntriesByLowerPath.removeValue(forKey: writtenNorm)
-                                } else {
-                                    otherEntriesByLowerPath[writtenNorm] = keptForNorm
-                                }
-                                for itemSup in supersededOther {
-                                    guard !isOwnedByOtherProfile(writtenNorm),
-                                          syncPathCache.isSafeRelativePath(itemSup.relPath, checkLeafSymlink: true) else {
-                                        continue
-                                    }
-                                    let supersededURL = destinationURL.appendingPathComponent(itemSup.relPath)
-                                    if Self.isDifferentFileOnDisk(supersededURL, destURL) {
-                                        try? fm.removeItem(at: supersededURL)
-                                        companions.removeCompanion(of: supersededURL)
-                                        pruneEmptyAncestorsAndOrphanCover(startingAt: supersededURL.deletingLastPathComponent())
-                                    }
-                                }
-                            }
+                        }
+
+                        // Another target that shared this file asked for another format. It keeps the path in its list, so
+                        // that nobody deletes the file, and its next sync writes the song again.
+                        for (index, entry) in (otherEntriesByLowerPath[writtenNorm] ?? []).enumerated()
+                        where !Self.isSameForm(entry.record, track, rule: profile.transcodeRule)
+                            && !Self.isDifferentFileOnDisk(destinationURL.appendingPathComponent(entry.record.relativePath), destURL) {
+                            guard let state = otherProfilesMap[entry.profileKey] else { continue }
+                            var replaced = entry.record
+                            replaced.sourceFileSize = Self.replacedByAnotherTarget
+                            otherEntriesByLowerPath[writtenNorm]?[index].record = replaced
+                            otherProfilesMap[entry.profileKey]?.entries[entry.trackKey] = replaced
+                            self.appendJournalEvent(
+                                PortableSyncJournalEvent(
+                                    kind: .upsert, profileID: state.profileID, deviceKind: state.deviceKind,
+                                    trackID: replaced.trackID, record: replaced, coverPath: nil, timestamp: state.lastSyncedAt
+                                ),
+                                to: destinationURL
+                            )
                         }
 
                         // P2-2 & #85: Now that the new file is safely on disk, remove the superseded old managed path (if any),
@@ -2106,10 +2136,10 @@ public final class PortableFolderSyncEngine: Sendable {
                 for prevPL in previousPlaylists {
                     previousPlaylistsByLower[prevPL.precomposedStringWithCanonicalMapping.lowercased(), default: []].append(prevPL)
                 }
-                var allManagedPlaylistsByLower = previousPlaylistsByLower
+                var otherPlaylistsByLower: [String: [String]] = [:]
                 for state in otherProfilesMap.values {
                     for otherPL in state.playlistPaths {
-                        allManagedPlaylistsByLower[otherPL.precomposedStringWithCanonicalMapping.lowercased(), default: []].append(otherPL)
+                        otherPlaylistsByLower[otherPL.precomposedStringWithCanonicalMapping.lowercased(), default: []].append(otherPL)
                     }
                 }
                 var claimedThisRunLower = Set<String>()
@@ -2128,14 +2158,34 @@ public final class PortableFolderSyncEngine: Sendable {
                     let baseRelPLPath = playlistDirTrimmed.isEmpty ? baseFilename : "\(playlistDirTrimmed)/\(baseFilename)"
                     let baseNorm = baseRelPLPath.precomposedStringWithCanonicalMapping.lowercased()
 
+                    var lines = ["#EXTM3U"]
+                    for tid in pl.trackIDs {
+                        guard let trackRel = updatedTrackPaths[tid] else { continue }
+                        if let track = tracksByID[tid] {
+                            let secs = Int(clamped: track.effectiveDurationSeconds.rounded())
+                            let label = "\(track.artistDisplay) - \(track.displayTitle)"
+                                .components(separatedBy: .newlines).joined(separator: " ")
+                            lines.append("#EXTINF:\(secs),\(label)")
+                        }
+                        lines.append(Self.path(to: trackRel, fromFolder: playlistDirTrimmed))
+                    }
+                    let content = Data((lines.joined(separator: "\n") + "\n").utf8)
+
                     // P0: Never overwrite a user's pre-existing non-manifest .m3u8 playlist on the drive!
                     var relPLPath = baseRelPLPath
                     var plURL = playlistRootURL.appendingPathComponent(baseFilename)
                     let baseExistsOnDisk = fm.fileExists(atPath: plURL.path)
-                    let baseIsManaged = baseExistsOnDisk && (allManagedPlaylistsByLower[baseNorm]?.contains { prevPL in
-                        Self.isSafeRelativePath(prevPL, inside: destinationURL)
-                            && Self.isSameFileOnDisk(destinationURL.appendingPathComponent(prevPL), plURL)
-                    } ?? false)
+                    let isThisFile = { (path: String) in
+                        Self.isSafeRelativePath(path, inside: destinationURL)
+                            && Self.isSameFileOnDisk(destinationURL.appendingPathComponent(path), plURL)
+                    }
+                    // The playlist of another target may have the same name and other songs. Two targets of one Mac that
+                    // export the same playlist share the file.
+                    let baseIsManaged = baseExistsOnDisk && (
+                        previousPlaylistsByLower[baseNorm]?.contains(where: isThisFile) ?? false
+                            || otherPlaylistsByLower[baseNorm]?.contains(where: isThisFile) ?? false
+                            && (try? Data(contentsOf: plURL)) == content
+                    )
                     if (baseExistsOnDisk && !baseIsManaged) || claimedThisRunLower.contains(baseNorm) {
                         var suffix = 2
                         while true {
@@ -2168,21 +2218,15 @@ public final class PortableFolderSyncEngine: Sendable {
                     }
                     claimedThisRunLower.insert(relPLPath.precomposedStringWithCanonicalMapping.lowercased())
 
-                    var lines = ["#EXTM3U"]
-                    for tid in pl.trackIDs {
-                        guard let trackRel = updatedTrackPaths[tid] else { continue }
-                        if let track = tracksByID[tid] {
-                            let secs = Int(clamped: track.effectiveDurationSeconds.rounded())
-                            let label = "\(track.artistDisplay) - \(track.displayTitle)"
-                                .components(separatedBy: .newlines).joined(separator: " ")
-                            lines.append("#EXTINF:\(secs),\(label)")
-                        }
-                        lines.append(Self.path(to: trackRel, fromFolder: playlistDirTrimmed))
-                    }
-                    let content = lines.joined(separator: "\n") + "\n"
                     let tmpPL = playlistRootURL.appendingPathComponent(".skpl.tmp.\(UUID().uuidString)")
                     do {
-                        try Data(content.utf8).write(to: tmpPL, options: .atomic)
+                        let before = try? Data(contentsOf: plURL)
+                        if before == content, previousPlaylists.contains(where: { Self.hasExactSamePathBytes($0, relPLPath) }) {
+                            newlyWrittenPlaylists.append(relPLPath)
+                            progress?(currentStep, totalSteps, String(localized: "Playlist: \(pl.name)"))
+                            continue
+                        }
+                        try content.write(to: tmpPL, options: .atomic)
                         if fm.fileExists(atPath: plURL.path) {
                             _ = try fm.replaceItemAt(plURL, withItemAt: tmpPL)
                         } else {
@@ -2190,6 +2234,16 @@ public final class PortableFolderSyncEngine: Sendable {
                         }
                         companions.removeCompanion(of: plURL)
                         newlyWrittenPlaylists.append(relPLPath)
+                        if before != nil, before != content {
+                            // Another target that shared this file looks again whether it still says the same.
+                            let norm = relPLPath.precomposedStringWithCanonicalMapping.lowercased()
+                            for key in otherProfilesMap.keys {
+                                otherProfilesMap[key]?.playlistPaths.removeAll { path in
+                                    path.precomposedStringWithCanonicalMapping.lowercased() == norm
+                                        && !Self.isDifferentFileOnDisk(destinationURL.appendingPathComponent(path), plURL)
+                                }
+                            }
+                        }
                         progress?(currentStep, totalSteps, String(localized: "Playlist: \(pl.name)"))
                     } catch {
                         try? fm.removeItem(at: tmpPL)
@@ -2286,7 +2340,13 @@ public final class PortableFolderSyncEngine: Sendable {
         guard lstat(lhs.path, &lhsStat) == 0, lstat(rhs.path, &rhsStat) == 0 else {
             return false
         }
-        return lhsStat.st_dev == rhsStat.st_dev && lhsStat.st_ino == rhsStat.st_ino
+        if lhsStat.st_dev == rhsStat.st_dev && lhsStat.st_ino == rhsStat.st_ino { return true }
+        // Some network folders give each spelling of a name a number of its own. When the folder lists only one of the two
+        // spellings although both open, they are one file.
+        func spelling(_ url: URL) -> String { url.standardizedFileURL.path.precomposedStringWithCanonicalMapping.lowercased() }
+        return spelling(lhs) == spelling(rhs)
+            && (try? FileManager.default.contentsOfDirectory(atPath: lhs.deletingLastPathComponent().path)) != nil
+            && !isDifferentFileOnDisk(lhs, rhs)
     }
 
     /// Returns `true` only when both URLs resolve to existing, distinct file entries on disk:
