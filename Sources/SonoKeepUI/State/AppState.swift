@@ -8715,11 +8715,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.tagTransactions = (try? await db.fetchTagTransactions(limit: 100)) ?? self.tagTransactions
             }
 
+            // The folder may have been changed, or removed, while the scan was running. A removed one must not come back.
+            guard var updatedSource = try await database.fetchSource(id: source.id) else {
+                self.sources = try await database.fetchSources()
+                endScanStatus()
+                await reloadTracksFromDatabase()
+                return
+            }
+
             // H2: Re-check source reachability BEFORE saving `isOnline = true` or reporting "Scan Complete".
             if scanSummary.disconnectedMidScan || !FolderWatcher.isSourceOnline(source) {
-                var offlineSource = source
-                offlineSource.isOnline = false
-                try await database.upsertSource(offlineSource)
+                // With another place by now, it is only gone from the old one.
+                updatedSource.isOnline = updatedSource.rootPath != source.rootPath
+                try await database.upsertSource(updatedSource)
                 self.sources = try await database.fetchSources()
                 self.libraryStats = try await database.fetchLibraryStats()
                 endScanStatus()
@@ -8731,8 +8739,6 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 return
             }
 
-            // The source's settings may have changed while the scan was running.
-            var updatedSource = (try? await database.fetchSource(id: source.id)) ?? source
             if !scanSummary.stopped, !mayNotBeRead { updatedSource.lastScanDate = Date() }
             updatedSource.isOnline = true
             try await database.upsertSource(updatedSource)
