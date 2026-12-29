@@ -2264,6 +2264,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                         continuation.resume(returning: nil)
                         return
                     }
+                    // The song before is heard until this one is open, and no more of it is read.
+                    ctx.ringBuffer.fadeOutAtTheEnd()
                     let primaryAccessLease = accessResolver?(track.filePath)
                     var leaseTransferredToStream = false
                     defer {

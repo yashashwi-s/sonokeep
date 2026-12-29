@@ -175,6 +175,8 @@ public final class MobileGaplessRingBuffer: @unchecked Sendable {
     private let flushTargetWriteFrame = CompatAtomicUInt64(0)
     /// Where the music that is heard now ends. Another flush before the next read moves the target, but not this.
     private let heardMusicEnd = CompatAtomicUInt64(0)
+    /// Where the music ends when nothing more of it comes, see `fadeOutAtTheEnd()`.
+    private let announcedEnd = CompatAtomicUInt64(0)
 
     /// What a flush cuts off is not thrown away at once: a wave that ends in the middle clicks. Its next few milliseconds
     /// fade out while what follows, a new song or another place in this one, fades in. Used by the consumer only.
@@ -184,6 +186,8 @@ public final class MobileGaplessRingBuffer: @unchecked Sendable {
     private let tailRight: UnsafeMutablePointer<Float>
     private var tailPosition: Int
     private var fadeInPosition: Int
+    private var endFadeStart: UInt64 = 0
+    private var endFadeEnd: UInt64 = 0
 
     /// Returns a bounded power-of-two capacity holding ~2-4 seconds of stereo Float32 PCM
     /// while capping RAM strictly <= 4 MB (<= 1 MB at 44.1/48 kHz, <= 2 MB at 96 kHz).
@@ -289,10 +293,33 @@ public final class MobileGaplessRingBuffer: @unchecked Sendable {
     public func reset() {
         flushRequested.store(false, ordering: .releasing)
         flushTargetWriteFrame.store(0, ordering: .releasing)
+        announcedEnd.store(0, ordering: .releasing)
+        endFadeStart = 0
+        endFadeEnd = 0
         writeIndex.store(0, ordering: .releasing)
         readIndex.store(0, ordering: .releasing)
         tailPosition = fadeFrames
         fadeInPosition = fadeFrames
+    }
+
+    /// Called by the producer when it stops writing for a while, because another song is being opened. Should that take
+    /// longer than the buffer lasts, the music fades out at its end instead of breaking off in the middle of a wave.
+    func fadeOutAtTheEnd() {
+        announcedEnd.store(writeIndex.load(ordering: .relaxed), ordering: .releasing)
+    }
+
+    /// Takes over a newly announced end. The fade is shorter when fewer frames are left. Consumer only.
+    private func noteAnnouncedEnd(from r: UInt64) {
+        let end = announcedEnd.load(ordering: .acquiring)
+        guard end != endFadeEnd, fadeFrames > 0 else { return }
+        endFadeEnd = end
+        endFadeStart = end &- UInt64(min(fadeFrames, Self.clampedUsedFrames(write: end, read: r, capacity: capacityFrames)))
+    }
+
+    @inline(__always)
+    private func endGain(at frame: UInt64) -> Float {
+        let done = Int64(bitPattern: frame &- endFadeStart), length = Int64(bitPattern: endFadeEnd &- endFadeStart)
+        return done > 0 && done < length ? fadeOut[Int(done) * fadeFrames / Int(length)] : 1
     }
 
     /// Requests a lock-free consumer-owned flush up to the current `writeIndex`.
@@ -358,6 +385,7 @@ public final class MobileGaplessRingBuffer: @unchecked Sendable {
     ) -> Int {
         guard frameCount > 0 else { return 0 }
         var r = readIndex.load(ordering: .relaxed)
+        noteAnnouncedEnd(from: r)
         applyFlush(from: &r)
         let w = writeIndex.load(ordering: .acquiring)
         let avail = Self.clampedUsedFrames(write: w, read: r, capacity: capacityFrames)
@@ -377,6 +405,13 @@ public final class MobileGaplessRingBuffer: @unchecked Sendable {
         }
 
         readIndex.store(r &+ UInt64(count), ordering: .releasing)
+        if Int64(bitPattern: endFadeEnd &- r) > 0, Int64(bitPattern: r &+ UInt64(count) &- endFadeStart) > 0 {
+            for i in 0..<count {
+                let gain = endGain(at: r &+ UInt64(i))
+                left[i] *= gain
+                right[i] *= gain
+            }
+        }
         if fadeInPosition < fadeFrames {
             let fading = min(count, fadeFrames - fadeInPosition)
             for i in 0..<fading {
@@ -393,6 +428,7 @@ public final class MobileGaplessRingBuffer: @unchecked Sendable {
     func readTail(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, frameCount: Int) -> Int {
         guard frameCount > 0 else { return 0 }
         var r = readIndex.load(ordering: .relaxed)
+        noteAnnouncedEnd(from: r)
         applyFlush(from: &r)
         return mixTail(left: left, right: right, frameCount: frameCount, filled: 0)
     }
@@ -422,7 +458,7 @@ public final class MobileGaplessRingBuffer: @unchecked Sendable {
             var rr = rest < fadeFrames ? tailRight[rest] : 0
             if i < count {
                 let position = Int((r &+ UInt64(i)) & mask)
-                let gain = fadeOut[i * fadeFrames / count] * (fadedIn + i < fadeFrames ? 1 - fadeOut[fadedIn + i] : 1)
+                let gain = endGain(at: r &+ UInt64(i)) * fadeOut[i * fadeFrames / count] * (fadedIn + i < fadeFrames ? 1 - fadeOut[fadedIn + i] : 1)
                 l += leftStorage[position] * gain
                 rr += rightStorage[position] * gain
             }
