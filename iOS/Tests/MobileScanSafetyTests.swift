@@ -195,6 +195,80 @@ final class MobileScanSafetyTests: XCTestCase {
             .compactMapValues { $0 })
     }
 
+    /// Songs whose files have dates of their own, as in real life, each with stars.
+    @MainActor
+    private func linkNumberedSongs(_ count: Int, with importer: MobileImportManager) async throws -> (drive: URL, ids: [UUID]) {
+        let drive = folder.appendingPathComponent("Drive", isDirectory: true)
+        for index in 0..<count {
+            try writeTone("Song \(index).wav", pitch: 300 + Double(index) * 40, in: drive)
+            try FileManager.default.setAttributes(
+                [.modificationDate: Date(timeIntervalSince1970: 1_700_000_000 + Double(index) * 100)],
+                ofItemAtPath: drive.appendingPathComponent("Song \(index).wav").path
+            )
+        }
+        await importer.importFileURLs([drive], linkFolderIfPossible: true)
+        let songs = try await database.fetchAllTracks().sorted { $0.filePath < $1.filePath }
+        XCTAssertEqual(songs.count, count)
+        for var song in songs {
+            song.rating = 80
+            try await database.upsertTrack(song)
+        }
+        return (drive, songs.map(\.id))
+    }
+
+    /// Two songs changed their names on the Mac, and only one of the new files has come to the phone. The other song
+    /// was removed, with its heart and its places in playlists.
+    @MainActor
+    func testASongWhoseNewFileIsStillInICloudIsNotForgottenWhenAnotherOneHasItsName() async throws {
+        let importer = makeImporter()
+        let (drive, ids) = try await linkNumberedSongs(2, with: importer)
+        let first = drive.appendingPathComponent("Song 0.wav"), second = drive.appendingPathComponent("Song 1.wav")
+        let standIn = drive.appendingPathComponent(".Song 1.wav.icloud"), away = folder.appendingPathComponent("Away.wav")
+        try FileManager.default.moveItem(at: first, to: away)
+        try FileManager.default.moveItem(at: second, to: first)
+        try Data("stand-in".utf8).write(to: standIn)
+        await importer.rescanLinkedFolders()
+        let waiting = try await assertSongs(Set(ids))
+        XCTAssertEqual(waiting.filter(\.isOffline).map(\.id), [ids[0]])
+
+        try FileManager.default.removeItem(at: standIn)
+        try FileManager.default.moveItem(at: away, to: second)
+        await importer.rescanLinkedFolders()
+        let songs = try await assertSongs(Set(ids))
+        XCTAssertTrue(songs.allSatisfy { !$0.isOffline })
+        XCTAssertEqual(songs.first { $0.id == ids[0] }?.filePath.hasSuffix("/Song 1.wav"), true)
+        XCTAssertEqual(songs.first { $0.id == ids[1] }?.filePath.hasSuffix("/Song 0.wav"), true)
+    }
+
+    /// The first song was removed from the library, its file was deleted later, and the others were numbered anew. The one
+    /// that has its name now was taken for the removed one, and its song was removed too.
+    @MainActor
+    func testASongThatGetsTheNameOfARemovedOneStays() async throws {
+        let importer = makeImporter()
+        let (drive, ids) = try await linkNumberedSongs(3, with: importer)
+        let all = try await database.fetchAllTracks()
+        let removed = try XCTUnwrap(all.first { $0.id == ids[0] })
+        defer { if let folder = removed.sourceID { RemovedLinkedSongs.forget(folder: folder) } }
+        try await database.deleteTracks(ids: [ids[0]])
+        RemovedLinkedSongs.add([removed])
+        await importer.rescanLinkedFolders()
+        _ = try await assertSongs([ids[1], ids[2]])
+
+        try FileManager.default.removeItem(at: drive.appendingPathComponent("Song 0.wav"))
+        for index in 1..<3 {
+            try FileManager.default.moveItem(
+                at: drive.appendingPathComponent("Song \(index).wav"), to: drive.appendingPathComponent("Song \(index - 1).wav")
+            )
+        }
+        for _ in 0..<2 {
+            await importer.rescanLinkedFolders()
+            let songs = try await assertSongs([ids[1], ids[2]])
+            XCTAssertTrue(songs.allSatisfy { !$0.isOffline })
+            XCTAssertEqual(songs.first { $0.id == ids[1] }?.filePath.hasSuffix("/Song 0.wav"), true)
+            XCTAssertEqual(songs.first { $0.id == ids[2] }?.filePath.hasSuffix("/Song 1.wav"), true)
+        }
+    }
+
     @MainActor
     func testASongRemovedWhileItsChangedFileIsReadStaysRemoved() async throws {
         let importer = makeImporter()
