@@ -8927,10 +8927,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             stoppedSourceIDs.insert(source.id)
             showToast(String(localized: "Scan Stopped"), detail: String(localized: "Nothing in your library was changed."))
         } catch {
+            // As above: a folder that was removed meanwhile must not come back, and one with another place stays there.
+            let known = (try? await database.fetchSources()) ?? sources
+            guard var current = known.first(where: { $0.id == source.id }) else {
+                self.sources = known
+                endScanStatus()
+                await reloadTracksFromDatabase()
+                return
+            }
             if !FolderWatcher.isSourceOnline(source) {
-                var offlineSource = source
-                offlineSource.isOnline = false
-                try? await database.upsertSource(offlineSource)
+                current.isOnline = current.rootPath != source.rootPath
+                try? await database.upsertSource(current)
                 self.sources = (try? await database.fetchSources()) ?? self.sources
                 if let stats = try? await database.fetchLibraryStats() {
                     self.libraryStats = stats
