@@ -987,9 +987,17 @@ extension AppState {
             showAutoDJRulesPopover.toggle()
         case .showQueue: navigate(to: .playQueue)
         case .playNextSelection:
-            if !triggeredGlobally, !selectedTracks.isEmpty { playNext(selectedTracks) }
+            guard !triggeredGlobally else { return }
+            Task {
+                let songs = await completeSelectedTracks()
+                if !songs.isEmpty { playNext(songs) }
+            }
         case .playLastSelection:
-            if !triggeredGlobally, !selectedTracks.isEmpty { appendToQueue(selectedTracks) }
+            guard !triggeredGlobally else { return }
+            Task {
+                let songs = await completeSelectedTracks()
+                if !songs.isEmpty { appendToQueue(songs) }
+            }
         case .clearQueue: clearQueue()
         case .addBookmark:
             Task { _ = await addBookmarkAtCurrentPosition() }

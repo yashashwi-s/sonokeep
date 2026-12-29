@@ -1030,7 +1030,7 @@ struct SonoKeepCommands: Commands {
 
         CommandGroup(after: .pasteboard) {
             Button("Copy Track Info") {
-                targetState.copyTrackInfo(format: .artistTitleSpec)
+                copyTrackInfo(.artistTitleSpec)
             }
             .keyboardShortcut("c", modifiers: [.command, .shift])
             .disabled(targetState.selectedTracks.isEmpty && targetState.currentTrack == nil)
@@ -1038,7 +1038,7 @@ struct SonoKeepCommands: Commands {
             Menu("Copy Track Info As") {
                 ForEach(TrackCopyFormat.allCases) { format in
                     Button(format.displayName) {
-                        targetState.copyTrackInfo(format: format)
+                        copyTrackInfo(format)
                     }
                 }
             }
@@ -1971,6 +1971,13 @@ struct SonoKeepCommands: Commands {
                     "stateID": ObjectIdentifier(targetState)
                 ]
             )
+        }
+    }
+
+    private func copyTrackInfo(_ format: TrackCopyFormat) {
+        let state = targetState
+        Task {
+            await state.copySelectedTrackInfo(format: format)
         }
     }
 

@@ -58,6 +58,28 @@ final class WindowsRepairTests: XCTestCase {
         XCTAssertFalse(second.showLibraryManagerSheet)
     }
 
+    /// Right after Select All in a large library the selected songs are still being read. A command must wait for them.
+    func testCommandsWaitForTheSongsOfANewSelection() async throws {
+        let state = try await makeState()
+        state.virtualizationThreshold = 10
+        let songs = (0..<60).map { Track(filePath: "/music/s\($0).flac", format: .flac, title: String(format: "Song %03d", $0), album: "Album") }
+        try await state.database.upsertTracks(songs)
+        await state.reloadTracksFromDatabase()
+        state.destination = .allTracks
+        await state.filterTask?.value
+        XCTAssertTrue(state.isVirtualizedLibraryMode)
+
+        state.selectedTrackIDs = Set(songs.map(\.id))
+        let complete = await state.completeSelectedTracks()
+        XCTAssertEqual(complete.count, 60)
+        XCTAssertEqual(Set(complete.map(\.id)), state.selectedTrackIDs)
+
+        state.selectedTrackIDs = Set(songs.prefix(40).map(\.id))
+        state.performCommand(.playLastSelection)
+        await eventually { state.queueTrackIDs.count == 40 }
+        XCTAssertEqual(state.queueTrackIDs.count, 40)
+    }
+
     /// The palette can open another window. The keyboard goes back to the songs of the window the palette was in.
     func testTheKeyboardGoesBackToTheWindowItCameFrom() async throws {
         let one = try await MacRobot(tracks: MacRobot.songs(60)) { $0.destination = .allTracks }

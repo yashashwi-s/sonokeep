@@ -1312,6 +1312,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         return selectedTrackIDs
     }
 
+    /// The selected songs, all of them and in the order of the list. Of a large library `selectedTracks` knows a new
+    /// selection only a moment later; until then it holds none of its songs, or some.
+    func completeSelectedTracks() async -> [Track] {
+        let ids = await awaitResolvedSelectedTrackIDs()
+        let known = selectedTracks
+        return known.count >= ids.count ? known : await resolveOrderedTracks(matching: ids)
+    }
+
     /// Menu-bar Rate action helper: awaits any in-flight Shift-click selection resolution before rating,
     /// falling back to `currentTrack` only when no row selection exists.
     public func rateCurrentSelection(_ rating: Int) async {
