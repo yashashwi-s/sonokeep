@@ -596,7 +596,7 @@ public struct ManualPlaylistDetailView: View {
                                 isDisabled: playlistSongs.isEmpty,
                                 regularMaxWidth: 380,
                                 onPlay: { store.play(tracks: shownTracks(), startingAt: 0) },
-                                onShuffle: { store.play(tracks: playlistSongs.map(\.song).shuffled(), startingAt: 0) }
+                                onShuffle: { store.play(songs: playlistSongs, shuffled: true) }
                             )
                         }
                         .padding(.vertical, 4)
@@ -917,8 +917,8 @@ public struct SmartPlaylistDetailView: View {
                                 playTitle: "Play",
                                 isDisabled: matchedSongs.isEmpty,
                                 regularMaxWidth: 380,
-                                onPlay: { store.play(tracks: matchedTracks(), startingAt: 0) },
-                                onShuffle: { store.play(tracks: matchedTracks().shuffled(), startingAt: 0) }
+                                onPlay: { store.play(songs: matchedSongs, startingAt: 0) },
+                                onShuffle: { store.play(songs: matchedSongs, shuffled: true) }
                             )
                         }
                         .padding(.vertical, 4)
@@ -951,7 +951,7 @@ public struct SmartPlaylistDetailView: View {
                                     isPlayingThis: store.nowPlayingTrackID == track.id,
                                     isPlaybackPlaying: store.isPlaybackPlaying,
                                     store: store,
-                                    onPlay: { store.play(tracks: matchedTracks(), startingAt: index) },
+                                    onPlay: { store.play(songs: matchedSongs, startingAt: index) },
                                     onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },
                                     onEditTags: { tracksToEditTags = $0 },
                                     onRequestRemoval: { removal = $0 }

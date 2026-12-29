@@ -2583,9 +2583,11 @@ public final class MobileLibraryStore: ObservableObject {
                                   manualPlaylists.count + smartPlaylists.count)
         let limit = max(1, min(limitPerCategory, largestCategory))
         let isStructured = Self.isStructuredPowerQuery(text)
+        // Avoid retaining `allTracks` across normal fuzzy searches so concurrent surgical patches never trigger a 65 MB CoW copy.
+        let structuredTracks: [Track] = isStructured ? tracks : []
         let db = self.database
         let worker = Task.detached(priority: .userInitiated) {
-            [fuzzyIndex, tracks, tracksByID, albumsByID, albumIDByTrackID, sourceNamesByID,
+            [fuzzyIndex, structuredTracks, tracksByID, albumsByID, albumIDByTrackID, sourceNamesByID,
              artists, artistKeysByTrackID, artistsByID, composers, manualPlaylists, smartPlaylists, smartPlaylistTracksByID] in
             guard !Task.isCancelled else { return empty }
 
@@ -2595,8 +2597,8 @@ public final class MobileLibraryStore: ObservableObject {
                 if parsed.root != nil {
                     let now = Date()
                     var matchedTracks: [Track] = []
-                    matchedTracks.reserveCapacity(min(256, tracks.count))
-                    for track in tracks {
+                    matchedTracks.reserveCapacity(min(256, structuredTracks.count))
+                    for track in structuredTracks {
                         guard !Task.isCancelled else { return empty }
                         if filter != .all && !filter.accepts(track) { continue }
                         let resolvedSourceName = track.sourceID.flatMap { sourceNamesByID[$0] }
@@ -2887,6 +2889,60 @@ public final class MobileLibraryStore: ObservableObject {
         let songs = upToDate(tracks)
         Task {
             await handler(songs, clamped)
+        }
+    }
+
+    /// Shuffles large track lists off `@MainActor` so tapping Shuffle in a 50k-song list never stalls UI frames.
+    public func playShuffled(tracks: [Track]) {
+        guard !tracks.isEmpty else { return }
+        guard tracks.count > 2_000 else {
+            play(tracks: tracks.shuffled(), startingAt: 0)
+            return
+        }
+        guard let handler = onPlayTracks else { return }
+        playRequests &+= 1
+        let request = playRequests
+        let changed = trackIDsNewerThanLists
+        let table = changed.isEmpty ? nil : tracksByID
+        Task {
+            let shuffled = await Task.detached(priority: .userInitiated) { () -> [Track] in
+                let mixed = tracks.shuffled()
+                if let table, !changed.isEmpty {
+                    return Self.replacing(changed, in: mixed, from: table)
+                }
+                return mixed
+            }.value
+            guard request == self.playRequests else { return }
+            await handler(shuffled, 0)
+        }
+    }
+
+    /// Materializes large `[SharedSong]` lists (and optionally shuffles) off `@MainActor`.
+    func play(songs: [SharedSong], startingAt index: Int = 0, shuffled: Bool = false) {
+        guard !songs.isEmpty else { return }
+        guard songs.count > 2_000 else {
+            let list = shuffled ? songs.map(\.song).shuffled() : songs.map(\.song)
+            play(tracks: list, startingAt: shuffled ? 0 : index)
+            return
+        }
+        let clamped = shuffled ? 0 : max(0, min(songs.count - 1, index))
+        guard let handler = onPlayTracks else { return }
+        playRequests &+= 1
+        let request = playRequests
+        let table = tracksByID
+        Task {
+            let materialized = await Task.detached(priority: .userInitiated) { () -> [Track] in
+                let order = shuffled ? songs.indices.shuffled() : Array(songs.indices)
+                var result: [Track] = []
+                result.reserveCapacity(order.count)
+                for idx in order {
+                    let s = songs[idx]
+                    result.append(table[s.id] ?? s.song)
+                }
+                return result
+            }.value
+            guard request == self.playRequests else { return }
+            await handler(materialized, clamped)
         }
     }
 

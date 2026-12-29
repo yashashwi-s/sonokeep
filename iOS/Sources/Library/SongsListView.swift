@@ -682,7 +682,7 @@ public struct SongsListView: View {
                                         playTitle: "Play",
                                         regularMaxWidth: nil,
                                         onPlay: { store.play(tracks: items, startingAt: 0) },
-                                        onShuffle: { store.play(tracks: items.shuffled(), startingAt: 0) }
+                                        onShuffle: { store.playShuffled(tracks: items) }
                                     )
                                     .listRowSeparator(.hidden)
                                     .listRowBackground(palette.canvasBackground)
@@ -953,7 +953,9 @@ public struct SongsListView: View {
     }
 
     private func playTrackFromTable(_ track: Track, in items: [Track]) {
-        guard !isSelecting, let idx = items.firstIndex(where: { $0.id == track.id }) else { return }
+        guard !isSelecting else { return }
+        let idx = displayedIndexByID[track.id] ?? items.firstIndex(where: { $0.id == track.id })
+        guard let idx, items.indices.contains(idx) else { return }
         store.play(tracks: items, startingAt: idx)
     }
 
@@ -1017,7 +1019,7 @@ public struct SongsListView: View {
                 .mobilePointerHover(.highlight)
 
                 Button {
-                    store.play(tracks: items.shuffled(), startingAt: 0)
+                    store.playShuffled(tracks: items)
                 } label: {
                     Label("Shuffle", systemImage: "shuffle")
                 }
@@ -1082,8 +1084,9 @@ public struct SongsListView: View {
                     .contextMenu(forSelectionType: Track.ID.self) { selectedIDs in
                         if selectedIDs.count == 1,
                            let id = selectedIDs.first,
-                           let track = items.first(where: { $0.id == id }) {
-                            songActions(track: track, index: nil, list: items)
+                           let idx = indexByID[id] ?? items.firstIndex(where: { $0.id == id }),
+                           items.indices.contains(idx) {
+                            songActions(track: items[idx], index: idx, list: items)
                         } else if !selectedIDs.isEmpty {
                             let chosen = items.filter { selectedIDs.contains($0.id) }
                             Section(MobileLibraryFormatting.songCountLabel(chosen.count)) {
@@ -1109,8 +1112,9 @@ public struct SongsListView: View {
                     } primaryAction: { selectedIDs in
                         guard !isSelecting,
                               let id = selectedIDs.first,
-                              let track = items.first(where: { $0.id == id }) else { return }
-                        playTrackFromTable(track, in: items)
+                              let idx = indexByID[id] ?? items.firstIndex(where: { $0.id == id }),
+                              items.indices.contains(idx) else { return }
+                        store.play(tracks: items, startingAt: idx)
                     }
 
                     if studio.value.showAlphabetIndex && !isSelecting && !anchors.isEmpty {
@@ -1423,7 +1427,7 @@ public struct SongsListView: View {
                 .contentShape(Rectangle())
 
             if !isSelecting {
-                songRowActionMenu(track: track, index: nil, list: items)
+                songRowActionMenu(track: track, index: displayedIndexByID[track.id], list: items)
             }
         }
     }
@@ -1434,7 +1438,7 @@ public struct SongsListView: View {
             track: track,
             store: store,
             onPlay: {
-                guard let start = index ?? list.firstIndex(where: { $0.id == track.id }) else { return }
+                guard let start = index ?? displayedIndexByID[track.id] ?? list.firstIndex(where: { $0.id == track.id }) else { return }
                 store.play(tracks: list, startingAt: start)
             },
             onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },
