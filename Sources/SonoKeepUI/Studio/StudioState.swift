@@ -915,7 +915,7 @@ extension AppState {
         // Before the engine stops: afterwards it only knows 0:00.
         let saving = currentTrack.map { saveListeningState(of: $0) }
         playbackCommandCount &+= 1
-        stopCount &+= 1
+        newPlayWish()
         stopNeedleDrop()
         cancelFadeOutAndStop(restoreVolume: true)
         stopEarMatchProbe()

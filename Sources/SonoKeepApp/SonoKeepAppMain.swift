@@ -364,6 +364,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
         guard let appState else { return }
         var skippedWMACount = 0
         var audioURLs: [URL] = []
+        var cueURLs: [URL] = []
         for url in urls {
             if let scheme = url.scheme?.lowercased(), URLSchemeRouter.supportedSchemes.contains(scheme) {
                 Task { @MainActor in
@@ -391,10 +392,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
             } else if AudioFormat.isSupportedInCurrentBuild(fileExtension: ext) {
                 audioURLs.append(url)
             } else if ext == "cue" {
-                Task { @MainActor in
-                    await appState.ensureBootstrapped()
-                    await appState.openCueSheet(at: url)
-                }
+                cueURLs.append(url)
             } else if ["m3u", "m3u8", "pls", "xspf"].contains(ext) {
                 Task { @MainActor in
                     await appState.ensureBootstrapped()
@@ -402,8 +400,15 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
-        if !audioURLs.isEmpty {
-            let files = audioURLs
+        if audioURLs.isEmpty {
+            for url in cueURLs {
+                Task { @MainActor in
+                    await appState.ensureBootstrapped()
+                    await appState.openCueSheet(at: url)
+                }
+            }
+        } else {
+            let files = audioURLs + cueURLs
             Task { @MainActor in
                 await appState.ensureBootstrapped()
                 await appState.openFiles(files)

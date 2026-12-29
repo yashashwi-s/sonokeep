@@ -207,6 +207,16 @@ final class ToolFaultTests: XCTestCase {
         await state.openCueSheet(at: cue)
         XCTAssertEqual(state.allTracks.count, 3)
         XCTAssertEqual(state.queueTrackIDs.compactMap { state.tracksByID[$0]?.title }, ["Song 0", "Song 1", "Song 2"])
+        await state.openFiles(files + [cue])
+        XCTAssertEqual(state.allTracks.count, 3)
+        XCTAssertEqual(state.queueTrackIDs.count, 3)
+
+        // Opened in Finder while another library is loaded, they did nothing, without a word.
+        state.toast = nil
+        state.isSwitchingLibrary = true
+        await state.openFiles(files)
+        XCTAssertEqual(state.toast?.isError, true)
+        state.isSwitchingLibrary = false
     }
 
     /// A file with a whole album, opened in Finder, played one of its songs, and a new song came without its cover.

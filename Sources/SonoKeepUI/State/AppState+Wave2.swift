@@ -107,6 +107,7 @@ extension AppState {
             showToast(String(localized: "Track Offline"), detail: String(localized: "Reconnect the drive containing \(track.displayTitle)."), isError: true)
             return false
         }
+        newPlayWish()
         cacheResolvedTrack(track)
         let metaMap = tracksByID(including: [track])
         queueManager.playNowKeepingUpcoming(track.id, tracksByID: metaMap)
@@ -122,6 +123,7 @@ extension AppState {
             await primary.playContainingAlbum(for: track)
             return
         }
+        let wish = newPlayWish()
         let targetKey = AlbumGrouper.canonicalAlbumKey(for: track)
         let pool: [Track]
         if !allTracks.isEmpty {
@@ -143,6 +145,7 @@ extension AppState {
                 return a.displayTitle.localizedStandardCompare(b.displayTitle) == .orderedAscending
             }
         let ordered = albumTracks.isEmpty ? [track] : albumTracks
+        guard playWishCount == wish else { return }
         await playTracksInternal(ordered, startAt: 0, preserveAutoDJSeed: false, preserveOrder: true)
     }
 
