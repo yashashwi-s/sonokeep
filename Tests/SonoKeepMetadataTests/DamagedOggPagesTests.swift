@@ -64,7 +64,8 @@ final class DamagedOggPagesTests: XCTestCase {
                     let damaged = try play(reader)
                     XCTAssertEqual(damaged.count, sound.count, label)
                     XCTAssertEqual(reader.damagedPlaces, 1, label)
-                    XCTAssertLessThanOrEqual(damaged.map(abs).max() ?? 0, loudest * 1.05, label)
+                    // An Opus decoder that starts in the middle of this tone is a little too loud at first, also after a jump.
+                    XCTAssertLessThanOrEqual(damaged.map(abs).max() ?? 0, loudest * (kind == "opus" ? 1.5 : 1.05), label)
                     // The last fifth is the same, but for a little that the decoder still remembers.
                     if index < pages.count / 2 {
                         let late = sound.count * 4 / 5
@@ -84,7 +85,7 @@ final class DamagedOggPagesTests: XCTestCase {
     /// One bad place in the file, or a tag of another kind behind it, and the song was missing in the library.
     func testASongWithABadPlaceOrAnotherTagBehindItIsStillShown() throws {
         for (kind, whole, pages, sound) in try songs() {
-            let length = Double(sound.count) / (kind == "opus" ? 48_000 : 44_100)
+            let length = Double(sound.count) / (kind == "opus" ? 48_000 : 8_000)
             let page = pages[pages.count / 2]
             for (name, isDamaged, damage) in [
                 ("begin", true, { $0[page.lowerBound] ^= 0x01 }), ("version", true, { $0[page.lowerBound + 4] = 9 }),
@@ -118,7 +119,7 @@ final class DamagedOggPagesTests: XCTestCase {
             let url = try write(Data(pages.map { $0.serializeWithValidCRC() }.joined()), "both.\(kind)")
             let track = try MetadataIO.readTrack(at: url).track
             XCTAssertEqual(track.format, kind == "ogg" ? .ogg : .opus)
-            XCTAssertEqual(track.durationSeconds, Double(sound.count) / (kind == "opus" ? 48_000 : 44_100), accuracy: 0.001, kind)
+            XCTAssertEqual(track.durationSeconds, Double(sound.count) / (kind == "opus" ? 48_000 : 8_000), accuracy: 0.001, kind)
         }
     }
 

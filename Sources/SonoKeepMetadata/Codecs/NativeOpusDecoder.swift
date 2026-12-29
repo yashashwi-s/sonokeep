@@ -28,6 +28,12 @@ public final class NativeOpusDecoder: @unchecked Sendable {
         let sequence: UInt32
         /// Something that is no page came before it.
         let isBehindDamage: Bool
+
+        /// Some programs give every page the same number, or begin again, so only a small step forward counts.
+        func isBehindLostPages(after last: UInt32?) -> Bool {
+            guard !isBehindDamage, let last, last < sequence else { return isBehindDamage }
+            return (2...100_000).contains(sequence - last)
+        }
     }
 
     private struct DemuxedPacket {
@@ -93,10 +99,12 @@ public final class NativeOpusDecoder: @unchecked Sendable {
     private var pendingPacketData = Data()
     /// Where the sound up to the page to be read next ends on the clock of the file.
     private var decodedGranule: Int64
-    private var expectedSequence: UInt32?
+    private var lastSequence: UInt32?
     private var isBehindLostPage = false
     private var _damagedPlaces = 0
+    /// The first frames behind a gap, which are decoded but not heard, and the ones of the gap itself.
     private var silentFrames = 0
+    private var silenceLeft: Int64 = 0
 
     /// How many damaged places have been read so far. They are played as silence.
     var damagedPlaces: Int {
@@ -469,9 +477,10 @@ public final class NativeOpusDecoder: @unchecked Sendable {
         pendingPacketData.removeAll(keepingCapacity: true)
         pcmBuffer.removeAll(keepingCapacity: true)
         pcmReadOffset = 0
-        expectedSequence = nil
+        lastSequence = nil
         isBehindLostPage = false
         silentFrames = 0
+        silenceLeft = 0
         converterPrimed = false
         flushedTail = false
         reachedEOF = false
@@ -503,7 +512,8 @@ public final class NativeOpusDecoder: @unchecked Sendable {
         for idx in audioPages[..<end].indices.reversed() where pages[idx].granulePosition >= 0 {
             // Start decoding from the NEXT page after this page so its granule is our exact starting granule!
             let nextIdx = idx + 1
-            if nextIdx < pages.count && (pages[nextIdx].headerType & 0x01) == 0 && isWhole(pages[idx]) && isWhole(pages[nextIdx]) {
+            if nextIdx < pages.count && (pages[nextIdx].headerType & 0x01) == 0,
+               !pages[nextIdx].isBehindLostPages(after: pages[idx].sequence), isWhole(pages[idx]), isWhole(pages[nextIdx]) {
                 chosenPageIdx = nextIdx
                 startGranule = pages[idx].granulePosition
                 break
@@ -539,9 +549,19 @@ public final class NativeOpusDecoder: @unchecked Sendable {
             return
         }
 
-        while packetQueue.isEmpty && currentPageIndex < pages.count {
+        while packetQueue.isEmpty && silenceLeft == 0 && currentPageIndex < pages.count {
             enqueuePagePacketsLocked(at: currentPageIndex)
             currentPageIndex += 1
+        }
+
+        if silenceLeft > 0 {
+            let dropped = min(silenceLeft, samplesToSkip)
+            samplesToSkip -= dropped
+            let count = min(silenceLeft - dropped, 48_000)
+            silenceLeft -= dropped + count
+            pcmBuffer = [Float](repeating: 0, count: Int(count) * info.channels)
+            pcmReadOffset = 0
+            return
         }
 
         if packetQueue.isEmpty {
@@ -672,9 +692,8 @@ public final class NativeOpusDecoder: @unchecked Sendable {
             pendingPacketData.removeAll(keepingCapacity: true)
             return
         }
-        let skipped = expectedSequence.map { p.sequence > $0 && p.sequence - $0 < 100_000 } ?? false
-        expectedSequence = p.sequence &+ 1
-        var isAfterGap = isBehindLostPage || p.isBehindDamage || skipped
+        var isAfterGap = isBehindLostPage || p.isBehindLostPages(after: lastSequence)
+        lastSequence = p.sequence
         isBehindLostPage = false
         if isAfterGap { pendingPacketData.removeAll(keepingCapacity: true) }
         var isWithoutBeginning = isAfterGap && (p.headerType & 0x01) != 0
@@ -717,12 +736,11 @@ public final class NativeOpusDecoder: @unchecked Sendable {
             if let conv = converter { _ = AudioConverterReset(conv) }
             converterPrimed = false
             silentFrames = 3_840
-            // The page says where its sound ends, so everything behind the gap stays in its place. A minute is much more
-            // than one page holds.
+            // The page says where its sound ends, so everything behind the gap stays in its place. The limit is for files
+            // made to never end.
             if p.granulePosition >= 0 {
-                let missing = min(max(0, p.granulePosition.subtractingReportingOverflow(samples + decodedGranule).partialValue), 60 * 48_000)
-                appendSilenceLocked(Int(missing))
-                decodedGranule += missing
+                silenceLeft = min(max(0, p.granulePosition.subtractingReportingOverflow(samples + decodedGranule).partialValue), 3_600 * 48_000)
+                decodedGranule += silenceLeft
             }
         }
         decodedGranule += samples
@@ -733,14 +751,6 @@ public final class NativeOpusDecoder: @unchecked Sendable {
                 isLastPacketOnPage: i == completedOnPage.count - 1
             ))
         }
-    }
-
-    /// Only called when everything decoded has been handed out.
-    private func appendSilenceLocked(_ count: Int) {
-        let dropped = Int(min(Int64(count), samplesToSkip))
-        samplesToSkip -= Int64(dropped)
-        pcmBuffer = [Float](repeating: 0, count: (count - dropped) * info.channels)
-        pcmReadOffset = 0
     }
 
     private func isWhole(_ page: PageEntry) -> Bool {

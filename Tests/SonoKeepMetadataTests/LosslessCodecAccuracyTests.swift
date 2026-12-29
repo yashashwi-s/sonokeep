@@ -37,7 +37,7 @@ final class LosslessCodecAccuracyTests: XCTestCase {
     func testMonkeysAudioAboveFourGigabytesPlaysToTheEnd() throws {
         let small = try XCTUnwrap(Data(base64Encoded: Self.monkeys24, options: .ignoreUnknownCharacters))
         func little<T: FixedWidthInteger>(_ value: T) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
-        let silent = 75, spacing = 60 * 1_024 * 1_024, blocks = 1_000
+        let silent = 75, spacing = 60 * 1_024 * 1_024, blocks = 73_728
         let tableEnd = 76 + 4 * (silent + 1), sound = small[(small.startIndex + 124)...]
         let places = (0...silent).map { tableEnd + $0 * spacing }
         var head = Data(small.prefix(76))
