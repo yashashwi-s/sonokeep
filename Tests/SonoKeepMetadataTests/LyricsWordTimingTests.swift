@@ -119,4 +119,11 @@ final class LyricsWordTimingTests: XCTestCase {
         XCTAssertEqual(parsed[1].timestampSeconds, 2.5, accuracy: 0.011)
         XCTAssertTrue(parsed[1].words.isEmpty)
     }
+
+    func testShiftingForthAndBackGivesTheSameLyrics() {
+        let line = "[00:10.00]<00:10.00>Hello <00:10.50>world <00:11.00>"
+        let there = LyricsManager.shiftLRC(line, offsetSeconds: 1)
+        XCTAssertEqual(there, "[00:11.00]<00:11.00>Hello <00:11.50>world <00:12.00>")
+        XCTAssertEqual(LyricsManager.shiftLRC(there, offsetSeconds: -1), line)
+    }
 }
