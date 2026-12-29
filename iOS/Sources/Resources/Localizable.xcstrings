@@ -29335,7 +29335,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unerwartetes „%1$@“ an Stelle %2$lld. Meinten Sie „%3$@“?"
+            "value": "Unerwartetes „%1$@“ an Stelle %2$lld. Meintest du „%3$@“?"
           }
         },
         "en": {
@@ -29475,7 +29475,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "X ist heimlich entweder A oder B, und Y ist das andere. Hör so oft du willst und sag dann, was X ist. Am Ende siehst du dein Ergebnis und wie wahrscheinlich man es durch bloßes Raten erreicht."
+            "value": "X ist heimlich entweder A oder B, und Y ist das andere. Hör so oft du willst und sag dann, was X ist. Am Ende siehst du dein Ergebnis und wie wahrscheinlich es ist, durch bloßes Raten genauso gut abzuschneiden."
           }
         },
         "en": {
@@ -29487,7 +29487,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "X es en secreto A o B, e Y es la otra. Escucha tantas veces como quieras y luego di cuál es X. Al final verás tu puntuación y la probabilidad de acertar tanto adivinando."
+            "value": "X es en secreto A o B, e Y es la otra. Escucha tantas veces como quieras y luego di cuál es X. Al final verás tu puntuación y la probabilidad de acertar tanto por azar."
           }
         },
         "fr": {
@@ -29511,7 +29511,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "X 暗中是 A 或 B，Y 则是另一个。你可以反复聆听，然后说出 X 是哪一个。最后会显示你的得分，以及靠猜测取得同样成绩的概率。"
+            "value": "X 就是 A 或 B，但不会告诉你是哪一个，Y 则是另一个。你可以反复聆听，然后说出 X 是哪一个。最后会显示你的得分，以及全凭猜测取得同样成绩的概率。"
           }
         }
       }
