@@ -147,6 +147,7 @@ let version = [0x0410, 0x0407, 0x0402, 0x0003][random.below(4)]
             track.id = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
             track.dateAdded = .distantPast
             var fields = Dictionary(Mirror(reflecting: track).children.map { ($0.label ?? "", String(describing: $0.value)) }, uniquingKeysWith: { $1 })
+            fields["customFields"] = "\(track.customFields.sorted { $0.key < $1.key })" // Two equal dictionaries can have another order.
             for (index, art) in artworks.enumerated() {
                 fields["picture \(index)"] = "\(art.kind) \(art.mimeType) \(art.width)x\(art.height) \(art.description) \(art.data.count) \(art.data.hashValue)"
             }
