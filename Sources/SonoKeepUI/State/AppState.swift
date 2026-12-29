@@ -5877,9 +5877,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             stopNeedleDrop()
         }
         cancelFadeOutAndStop(restoreVolume: true)
-        if let waiting = placeToStart, waiting.trackID == currentTrack?.id, playbackEngine.status == .stopped {
-            // The engine still has the song from before.
-            placeToStart = (waiting.trackID, max(0, seconds))
+        if playbackEngine.status == .stopped, let track = currentTrack,
+           placeToStart?.trackID == track.id || playbackEngine.currentTrack?.id != track.id {
+            // The engine still has the song from before, or none.
+            placeToStart = (track.id, max(0, seconds))
             playbackProgress.currentTimeSeconds = max(0, seconds)
             return
         }
