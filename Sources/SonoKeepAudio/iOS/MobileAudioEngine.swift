@@ -2099,9 +2099,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         validationLease?()
 
         if case .refused(_, let reason) = decision {
-            status = .stopped
-            isPrivateAuditionActive = false
-            setAuditionGainTrimDb(0.0)
+            // The song before must not go on sounding while the player says that it has stopped.
+            stop()
             if !privateAudition {
                 onError?(reason)
             }
@@ -2110,9 +2109,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
         guard existsOnDisk else {
             let msg = String(localized: "Audio file not found for \(track.displayTitle).")
-            status = .stopped
-            isPrivateAuditionActive = false
-            setAuditionGainTrimDb(0.0)
+            stop()
             if !privateAudition {
                 onError?(msg)
             }
@@ -2273,6 +2270,13 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                         // A fresh start begins with the correction, not with the plain sound that then jumps back by its delay.
                         convolution.reset()
 
+                        // Skipped or stopped meanwhile: the sound buffer is not this song's any more.
+                        guard wantedSong.load(ordering: .acquiring) == gen else {
+                            stream.close()
+                            continuation.resume(returning: nil)
+                            return
+                        }
+
                         // Flush old audio and prime an immediate ~85 ms burst
                         let originFrame = ctx.flushRing(isOutputRunning: isOutputRunning)
                         ctx.resetForNewStream(generation: gen, originRingFrame: originFrame, baseSeconds: effectiveStart)
@@ -2406,10 +2410,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             }
         } catch {
             if gen == currentGeneration {
-                openingGeneration = nil
-                status = .stopped
-                isPrivateAuditionActive = false
-                setAuditionGainTrimDb(0.0)
+                stop()
                 if !privateAudition {
                     onError?(error.localizedDescription)
                 }
@@ -2706,7 +2707,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         let pendingTransitions = self.pendingTransitionsBox
 
         decodeQueue.async { [weak self] in
-            guard let self else { return }
+            guard let self, self.decodeCancelGeneration.load(ordering: .acquiring) == gen else { return }
             do {
                 guard try stream.seekPrimary(toSeconds: target, in: track) else {
                     // The decoder has gone on to the next song since the check above.
@@ -2718,6 +2719,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     }
                     return
                 }
+                // Another jump, another song or Stop came meanwhile.
+                guard self.decodeCancelGeneration.load(ordering: .acquiring) == gen else { return }
                 let origin = ctx.flushRing(isOutputRunning: isOutputRunning)
                 ctx.resetForNewStream(generation: gen, originRingFrame: origin, baseSeconds: target)
                 decodePractice.reset()
@@ -2888,8 +2891,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                                 self.stopPollTimer()
                             }
                         }
+                        self.onError?(message)
                     }
-                    self.onError?(message)
                 }
             }
         }
