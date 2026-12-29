@@ -310,7 +310,7 @@ public struct SonoKeepHelpView: View {
         case .playlists:
             helpSection(String(localized: "Manual Playlists & Folders"), body: String(localized: "Create playlists and folders from the + button at the bottom of the sidebar, the File menu (⌘N), or right-clicking the Playlists heading. Drag tracks from the table or audio files directly from Finder onto any playlist."))
             helpSection(String(localized: "Smart Playlists"), body: String(localized: "Smart Playlists evaluate live nested boolean rules (Match All / Match Any) across standard tags, dynamic range, sample rate, ReplayGain, and Virtual Tags. Press ⌥⌘N to create one."))
-            helpSection(String(localized: "Keyboard Actions"), body: String(localized: "Select a playlist or folder in the sidebar and press Return to rename it, or press Delete to remove it with confirmation."))
+            helpSection(String(localized: "Keyboard Actions"), body: String(localized: "Select a playlist or folder in the sidebar and press Return to open it, or press Delete to remove it with confirmation. To rename it, right-click it."))
 
         case .searchSyntax:
             VStack(alignment: .leading, spacing: 10) {

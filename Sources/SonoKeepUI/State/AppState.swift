@@ -5953,6 +5953,32 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         return true
     }
 
+    /// Play or Pause beside the name of one song, as on Home: that song, whatever is selected in a list and also when it
+    /// has ended. The button in the player goes on with the queue or the selection instead.
+    func togglePlayPause(ofShown track: Track, inContext contextTracks: [Track]? = nil) {
+        let player = primaryState ?? self
+        guard player.currentTrack?.id == track.id else {
+            Task { await playTrack(track, inContext: contextTracks) }
+            return
+        }
+        if player.playbackStatus == .stopped {
+            if blockedByBlindTest() { return }
+            guard player.tracksByID[track.id]?.isOffline != true else { return saySongsAreOffline([track]) }
+            guard player.queueManager.currentTrackID == track.id else {
+                Task { await playTrack(track, inContext: contextTracks) }
+                return
+            }
+            if !player.stoppedBecauseSongEnded, player.continueStoppedQueue() { return }
+            Task { await player.restartTrack(track) }
+            return
+        }
+        // Otherwise this press would only end the station.
+        if player.playbackStatus == .paused, player.internetRadioPlayer.activeStation != nil {
+            player.internetRadioPlayer.stop()
+        }
+        player.togglePlayPause()
+    }
+
     public func togglePlayPause() {
         if (primaryState ?? self).playbackStatus == .stopped, blockedByBlindTest() { return }
         if let primary = primaryState {
@@ -6110,6 +6136,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if queueManager.previousTrack() != nil {
             syncQueueSnapshot()
             await startPlaybackOfCurrentQueueTrack()
+        } else if playbackEngine.status == .playing || playbackEngine.status == .paused {
+            // Nothing comes before the first song. It begins again, as on the iPhone.
+            seek(to: 0)
         }
     }
 
@@ -8088,8 +8117,16 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             handedOver = Set(((try? await database.fetchTracks(ids: removedTrackIDs)) ?? []).map(\.id))
             removedTrackIDs.removeAll { handedOver.contains($0) }
         }
+        // As when the songs are removed one by one: the music must not go on with an empty player, and the playlists
+        // must not write the removed songs back with the next edit.
+        if deleteTracks, let playing = currentTrack?.id, removedTrackIDs.contains(playing) {
+            playbackEngine.stop()
+            currentTrack = nil
+            endAlbumSessionOnInterrupt()
+        }
         if deleteTracks { await forgetSampleListening(of: source, trackIDs: removedTrackIDs) }
         if deleteTracks && !removedTrackIDs.isEmpty {
+            manualPlaylists = (try? await database.fetchManualPlaylists()) ?? manualPlaylists
             try? await spotlightIndexer.deleteTracks(ids: removedTrackIDs)
         }
         self.sources = (try? await database.fetchSources()) ?? []

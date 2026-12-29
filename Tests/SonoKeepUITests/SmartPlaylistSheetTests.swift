@@ -16,6 +16,17 @@ final class SmartPlaylistSheetTests: XCTestCase {
         return found
     }
 
+    /// The menu for the upper end of a range of stars shows 5 stars before anybody has touched it. The sheet asked for
+    /// that value all the same, and Save stayed grey.
+    func testARangeOfStarsHasTheUpperEndItShows() {
+        var rule = SmartRulePredicate(field: .rating, op: .between, value: "60")
+        XCTAssertEqual(rule.withRatingRangeAsShown.secondaryValue, "100")
+        rule.secondaryValue = "80"
+        XCTAssertEqual(rule.withRatingRangeAsShown.secondaryValue, "80")
+        rule = SmartRulePredicate(field: .year, op: .between, value: "1970")
+        XCTAssertNil(rule.withRatingRangeAsShown.secondaryValue)
+    }
+
     /// Two presses before the first one is stored.
     func testReturnPressedTwiceMakesOnePlaylist() async throws {
         let robot = try await MacRobot(tracks: MacRobot.songs(20)) { $0.destination = .allTracks }

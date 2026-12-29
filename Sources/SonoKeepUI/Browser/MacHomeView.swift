@@ -400,11 +400,7 @@ public struct MacHomeView: View {
     private func heroButtons(_ track: Track, albumTracks: [Track], isCurrent: Bool, isPlayingNow: Bool, words: Bool) -> some View {
         HStack(spacing: 8) {
             Button {
-                if isCurrent {
-                    appState.togglePlayPause()
-                } else {
-                    Task { await appState.playTrack(track, inContext: albumTracks) }
-                }
+                appState.togglePlayPause(ofShown: track, inContext: albumTracks)
             } label: {
                 Label(isPlayingNow ? "Pause" : "Resume", systemImage: isPlayingNow ? "pause.fill" : "play.fill")
             }
