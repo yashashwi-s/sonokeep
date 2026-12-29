@@ -3392,7 +3392,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     var sleepFadeTriggered: Bool = false {
         didSet { if sleepFadeTriggered != oldValue { refreshBitPerfectAndSignalPath() } }
     }
-    /// The last song ended with "sleep at the end of the track (or album)" set, so nothing may follow it.
+    /// The sleep timer has stopped the music, so nothing may follow the last song.
     public private(set) var didStopForSleepTimer = false
     private var isDoPSleepStopPending: Bool = false
 
@@ -5828,7 +5828,13 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     private func handleSleepFadeFinished(generation: UInt64) {
         guard generation == playbackGeneration else { return }
         isDoPSleepStopPending = false
-        stop(fadingOut: false)
+        stopForSleepTimer(fadingOut: false)
+    }
+
+    /// Remembered in `didStopForSleepTimer`: the app may just be choosing the next song, and none may start any more.
+    private func stopForSleepTimer(fadingOut: Bool = true) {
+        stop(fadingOut: fadingOut)
+        didStopForSleepTimer = true
         cancelSleepTimer()
         onSleepTimerExpired?()
     }
@@ -6570,9 +6576,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                             try? await Task.sleep(nanoseconds: 40_000_000)
                             guard let self, self.isDoPSleepStopPending, self.playbackGeneration == gen else { return }
                             self.isDoPSleepStopPending = false
-                            self.stop()
-                            self.cancelSleepTimer()
-                            self.onSleepTimerExpired?()
+                            self.stopForSleepTimer()
                         }
                     }
                     return
@@ -6583,14 +6587,10 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                     if self.status == .playing {
                         self.renderState.startSleepFadeOut(durationSeconds: max(0.5, remaining))
                     } else {
-                        self.stop()
-                        self.cancelSleepTimer()
-                        self.onSleepTimerExpired?()
+                        self.stopForSleepTimer()
                     }
                 } else if remaining <= 0 {
-                    self.stop()
-                    self.cancelSleepTimer()
-                    self.onSleepTimerExpired?()
+                    self.stopForSleepTimer()
                 }
             }
         }

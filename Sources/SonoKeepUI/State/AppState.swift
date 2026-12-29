@@ -5891,7 +5891,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     @discardableResult
     internal func startPlaybackOfCurrentQueueTrack(ignoreSavedResume: Bool = false, startAt place: Double? = nil) async -> Bool {
+        await startCurrentQueueTrack(ignoreSavedResume: ignoreSavedResume, startAt: place) == .started
+    }
+
+    /// `overtaken`: another song, Stop or the sleep timer came while this one was still being opened.
+    private enum SongStart { case started, failed, overtaken }
+
+    private func startCurrentQueueTrack(ignoreSavedResume: Bool = false, startAt place: Double? = nil) async -> SongStart {
         playbackCommandCount &+= 1
+        let commandCount = playbackCommandCount
         placeToStart = nil
         stoppedBecauseSongEnded = false
         // A fade-out belongs to the music it was asked for. It must not stop what is started now.
@@ -5913,7 +5921,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         guard let tid = queueManager.currentTrackID,
               var track = await resolveFullTrack(id: tid),
               // In a large library a song may come from the database. Next was pressed again meanwhile, and that song has started.
-              queueManager.currentTrackID == tid else { return false }
+              queueManager.currentTrackID == tid else { return .failed }
         // In a smaller library the song itself knows it, also a newer place that came from the phone.
         if tracksByID[tid] == nil, let place = placesInRecordings[tid] { track.resumePositionSeconds = place }
         self.currentTrack = track
@@ -5935,6 +5943,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
         do {
             try await playbackEngine.play(track: track, startAt: start)
+            guard playbackCommandCount == commandCount, playbackEngine.status != .stopped else { return .overtaken }
             if start > 0 { self.lastObservedPlaybackTime = start }
             if place == nil, shouldResume, let pos = savedResume {
                 let formatted = ResumePlaybackHelper.formattedTimestamp(pos)
@@ -5955,13 +5964,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 await discordPresence.updatePresence(track: track, elapsedSeconds: start, isPlaying: true)
             }
             #endif
-            return playbackEngine.currentTrack?.id == track.id
+            return playbackEngine.currentTrack?.id == track.id ? .started : .overtaken
         } catch {
             playbackEngine.stop()
             playbackStatus = .stopped
             endAlbumSessionOnInterrupt()
             showToast(String(localized: "Playback Error"), detail: error.plainText, isError: true)
-            return false
+            return .failed
         }
     }
 
@@ -6271,9 +6280,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 continue
             }
             syncQueueSnapshot()
-            if await startPlaybackOfCurrentQueueTrack() {
+            switch await startCurrentQueueTrack() {
+            case .started:
                 scheduleAutoDJTopUpIfNeeded()
                 return
+            case .overtaken:
+                return
+            case .failed:
+                break
             }
             // Not a failure when the user picked something else in the meantime.
             guard playbackEngine.status == .stopped, queueManager.currentTrackID == nextID else { return }

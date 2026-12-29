@@ -514,9 +514,8 @@ extension AppState {
         stopNeedleDrop()
         cancelFadeOutAndStop(restoreVolume: true)
         stopEarMatchProbe()
-        if let track = currentTrack {
-            await saveListeningState(of: track).value
-        }
+        // Not waited for: the database can be busy for seconds during a scan, and a song started meanwhile would be stopped.
+        let saving = currentTrack.map { saveListeningState(of: $0) }
         playbackEngine.stop()
         if activeAlbumSessionTracker != nil {
             _ = await endAlbumSession()
@@ -526,6 +525,7 @@ extension AppState {
             await discordPresence.clearPresence()
         }
         #endif
+        await saving?.value
     }
     /// A press on a remote control or a hotkey, answered at once.
     func answerPress(_ button: InternetRadioPlayer.SystemButton) {
