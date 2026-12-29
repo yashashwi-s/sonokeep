@@ -28,9 +28,9 @@ final class MovedAndRenamedSongsTests: XCTestCase {
     private func place(_ path: String) -> URL { root.appendingPathComponent(path) }
 
     @discardableResult
-    private func write(_ path: String, _ title: String) throws -> URL {
+    private func write(_ path: String, _ title: String, seconds: Double = 0.1) throws -> URL {
         try FileManager.default.createDirectory(at: place(path).deletingLastPathComponent(), withIntermediateDirectories: true)
-        try TestFixtures.writeTaggedWAV(to: place(path), title: title)
+        try TestFixtures.writeTaggedWAV(to: place(path), title: title, durationSeconds: seconds)
         return place(path)
     }
 
@@ -147,6 +147,55 @@ final class MovedAndRenamedSongsTests: XCTestCase {
         }
     }
 
+    /// "01.wav" of a deleted album and "01.wav" of another one are two songs, also when the second gets the place of the first.
+    func testAnotherSongUnderTheNameOfADeletedOneKeepsItsOwnRating() async throws {
+        let music = try await folder("Music")
+        for isFolder in [true, false] {
+            let old = isFolder ? "Music/Disc/01.wav" : "Music/a.wav", new = isFolder ? "Music/New/01.wav" : "Music/b.wav"
+            let place1 = isFolder ? place(old).deletingLastPathComponent() : place(old)
+            let place2 = isFolder ? place(new).deletingLastPathComponent() : place(new)
+            try write(old, "First \(isFolder)")
+            try write(new, "Second \(isFolder)", seconds: 8)
+            await state.scanSource(music)
+            let firsts = try await rows("First \(isFolder)"), seconds = try await rows("Second \(isFolder)")
+            var first = try XCTUnwrap(firsts.first), second = try XCTUnwrap(seconds.first)
+            (second.rating, second.ratingUpdatedAt, second.playCount) = (40, Date(timeIntervalSince1970: 1_600_000_000), 2)
+            (first.rating, first.ratingUpdatedAt, first.playCount) = (100, Date(timeIntervalSince1970: 1_700_000_000), 50)
+            (first.title, first.userEditedFields) = ("Mine", [TrackMetadataField.title.rawValue])
+            try await state.database.upsertTracks([first, second])
+
+            try FileManager.default.removeItem(at: place1)
+            await state.scanSource(music)
+            try FileManager.default.moveItem(at: place2, to: place1)
+            await state.handleFileWatchEvent(isFolder
+                ? .directoryRenamed(from: place2, to: place1, sourceID: music.id)
+                : .renamed(from: place2, to: place1, sourceID: music.id))
+            await state.scanSource(music)
+            let left = try await rows().filter { $0.filePath == place(old).path }
+            XCTAssertEqual(left.map(\.title), ["Second \(isFolder)"])
+            XCTAssertEqual(left.map(\.rating), [40])
+            XCTAssertEqual(left.map(\.playCount), [2])
+            XCTAssertEqual(left.map(\.isOffline), [false])
+        }
+    }
+
+    func testAMusicFolderInsideAnotherKeepsItsSongsWhenItIsRenamed() async throws {
+        let outer = try await folder("Music"), inner = try await folder("Music/Inner")
+        try write("Music/Inner/b.wav", "B")
+        await state.scanSource(inner)
+        try FileManager.default.moveItem(at: place("Music/Inner"), to: place("Music/Other"))
+        // Either of the two watchers can be the first to tell.
+        await state.handleFileWatchEvent(.rescanRequired(directory: place("Music/Inner"), sourceID: inner.id))
+        await state.handleFileWatchEvent(.directoryRenamed(from: place("Music/Inner"), to: place("Music/Other"), sourceID: outer.id))
+        await state.handleFileWatchEvent(.rescanRequired(directory: place("Music/Inner"), sourceID: inner.id))
+        let songs = try await rows()
+        XCTAssertEqual(songs.map(\.filePath), [place("Music/Other/b.wav").path])
+        XCTAssertEqual(songs.map(\.isOffline), [false])
+        let folder = state.sources.first { $0.id == inner.id }
+        XCTAssertEqual(folder?.rootPath, place("Music/Other").path)
+        XCTAssertEqual(folder?.isOnline, true)
+    }
+
     func testAScanOfAnUnchangedLibraryWritesNoSong() async throws {
         let outer = try await folder("Music"), inner = try await folder("Music/Inner")
         try write("Music/a.wav", "A")
@@ -200,6 +249,59 @@ final class MovedAndRenamedSongsTests: XCTestCase {
         XCTAssertEqual(after.map(\.id), [song.id])
         XCTAssertEqual(after.first?.rating, 80)
         XCTAssertEqual(after.first?.isOffline, false)
+    }
+
+    /// "Music" becomes "Music old" and "Music new" becomes "Music" while the app is closed.
+    func testFoldersThatPassOnTheirNamesKeepTheirSongs() async throws {
+        var folders: [LibrarySource] = []
+        for (path, title) in [("Music", "First"), ("Music new", "Second")] {
+            var source = try await folder(path)
+            try write("\(path)/01.wav", title)
+            guard let bookmark = try? place(path).bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil) else {
+                throw XCTSkip("Bookmarks are not available here")
+            }
+            source.bookmarkData = bookmark
+            try await state.database.upsertSource(source)
+            folders.append(source)
+            await state.scanSource(source)
+        }
+        state.sources = try await state.database.fetchSources()
+        for row in try await rows() { await state.setTrackRating(trackID: row.id, rating: row.title == "First" ? 80 : 40) }
+        let before = try await rows()
+        try FileManager.default.moveItem(at: place("Music"), to: place("Music old"))
+        try FileManager.default.moveItem(at: place("Music new"), to: place("Music"))
+        // The answer for the second folder comes first, when the library still has the first one in its place.
+        let first = folders[0].id
+        state.onFolderLookupForTesting = { if $0 == first { Thread.sleep(forTimeInterval: 0.3) } }
+        _ = await state.resolveSecurityScopedBookmarksForSources()
+        state.onFolderLookupForTesting = nil
+        for source in state.sources { await state.scanSource(source) }
+
+        XCTAssertEqual(Set(state.sources.map(\.id)), Set(folders.map(\.id)))
+        let after = try await rows()
+        XCTAssertEqual(Set(after.map(\.id)), Set(before.map(\.id)))
+        XCTAssertEqual(after.first { $0.title == "First" }?.rating, 80)
+        XCTAssertEqual(after.first { $0.title == "First" }?.filePath.hasSuffix("/Music old/01.wav"), true)
+        XCTAssertEqual(after.first { $0.title == "Second" }?.rating, 40)
+        XCTAssertEqual(after.first { $0.title == "Second" }?.filePath.hasSuffix("/Music/01.wav"), true)
+        XCTAssertFalse(after.contains(where: \.isOffline))
+    }
+
+    func testAMusicFolderRemovedDuringItsScanDoesNotComeBack() async throws {
+        let music = try await folder("Music")
+        try write("Music/a.wav", "A")
+        let state = try XCTUnwrap(self.state)
+        // The song is listed at once, and the scan still has its end before it.
+        let removal = Task { @MainActor in
+            while state.allTracks.isEmpty { await Task.yield() }
+            await state.removeSource(music, deleteTracks: true)
+        }
+        await state.scanSource(music)
+        await removal.value
+        let folders = try await state.database.fetchSources()
+        XCTAssertTrue(folders.isEmpty)
+        let songs = try await rows()
+        XCTAssertTrue(songs.isEmpty)
     }
 
     func testAFolderAddedAgainThroughALinkIsTheSameFolder() async throws {

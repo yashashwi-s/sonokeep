@@ -202,6 +202,8 @@ private struct MobileRemovedMac: Codable, Sendable {
     var acknowledgedStatChangeIDs: Set<UUID> = []
     /// Batches whose answer never came. The Mac may have counted their plays.
     var pendingPlays: [MobilePendingOutboundBatch] = []
+    /// Its songs. What is played of them waits for this Mac and does not count as told because another one heard of it.
+    var trackIDs: Set<UUID>? = nil
 }
 
 internal struct MobilePendingOutboundBatch: Codable, Sendable {
@@ -681,6 +683,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                     meta.syncedPlayBaselineByTrackID = before.playBaselines
                     meta.acknowledgedStatChangeIDs = before.acknowledgedStatChangeIDs
                     meta.pendingOutboundQueue = before.pendingPlays
+                    meta.syncedTrackIDs = before.trackIDs ?? []
                 }
             }
             persistedState.peerMetadata[result.peerID] = meta
@@ -767,7 +770,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                         pushedBaselineByTrackID: $0.pushedBaselineByTrackID, statChangeIDs: $0.statChangeIDs,
                         upToOutSeq: 0, studioUpdatedAt: nil
                     )
-                }
+                },
+                trackIDs: meta.syncedTrackIDs
             )]) { _, new in new }
         }
         chosenScopes.removeValue(forKey: peerIDString)
@@ -2123,13 +2127,15 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
     /// Returns the paired peers known to own `trackID`, falling back to all active paired peers
     /// when ownership is unknown (e.g., deleted tracks or rows synced before per-peer ownership tracking).
+    /// Empty for a song that only a Mac has which was removed here.
     private func owningPeerIDs(forTrackID trackID: UUID, activePeerIDs: Set<String>) -> Set<String> {
-        guard activePeerIDs.count > 1 else { return activePeerIDs }
+        let isOfRemovedMac = persistedState.removedMacs?.values.contains { $0.trackIDs?.contains(trackID) == true } == true
+        guard activePeerIDs.count > 1 || isOfRemovedMac else { return activePeerIDs }
         var owners = Set<String>()
         for peerID in activePeerIDs where persistedState.peerMetadata[peerID]?.syncedTrackIDs.contains(trackID) == true {
             owners.insert(peerID)
         }
-        return owners.isEmpty ? activePeerIDs : owners
+        return owners.isEmpty && !isOfRemovedMac ? activePeerIDs : owners
     }
 
     private func fetchActivePeerIDs(including peerID: String) async -> Set<String> {
@@ -2165,10 +2171,11 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             for (trackID, baseline) in batch.pushedBaselineByTrackID {
                 baselinesToCommit[trackID] = max(baselinesToCommit[trackID] ?? 0, baseline)
             }
-            for (trackID, baseline) in baselinesToCommit {
+            let ofRemovedMacs = baselinesToCommit.filter { owningPeerIDs(forTrackID: $0.key, activePeerIDs: activePeerIDs).isEmpty }
+            for (trackID, baseline) in baselinesToCommit where ofRemovedMacs[trackID] == nil {
                 try await database.updatePlayCountSyncedBaseline(trackID: trackID, baseline: baseline)
             }
-            meta.syncedPlayBaselineByTrackID.removeAll()
+            meta.syncedPlayBaselineByTrackID = ofRemovedMacs
 
             let statIDsToClear = Array(Set(batch.statChangeIDs).union(meta.acknowledgedStatChangeIDs))
             if !statIDsToClear.isEmpty {
@@ -2186,7 +2193,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                     let updatedPeerBase = max(meta.syncedPlayBaselineByTrackID[trackID] ?? 0, baseline)
                     meta.syncedPlayBaselineByTrackID[trackID] = updatedPeerBase
                     let owners = owningPeerIDs(forTrackID: trackID, activePeerIDs: activePeerIDs)
-                    if owners.count <= 1 {
+                    if owners.isEmpty {
+                        continue
+                    } else if owners.count == 1 {
                         try await database.updatePlayCountSyncedBaseline(trackID: trackID, baseline: updatedPeerBase)
                         meta.syncedPlayBaselineByTrackID.removeValue(forKey: trackID)
                     } else {
@@ -2220,7 +2229,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 var readyToClearIDs: [UUID] = []
                 for ev in allEvents {
                     let owners = owningPeerIDs(forTrackID: ev.trackID, activePeerIDs: activePeerIDs)
-                    let allAcked = owners.allSatisfy { ownerID in
+                    let allAcked = !owners.isEmpty && owners.allSatisfy { ownerID in
                         ownerID == peer.peerID
                             ? meta.acknowledgedStatChangeIDs.contains(ev.id)
                             : (persistedState.peerMetadata[ownerID]?.acknowledgedStatChangeIDs.contains(ev.id) == true)

@@ -638,13 +638,20 @@ extension LibraryDatabase {
     }
 
     /// Like `replaceTracks`, for two rows that both stood for the same song: what the user did with either of them counts.
+    /// A song that was rated or played itself does not get the rating, plays and edits of another one that only had the same
+    /// file name.
     public func mergeTracks(_ replacements: [UUID: UUID]) throws {
         let replacements = replacements.filter { $0.key != $0.value }
         guard !replacements.isEmpty else { return }
         try withTransaction {
             var kept: [UUID: Track] = [:]
             for (goneID, keptID) in replacements {
-                guard let gone = try fetchTrack(id: goneID), var track = try kept[keptID] ?? fetchTrack(id: keptID) else { continue }
+                guard let gone = try fetchTrack(id: goneID), let stored = try fetchTrack(id: keptID) else { continue }
+                var track = kept[keptID] ?? stored
+                if stored.isUsedAndAnotherSong(than: gone) {
+                    kept[keptID] = track
+                    continue
+                }
                 track.dateAdded = min(track.dateAdded, gone.dateAdded)
                 track.playCount += gone.playCount
                 track.playCountSyncedBaseline += gone.playCountSyncedBaseline
@@ -851,10 +858,11 @@ extension LibraryDatabase {
     }
 
     /// Songs added since `date` that nobody has rated, loved or played yet, with files of one of these sizes.
+    /// The plus signs keep SQLite with the index of the date. It took the one of the hearts, which is nearly the whole library.
     public func fetchUntouchedTracks(addedSince date: Date, fileSizes: Set<Int64>) throws -> [Track] {
         let stmt = try prepare("""
         SELECT id, file_size FROM tracks
-        WHERE date_added >= ? AND is_offline = 0 AND play_count = 0 AND rating = 0 AND is_loved = 0;
+        WHERE date_added >= ? AND +is_offline = 0 AND +play_count = 0 AND +rating = 0 AND +is_loved = 0;
         """)
         defer { sqlite3_finalize(stmt) }
         sqlite3_bind_double(stmt, 1, date.timeIntervalSince1970)
