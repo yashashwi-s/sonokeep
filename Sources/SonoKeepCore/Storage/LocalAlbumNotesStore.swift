@@ -64,11 +64,17 @@ public actor LocalAlbumNotesStore {
 
     public let storageURL: URL
     private var recordsByKey: [String: AlbumNoteRecord]
+    private var hasAttemptedInitialLoad = false
     private var needsReloadBeforeWriting = false
     public private(set) var lastLoadErrorMessage: String?
 
+    internal var isLoadedFromDiskForTesting: Bool {
+        hasAttemptedInitialLoad
+    }
+
     public var hasUnreadDiskError: Bool {
-        needsReloadBeforeWriting
+        ensureLoadedIfNeeded()
+        return needsReloadBeforeWriting
     }
 
     public static var defaultStorageURL: URL {
@@ -83,18 +89,6 @@ public actor LocalAlbumNotesStore {
     public init(storageURL: URL = LocalAlbumNotesStore.defaultStorageURL) {
         self.storageURL = storageURL.standardizedFileURL
         self.recordsByKey = [:]
-        if FileManager.default.fileExists(atPath: self.storageURL.path) {
-            do {
-                self.recordsByKey = try Self.decodeRecords(from: Data(contentsOf: self.storageURL))
-                self.lastLoadErrorMessage = nil
-            } catch {
-                self.needsReloadBeforeWriting = true
-                self.lastLoadErrorMessage = UserFacingErrorFormatter.format(
-                    error,
-                    fallback: String(localized: "Couldn't read saved album notes.")
-                )
-            }
-        }
     }
 
     /// Copies a legacy `album-notes.json` file into a new storage destination (such as an iOS App Group
@@ -144,7 +138,39 @@ public actor LocalAlbumNotesStore {
 
     // MARK: - Read API
 
+    private func ensureLoadedIfNeeded() {
+        guard !hasAttemptedInitialLoad else { return }
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: storageURL.path) else {
+            recordsByKey = [:]
+            needsReloadBeforeWriting = false
+            lastLoadErrorMessage = nil
+            var isDirectory: ObjCBool = false
+            if fm.fileExists(atPath: storageURL.deletingLastPathComponent().path, isDirectory: &isDirectory),
+               isDirectory.boolValue {
+                hasAttemptedInitialLoad = true
+            }
+            return
+        }
+        hasAttemptedInitialLoad = true
+        do {
+            recordsByKey = try Self.decodeRecords(from: Data(contentsOf: storageURL))
+            needsReloadBeforeWriting = false
+            lastLoadErrorMessage = nil
+        } catch {
+            needsReloadBeforeWriting = true
+            lastLoadErrorMessage = UserFacingErrorFormatter.format(
+                error,
+                fallback: String(localized: "Couldn't read saved album notes.")
+            )
+        }
+    }
+
     private func retryReloadFromDiskIfNeeded() {
+        if !hasAttemptedInitialLoad {
+            ensureLoadedIfNeeded()
+            return
+        }
         guard needsReloadBeforeWriting else { return }
         do {
             try reloadFromDisk()
@@ -189,6 +215,7 @@ public actor LocalAlbumNotesStore {
         acquiredNote: String = "",
         updatedAt: Date = Date()
     ) throws -> AlbumNoteRecord? {
+        ensureLoadedIfNeeded()
         let trimmedNote = String(
             note.trimmingCharacters(in: .whitespacesAndNewlines)
                 .prefix(Self.maxNoteLength)
@@ -247,12 +274,15 @@ public actor LocalAlbumNotesStore {
     }
 
     private func commit(_ record: AlbumNoteRecord?, forKey key: String, timestamp: Date) throws {
+        ensureLoadedIfNeeded()
         // Never overwrite an unreadable journal with an empty, newly initialized dictionary.
         if needsReloadBeforeWriting { try reloadFromDisk() }
         let previous = recordsByKey[key]
         recordsByKey[key] = record
-        do { try persistToDisk(timestamp: timestamp) }
-        catch {
+        do {
+            try persistToDisk(timestamp: timestamp)
+            hasAttemptedInitialLoad = true
+        } catch {
             recordsByKey[key] = previous
             throw error
         }
@@ -265,8 +295,14 @@ public actor LocalAlbumNotesStore {
             recordsByKey = [:]
             needsReloadBeforeWriting = false
             lastLoadErrorMessage = nil
+            var isDirectory: ObjCBool = false
+            hasAttemptedInitialLoad = fm.fileExists(
+                atPath: storageURL.deletingLastPathComponent().path,
+                isDirectory: &isDirectory
+            ) && isDirectory.boolValue
             return
         }
+        hasAttemptedInitialLoad = true
         needsReloadBeforeWriting = true
         let data = try Data(contentsOf: storageURL)
         recordsByKey = try Self.decodeRecords(from: data)

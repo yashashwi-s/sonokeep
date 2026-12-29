@@ -117,20 +117,13 @@ public extension AppState {
         let expectedGen = waveNLibraryGeneration
         let db = database
         let expectedDBID = ObjectIdentifier(db)
-        let expectedScanOp = vaultScanOperationID
-        vaultLedgerRefreshToken &+= 1
-        let expectedLedgerToken = vaultLedgerRefreshToken
         let todayKey = HearingDoseMath.dayKey(for: Date())
         let loadedDose = try? await db.fetchHearingDoseDaily(dayKey: todayKey)
-        let loadedLedger = (try? await db.fetchLatestVaultLedgerEntries()) ?? []
         guard !Task.isCancelled,
               waveNLibraryGeneration == expectedGen,
               ObjectIdentifier(database) == expectedDBID else { return }
         self.playbackProgress.todayHearingDose = loadedDose
         self.todayHearingDose = loadedDose
-        if vaultScanOperationID == expectedScanOp && vaultLedgerRefreshToken == expectedLedgerToken {
-            self.vaultLedgerEntries = loadedLedger
-        }
         if let currentID = currentTrack?.id {
             await refreshTrackMarginalia(for: currentID)
         }
@@ -1426,6 +1419,10 @@ public extension AppState {
 
     /// Loads the newest check of every track.
     public func refreshVaultLedgerEntries() async {
+        if let primary = primaryState {
+            await primary.refreshVaultLedgerEntries()
+            return
+        }
         let expectedGen = waveNLibraryGeneration
         let db = database
         let expectedDBID = ObjectIdentifier(db)
