@@ -924,7 +924,7 @@ struct SonoKeepCommands: Commands {
     @FocusedValue(\.inboxActions) private var inboxActions: InboxFocusedActions?
     @AppStorage("sonokeep.sleepTimerFadeSeconds") private var sleepTimerFadeSeconds: Double = 5.0
     /// The countdown chosen here. The player can set another one, and then no line here is the right one.
-    @State private var chosenSleep: (minutes: Int, until: Date?)?
+    @State private var chosenSleep: (minutes: Int, until: Date?)? = nil
 
     private static let ratingCommands: [SonoKeepCommandID] = [
         .rateHalf, .rate1, .rate1Half, .rate2, .rate2Half, .rate3, .rate3Half, .rate4, .rate4Half, .rate5
