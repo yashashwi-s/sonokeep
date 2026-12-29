@@ -129,6 +129,65 @@ final class TrackRemovalUndoTests: XCTestCase {
         XCTAssertEqual(all.first { $0.id == hangulTrack.id }?.rating, 60)
     }
 
+    /// Directory rename changing only NFC/NFD or compatibility spelling (or `/private` prefix) must also update removed tracks waiting for undo.
+    func testDirectoryRenameUpdatesRemovedTracksAcrossUnicodeSpellingsAndPrivatePrefix() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let source = LibrarySource(name: "Music", rootPath: "/var/music/Caf\u{00E9}")
+        try await db.upsertSource(source)
+
+        let nfdTrack = Track(
+            sourceID: source.id,
+            filePath: "/var/music/Caf\u{00E9}/Cafe\u{0301}/01.flac",
+            relativePath: "Cafe\u{0301}/01.flac",
+            format: .flac,
+            title: "NFD"
+        )
+        let compatTrack = Track(
+            sourceID: source.id,
+            filePath: "/var/music/Caf\u{00E9}/\u{FA19}/02.flac",
+            relativePath: "\u{FA19}/02.flac",
+            format: .flac,
+            title: "Compat"
+        )
+        try await db.upsertTracks([nfdTrack, compatTrack])
+
+        let removed = try await db.removeTracksKeepingRecord(ids: [nfdTrack.id, compatTrack.id])
+        let record = try XCTUnwrap(removed)
+
+        // Rename NFD -> NFC via /private/var prefix, and compat U+FA19 -> canonical U+795E.
+        try await db.updateTrackPathsForDirectoryRename(
+            sourceID: source.id,
+            oldPrefix: "/private/var/music/Caf\u{00E9}/Cafe\u{0301}",
+            newPrefix: "/private/var/music/Caf\u{00E9}/Caf\u{00E9}"
+        )
+        try await db.updateTrackPathsForDirectoryRename(
+            sourceID: source.id,
+            oldPrefix: "/var/music/Caf\u{00E9}/\u{FA19}",
+            newPrefix: "/var/music/Caf\u{00E9}/\u{795E}"
+        )
+
+        try await db.restoreRemovedTracks(record)
+
+        let restoredNFD = try await db.fetchTrack(id: nfdTrack.id)
+        let restoredCompat = try await db.fetchTrack(id: compatTrack.id)
+        XCTAssertTrue(
+            restoredNFD?.filePath.utf8.elementsEqual("/private/var/music/Caf\u{00E9}/Caf\u{00E9}/01.flac".utf8) == true,
+            "Expected NFC UTF-8 bytes after rename, got \(String(describing: restoredNFD?.filePath))"
+        )
+        XCTAssertTrue(
+            restoredNFD?.relativePath?.utf8.elementsEqual("Caf\u{00E9}/01.flac".utf8) == true,
+            "Expected NFC relativePath UTF-8 bytes after /private rename, got \(String(describing: restoredNFD?.relativePath))"
+        )
+        XCTAssertTrue(
+            restoredCompat?.filePath.utf8.elementsEqual("/var/music/Caf\u{00E9}/\u{795E}/02.flac".utf8) == true,
+            "Expected canonical U+795E UTF-8 bytes after rename, got \(String(describing: restoredCompat?.filePath))"
+        )
+        XCTAssertTrue(
+            restoredCompat?.relativePath?.utf8.elementsEqual("\u{795E}/02.flac".utf8) == true,
+            "Expected canonical U+795E relativePath UTF-8 bytes after rename, got \(String(describing: restoredCompat?.relativePath))"
+        )
+    }
+
     /// SQLite gives the number of the last row that was deleted to the next new one.
     func testNewSongsInTheOldPlaceStayWhereTheyAre() async throws {
         let (db, tracks) = try await library(songs: 5)

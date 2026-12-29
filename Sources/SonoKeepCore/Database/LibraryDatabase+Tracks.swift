@@ -2787,27 +2787,27 @@ extension LibraryDatabase {
                 return original
             }
 
+            func computeRelativePath(_ newFilePath: String, fallback: String?) -> String? {
+                if let root = sourceRoot,
+                   let rel = Self.stripUTF8DirectoryPrefix(newFilePath, directory: root),
+                   rel.utf8.first == UInt8(ascii: "/") {
+                    return String(rel.dropFirst())
+                } else if let rootCanonical = sourceRootCanonical {
+                    let newCanonical = CanonicalPath.spelling(newFilePath)
+                    if let rel = Self.stripUTF8DirectoryPrefix(newCanonical, directory: rootCanonical),
+                       rel.utf8.first == UInt8(ascii: "/") {
+                        return String(rel.dropFirst())
+                    }
+                }
+                return fallback
+            }
+
             var updatedCount = 0
             var moves: [MovedMarks] = []
             for row in rows {
                 let newFilePath = rewritePath(row.filePath)
                 let newCuePath = row.cueSheetPath.map(rewritePath)
-                let newRelativePath: String?
-                if let root = sourceRoot,
-                   let rel = Self.stripUTF8DirectoryPrefix(newFilePath, directory: root),
-                   rel.utf8.first == UInt8(ascii: "/") {
-                    newRelativePath = String(rel.dropFirst())
-                } else if let rootCanonical = sourceRootCanonical {
-                    let newCanonical = CanonicalPath.spelling(newFilePath)
-                    if let rel = Self.stripUTF8DirectoryPrefix(newCanonical, directory: rootCanonical),
-                       rel.utf8.first == UInt8(ascii: "/") {
-                        newRelativePath = String(rel.dropFirst())
-                    } else {
-                        newRelativePath = row.relativePath
-                    }
-                } else {
-                    newRelativePath = row.relativePath
-                }
+                let newRelativePath = computeRelativePath(newFilePath, fallback: row.relativePath)
 
                 sqlite3_reset(updTrackStmt)
                 sqlite3_clear_bindings(updTrackStmt)
@@ -2835,8 +2835,15 @@ extension LibraryDatabase {
             // Songs that were taken out and may come back again belong to the new place as well.
             for (table, id, path, sheet) in try removedPaths(sourceID: sourceID) {
                 let newPath = rewritePath(path), newSheet = sheet.map(rewritePath)
-                guard newPath != path else { continue }
-                let relativePath = sourceRoot.flatMap { newPath.hasPrefix($0 + "/") ? String(newPath.dropFirst($0.count + 1)) : nil }
+                let pathChanged = !newPath.utf8.elementsEqual(path.utf8)
+                let sheetChanged: Bool
+                switch (sheet, newSheet) {
+                case (nil, nil): sheetChanged = false
+                case (let a?, let b?): sheetChanged = !a.utf8.elementsEqual(b.utf8)
+                default: sheetChanged = true
+                }
+                guard pathChanged || sheetChanged else { continue }
+                let relativePath = computeRelativePath(newPath, fallback: nil)
                 try setRemovedPath(table: table, id: id, path: newPath, relativePath: relativePath, sheet: newSheet)
                 moves.append(MovedMarks(trackID: id, oldPath: path, oldSheet: sheet, newPath: newPath, newSheet: newSheet))
             }
