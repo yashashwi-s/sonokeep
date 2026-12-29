@@ -90,6 +90,7 @@ final class PlayerOutputChangeTests: XCTestCase {
         let player = OfflinePlayer(songs: songs, speed: 1)
         defer { player.close() }
         let first = Task { await player.play([songs[0]]) }
+        await eventually { player.engine.status == .loading }
         try await Task.sleep(for: .milliseconds(300))
         guard player.engine.status == .loading else { throw XCTSkip("Opening the pipe did not wait") }
         await player.play([songs[1]])
@@ -159,7 +160,7 @@ final class PlayerOutputChangeTests: XCTestCase {
             device: output("Test DAC", number: 900_001), bitPerfectEnabled: false, isExclusiveModeActive: false, isDoPActive: false
         )
         player.engine.deviceManager.onDevicesChangedInternal?([output("Test DAC", number: 900_002)])
-        await eventually(within: 5) { player.engine.status != .playing }
+        await eventually { player.engine.status != .playing }
         // Paused, as after unplugging, or stopped on a Mac that has no other output.
         XCTAssertNotEqual(player.engine.status, .playing, "it says that it plays, to a device that is gone")
     }
@@ -174,7 +175,7 @@ final class PlayerOutputChangeTests: XCTestCase {
         )
         XCTAssertNil(engine.chosenOutputDeviceUID)
         engine.deviceManager.onDefaultDeviceChanged?(output("AirPods", number: 900_002, isDefault: true))
-        await eventually(within: 5) { engine.activeOutputDevice?.uid == "AirPods" }
+        await eventually { engine.activeOutputDevice?.uid == "AirPods" }
         XCTAssertEqual(engine.activeOutputDevice?.uid, "AirPods")
         // The one picked in SonoKeep stays when it is there.
         try engine.selectOutputDevice(uid: real.uid)

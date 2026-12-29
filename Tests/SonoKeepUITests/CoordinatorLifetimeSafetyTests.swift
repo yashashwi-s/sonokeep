@@ -156,7 +156,7 @@ final class CoordinatorLifetimeSafetyTests: XCTestCase {
         // While a comparison start is already in flight (`starting == true`), clicking the other
         // comparison track (0 or 4) must switch `index` without cancelling the running start task.
         let inFlight: Task<Void, Never> = Task { @MainActor in
-            _ = try? await Task.sleep(for: .seconds(5))
+            _ = try? await Task.sleep(for: .seconds(60))
         }
         defer { inFlight.cancel() }
         coordinator.startTask = inFlight

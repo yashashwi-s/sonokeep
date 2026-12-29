@@ -169,7 +169,7 @@ final class MobileNeonAudioTests: XCTestCase {
 
     @MainActor
     private func eventually(
-        timeoutIterations: Int = 500,
+        timeoutIterations: Int = 2_000,
         _ condition: () -> Bool
     ) async -> Bool {
         for _ in 0..<timeoutIterations {

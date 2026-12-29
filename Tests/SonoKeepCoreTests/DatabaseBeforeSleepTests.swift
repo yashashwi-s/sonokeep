@@ -3,9 +3,9 @@ import XCTest
 
 private extension LibraryDatabase {
     /// Stands for a long change: nothing else gets the database meanwhile.
-    func work(for seconds: Double, started: @Sendable () -> Void) -> Date {
+    func work(until end: DispatchSemaphore, started: @Sendable () -> Void) -> Date {
         started()
-        Thread.sleep(forTimeInterval: seconds)
+        _ = end.wait(timeout: .now() + 60)
         return Date()
     }
 }
@@ -15,10 +15,13 @@ final class DatabaseBeforeSleepTests: XCTestCase {
     func testTheLastMomentWaitsForARunningChangeButNotForever() async throws {
         let database = try LibraryDatabase(inMemory: true)
         let started = expectation(description: "The change runs")
-        let work = Task.detached { await database.work(for: 0.5) { started.fulfill() } }
+        let isLongEnough = DispatchSemaphore(value: 0)
+        let work = Task.detached { await database.work(until: isLongEnough) { started.fulfill() } }
         await fulfillment(of: [started], timeout: 30)
         let gaveUp = !database.finishRunningChange(within: 0.05)
         XCTAssertTrue(gaveUp, "It does not wait longer than it may")
+        // The change ends while somebody waits for it.
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { isLongEnough.signal() }
         let finished = database.finishRunningChange(within: 30)
         let after = Date()
         XCTAssertTrue(finished)
