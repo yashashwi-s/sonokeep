@@ -191,4 +191,113 @@ final class NeonLongSessionMemoryTests: XCTestCase {
         XCTAssertEqual(saved.queueSnapshot.queue, [trackA, trackB])
         XCTAssertTrue(saved.queueSnapshot.history.isEmpty, "Queue replacement undo snapshot must strip history")
     }
+
+    // MARK: - Commit 3: placesInRecordings bounded growth on normal track completion
+
+    func testFinishing1000NormalTracksLeavesPlacesInRecordingsEmpty() async throws {
+        let state = try await makePrimaryState()
+        let seedTracks = (0..<2).map { i in
+            Track(
+                filePath: "/tmp/neon-normal-\(i).flac",
+                format: .flac,
+                sampleRate: 44_100,
+                bitDepth: 16,
+                channels: 2,
+                durationSeconds: 180,
+                isLossless: true,
+                title: "Seed \(i)",
+                artists: ["Artist"],
+                album: "Album"
+            )
+        }
+        try await state.database.upsertTracks(seedTracks)
+        await state.reloadTracksFromDatabase()
+        XCTAssertFalse(state.isVirtualizedLibraryMode)
+
+        for i in 0..<1_000 {
+            let track = Track(
+                filePath: "/tmp/neon-song-\(i).flac",
+                format: .flac,
+                sampleRate: 44_100,
+                bitDepth: 16,
+                channels: 2,
+                durationSeconds: 180,
+                isLossless: true,
+                title: "Song \(i)",
+                artists: ["Artist"],
+                album: "Album"
+            )
+            await state.handleTrackDidFinish(track)
+        }
+        XCTAssertEqual(state.placesInRecordings.count, 0, "Normal track completions must not grow placesInRecordings in normal mode")
+
+        state.virtualizationThreshold = 1
+        await state.reloadTracksFromDatabase()
+        XCTAssertTrue(state.isVirtualizedLibraryMode)
+
+        for i in 0..<1_000 {
+            let track = Track(
+                filePath: "/tmp/neon-virt-song-\(i).flac",
+                format: .flac,
+                sampleRate: 44_100,
+                bitDepth: 16,
+                channels: 2,
+                durationSeconds: 180,
+                isLossless: true,
+                title: "Virt Song \(i)",
+                artists: ["Artist"],
+                album: "Album"
+            )
+            await state.handleTrackDidFinish(track)
+        }
+        XCTAssertEqual(state.placesInRecordings.count, 0, "Normal track completions must not grow placesInRecordings in virtualized mode")
+    }
+
+    func testFinishedLongRecordingWithSavedResumePositionStillClearsPlaceInRecordingInVirtualizedMode() async throws {
+        let state = try await makePrimaryState()
+        var longRecording = Track(
+            filePath: "/tmp/neon-long-recording.flac",
+            format: .flac,
+            sampleRate: 44_100,
+            bitDepth: 16,
+            channels: 2,
+            durationSeconds: 3_600,
+            isLossless: true,
+            title: "Long Recording",
+            artists: ["Artist"],
+            album: "Concert"
+        )
+        longRecording.resumePositionSeconds = 420.0
+        let secondTrack = Track(
+            filePath: "/tmp/neon-other.flac",
+            format: .flac,
+            sampleRate: 44_100,
+            bitDepth: 16,
+            channels: 2,
+            durationSeconds: 200,
+            isLossless: true,
+            title: "Other",
+            artists: ["Artist"],
+            album: "Concert"
+        )
+        try await state.database.upsertTracks([longRecording, secondTrack])
+        state.virtualizationThreshold = 1
+        await state.reloadTracksFromDatabase()
+        XCTAssertTrue(state.isVirtualizedLibraryMode)
+
+        await state.handleTrackDidFinish(longRecording)
+        XCTAssertNil(
+            state.placeInRecording(of: TrackRowSummary(track: longRecording)),
+            "Finishing a recording with a saved resumePositionSeconds must still record a nil tombstone in virtualized mode"
+        )
+
+        // Verify tombstone eviction caps placesInRecordings while keeping active non-nil resume positions.
+        let activeID = UUID()
+        state.updateInMemoryResumePosition(trackID: activeID, seconds: 600.0)
+        for _ in 0..<2_500 {
+            state.updateInMemoryResumePosition(trackID: UUID(), seconds: nil)
+        }
+        XCTAssertLessThanOrEqual(state.placesInRecordings.count, 2_048)
+        XCTAssertEqual(state.placesInRecordings[activeID] ?? nil, 600.0)
+    }
 }

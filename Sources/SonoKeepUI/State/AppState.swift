@@ -572,6 +572,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// Where recordings were left, or nil for "at the beginning", since the app was started. Pages of a large library hold
     /// their own copies of songs, and those still have the place from before.
     var placesInRecordings: [UUID: Double?] = [:]
+    internal var placesInRecordingsClearedOrder: [UUID] = []
     /// The song that could not be read to its end, until it finishes.
     private var unreadableTrackID: UUID?
     /// Where that song was when its file could not be read any further.
@@ -814,6 +815,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         pendingAfterRestoreCallbacks.removeAll()
         // A restored copy of a library has songs with the same ids.
         placesInRecordings.removeAll()
+        placesInRecordingsClearedOrder.removeAll()
         clearQueueUndoHistory()
     }
 
@@ -6236,7 +6238,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             if let resume = rememberResumePosition(for: finished, elapsedSeconds: brokeOffAt, durationSeconds: finished.effectiveDurationSeconds) {
                 Task { [database] in try? await database.updateResumePosition(trackID: resume.trackID, seconds: resume.seconds) }
             }
-        } else {
+        } else if finished.resumePositionSeconds != nil
+            || (currentTrack?.id == finished.id && currentTrack?.resumePositionSeconds != nil)
+            || (placesInRecordings[finished.id] ?? nil) != nil
+            || tracksByID[finished.id]?.resumePositionSeconds != nil
+        {
             updateInMemoryResumePosition(trackID: finished.id, seconds: nil)
             Task { [weak self] in await self?.clearResumePosition(for: finished.id) }
         }
