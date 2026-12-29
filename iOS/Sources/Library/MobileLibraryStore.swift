@@ -637,11 +637,10 @@ public final class MobileLibraryStore: ObservableObject {
         // Without the old value here, one song still changes in place.
         didSet {
             songsVersion &+= 1
-            playlistSummaries.removeAll(keepingCapacity: true)
         }
     }
     /// What the rows of the playlists show. They ask at every play and pause, and a playlist can hold the whole library.
-    private var playlistSummaries: [UUID: (trackIDs: [UUID], count: Int, cover: SharedSong?)] = [:]
+    private var playlistSummaries: [UUID: (trackIDs: [UUID], count: Int, coverID: UUID?)] = [:]
     /// Counts the changes of the songs, for pages that keep what they worked out about them.
     private(set) var songsVersion = 0
     private var trackIndexByID: [UUID: Int] = [:]
@@ -665,10 +664,14 @@ public final class MobileLibraryStore: ObservableObject {
     private var folderPathsByTrackID: [UUID: [String]] = [:]
     private var sourceNamesByID: [UUID: String] = [:]
     private var smartPlaylistTracksByID: [UUID: [SharedSong]] = [:] {
-        didSet { shownSmartPlaylist = nil }
+        didSet {
+            shownSmartPlaylist = nil
+            shownSmartPlaylistShared = nil
+        }
     }
     /// The songs of the smart playlist asked for last. Its page asks again each time it is drawn.
     private var shownSmartPlaylist: (id: UUID, songs: [Track], seconds: Double)?
+    private var shownSmartPlaylistShared: (id: UUID, songs: [SharedSong], seconds: Double)?
     struct CachedSongListResult {
         let query: SongListQuery
         let tracks: [Track]
@@ -834,6 +837,7 @@ public final class MobileLibraryStore: ObservableObject {
                 self.cachedSongListResult = nil
                 self.cachedAlbumGridResult = nil
                 self.shownSmartPlaylist = nil
+                self.shownSmartPlaylistShared = nil
             }
     }
 
@@ -1333,6 +1337,7 @@ public final class MobileLibraryStore: ObservableObject {
             self.objectWillChange.send()
             self.allTracks = snapshot.tracks
             self.tracksByID = snapshot.tracksByID
+            self.playlistSummaries.removeAll(keepingCapacity: true)
             self.trackIndexByID = snapshot.trackIndexByID
             self.hasHiResTracks = snapshot.hasHiResTracks
             self.groupedAlbums = snapshot.groupedAlbums
@@ -1486,18 +1491,18 @@ public final class MobileLibraryStore: ObservableObject {
 
     public func manualPlaylistSummary(for playlist: ManualPlaylist) -> (localCount: Int, coverTrack: Track?) {
         if let known = playlistSummaries[playlist.id], known.trackIDs == playlist.trackIDs {
-            return (known.count, known.cover?.song)
+            return (known.count, known.coverID.flatMap { tracksByID[$0] })
         }
         var count = 0
-        var cover: SharedSong?
+        var coverID: UUID?
         for id in playlist.trackIDs {
-            if let shared = tracksByID.shared(id) {
+            if tracksByID.contains(id) {
                 count += 1
-                if cover == nil { cover = shared }
+                if coverID == nil { coverID = id }
             }
         }
-        playlistSummaries[playlist.id] = (playlist.trackIDs, count, cover)
-        return (count, cover?.song)
+        playlistSummaries[playlist.id] = (playlist.trackIDs, count, coverID)
+        return (count, coverID.flatMap { tracksByID[$0] })
     }
 
     public func manualPlaylist(by id: UUID) -> ManualPlaylist? {
@@ -2413,6 +2418,29 @@ public final class MobileLibraryStore: ObservableObject {
 
     public func tracks(for smartPlaylist: SmartPlaylist) -> [Track] {
         songsAndSeconds(in: smartPlaylist).songs
+    }
+
+    /// The shared songs and total duration of a smart playlist without materializing a 50k `[Track]` copy on `@MainActor`.
+    func sharedSongsAndSeconds(in smartPlaylist: SmartPlaylist) -> (songs: [SharedSong], seconds: Double) {
+        if let cached = smartPlaylistTracksByID[smartPlaylist.id],
+           smartPlaylists.first(where: { $0.id == smartPlaylist.id }) == smartPlaylist {
+            if let shown = shownSmartPlaylistShared, shown.id == smartPlaylist.id {
+                return (shown.songs, shown.seconds)
+            }
+            let total = cached.reduce(0.0) { $0 + $1.song.effectiveDurationSeconds }
+            shownSmartPlaylistShared = (smartPlaylist.id, cached, total)
+            return (cached, total)
+        }
+        let evaluated = smartEvaluator.evaluate(
+            smartPlaylist,
+            tracks: tracks,
+            sourceNames: sourceNamesByID,
+            manualPlaylists: manualPlaylists,
+            smartPlaylists: smartPlaylists
+        )
+        let shared = evaluated.map { tracksByID.shared($0) }
+        let total = shared.reduce(0.0) { $0 + $1.song.effectiveDurationSeconds }
+        return (shared, total)
     }
 
     /// The songs, and how long all of them play. A smart playlist can hold most of the library.
@@ -3876,6 +3904,7 @@ public final class MobileLibraryStore: ObservableObject {
 
     private func removeManualPlaylistInMemory(id: UUID) {
         manualPlaylists.removeAll { $0.id == id }
+        playlistSummaries.removeValue(forKey: id)
         refreshSmartPlaylistsAfterPlaylistMutation()
         publishControlPlaylistsToSharedGroup()
     }
@@ -3890,6 +3919,11 @@ public final class MobileLibraryStore: ObservableObject {
         next.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         letHomeFollowNewNames(manual: manualPlaylists, smart: next)
         smartPlaylists = next
+        if allTracks.count > 500, smartPlaylistTracksByID[playlist.id] == nil {
+            // Seed empty placeholder while background evaluation runs so SwiftUI rows never
+            // fall back to synchronous 50k-track evaluation on @MainActor.
+            smartPlaylistTracksByID[playlist.id] = []
+        }
         refreshSmartPlaylistsAfterPlaylistMutation(changedSmartID: playlist.id)
         publishControlPlaylistsToSharedGroup()
     }
@@ -3899,6 +3933,18 @@ public final class MobileLibraryStore: ObservableObject {
         smartPlaylistTracksByID.removeValue(forKey: id)
         refreshSmartPlaylistsAfterPlaylistMutation()
         publishControlPlaylistsToSharedGroup()
+    }
+
+    nonisolated static func smartPlaylistReferencesPlaylist(_ group: SmartRuleGroup) -> Bool {
+        for child in group.children {
+            switch child {
+            case .predicate(let pred):
+                if pred.field == .playlist { return true }
+            case .group(let nested):
+                if smartPlaylistReferencesPlaylist(nested) { return true }
+            }
+        }
+        return false
     }
 
     private func refreshSmartPlaylistsAfterPlaylistMutation(changedSmartID: UUID? = nil) {
@@ -3911,15 +3957,21 @@ public final class MobileLibraryStore: ObservableObject {
             smartMembershipVersion &+= 1
             return
         }
+        let smart = smartPlaylists
+        let affectedSmart = smart.filter { sp in
+            sp.id == changedSmartID
+                || smartPlaylistTracksByID[sp.id] == nil
+                || Self.smartPlaylistReferencesPlaylist(sp.rootGroup)
+        }
+        guard !affectedSmart.isEmpty else { return }
+
         let trackSnapshot = tracks
         let shared = tracksByID
         let names = sourceNamesByID
         let manual = manualPlaylists
-        let smart = smartPlaylists
         if trackSnapshot.count <= 500 {
-            var evaluated: [UUID: [SharedSong]] = [:]
-            evaluated.reserveCapacity(smart.count)
-            for sp in smart {
+            var evaluated = smartPlaylistTracksByID
+            for sp in affectedSmart {
                 evaluated[sp.id] = smartEvaluator.evaluate(
                     sp,
                     tracks: trackSnapshot,
@@ -3931,12 +3983,15 @@ public final class MobileLibraryStore: ObservableObject {
             smartPlaylistTracksByID = evaluated
             smartMembershipVersion &+= 1
         } else {
+            for sp in affectedSmart where smartPlaylistTracksByID[sp.id] == nil {
+                smartPlaylistTracksByID[sp.id] = []
+            }
             backgroundSmartRefreshTask?.cancel()
             backgroundSmartRefreshGeneration &+= 1
             let generation = backgroundSmartRefreshGeneration
             backgroundSmartRefreshTask = Task.detached(priority: .utility) { [weak self] in
                 let evaluator = SmartPlaylistEvaluator()
-                if let changedSmartID, let target = smart.first(where: { $0.id == changedSmartID }) {
+                if let changedSmartID, let target = affectedSmart.first(where: { $0.id == changedSmartID }) {
                     guard !Task.isCancelled else { return }
                     let targetTracks = evaluator.evaluate(
                         target,
@@ -3953,9 +4008,10 @@ public final class MobileLibraryStore: ObservableObject {
                     }
                 }
                 var evaluated: [UUID: [SharedSong]] = [:]
-                evaluated.reserveCapacity(smart.count)
-                for sp in smart {
+                evaluated.reserveCapacity(affectedSmart.count)
+                for sp in affectedSmart {
                     if Task.isCancelled { return }
+                    if let changedSmartID, sp.id == changedSmartID { continue }
                     evaluated[sp.id] = evaluator.evaluate(
                         sp,
                         tracks: trackSnapshot,
@@ -3967,7 +4023,9 @@ public final class MobileLibraryStore: ObservableObject {
                 guard !Task.isCancelled else { return }
                 await MainActor.run { [weak self] in
                     guard let self, self.backgroundSmartRefreshGeneration == generation else { return }
-                    self.smartPlaylistTracksByID = evaluated
+                    for (id, matches) in evaluated {
+                        self.smartPlaylistTracksByID[id] = matches
+                    }
                     self.smartMembershipVersion &+= 1
                     self.homeShelfMutationRevision &+= 1
                     self.invalidateHomeShelfCache()
@@ -4421,10 +4479,7 @@ public final class MobileLibraryStore: ObservableObject {
         var entries: [MobileControlTargetEntry] = []
         entries.reserveCapacity(manualPlaylists.count + smartPlaylists.count)
         for playlist in manualPlaylists {
-            var count = 0
-            for trackID in playlist.trackIDs where tracksByID.contains(trackID) {
-                count += 1
-            }
+            let count = manualPlaylistSummary(for: playlist).localCount
             entries.append(MobileControlTargetEntry(
                 id: playlist.id.uuidString,
                 kind: "manualPlaylist",

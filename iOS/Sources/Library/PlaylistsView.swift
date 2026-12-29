@@ -902,28 +902,29 @@ public struct SmartPlaylistDetailView: View {
     public var body: some View {
         Group {
             if let playlist {
-                let matching = store.songsAndSeconds(in: playlist)
-                let matchedTracks = matching.songs
+                let matching = store.sharedSongsAndSeconds(in: playlist)
+                let matchedSongs = matching.songs
+                let matchedTracks: () -> [Track] = { matchedSongs.map(\.song) }
                 let pinned = isSmartPlaylistPinned(playlist.id)
                 MobileList {
                     Section {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("\(MobileLibraryFormatting.songCountLabel(matchedTracks.count)) · \(MobileLibraryFormatting.totalDurationSummary(matching.seconds))")
+                            Text("\(MobileLibraryFormatting.songCountLabel(matchedSongs.count)) · \(MobileLibraryFormatting.totalDurationSummary(matching.seconds))")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
 
                             MobilePlayShuffleBar(
                                 playTitle: "Play",
-                                isDisabled: matchedTracks.isEmpty,
+                                isDisabled: matchedSongs.isEmpty,
                                 regularMaxWidth: 380,
-                                onPlay: { store.play(tracks: matchedTracks, startingAt: 0) },
-                                onShuffle: { store.play(tracks: matchedTracks.shuffled(), startingAt: 0) }
+                                onPlay: { store.play(tracks: matchedTracks(), startingAt: 0) },
+                                onShuffle: { store.play(tracks: matchedTracks().shuffled(), startingAt: 0) }
                             )
                         }
                         .padding(.vertical, 4)
                     }
 
-                    if matchedTracks.isEmpty {
+                    if matchedSongs.isEmpty {
                         Section {
                             ContentUnavailableView {
                                 MobileEmptyTitle("No Matching Songs", systemImage: "gearshape.2")
@@ -940,9 +941,9 @@ public struct SmartPlaylistDetailView: View {
                         }
                     } else {
                         Section("Matching Songs") {
-                            ForEach(NumberedRows(matchedTracks)) { row in
+                            ForEach(NumberedRows(matchedSongs)) { row in
                                 let index = row.index
-                                let track = row.item
+                                let track = row.item.song
                                 MobileRichTrackRow(
                                     track: track,
                                     subtitle: track.artistDisplay,
@@ -950,7 +951,7 @@ public struct SmartPlaylistDetailView: View {
                                     isPlayingThis: store.nowPlayingTrackID == track.id,
                                     isPlaybackPlaying: store.isPlaybackPlaying,
                                     store: store,
-                                    onPlay: { store.play(tracks: matchedTracks, startingAt: index) },
+                                    onPlay: { store.play(tracks: matchedTracks(), startingAt: index) },
                                     onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },
                                     onEditTags: { tracksToEditTags = $0 },
                                     onRequestRemoval: { removal = $0 }
@@ -970,8 +971,8 @@ public struct SmartPlaylistDetailView: View {
                         .mobilePointerHover(.highlight)
 
                         Menu {
-                            if !matchedTracks.isEmpty {
-                                MarkedSongsMenuContent(store: store, showsPlay: false, songs: { matchedTracks })
+                            if !matchedSongs.isEmpty {
+                                MarkedSongsMenuContent(store: store, showsPlay: false, songs: matchedTracks)
                                 Divider()
                             }
                             Button {

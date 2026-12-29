@@ -62,14 +62,31 @@ enum PlaylistSongOrder {
     /// Puts the rows in the order of `sortedIDs`. A song that is in the playlist twice stays twice, and one that came
     /// after the sorting stands at the end until it is sorted too.
     static func arrange<Row>(_ rows: [Row], as sortedIDs: [UUID], id: (Row) -> UUID) -> [Row] {
-        var byID: [UUID: [Row]] = [:]
-        for row in rows { byID[id(row), default: []].append(row) }
+        var firstByID: [UUID: Row] = Dictionary(minimumCapacity: rows.count)
+        var extraByID: [UUID: [Row]] = [:]
+        for row in rows {
+            let key = id(row)
+            if firstByID[key] == nil {
+                firstByID[key] = row
+            } else {
+                extraByID[key, default: []].append(row)
+            }
+        }
         var result: [Row] = []
         result.reserveCapacity(rows.count)
         for songID in sortedIDs {
-            if let found = byID.removeValue(forKey: songID) { result.append(contentsOf: found) }
+            if let first = firstByID.removeValue(forKey: songID) {
+                result.append(first)
+                if let extras = extraByID.removeValue(forKey: songID) {
+                    result.append(contentsOf: extras)
+                }
+            }
         }
-        if !byID.isEmpty { result.append(contentsOf: rows.filter { byID[id($0)] != nil }) }
+        if !firstByID.isEmpty {
+            for row in rows where firstByID[id(row)] != nil {
+                result.append(row)
+            }
+        }
         return result
     }
 }
