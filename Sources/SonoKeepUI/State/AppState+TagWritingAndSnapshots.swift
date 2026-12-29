@@ -190,19 +190,22 @@ extension AppState {
             }
         }
         updated.hasLyricsFlag = true
+        return await saveLyricsInLibrary(of: updated, operationName: String(localized: "Saved Synced Lyrics"))
+    }
 
-        let initiatingUndo = self.undoManager
-        let result = await targetState.commitTagEditsInternal(
-            updatedTracks: [updated],
-            operationName: String(localized: "Saved Synced Lyrics"),
+    /// Saves the lyrics of `row` in the library only. Says why when that failed.
+    private func saveLyricsInLibrary(of row: Track, operationName: String) async -> Bool {
+        let result = await (primaryState ?? self).commitTagEditsInternal(
+            updatedTracks: [row],
+            operationName: operationName,
             artworkEdits: [:],
             fileMoves: [],
             forceLibraryOnly: true,
             suppressToast: true,
-            undoManager: initiatingUndo
+            undoManager: self.undoManager
         )
-        if !result.success, let err = result.errorMessage {
-            showToast(String(localized: "Save Failed"), detail: err, isError: true)
+        if !result.success {
+            showToast(String(localized: "Save Failed"), detail: result.errorMessage, isError: true)
         }
         return result.success
     }
@@ -210,11 +213,15 @@ extension AppState {
     /// Writes a lyrics sidecar file (`.lrc` when synced lyrics are present, otherwise `.txt`) beside `track`
     /// under the active `tagWritePolicy` AND persists the updated lyrics into the library database so
     /// `loadLyrics(for:)` immediately reflects the newly saved sidecar instead of stale database values.
+    /// With `replacingPlainText` both texts come from the lyrics editor: what was corrected there is newer than the plain
+    /// lyrics stored before. `isInLibrary` is false when the file was written but the library could not be saved; the
+    /// reason was shown then.
     @discardableResult
     public func saveSidecarAndLibraryLyrics(
         _ lyrics: LyricsData,
-        for track: Track
-    ) async throws -> URL {
+        for track: Track,
+        replacingPlainText: Bool = false
+    ) async throws -> (file: URL, isInLibrary: Bool) {
         let targetState = primaryState ?? self
         let policy = targetState.preferences.tagWritePolicy
         let audioURL = URL(fileURLWithPath: track.filePath)
@@ -224,26 +231,23 @@ extension AppState {
 
         let cleanSynced = lyrics.syncedLRC?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let cleanPlain = lyrics.plainText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if !cleanSynced.isEmpty {
-            _ = await saveSyncedLyricsToLibrary(
+        if !cleanSynced.isEmpty, !replacingPlainText {
+            let isSaved = await saveSyncedLyricsToLibrary(
                 cleanSynced,
                 plainText: cleanPlain.isEmpty ? nil : cleanPlain,
                 for: track
             )
-        } else if !cleanPlain.isEmpty, var updated = await targetState.rowToEdit(track) {
-            updated.lyricsPlain = cleanPlain
-            updated.hasLyricsFlag = true
-            _ = await targetState.commitTagEditsInternal(
-                updatedTracks: [updated],
-                operationName: String(localized: "Saved Lyrics Sidecar"),
-                artworkEdits: [:],
-                fileMoves: [],
-                forceLibraryOnly: true,
-                suppressToast: true,
-                undoManager: self.undoManager
-            )
+            return (writtenURL, isSaved)
         }
-        return writtenURL
+        guard var updated = await targetState.rowToEdit(track) else {
+            showSongIsGone(track)
+            return (writtenURL, false)
+        }
+        if !cleanSynced.isEmpty { updated.lyricsSyncedLRC = cleanSynced }
+        updated.lyricsPlain = cleanPlain.isEmpty ? LyricsManager.stripTimestamps(from: cleanSynced) : cleanPlain
+        updated.hasLyricsFlag = true
+        let isSaved = await saveLyricsInLibrary(of: updated, operationName: String(localized: "Lyrics Sidecar Saved"))
+        return (writtenURL, isSaved)
     }
 
     /// Reads any existing `.txt` sidecar or embedded plain lyrics on disk without deriving from an old `.lrc`.
@@ -870,8 +874,8 @@ extension AppState {
         // Each step has its own target, so that taking one out leaves all others. The closure keeps it alive.
         let mark = UndoMark()
         undoMarkByTransaction[binding.transaction.id] = mark
-        undoManager.registerUndo(withTarget: mark) { [mark, weak self] _ in
-            guard let target = self else { return }
+        undoManager.registerUndo(withTarget: mark) { [mark, weak self, weak undoManager] _ in
+            guard let target = self, let undoManager else { return }
             _ = mark
             let tx = binding.transaction
             let redoTracks = binding.redoTracks
@@ -977,14 +981,14 @@ extension AppState {
     ) -> UndoMark {
         trackRegisteredUndoManager(undoManager)
         let expectedLibraryGen = self.activeLibraryGeneration
+        let managerKey = ObjectIdentifier(undoManager)
         let mark = UndoMark()
-        undoManager.registerUndo(withTarget: mark) { [mark, weak self] _ in
-            guard let target = self else { return }
+        undoManager.registerUndo(withTarget: mark) { [mark, weak self, weak undoManager] _ in
+            guard let target = self, let undoManager else { return }
             _ = mark
             guard target.activeLibraryGeneration == expectedLibraryGen else { return }
             let transaction = binding.transaction
             let redoTracks = binding.redoTracks
-            let managerKey = ObjectIdentifier(undoManager)
             let requiresDiskWrite = (!forceLibraryOnly && transaction.modifiedFilesOnDisk) || !transaction.fileMoves.isEmpty
             if requiresDiskWrite && target.preferences.tagWritePolicy == .neverModifyFiles {
                 target.showToast(
@@ -998,10 +1002,10 @@ extension AppState {
                 let reofferState = RedoReofferState()
                 let reofferToken = UUID()
                 target.undoTransactionStackByManager[managerKey, default: []].append(reofferToken)
-                undoManager.registerUndo(withTarget: reoffer) { [reoffer, weak self] _ in
+                undoManager.registerUndo(withTarget: reoffer) { [reoffer, weak self, weak undoManager] _ in
                     _ = reoffer
                     guard !reofferState.didReoffer,
-                          let target = self,
+                          let target = self, let undoManager,
                           target.activeLibraryGeneration == expectedLibraryGen else { return }
                     reofferState.didReoffer = true
                     if let place = target.undoTransactionStackByManager[managerKey]?.lastIndex(of: reofferToken) {

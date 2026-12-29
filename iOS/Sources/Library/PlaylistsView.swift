@@ -1318,8 +1318,18 @@ private struct PlaylistTrackPickerSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add (\(selectedIDs.count))") {
-                        let ordered = store.tracks.map(\.id).filter { selectedIDs.contains($0) }
+                        let tracksSnapshot = store.tracks
+                        let chosenIDs = selectedIDs
                         change.perform(String(localized: "Couldn't add these songs")) {
+                            let ordered = await Task.detached(priority: .userInitiated) {
+                                var result: [UUID] = []
+                                result.reserveCapacity(chosenIDs.count)
+                                for track in tracksSnapshot where chosenIDs.contains(track.id) {
+                                    result.append(track.id)
+                                    if result.count == chosenIDs.count { break }
+                                }
+                                return result
+                            }.value
                             try await onAdd(ordered)
                             MobileHaptics.selectionConfirmed()
                             dismiss()

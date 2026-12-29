@@ -393,50 +393,56 @@ public final class AlbumGridViewModel: ObservableObject {
     }
 
     private func recomputeDisplayedAlbumEntries() {
-        let entries: [CollapsedAlbumEntry]
         if !collapseEditions {
-            entries = albums.map { CollapsedAlbumEntry(groupKey: $0.id, primary: $0, editions: [$0]) }
-        } else {
-            var buckets: [String: [AlbumSummaryCardModel]] = [:]
-            buckets.reserveCapacity(albums.count)
-            var order: [String] = []
-            order.reserveCapacity(albums.count)
-            for album in albums {
-                let artistKey = AlbumGrouper.normalizeGroupingToken(album.albumArtist)
-                let baseTitle = Self.normalizedEditionBaseTitle(album.album)
-                let key = "\(artistKey)|\(baseTitle)"
-                if buckets[key] == nil {
-                    order.append(key)
-                }
-                buckets[key, default: []].append(album)
-            }
-            entries = order.compactMap { key in
-                guard let group = buckets[key], !group.isEmpty else { return nil }
-                let chosen: AlbumSummaryCardModel
-                if let preferredID = selectedEditionByGroupKey[key],
-                   let match = group.first(where: { $0.id == preferredID }) {
-                    chosen = match
-                } else {
-                    chosen = group.max(by: { lhs, rhs in
-                        if lhs.isHiRes != rhs.isHiRes { return !lhs.isHiRes && rhs.isHiRes }
-                        if lhs.isLossless != rhs.isLossless { return !lhs.isLossless && rhs.isLossless }
-                        return lhs.trackCount < rhs.trackCount
-                    }) ?? group[0]
-                }
-                return CollapsedAlbumEntry(groupKey: key, primary: chosen, editions: group)
-            }
+            displayedAlbums = albums
+            if !displayedAlbumEntries.isEmpty { displayedAlbumEntries = [] }
+            if !displayedEditionsByID.isEmpty { displayedEditionsByID = [:] }
+            if !displayedGroupKeyByID.isEmpty { displayedGroupKeyByID = [:] }
+            return
         }
 
+        var buckets: [String: [AlbumSummaryCardModel]] = [:]
+        buckets.reserveCapacity(albums.count)
+        var order: [String] = []
+        order.reserveCapacity(albums.count)
+        for album in albums {
+            let artistKey = AlbumGrouper.normalizeGroupingToken(album.albumArtist)
+            let baseTitle = Self.normalizedEditionBaseTitle(album.album)
+            let key = "\(artistKey)|\(baseTitle)"
+            if buckets[key] == nil {
+                order.append(key)
+            }
+            buckets[key, default: []].append(album)
+        }
+
+        var entries: [CollapsedAlbumEntry] = []
+        entries.reserveCapacity(order.count)
         var primaries: [AlbumSummaryCardModel] = []
-        primaries.reserveCapacity(entries.count)
+        primaries.reserveCapacity(order.count)
         var editionsMap: [String: [AlbumSummaryCardModel]] = [:]
-        editionsMap.reserveCapacity(entries.count)
         var groupKeyMap: [String: String] = [:]
-        groupKeyMap.reserveCapacity(entries.count)
-        for entry in entries {
-            primaries.append(entry.primary)
-            editionsMap[entry.primary.id] = entry.editions
-            groupKeyMap[entry.primary.id] = entry.groupKey
+
+        for key in order {
+            guard let group = buckets[key], !group.isEmpty else { continue }
+            let chosen: AlbumSummaryCardModel
+            if group.count == 1 {
+                chosen = group[0]
+            } else if let preferredID = selectedEditionByGroupKey[key],
+                      let match = group.first(where: { $0.id == preferredID }) {
+                chosen = match
+            } else {
+                chosen = group.max(by: { lhs, rhs in
+                    if lhs.isHiRes != rhs.isHiRes { return !lhs.isHiRes && rhs.isHiRes }
+                    if lhs.isLossless != rhs.isLossless { return !lhs.isLossless && rhs.isLossless }
+                    return lhs.trackCount < rhs.trackCount
+                }) ?? group[0]
+            }
+            entries.append(CollapsedAlbumEntry(groupKey: key, primary: chosen, editions: group))
+            primaries.append(chosen)
+            if group.count > 1 {
+                editionsMap[chosen.id] = group
+                groupKeyMap[chosen.id] = key
+            }
         }
 
         displayedAlbumEntries = entries

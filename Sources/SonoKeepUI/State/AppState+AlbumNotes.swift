@@ -48,10 +48,11 @@ extension AppState {
         guard activeLibraryGeneration == generation, !isSwitchingLibrary else { return }
         for move in moves {
             // First the new place, then the old one goes: nothing is lost if the disk is full.
-            // With the time of now, a deletion made by an earlier move cannot win over it at the next iPhone sync.
+            // Dated after a deletion made by an earlier move, or that would win over it at the next iPhone sync.
+            let date = (try? await db.editTime(afterDeletionOf: move.to.id, entityKind: SidecarMergeEngine.EntityKind.albumNote)) ?? Date()
             guard (try? await store.save(
                 albumKey: move.to.id, albumTitle: move.to.title, albumArtist: move.to.albumArtist,
-                note: move.note.note, acquiredNote: move.note.acquiredNote
+                note: move.note.note, acquiredNote: move.note.acquiredNote, updatedAt: date
             )) != nil else { continue }
             try? await deleteAlbumNote(forKey: move.note.albumKey)
         }

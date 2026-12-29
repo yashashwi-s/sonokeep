@@ -42,7 +42,7 @@ public struct BroadcastLoudnessSnapshot: Sendable, Hashable {
 /// - 4× polyphase windowed-sinc oversampling (32 taps/phase, flat to 20 kHz at 44.1 kHz) for True Peak (`dBTP`).
 /// - Sliding 100 ms energy blocks producing Momentary (`400 ms`), Short-Term (`3.0 s`), Integrated (`I` with
 ///   dual-stage `-70 LUFS` / `-10 LU` EBU R128 gating), and Loudness Range (`LRA`, EBU Tech 3342 `-20 LU` gate).
-/// - O(1) fixed-memory 0.1 LU histogram buckets (`-70.0 ... +10.0 LUFS`): zero heap growth over multi-hour sessions.
+/// - O(1) fixed-memory 0.01 LU histogram buckets (`-70.00 ... +10.00 LUFS`, 8,001 bins): zero heap growth over multi-hour sessions.
 public struct BroadcastLoudnessDetector: Sendable {
     public static let silenceFloorLUFS: Float = -70.0
     public static let silenceFloorDBTP: Float = -96.0

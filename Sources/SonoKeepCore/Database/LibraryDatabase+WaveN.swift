@@ -78,9 +78,10 @@ extension LibraryDatabase {
         """
 
     /// Idempotently creates any missing Wave N side tables, columns, and indexes on an open SQLite handle.
-    internal static func ensureWaveNSchemaLocked(_ handle: OpaquePointer) throws {
-        let missingTable = waveNTableNames.contains { !tableExists(handle, name: $0) }
-        let missingIndex = waveNIndexNames.contains { !indexExists(handle, name: $0) }
+    internal static func ensureWaveNSchemaLocked(_ handle: OpaquePointer, catalog: SchemaCatalog? = nil) throws {
+        let resolvedCatalog = catalog ?? loadSchemaCatalog(handle)
+        let missingTable = waveNTableNames.contains { !resolvedCatalog.hasTable($0) }
+        let missingIndex = waveNIndexNames.contains { !resolvedCatalog.hasIndex($0) }
         if missingTable || missingIndex {
             try executeRaw(handle, sql: waveNSchema)
         }
@@ -514,6 +515,14 @@ extension LibraryDatabase {
         Self.bindText(stmt, 2, entityID.trimmingCharacters(in: .whitespacesAndNewlines))
         guard sqlite3_step(stmt) == SQLITE_ROW else { return date }
         return SyncMergeEngine.nextMonotonicTimestamp(after: Self.columnDate(stmt, 0), now: date)
+    }
+
+    /// For Undo of a deletion: forgets the deletion and returns the date for what comes back. It is later than the
+    /// deletion, also when that was dated by a device whose clock runs ahead. Otherwise the next sync deletes it again.
+    public func takeBackDeletion(of entityID: String, entityKind: String, now: Date = Date()) throws -> Date {
+        let date = try editTime(afterDeletionOf: entityID, entityKind: entityKind, date: now)
+        try deleteSidecarTombstone(entityKind: entityKind, entityID: entityID)
+        return date
     }
 
     public func upsertSidecarTombstone(_ tombstone: SidecarTombstone) throws {
