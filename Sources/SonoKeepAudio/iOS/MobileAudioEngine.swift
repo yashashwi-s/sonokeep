@@ -2575,6 +2575,11 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         pendingEnginePauseTask = nil
         if isSeeking {
             // Honor latest playback intent without unmuting pre-seek ring frames; seek completion will arm output.
+            resumeRetry?.cancel()
+            resumeRetry = nil
+            wasPlayingBeforeInterruption = false
+            outputLeftDuringInterruption = false
+            isInterrupted = false
             status = .playing
             return
         }
@@ -2590,6 +2595,10 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         ctx.isPlayingFlag.store(true, ordering: .releasing)
         if startAudioEngineIfNeeded() {
             // iOS does not promise to say when an interruption is over.
+            resumeRetry?.cancel()
+            resumeRetry = nil
+            wasPlayingBeforeInterruption = false
+            outputLeftDuringInterruption = false
             isInterrupted = false
             status = .playing
             startPollTimer()
@@ -2822,6 +2831,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     if self.status == .playing {
                         ctx.isPlayingFlag.store(true, ordering: .releasing)
                         if self.startAudioEngineIfNeeded() {
+                            self.isInterrupted = false
                             self.status = .playing
                             self.startPollTimer()
                         } else {
@@ -2857,6 +2867,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                         if self.status == .playing {
                             ctx.isPlayingFlag.store(true, ordering: .releasing)
                             if self.startAudioEngineIfNeeded() {
+                                self.isInterrupted = false
                                 self.startPollTimer()
                             } else {
                                 ctx.isPlayingFlag.store(false, ordering: .releasing)
