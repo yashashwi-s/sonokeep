@@ -108,6 +108,8 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
 
     private var crossfadeEnabled: Bool
     private var crossfadeDurationSeconds: Double
+    /// What the switch and the slider of the app say. A planned fade between two songs may differ from it.
+    private var chosenCrossfade: (enabled: Bool, seconds: Double)
     private var crossfadeActive: Bool = false
     private var crossfadeFramesTotal: Int64 = 0
     private var crossfadeFramesElapsed: Int64 = 0
@@ -151,6 +153,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
         )
         self.crossfadeEnabled = crossfadeEnabled
         self.crossfadeDurationSeconds = max(0.0, min(12.0, crossfadeDurationSeconds))
+        self.chosenCrossfade = (crossfadeEnabled, crossfadeDurationSeconds)
         // A song that goes on from its middle is opened there. The fade at its end is measured from its beginning.
         self.primaryOutputFramesProduced = outputFrames(of: decoder.currentFrame, in: decoder)
     }
@@ -213,8 +216,26 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
 
     public func updateCrossfade(enabled: Bool, durationSeconds: Double) {
         lock.lock()
+        chosenCrossfade = (enabled, durationSeconds)
         crossfadeEnabled = enabled
         crossfadeDurationSeconds = max(0.0, min(12.0, durationSeconds))
+        lock.unlock()
+    }
+
+    /// For the next song: what was chosen, used as soon as that song is open.
+    func chooseCrossfade(enabled: Bool, durationSeconds: Double) {
+        lock.lock()
+        chosenCrossfade = (enabled, durationSeconds)
+        lock.unlock()
+    }
+
+    /// The next song is open. Without a fade planned for these two songs, what is chosen now counts and not what was chosen
+    /// when it began to open: crossfade may have been switched off meanwhile.
+    func applyCrossfade(planned: (enabled: Bool, seconds: Double)? = nil) {
+        lock.lock()
+        let fade = planned ?? chosenCrossfade
+        crossfadeEnabled = fade.enabled
+        crossfadeDurationSeconds = max(0.0, min(12.0, fade.seconds))
         lock.unlock()
     }
 
@@ -3029,8 +3050,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         let wakeCondition = self.decodeWakeCondition
         let currentTrackForTransition = self.currentTrack
         let transitionConfig = self.transitionIntelligenceSettings
-        let fallbackCrossfadeEnabled = self.crossfadeEnabled
-        let fallbackCrossfadeSeconds = self.crossfadeDurationSeconds
+        stream.chooseCrossfade(enabled: crossfadeEnabled, durationSeconds: crossfadeDurationSeconds)
         let accessResolver = self.securityScopedAccessResolver
         preloadQueue.async {
             guard wantedNextSong.load(ordering: .acquiring) == request else { return }
@@ -3091,12 +3111,12 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                         return
                     }
                     if transitionConfig.sweetFadesEnabled {
-                        stream.updateCrossfade(enabled: plan.shouldCrossfade, durationSeconds: plan.overlapSeconds)
+                        stream.applyCrossfade(planned: (plan.shouldCrossfade, plan.overlapSeconds))
                     } else {
-                        stream.updateCrossfade(enabled: fallbackCrossfadeEnabled, durationSeconds: fallbackCrossfadeSeconds)
+                        stream.applyCrossfade()
                     }
                 } else {
-                    stream.updateCrossfade(enabled: fallbackCrossfadeEnabled, durationSeconds: fallbackCrossfadeSeconds)
+                    stream.applyCrossfade()
                 }
                 stream.setPreloadedNext(
                     track: track,
