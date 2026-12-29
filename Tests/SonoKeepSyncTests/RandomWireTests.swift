@@ -152,7 +152,7 @@ final class RandomWireTests: XCTestCase {
             var beLen = UInt32(bad.count).bigEndian
             withUnsafeBytes(of: &beLen) { binPayload.append(contentsOf: $0) }
             binPayload.append(bad)
-            let binFrame = try SyncFrame(msgType: .fileChunkResponse, flags: [.binaryPayload], payload: binPayload)
+            let binFrame = try SyncFrame(msgType: .fileChunkResp, flags: [.binaryPayload], payload: binPayload)
             XCTAssertThrowsError(try binFrame.decodeBinary(SyncFileChunkMeta.self))
         }
     }
