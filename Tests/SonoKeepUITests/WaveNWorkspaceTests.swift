@@ -707,6 +707,27 @@ final class WaveNWorkspaceTests: XCTestCase {
         XCTAssertTrue(appState.trackMarginalia.isEmpty)
     }
 
+    /// A note that is written here while the notes of the phone are merged is the newest one, and stays.
+    func testANoteWrittenDuringASidecarMergeStays() async throws {
+        let (appState, _) = try await makeTestAppState()
+        let store = appState.albumNotesStore, start = Date(timeIntervalSince1970: 1_780_000_000)
+        func note(_ text: String, after seconds: Double) -> AlbumNoteRecord {
+            AlbumNoteRecord(
+                albumKey: "artist|album", albumTitle: "Album", albumArtist: "Artist", note: text, acquiredNote: "",
+                updatedAt: start.addingTimeInterval(seconds)
+            )
+        }
+        _ = try await store.save(note("Old", after: 0))
+        let newest = note("Newest", after: 20)
+        appState.onBeforeSidecarMergeApplyForTesting = { _ = try? await store.save(newest) }
+        _ = try await appState.mergeAndExportSKS3SidecarBundle(
+            SKS3SidecarBundle(originDeviceID: "iphone-peer", albumNotes: [note("From the phone", after: 10)]), originDeviceID: "mac"
+        )
+        appState.onBeforeSidecarMergeApplyForTesting = nil
+        let after = await store.note(forKey: "artist|album")
+        XCTAssertEqual(after?.note, "Newest")
+    }
+
     /// C2 & H2: Offline stale mobile sidecar bundle (older updatedAt + partial links + deleted marginalia)
     /// synced against a newer Mac PhysicalEdition + extra links MUST preserve the newer Mac edition,
     /// preserve all links, honor Mac deletion tombstones, and durably deduplicate play events.
