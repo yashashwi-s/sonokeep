@@ -229,6 +229,19 @@ public enum ArtworkManager {
         guard let chosen = artworks.first(where: { $0.kind == preferredKind }) ?? artworks.first else {
             throw SonoKeepError.fileNotFound(String(localized: "No embedded artwork found in \(audioURL.lastPathComponent)"))
         }
+        return try saveArtworkToFolder(chosen, beside: audioURL, filenameStem: filenameStem, policy: policy)
+    }
+
+    /// Writes one picture as `filenameStem` into the folder of `audioURL`.
+    public static func saveArtworkToFolder(
+        _ chosen: EmbeddedArtwork,
+        beside audioURL: URL,
+        filenameStem: String = "cover",
+        policy: TagWritePolicy = .canWriteTags
+    ) throws -> URL {
+        guard policy == .canWriteTags else {
+            throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Refused extracting artwork sidecar next to '\(audioURL.lastPathComponent)' while in read-only mode"))
+        }
         let mime = chosen.mimeType.lowercased()
         let ext: String
         if mime.contains("png") {

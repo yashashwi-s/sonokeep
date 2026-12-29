@@ -2740,12 +2740,14 @@ private struct InspectorArtworkTab: View {
             appState.showToast(String(localized: "Library Only Mode"), detail: msg, isError: true)
             return
         }
+        // The picture on screen: another page of the booklet or a cover that only the library has is not the first one in the file.
+        guard let shown = activeArtwork else { return }
         let audioURL = URL(fileURLWithPath: primaryTrack.filePath)
         let stem = selectedKind == .frontCover ? "cover" : selectedKind.rawValue
         do {
-            let extracted = try ArtworkManager.extractArtworkToFolder(
-                from: audioURL,
-                preferredKind: selectedKind,
+            let extracted = try ArtworkManager.saveArtworkToFolder(
+                shown,
+                beside: audioURL,
                 filenameStem: stem,
                 policy: appState.preferences.tagWritePolicy
             )
