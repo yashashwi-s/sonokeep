@@ -1576,12 +1576,10 @@ public final class NewMusicInboxService: @unchecked Sendable {
             }
         }
         // Written down before the first file moves. If the app ends in the middle, the way back is still known.
-        let leaving = Set(previews.flatMap(\.organizePlan).filter(\.willChange).map { $0.sourcePath.lowercased() })
         let planned = zip(groups, previews).map { group, preview -> InboxFilingTransaction in
-            let songs = preview.organizePlan.filter(\.willChange).map(\.moveRecord)
             var filing = InboxFilingTransaction(
                 groupID: group.id, artist: group.artist, album: group.album,
-                trackMoves: songs + songs.flatMap { FileOrganizer.lyricsMoves(with: $0, leaving: leaving) },
+                trackMoves: FileOrganizer.withLyrics(preview.organizePlan.filter(\.willChange).map(\.moveRecord)),
                 sidecarMoves: preview.sidecarMoves.map(\.moveRecord), filedTracks: filedTracks(group, preview),
                 library: library, destinationRoot: libraryRoot.standardizedFileURL.path
             )

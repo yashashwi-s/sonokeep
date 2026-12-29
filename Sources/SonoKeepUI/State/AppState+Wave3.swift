@@ -1681,13 +1681,15 @@ extension AppState {
         }
 
         let policy = preferences.tagWritePolicy
+        // Lyrics go along with their songs. If the app ends in the middle, Undo has to know about them as well.
+        let planned = await Task.detached(priority: .userInitiated) { FileOrganizer.withLyrics(moves) }.value
         let work = runningWork.begin(String(localized: "Moving files…"), total: moves.count)
         defer { runningWork.end(work) }
         let pendingTx = TagEditTransaction(
             id: txID,
             operationName: String(localized: "Rename / Move Files (in progress: \(moves.count))"),
             snapshots: snapshots,
-            fileMoves: moves,
+            fileMoves: planned,
             writePolicyAtCommit: policy,
             modifiedFilesOnDisk: true
         )
@@ -1745,7 +1747,7 @@ extension AppState {
                 id: txID,
                 operationName: filesMovedBack ? String(localized: "Rename / Move Files (rolled back)") : String(localized: "Rename / Move Files (incomplete)"),
                 snapshots: snapshots,
-                fileMoves: filesMovedBack ? [] : (completed.isEmpty ? moves : completed),
+                fileMoves: filesMovedBack ? [] : (completed.isEmpty ? planned : completed),
                 isRestored: filesMovedBack,
                 writePolicyAtCommit: policy,
                 modifiedFilesOnDisk: !filesMovedBack
