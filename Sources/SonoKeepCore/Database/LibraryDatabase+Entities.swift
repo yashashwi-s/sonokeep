@@ -56,17 +56,24 @@ extension LibraryDatabase {
 
     /// Saves `source` at its new root and moves its tracks' paths along, so a source can never point to one
     /// folder and its tracks to another. Returns the number of updated tracks.
+    ///
+    /// Fails while another source has the same path. That one may have been renamed as well and be told of next: "Music new"
+    /// can be "Music" now because "Music" became "Music old". Only when the user connects the folder is it
+    /// `takingOverSameFolder`: it was then added a second time at its new place before.
     @discardableResult
-    public func relocateSource(_ source: LibrarySource, from oldRootPath: String) throws -> Int {
+    public func relocateSource(
+        _ source: LibrarySource, from oldRootPath: String, takingOverSameFolder: Bool = false
+    ) throws -> Int {
         try withTransaction {
-            // The folder may have been added at its new place before it was connected again. No two folders have one path.
-            for other in try fetchSources() where other.id != source.id && other.rootPath == source.rootPath {
-                let move = try prepare("UPDATE tracks SET source_id = ? WHERE source_id = ?;")
-                defer { sqlite3_finalize(move) }
-                Self.bindText(move, 1, source.id.uuidString)
-                Self.bindText(move, 2, other.id.uuidString)
-                guard sqlite3_step(move) == SQLITE_DONE else { throw SonoKeepError.databaseError(Self.errorMessage(try requireHandle())) }
-                try deleteSource(id: other.id)
+            if takingOverSameFolder {
+                for other in try fetchSources() where other.id != source.id && other.rootPath == source.rootPath {
+                    let move = try prepare("UPDATE tracks SET source_id = ? WHERE source_id = ?;")
+                    defer { sqlite3_finalize(move) }
+                    Self.bindText(move, 1, source.id.uuidString)
+                    Self.bindText(move, 2, other.id.uuidString)
+                    guard sqlite3_step(move) == SQLITE_DONE else { throw SonoKeepError.databaseError(Self.errorMessage(try requireHandle())) }
+                    try deleteSource(id: other.id)
+                }
             }
             try upsertSource(source)
             let count = try updateTrackPathsForDirectoryRename(
@@ -74,7 +81,9 @@ extension LibraryDatabase {
                 oldPrefix: oldRootPath,
                 newPrefix: source.rootPath
             )
-            if count > 0 { try mergeRowsOfSameSongs(in: source.rootPath, sourceID: source.id, keepingOldest: true) }
+            if takingOverSameFolder, count > 0 {
+                try mergeRowsOfSameSongs(in: source.rootPath, sourceID: source.id, keepingOldest: true)
+            }
             return count
         }
     }
@@ -517,11 +526,15 @@ extension LibraryDatabase {
         let handle = try requireHandle()
         var playlist = playlist
         // An edit to a playlist from a device whose clock runs ahead still has to count as the later one.
-        if let stored = try fetchSmartPlaylist(id: playlist.id), playlist.dateModified < stored.dateModified {
+        let stored = try fetchSmartPlaylist(id: playlist.id)
+        if let stored, playlist.dateModified < stored.dateModified {
             playlist.dateModified = SyncMergeEngine.nextMonotonicTimestamp(
                 after: stored.dateModified, now: playlist.dateModified
             )
         }
+        // A folder of another library, or one that was deleted meanwhile. The table refuses the whole playlist with it.
+        // One that is here already stays where it is.
+        if let folderID = playlist.folderID, try !playlistFolderExists(folderID) { playlist.folderID = stored?.folderID }
         let jsonData = try JSONEncoder().encode(playlist)
         let json = String(data: jsonData, encoding: .utf8) ?? "{}"
 
@@ -557,6 +570,13 @@ extension LibraryDatabase {
         )
     }
 
+    private func playlistFolderExists(_ id: UUID) throws -> Bool {
+        let stmt = try prepare("SELECT 1 FROM playlist_folders WHERE id = ?;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, id.uuidString)
+        return sqlite3_step(stmt) == SQLITE_ROW
+    }
+
     public func deleteSmartPlaylist(id: UUID, originDeviceID: String = "local") throws {
         let handle = try requireHandle()
         try withTransaction {
@@ -579,13 +599,15 @@ extension LibraryDatabase {
     }
 
     public func fetchSmartPlaylists() throws -> [SmartPlaylist] {
-        let stmt = try prepare("SELECT definition_json FROM smart_playlists ORDER BY name COLLATE MAC_LOCALIZED ASC;")
+        let stmt = try prepare("SELECT definition_json, folder_id FROM smart_playlists ORDER BY name COLLATE MAC_LOCALIZED ASC;")
         defer { sqlite3_finalize(stmt) }
         let decoder = JSONDecoder()
         var results: [SmartPlaylist] = []
         while sqlite3_step(stmt) == SQLITE_ROW {
             if let data = Self.columnString(stmt, 0).data(using: .utf8),
-               let decoded = try? decoder.decode(SmartPlaylist.self, from: data) {
+               var decoded = try? decoder.decode(SmartPlaylist.self, from: data) {
+                // The definition still names a folder after it was deleted.
+                decoded.folderID = Self.columnOptionalString(stmt, 1).flatMap(UUID.init(uuidString:))
                 results.append(decoded)
             }
         }
@@ -593,12 +615,14 @@ extension LibraryDatabase {
     }
 
     public func fetchSmartPlaylist(id: UUID) throws -> SmartPlaylist? {
-        let stmt = try prepare("SELECT definition_json FROM smart_playlists WHERE id = ? LIMIT 1;")
+        let stmt = try prepare("SELECT definition_json, folder_id FROM smart_playlists WHERE id = ? LIMIT 1;")
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, id.uuidString)
         guard sqlite3_step(stmt) == SQLITE_ROW,
               let data = Self.columnString(stmt, 0).data(using: .utf8) else { return nil }
-        return try JSONDecoder().decode(SmartPlaylist.self, from: data)
+        var playlist = try JSONDecoder().decode(SmartPlaylist.self, from: data)
+        playlist.folderID = Self.columnOptionalString(stmt, 1).flatMap(UUID.init(uuidString:))
+        return playlist
     }
 
     // MARK: - Virtual Tags

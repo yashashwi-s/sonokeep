@@ -189,7 +189,7 @@ extension LibraryDatabase {
                 let step = 100
                 for start in stride(from: 0, to: tracks.count, by: step) {
                     try onProgress(start)
-                    try upsertTracks(Array(tracks[start..<min(start + step, tracks.count)]))
+                    try upsertTracks(Array(tracks[start..<min(start + step, tracks.count)]), originDeviceID: "local", joinsTransaction: true)
                 }
                 // `upsertTracks` tidies the search index only for 500 tracks or more in one go.
                 if tracks.count >= 500 {
@@ -197,7 +197,7 @@ extension LibraryDatabase {
                 }
                 try onProgress(tracks.count)
             } else if !tracks.isEmpty {
-                try upsertTracks(tracks)
+                try upsertTracks(tracks, originDeviceID: "local", joinsTransaction: true)
             }
             for entry in changeLogs {
                 try appendChangeLog(
@@ -442,7 +442,7 @@ extension LibraryDatabase {
                 changedIDs.insert(track.id)
                 outcome.lovedUpdated += 1
             }
-            try upsertTracks(changedIDs.compactMap { tracks[$0] }, originDeviceID: peerID)
+            try upsertTracks(changedIDs.compactMap { tracks[$0] }, originDeviceID: peerID, joinsTransaction: true)
             return outcome
         }
     }
@@ -507,7 +507,7 @@ extension LibraryDatabase {
                 tracks[id]?.contentSHA256 = hash
                 changedIDs.insert(id)
             }
-            try upsertTracks(changedIDs.compactMap { tracks[$0] }, originDeviceID: peerID)
+            try upsertTracks(changedIDs.compactMap { tracks[$0] }, originDeviceID: peerID, joinsTransaction: true)
             if !recordedOrder.isEmpty {
                 let txID = UUID()
                 let operationName = String(localized: "iPhone Sync Tag Edit")
@@ -591,7 +591,7 @@ extension LibraryDatabase {
                     }
                 }
                 return track
-            }, originDeviceID: originDeviceID)
+            }, originDeviceID: originDeviceID, joinsTransaction: true)
         }
     }
 

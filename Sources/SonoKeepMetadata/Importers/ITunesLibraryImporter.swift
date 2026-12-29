@@ -66,14 +66,17 @@ public enum ITunesLibraryImporter {
         if let tracksDict = root["Tracks"] as? [String: [String: Any]] {
             // Sort by integer Track ID for deterministic output
             let sortedEntries = tracksDict.sorted { (Int($0.key) ?? 0) < (Int($1.key) ?? 0) }
-            var protectedCount = 0
+            var protectedCount = 0, elsewhereCount = 0
             for (index, (keyStr, dict)) in sortedEntries.enumerated() {
                 if index > 0, index % 100 == 0 { try onProgress?(index, sortedEntries.count) }
                 // Skip pure video/podcast non-music items if marked as Movie/TV Show
                 if (dict["Has Video"] as? Bool) == true || (dict["Movie"] as? Bool) == true || (dict["TV Show"] as? Bool) == true {
                     continue
                 }
-                guard let track = parseTrackDict(dict, sourceID: sourceID, pathRemappings: pathRemappings) else { continue }
+                guard let track = parseTrackDict(dict, sourceID: sourceID, pathRemappings: pathRemappings) else {
+                    if isCopyProtected(dict, filePath: "") { protectedCount += 1 } else { elsewhereCount += 1 }
+                    continue
+                }
                 if isCopyProtected(dict, filePath: track.filePath) {
                     protectedCount += 1
                     continue
@@ -85,6 +88,9 @@ public enum ITunesLibraryImporter {
             if !sortedEntries.isEmpty { try onProgress?(sortedEntries.count, sortedEntries.count) }
             if protectedCount > 0 {
                 result.warnings.append(String(localized: "Copy-protected songs that only play in Apple Music were left out (\(protectedCount))."))
+            }
+            if elsewhereCount > 0 {
+                result.warnings.append(String(localized: "Songs that are not stored on this Mac were left out (\(elsewhereCount))."))
             }
         }
 

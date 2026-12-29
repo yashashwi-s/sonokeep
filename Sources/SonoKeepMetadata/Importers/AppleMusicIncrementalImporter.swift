@@ -824,12 +824,16 @@ public enum AppleMusicIncrementalImporter {
             updated.dateModified = diff.computedAt
             mergedManualPlaylists[match] = updated
             let updatedSet = Set(updated.trackIDs)
+            let takenOut = existing.trackIDs.filter { !updatedSet.contains($0) }
+            if !takenOut.isEmpty { // First, because the preview shows only a few.
+                diff.warnings.insert(String(localized: "The playlist “\(existing.name)” becomes the one from the other player. Songs taken out of it: \(takenOut.count)."), at: 0)
+            }
             diff.updatedPlaylists.append(IncrementalPlaylistChange(
                 playlistName: updated.name,
                 existingPlaylistID: existing.id,
                 isNew: false,
                 addedTrackIDs: updated.trackIDs.filter { !existingSet.contains($0) },
-                removedTrackIDs: existing.trackIDs.filter { !updatedSet.contains($0) },
+                removedTrackIDs: takenOut,
                 resultingPlaylist: updated
             ))
         }
@@ -856,6 +860,9 @@ public enum AppleMusicIncrementalImporter {
             guard options.conflictPolicy == .preferIncoming || cutByOldVersion else {
                 diff.warnings.append(String(localized: "You already have a smart playlist “\(incoming.name)” with other rules. Yours was kept."))
                 continue
+            }
+            if !cutByOldVersion {
+                diff.warnings.insert(String(localized: "Your smart playlist “\(existing.name)” gets the rules from the other player."), at: 0)
             }
             var updated = existing
             updated.rootGroup = incoming.rootGroup
@@ -975,10 +982,12 @@ public enum AppleMusicIncrementalImporter {
         if options.conflictPolicy == .preferIncoming { return incoming.rating }
         if changedSinceLastImport(existing.ratingUpdatedAt, options: options) { return existing.rating }
         guard existing.rating > 0 else { return incoming.rating }
-        if options.lastImportTimestamp == nil {
+        guard let lastImport = options.lastImportTimestamp else {
             // First import: a rating given in SonoKeep stays, one that was only read from the file doesn't.
             return existing.ratingUpdatedAt == nil ? incoming.rating : existing.rating
         }
+        // Given in SonoKeep before the last import, which kept it. Only a rating that came with that import may follow the next.
+        if let given = existing.ratingUpdatedAt, given < lastImport.addingTimeInterval(-1) { return existing.rating }
         return isFileChangedSinceLastImport(existing, options: options) ? existing.rating : incoming.rating
     }
 

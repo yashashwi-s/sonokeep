@@ -151,6 +151,7 @@ public extension AppState {
         harmonicAnalysesByTrackID = [:]
         sonicEnergyByTrackID = [:]
         heardInFullSessions = []
+        heardInFullYear = nil
         physicalEditions = []
         physicalEditionLinksByEditionID = [:]
         isDiscogsImportSheetPresented = false
@@ -1609,8 +1610,7 @@ public extension AppState {
             guard self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
                 return
             }
-            let year = Calendar.gregorianHere.component(.year, from: record.startedAt)
-            await self.refreshHeardInFullSessions(year: year)
+            await self.refreshHeardInFullSessions()
         }
     }
 
@@ -1634,12 +1634,12 @@ public extension AppState {
         guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
             return record
         }
-        let year = Calendar.gregorianHere.component(.year, from: record.startedAt)
-        await refreshHeardInFullSessions(year: year)
+        await refreshHeardInFullSessions()
         return record
     }
 
     /// Loads Heard in Full sessions for calendar `year` from SQLite.
+    /// Without a year it reads the one that is shown again, or this year.
     func refreshHeardInFullSessions(year: Int? = nil) async {
         if let primary = primaryState {
             await primary.refreshHeardInFullSessions(year: year)
@@ -1651,7 +1651,8 @@ public extension AppState {
         guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
             return
         }
-        let targetYear = year ?? Calendar.gregorianHere.component(.year, from: Date())
+        if let year { heardInFullYear = year }
+        let targetYear = heardInFullYear ?? Calendar.gregorianHere.component(.year, from: Date())
         if let fetched = try? await targetDB.fetchAlbumSessions(year: targetYear, heardInFullOnly: true) {
             guard !Task.isCancelled,
                   isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {

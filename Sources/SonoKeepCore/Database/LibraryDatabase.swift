@@ -249,6 +249,9 @@ public actor LibraryDatabase {
         }
     }
 
+    /// How much of the log gathers, in pages of 4 KB, before it is written into the library file.
+    internal static let pagesBeforeCheckpoint: Int32 = 2_000
+
     private static func configureConnection(_ handle: OpaquePointer, isInMemory: Bool) throws {
         try registerMacLocalizedCollation(on: handle)
 
@@ -256,7 +259,7 @@ public actor LibraryDatabase {
         if !isInMemory {
             pragmas.append("PRAGMA journal_mode = WAL;")
             pragmas.append("PRAGMA journal_size_limit = 67108864;")
-            pragmas.append("PRAGMA wal_autocheckpoint = 2000;")
+            pragmas.append("PRAGMA wal_autocheckpoint = \(pagesBeforeCheckpoint);")
         }
         pragmas.append(contentsOf: [
             "PRAGMA synchronous = NORMAL;",
@@ -493,6 +496,22 @@ public actor LibraryDatabase {
         return catalog
     }
 
+    /// Every song that is saved or removed has to change each index. These hold nothing another index does not hold too, or
+    /// nothing any query asks for. The two for bitrate and track answer a click on those columns without sorting the library.
+    /// The totals of a music folder for the status bar come from the third alone. It is in the order the songs were added, so
+    /// new songs go to its end, and reading a folder's songs along it does not jump about in the file.
+    static let leanIndexes = """
+        DROP INDEX IF EXISTS idx_tracks_hires_lossless;
+        DROP INDEX IF EXISTS idx_tracks_source_totals;
+        DROP INDEX IF EXISTS idx_tracks_file_hash;
+        DROP INDEX IF EXISTS idx_tracks_genre_display;
+        DROP INDEX IF EXISTS idx_change_log_seq;
+        DROP INDEX IF EXISTS idx_play_events_track_id;
+        CREATE INDEX IF NOT EXISTS idx_tracks_bitrate ON tracks(bitrate_kbps);
+        CREATE INDEX IF NOT EXISTS idx_tracks_source_added ON tracks(source_id, date_added, duration_seconds, file_size);
+        CREATE INDEX IF NOT EXISTS idx_tracks_track_number ON tracks(COALESCE(disc_number, 1), COALESCE(track_number, 999999));
+        """
+
     static let practiceLoopsSchema = """
         CREATE TABLE IF NOT EXISTS track_practice_loops (
             id TEXT PRIMARY KEY,
@@ -526,6 +545,34 @@ public actor LibraryDatabase {
         return start.suffix(4).reduce(0) { $0 << 8 | Int($1) } != markOfThisSystem
     }
 
+    /// Reads along an index: an entry that comes before the one in front of it is out of order. The second column says which
+    /// entries stand in one row at all. Asking SQL for this took most of a second for each index of a large library.
+    private static func isIndexOutOfOrder(_ handle: OpaquePointer, sql: String) -> Bool {
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(handle, sql, -1, &stmt, nil) == SQLITE_OK, let stmt else { return false }
+        defer { sqlite3_finalize(stmt) }
+        func bytes(_ column: Int32) -> UnsafeRawBufferPointer {
+            UnsafeRawBufferPointer(start: sqlite3_column_text(stmt, column), count: Int(sqlite3_column_bytes(stmt, column)))
+        }
+        var front: [UInt8] = [], frontPart: [UInt8] = [], hasFront = false
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            let hasEntry = sqlite3_column_type(stmt, 0) != SQLITE_NULL
+            let entry = bytes(0), part = bytes(1)
+            let isSamePart = part.elementsEqual(frontPart)
+            if hasEntry, hasFront, isSamePart, front.withUnsafeBytes({
+                macLocalizedCollationCallback(nil, len1: Int32($0.count), ptr1: $0.baseAddress, len2: Int32(entry.count), ptr2: entry.baseAddress)
+            }) > 0 { return true }
+            front.removeAll(keepingCapacity: true)
+            front.append(contentsOf: entry)
+            if !isSamePart {
+                frontPart.removeAll(keepingCapacity: true)
+                frontPart.append(contentsOf: part)
+            }
+            hasFront = hasEntry
+        }
+        return false
+    }
+
     /// The order of `MAC_LOCALIZED` changes with the language, the region and the version of the system. An index that was
     /// written in another order no longer finds its songs, and every change to them fails as if the file were damaged.
     /// `user_version` tells for which system the indexes were looked at last, so this costs nothing at a usual start.
@@ -549,14 +596,8 @@ public actor LibraryDatabase {
             ("track_multi_values", "idx_tmv_field_value", "value", "field"),
             ("track_custom_fields", "idx_tcf_key_value", "value", "key"),
         ]
-        // Read along the index: an entry that comes before the one in front of it is out of order.
         let isOutOfOrder = columns.contains { table, index, column, part in
-            firstNumber("""
-            SELECT EXISTS(SELECT 1 FROM (
-                SELECT \(column) AS entry, LAG(\(column)) OVER () AS front, \(part) AS part, LAG(\(part)) OVER () AS front_part
-                FROM \(table) INDEXED BY \(index)
-            ) WHERE front > entry COLLATE MAC_LOCALIZED AND part IS front_part);
-            """) == 1
+            isIndexOutOfOrder(handle, sql: "SELECT \(column), \(part) FROM \(table) INDEXED BY \(index);")
         }
         if isOutOfOrder, (try? executeRaw(handle, sql: "REINDEX MAC_LOCALIZED;")) == nil { return }
         try? executeRaw(handle, sql: "PRAGMA user_version = \(mark);")
@@ -609,6 +650,13 @@ public actor LibraryDatabase {
             }
             // Wave N side tables & indexes: idempotently ensured on reopened v7 databases using the shared catalog.
             try ensureWaveNSchemaLocked(handle, catalog: catalog)
+            if !catalog.hasIndex("idx_tracks_bitrate") || !catalog.hasIndex("idx_tracks_track_number")
+                || !catalog.hasIndex("idx_tracks_source_added") {
+                // Without them the library is slower, not broken: it opens all the same, on a full disk for example.
+                if (try? executeRaw(handle, sql: "BEGIN IMMEDIATE; \(leanIndexes) COMMIT;")) == nil {
+                    try? executeRaw(handle, sql: "ROLLBACK;")
+                }
+            }
             if !catalog.hasIndex("idx_tracks_missing_rg_v2")
                 || !catalog.hasIndex("idx_tracks_pending_play_delta") {
                 try executeRaw(handle, sql: """
@@ -782,9 +830,7 @@ public actor LibraryDatabase {
         CREATE INDEX IF NOT EXISTS idx_tracks_date_added ON tracks(date_added);
         CREATE INDEX IF NOT EXISTS idx_tracks_last_played ON tracks(last_played);
         CREATE INDEX IF NOT EXISTS idx_tracks_format ON tracks(format);
-        CREATE INDEX IF NOT EXISTS idx_tracks_hires_lossless ON tracks(is_hires, is_lossless);
         CREATE INDEX IF NOT EXISTS idx_tracks_offline ON tracks(is_offline);
-        CREATE INDEX IF NOT EXISTS idx_tracks_file_hash ON tracks(file_hash);
         CREATE INDEX IF NOT EXISTS idx_tracks_work ON tracks(work COLLATE MAC_LOCALIZED);
 
         CREATE TABLE IF NOT EXISTS track_multi_values (
@@ -997,7 +1043,6 @@ public actor LibraryDatabase {
             completed INTEGER NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_play_events_played_at ON play_events(played_at);
-        CREATE INDEX IF NOT EXISTS idx_play_events_track_id ON play_events(track_id);
         CREATE INDEX IF NOT EXISTS idx_play_events_track_played ON play_events(track_id, played_at);
 
         CREATE TABLE IF NOT EXISTS sonic_features (
@@ -1028,7 +1073,6 @@ public actor LibraryDatabase {
             origin_device_id TEXT NOT NULL,
             updated_at REAL NOT NULL
         );
-        CREATE INDEX IF NOT EXISTS idx_change_log_seq ON change_log(seq);
         CREATE INDEX IF NOT EXISTS idx_change_log_entity ON change_log(entity_type, entity_id);
 
         CREATE TABLE IF NOT EXISTS sync_peers (
@@ -1113,10 +1157,7 @@ public actor LibraryDatabase {
             CREATE INDEX IF NOT EXISTS idx_tracks_dynamic_range ON tracks(dynamic_range_dr);
             CREATE INDEX IF NOT EXISTS idx_tracks_source_offline ON tracks(source_id, is_offline);
             CREATE INDEX IF NOT EXISTS idx_tracks_source_path ON tracks(source_id, file_path);
-            -- Totals for the status bar come from this index alone. It also covers the old index on source_id.
-            CREATE INDEX IF NOT EXISTS idx_tracks_source_totals ON tracks(source_id, duration_seconds, file_size);
             DROP INDEX IF EXISTS idx_tracks_source_id;
-            CREATE INDEX IF NOT EXISTS idx_tracks_genre_display ON tracks(genre_display);
             CREATE INDEX IF NOT EXISTS idx_tracks_genre_localized ON tracks(genre_display COLLATE MAC_LOCALIZED);
             CREATE INDEX IF NOT EXISTS idx_tracks_duration ON tracks(duration_seconds);
             CREATE INDEX IF NOT EXISTS idx_tracks_album_type ON tracks(album_type);
@@ -1136,6 +1177,7 @@ public actor LibraryDatabase {
             CREATE INDEX IF NOT EXISTS idx_tracks_pending_play_delta ON tracks(id)
                 WHERE play_count > play_count_synced_baseline;
             CREATE INDEX IF NOT EXISTS idx_scrobble_service_played ON scrobble_queue(service, played_at);
+            \(leanIndexes)
             INSERT OR IGNORE INTO schema_version(version, applied_at) VALUES (\(currentSchemaVersion), strftime('%s','now'));
             """)
 
@@ -2093,10 +2135,10 @@ public actor LibraryDatabase {
         return prepared
     }
 
-    /// - Parameter undoesAlone: inside another transaction, a failure takes back only what `body` has done, for a caller
-    ///   that goes on after it. SQLite then looks through all of that again after every row it writes, so 20,000 songs took
-    ///   minutes instead of seconds. With `false` the failure has to end the whole transaction.
-    internal func withTransaction<T>(undoesAlone: Bool = true, _ body: () throws -> T) throws -> T {
+    /// Inside another transaction this can be undone alone, which copies every page it changes. `joins` spares that when
+    /// a failure undoes the outer one anyway.
+    internal func withTransaction<T>(joins: Bool = false, _ body: () throws -> T) throws -> T {
+        if joins, transactionDepth > 0 { return try body() }
         let handle = try requireHandle()
         if transactionDepth == 0 {
             try Self.executeRaw(handle, sql: "BEGIN IMMEDIATE;")
@@ -2111,8 +2153,6 @@ public actor LibraryDatabase {
                 transactionDepth = 0
                 throw error
             }
-        } else if !undoesAlone {
-            return try body()
         } else {
             let savepoint = "sk_sp_\(transactionDepth)"
             try Self.executeRaw(handle, sql: "SAVEPOINT \(savepoint);")

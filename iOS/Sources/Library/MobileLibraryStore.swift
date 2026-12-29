@@ -4255,24 +4255,7 @@ public final class MobileLibraryStore: ObservableObject {
         postLibraryDidChangeNotification()
     }
 
-    // MARK: - Local M3U / M3U8 Playlist Import & Export (100% Offline)
-
-    public func exportManualPlaylistM3U8(_ playlist: ManualPlaylist) -> String {
-        let playlistTracks = tracks(for: playlist)
-        var lines: [String] = ["#EXTM3U", "#PLAYLIST:\(playlist.name)"]
-        for track in playlistTracks {
-            let duration = Int(clamped: track.effectiveDurationSeconds.rounded())
-            let artist = track.artistDisplay
-            let label = artist.isEmpty ? track.displayTitle : "\(artist) - \(track.displayTitle)"
-            lines.append("#EXTINF:\(duration),\(label)")
-            if let rel = track.relativePath, !rel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                lines.append(rel)
-            } else {
-                lines.append(URL(fileURLWithPath: track.filePath).lastPathComponent)
-            }
-        }
-        return lines.joined(separator: "\n") + "\n"
-    }
+    // MARK: - Local Playlist Import (100% Offline)
 
     public func importM3UPlaylist(from url: URL) async throws -> MobileM3UImportResult {
         let trackSnapshot = self.tracks
@@ -4282,71 +4265,22 @@ public final class MobileLibraryStore: ObservableObject {
 
             let imported = try PlaylistFileIO.importPlaylist(from: url)
 
-            // Build local lookup tables off-main so matching stays O(1) per entry even on 50k-track libraries.
-            var byPath: [String: Track] = [:]
-            byPath.reserveCapacity(trackSnapshot.count)
-            var byRelativePath: [String: Track] = [:]
-            var byFilename: [String: [Track]] = [:]
-            var byTitleArtist: [String: Track] = [:]
+            // The same matching as on the Mac: by path, then by file name and folders, then by title. Only a song whose file has
+            // another name here is looked for by artist and title.
+            func key(_ artist: String, _ title: String) -> String? {
+                let title = AlbumGrouper.normalizeGroupingToken(title)
+                return title.isEmpty ? nil : AlbumGrouper.normalizeGroupingToken(artist) + "|" + title
+            }
+            var byTitleArtist: [String: UUID] = [:]
             byTitleArtist.reserveCapacity(trackSnapshot.count)
-
             for track in trackSnapshot {
-                byPath[track.filePath.lowercased()] = track
-                if let rel = track.relativePath, !rel.isEmpty {
-                    byRelativePath[rel.replacingOccurrences(of: "\\", with: "/").lowercased()] = track
-                }
-                let fileName = URL(fileURLWithPath: track.filePath).lastPathComponent.lowercased()
-                if !fileName.isEmpty {
-                    byFilename[fileName, default: []].append(track)
-                }
-                let titleNorm = AlbumGrouper.normalizeGroupingToken(track.displayTitle)
-                let artistNorm = AlbumGrouper.normalizeGroupingToken(track.artistDisplay)
-                if !titleNorm.isEmpty {
-                    byTitleArtist["\(artistNorm)|\(titleNorm)"] = track
-                }
+                if let name = key(track.artistDisplay, track.displayTitle) { byTitleArtist[name] = track.id }
             }
-
-            var matchedIDs: [UUID] = []
-            var unmatchedCount = 0
-
-            for entry in imported.entries {
-                let normalizedEntryPath = entry.filePath.replacingOccurrences(of: "\\", with: "/")
-                let lowerPath = normalizedEntryPath.lowercased()
-                let fileName = URL(fileURLWithPath: normalizedEntryPath).lastPathComponent.lowercased()
-
-                if let exact = byPath[lowerPath] {
-                    matchedIDs.append(exact.id)
-                    continue
-                }
-                if let byRel = byRelativePath[lowerPath] {
-                    matchedIDs.append(byRel.id)
-                    continue
-                }
-                if let candidates = byFilename[fileName], !candidates.isEmpty {
-                    if candidates.count == 1 {
-                        matchedIDs.append(candidates[0].id)
-                        continue
-                    }
-                    if let entryTitle = entry.title {
-                        let normTitle = AlbumGrouper.normalizeGroupingToken(entryTitle)
-                        if let best = candidates.first(where: { AlbumGrouper.normalizeGroupingToken($0.displayTitle) == normTitle }) {
-                            matchedIDs.append(best.id)
-                            continue
-                        }
-                    }
-                    matchedIDs.append(candidates[0].id)
-                    continue
-                }
-                if let entryTitle = entry.title {
-                    let titleNorm = AlbumGrouper.normalizeGroupingToken(entryTitle)
-                    let artistNorm = AlbumGrouper.normalizeGroupingToken(entry.artist ?? "")
-                    if let match = byTitleArtist["\(artistNorm)|\(titleNorm)"] {
-                        matchedIDs.append(match.id)
-                        continue
-                    }
-                }
-                unmatchedCount += 1
+            let found = zip(imported.entries, PlaylistFileIO.matches(for: imported.entries, in: trackSnapshot)).map { entry, match in
+                match ?? entry.title.flatMap { key(entry.artist ?? "", $0) }.flatMap { byTitleArtist[$0] }
             }
+            let matchedIDs = found.compactMap { $0 }
+            let unmatchedCount = found.count - matchedIDs.count
 
             let playlistName = imported.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 ? String(localized: "Imported Playlist")

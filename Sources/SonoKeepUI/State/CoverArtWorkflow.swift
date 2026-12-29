@@ -354,6 +354,8 @@ public final class CoverMatchPreviewModel: ObservableObject, Identifiable {
     @Published public var appliedRequestIDs: Set<UUID> = []
     @Published public var embedIntoFilesWhenAllowed: Bool = true
     public let autoSearchOnAppear: Bool
+    /// Only the newest search counts. The covers of an album left meanwhile must not stand, chosen, under the next one.
+    private var searchNumber = 0
 
     public var activeRequest: CoverLookupRequest? {
         guard requests.indices.contains(activeRequestIndex) else { return requests.first }
@@ -387,6 +389,8 @@ public final class CoverMatchPreviewModel: ObservableObject, Identifiable {
     public func selectRequest(at index: Int) {
         guard requests.indices.contains(index) else { return }
         activeRequestIndex = index
+        searchNumber += 1
+        isSearching = false
         let req = requests[index]
         searchAlbumQuery = req.searchAlbum ?? req.displayTitle
         searchArtistQuery = req.searchArtist ?? (req.displayArtist == String(localized: "Unknown Artist") ? "" : req.displayArtist)
@@ -406,10 +410,11 @@ public final class CoverMatchPreviewModel: ObservableObject, Identifiable {
             return
         }
 
+        searchNumber += 1
+        let number = searchNumber
         isSearching = true
         errorMessage = nil
         statusMessage = nil
-        defer { isSearching = false }
 
         let fetched = await CoverLookupService.fetchCandidates(
             album: albumQ.isEmpty ? nil : albumQ,
@@ -418,6 +423,8 @@ public final class CoverMatchPreviewModel: ObservableObject, Identifiable {
             musicBrainzClient: musicBrainzClient,
             coverArtClient: coverArtClient
         )
+        guard number == searchNumber else { return }
+        isSearching = false
 
         // Preserve any local file candidates already added by the user during this session.
         let localCandidates = candidates.filter { $0.source == .localFile }

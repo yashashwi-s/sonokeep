@@ -688,6 +688,7 @@ public enum AppleMusicDirectLibraryImporter {
         }
 
         var folderOrder = 0
+        var streamingOnlyCount = 0, smartCount = 0
         for pl in snapshot.playlists {
             let trimmedName = pl.name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmedName.isEmpty else { continue }
@@ -710,11 +711,23 @@ public enum AppleMusicDirectLibraryImporter {
             }
 
             let memberIDs = pl.itemPersistentIDs.compactMap { persistentIDToTrackUUID[$0] }
+            // As with Library.xml: a list of nothing but streamed songs would be an empty one here.
+            if memberIDs.isEmpty && !pl.itemPersistentIDs.isEmpty {
+                streamingOnlyCount += 1
+                continue
+            }
+            if pl.kind == .smart { smartCount += 1 }
             result.manualPlaylists.append(ManualPlaylist(
                 name: trimmedName,
                 folderID: parentFolderID,
                 trackIDs: memberIDs
             ))
+        }
+        if smartCount > 0 {
+            result.warnings.append(String(localized: "Smart playlists became lists of the songs they hold now (\(smartCount)). With Library.xml they keep their rules."))
+        }
+        if streamingOnlyCount > 0 {
+            result.warnings.append(String(localized: "Playlists without any songs stored on this Mac were left out (\(streamingOnlyCount))."))
         }
 
         let commonParent = computeCommonParentFolder(

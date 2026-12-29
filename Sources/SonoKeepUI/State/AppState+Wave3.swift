@@ -926,7 +926,10 @@ extension AppState {
                 .replacingOccurrences(of: ":", with: "-")
             destDir = libsRoot.appendingPathComponent("\(safeSlug)-\(UUID().uuidString.prefix(8))", isDirectory: true).standardizedFileURL
         }
+        let isNewFolder = !fm.fileExists(atPath: destDir.path)
         try fm.createDirectory(at: destDir, withIntermediateDirectories: true)
+        var isCopied = false
+        defer { if !isCopied, isNewFolder { try? fm.removeItem(at: destDir) } }
 
         let sourceDir = URL(fileURLWithPath: entry.directoryPath, isDirectory: true).standardizedFileURL
         let destDBURL = destDir.appendingPathComponent("library.sqlite")
@@ -939,16 +942,17 @@ extension AppState {
                 throw SonoKeepError.databaseError(String(localized: "Source library database not found at \(entry.abbreviatedPath)."))
             }
             let opened = try LibraryOpening.open(srcDB)
-            try await opened.createBackup(to: destDBURL)
+            do {
+                try await opened.createBackup(to: destDBURL)
+            } catch {
+                await opened.close()
+                throw error
+            }
             await opened.close()
         }
+        isCopied = true
 
-        // Phones are paired with the library that was copied. The copy has no keys, so it would list them without ever
-        // hearing from them.
-        if let copy = try? LibraryDatabase(url: destDBURL) {
-            for peer in (try? await copy.fetchSyncPeers()) ?? [] { try? await copy.deleteSyncPeer(peerID: peer.peerID) }
-            await copy.close()
-        }
+        await Self.forgetPairedPhones(inCopy: destDBURL)
 
         // Copy isolated album notes if present (media files on disk are NEVER duplicated)
         let srcNotes = sourceDir.appendingPathComponent(LocalAlbumNotesStore.defaultFilename)
@@ -968,6 +972,14 @@ extension AppState {
         persistLibraryCatalog()
         showToast(String(localized: "Library Duplicated"), detail: String(localized: "Catalog copied to \(finalName); media file references retained."))
         return duplicated
+    }
+
+    /// Phones are paired with the library that was copied. The copy has no keys, so it would list them without ever hearing
+    /// from them.
+    nonisolated static func forgetPairedPhones(inCopy file: URL) async {
+        guard let copy = try? LibraryDatabase(url: file) else { return }
+        for peer in (try? await copy.fetchSyncPeers()) ?? [] { try? await copy.deleteSyncPeer(peerID: peer.peerID) }
+        await copy.close()
     }
 
     /// Changes only the name in the list, the folder keeps the one it was made with. Says no to an empty name.
@@ -1403,11 +1415,11 @@ extension AppState {
             resetWaveNStateForLibrarySwitch()
             let savingPlace = stopAndSavePlace()
             hasUnsavedInspectorChanges = false
-            hasUnsavedWorkbenchDrafts = false
+            forgetUnsavedPages()
             discardPendingDeferredEditPrompts()
             for secondary in secondaryWindowStates.allObjects {
                 secondary.hasUnsavedInspectorChanges = false
-                secondary.hasUnsavedWorkbenchDrafts = false
+                secondary.forgetUnsavedPages()
                 secondary.discardPendingDeferredEditPrompts()
             }
             invalidateAllRegisteredUndoManagers()
@@ -1530,6 +1542,8 @@ extension AppState {
                 scheduleQueueTracksHydration()
             }
             await applyPreferencesToEngines()
+            // Plays that still wait for Last.fm or ListenBrainz in this library.
+            try? await scrobbleManager.loadPersistedQueue(insteadOfThoseHere: !previousWasInMemory)
             await refreshWaveNDatabaseState()
 
             startFolderWatchers()

@@ -189,6 +189,78 @@ public struct RipVerificationGuard: Sendable {
 // MARK: - Opt-In Rip Verification Tab View (Lives in Library Health, Opus Spec §9.9)
 // STRICT: Zero CD drive detection, zero CD ripping controls, zero output format pickers.
 
+/// Checking every CD of a library takes hours. It goes on while other pages are open, and the results wait here.
+@MainActor
+final class RipVerificationRun: ObservableObject {
+    static let shared = RipVerificationRun()
+
+    @Published private(set) var isRunning = false
+    @Published private(set) var completed = 0
+    @Published private(set) var total = 0
+    @Published private var reports: [String: AlbumRipVerificationReport] = [:]
+    private var library = ""
+    private var work: WorkCounter?
+    private weak var running: RunningWork?
+
+    /// Only for the library they were made in.
+    func reports(for state: AppState) -> [String: AlbumRipVerificationReport] {
+        library == state.openLibraryKey ? reports : [:]
+    }
+
+    func add(_ report: AlbumRipVerificationReport, for albumID: String, in state: AppState) {
+        if library != state.openLibraryKey {
+            library = state.openLibraryKey
+            reports = [:]
+        }
+        reports[albumID] = report
+    }
+
+    /// `onEnd` gets what the page shows then. Away from the page the same comes as a short message.
+    func start(
+        _ albums: [RipAlbumCandidate],
+        in state: AppState,
+        verify: @escaping @MainActor (RipAlbumCandidate) async throws -> AlbumRipVerificationReport,
+        onEnd: @escaping @MainActor (String) -> Void
+    ) {
+        guard !isRunning, !albums.isEmpty else { return }
+        isRunning = true
+        completed = 0
+        total = albums.count
+        let running = state.musicRoot.runningWork
+        let work = running.begin(String(localized: "Verifying albums against AccurateRip…"), total: albums.count)
+        self.running = running
+        self.work = work
+        let key = state.openLibraryKey
+        let task = Task {
+            var tally = RipVerificationTally()
+            for album in albums {
+                if Task.isCancelled || state.openLibraryKey != key || !state.preferences.ripVerificationEnabled { break }
+                let report = try? await verify(album)
+                if Task.isCancelled || state.openLibraryKey != key { break }
+                if let report { add(report, for: album.id, in: state) }
+                tally.add(report?.outcome)
+                completed += 1
+                work.set(done: completed)
+            }
+            running.end(work)
+            self.work = nil
+            isRunning = false
+            guard state.openLibraryKey == key else { return }
+            let summary = completed < total
+                ? String(localized: "AccurateRip verification cancelled after \(completed) of \(total) albums.")
+                : tally.summary
+            onEnd(summary)
+            if state.destination != .libraryHealth { state.showToast(String(localized: "Rip Verification"), detail: summary) }
+        }
+        running.whenStopped(work) { task.cancel() }
+    }
+
+    func stop() {
+        guard let work else { return }
+        running?.stop(work.id)
+    }
+}
+
 public struct RipVerificationTabView: View {
     @EnvironmentObject var appState: AppState
     @Environment(\.skPalette) private var palette
@@ -200,14 +272,10 @@ public struct RipVerificationTabView: View {
     @State private var losslessAlbums: [RipAlbumCandidate] = []
     @State private var skippedDiscImageCount: Int = 0
     @State private var isLoadingCandidates: Bool = false
-    @State private var reportsByAlbumID: [String: AlbumRipVerificationReport] = [:]
+    @ObservedObject private var run = RipVerificationRun.shared
     @State private var standaloneParsedLogs: [ParsedRipLog] = []
     @State private var expandedAlbumIDs: Set<String> = []
     @State private var verifyingAlbumID: String?
-    @State private var isBatchVerifying: Bool = false
-    @State private var batchCompleted: Int = 0
-    @State private var batchTotal: Int = 0
-    @State private var batchTask: Task<Void, Never>?
     @State private var statusBanner: String?
     @State private var errorBanner: String?
 
@@ -216,6 +284,7 @@ public struct RipVerificationTabView: View {
     private var isAccurateRipEnabled: Bool {
         appState.preferences.ripVerificationEnabled
     }
+    private var isBatchVerifying: Bool { run.isRunning }
 
     private var hairline: CGFloat {
         SKTokens.hairlineWidth(increaseContrast: contrast == .increased)
@@ -292,14 +361,9 @@ public struct RipVerificationTabView: View {
                 if isBatchVerifying {
                     WorkbenchBatchProgressBar(
                         title: String(localized: "Verifying albums against AccurateRip…"),
-                        completed: batchCompleted,
-                        total: batchTotal,
-                        onCancel: {
-                            batchTask?.cancel()
-                            batchTask = nil
-                            isBatchVerifying = false
-                            statusBanner = String(localized: "AccurateRip verification cancelled after \(batchCompleted) of \(batchTotal) albums.")
-                        }
+                        completed: run.completed,
+                        total: run.total,
+                        onCancel: { run.stop() }
                     )
                 }
 
@@ -331,10 +395,6 @@ public struct RipVerificationTabView: View {
             skippedDiscImageCount = scanned.skippedDiscImageCount
             isLoadingCandidates = false
         }
-        .onDisappear {
-            batchTask?.cancel()
-            batchTask = nil
-        }
     }
 
     // MARK: - Opt-In Toggle Card (Off by Default)
@@ -357,8 +417,7 @@ public struct RipVerificationTabView: View {
 
                 if isAccurateRipEnabled {
                     Button {
-                        batchTask?.cancel()
-                        batchTask = Task { await verifyAllAlbums() }
+                        verifyAllAlbums()
                     } label: {
                         if isBatchVerifying {
                             ProgressView().controlSize(.small)
@@ -489,7 +548,7 @@ public struct RipVerificationTabView: View {
     }
 
     private func albumRow(_ album: RipAlbumCandidate) -> some View {
-        let report = reportsByAlbumID[album.id]
+        let report = run.reports(for: appState)[album.id]
         let isVerifying = verifyingAlbumID == album.id
         let isExpanded = expandedAlbumIDs.contains(album.id)
 
@@ -692,44 +751,21 @@ public struct RipVerificationTabView: View {
                 ripLogURL: album.localLogURL,
                 using: verificationService
             )
-            reportsByAlbumID[album.id] = report
+            run.add(report, for: album.id, in: appState)
             statusBanner = "\(album.album): \(RipVerificationPresentation.cleanOutcomeText(for: report.outcome))"
         } catch {
             errorBanner = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not verify \(album.album)."))
         }
     }
 
-    private func verifyAllAlbums() async {
+    private func verifyAllAlbums() {
         guard isAccurateRipEnabled else { return }
-        let albums = losslessAlbums
-        isBatchVerifying = true
-        batchCompleted = 0
-        batchTotal = albums.count
         errorBanner = nil
-        defer {
-            // After Cancel another run may have begun already.
-            if !Task.isCancelled {
-                isBatchVerifying = false
-                batchTask = nil
-            }
-        }
-
-        var tally = RipVerificationTally()
-        for (idx, album) in albums.enumerated() {
-            if Task.isCancelled { return }
-            let guardObj = RipVerificationGuard(isAccurateRipEnabled: isAccurateRipEnabled)
-            let report = try? await guardObj.verifyAlbum(
-                trackURLs: album.trackURLs,
-                ripLogURL: album.localLogURL,
-                using: verificationService
-            )
-            if Task.isCancelled { return }
-            if let report {
-                reportsByAlbumID[album.id] = report
-            }
-            tally.add(report?.outcome)
-            batchCompleted = idx + 1
-        }
-        statusBanner = tally.summary
+        statusBanner = nil
+        let service = verificationService
+        run.start(losslessAlbums, in: appState, verify: { album in
+            try await RipVerificationGuard(isAccurateRipEnabled: true)
+                .verifyAlbum(trackURLs: album.trackURLs, ripLogURL: album.localLogURL, using: service)
+        }, onEnd: { statusBanner = $0 })
     }
 }

@@ -1,4 +1,5 @@
 import SonoKeepCore
+import SonoKeepMetadata
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -8,21 +9,7 @@ private struct M3U8PlaylistExportDocument: Transferable {
 
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: .m3uPlaylist) { doc in
-            var lines: [String] = ["#EXTM3U", "#PLAYLIST:\(doc.playlistName)"]
-            lines.reserveCapacity(doc.songs.count * 2 + 2)
-            for shared in doc.songs {
-                let track = shared.song
-                let duration = Int(clamped: track.effectiveDurationSeconds.rounded())
-                let artist = track.artistDisplay
-                let label = artist.isEmpty ? track.displayTitle : "\(artist) - \(track.displayTitle)"
-                lines.append("#EXTINF:\(duration),\(label)")
-                if let rel = track.relativePath, !rel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    lines.append(rel)
-                } else {
-                    lines.append(URL(fileURLWithPath: track.filePath).lastPathComponent)
-                }
-            }
-            return Data((lines.joined(separator: "\n") + "\n").utf8)
+            Data(PlaylistFileIO.portableM3U8(name: doc.playlistName, tracks: doc.songs.map(\.song)).utf8)
         }
         .suggestedFileName("SonoKeep-Playlist.m3u8")
     }

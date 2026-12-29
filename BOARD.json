@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-29T14:36:00Z",
-  "now": "The twentieth version, with everything found in the first reading of the whole app, goes to the Macs. Next, fresh eyes try to disprove those repairs.",
+  "updated": "2026-12-29T17:30:00Z",
+  "now": "The Mac passed every test with all repairs up to the evening. The twenty-third version adds import and backup, network, the tool pages and the iPad, and is being tested on both.",
   "limits": {
-    "at": "2026-12-29T14:32:02Z",
-    "window": 0,
+    "at": "2026-12-29T17:23:20Z",
+    "window": 72,
     "reset": "2026-12-29T19:30:00Z",
-    "week": 21
+    "week": 31
   },
   "cards": [
     {
@@ -478,6 +478,88 @@
       "media": [],
       "comments": [],
       "updated": "2026-12-29T13:46:00Z"
+    },
+    {
+      "id": "ALL-38",
+      "title": "Fresh eyes try to disprove today's repairs",
+      "type": "test",
+      "status": "testing",
+      "note": "Four readers who had not written them attacked all repairs of the day. Most held. Four did not and are corrected: two music folders that had swapped names were taken for one, a new song under a deleted song's name took its rating, the column browser could stay empty, and changes made during a crossfade on the iPhone were forgotten. They also found older faults, for example: undoing a tag edit could overwrite later edits, your own cover picture on a drive could be replaced, and a second window opened again at launch could overwrite the saved layout.",
+      "commits": [
+        "b472f845",
+        "97598573",
+        "b24f76f5",
+        "becb7aff",
+        "4940f79f",
+        "a0684030",
+        "ec717d05"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T16:52:00Z"
+    },
+    {
+      "id": "ALL-39",
+      "title": "Large libraries are as quick as in the store version or quicker",
+      "type": "speed",
+      "status": "testing",
+      "note": "Measured with 200,000 songs against the version in the store. Scanning new and changed songs is now quicker than there, before it was slower. The first click on Bitrate or Track no longer sorts the whole library: 3 thousandths of a second instead of 330. Removing many songs with the way back is more than twice as quick as this morning. Still a little slower than the store version: removing songs without undo.",
+      "commits": [
+        "7c2518c9",
+        "16207a20",
+        "b00d8532"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T16:52:00Z"
+    },
+    {
+      "id": "ALL-40",
+      "title": "Import, export and backup keep what you have",
+      "type": "bug",
+      "status": "testing",
+      "note": "A second import of the same iTunes library no longer replaces ratings you gave in SonoKeep, and an import says what it left out. A saved setup comes back whole. Date rules of smart playlists and the listening streak are right in countries where the clocks change at midnight.",
+      "commits": [
+        "b1a38eae",
+        "f41fc872",
+        "a8a6adca",
+        "ec65fab5",
+        "ca7722e2"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T17:30:00Z"
+    },
+    {
+      "id": "ALL-41",
+      "title": "Everything that uses the network answers or gives up",
+      "type": "bug",
+      "status": "testing",
+      "note": "Turning scrobbling off really ends it. Starting a song never waits for Last.fm. A song from a music server that is refused for a moment is asked for again. A web page is no longer saved as a cover, and server music stays out of backups.",
+      "commits": [
+        "c339fadf",
+        "cfe82609",
+        "d1611148",
+        "967590ae"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T17:30:00Z"
+    },
+    {
+      "id": "ALL-42",
+      "title": "Typed work is not lost on the tool pages and on the iPad",
+      "type": "bug",
+      "status": "testing",
+      "note": "In libraries over 10,000 songs a tool page could disappear while you worked on it, with everything typed. It stays now. A late answer of the cover search no longer fills the next album. On the iPad a note stays open when the window changes its size, and the tag editor types without delay also with 50,000 songs chosen.",
+      "commits": [
+        "20f2f5ae",
+        "21e8ff85",
+        "f882e20d"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-29T17:30:00Z"
     }
   ],
   "replies": []

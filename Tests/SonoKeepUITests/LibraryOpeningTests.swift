@@ -36,7 +36,11 @@ final class LibraryOpeningTests: XCTestCase {
         XCTAssertFalse(texts.contains(""))
         XCTAssertTrue(stack.arrangedSubviews.contains { $0 is NSProgressIndicator })
         stack.layoutSubtreeIfNeeded()
-        for view in stack.arrangedSubviews { XCTAssertTrue(stack.bounds.contains(view.frame), "\(view) \(view.frame)") }
+        for view in stack.arrangedSubviews {
+            XCTAssertTrue(stack.bounds.contains(view.frame), "\(view) \(view.frame)")
+            // A label is drawn a little wider than it is placed.
+            XCTAssertLessThanOrEqual(view.frame.maxX, stack.bounds.maxX - 15, "\(view) \(view.frame)")
+        }
         XCTAssertGreaterThanOrEqual(panel.frame.width, 360)
     }
 }

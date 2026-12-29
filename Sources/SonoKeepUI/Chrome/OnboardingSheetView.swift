@@ -249,6 +249,13 @@ public struct OnboardingSheetView: View {
                 .foregroundStyle(palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
 
+            ForEach(preview.importResult.warnings.prefix(3), id: \.self) { warning in
+                Text(warning)
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             // German needs 480 points for both, the page has 378.
             RowOrStack(spacing: SKTokens.space8) {
                 if preview.breakdown.playableLocalCount > 0 {
@@ -474,6 +481,9 @@ public struct OnboardingSheetView: View {
             completeOnboarding()
         } catch {
             appleMusicError = error.plainText
+            // The first songs of the folder have closed this page already, and nobody would hear of it.
+            if case .onboarding = appState.activeSheet { return }
+            appState.showToast(OnboardingSetupChoice.appleMusic.title, detail: error.plainText, isError: true)
         }
     }
 

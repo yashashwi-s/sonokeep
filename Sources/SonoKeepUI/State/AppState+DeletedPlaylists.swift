@@ -30,6 +30,7 @@ final class DeletedPlaylists {
     var folder: PlaylistFolder?
     /// What was directly inside the folder. It stays in the library, on the top level.
     var playlistsInside: [UUID] = []
+    var smartPlaylistsInside: [UUID] = []
     var foldersInside: [UUID] = []
     var pages: [Page] = []
 
@@ -84,6 +85,7 @@ extension AppState {
                 guard let folder = playlistFolders.first(where: { $0.id == id }) else { return false }
                 deleted.folder = folder
                 deleted.playlistsInside = manualPlaylists.filter { $0.folderID == id }.map(\.id)
+                deleted.smartPlaylistsInside = smartPlaylists.filter { $0.folderID == id }.map(\.id)
                 deleted.foldersInside = playlistFolders.filter { $0.parentFolderID == id }.map(\.id)
                 try await database.deletePlaylistFolder(id: id)
             }
@@ -125,6 +127,10 @@ extension AppState {
                 for var inside in manualPlaylists where deleted.playlistsInside.contains(inside.id) && inside.folderID == nil {
                     inside.folderID = folder.id
                     try await database.upsertManualPlaylist(inside)
+                }
+                for var inside in smartPlaylists where deleted.smartPlaylistsInside.contains(inside.id) && inside.folderID == nil {
+                    inside.folderID = folder.id
+                    try await database.upsertSmartPlaylist(inside)
                 }
             }
         } catch {

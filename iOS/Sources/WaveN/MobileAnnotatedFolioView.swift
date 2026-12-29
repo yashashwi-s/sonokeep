@@ -783,6 +783,7 @@ private struct MarginaliaEditorSheet: View {
         }
         .interactiveDismissDisabled(hasEdits)
         .mobilePresentationSizingForm()
+        .mobileSheetTheme() // also keeps a resized window and page shortcuts from closing it with the note
     }
 
     private func categoryPill(_ value: MarginaliaCategory, title: LocalizedStringKey) -> some View {

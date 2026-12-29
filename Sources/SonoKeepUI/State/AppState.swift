@@ -484,6 +484,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
     @Published public var activeAlbumSessionPauseAtSideBreak: Bool = false
     @Published public var heardInFullSessions: [AlbumSessionRecord] = []
+    /// What was typed on a tool page of this window and not saved when the page was left.
+    var cueSheetDraft: CueSheetDraft?
+    var virtualTagDraft: VirtualTagDraft?
+    /// The open pages with such changes. Emptied when the user gives them up.
+    var pagesWithUnsavedInput: Set<SidebarDestination> = []
+    /// The year `heardInFullSessions` was asked for last, nil for this one.
+    var heardInFullYear: Int?
     @Published public var physicalEditions: [PhysicalEdition] = []
     @Published public var physicalEditionLinksByEditionID: [UUID: [PhysicalEditionLink]] = [:]
     @Published public var isDiscogsImportSheetPresented: Bool = false
@@ -630,18 +637,33 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     /// Tags or lyrics typed in this window and not saved, or an edit that waits for an answer.
     private var hasUnsavedEditsHere: Bool {
-        hasUnsavedInspectorChanges || hasUnsavedWorkbenchDrafts || pendingFirstTagEditPrompt != nil
+        hasUnsavedInspectorChanges || hasUnsavedPages || pendingFirstTagEditPrompt != nil
             || inspectorLyricsDraft?.libraryGeneration == activeLibraryGeneration
+    }
+
+    private var hasUnsavedPages: Bool {
+        hasUnsavedWorkbenchDrafts || !pagesWithUnsavedInput.isEmpty || cueSheetDraft != nil || virtualTagDraft != nil
+    }
+
+    func setUnsavedInput(_ isUnsaved: Bool, on page: SidebarDestination) {
+        if isUnsaved { pagesWithUnsavedInput.insert(page) } else { pagesWithUnsavedInput.remove(page) }
+    }
+
+    func forgetUnsavedPages() {
+        if hasUnsavedWorkbenchDrafts { hasUnsavedWorkbenchDrafts = false }
+        pagesWithUnsavedInput = []
+        cueSheetDraft = nil
+        virtualTagDraft = nil
     }
 
     /// The first window keeps what was typed in the inspector while it is closed. Every other window forgets it.
     public var losesEditsWhenClosed: Bool {
-        isSecondaryWindow ? hasUnsavedEditsHere : hasUnsavedWorkbenchDrafts
+        isSecondaryWindow ? hasUnsavedEditsHere : hasUnsavedPages
     }
 
     /// The question before closing the window was answered with yes.
     public func discardEditsOfClosingWindow() {
-        hasUnsavedWorkbenchDrafts = false
+        forgetUnsavedPages()
         guard isSecondaryWindow else { return }
         hasUnsavedInspectorChanges = false
         inspectorLyricsDraft = nil
@@ -1094,6 +1116,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return true
         default:
             return false
+        }
+    }
+
+    /// Whether the open page shows nothing in a large library until every song is in memory.
+    var pageNeedsEverySong: Bool {
+        guard isVirtualizedLibraryMode, !studioPagesAlbums, !supportsVirtualizedTableForCurrentDestination else { return false }
+        switch destination {
+        case .albums, .manualPlaylist, .inbox: return false
+        default: return true
         }
     }
 
@@ -3199,7 +3230,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.isUsingInMemoryDatabase = primary.isUsingInMemoryDatabase
                 self.forgetSelectionAndFilters()
                 self.hasUnsavedInspectorChanges = false
-                self.hasUnsavedWorkbenchDrafts = false
+                self.forgetUnsavedPages()
                 self.discardPendingDeferredEditPrompts()
                 self.invalidateAllRegisteredUndoManagers()
                 self.resetWaveLStateForLibrarySwitch()
@@ -3478,6 +3509,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             if let databaseOpenError {
                 await offerLibraryBackup(.cannotOpen(databaseOpenError))
+            } else if let librarySwitchRecoveryError {
+                // Another library is open than the one that was open last, for example because its drive is not connected.
+                showToast(String(localized: "Library Could Not Be Opened"), detail: librarySwitchRecoveryError, isError: true, durationSeconds: 10)
             }
         } catch {
             await offerLibraryBackup(.cannotOpen(error.plainText))
@@ -3507,6 +3541,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 guard let self else { return }
                 if status == .stopped, self.playbackStatus != .stopped { self.selectionWhenStopped = self.selectedTrackIDs }
                 if status == .playing, self.playbackEngine.status == .playing, self.internetRadioPlayer.systemStation != nil { self.internetRadioPlayer.stop() }
+                #if !MAC_APP_STORE
+                let changesPause = status == .paused || (status == .playing && self.playbackStatus == .paused)
+                #endif
                 self.playbackStatus = status
                 self.updateIdleSleepAssertionForCurrentPlaybackState()
                 self.handleHearingDoseStatusChanged(status)
@@ -3517,6 +3554,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 #if !MAC_APP_STORE
                 if status == .stopped && self.preferences.discordPresenceEnabled {
                     Task { await self.discordPresence.clearPresence() }
+                } else if changesPause, self.preferences.discordPresenceEnabled, let track = self.currentTrack {
+                    // Without it the time on Discord goes on through the pause, and is wrong after it.
+                    let elapsed = self.playbackEngine.currentTimeSeconds
+                    Task { await self.discordPresence.updatePresence(track: track, elapsedSeconds: elapsed, isPlaying: status == .playing) }
                 }
                 #endif
             }
@@ -3893,10 +3934,16 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 largeLibraryHydrationTask?.cancel()
                 largeLibraryHydrationTask = nil
                 self.isHydratingLargeLibrary = false
+                // Without the songs an open page is taken down, and with it what was typed and chosen there. It keeps
+                // the old ones until the new ones are read.
+                let keepsSongs = !allTracks.isEmpty && !isSwitchingLibrary
+                    && ([self] + secondaryWindowStates.allObjects).contains { $0.pageNeedsEverySong }
                 self.isVirtualizedLibraryMode = true
-                if !self.allTracks.isEmpty { self.allTracks = [] }
-                if !self.tracksByID.isEmpty { self.tracksByID = [:] }
-                if !self.displayedTracks.isEmpty { self.displayedTracks = [] }
+                if !keepsSongs {
+                    if !self.allTracks.isEmpty { self.allTracks = [] }
+                    if !self.tracksByID.isEmpty { self.tracksByID = [:] }
+                    if !self.displayedTracks.isEmpty { self.displayedTracks = [] }
+                }
                 // Audit #1: Retain resolvedTrackCache entries for active playback, queue, and selection across reloads.
                 let retainIDs = Set(queueTrackIDs)
                     .union(selectedTrackIDs)
@@ -3906,6 +3953,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 await readKeptRowsAgain()
                 self.libraryDataRevision &+= 1
                 await syncSkippedInAutomationCacheFromDB()
+                if keepsSongs { await startLargeLibraryHydrationIfNeeded(again: true)?.value }
                 recomputeDisplayedTracks()
                 readSidebarFacts()
                 refreshResolvedSelectedTracksIfNeeded()
@@ -6130,6 +6178,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
               var track = await resolveFullTrack(id: tid),
               // In a large library a song may come from the database. Next was pressed again meanwhile, and that song has started.
               queueManager.currentTrackID == tid else { return .failed }
+        // Stop was pressed meanwhile, or the same song was started again.
+        guard playbackCommandCount == commandCount else { return .overtaken }
         // In a smaller library the song itself knows it, also a newer place that came from the phone.
         if tracksByID[tid] == nil, let place = placesInRecordings[tid] { track.resumePositionSeconds = place }
         self.currentTrack = track
@@ -6166,7 +6216,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             preloadNextInEngine()
             updateExternalNowPlaying()
-            await scrobbleManager.notifyNowPlaying(track: track)
+            // Not awaited: without an answer from the network it takes half a minute, and the song is on already.
+            let startedTrack = track
+            Task { await scrobbleManager.notifyNowPlaying(track: startedTrack) }
             #if !MAC_APP_STORE
             if preferences.discordPresenceEnabled {
                 await discordPresence.updatePresence(track: track, elapsedSeconds: start, isPlaying: true)
@@ -6460,7 +6512,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             self.accumulatedListenSeconds = 0
             preloadNextInEngine()
             updateExternalNowPlaying()
-            await scrobbleManager.notifyNowPlaying(track: freshNext)
+            Task { await scrobbleManager.notifyNowPlaying(track: freshNext) }
             #if !MAC_APP_STORE
             if preferences.discordPresenceEnabled {
                 await discordPresence.updatePresence(track: freshNext, elapsedSeconds: 0, isPlaying: playbackStatus == .playing)
@@ -7080,6 +7132,21 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             if result.isUpdated { updatedAny = true }
             if result.isMoved { movedAny = true }
         }
+        // The new place of these was still that of another folder, which has moved as well by now.
+        var waiting = foldersWaitingForTheirPlace, count = waiting.count + 1
+        foldersWaitingForTheirPlace = []
+        while !waiting.isEmpty, waiting.count < count, activeLibraryGeneration == generation, database === db {
+            count = waiting.count
+            var left: [(source: LibrarySource, oldPath: String)] = []
+            for folder in waiting {
+                do {
+                    if try await db.relocateSource(folder.source, from: folder.oldPath) > 0 { movedAny = true }
+                } catch {
+                    left.append(folder)
+                }
+            }
+            waiting = left
+        }
         guard activeLibraryGeneration == generation, database === db else { return false }
         if updatedAny {
             let stored = try? await db.fetchSources()
@@ -7087,6 +7154,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         return movedAny
     }
+
+    private var foldersWaitingForTheirPlace: [(source: LibrarySource, oldPath: String)] = []
 
     private func take(_ found: FoundFolder, for source: LibrarySource) async -> (isUpdated: Bool, isMoved: Bool) {
         func close() {
@@ -7111,8 +7180,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return (isUpdated: false, isMoved: false)
         }
         sources[index] = updated
-        let movedCount = (try? await database.relocateSource(updated, from: source.rootPath)) ?? 0
-        return (isUpdated: true, isMoved: movedCount > 0)
+        do {
+            let movedCount = try await database.relocateSource(updated, from: source.rootPath)
+            return (isUpdated: true, isMoved: movedCount > 0)
+        } catch {
+            foldersWaitingForTheirPlace.append((updated, source.rootPath))
+            return (isUpdated: true, isMoved: false)
+        }
     }
 
     public func addSource(url: URL, name: String? = nil, mode: SourceManagementMode = .nonDestructive, filter: SourceFilter = SourceFilter(), isInbox: Bool = false) async {
@@ -7203,7 +7277,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         updated.bookmarkData = bookmarkData
 
         do {
-            try await database.relocateSource(updated, from: oldPrefix)
+            try await database.relocateSource(updated, from: oldPrefix, takingOverSameFolder: true)
         } catch {
             showToast(String(localized: "Reconnect Failed"), detail: error.plainText, isError: true)
             return
@@ -8712,11 +8786,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.tagTransactions = (try? await db.fetchTagTransactions(limit: 100)) ?? self.tagTransactions
             }
 
+            // The folder may have been changed, or removed, while the scan was running. A removed one must not come back.
+            guard var updatedSource = try await database.fetchSource(id: source.id) else {
+                self.sources = try await database.fetchSources()
+                endScanStatus()
+                await reloadTracksFromDatabase()
+                return
+            }
+
             // H2: Re-check source reachability BEFORE saving `isOnline = true` or reporting "Scan Complete".
             if scanSummary.disconnectedMidScan || !FolderWatcher.isSourceOnline(source) {
-                var offlineSource = source
-                offlineSource.isOnline = false
-                try await database.upsertSource(offlineSource)
+                // With another place by now, it is only gone from the old one.
+                updatedSource.isOnline = updatedSource.rootPath != source.rootPath
+                try await database.upsertSource(updatedSource)
                 self.sources = try await database.fetchSources()
                 self.libraryStats = try await database.fetchLibraryStats()
                 endScanStatus()
@@ -8728,8 +8810,6 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 return
             }
 
-            // The source's settings may have changed while the scan was running.
-            var updatedSource = (try? await database.fetchSource(id: source.id)) ?? source
             if !scanSummary.stopped, !mayNotBeRead { updatedSource.lastScanDate = Date() }
             updatedSource.isOnline = true
             try await database.upsertSource(updatedSource)
@@ -8974,28 +9054,45 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         // Matched against this library, so it must not be saved into another one.
         guard beginWriteOperation() else { throw SonoKeepError.databaseError(String(localized: "Library switch in progress.")) }
         defer { endWriteOperation() }
-        let known = try await database.fetchTracksByCanonicalPaths(library.tracks.map(\.filePath))
-        let playlists = manualPlaylists, smart = smartPlaylists, folders = playlistFolders
-        let result = await Task.detached(priority: .userInitiated) {
-            AppleMusicIncrementalImporter.applyIncrementalImport(
-                importedLibrary: library,
-                existingTracks: Array(known.values),
-                existingManualPlaylists: playlists,
-                existingSmartPlaylists: smart,
-                existingFolders: folders,
-                options: options
-            )
-        }.value
-        try await saveLibraryImport(result)
-        return result
+        return try await mergeAndSaveImport(library, options: options) { database in
+            Array(try await database.fetchTracksByCanonicalPaths(library.tracks.map(\.filePath)).values)
+        }
     }
 
-    /// Saves the outcome of an import. An error reaches the caller, so an incomplete import is never reported as done.
-    public func saveLibraryImport(_ result: IncrementalImportApplyResult) async throws {
+    /// Works out what an import changes and saves it. A song that is rated or played to the end while a large library is
+    /// compared would lose that again, so then the comparison is made anew.
+    func mergeAndSaveImport(
+        _ library: ITunesImportResult,
+        options: AppleMusicIncrementalOptions,
+        existingTracks: @Sendable (LibraryDatabase) async throws -> [Track]
+    ) async throws -> IncrementalImportApplyResult {
         if let primary = primaryState {
-            try await primary.saveLibraryImport(result)
-            return
+            return try await primary.mergeAndSaveImport(library, options: options, existingTracks: existingTracks)
         }
+        var attempt = 1
+        while true {
+            // Something is saved all the time? Then the third try counts, or the import would never end.
+            let writes = attempt < 3 ? try await database.writeCount() : nil
+            let known = try await existingTracks(database)
+            let playlists = manualPlaylists, smart = smartPlaylists, folders = playlistFolders
+            let result = await Task.detached(priority: .userInitiated) {
+                AppleMusicIncrementalImporter.applyIncrementalImport(
+                    importedLibrary: library,
+                    existingTracks: known,
+                    existingManualPlaylists: playlists,
+                    existingSmartPlaylists: smart,
+                    existingFolders: folders,
+                    options: options
+                )
+            }.value
+            if try await saveLibraryImport(result, ifWriteCountIs: writes) { return result }
+            attempt += 1
+        }
+    }
+
+    /// Saves the outcome of an import, all of it or nothing. An error reaches the caller, so an incomplete import is never
+    /// reported as done. False when something else was saved since `writes`; then nothing is.
+    private func saveLibraryImport(_ result: IncrementalImportApplyResult, ifWriteCountIs writes: Int?) async throws -> Bool {
         let changed = (result.addedTracks + result.updatedTracks).map { track in
             var track = track
             if track.sourceID == nil {
@@ -9003,20 +9100,20 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             return track
         }
-        if !changed.isEmpty { try await database.upsertTracks(changed) }
         let diff = result.diff
-        for folder in diff.newFolders { try await database.upsertPlaylistFolder(folder) }
-        for playlist in diff.newPlaylists + diff.updatedPlaylists.map(\.resultingPlaylist) {
-            try await database.upsertManualPlaylist(playlist)
-        }
-        for playlist in diff.newSmartPlaylists + diff.updatedSmartPlaylists.map(\.resultingPlaylist) {
-            try await database.upsertSmartPlaylist(playlist)
-        }
+        guard try await database.saveImport(
+            tracks: changed,
+            folders: diff.newFolders,
+            manualPlaylists: diff.newPlaylists + diff.updatedPlaylists.map(\.resultingPlaylist),
+            smartPlaylists: diff.newSmartPlaylists + diff.updatedSmartPlaylists.map(\.resultingPlaylist),
+            ifWriteCountIs: writes
+        ) else { return false }
 
         playlistFolders = try await database.fetchPlaylistFolders()
         manualPlaylists = try await database.fetchManualPlaylists()
         smartPlaylists = try await database.fetchSmartPlaylists()
         await reloadTracksFromDatabase()
+        return true
     }
 
     @discardableResult
@@ -9778,18 +9875,21 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             guard isStillBoundLibrary() else { return }
             if existingTracks.isEmpty || !known.isEmpty {
-                // Written under a passing name, or in place of another song. The song known under the new name stays it.
+                // Written under a passing name, or in place of another song. The song known under the new name stays it,
+                // unless the renamed one is clearly another song with a rating or plays of its own.
                 var merged: [UUID: UUID] = [:]
                 for old in existingTracks {
                     let same = known.first { $0.cueTrackNumber == old.cueTrackNumber && ($0.cueSheetPath == nil) == (old.cueSheetPath == nil) }
-                    if let same { merged[old.id] = same.id }
+                    guard let same else { continue }
+                    if old.isUsedAndAnotherSong(than: same) { merged[same.id] = old.id } else { merged[old.id] = same.id }
                 }
                 if !merged.isEmpty {
                     guard beginWriteOperation() else { return }
                     defer { endWriteOperation() }
                     guard (try? await db.mergeTracks(merged)) != nil, isStillBoundLibrary() else { return }
                     // Another file by now, also when it has the size and the time of the one before.
-                    let unread = merged.values.map { ($0, (fileSize: Int64(0), dateModified: Date.distantPast)) }
+                    let renamed = Set(existingTracks.map(\.id))
+                    let unread = merged.values.filter { !renamed.contains($0) }.map { ($0, (fileSize: Int64(0), dateModified: Date.distantPast)) }
                     try? await db.updateFileStamps(Dictionary(unread, uniquingKeysWith: { first, _ in first }))
                     if spotlightEnabled { try? await spotlight.deleteTracks(ids: Array(merged.keys)) }
                     let stats = try? await db.fetchLibraryStats()
@@ -9830,6 +9930,27 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             defer { endWriteOperation() }
             // The songs in it can belong to a music folder inside this one, which only hears that they are gone.
             var updatedCount = 0
+            // The music folder inside has the new name itself. Its watcher only finds nothing at the old place.
+            let movedInside = sources.filter { $0.id != sourceID && Self.path($0.rootPath, isWithinMount: oldURL.path) }
+            for inside in movedInside {
+                var moved = inside
+                moved.rootPath = newURL.path + inside.rootPath.dropFirst(oldURL.path.count)
+                moved.isOnline = true
+                updatedCount += (try? await db.relocateSource(moved, from: inside.rootPath)) ?? 0
+                guard isStillBoundLibrary() else { return }
+                if moved.watchEnabled { try? folderWatcher.startWatching(source: moved) }
+            }
+            if !movedInside.isEmpty {
+                let stored = (try? await db.fetchSources()) ?? sources
+                guard isStillBoundLibrary() else { return }
+                sources = stored
+                Task { [weak self] in
+                    for id in movedInside.map(\.id) {
+                        guard let self, let source = self.sources.first(where: { $0.id == id }) else { continue }
+                        await self.scanSource(source)
+                    }
+                }
+            }
             for id in [sourceID] + sources.map(\.id).filter({ $0 != sourceID }) {
                 updatedCount += (try? await db.updateTrackPathsForDirectoryRename(
                     sourceID: id,
@@ -9849,6 +9970,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 if hasSongs, isStillBoundLibrary() { await scanSource(source) }
                 return
             }
+            // Rows of songs that were deleted earlier from a folder of this name, before anything here is found again.
+            let merged = (try? await db.mergeRowsOfSameSongs(in: newURL.path, sourceID: sourceID)) ?? []
+            guard isStillBoundLibrary() else { return }
             // The music folder inside may have reported them as gone a moment earlier.
             let away = (try? await db.fetchOfflineTracks(in: newURL.path)) ?? []
             let there = away.isEmpty ? [] : await Task.detached(priority: .utility) {
@@ -9861,9 +9985,6 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             guard isStillBoundLibrary() else { return }
             if !there.isEmpty { _ = try? await db.upsertScannedTracks(there) }
             let returned = Set(there.map(\.id))
-            guard isStillBoundLibrary() else { return }
-            // Rows of songs that were deleted earlier from a folder of this name.
-            let merged = (try? await db.mergeRowsOfSameSongs(in: newURL.path, sourceID: sourceID)) ?? []
             guard isStillBoundLibrary() else { return }
             if !merged.isEmpty {
                 if spotlightEnabled { try? await spotlight.deleteTracks(ids: Array(merged)) }
@@ -10520,11 +10641,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// Starts or returns the in-flight full-library hydration task so concurrent callers join the same DB read
     /// instead of cancelling/duplicating work, while explicit cancellation (e.g. `switchLibrary`, `reloadTracksFromDatabase`) still aborts it.
     @discardableResult
-    private func startLargeLibraryHydrationIfNeeded() -> Task<Void, Never>? {
+    private func startLargeLibraryHydrationIfNeeded(again: Bool = false) -> Task<Void, Never>? {
         if let primary = primaryState {
-            return primary.startLargeLibraryHydrationIfNeeded()
+            return primary.startLargeLibraryHydrationIfNeeded(again: again)
         }
-        guard isVirtualizedLibraryMode, allTracks.isEmpty, libraryStats.totalTracks > 0 else {
+        guard isVirtualizedLibraryMode, allTracks.isEmpty || again, libraryStats.totalTracks > 0 else {
             largeLibraryHydrationTask = nil
             isHydratingLargeLibrary = false
             return nil

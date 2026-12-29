@@ -368,7 +368,7 @@ public enum MusicBeeImporter {
 
         switch format {
         case .m3u, .m3u8:
-            let text = decodeUTF8OrLatin1(data)
+            let text = TextEncodingDetector.decode(data)
             imported = parseM3UWithRemapping(
                 text: text,
                 format: format,
@@ -564,12 +564,9 @@ public enum MusicBeeImporter {
         var rating = 0
         var isLoved = boolValue(d, keys: ["Loved", "Love", "IsLoved", "Favorite"])
         if !isRatingComputed {
-            if let intR = intValue(d, keys: ["Rating"]) {
-                if intR > 0 && intR <= 5 {
-                    rating = starsToRating(Double(intR))
-                } else {
-                    rating = max(0, min(100, intR))
-                }
+            if let number = doubleValue(d, keys: ["Rating"]) {
+                // Stars come with halves, "3.5".
+                rating = number <= 5 ? starsToRating(number) : Int(clamped: min(100, number).rounded())
             } else if let strR = stringValue(d, keys: ["Rating"]) {
                 let parsed = parseMusicBeeRating(strR)
                 rating = parsed.rating
@@ -1142,15 +1139,5 @@ public enum MusicBeeImporter {
             if let d = df.date(from: trimmed) { return d }
         }
         return nil
-    }
-
-    internal static func decodeUTF8OrLatin1(_ data: Data) -> String {
-        if let utf8 = String(data: data, encoding: .utf8) {
-            return utf8
-        }
-        if let utf16 = String(data: data, encoding: .utf16) {
-            return utf16
-        }
-        return String(data: data, encoding: .isoLatin1) ?? ""
     }
 }

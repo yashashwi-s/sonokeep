@@ -85,9 +85,9 @@ public actor ListenBrainzClient {
                             submissionClient: "SonoKeep",
                             submissionClientVersion: SonoKeepIntegrationsModule.version,
                             durationMs: track.effectiveDurationSeconds > 0 ? Int(clamped: (track.effectiveDurationSeconds * 1000).rounded()) : nil,
-                            recordingMBID: track.musicBrainzRecordingID,
-                            releaseMBID: track.musicBrainzReleaseID,
-                            artistMBIDs: track.musicBrainzArtistID.map { [$0] }
+                            recordingMBID: Self.validMBID(track.musicBrainzRecordingID),
+                            releaseMBID: Self.validMBID(track.musicBrainzReleaseID),
+                            artistMBIDs: Self.validMBID(track.musicBrainzArtistID).map { [$0] }
                         )
                     )
                 )
@@ -127,6 +127,11 @@ public actor ListenBrainzClient {
 
     // MARK: - Helpers
 
+    /// ListenBrainz refuses the whole listen when an ID in the tags is not one, for example two in one field.
+    private static func validMBID(_ raw: String?) -> String? {
+        raw.flatMap { UUID(uuidString: $0.trimmingCharacters(in: .whitespacesAndNewlines)) }?.uuidString.lowercased()
+    }
+
     private func validatedToken(_ token: String) throws -> String {
         let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw ListenBrainzError.missingToken }
@@ -153,7 +158,7 @@ public actor ListenBrainzClient {
                     submissionClient: "SonoKeep",
                     submissionClientVersion: SonoKeepIntegrationsModule.version,
                     durationMs: item.durationSeconds > 0 ? Int(clamped: (item.durationSeconds * 1000).rounded()) : nil,
-                    recordingMBID: item.musicBrainzRecordingID,
+                    recordingMBID: Self.validMBID(item.musicBrainzRecordingID),
                     releaseMBID: nil,
                     artistMBIDs: nil
                 )

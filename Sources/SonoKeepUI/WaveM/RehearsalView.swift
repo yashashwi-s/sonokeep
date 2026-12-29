@@ -51,6 +51,16 @@ final class RehearsalDeck {
                           startSeconds: a, endSeconds: b)
     }
 
+    /// Nil when it is saved already: a second click made a second loop with the same name and times.
+    func loopToSave(_ track: Track) -> TrackPracticeLoop? {
+        let made = self.loop(track)
+        guard !loops.contains(where: {
+            $0.trackID == made.trackID && $0.name == made.name && $0.startSeconds == made.startSeconds && $0.endSeconds == made.endSeconds
+        }) else { return nil }
+        loops.append(made)
+        return made
+    }
+
     func rehearse(_ track: Track, engine: AudioPlaybackEngine) async throws {
         guard engine.currentTrack?.id == track.id else { throw MusicWorkspaceError.unavailable }
         guard !engine.isProtectedOutputBypassingDSP else { throw MusicWorkspaceError.protectedOutput }
@@ -334,14 +344,16 @@ struct RehearsalView: View {
                 Spacer()
                 TextField(musicText("deck.name", "Loop name"), text: $deck.name).frame(maxWidth: 230)
                 Button(musicText("save", "Save")) {
+                    guard let db = workspace.state?.database, let loop = deck.loopToSave(track) else { return }
                     Task {
-                        guard let state = workspace.state else { return }
-                        let db = state.database
                         do {
-                            try await db.upsertPracticeLoop(deck.loop(track))
+                            try await db.upsertPracticeLoop(loop)
                             deck.loops = try await db.fetchPracticeLoops(forTrackID: track.id)
                             workspace.state?.refreshPracticeLoopsForCurrentTrack()
-                        } catch { page.message = error.plainText }
+                        } catch {
+                            deck.loops.removeAll { $0.id == loop.id }
+                            page.message = error.plainText
+                        }
                     }
                 }.disabled(deck.b-deck.a < TrackPracticeLoop.minimumLoopDurationSeconds)
             }

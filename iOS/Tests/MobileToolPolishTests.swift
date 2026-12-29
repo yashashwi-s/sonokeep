@@ -30,4 +30,19 @@ final class MobileToolPolishTests: XCTestCase {
         XCTAssertTrue(some.contains("12") && some.contains("3"), some)
         XCTAssertNil(MobileMasteringAtlasView.resultText(measured: 0, failed: 0), "Songs in iCloud have a sentence of their own")
     }
+
+    /// The title of the tag editor is worked out again at every letter typed. With 50,000 songs selected that took an
+    /// eighth of a second each time, so it now stops at the first song of another album.
+    @MainActor
+    func testTheTagEditorKnowsOneAlbumFromSeveral() {
+        func song(_ album: String, cover: String? = nil) -> Track {
+            Track(filePath: "/tmp/\(UUID().uuidString).flac", format: .flac, artworkHash: cover, title: "Song", album: album)
+        }
+        XCTAssertTrue(MobileTagEditorSheet.areOneAlbum([song("Blue"), song(" Blue "), song("")]))
+        XCTAssertFalse(MobileTagEditorSheet.areOneAlbum([song("Blue"), song("Green")]))
+        XCTAssertFalse(MobileTagEditorSheet.areOneAlbum([song(""), song(" ")]))
+        XCTAssertFalse(MobileTagEditorSheet.haveDifferentCovers([song("Blue", cover: "a"), song("Blue"), song("Blue", cover: "a")]))
+        XCTAssertTrue(MobileTagEditorSheet.haveDifferentCovers([song("Blue"), song("Blue", cover: "a"), song("Blue", cover: "b")]))
+        XCTAssertFalse(MobileTagEditorSheet.haveDifferentCovers([song("Blue")]))
+    }
 }

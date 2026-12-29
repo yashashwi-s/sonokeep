@@ -135,7 +135,11 @@ extension LibraryDatabase {
     /// edited; what the library knows that is newer stays. Returns the songs as they are stored now, for the lists on screen.
     @discardableResult
     public func upsertScannedTracks(_ tracks: [Track]) throws -> [Track] {
-        try withTransaction {
+        // Part after part touches the same pages of the library. Letting more of them gather writes each less often.
+        let handle = try requireHandle()
+        sqlite3_wal_autocheckpoint(handle, Self.pagesBeforeCheckpoint * 4)
+        defer { sqlite3_wal_autocheckpoint(handle, Self.pagesBeforeCheckpoint) }
+        return try withTransaction {
             let stored = Dictionary(try fetchTracks(ids: tracks.map(\.id)).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             func isNewer(_ date: Date?, than other: Date?) -> Bool {
                 guard let date else { return false }
@@ -196,7 +200,7 @@ extension LibraryDatabase {
                 }
                 return track
             }
-            try upsertTracks(merged)
+            try upsertTracks(merged, originDeviceID: "local", joinsTransaction: true)
             return merged
         }
     }
@@ -214,15 +218,23 @@ extension LibraryDatabase {
     /// Batch upserts tracks in a single SQLite transaction using prepared statements,
     /// keeping `track_multi_values`, `track_custom_fields`, `tracks_fts`, and materialized stats synchronized.
     public func upsertTracks(_ tracks: [Track], originDeviceID: String = "local") throws {
+        try upsertTracks(tracks, originDeviceID: originDeviceID, joinsTransaction: false)
+    }
+
+    /// With `joinsTransaction` the caller's transaction also undoes this when something fails.
+    internal func upsertTracks(_ tracks: [Track], originDeviceID: String, joinsTransaction: Bool) throws {
         guard !tracks.isEmpty else { return }
         let handle = try requireHandle()
 
-        try withTransaction(undoesAlone: false) {
+        try withTransaction(joins: joinsTransaction) {
             let findRowStmt = try prepare("""
             SELECT rowid, duration_seconds, cue_start_seconds, cue_end_seconds, file_size,
                    is_hires, is_lossless, format, sample_rate, bit_depth, is_offline, is_corrupt,
-                   album, is_compilation, album_artist_display, artists_json, genres_json, file_path, cue_sheet_path
-            FROM tracks WHERE id = ?;
+                   album, is_compilation, album_artist_display, artists_json, genres_json, file_path, cue_sheet_path,
+                   lyrics_plain IS ?2 AND lyrics_synced_lrc IS ?3,
+                   custom_fields_json = '{}' AND artists_json = ?4 AND album_artists_json = ?5 AND genres_json = ?6 AND composers_json = ?7
+                   AND conductors_json = ?8 AND performers_json = ?9 AND moods_json = ?10 AND styles_json = ?11
+            FROM tracks WHERE id = ?1;
             """)
             defer { sqlite3_finalize(findRowStmt) }
 
@@ -265,6 +277,8 @@ extension LibraryDatabase {
 
             var statsDelta = LibraryStatsDelta()
             var moves: [MovedMarks] = []
+            var searchRows: [(track: Track, rowID: Int64, isKnown: Bool, keepsLyrics: Bool)] = []
+            searchRows.reserveCapacity(tracks.count)
 
             for original in tracks {
                 var track = original
@@ -275,10 +289,19 @@ extension LibraryDatabase {
                 sqlite3_reset(findRowStmt)
                 sqlite3_clear_bindings(findRowStmt)
                 Self.bindText(findRowStmt, 1, idStr)
+                Self.bindOptionalText(findRowStmt, 2, track.lyricsPlain)
+                Self.bindOptionalText(findRowStmt, 3, track.lyricsSyncedLRC)
+                for (index, values) in [track.artists, track.albumArtists, track.genres, track.composers, track.conductors,
+                                        track.performers, track.moods, track.styles].enumerated() {
+                    Self.bindText(findRowStmt, Int32(index + 4), Self.encodeStringArray(values))
+                }
                 var existingRowID: Int64?
+                var hasSameLyrics = false, hasSameValues = false
                 if sqlite3_step(findRowStmt) == SQLITE_ROW {
                     existingRowID = sqlite3_column_int64(findRowStmt, 0)
                     statsDelta.recordSQLRow(findRowStmt, startCol: 1, sign: -1)
+                    hasSameLyrics = Self.columnBool(findRowStmt, 19)
+                    hasSameValues = track.customFields.isEmpty && Self.columnBool(findRowStmt, 20)
                     let oldPath = Self.columnString(findRowStmt, 17), oldSheet = Self.columnOptionalString(findRowStmt, 18)
                     if oldPath != track.filePath || oldSheet != track.cueSheetPath {
                         moves.append(MovedMarks(
@@ -286,25 +309,9 @@ extension LibraryDatabase {
                         ))
                     }
                 }
+                sqlite3_reset(findRowStmt)
 
-                if let existingRowID {
-                    sqlite3_reset(delFtsStmt)
-                    sqlite3_clear_bindings(delFtsStmt)
-                    sqlite3_bind_int64(delFtsStmt, 1, existingRowID)
-                    guard sqlite3_step(delFtsStmt) == SQLITE_DONE else {
-                        throw SonoKeepError.databaseError(Self.errorMessage(handle))
-                    }
-
-                    let preserveOmittedLyricsCheck = (track.hasLyricsFlag == true && track.lyricsPlain == nil && track.lyricsSyncedLRC == nil)
-                    if !preserveOmittedLyricsCheck {
-                        sqlite3_reset(delLyricsFtsStmt)
-                        sqlite3_clear_bindings(delLyricsFtsStmt)
-                        sqlite3_bind_int64(delLyricsFtsStmt, 1, existingRowID)
-                        guard sqlite3_step(delLyricsFtsStmt) == SQLITE_DONE else {
-                            throw SonoKeepError.databaseError(Self.errorMessage(handle))
-                        }
-                    }
-
+                if existingRowID != nil, !hasSameValues {
                     sqlite3_reset(delTmvStmt)
                     sqlite3_clear_bindings(delTmvStmt)
                     Self.bindText(delTmvStmt, 1, idStr)
@@ -333,61 +340,7 @@ extension LibraryDatabase {
                 let rowID = existingRowID ?? sqlite3_last_insert_rowid(handle)
                 statsDelta.recordTrack(track, sign: 1)
 
-                // Insert synchronized FTS5 row
-                let titleForFTS = track.title.isEmpty ? track.displayTitle : track.title
-                let customValuesJoined: String
-                if track.customFields.isEmpty {
-                    customValuesJoined = ""
-                } else {
-                    var parts: [String] = []
-                    for (_, vals) in track.customFields {
-                        parts.append(contentsOf: vals)
-                    }
-                    customValuesJoined = parts.joined(separator: " ")
-                }
-
-                sqlite3_reset(insFtsStmt)
-                sqlite3_clear_bindings(insFtsStmt)
-                sqlite3_bind_int64(insFtsStmt, 1, rowID)
-                Self.bindText(insFtsStmt, 2, idStr)
-                Self.bindText(insFtsStmt, 3, titleForFTS)
-                Self.bindText(insFtsStmt, 4, track.artistDisplay)
-                Self.bindText(insFtsStmt, 5, track.album)
-                Self.bindText(insFtsStmt, 6, track.albumArtists.joined(separator: "; "))
-                Self.bindText(insFtsStmt, 7, track.genreDisplay)
-                Self.bindText(insFtsStmt, 8, track.composerDisplay)
-                Self.bindText(insFtsStmt, 9, track.work ?? "")
-                Self.bindText(insFtsStmt, 10, track.movement ?? "")
-                Self.bindText(insFtsStmt, 11, track.conductorDisplay)
-                Self.bindText(insFtsStmt, 12, track.performerDisplay)
-                Self.bindText(insFtsStmt, 13, track.comment ?? "")
-                Self.bindText(insFtsStmt, 14, track.recordLabel ?? "")
-                Self.bindText(insFtsStmt, 15, track.moods.joined(separator: "; "))
-                Self.bindText(insFtsStmt, 16, track.styles.joined(separator: "; "))
-                Self.bindText(insFtsStmt, 17, track.filePath)
-                Self.bindText(insFtsStmt, 18, customValuesJoined)
-                Self.bindText(insFtsStmt, 19, track.orchestra ?? "")
-                Self.bindText(insFtsStmt, 20, track.grouping ?? "")
-                guard sqlite3_step(insFtsStmt) == SQLITE_DONE else {
-                    throw SonoKeepError.databaseError("FTS5 insert failed: \(Self.errorMessage(handle))")
-                }
-
-                // Sync tracks_lyrics_fts when track carries lyrics text
-                if !preserveOmittedLyrics {
-                    let pLyric = track.lyricsPlain?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                    let sLyric = track.lyricsSyncedLRC?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                    if !pLyric.isEmpty || !sLyric.isEmpty {
-                        let combinedLyrics = pLyric.isEmpty ? sLyric : (sLyric.isEmpty ? pLyric : "\(pLyric)\n\(sLyric)")
-                        sqlite3_reset(insLyricsFtsStmt)
-                        sqlite3_clear_bindings(insLyricsFtsStmt)
-                        sqlite3_bind_int64(insLyricsFtsStmt, 1, rowID)
-                        Self.bindText(insLyricsFtsStmt, 2, idStr)
-                        Self.bindText(insLyricsFtsStmt, 3, combinedLyrics)
-                        guard sqlite3_step(insLyricsFtsStmt) == SQLITE_DONE else {
-                            throw SonoKeepError.databaseError("Lyrics FTS5 insert failed: \(Self.errorMessage(handle))")
-                        }
-                    }
-                }
+                searchRows.append((track, rowID, existingRowID != nil, preserveOmittedLyrics || hasSameLyrics))
 
                 // Record compact change_log row for incremental Wi-Fi delta sync
                 sqlite3_reset(insChangeLogStmt)
@@ -401,6 +354,8 @@ extension LibraryDatabase {
                 guard sqlite3_step(insChangeLogStmt) == SQLITE_DONE else {
                     throw SonoKeepError.databaseError(Self.errorMessage(handle))
                 }
+
+                if hasSameValues { continue }
 
                 // Populate track_multi_values
                 try Self.insertMultiValues(trackID: idStr, field: "artist", values: track.artists, stmt: insTmvStmt, handle: handle)
@@ -425,6 +380,88 @@ extension LibraryDatabase {
                                 throw SonoKeepError.databaseError(Self.errorMessage(handle))
                             }
                         }
+                    }
+                }
+            }
+
+            // The search indexes come last, each in one go. SQLite makes them write out what they have gathered whenever a
+            // statement above starts, so song by song they wrote a piece of index for each one.
+            for row in searchRows {
+                let track = row.track
+                if row.isKnown {
+                    sqlite3_reset(delFtsStmt)
+                    sqlite3_clear_bindings(delFtsStmt)
+                    sqlite3_bind_int64(delFtsStmt, 1, row.rowID)
+                    guard sqlite3_step(delFtsStmt) == SQLITE_DONE else {
+                        throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                    }
+                }
+                let titleForFTS = track.title.isEmpty ? track.displayTitle : track.title
+                let customValuesJoined: String
+                if track.customFields.isEmpty {
+                    customValuesJoined = ""
+                } else {
+                    var parts: [String] = []
+                    for (_, vals) in track.customFields {
+                        parts.append(contentsOf: vals)
+                    }
+                    customValuesJoined = parts.joined(separator: " ")
+                }
+
+                sqlite3_reset(insFtsStmt)
+                sqlite3_clear_bindings(insFtsStmt)
+                sqlite3_bind_int64(insFtsStmt, 1, row.rowID)
+                Self.bindText(insFtsStmt, 2, track.id.uuidString)
+                Self.bindText(insFtsStmt, 3, titleForFTS)
+                Self.bindText(insFtsStmt, 4, track.artistDisplay)
+                Self.bindText(insFtsStmt, 5, track.album)
+                Self.bindText(insFtsStmt, 6, track.albumArtists.joined(separator: "; "))
+                Self.bindText(insFtsStmt, 7, track.genreDisplay)
+                Self.bindText(insFtsStmt, 8, track.composerDisplay)
+                Self.bindText(insFtsStmt, 9, track.work ?? "")
+                Self.bindText(insFtsStmt, 10, track.movement ?? "")
+                Self.bindText(insFtsStmt, 11, track.conductorDisplay)
+                Self.bindText(insFtsStmt, 12, track.performerDisplay)
+                Self.bindText(insFtsStmt, 13, track.comment ?? "")
+                Self.bindText(insFtsStmt, 14, track.recordLabel ?? "")
+                Self.bindText(insFtsStmt, 15, track.moods.joined(separator: "; "))
+                Self.bindText(insFtsStmt, 16, track.styles.joined(separator: "; "))
+                Self.bindText(insFtsStmt, 17, track.filePath)
+                Self.bindText(insFtsStmt, 18, customValuesJoined)
+                Self.bindText(insFtsStmt, 19, track.orchestra ?? "")
+                Self.bindText(insFtsStmt, 20, track.grouping ?? "")
+                guard sqlite3_step(insFtsStmt) == SQLITE_DONE else {
+                    throw SonoKeepError.databaseError("FTS5 insert failed: \(Self.errorMessage(handle))")
+                }
+            }
+            // Version 1.0 knows nothing of this index. A song it removed left its lyrics here, and a new song can get its number.
+            var lastLyricsRow: Int64 = 0
+            if searchRows.contains(where: { !$0.isKnown }) {
+                let last = try prepare("SELECT COALESCE(MAX(id), 0) FROM tracks_lyrics_fts_content;")
+                defer { sqlite3_finalize(last) }
+                if sqlite3_step(last) == SQLITE_ROW { lastLyricsRow = sqlite3_column_int64(last, 0) }
+            }
+            for row in searchRows where !row.keepsLyrics {
+                let track = row.track
+                if row.isKnown || row.rowID <= lastLyricsRow {
+                    sqlite3_reset(delLyricsFtsStmt)
+                    sqlite3_clear_bindings(delLyricsFtsStmt)
+                    sqlite3_bind_int64(delLyricsFtsStmt, 1, row.rowID)
+                    guard sqlite3_step(delLyricsFtsStmt) == SQLITE_DONE else {
+                        throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                    }
+                }
+                let pLyric = track.lyricsPlain?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let sLyric = track.lyricsSyncedLRC?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                if !pLyric.isEmpty || !sLyric.isEmpty {
+                    let combinedLyrics = pLyric.isEmpty ? sLyric : (sLyric.isEmpty ? pLyric : "\(pLyric)\n\(sLyric)")
+                    sqlite3_reset(insLyricsFtsStmt)
+                    sqlite3_clear_bindings(insLyricsFtsStmt)
+                    sqlite3_bind_int64(insLyricsFtsStmt, 1, row.rowID)
+                    Self.bindText(insLyricsFtsStmt, 2, track.id.uuidString)
+                    Self.bindText(insLyricsFtsStmt, 3, combinedLyrics)
+                    guard sqlite3_step(insLyricsFtsStmt) == SQLITE_DONE else {
+                        throw SonoKeepError.databaseError("Lyrics FTS5 insert failed: \(Self.errorMessage(handle))")
                     }
                 }
             }
@@ -463,9 +500,14 @@ extension LibraryDatabase {
     }
 
     public func deleteTracks(ids: [UUID], originDeviceID: String = "local") throws {
+        try deleteTracks(ids: ids, originDeviceID: originDeviceID, joinsTransaction: false)
+    }
+
+    /// With `joinsTransaction` the caller's transaction also undoes this when something fails.
+    internal func deleteTracks(ids: [UUID], originDeviceID: String, joinsTransaction: Bool) throws {
         guard !ids.isEmpty else { return }
         let handle = try requireHandle()
-        try withTransaction {
+        try withTransaction(joins: joinsTransaction) {
             let findStmt = try prepare("""
             SELECT rowid, duration_seconds, cue_start_seconds, cue_end_seconds, file_size,
                    is_hires, is_lossless, format, sample_rate, bit_depth, is_offline, is_corrupt,
@@ -489,6 +531,7 @@ extension LibraryDatabase {
             let nowEpoch = Date().timeIntervalSince1970
 
             var statsDelta = LibraryStatsDelta()
+            var searchRows: [Int64] = []
 
             for id in ids {
                 let idStr = id.uuidString
@@ -498,18 +541,8 @@ extension LibraryDatabase {
                 if sqlite3_step(findStmt) == SQLITE_ROW {
                     let rowID = sqlite3_column_int64(findStmt, 0)
                     statsDelta.recordSQLRow(findStmt, startCol: 1, sign: -1)
-                    sqlite3_reset(delFtsStmt)
-                    sqlite3_clear_bindings(delFtsStmt)
-                    sqlite3_bind_int64(delFtsStmt, 1, rowID)
-                    guard sqlite3_step(delFtsStmt) == SQLITE_DONE else {
-                        throw SonoKeepError.databaseError(Self.errorMessage(handle))
-                    }
-                    sqlite3_reset(delLyricsFtsStmt)
-                    sqlite3_clear_bindings(delLyricsFtsStmt)
-                    sqlite3_bind_int64(delLyricsFtsStmt, 1, rowID)
-                    guard sqlite3_step(delLyricsFtsStmt) == SQLITE_DONE else {
-                        throw SonoKeepError.databaseError(Self.errorMessage(handle))
-                    }
+                    sqlite3_reset(findStmt)
+                    searchRows.append(rowID)
                 }
 
                 sqlite3_reset(delPlaylistTrackStmt)
@@ -536,6 +569,17 @@ extension LibraryDatabase {
                 sqlite3_bind_double(insChangeLogStmt, 6, nowEpoch)
                 guard sqlite3_step(insChangeLogStmt) == SQLITE_DONE else {
                     throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                }
+            }
+
+            // Each search index in one go, as in `upsertTracks`.
+            for stmt in [delFtsStmt, delLyricsFtsStmt] {
+                for rowID in searchRows {
+                    sqlite3_reset(stmt)
+                    sqlite3_bind_int64(stmt, 1, rowID)
+                    guard sqlite3_step(stmt) == SQLITE_DONE else {
+                        throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                    }
                 }
             }
 
@@ -638,13 +682,20 @@ extension LibraryDatabase {
     }
 
     /// Like `replaceTracks`, for two rows that both stood for the same song: what the user did with either of them counts.
+    /// A song that was rated or played itself does not get the rating, plays and edits of another one that only had the same
+    /// file name.
     public func mergeTracks(_ replacements: [UUID: UUID]) throws {
         let replacements = replacements.filter { $0.key != $0.value }
         guard !replacements.isEmpty else { return }
         try withTransaction {
             var kept: [UUID: Track] = [:]
             for (goneID, keptID) in replacements {
-                guard let gone = try fetchTrack(id: goneID), var track = try kept[keptID] ?? fetchTrack(id: keptID) else { continue }
+                guard let gone = try fetchTrack(id: goneID), let stored = try fetchTrack(id: keptID) else { continue }
+                var track = kept[keptID] ?? stored
+                if stored.isUsedAndAnotherSong(than: gone) {
+                    kept[keptID] = track
+                    continue
+                }
                 track.dateAdded = min(track.dateAdded, gone.dateAdded)
                 track.playCount += gone.playCount
                 track.playCountSyncedBaseline += gone.playCountSyncedBaseline
@@ -851,10 +902,11 @@ extension LibraryDatabase {
     }
 
     /// Songs added since `date` that nobody has rated, loved or played yet, with files of one of these sizes.
+    /// The plus signs keep SQLite with the index of the date. It took the one of the hearts, which is nearly the whole library.
     public func fetchUntouchedTracks(addedSince date: Date, fileSizes: Set<Int64>) throws -> [Track] {
         let stmt = try prepare("""
         SELECT id, file_size FROM tracks
-        WHERE date_added >= ? AND is_offline = 0 AND play_count = 0 AND rating = 0 AND is_loved = 0;
+        WHERE date_added >= ? AND +is_offline = 0 AND +play_count = 0 AND +rating = 0 AND +is_loved = 0;
         """)
         defer { sqlite3_finalize(stmt) }
         sqlite3_bind_double(stmt, 1, date.timeIntervalSince1970)
@@ -1055,9 +1107,7 @@ extension LibraryDatabase {
         let stmt = try prepare("""
         SELECT id, file_path, file_size, date_modified, cue_sheet_path, cue_track_number, is_offline, source_id, legacy_metadata_guard,
                duration_seconds <= 0 AND is_corrupt = 0,
-               CASE WHEN (title || ' ' || artists_json || ' ' || album) GLOB '*[' || char(128) || '-' || char(255) || '][' || char(128) || '-' || char(255) || ']*'
-                    THEN title || char(10) || album ELSE NULL END,
-               artists_json
+               title, artists_json, album
         FROM tracks
         WHERE source_id \(comparison) ?;
         """)
@@ -1072,8 +1122,8 @@ extension LibraryDatabase {
             guard let id = UUID(uuidString: Self.columnString(stmt, 0)) else { continue }
             let filePath = Self.columnString(stmt, 1)
             var unusualText: [String] = []
-            if let titleAndAlbum = Self.columnOptionalString(stmt, 10) {
-                unusualText = titleAndAlbum.components(separatedBy: "\n")
+            if Self.hasTwoLatin1Signs(stmt, 10) || Self.hasTwoLatin1Signs(stmt, 11) || Self.hasTwoLatin1Signs(stmt, 12) {
+                unusualText = "\(Self.columnString(stmt, 10))\n\(Self.columnString(stmt, 12))".components(separatedBy: "\n")
                     + ((try? JSONDecoder().decode([String].self, from: Data(Self.columnString(stmt, 11).utf8))) ?? [])
             }
             let fp = TrackScanFingerprint(
@@ -1096,6 +1146,23 @@ extension LibraryDatabase {
             manifest[path]?.sort { ($0.cueTrackNumber ?? 0) < ($1.cueTrackNumber ?? 0) }
         }
         return manifest
+    }
+
+    /// True when the text in a column has two neighbours between U+0080 and U+00FF, as text read in the wrong alphabet does.
+    /// Such a sign is C2 or C3 and one more byte in UTF-8.
+    private static func hasTwoLatin1Signs(_ stmt: OpaquePointer, _ column: Int32) -> Bool {
+        guard let text = sqlite3_column_text(stmt, column) else { return false }
+        var place = 0, afterSign = -1
+        while text[place] != 0 {
+            if text[place] == 0xC2 || text[place] == 0xC3, text[place + 1] != 0 {
+                if afterSign == place { return true }
+                place += 2
+                afterSign = place
+            } else {
+                place += 1
+            }
+        }
+        return false
     }
 
     /// Rebuilds the FTS5 index cleanly from `tracks` so `tracks_fts.rowid` stays synchronized with `tracks.rowid`.
@@ -1222,11 +1289,13 @@ extension LibraryDatabase {
     }
 
     /// Audit #1: Resolves lowercased file paths to track IDs directly in SQLite so `.m3u8` imports
-    /// work accurately in virtualized mode even when `allTracks` is empty.
+    /// work accurately in virtualized mode even when `allTracks` is empty. A path that belongs to several songs, as in an
+    /// album with a CUE sheet, is left out, because the path alone does not say which one is meant.
     public func fetchTrackIDsByLowercasedPaths(_ lowercasedPaths: [String]) throws -> [String: UUID] {
         let unique = Array(Set(lowercasedPaths.filter { !$0.isEmpty }))
         guard !unique.isEmpty else { return [:] }
         var result: [String: UUID] = [:]
+        var shared = Set<String>()
         result.reserveCapacity(unique.count)
         let chunkSize = 400
         var offset = 0
@@ -1242,13 +1311,12 @@ extension LibraryDatabase {
             while sqlite3_step(stmt) == SQLITE_ROW {
                 if let uuid = UUID(uuidString: Self.columnString(stmt, 0)) {
                     let key = Self.columnString(stmt, 1).lowercased()
-                    if result[key] == nil {
-                        result[key] = uuid
-                    }
+                    if result.updateValue(uuid, forKey: key) != nil { shared.insert(key) }
                 }
             }
             offset += chunkSize
         }
+        for key in shared { result[key] = nil }
         return result
     }
 

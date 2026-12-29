@@ -816,7 +816,8 @@ public struct YearInReviewView: View {
 
     private func loadReportAsync(for year: Int) async {
         isLoading = true
-        defer { isLoading = false }
+        // Cancelled for another year, this one says nothing about its loading.
+        defer { if !Task.isCancelled { isLoading = false } }
         let database = appState.database
         let tracks = appState.allTracks
         let fallbackHistory = appState.playHistory
@@ -877,10 +878,7 @@ public struct YearInReviewView: View {
     }
 
     private func formatInteger(_ value: Int) -> String {
-        let nf = NumberFormatter()
-        nf.numberStyle = .decimal
-        nf.locale = Locale(identifier: "en_US_POSIX")
-        return nf.string(from: NSNumber(value: value)) ?? "\(value)"
+        value.formatted()
     }
 }
 

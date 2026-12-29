@@ -361,8 +361,10 @@ let version = [0x0410, 0x0407, 0x0402, 0x0003][random.below(4)]
     /// MP3 or ADPCM in a WAV, and Apple's old IMA kind of AIFF: the samples are counted in the file.
     func testPackedSoundInWAVAndAIFFHasItsRealLength() throws {
         func chunk(_ name: String, _ payload: Data) -> Data { all([Data(name.utf8), little(payload.count), payload]) }
-        for (kind, seconds) in [(2, 20.0), (0x55, 20.0), (7, 40_000.0 / 88_200), (1, 40_000.0 / 88_200)] {
-            let format = chunk("fmt ", all([little(kind, 2), little(2, 2), little(44_100), little(88_200), little(4, 2), little(4, 2)]))
+        // The last two are not packed: µ-law with one byte for each side and whole samples with two. Their "fact" does not count.
+        for (kind, frameBytes, bits, seconds) in [(2, 4, 4, 20.0), (0x55, 4, 0, 20.0), (7, 2, 8, 40_000.0 / 88_200), (1, 4, 16, 40_000.0 / 176_400)] {
+            let bytesPerSecond = seconds == 20 ? 88_200 : 44_100 * frameBytes
+            let format = chunk("fmt ", all([little(kind, 2), little(2, 2), little(44_100), little(bytesPerSecond), little(frameBytes, 2), little(bits, 2)]))
             let body = all([Data("WAVE".utf8), format, chunk("fact", little(882_000)), chunk("data", Data(count: 40_000))])
             let url = folder.appendingPathComponent("packed.wav")
             try all([Data("RIFF".utf8), little(body.count), body]).write(to: url)

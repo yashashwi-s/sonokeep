@@ -27,27 +27,6 @@ public struct TagWorkbenchView: View {
         var id: String { rawValue }
     }
 
-    private enum ReplayGainScanMode: String, CaseIterable, Identifiable {
-        case track = "Track Gain"
-        case album = "Album + Track Gain"
-
-        var id: String { rawValue }
-    }
-
-    private struct ReplayGainRow: Identifiable, Hashable {
-        let id: UUID
-        let trackTitle: String
-        let album: String
-        let drScore: Int
-        let peakToLoudnessRatio: Double
-        let integratedLUFS: Double
-        let trackGainDb: Double
-        let trackPeak: Double
-        let albumGainDb: Double?
-        let albumPeak: Double?
-        let albumLUFS: Double?
-    }
-
     // Scope & shared diff preview (bound to originating library generation so switches/discards never leak stale previews!)
     @State private var scope: TargetScope = .selected
     @State private var activePreview: TagDiffPreview?
@@ -102,20 +81,14 @@ public struct TagWorkbenchView: View {
     @State private var organizeRemoveEmptyDirs: Bool = false
     @State private var organizeShowUnchanged: Bool = false
     @State private var organizePlan: [OrganizePlanItem] = []
+    @State private var listsMovesNext: Bool = false
     @State private var isExecutingMoves: Bool = false
     @State private var showExecuteMovesConfirmation: Bool = false
 
     // Tab 7: ReplayGain
-    @State private var rgScanMode: ReplayGainScanMode = .album
-    @State private var isScanningRG: Bool = false
-    @State private var rgProgress: Double = 0
-    @State private var rgCompletedCount: Int = 0
-    @State private var rgTotalCount: Int = 0
-    @State private var rgStatusText: String = ""
-    @State private var rgRows: [ReplayGainRow] = []
-    @State private var rgScannedByTrackID: [UUID: ReplayGainRow] = [:]
+    @ObservedObject private var loudness = LoudnessScan.shared
+    @State private var rgScanMode: LoudnessScan.Mode = .album
     @State private var rgTableContainerWidth: CGFloat = 0
-    @State private var rgScanTask: Task<Void, Never>?
     @State private var rgUseAlbumGainForPermanent: Bool = true
     @State private var rgCreateBackupForPermanent: Bool = true
     @State private var showPermanentGainConfirmation: Bool = false
@@ -124,6 +97,9 @@ public struct TagWorkbenchView: View {
     @State private var permanentGainTotal: Int = 0
     @State private var permanentGainStatusText: String = ""
     @State private var permanentGainTask: Task<Void, Never>?
+
+    // Tab 7: Raw Tags
+    @State private var rawTagEditedTrack: Track?
 
     // Tab 8: Snapshots & Undo
     @State private var expandedTransactionIDs: Set<UUID> = []
@@ -225,10 +201,8 @@ public struct TagWorkbenchView: View {
             // Secondary-window & cross-library isolation: drop any previous-library previews, plans, and ReplayGain rows immediately!
             clearPreview()
             organizePlan = []
-            rgRows = []
-            rgScannedByTrackID = [:]
+            loudness.clear()
             errorMessage = nil
-            rgScanTask?.cancel(); rgScanTask = nil
             permanentGainTask?.cancel(); permanentGainTask = nil
         }
         .onChange(of: appState.hasUnsavedWorkbenchDrafts) { _, isDirty in
@@ -241,8 +215,6 @@ public struct TagWorkbenchView: View {
             appState.hasUnsavedWorkbenchDrafts = false
             previewTask?.cancel()
             previewTask = nil
-            rgScanTask?.cancel()
-            rgScanTask = nil
             permanentGainTask?.cancel()
             permanentGainTask = nil
         }
@@ -426,7 +398,7 @@ public struct TagWorkbenchView: View {
         case .replayGain:
             replayGainTab
         case .rawTags:
-            RawTagsWorkbenchView(targetTrack: focusedRawTagTrack)
+            RawTagsWorkbenchView(targetTrack: focusedRawTagTrack, onEditing: { rawTagEditedTrack = $0 })
         case .snapshots:
             snapshotsTab
         }
@@ -436,10 +408,15 @@ public struct TagWorkbenchView: View {
         if let selected = appState.selectedTracks.first {
             return selected
         }
-        if let current = appState.currentTrack {
+        if let current = Self.rawTagSong(playing: appState.currentTrack, edited: rawTagEditedTrack) {
             return current
         }
         return targetTracks.first ?? appState.displayedTracks.first ?? appState.allTracks.first
+    }
+
+    /// With nothing selected the raw tags follow the player, but not away from a song with changes that are not written yet.
+    static func rawTagSong(playing: Track?, edited: Track?) -> Track? {
+        edited ?? playing
     }
 
     // MARK: - Tab 0: Action Groups (Reusable Multi-Step Tag Pipelines)
@@ -1469,14 +1446,14 @@ public struct TagWorkbenchView: View {
                     fat32Safe: true,
                     showApplyControls: true,
                     canUndo: false,
-                    onApply: { plan in
+                    // The rule was tried with 200 songs only. The list below is made for all of them.
+                    onApply: { _ in
                         let backendPattern = OrganizationRuleEngine.toBackendPattern(appState.preferences.organizationRuleTemplate)
+                        guard organizePattern != backendPattern || organizeRootPath.isEmpty else { return previewOrganizeMoves() }
+                        listsMovesNext = true
                         organizePattern = backendPattern
                         if organizeRootPath.isEmpty {
                             organizeRootPath = effectiveRootPath
-                        }
-                        if !plan.isEmpty {
-                            appState.showToast(String(localized: "Organization Rule Applied"), detail: String(localized: "\(countText(plan.count, "track")) planned"))
                         }
                     }
                 )
@@ -1518,6 +1495,10 @@ public struct TagWorkbenchView: View {
                     .onChange(of: [organizeRootPath, organizePattern, organizeFat32Safe ? "1" : "0"]) { _, _ in
                         organizePlan = []
                         clearPreview() // One still being worked out is for the old ones, too.
+                        if listsMovesNext {
+                            listsMovesNext = false
+                            previewOrganizeMoves()
+                        }
                     }
 
                     ViewThatFits(in: .horizontal) {
@@ -1691,7 +1672,7 @@ public struct TagWorkbenchView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 10) {
                     Picker("Scan Mode", selection: $rgScanMode) {
-                        ForEach(ReplayGainScanMode.allCases) { mode in
+                        ForEach(LoudnessScan.Mode.allCases) { mode in
                             Text(LocalizedStringKey(mode.rawValue)).tag(mode)
                         }
                     }
@@ -1722,14 +1703,10 @@ public struct TagWorkbenchView: View {
 
                 if isScanningRG {
                     WorkbenchBatchProgressBar(
-                        title: rgStatusText.isEmpty ? String(localized: "Scanning loudness…") : rgStatusText,
-                        completed: rgCompletedCount,
-                        total: rgTotalCount,
-                        fraction: rgProgress,
-                        onCancel: {
-                            rgScanTask?.cancel()
-                            rgScanTask = nil
-                        }
+                        title: loudness.status.isEmpty ? String(localized: "Scanning loudness…") : loudness.status,
+                        completed: loudness.completed,
+                        total: loudness.total,
+                        onCancel: { loudness.stop() }
                     )
                 }
 
@@ -1885,155 +1862,25 @@ public struct TagWorkbenchView: View {
         #endif
     }
 
+    private var isScanningRG: Bool { loudness.isRunning }
+    private var rgRows: [LoudnessScan.Row] { loudness.rows(for: appState) }
+
     private func startReplayGainScan() {
-        rgScanTask?.cancel()
-        rgScanTask = Task {
-            await runReplayGainScan()
-        }
-    }
-
-    private func runReplayGainScan() async {
-        let online = targetTracks.filter { !$0.isOffline }
-        guard !online.isEmpty else { return }
-        isScanningRG = true
         errorMessage = nil
-        rgRows = []
-        rgScannedByTrackID = [:]
-        rgProgress = 0
-        rgCompletedCount = 0
-        rgTotalCount = online.count
-        let generation = appState.activeLibraryGeneration
-        defer {
-            isScanningRG = false
-            rgStatusText = ""
-            rgScanTask = nil
-        }
-
-        var rows: [ReplayGainRow] = []
-        var byID: [UUID: ReplayGainRow] = [:]
-
-        switch rgScanMode {
-        case .track:
-            for (idx, track) in online.enumerated() {
-                if Task.isCancelled { break }
-                rgStatusText = String(localized: "Scanning \(track.displayTitle)…")
-                rgCompletedCount = idx
-                rgProgress = Double(idx) / Double(max(1, online.count))
-                let url = URL(fileURLWithPath: track.filePath)
-                do {
-                    let dr = try await DynamicRangeScanner.scanTrack(
-                        at: url, startSeconds: track.cueStartSeconds, endSeconds: track.cueEndSeconds
-                    )
-                    if Task.isCancelled { break }
-                    let rawGain = ReplayGainScanner.gain(forLUFS: dr.integratedLUFS)
-                    let trackGainDb = (rawGain * 100.0).rounded() / 100.0
-                    let trackPeak = dr.peakDb > -120.0 ? pow(10.0, dr.peakDb / 20.0) : 0.0
-                    let row = ReplayGainRow(
-                        id: track.id,
-                        trackTitle: track.displayTitle,
-                        album: track.album,
-                        drScore: dr.drScore,
-                        peakToLoudnessRatio: dr.peakToLoudnessRatio,
-                        integratedLUFS: dr.integratedLUFS,
-                        trackGainDb: trackGainDb,
-                        trackPeak: trackPeak,
-                        albumGainDb: nil,
-                        albumPeak: nil,
-                        albumLUFS: nil
-                    )
-                    rows.append(row)
-                    byID[track.id] = row
-                } catch {
-                    if Task.isCancelled { break }
-                    errorMessage = String(localized: "Could not scan \(track.displayTitle): \(UserFacingErrorFormatter.format(error, fallback: "Loudness analysis failed."))")
-                }
-                rgCompletedCount = idx + 1
-                rgProgress = Double(idx + 1) / Double(max(1, online.count))
-            }
-
-        case .album:
-            let grouped = Dictionary(grouping: online) { track in
-                track.album.trimmingCharacters(in: .whitespaces).isEmpty
-                    ? "single|\(track.id.uuidString)"
-                    : "\(track.albumArtistDisplay.lowercased())|\(track.album.lowercased())"
-            }
-            let albumGroups = Array(grouped.values)
-            var doneTracks = 0
-            for albumTracks in albumGroups {
-                if Task.isCancelled { break }
-                let albumName = albumTracks.first?.album ?? String(localized: "Single")
-                var scanned: [(track: Track, dr: DynamicRangeResult, trackGainDb: Double, trackPeak: Double)] = []
-                for track in albumTracks {
-                    if Task.isCancelled { break }
-                    rgStatusText = String(localized: "Scanning \"\(albumName)\" · \(track.displayTitle)…")
-                    let url = URL(fileURLWithPath: track.filePath)
-                    do {
-                        let dr = try await DynamicRangeScanner.scanTrack(
-                            at: url, startSeconds: track.cueStartSeconds, endSeconds: track.cueEndSeconds
-                        )
-                        if Task.isCancelled { break }
-                        let rawGain = ReplayGainScanner.gain(forLUFS: dr.integratedLUFS)
-                        let trackGainDb = (rawGain * 100.0).rounded() / 100.0
-                        let trackPeak = dr.peakDb > -120.0 ? pow(10.0, dr.peakDb / 20.0) : 0.0
-                        scanned.append((track, dr, trackGainDb, trackPeak))
-                    } catch {
-                        if Task.isCancelled { break }
-                        errorMessage = String(localized: "Could not scan \(track.displayTitle): \(UserFacingErrorFormatter.format(error, fallback: "Loudness analysis failed."))")
-                    }
-                    doneTracks += 1
-                    rgCompletedCount = doneTracks
-                    rgProgress = Double(doneTracks) / Double(max(1, online.count))
-                }
-
-                if !scanned.isEmpty {
-                    let albumLUFS = ReplayGainScanner.albumLUFS(
-                        songs: scanned.map { ($0.dr.integratedLUFS, $0.track.effectiveDurationSeconds) }
-                    )
-                    let rawAlbumGain = ReplayGainScanner.gain(forLUFS: albumLUFS)
-                    let albumGainDb = (rawAlbumGain * 100.0).rounded() / 100.0
-                    let albumPeak = scanned.map(\.trackPeak).max() ?? 0.0
-
-                    for item in scanned {
-                        let row = ReplayGainRow(
-                            id: item.track.id,
-                            trackTitle: item.track.displayTitle,
-                            album: item.track.album,
-                            drScore: item.dr.drScore,
-                            peakToLoudnessRatio: item.dr.peakToLoudnessRatio,
-                            integratedLUFS: item.dr.integratedLUFS,
-                            trackGainDb: item.trackGainDb,
-                            trackPeak: item.trackPeak,
-                            albumGainDb: albumGainDb,
-                            albumPeak: albumPeak,
-                            albumLUFS: albumLUFS
-                        )
-                        rows.append(row)
-                        byID[item.track.id] = row
-                    }
-                }
-            }
-        }
-
-        guard appState.activeLibraryGeneration == generation else { return }
-        rgRows = rows
-        rgScannedByTrackID = byID
-        if Task.isCancelled {
-            appState.showToast(String(localized: "Loudness Scan Cancelled"), detail: String(localized: "\(countText(rows.count, "track")) scanned before stopping."))
-        } else {
-            rgProgress = 1.0
-        }
+        loudness.start(targetTracks.filter { !$0.isOffline }, mode: rgScanMode, in: appState) { errorMessage = $0 }
     }
 
     private func writeScannedReplayGainTags() async {
-        guard !rgScannedByTrackID.isEmpty else { return }
+        let scanned = Dictionary(rgRows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        guard !scanned.isEmpty else { return }
         isApplying = true
         defer { isApplying = false }
 
         var updated: [Track] = []
         // `tracksByID` is empty in a large library.
-        let rowsNow = await appState.resolveFullTracks(ids: Array(rgScannedByTrackID.keys), includeBlobs: true)
+        let rowsNow = await appState.resolveFullTracks(ids: Array(scanned.keys), includeBlobs: true)
         for var track in rowsNow {
-            if let row = rgScannedByTrackID[track.id] {
+            if let row = scanned[track.id] {
                 track.replayGainTrackDb = row.trackGainDb
                 track.replayGainTrackPeak = row.trackPeak
                 if let albGain = row.albumGainDb { track.replayGainAlbumDb = albGain }
@@ -2135,8 +1982,7 @@ public struct TagWorkbenchView: View {
                 )
                 // What was measured is no longer true. Pressed again, the same gain would go into the audio a second time,
                 // and written as a tag it would be applied once more by every player.
-                rgRows.removeAll { $0.id == track.id }
-                rgScannedByTrackID[track.id] = nil
+                loudness.remove(track.id)
                 // The scanned gain is now in the audio, so it must not be applied again during playback. Saved per file,
                 // from the row as it is now, so a quit or a rating during a long run loses nothing.
                 if var current = try await appState.database.fetchTracks(ids: [track.id], includeBlobs: true).first {
@@ -2286,7 +2132,7 @@ public struct TagWorkbenchView: View {
                                 }
                             }
                             if diffEntries.isEmpty {
-                                Text("Matches pre-edit snapshot")
+                                Text(currentTrack == nil ? "Missing" : "Matches pre-edit snapshot")
                                     .font(.caption2)
                                     .foregroundStyle(.tertiary)
                             } else {

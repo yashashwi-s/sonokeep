@@ -161,6 +161,7 @@ extension AppState {
                 // A file saved while an app had it open keeps its latest changes next to it.
                 try? fm.copyItem(atPath: backup.path + "-wal", toPath: library.path + "-wal")
                 try LibraryDatabase.prepareRestoredLibrary(at: library)
+                await Self.forgetPairedPhones(inCopy: library)
                 try? fm.copyItem(at: notes, to: folder.appendingPathComponent(LocalAlbumNotesStore.defaultFilename))
             }.value
         } catch {

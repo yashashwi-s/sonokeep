@@ -1018,18 +1018,8 @@ public struct MainWindowView: View {
 
     @ViewBuilder
     private var mainContentArea: some View {
-        let needsHydrationLoading: Bool = {
-            guard !appState.studioPagesAlbums, appState.isVirtualizedLibraryMode,
-                  appState.allTracks.isEmpty,
-                  appState.libraryStats.totalTracks > 0,
-                  !appState.supportsVirtualizedTableForCurrentDestination else {
-                return false
-            }
-            if case .albums = appState.destination { return false }
-            if case .manualPlaylist = appState.destination { return false }
-            if case .inbox = appState.destination { return false }
-            return true
-        }()
+        let needsHydrationLoading = appState.pageNeedsEverySong && appState.allTracks.isEmpty
+            && appState.libraryStats.totalTracks > 0
 
         if appState.shouldShowEmptyLibrary && appState.destination.isLibraryOrBrowseDestination {
             if !appState.musicRoot.hasReadLibrary {
@@ -1143,9 +1133,12 @@ public struct MainWindowView: View {
                     .scrollsSideways(below: 644)
             case .virtualTags:
                 VirtualTagsEditorView()
+                    // Else a tag of the library before stays in the editor, and Save puts it into this one.
+                    .id(appState.activeLibraryGeneration)
                     .scrollsSideways(below: 652)
             case .cueAndConverter:
                 CueAndConverterView()
+                    .id(appState.activeLibraryGeneration)
                     .scrollsSideways(below: 620)
             case .importExport:
                 ImportExportView()
