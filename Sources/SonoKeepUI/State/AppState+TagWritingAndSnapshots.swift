@@ -870,8 +870,8 @@ extension AppState {
         // Each step has its own target, so that taking one out leaves all others. The closure keeps it alive.
         let mark = UndoMark()
         undoMarkByTransaction[binding.transaction.id] = mark
-        undoManager.registerUndo(withTarget: mark) { [mark, weak self] _ in
-            guard let target = self else { return }
+        undoManager.registerUndo(withTarget: mark) { [mark, weak self, weak undoManager] _ in
+            guard let target = self, let undoManager else { return }
             _ = mark
             let tx = binding.transaction
             let redoTracks = binding.redoTracks
@@ -977,14 +977,14 @@ extension AppState {
     ) -> UndoMark {
         trackRegisteredUndoManager(undoManager)
         let expectedLibraryGen = self.activeLibraryGeneration
+        let managerKey = ObjectIdentifier(undoManager)
         let mark = UndoMark()
-        undoManager.registerUndo(withTarget: mark) { [mark, weak self] _ in
-            guard let target = self else { return }
+        undoManager.registerUndo(withTarget: mark) { [mark, weak self, weak undoManager] _ in
+            guard let target = self, let undoManager else { return }
             _ = mark
             guard target.activeLibraryGeneration == expectedLibraryGen else { return }
             let transaction = binding.transaction
             let redoTracks = binding.redoTracks
-            let managerKey = ObjectIdentifier(undoManager)
             let requiresDiskWrite = (!forceLibraryOnly && transaction.modifiedFilesOnDisk) || !transaction.fileMoves.isEmpty
             if requiresDiskWrite && target.preferences.tagWritePolicy == .neverModifyFiles {
                 target.showToast(
@@ -998,10 +998,10 @@ extension AppState {
                 let reofferState = RedoReofferState()
                 let reofferToken = UUID()
                 target.undoTransactionStackByManager[managerKey, default: []].append(reofferToken)
-                undoManager.registerUndo(withTarget: reoffer) { [reoffer, weak self] _ in
+                undoManager.registerUndo(withTarget: reoffer) { [reoffer, weak self, weak undoManager] _ in
                     _ = reoffer
                     guard !reofferState.didReoffer,
-                          let target = self,
+                          let target = self, let undoManager,
                           target.activeLibraryGeneration == expectedLibraryGen else { return }
                     reofferState.didReoffer = true
                     if let place = target.undoTransactionStackByManager[managerKey]?.lastIndex(of: reofferToken) {

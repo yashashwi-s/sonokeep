@@ -32,11 +32,41 @@ public struct PlayQueueSnapshot: Codable, Sendable, Hashable {
 /// Manages the active playback queue, play-next injection, reordering, track & album shuffle,
 /// repeat modes, stop-after-current, play history, and saving the queue as a manual playlist.
 public final class PlayQueueManager: @unchecked Sendable {
-    private struct TrackAlbumMeta {
-        let albumKey: String
-        let discNumber: Int
-        let trackNumber: Int
+    public struct TrackAlbumMeta: Sendable, Hashable {
+        public let albumKey: String
+        public let discNumber: Int
+        public let trackNumber: Int
+
+        public init(albumKey: String, discNumber: Int, trackNumber: Int) {
+            self.albumKey = albumKey
+            self.discNumber = discNumber
+            self.trackNumber = trackNumber
+        }
+
+        public static func make(
+            id: UUID,
+            album: String,
+            albumArtistDisplay: String,
+            discNumber: Int?,
+            trackNumber: Int?
+        ) -> TrackAlbumMeta {
+            let albumTrimmed = album.trimmingCharacters(in: .whitespacesAndNewlines)
+            let key: String
+            if albumTrimmed.isEmpty {
+                key = "single|\(id.uuidString)"
+            } else {
+                let artist = albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                key = "\(artist)|\(albumTrimmed.lowercased())"
+            }
+            return TrackAlbumMeta(
+                albumKey: key,
+                discNumber: discNumber ?? 1,
+                trackNumber: trackNumber ?? Int.max
+            )
+        }
     }
+
+    internal static let maxRetainedAlbumMetaCount = 10_000
 
     private let lock = NSLock()
     private var _queue: [UUID]
@@ -50,6 +80,7 @@ public final class PlayQueueManager: @unchecked Sendable {
     private var _stopAfterCurrent: Bool
     private var _history: [PlayHistoryEntry]
     private var _albumMeta: [UUID: TrackAlbumMeta] = [:]
+    private var _originalOrderIDSet: Set<UUID>?
     private var _skippedInAutomationIDs: Set<UUID> = []
     /// Where the song that was playing when shuffle was switched on stands in the original order. The same song can be
     /// in the queue more than once.
@@ -176,6 +207,13 @@ public final class PlayQueueManager: @unchecked Sendable {
         return _albumMeta.count
     }
 
+    /// Clears cached album-shuffle metadata while keeping automation skip exclusions intact.
+    public func clearMetadata() {
+        lock.lock()
+        defer { lock.unlock() }
+        _albumMeta.removeAll()
+    }
+
     public func setSkippedInAutomationIDs(_ ids: Set<UUID>) {
         lock.lock()
         defer { lock.unlock() }
@@ -188,9 +226,129 @@ public final class PlayQueueManager: @unchecked Sendable {
         ingestTrackMetaLocked(tracks)
     }
 
+    /// Returns track IDs in `_originalOrder` that currently lack cached album-shuffle metadata.
+    public func missingAlbumMetaIDs() -> [UUID] {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !_originalOrder.isEmpty else { return [] }
+        if _albumMeta.isEmpty {
+            return _originalOrder
+        }
+        var missing: [UUID] = []
+        for id in _originalOrder where _albumMeta[id] == nil {
+            missing.append(id)
+        }
+        return missing
+    }
+
+    /// Merges pre-computed album metadata (e.g., fetched from SQLite for the active queue) into `_albumMeta`,
+    /// always keeping active-queue metadata even when `_albumMeta` has reached `maxRetainedAlbumMetaCount`.
+    public func mergeAlbumMeta(_ meta: [UUID: TrackAlbumMeta]) {
+        guard !meta.isEmpty else { return }
+        lock.lock()
+        defer { lock.unlock() }
+        mergeAlbumMetaLocked(meta)
+        pruneAlbumMetaToOriginalOrderLocked()
+    }
+
+    /// Merges newly loaded album metadata and, if `.albums` shuffle is still active, re-groups the queue
+    /// while keeping the currently playing track anchored. Returns `true` if the queue order was refreshed.
+    @discardableResult
+    public func reapplyAlbumShuffleIfNeeded(
+        meta: [UUID: TrackAlbumMeta],
+        seed: UInt64? = nil
+    ) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+
+        if !meta.isEmpty {
+            mergeAlbumMetaLocked(meta)
+            pruneAlbumMetaToOriginalOrderLocked()
+        }
+
+        guard _shuffleMode == .albums, !_queue.isEmpty else { return false }
+
+        let currentID: UUID? = _currentIndex.flatMap { ($0 >= 0 && $0 < _queue.count) ? _queue[$0] : nil }
+        let currentLeftQueue = _currentLeftQueue
+        defer { _currentLeftQueue = currentLeftQueue }
+
+        applyShuffleLocked(mode: .albums, anchorTrackID: currentID, seed: seed)
+        return true
+    }
+
+    private func mergeAlbumMetaLocked(_ meta: [UUID: TrackAlbumMeta]) {
+        if _albumMeta.capacity < _albumMeta.count + meta.count {
+            _albumMeta.reserveCapacity(_albumMeta.count + meta.count)
+        }
+        for (id, entry) in meta {
+            _albumMeta[id] = entry
+        }
+    }
+
+    private func originalOrderIDSetLocked() -> Set<UUID> {
+        if let cached = _originalOrderIDSet {
+            return cached
+        }
+        let built = Set(_originalOrder)
+        _originalOrderIDSet = built
+        return built
+    }
+
+    private func pruneAlbumMetaToOriginalOrderLocked() {
+        guard _albumMeta.count > Self.maxRetainedAlbumMetaCount else { return }
+        if _originalOrder.isEmpty {
+            _albumMeta.removeAll()
+            return
+        }
+        guard _originalOrder.count <= Self.maxRetainedAlbumMetaCount else { return }
+        let activeIDs = originalOrderIDSetLocked()
+        if _albumMeta.count <= activeIDs.count {
+            var hasStale = false
+            for key in _albumMeta.keys where !activeIDs.contains(key) {
+                hasStale = true
+                break
+            }
+            if !hasStale { return }
+        }
+        var kept: [UUID: TrackAlbumMeta] = [:]
+        kept.reserveCapacity(min(_albumMeta.count, activeIDs.count))
+        for (id, meta) in _albumMeta where activeIDs.contains(id) {
+            kept[id] = meta
+        }
+        _albumMeta = kept
+    }
+
+    private func updateSkipStatusLocked(_ track: Track) {
+        if track.isSkippedInAutomation {
+            _skippedInAutomationIDs.insert(track.id)
+        } else {
+            _skippedInAutomationIDs.remove(track.id)
+        }
+    }
+
     private func ingestTrackMetaLocked(_ tracks: [Track]) {
+        guard !tracks.isEmpty else { return }
+        var activeIDs: Set<UUID>?
         for track in tracks {
-            recordTrackMetaLocked(track)
+            if _albumMeta.count < Self.maxRetainedAlbumMetaCount || _albumMeta[track.id] != nil {
+                recordTrackMetaLocked(track)
+            } else if !_originalOrder.isEmpty && _originalOrder.count <= Self.maxRetainedAlbumMetaCount {
+                let ids: Set<UUID>
+                if let cached = activeIDs {
+                    ids = cached
+                } else {
+                    let built = originalOrderIDSetLocked()
+                    activeIDs = built
+                    ids = built
+                }
+                if ids.contains(track.id) {
+                    recordTrackMetaLocked(track)
+                } else {
+                    updateSkipStatusLocked(track)
+                }
+            } else {
+                updateSkipStatusLocked(track)
+            }
         }
     }
 
@@ -203,24 +361,14 @@ public final class PlayQueueManager: @unchecked Sendable {
     }
 
     private func recordTrackMetaLocked(_ track: Track) {
-        let albumTrimmed = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
-        let key: String
-        if albumTrimmed.isEmpty {
-            key = "single|\(track.id.uuidString)"
-        } else {
-            let artist = track.albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            key = "\(artist)|\(albumTrimmed.lowercased())"
-        }
-        _albumMeta[track.id] = TrackAlbumMeta(
-            albumKey: key,
-            discNumber: track.discNumber ?? 1,
-            trackNumber: track.trackNumber ?? Int.max
+        _albumMeta[track.id] = TrackAlbumMeta.make(
+            id: track.id,
+            album: track.album,
+            albumArtistDisplay: track.albumArtistDisplay,
+            discNumber: track.discNumber,
+            trackNumber: track.trackNumber
         )
-        if track.isSkippedInAutomation {
-            _skippedInAutomationIDs.insert(track.id)
-        } else {
-            _skippedInAutomationIDs.remove(track.id)
-        }
+        updateSkipStatusLocked(track)
     }
 
     // MARK: - Queue Operations
@@ -237,18 +385,29 @@ public final class PlayQueueManager: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
 
-        if !tracksByID.isEmpty {
-            ingestTrackMetaLocked(forIDs: trackIDs, from: tracksByID)
-        }
-
         _originalOrder = trackIDs
+        _originalOrderIDSet = nil
         _stopAfterCurrent = false
 
         guard !trackIDs.isEmpty else {
             _queue = []
             _currentIndex = nil
+            _anchorOriginalIndex = nil
+            if _albumMeta.count > Self.maxRetainedAlbumMetaCount {
+                _albumMeta.removeAll()
+            }
             return
         }
+
+        if _albumMeta.count > Self.maxRetainedAlbumMetaCount && trackIDs.count > Self.maxRetainedAlbumMetaCount {
+            // Drop stale overflow before ingesting a huge new queue without building a 500k Set.
+            _albumMeta.removeAll()
+        }
+
+        if !tracksByID.isEmpty {
+            ingestTrackMetaLocked(forIDs: trackIDs, from: tracksByID)
+        }
+        pruneAlbumMetaToOriginalOrderLocked()
 
         let clampedIndex = max(0, min(index, trackIDs.count - 1))
         let anchorID = trackIDs[clampedIndex]
@@ -286,6 +445,7 @@ public final class PlayQueueManager: @unchecked Sendable {
             _originalOrder.insert(trackID, at: 0)
             _currentIndex = 0
         }
+        _originalOrderIDSet = nil
     }
 
     /// Inserts tracks immediately after the currently playing track (or at index 0 if idle).
@@ -302,6 +462,7 @@ public final class PlayQueueManager: @unchecked Sendable {
             _queue.insert(contentsOf: trackIDs, at: 0)
             _originalOrder.insert(contentsOf: trackIDs, at: 0)
         }
+        _originalOrderIDSet = nil
     }
 
     /// After songs were put into the queue behind the one at `index`.
@@ -323,6 +484,7 @@ public final class PlayQueueManager: @unchecked Sendable {
         defer { lock.unlock() }
         _queue.append(contentsOf: trackIDs)
         _originalOrder.append(contentsOf: trackIDs)
+        _originalOrderIDSet = nil
     }
 
     /// Reorders items in the queue using standard `IndexSet` move semantics while keeping `currentIndex` synced.
@@ -404,14 +566,20 @@ public final class PlayQueueManager: @unchecked Sendable {
                 }
             }
         }
+        _originalOrderIDSet = nil
     }
 
     /// Empties the queue and resets playback position.
+    /// Retains `_albumMeta` below `maxRetainedAlbumMetaCount` so Undo (`restore(from:)`) keeps album-shuffle grouping.
     public func clear() {
         lock.lock()
         defer { lock.unlock() }
         _queue.removeAll()
         _originalOrder.removeAll()
+        _originalOrderIDSet = nil
+        if _albumMeta.count > Self.maxRetainedAlbumMetaCount {
+            _albumMeta.removeAll()
+        }
         _currentIndex = nil
         _anchorOriginalIndex = nil
         _stopAfterCurrent = false
@@ -612,6 +780,7 @@ public final class PlayQueueManager: @unchecked Sendable {
             }
 
             var flattened: [UUID] = []
+            flattened.reserveCapacity(_originalOrder.count)
             if let anchorAlbum {
                 flattened.append(contentsOf: anchorAlbum)
             }
@@ -704,6 +873,8 @@ public final class PlayQueueManager: @unchecked Sendable {
         defer { lock.unlock() }
         _queue = snapshot.queue
         _originalOrder = snapshot.originalOrder.isEmpty ? snapshot.queue : snapshot.originalOrder
+        _originalOrderIDSet = nil
+        pruneAlbumMetaToOriginalOrderLocked()
         if let idx = snapshot.currentIndex, idx >= 0 && idx < _queue.count {
             _currentIndex = idx
         } else {
