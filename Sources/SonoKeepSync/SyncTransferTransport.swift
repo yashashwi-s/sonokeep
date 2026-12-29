@@ -484,7 +484,12 @@ public final class SyncFramedConnection: @unchecked Sendable {
                     }
                     return
                 }
-                let frame = SyncFrame(header: header, payload: content ?? Data())
+                let payload = content ?? Data()
+                guard payload.count == Int(header.payloadLen) else {
+                    continuation.resume(throwing: SyncTransferError.connectionClosed)
+                    return
+                }
+                let frame = SyncFrame(header: header, payload: payload)
                 continuation.resume(returning: frame)
             }
         }
