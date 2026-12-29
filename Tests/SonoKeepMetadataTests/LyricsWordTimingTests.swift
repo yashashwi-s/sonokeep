@@ -164,4 +164,16 @@ final class LyricsWordTimingTests: XCTestCase {
         let both = LyricsData(plainText: "Plain", syncedLRC: "No time")
         XCTAssertEqual(LyricsManager.untimedAsPlain(both), both)
     }
+
+    /// Lyrics moved with "+100 ms" on the Mac stayed where they were on the living room display.
+    func testAnOffsetGoesAlongWithTheLyrics() {
+        let lrc = "[offset:200]\n[00:10.00]One <00:10.50>two"
+        XCTAssertEqual(LyricsManager.addingOffset(0, to: lrc), lrc)
+        let moved = LyricsManager.parseLRC(LyricsManager.addingOffset(0.3, to: lrc)).lines
+        XCTAssertEqual(moved.count, 1)
+        XCTAssertEqual(moved[0].timestampSeconds, 9.5, accuracy: 0.001)
+        XCTAssertEqual(moved[0].words.last?.timestampSeconds ?? 0, 10, accuracy: 0.001)
+        let later = LyricsManager.parseLRC(LyricsManager.addingOffset(-0.1, to: "[00:10.00]One")).lines
+        XCTAssertEqual(later.first?.timestampSeconds ?? 0, 10.1, accuracy: 0.001)
+    }
 }

@@ -246,6 +246,18 @@ public enum LyricsManager {
         return out.joined(separator: "\n")
     }
 
+    /// The same lyrics, to be shown `seconds` earlier. Only the `[offset:]` line changes, so this is quick enough for every second.
+    public static func addingOffset(_ seconds: Double, to lrcText: String) -> String {
+        guard seconds != 0, seconds.isFinite else { return lrcText }
+        let own = lrcText.components(separatedBy: .newlines).compactMap { line -> Double? in
+            let line = line.trimmingCharacters(in: .whitespaces).lowercased()
+            guard line.hasPrefix("[offset:"), line.hasSuffix("]"),
+                  let ms = Double(line.dropFirst(8).dropLast().trimmingCharacters(in: .whitespaces)), ms.isFinite else { return nil }
+            return ms
+        }.last ?? 0
+        return lrcText + "\n[offset:\(Int(clamped: (own + seconds * 1000).rounded()))]"
+    }
+
     /// Converts synced LRC text to clean plain-text lyrics without timestamps or LRC header tags. Lines without a time are kept.
     public static func stripTimestamps(from lrcText: String) -> String {
         guard parseLRC(lrcText).lines.isEmpty else {

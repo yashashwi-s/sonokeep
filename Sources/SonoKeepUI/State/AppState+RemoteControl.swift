@@ -398,7 +398,9 @@ public final class MacRemoteControlCoordinator: ObservableObject {
             shortTermLUFS: shortTermLUFS,
             phaseCorrelation: phaseCorrelation,
             dynamicRangeDR: track?.dynamicRangeDR.map(Double.init),
-            lyricsSyncedLRC: nonEmptyOrNil(lyrics?.syncedLRC ?? track?.lyricsSyncedLRC),
+            lyricsSyncedLRC: nonEmptyOrNil(lyrics?.syncedLRC ?? track?.lyricsSyncedLRC).map {
+                LyricsManager.addingOffset(appState.lyricsSyncOffsetSeconds, to: $0)
+            },
             lyricsPlain: nonEmptyOrNil(lyrics?.plainText ?? track?.lyricsPlain),
             upNextTitle: upNextTrack?.displayTitle,
             upNextArtist: nonEmptyOrNil(upNextTrack?.artistDisplay),
