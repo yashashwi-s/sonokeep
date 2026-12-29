@@ -1413,7 +1413,9 @@ extension AppState {
                         clearedOnDiskFields: [],
                         preserveContentSHA256: false
                     )
-                    Self.copyArtworkFields(from: row, to: &merged)
+                    // A cover that was chosen after this edit stays in the file, so it stays here too.
+                    let isCoverNewer = snapshotUpdatedByID[diskTrack.id].map { $0.artworkHash != current.artworkHash } ?? false
+                    Self.copyArtworkFields(from: isCoverNewer ? current : row, to: &merged)
                     merged.relativePath = row.relativePath
                     merged.replayGainTrackDb = merged.replayGainTrackDb ?? row.replayGainTrackDb
                     merged.replayGainTrackPeak = merged.replayGainTrackPeak ?? row.replayGainTrackPeak
