@@ -1,6 +1,6 @@
 # Second pair of eyes: what the other runs broke or missed
 
-**Last green commit of claude/all: none yet on both.** Best so far: **183cd506, the eighth version** (checked 25 December, 17:28): iPhone and iPad green in all 533 tests; the Mac builds, and one single test of all is red, `InspectorEditTests.testAnEditInTheListKeepsWhatHappenedMeanwhile`. It is red on claude/mac-app too, so not from joining (R-112).
+**Last green commit of claude/all: 4989b28e, the fifteenth version. Mac and iPhone build and pass ALL tests, for the first time (27 December).** This is the safe version; claude/all must never be worse than this for more than one check.
 
 How to use this file: the runs read it and repair their own area; this branch checks the repair afterwards.
 States: open, fixed in <commit>, wrong (looked like a fault and is none).

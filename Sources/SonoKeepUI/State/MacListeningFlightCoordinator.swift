@@ -134,8 +134,8 @@ final class MacListeningFlightCoordinator {
     private var output: FlightOutput?
     @ObservationIgnored private var clock: Task<Void,Never>?
     private var pair: FlightPCM?
-    private var starting = false
-    @ObservationIgnored private var startTask: Task<Void,Never>?
+    var starting = false
+    @ObservationIgnored var startTask: Task<Void,Never>?
     @ObservationIgnored private var job: Task<Void,Never>?
     var phase = Phase.idle
     var flight: ListeningFlight?
@@ -264,11 +264,10 @@ final class MacListeningFlightCoordinator {
                 lease.finish(token,resume: false)
                 throw error
             }
+        } catch is CancellationError {
+            if version == generation { starting = false }
         } catch {
-            if version == generation {
-                if !(error is CancellationError) { message = error.plainText }
-                starting = false
-            }
+            if version == generation { message = error.plainText; starting = false }
         }
     }
 

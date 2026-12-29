@@ -1,22 +1,24 @@
 {
   "area": "all",
-  "updated": "2026-12-25T13:42:56Z",
-  "now": "The ninth version is still being checked on Mac, iPhone and iPad. The tenth is joined and not yet tested. This round is finished; the next one reads the result.",
+  "updated": "2026-12-29T11:45:00Z",
+  "now": "The joined app passed every test on the Mac and on the iPhone. Now the last finished repairs are being joined, and the whole app is read once more in depth.",
   "limits": {
-    "at": "2026-12-25T13:42:32Z",
-    "window": 99,
-    "reset": "2026-12-25T14:50:00Z",
-    "week": 77
+    "at": "2026-12-29T11:17:52Z",
+    "window": 2,
+    "reset": "2026-12-29T14:30:00Z",
+    "week": 8
   },
   "cards": [
     {
       "id": "ALL-1",
       "title": "One version of the app with everything together",
       "type": "test",
-      "status": "testing",
-      "note": "Everything of the four runs is together and builds on Mac, iPhone and iPad. The eighth version passed all 533 tests on iPhone and iPad. On the Mac one single test is red, about editing a title in the list. It is red without the other runs' work too, and probably the test looks at the wrong list. The ninth version, with everything up to half past six and five more repairs, gets its check at seven minutes past seven.",
-      "updated": "2026-12-25T13:14:00Z",
-      "commits": [],
+      "status": "done",
+      "note": "All parts of the app are joined into one version, and it passed every test on the Mac and on the iPhone on 27 December. That version is kept as the safe one. New repairs come on top only when they pass the same tests.",
+      "updated": "2026-12-29T11:45:00Z",
+      "commits": [
+        "4989b28e"
+      ],
       "media": [],
       "comments": []
     },
