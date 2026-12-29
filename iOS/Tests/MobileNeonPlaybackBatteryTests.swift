@@ -483,7 +483,7 @@ final class MobileNeonPlaybackBatteryTests: XCTestCase {
         try await engine.play(track: track, startPaused: true)
 
         // The buffer is full, and the loop waits, when nothing has woken it for a while. How long the filling takes depends on the machine.
-        var wakeupsBefore = -1
+        var wakeupsBefore = engine.decodeLoopWaitWakeupsForTesting &+ 1
         for _ in 0..<50 where wakeupsBefore != engine.decodeLoopWaitWakeupsForTesting {
             wakeupsBefore = engine.decodeLoopWaitWakeupsForTesting
             try? await Task.sleep(for: .milliseconds(200))
