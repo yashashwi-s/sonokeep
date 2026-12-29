@@ -293,6 +293,7 @@ public struct PortableSyncProfileState: Codable, Sendable, Hashable {
     public var entries: [String: SyncedTrackRecord]
     public var playlistPaths: [String]
     public var coverPaths: [String]
+    public var coverSizes: [String: Int64]?
 
     public init(
         profileID: UUID,
@@ -300,7 +301,8 @@ public struct PortableSyncProfileState: Codable, Sendable, Hashable {
         lastSyncedAt: Date = Date(),
         entries: [String: SyncedTrackRecord] = [:],
         playlistPaths: [String] = [],
-        coverPaths: [String] = []
+        coverPaths: [String] = [],
+        coverSizes: [String: Int64]? = nil
     ) {
         self.profileID = profileID
         self.deviceKind = deviceKind
@@ -308,10 +310,11 @@ public struct PortableSyncProfileState: Codable, Sendable, Hashable {
         self.entries = entries
         self.playlistPaths = playlistPaths
         self.coverPaths = coverPaths
+        self.coverSizes = coverSizes
     }
 
     enum CodingKeys: String, CodingKey {
-        case profileID, deviceKind, lastSyncedAt, entries, playlistPaths, coverPaths
+        case profileID, deviceKind, lastSyncedAt, entries, playlistPaths, coverPaths, coverSizes
     }
 
     public init(from decoder: Decoder) throws {
@@ -322,6 +325,7 @@ public struct PortableSyncProfileState: Codable, Sendable, Hashable {
         self.entries = try c.decodeIfPresent([String: SyncedTrackRecord].self, forKey: .entries) ?? [:]
         self.playlistPaths = try c.decodeIfPresent([String].self, forKey: .playlistPaths) ?? []
         self.coverPaths = try c.decodeIfPresent([String].self, forKey: .coverPaths) ?? []
+        self.coverSizes = try c.decodeIfPresent([String: Int64].self, forKey: .coverSizes)
     }
 }
 
@@ -340,6 +344,8 @@ public struct PortableSyncManifest: Codable, Sendable, Hashable {
     public var playlistPaths: [String]
     /// P1-2: Relative paths of `cover.jpg` files explicitly written by SonoKeep (never prune user-owned cover art).
     public var coverPaths: [String]
+    /// How large each of them was when it was written. One of another size is the user's own. Version 1.0 leaves this out.
+    public var coverSizes: [String: Int64]?
     /// Lists belonging to other sync targets (or other Macs) that share this drive folder.
     /// Optional so older versions still decode this file and older files decode with `nil`.
     public var otherProfiles: [String: PortableSyncProfileState]?
@@ -352,6 +358,7 @@ public struct PortableSyncManifest: Codable, Sendable, Hashable {
         entries: [String: SyncedTrackRecord] = [:],
         playlistPaths: [String] = [],
         coverPaths: [String] = [],
+        coverSizes: [String: Int64]? = nil,
         otherProfiles: [String: PortableSyncProfileState]? = nil
     ) {
         self.schemaVersion = schemaVersion
@@ -361,11 +368,12 @@ public struct PortableSyncManifest: Codable, Sendable, Hashable {
         self.entries = entries
         self.playlistPaths = playlistPaths
         self.coverPaths = coverPaths
+        self.coverSizes = coverSizes
         self.otherProfiles = otherProfiles
     }
 
     enum CodingKeys: String, CodingKey {
-        case schemaVersion, profileID, deviceKind, lastSyncedAt, entries, playlistPaths, coverPaths, otherProfiles
+        case schemaVersion, profileID, deviceKind, lastSyncedAt, entries, playlistPaths, coverPaths, coverSizes, otherProfiles
     }
 
     public init(from decoder: Decoder) throws {
@@ -377,6 +385,7 @@ public struct PortableSyncManifest: Codable, Sendable, Hashable {
         self.entries = try c.decodeIfPresent([String: SyncedTrackRecord].self, forKey: .entries) ?? [:]
         self.playlistPaths = try c.decodeIfPresent([String].self, forKey: .playlistPaths) ?? []
         self.coverPaths = try c.decodeIfPresent([String].self, forKey: .coverPaths) ?? []
+        self.coverSizes = try c.decodeIfPresent([String: Int64].self, forKey: .coverSizes)
         self.otherProfiles = try c.decodeIfPresent([String: PortableSyncProfileState].self, forKey: .otherProfiles)
     }
 
@@ -407,7 +416,8 @@ public struct PortableSyncManifest: Codable, Sendable, Hashable {
                 lastSyncedAt: self.lastSyncedAt,
                 entries: self.entries,
                 playlistPaths: self.playlistPaths,
-                coverPaths: self.coverPaths
+                coverPaths: self.coverPaths,
+                coverSizes: self.coverSizes
             )
         }
         return otherProfiles?[targetProfileID.uuidString]
@@ -423,7 +433,8 @@ public struct PortableSyncManifest: Codable, Sendable, Hashable {
                 lastSyncedAt: self.lastSyncedAt,
                 entries: self.entries,
                 playlistPaths: self.playlistPaths,
-                coverPaths: self.coverPaths
+                coverPaths: self.coverPaths,
+                coverSizes: self.coverSizes
             )
         }
         return others
@@ -438,7 +449,8 @@ public struct PortableSyncManifest: Codable, Sendable, Hashable {
             lastSyncedAt: self.lastSyncedAt,
             entries: self.entries,
             playlistPaths: self.playlistPaths,
-            coverPaths: self.coverPaths
+            coverPaths: self.coverPaths,
+            coverSizes: self.coverSizes
         )
         if let existing = others.removeValue(forKey: id.uuidString) {
             self.profileID = existing.profileID
@@ -447,6 +459,7 @@ public struct PortableSyncManifest: Codable, Sendable, Hashable {
             self.entries = existing.entries
             self.playlistPaths = existing.playlistPaths
             self.coverPaths = existing.coverPaths
+            self.coverSizes = existing.coverSizes
         } else {
             self.profileID = id
             self.deviceKind = deviceKind
@@ -454,6 +467,7 @@ public struct PortableSyncManifest: Codable, Sendable, Hashable {
             self.entries = [:]
             self.playlistPaths = []
             self.coverPaths = []
+            self.coverSizes = nil
         }
         self.otherProfiles = others.isEmpty ? nil : others
     }
@@ -648,6 +662,7 @@ public final class PortableFolderSyncEngine: Sendable {
         var trackID: UUID
         var record: SyncedTrackRecord?
         var coverPath: String?
+        var coverSize: Int64? = nil
         var playlistPath: String? = nil
         var timestamp: Date
     }
@@ -1007,8 +1022,12 @@ public final class PortableFolderSyncEngine: Sendable {
                     }
                     // Noted before it is written, so it may not have come that far.
                     if let cover = event.coverPath, Self.isSyntacticallySafeRelativePath(cover),
-                       FileManager.default.fileExists(atPath: destinationURL.appendingPathComponent(cover).path) {
+                       let size = Self.fileFacts(of: destinationURL.appendingPathComponent(cover))?.size,
+                       event.coverSize == nil || event.coverSize == size {
                         coverSet.insert(cover)
+                        var sizes = manifest?.coverSizes ?? [:]
+                        sizes[cover] = size
+                        manifest?.coverSizes = sizes
                     }
                 case .playlist:
                     if let playlist = event.playlistPath, Self.isSyntacticallySafeRelativePath(playlist),
@@ -1029,6 +1048,12 @@ public final class PortableFolderSyncEngine: Sendable {
         }
 
         return manifest
+    }
+
+    private static func fileFacts(of url: URL) -> (size: Int64, modified: Date)? {
+        guard let facts = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let size = (facts[.size] as? NSNumber)?.int64Value else { return nil }
+        return (size, facts[.modificationDate] as? Date ?? .distantPast)
     }
 
     /// Returns whether the whole line is in the journal. On a full drive it is not.
@@ -1492,6 +1517,7 @@ public final class PortableFolderSyncEngine: Sendable {
             entries: ownEntries,
             playlistPaths: ownPlaylists,
             coverPaths: ownCovers,
+            coverSizes: ownPriorState?.coverSizes,
             otherProfiles: otherProfilesMap.isEmpty ? nil : otherProfilesMap
         )
 
@@ -1624,6 +1650,17 @@ public final class PortableFolderSyncEngine: Sendable {
             var writtenAlbumFolders = Set<String>()
             var writtenPlaylistPaths: [String] = ownInitialState?.playlistPaths ?? []
             var managedCoverPaths: Set<String> = Set(ownInitialState?.coverPaths ?? [])
+            var coverSizes = ownInitialState?.coverSizes ?? [:]
+            for path in managedCoverPaths where coverSizes[path] == nil {
+                // Written by version 1.0. One that is newer than its last sync was put there by somebody else. Two hours are
+                // for drives that store the time without its zone.
+                guard let facts = Self.fileFacts(of: destinationURL.appendingPathComponent(path)) else { continue }
+                if facts.modified.timeIntervalSince(ownInitialState?.lastSyncedAt ?? .distantPast) < 7_200 {
+                    coverSizes[path] = facts.size
+                } else {
+                    managedCoverPaths.remove(path)
+                }
+            }
             var managedCoverLowerPaths: Set<String> = Set(managedCoverPaths.map { $0.precomposedStringWithCanonicalMapping.lowercased() })
             // P2: Only populate paths for tracks that were actually skipped or synced cleanly (never failed tracks).
             var updatedTrackPaths: [UUID: String] = [:]
@@ -1638,6 +1675,7 @@ public final class PortableFolderSyncEngine: Sendable {
                 guard managedCoverLowerPaths.contains(coverNorm), !otherCoverLowerPaths.contains(coverNorm) else { return false }
                 return managedCoverPaths.contains { existing in
                     existing.precomposedStringWithCanonicalMapping.lowercased() == coverNorm
+                        && coverSizes[existing] == Self.fileFacts(of: coverURL)?.size
                         && Self.isSafeRelativePath(existing, inside: destinationURL)
                         && Self.isSameFileOnDisk(destinationURL.appendingPathComponent(existing), coverURL)
                 }
@@ -1722,6 +1760,7 @@ public final class PortableFolderSyncEngine: Sendable {
                     entries: manifestEntries,
                     playlistPaths: writtenPlaylistPaths,
                     coverPaths: Array(managedCoverPaths).sorted(),
+                    coverSizes: coverSizes.filter { managedCoverPaths.contains($0.key) },
                     otherProfiles: otherProfilesMap.isEmpty ? nil : otherProfilesMap
                 )
             }
@@ -2092,20 +2131,21 @@ public final class PortableFolderSyncEngine: Sendable {
                                         at: coverDest,
                                         norm: coverRel.precomposedStringWithCanonicalMapping.lowercased()
                                     )
-                                    if !fm.fileExists(atPath: coverDest.path) || (coverChanged && isOwnCover) {
+                                    if !fm.fileExists(atPath: coverDest.path) || (coverChanged && isOwnCover),
+                                       let jpeg = Self.loadBaselineJPEGArtwork(
+                                           from: sourceURL, maxDimensionPx: profile.artworkPolicy.maxDimensionPx
+                                       ) {
                                         self.appendJournalEvent(
                                             PortableSyncJournalEvent(
                                                 kind: .upsert, profileID: profile.id, deviceKind: profile.deviceKind,
-                                                trackID: track.id, record: nil, coverPath: coverRel, timestamp: Date()
+                                                trackID: track.id, record: nil, coverPath: coverRel,
+                                                coverSize: Int64(jpeg.count), timestamp: Date()
                                             ),
                                             to: destinationURL
                                         )
-                                        if Self.writeFolderCoverIfAvailable(
-                                            sourceTrackURL: sourceURL,
-                                            to: coverDest,
-                                            maxDimensionPx: profile.artworkPolicy.maxDimensionPx
-                                        ) {
+                                        if Self.writeFolderCover(jpeg, to: coverDest) {
                                             managedCoverPaths.insert(coverRel)
+                                            coverSizes[coverRel] = Int64(jpeg.count)
                                             managedCoverLowerPaths.insert(coverRel.precomposedStringWithCanonicalMapping.lowercased())
                                         }
                                         companions.removeCompanion(of: coverDest)
@@ -2986,13 +3026,7 @@ public final class PortableFolderSyncEngine: Sendable {
         return outData as Data
     }
 
-    @discardableResult
-    private static func writeFolderCoverIfAvailable(
-        sourceTrackURL: URL,
-        to destinationCoverURL: URL,
-        maxDimensionPx: Int
-    ) -> Bool {
-        guard let jpeg = loadBaselineJPEGArtwork(from: sourceTrackURL, maxDimensionPx: maxDimensionPx) else { return false }
+    private static func writeFolderCover(_ jpeg: Data, to destinationCoverURL: URL) -> Bool {
         let fm = FileManager.default
         // One of the names that the next sync clears away when the drive was pulled out in between.
         let tmpURL = destinationCoverURL.deletingLastPathComponent().appendingPathComponent(".sksync.tmp.\(UUID().uuidString).jpg")
