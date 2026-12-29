@@ -1166,35 +1166,52 @@ public final class EqualizerDSP: @unchecked Sendable {
         let profile = settings.headphoneProfileID.flatMap { HeadphoneProfile.resolve(id: $0) }
         let rate = max(8_000, sampleRate)
         let highest = min(20_000, rate * 0.495)
-        let bands = (settings.isEnabled ? settings.parametricBands : []) + (profile?.bands ?? [])
-        let around = bands.filter(\.isEnabled).flatMap { band -> [Double] in
-            let centre = min(max(band.frequencyHz, 1), rate * 0.495)
-            var peaks = [centre]
-            if band.filterType == .lowShelf || band.filterType == .highShelf {
-                // The hump of a steep shelf lies beside its frequency.
-                peaks += [band.gainDb, -band.gainDb].map {
-                    atan(tan(Double.pi * centre / rate) * pow(10, $0 / 80)) * rate / Double.pi
+        let graphic = zip(EQPreset.graphicFrequenciesHz, settings.graphicGainsDb).map {
+            EQBand(frequencyHz: $0, gainDb: abs($1) > 1e-4 ? $1 : 0, q: graphicBandQ)
+        }
+        let own = settings.isEnabled ? graphic + settings.parametricBands.filter(\.isEnabled) : []
+        let correction = (profile?.bands ?? []).filter(\.isEnabled)
+
+        func highestPoint(of bands: [EQBand]) -> Double {
+            let filters = bands.map {
+                BiquadCoefficients.design(type: $0.filterType, frequencyHz: $0.frequencyHz, sampleRate: rate, gainDb: $0.gainDb, q: $0.q)
+            }.filter { !$0.isIdentity }
+            func level(_ hz: Double) -> Double {
+                filters.reduce(0) { $0 + $1.magnitudeResponseDb(atFrequencyHz: hz, sampleRate: rate) }
+            }
+            let around = bands.flatMap { band -> [Double] in
+                let centre = min(max(band.frequencyHz, 1), rate * 0.495)
+                var peaks = [centre]
+                if band.filterType == .lowShelf || band.filterType == .highShelf {
+                    // The hump of a steep shelf lies beside its frequency.
+                    peaks += [band.gainDb, -band.gainDb].map {
+                        atan(tan(Double.pi * centre / rate) * pow(10, $0 / 80)) * rate / Double.pi
+                    }
+                }
+                return peaks.flatMap { peak in [-0.5, -0.25, 0, 0.25, 0.5].map { peak * pow(2, $0 / max(0.7, band.q)) } }
+            }
+            let grid = (logarithmicPlotFrequencies(count: 80, maxHz: highest) + around.filter { (20...highest).contains($0) }).sorted()
+            let levels = grid.map(level)
+            var best = levels.max() ?? 0
+            // Between the points around each of the highest humps, where neighbouring filters push the top aside.
+            let humps = levels.indices.filter { i in
+                (i == 0 || levels[i] >= levels[i - 1]) && (i == levels.count - 1 || levels[i] >= levels[i + 1])
+            }
+            for hump in humps.sorted(by: { levels[$0] > levels[$1] }).prefix(4) {
+                var low = grid[max(0, hump - 1)], high = grid[min(grid.count - 1, hump + 1)]
+                for _ in 0..<3 where high > low {
+                    let points = (0...8).map { low + Double($0) * (high - low) / 8 }
+                    let read = points.map(level)
+                    let top = read.indices.max { read[$0] < read[$1] } ?? 0
+                    best = max(best, read[top])
+                    (low, high) = (points[max(0, top - 1)], points[min(8, top + 1)])
                 }
             }
-            return peaks.flatMap { peak in [-0.5, -0.25, 0, 0.25, 0.5].map { peak * pow(2, $0 / max(0.7, band.q)) } }
+            return best
         }
-        let freqs = logarithmicPlotFrequencies(count: 80, maxHz: highest) + around.filter { (20...highest).contains($0) }
-        let netCurve = frequencyResponseCurve(
-            settings: settings,
-            frequenciesHz: freqs,
-            sampleRate: sampleRate,
-            includePreamp: true,
-            includeHeadphoneProfile: true
-        )
-        let peakWithCurrentPreamp = max(0.0, netCurve.max() ?? 0.0)
-        let rawCurveWithoutUserPreamp = frequencyResponseCurve(
-            settings: settings,
-            frequenciesHz: freqs,
-            sampleRate: sampleRate,
-            includePreamp: false,
-            includeHeadphoneProfile: false
-        )
-        let maxUserBoost = max(0.0, rawCurveWithoutUserPreamp.max() ?? 0.0)
+        let preamps = (settings.isEnabled ? settings.preampDb : 0) + (profile?.preampDb ?? 0)
+        let peakWithCurrentPreamp = max(0.0, highestPoint(of: own + correction) + preamps)
+        let maxUserBoost = max(0.0, highestPoint(of: own))
         // A hundredth of a decibel over a step is what is left of the reading, not a reason for the next step.
         let safePreamp = max(-18.0, min(0.0, -((maxUserBoost - 0.01) * 2.0).rounded(.up) / 2.0))
         return (peakWithCurrentPreamp, safePreamp)
