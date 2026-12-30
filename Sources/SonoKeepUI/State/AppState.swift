@@ -3957,6 +3957,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.resolvedTrackCache = self.resolvedTrackCache.filter { retainIDs.contains($0.key) }
                 if let ct = self.currentTrack { self.resolvedTrackCache[ct.id] = ct }
                 await readKeptRowsAgain()
+                showCurrentTrackAsSaved(currentTrack.flatMap { resolvedTrackCache[$0.id] })
                 self.libraryDataRevision &+= 1
                 await syncSkippedInAutomationCacheFromDB()
                 if keepsSongs { await startLargeLibraryHydrationIfNeeded(again: true)?.value }
@@ -3981,6 +3982,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             dict.reserveCapacity(tracks.count)
             for t in tracks { dict[t.id] = t }
             self.tracksByID = dict
+            showCurrentTrackAsSaved(currentTrack.flatMap { dict[$0.id] })
             let skippedIDs = Set(tracks.filter(\.isSkippedInAutomation).map(\.id))
             self.skippedInAutomationTrackIDs = skippedIDs
             queueManager.setSkippedInAutomationIDs(skippedIDs)
@@ -3990,6 +3992,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         } catch {
             showToast(String(localized: "Database Read Error"), detail: error.plainText, isError: true)
         }
+    }
+
+    /// The player and the menus take the heart, the stars and the file from `currentTrack`. A sync, an import or a moved
+    /// folder only changes the database.
+    private func showCurrentTrackAsSaved(_ saved: Track?) {
+        guard var saved, let current = currentTrack, saved.id == current.id else { return }
+        // Rows of a list come without it.
+        if saved.waveformPeaks.isEmpty { saved.waveformPeaks = current.waveformPeaks }
+        if saved != current { currentTrack = saved }
     }
 
     /// Incrementally patches `allTracks` and `tracksByID` without reloading the entire SQLite library.
