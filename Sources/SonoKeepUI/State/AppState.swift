@@ -8926,6 +8926,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     }
                 }
                 var rowsElsewhere: [String: [TrackScanFingerprint]]?
+                // Songs another player told about whose files are not where it had them, and how many songs had no music folder then.
+                var neverRead: (count: Int, rows: [Track], songs: MovedSongs)?
                 var adoptedRowIDs = Set<UUID>()
                 // Tracks of a CUE sheet that no longer lists them, or that was deleted.
                 var unlistedCueRowIDs = Set<UUID>()
@@ -8934,6 +8936,24 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
                 /// The library row of a song whose file is gone from its old place and now found at `url`.
                 func movedRow(to url: URL, song: Track, size: Int64?, modified: Date?) async -> Track? {
+                    if let row = await rowMovedInSonoKeep(to: url, song: song, size: size, modified: modified) { return row }
+                    // An import can bring some while this scan runs.
+                    guard let count = try? await db.countTracksOfNoSource(), count > 0 else { return nil }
+                    if neverRead == nil || count > neverRead!.count {
+                        let ids = ((try? await db.fetchScanManifestOfNoSource()) ?? [:]).values.joined()
+                            .filter { $0.cueTrackNumber == nil && MovedSongs.isGone($0.filePath) }.map(\.id)
+                        let rows = (try? await db.fetchTracks(ids: ids)) ?? []
+                        neverRead = (count, rows, MovedSongs(rows))
+                    }
+                    guard let found = neverRead, let index = found.songs.index(of: song), !adoptedRowIDs.contains(found.rows[index].id),
+                          // As it is now: it can have been rated or removed meanwhile.
+                          let row = try? await db.fetchTracks(ids: [found.rows[index].id], includeBlobs: true).first,
+                          row.filePath == found.rows[index].filePath else { return nil }
+                    adoptedRowIDs.insert(row.id)
+                    return row
+                }
+
+                func rowMovedInSonoKeep(to url: URL, song: Track, size: Int64?, modified: Date?) async -> Track? {
                     guard let size, let modified else { return nil }
                     let key = Self.sizeAndTimeKey(size, modified, cueTrack: song.cueTrackNumber)
                     func candidates(among rows: [String: [TrackScanFingerprint]]) -> [UUID] {
@@ -9765,6 +9785,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 var track = track
                 if track.sourceID == nil {
                     track.sourceID = Self.resolveMatchingSourceID(forFilePath: track.filePath, sources: sources)
+                    // The scan of this folder was stopped or still runs. With the size the other player knows, the file would
+                    // pass for read, and never get its cover, length and quality.
+                    if track.sourceID != nil, FileManager.default.fileExists(atPath: track.filePath) { track.fileSize = 0 }
                 }
                 return track
             }
