@@ -232,7 +232,7 @@ extension AppState {
         // one whose match is gone again.
         let known = try await database.fetchTracks(ids: matches.map(\.trackID), includeBlobs: true)
         // Asking a server for thousands of files takes many seconds, so the window does not wait for it.
-        let (rows, volumes) = await Task.detached(priority: .userInitiated) { () -> ([Track], [UUID: String]) in
+        let (foundIDs, volumes) = await Task.detached(priority: .userInitiated) { () -> ([UUID], [UUID: String]) in
             let rows = known.filter { row in
                 guard let match = matchByID[row.id] else { return false }
                 return !FileManager.default.fileExists(atPath: row.filePath)
@@ -243,8 +243,10 @@ extension AppState {
                 guard let match = matchByID[row.id] else { continue }
                 volumes[row.id] = try? URL(fileURLWithPath: match.candidatePath).resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString
             }
-            return (rows, volumes)
+            return (rows.map(\.id), volumes)
         }.value
+        // As they are now: one can have been rated or played meanwhile.
+        let rows = try await database.fetchTracks(ids: foundIDs, includeBlobs: true)
         let operationName = String(localized: "Relink Moved Files (\(rows.count))")
         var transaction = TagEditTransaction(operationName: operationName, modifiedFilesOnDisk: false)
         var updated: [UUID: Track] = [:]

@@ -8845,6 +8845,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             guard database === library else { return }
             if let moved = sources.first(where: { $0.id == source.id }), moved.rootPath != source.rootPath {
                 if moved.watchEnabled { try? folderWatcher.startWatching(source: moved) }
+                runningWork.end(work) // The scan of the new place says itself what it does, and has its own Stop.
                 return await performScan(of: moved, isMacAppStore: isMacAppStore, streamingConfig: streamingConfig)
             }
             try? await database.markSourceOffline(sourceID: source.id, isOffline: true)
@@ -9537,9 +9538,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.tagTransactions = (try? await db.fetchTagTransactions(limit: 100)) ?? self.tagTransactions
             }
 
-            // Moved to another drive on another computer, or while nobody watched: the copy came into the library first.
+            // Moved to another drive on another computer, or while nobody watched: the copy came into the library first. One that
+            // was there at the last scan already is no new place of the song, but a backup.
             if isStillThere, !scanSummary.missing.isEmpty, sources.count > 1 {
-                await handOver(scanSummary.missing, toFreshCopiesIn: db, addedSince: .distantPast) { self.database === db && !self.isSwitchingLibrary }
+                await handOver(scanSummary.missing, toFreshCopiesIn: db, addedSince: source.lastScanDate ?? .distantPast) { self.database === db && !self.isSwitchingLibrary }
             }
 
             // The folder may have been changed, or removed, while the scan was running. A removed one must not come back.

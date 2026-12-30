@@ -667,7 +667,8 @@ extension LibraryDatabase {
     public func replaceTracks(_ replacements: [UUID: UUID], originDeviceID: String = "local") throws {
         guard !replacements.isEmpty else { return }
         let handle = try requireHandle()
-        try withTransaction {
+        // Transactions inside each other made this take minutes for the songs of a whole drive.
+        try withTransaction(joins: true) {
             let playlistStmt = try prepare("SELECT DISTINCT playlist_id FROM manual_playlist_tracks WHERE track_id = ?;")
             defer { sqlite3_finalize(playlistStmt) }
             var playlistIDs = Set<UUID>()
@@ -723,7 +724,7 @@ extension LibraryDatabase {
                 }
             }
 
-            try deleteTracks(ids: Array(replacements.keys), originDeviceID: originDeviceID)
+            try deleteTracks(ids: Array(replacements.keys), originDeviceID: originDeviceID, joinsTransaction: true)
         }
     }
 
@@ -771,7 +772,7 @@ extension LibraryDatabase {
                 }
                 kept[keptID] = track
             }
-            try upsertTracks(Array(kept.values))
+            try upsertTracks(Array(kept.values), originDeviceID: "local", joinsTransaction: true)
             try replaceTracks(replacements.filter { kept[$0.value] != nil })
         }
     }
