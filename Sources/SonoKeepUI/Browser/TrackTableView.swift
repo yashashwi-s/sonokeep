@@ -5400,6 +5400,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 // immune to Shift-click races. A scan can move the rows while the menu is open; the menu keeps its songs.
                 let chosenIDs: Task<[UUID], Never>?
                 if useSelectedRows, targetRowIndexes.count > 1 {
+                    // What the user sees of the chosen songs, at this moment.
+                    let seen = shownRows.filter { targetRowIndexes.contains($0.key) }.sorted { $0.key < $1.key }.map(\.value.id)
                     chosenIDs = Task<[UUID], Never> { [appState] () async -> [UUID] in
                         let ids = (try? await store.trackIDs(
                             atRowIndexes: targetRowIndexes,
@@ -5411,7 +5413,11 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                         // The list has changed and the table does not show it yet: then these are the neighbours of the
                         // selected songs, and the menu could remove them.
                         let selected = await appState.awaitResolvedSelectedTrackIDs()
-                        if selected.isEmpty || Set(ids).isSubset(of: selected) { return ids }
+                        guard !selected.isEmpty, Set(seen).isSubset(of: selected) else {
+                            // Something else was selected since. The menu is still about the songs it was opened for.
+                            return Set(seen).isSubset(of: ids) ? ids : seen
+                        }
+                        if Set(ids).isSubset(of: selected) { return ids }
                         return await appState.resolveOrderedTrackIDs(matching: selected)
                     }
                 } else {
