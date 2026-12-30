@@ -687,6 +687,7 @@ public actor SyncParallelTCPPool {
                 byteOffset: writer.currentByteOffset,
                 maxLength: safeChunkSize,
                 preferAAC256: preferAAC256,
+                peerID: identity,
                 maxRetries: maxChunkRetries
             )
         } catch SyncTransferError.remoteError(let problem) where writer.currentByteOffset > 0 {
@@ -698,6 +699,7 @@ public actor SyncParallelTCPPool {
                 byteOffset: 0,
                 maxLength: safeChunkSize,
                 preferAAC256: preferAAC256,
+                peerID: identity,
                 maxRetries: maxChunkRetries
             ), start.meta.totalBytes < writer.currentByteOffset else {
                 throw SyncTransferError.remoteError(problem)
@@ -716,6 +718,7 @@ public actor SyncParallelTCPPool {
                 byteOffset: 0,
                 maxLength: safeChunkSize,
                 preferAAC256: preferAAC256,
+                peerID: identity,
                 maxRetries: maxChunkRetries
             )
         }
@@ -776,6 +779,7 @@ public actor SyncParallelTCPPool {
                             byteOffset: offset,
                             maxLength: safeChunkSize,
                             preferAAC256: preferAAC256,
+                            peerID: self.identity,
                             maxRetries: maxChunkRetries
                         )
                         return (slotIdx, resp)
@@ -821,6 +825,7 @@ public actor SyncParallelTCPPool {
         byteOffset: Int64,
         maxLength: Int,
         preferAAC256: Bool,
+        peerID: String,
         maxRetries: Int
     ) async throws -> SyncFileChunkResponseMessage {
         try await Self.fetchChunkWithRetryStatic(
@@ -829,6 +834,7 @@ public actor SyncParallelTCPPool {
             byteOffset: byteOffset,
             maxLength: maxLength,
             preferAAC256: preferAAC256,
+            peerID: peerID,
             maxRetries: maxRetries
         )
     }
@@ -839,6 +845,7 @@ public actor SyncParallelTCPPool {
         byteOffset: Int64,
         maxLength: Int,
         preferAAC256: Bool,
+        peerID: String,
         maxRetries: Int
     ) async throws -> SyncFileChunkResponseMessage {
         let attempts = max(1, maxRetries)
@@ -847,7 +854,8 @@ public actor SyncParallelTCPPool {
                 contentSHA256: contentSHA256,
                 byteOffset: byteOffset,
                 maxLength: maxLength,
-                preferAAC256: preferAAC256
+                preferAAC256: preferAAC256,
+                peerID: peerID
             )
             let reqFrame = try SyncFrame.json(msgType: .fileChunkReq, body: req)
             // Turning a long song into AAC happens before the first answer and can take minutes.

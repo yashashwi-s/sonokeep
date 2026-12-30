@@ -4165,6 +4165,19 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
     }
 
+    /// A sync brought another file for this song. Returns `false` while the one before is played or ready to follow: it has to
+    /// be opened again when the output changes.
+    func takeNewFile(of song: Track) -> Bool {
+        let isInUse = currentTrack?.id == song.id || nextTrackCandidate()?.id == song.id
+            || activeAuditionSnapshot?.track?.id == song.id
+        if var held = activeAuditionSnapshot {
+            for place in held.queue.indices where held.queue[place].id == song.id { held.queue[place].filePath = song.filePath }
+            activeAuditionSnapshot = held
+        }
+        syncUpdatedTracks([song])
+        return !isInUse
+    }
+
     /// A download from a server changed its folder. The song that plays goes on, and the queue finds the others again.
     func songFileDidMove(from oldPath: String, to newPath: String) {
         engine.songFileDidMove(from: oldPath, to: newPath)

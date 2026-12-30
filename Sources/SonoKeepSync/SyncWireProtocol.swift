@@ -693,13 +693,18 @@ public struct SyncFileChunkRequestMessage: Codable, Sendable, Hashable {
     public let byteOffset: Int64
     public let maxLength: Int
     public let preferAAC256: Bool
+    /// Which device asks. With several paired devices the connection for songs does not tell. Anybody with a key can write
+    /// anything here, so it only decides about "Cancel" and what is shown, never about rights.
+    public let peerID: String?
 
     public init(
         contentSHA256: String,
         byteOffset: Int64,
         maxLength: Int = SyncWireConstants.defaultChunkSize,
-        preferAAC256: Bool = false
+        preferAAC256: Bool = false,
+        peerID: String? = nil
     ) {
+        self.peerID = peerID
         self.contentSHA256 = contentSHA256
         self.byteOffset = max(0, byteOffset)
         self.maxLength = max(1, min(maxLength, Int(SyncWireConstants.maxPayloadLength) - 4096))
@@ -707,7 +712,7 @@ public struct SyncFileChunkRequestMessage: Codable, Sendable, Hashable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case contentSHA256, byteOffset, maxLength, preferAAC256
+        case contentSHA256, byteOffset, maxLength, preferAAC256, peerID
     }
 
     /// Decodes through the clamping initializer, because the values come from another device.
@@ -717,7 +722,8 @@ public struct SyncFileChunkRequestMessage: Codable, Sendable, Hashable {
             contentSHA256: try c.decode(String.self, forKey: .contentSHA256),
             byteOffset: try c.decode(Int64.self, forKey: .byteOffset),
             maxLength: try c.decode(Int.self, forKey: .maxLength),
-            preferAAC256: try c.decode(Bool.self, forKey: .preferAAC256)
+            preferAAC256: try c.decode(Bool.self, forKey: .preferAAC256),
+            peerID: try c.decodeIfPresent(String.self, forKey: .peerID)
         )
     }
 }

@@ -430,6 +430,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private var isStartingSync = false
     /// Stop means stop: automatic sync waits until the app was closed and opened again, or the choice of music changes.
     private var stoppedByUser = false
+    /// Tells the player that a song has another file now. `false` while it still uses the old one.
+    var playerTakesFile: ((Track) -> Bool)?
     /// Pages that show nearby Macs. The search goes on while one of them is open.
     private var discoveryViewers: Set<UUID> = []
     private var sidecarSyncTailTask: Task<Void, Never>?
@@ -1094,11 +1096,17 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         )
     }
 
+    /// Stop came after every wish that is announced now, so none of them starts the sync again.
+    private func noteStop() {
+        stoppedByUser = true
+        for mac in discoveredMacs { answeredWishes[mac.peerID] = mac.wish ?? "" }
+    }
+
     public func cancelSync() {
         autoSyncDebounceTask?.cancel()
         autoSyncDebounceTask = nil
         isBackgroundExpirationActive = false
-        if isActivelySyncing { stoppedByUser = true }
+        if isActivelySyncing { noteStop() }
         activeSyncTask?.cancel()
         if let session = activeSession {
             activeSession = nil
@@ -1289,6 +1297,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                         manager.persistedState.peerMetadata[peerID]?.removedOnDeviceTrackIDs.contains(trackID) == true
                     }
                 },
+                playerTakesFile: { [weak self] song in
+                    guard let manager = self else { return true }
+                    return await MainActor.run { manager.playerTakesFile?(song) ?? true }
+                },
                 onProgress: { [weak self] progress in
                     guard let manager = self else { return }
                     await MainActor.run {
@@ -1460,7 +1472,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         } catch SyncTransferError.remoteError(let message) where message.code == .stopped {
             // Cancel on the Mac is the same as Stop here.
             savePersistedState()
-            stoppedByUser = true
+            noteStop()
             backgroundTasks.finishContinuedTask(success: false)
             phase = .idle
             throw CancellationError()
@@ -4242,7 +4254,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
     /// "Sync Now" was pressed on this Mac since the last sync with it.
     private func isAskedFor(by mac: SyncDiscoveredMac) -> Bool {
-        guard let wish = mac.wish, let answered = answeredWishes[mac.peerID] else { return false }
+        guard let wish = mac.wish, mac.isWish(forPeer: localPeerID), let answered = answeredWishes[mac.peerID] else { return false }
         return wish != answered
     }
 
