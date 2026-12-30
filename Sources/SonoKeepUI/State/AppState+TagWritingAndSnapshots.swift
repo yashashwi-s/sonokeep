@@ -763,6 +763,19 @@ extension AppState {
             }
             return (true, detail, nil, transaction, finalTracks)
         } catch {
+            // The files have their new tags, only the library does not. Undo puts the files back. Who moved them does that alone.
+            let written = snapshots.filter { fileTagsBeforeWrite[$0.trackID] != nil }
+            if !written.isEmpty, fileMoves.isEmpty, activeLibraryGeneration == startLibraryGen, let undoManager {
+                registerTagCommitUndo(
+                    transaction: TagEditTransaction(
+                        id: txID, operationName: operationName, snapshots: written, writePolicyAtCommit: policy, modifiedFilesOnDisk: true
+                    ),
+                    redoTracks: updatedTracks.filter { fileTagsBeforeWrite[$0.id] != nil },
+                    operationName: operationName,
+                    artworkEdits: artworkEdits,
+                    on: undoManager
+                )
+            }
             if !suppressToast {
                 showToast(String(localized: "Save Failed"), detail: error.plainText, isError: true)
             }

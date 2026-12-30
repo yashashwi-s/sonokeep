@@ -756,8 +756,14 @@ extension AppState {
         guard let row = await withWhatHappenedMeanwhile([edited], since: [edited.id: authoritativePreTrack]).first,
               self.activeLibraryGeneration == startLibraryGen else { return result.updatedReport }
         merged = row
-        try await database.upsertTracks([merged])
-        try await database.saveTagTransaction(result.transaction, updatedTracksByID: [edited.id: edited])
+        do {
+            try await database.upsertTracks([merged])
+            try await database.saveTagTransaction(result.transaction, updatedTracksByID: [edited.id: edited])
+        } catch {
+            // The file has its new tags, only the library does not. Undo puts the file back.
+            if let undoManager { registerRestoreUndo(result.transaction, named: operationName, on: undoManager) }
+            throw error
+        }
 
         tracksByID[merged.id] = merged
         if let idx = allTracks.firstIndex(where: { $0.id == merged.id }) {
