@@ -133,13 +133,56 @@ extension LibraryDatabase {
 
     /// Saves songs as a scan has read them. Between reading a file and saving it the song may have been played, rated or
     /// edited; what the library knows that is newer stays. Returns the songs as they are stored now, for the lists on screen.
+    ///
+    /// With `leavingOutRefused` a song the library refuses is left out, so it neither keeps the others out nor ends the scan.
     @discardableResult
-    public func upsertScannedTracks(_ tracks: [Track]) throws -> [Track] {
+    public func upsertScannedTracks(_ tracks: [Track], leavingOutRefused: Bool = false) throws -> [Track] {
         // Part after part touches the same pages of the library. Letting more of them gather writes each less often.
         let handle = try requireHandle()
         sqlite3_wal_autocheckpoint(handle, Self.pagesBeforeCheckpoint * 4)
         defer { sqlite3_wal_autocheckpoint(handle, Self.pagesBeforeCheckpoint) }
-        return try withTransaction {
+        do {
+            return try saveScannedTracks(tracks)
+        } catch {
+            guard leavingOutRefused, !Self.concernsAllSongs(error), savesAnOrdinarySong(of: tracks.first?.sourceID) else { throw error }
+            var saved: [Track] = []
+            for track in tracks {
+                do {
+                    saved += try saveScannedTracks([track])
+                } catch where !Self.concernsAllSongs(error) {
+                    continue
+                }
+            }
+            return saved
+        }
+    }
+
+    /// A full or unreadable drive or a locked library. No other song can be saved then, and trying each takes long. "Malformed" is
+    /// not among them: SQLite says so too when the system's order of texts contradicts itself for the garbage of one damaged tag.
+    private static func concernsAllSongs(_ error: Error) -> Bool {
+        guard case SonoKeepError.databaseError(let message) = error else { return false }
+        return [
+            SQLITE_FULL, SQLITE_IOERR, SQLITE_BUSY, SQLITE_LOCKED, SQLITE_READONLY, SQLITE_CANTOPEN, SQLITE_NOMEM
+        ].contains { message.contains(String(cString: sqlite3_errstr($0))) }
+    }
+
+    /// False when the library refuses every song, for example because the music folder was removed meanwhile. Leaves nothing behind.
+    private func savesAnOrdinarySong(of sourceID: UUID?) -> Bool {
+        struct Undone: Error {}
+        do {
+            try withTransaction {
+                let song = Track(sourceID: sourceID, filePath: "/ordinary.flac", title: "Ordinary")
+                try upsertTracks([song], originDeviceID: "local", joinsTransaction: true)
+                throw Undone()
+            }
+            return true
+        } catch {
+            return error is Undone
+        }
+    }
+
+    private func saveScannedTracks(_ tracks: [Track]) throws -> [Track] {
+        try withTransaction {
             let stored = Dictionary(try fetchTracks(ids: tracks.map(\.id)).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             func isNewer(_ date: Date?, than other: Date?) -> Bool {
                 guard let date else { return false }

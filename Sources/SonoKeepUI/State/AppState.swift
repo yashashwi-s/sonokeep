@@ -8812,7 +8812,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     if !pendingBatch.isEmpty {
                         let batch = pendingBatch
                         pendingBatch.removeAll(keepingCapacity: true)
-                        let saved = try await db.upsertScannedTracks(batch)
+                        let saved = try await db.upsertScannedTracks(batch, leavingOutRefused: true)
                         if spotlightEnabled {
                             try? await spotlight.indexTracks(saved)
                         }
