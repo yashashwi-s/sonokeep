@@ -536,17 +536,25 @@ public enum FileOrganizer {
     /// "the beatles" becomes "The Beatles" where only the capitals of a folder change. A drive that does not tell them
     /// apart would put the songs into the folder as it is, and its name would never change.
     static func spellFolders(of source: URL, like destination: URL) {
+        for (now, new) in foldersWithNewCapitals(from: source, to: destination) {
+            guard SafeTagWriter.isSameFilesystemItem(URL(fileURLWithPath: now), URL(fileURLWithPath: new)),
+                  rename(now, new) == 0 else { return }
+        }
+    }
+
+    /// The folders that a move changes only the capitals of, each under its name now and the new one, the outermost first.
+    static func foldersWithNewCapitals(from source: URL, to destination: URL) -> [(now: String, new: String)] {
         let old = source.deletingLastPathComponent().pathComponents
         let new = destination.deletingLastPathComponent().pathComponents
         var folder = "/"
+        var result: [(now: String, new: String)] = []
         for (from, to) in zip(old, new).dropFirst() {
-            guard from.lowercased() == to.lowercased() else { return }
+            guard from.lowercased() == to.lowercased() else { break }
             let now = (folder as NSString).appendingPathComponent(from)
             folder = (folder as NSString).appendingPathComponent(to)
-            guard from != to else { continue }
-            guard SafeTagWriter.isSameFilesystemItem(URL(fileURLWithPath: now), URL(fileURLWithPath: folder)),
-                  rename(now, folder) == 0 else { return }
+            if from != to { result.append((now: now, new: folder)) }
         }
+        return result
     }
 
     /// The folders of `dir` that do not exist yet, the outermost first.

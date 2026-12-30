@@ -7923,8 +7923,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             let planned = plan.filter(\.willChange).map(\.moveRecord)
             moves = planned
             for move in moves {
-                folderWatcher.suppressPath(move.sourcePath, duration: 5.0)
-                folderWatcher.suppressPath(move.destinationPath, duration: 5.0)
+                folderWatcher.suppressMove(move, duration: 5.0)
             }
 
             if !moves.isEmpty {
@@ -9137,8 +9136,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                                 pattern: source.managedPattern
                             )
                             if let move = moves.first {
-                                watcher.suppressPath(move.sourcePath, duration: 5.0)
-                                watcher.suppressPath(move.destinationPath, duration: 5.0)
+                                watcher.suppressMove(move, duration: 5.0)
                                 if let executed = try? FileOrganizer.executeMoves(
                                     [move],
                                     createDirectories: true,
