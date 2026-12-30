@@ -91,7 +91,8 @@ final class RemoteServerSafetyTests: XCTestCase {
         #if canImport(JavaScriptCore)
         let ctx = try XCTUnwrap(JSContext())
         ctx.evaluateScript("""
-        let lastArtworkKey = '';
+        let lastArtworkKey = '', artworkFailures = 0, artworkRetryAt = Infinity, now = 0;
+        Date.now = () => now;
         const list = () => ({ add() {}, remove() {} });
         const el = { artworkImg: { classList: list(), src: '', removeAttribute() {} }, artworkFallback: { classList: list() } };
         function asks(snap) { el.artworkImg.src = ''; updateArtwork(snap); return el.artworkImg.src !== ''; }
@@ -102,6 +103,24 @@ final class RemoteServerSafetyTests: XCTestCase {
         XCTAssertTrue(asks(song))
         XCTAssertFalse(asks(song), "One request is enough while it is under way")
         ctx.evaluateScript("el.artworkImg.onerror()")
+        XCTAssertFalse(asks(song), "Not in the same moment")
+        ctx.evaluateScript("now += 1000")
+        XCTAssertTrue(asks(song), "A second later")
+        // A picture that this screen cannot show was loaded again every second, for as long as the song played.
+        ctx.evaluateScript("""
+        let asked = 0;
+        for (let second = 0; second < 600; second += 1) {
+          el.artworkImg.onerror();
+          do { now += 1000; second += 1; } while (!asks(\(song)) && second < 600);
+          asked += 1;
+        }
+        """)
+        XCTAssertLessThan(try XCTUnwrap(ctx.evaluateScript("asked")).toInt32(), 20)
+        XCTAssertTrue(asks("{ trackID: 'c', artworkHash: 'i' }"), "The next song's cover is asked for at once")
+        ctx.evaluateScript("el.artworkImg.onerror(); now += 1000")
+        XCTAssertTrue(asks("{ trackID: 'c', artworkHash: 'i' }"), "and again soon, whatever the last one did")
+        ctx.evaluateScript("el.artworkImg.onload(); now += 100000")
+        XCTAssertFalse(asks("{ trackID: 'c', artworkHash: 'i' }"))
         XCTAssertTrue(asks(song))
         ctx.evaluateScript("el.artworkImg.onload()")
         XCTAssertFalse(asks(song))

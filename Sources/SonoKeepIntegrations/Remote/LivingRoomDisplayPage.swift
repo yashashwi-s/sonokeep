@@ -652,6 +652,8 @@ public enum LivingRoomDisplayPage {
           receivedAtMs: performance.now()
         };
         let lastArtworkKey = '';
+        let artworkFailures = 0;
+        let artworkRetryAt = Infinity;
         let lastLyricsKey = '';
         let parsedLRC = [];
         let isPlainLyrics = false;
@@ -761,8 +763,10 @@ public enum LivingRoomDisplayPage {
         function updateArtwork(snap) {
           const hasTrack = Boolean(snap.trackID || snap.artworkHash);
           const key = hasTrack ? (snap.artworkHash || snap.trackID || '') : 'none';
-          if (key === lastArtworkKey) return;
+          if (key !== lastArtworkKey) artworkFailures = 0;
+          else if (Date.now() < artworkRetryAt) return;
           lastArtworkKey = key;
+          artworkRetryAt = Infinity;
 
           if (!hasTrack) {
             el.artworkImg.classList.remove('loaded');
@@ -778,8 +782,12 @@ public enum LivingRoomDisplayPage {
           el.artworkImg.onerror = () => {
             el.artworkImg.classList.remove('loaded');
             el.artworkFallback.classList.remove('hidden');
-            // The connection was gone for a moment. The song has a cover, so the next look at the Mac asks for it again.
-            if (snap.artworkHash) lastArtworkKey = '';
+            // The connection may have been gone for a moment. The song has a cover, so the page asks for it again: soon at first,
+            // then ever more rarely, because a picture this screen cannot show would be loaded without end.
+            if (snap.artworkHash) {
+              artworkRetryAt = Date.now() + Math.min(60, 2 ** artworkFailures) * 1000;
+              artworkFailures += 1;
+            }
           };
           el.artworkImg.src = '/display/artwork?v=' + encodeURIComponent(key);
         }
