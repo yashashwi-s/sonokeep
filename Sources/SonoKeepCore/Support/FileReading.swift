@@ -21,24 +21,41 @@ public enum FileReading {
         func run<T: Sendable>(_ work: @Sendable () throws -> T) rethrows -> T { try work() }
     }
 
-    private final class Threads: SerialExecutor {
+    private final class Threads: SerialExecutor, @unchecked Sendable {
         static let shared = Threads()
-        private let queue: OperationQueue
-
-        private init() {
-            queue = OperationQueue()
-            queue.name = "audio.sonokeep.file-reading"
-            queue.maxConcurrentOperationCount = FileReading.threadCount
-        }
+        private let lock = NSLock()
+        private var runningCount = 0
+        private var waiting: [UnownedJob] = []
 
         func enqueue(_ job: consuming ExecutorJob) {
             let job = UnownedJob(job)
+            let startsNow = lock.withLock {
+                guard runningCount < FileReading.threadCount else {
+                    waiting.append(job)
+                    return false
+                }
+                runningCount += 1
+                return true
+            }
+            if startsNow { start(job) }
+        }
+
+        /// The system gives a new queue a thread at once, however many others wait at a drive.
+        private func start(_ job: UnownedJob) {
             let priority = job.priority.rawValue
-            let operation = BlockOperation { job.runSynchronously(on: self.asUnownedSerialExecutor()) }
-            operation.qualityOfService = priority >= TaskPriority.userInitiated.rawValue ? .userInitiated
+            let qos: DispatchQoS = priority >= TaskPriority.userInitiated.rawValue ? .userInitiated
                 : priority > TaskPriority.utility.rawValue ? .default
                 : priority > TaskPriority.background.rawValue ? .utility : .background
-            queue.addOperation(operation)
+            let queue = DispatchQueue(label: "audio.sonokeep.file-reading", qos: qos, autoreleaseFrequency: .workItem)
+            queue.async {
+                job.runSynchronously(on: self.asUnownedSerialExecutor())
+                let next: UnownedJob? = self.lock.withLock {
+                    guard self.waiting.isEmpty else { return self.waiting.removeFirst() }
+                    self.runningCount -= 1
+                    return nil
+                }
+                if let next { self.start(next) }
+            }
         }
 
         func asUnownedSerialExecutor() -> UnownedSerialExecutor { UnownedSerialExecutor(ordinary: self) }
