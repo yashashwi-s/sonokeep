@@ -4575,6 +4575,8 @@ public final class MobileLibraryStore: ObservableObject {
 
         @inline(__always)
         func append(song: SharedSong, albumID: String?) {
+            // Tags can name a genre or a composer twice ("Rock; rock"). The song is still one song.
+            if songs.last === song { return }
             songs.append(song)
             if let albumID, albumID != lastAlbumID {
                 lastAlbumID = albumID

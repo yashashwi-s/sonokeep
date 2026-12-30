@@ -1015,7 +1015,7 @@ final class MobileNeonSpeedTests: XCTestCase {
         XCTAssertEqual(splitGroups.first { $0.id == "bj\u{00F6}rk" }?.artworkHash, "bjork-art")
     }
 
-    func testBuildCategoryGroupsOrderingDuplicatePreservationAndSharedRanks() {
+    func testBuildCategoryGroupsOrderingOneRowPerSongAndSharedRanks() {
         let tracks: [Track] = [
             Track(
                 filePath: "/Music/G/10.flac",
@@ -1094,8 +1094,8 @@ final class MobileNeonSpeedTests: XCTestCase {
         let rock = withSharedRanks.first { $0.id == "rock" }
         XCTAssertEqual(rock?.albums.map(\.title), ["Album 2", "Album 10"])
         XCTAssertEqual(rock?.albums.map(\.id), standalone.first { $0.id == "rock" }?.albums.map(\.id))
-        // Preserves duplicate raw genre entries on the first track (2 + 1 = 3).
-        XCTAssertEqual(rock?.songs.count, 3)
+        // The first song names the genre twice and is listed once.
+        XCTAssertEqual(rock?.songs.map(\.id), [tracks[0].id, tracks[1].id])
         XCTAssertEqual(rock?.artworkHash, "art-2")
     }
 
