@@ -655,6 +655,12 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
         liveTitle = ""
     }
 
+    /// A station sends an address beside the title. While the title is empty, for example during the news, the address
+    /// would be shown as the song.
+    nonisolated static func isAnnouncement(_ item: AVMetadataItem) -> Bool {
+        item.identifier != .icyMetadataStreamURL
+    }
+
     public nonisolated func metadataOutput(
         _ output: AVPlayerItemMetadataOutput,
         didOutputTimedMetadataGroups groups: [AVTimedMetadataGroup],
@@ -663,7 +669,7 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
         let items = groups.flatMap(\.items)
         guard !items.isEmpty else { return }
         Task {
-            for item in items {
+            for item in items where Self.isAnnouncement(item) {
                 if let str = try? await item.load(.stringValue), !str.isEmpty {
                     let parsed = InternetRadioParser.parseICYStreamTitle(str)
                     if !parsed.title.isEmpty {

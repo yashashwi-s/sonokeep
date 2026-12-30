@@ -640,6 +640,66 @@ final class ScrobblingTests: XCTestCase {
         #endif
     }
 
+    /// The first song after Discord was quit and opened again was missing in it, until the song after that began.
+    func testASongReachesADiscordThatWasOpenedAgain() async throws {
+        #if MAC_APP_STORE
+        throw XCTSkip("Discord IPC Unix sockets are disabled in Mac App Store builds")
+        #else
+        let folder = "/tmp/skd-\(UUID().uuidString.prefix(8))"
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        let path = folder + "/discord-ipc-0"
+        let shown = LockedBox<[String]>([])
+
+        /// A Discord that takes one connection, answers `songs` updates and quits.
+        func openDiscord(answering songs: Int) throws -> Task<Void, Never> {
+            unlink(path)
+            let listening = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
+            var address = sockaddr_un()
+            address.sun_family = sa_family_t(AF_UNIX)
+            let bytes = Array(path.utf8CString)
+            withUnsafeMutableBytes(of: &address.sun_path) { target in bytes.withUnsafeBytes { target.copyMemory(from: $0) } }
+            let bound = withUnsafePointer(to: &address) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    Darwin.bind(listening, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+                }
+            }
+            XCTAssertEqual(bound, 0)
+            XCTAssertEqual(Darwin.listen(listening, 1), 0)
+            return Task.detached {
+                let connection = Darwin.accept(listening, nil, nil)
+                defer { Darwin.close(connection); Darwin.close(listening) }
+                var waiting = Data(), answered = 0
+                while answered <= songs {
+                    var piece = [UInt8](repeating: 0, count: 4_096)
+                    let count = Darwin.recv(connection, &piece, piece.count, 0)
+                    guard count > 0 else { return }
+                    waiting.append(contentsOf: piece.prefix(count))
+                    while let (frame, used) = try? DiscordIPCFrame.deserialize(from: waiting) {
+                        waiting = Data(waiting.dropFirst(used))
+                        answered += 1
+                        let activity = ((try? frame.jsonDictionary())?["args"] as? [String: Any])?["activity"] as? [String: Any]
+                        if let title = activity?["details"] as? String { shown.withValue { $0.append(title) } }
+                        let reply = DiscordIPCFrame(opcode: .frame, payload: Data("{}".utf8)).serialize()
+                        _ = reply.withUnsafeBytes { Darwin.send(connection, $0.baseAddress, reply.count, 0) }
+                    }
+                }
+            }
+        }
+        func song(_ title: String) -> Track { Track(filePath: "/\(title).flac", format: .flac, title: title, artists: ["Artist"]) }
+
+        let client = DiscordPresenceClient(isEnabled: true, socketDirectories: [folder])
+        let before = try openDiscord(answering: 1)
+        await client.updatePresence(track: song("First"), elapsedSeconds: 0, isPlaying: true)
+        await before.value
+        let after = try openDiscord(answering: 1)
+        await client.updatePresence(track: song("Second"), elapsedSeconds: 0, isPlaying: true)
+        XCTAssertEqual(shown.value, ["First", "Second"])
+        await client.disconnect()
+        after.cancel()
+        #endif
+    }
+
     func testDiscordPresenceNonBlockingConnectTimeoutDoesNotStallCooperativePool() async throws {
         #if MAC_APP_STORE
         throw XCTSkip("Discord IPC Unix sockets are disabled in Mac App Store builds")

@@ -83,6 +83,35 @@ final class RemoteServerSafetyTests: XCTestCase {
         #endif
     }
 
+    /// The Mac's network was gone for a moment while the cover loaded. The placeholder then stayed until the next song.
+    func testLivingRoomDisplayAsksAgainForACoverThatDidNotArrive() throws {
+        let html = LivingRoomDisplayPage.renderStaticHTML()
+        let start = try XCTUnwrap(html.range(of: "function updateArtwork(snap) {"))
+        let end = try XCTUnwrap(html.range(of: "function applySnapshot(snap)", range: start.upperBound..<html.endIndex))
+        #if canImport(JavaScriptCore)
+        let ctx = try XCTUnwrap(JSContext())
+        ctx.evaluateScript("""
+        let lastArtworkKey = '';
+        const list = () => ({ add() {}, remove() {} });
+        const el = { artworkImg: { classList: list(), src: '', removeAttribute() {} }, artworkFallback: { classList: list() } };
+        function asks(snap) { el.artworkImg.src = ''; updateArtwork(snap); return el.artworkImg.src !== ''; }
+        """)
+        ctx.evaluateScript(String(html[start.lowerBound..<end.lowerBound]))
+        func asks(_ snap: String) -> Bool { ctx.evaluateScript("asks(\(snap))").toBool() }
+        let song = "{ trackID: 'a', artworkHash: 'h' }"
+        XCTAssertTrue(asks(song))
+        XCTAssertFalse(asks(song), "One request is enough while it is under way")
+        ctx.evaluateScript("el.artworkImg.onerror()")
+        XCTAssertTrue(asks(song))
+        ctx.evaluateScript("el.artworkImg.onload()")
+        XCTAssertFalse(asks(song))
+        // A song without a cover is not asked about every second.
+        XCTAssertTrue(asks("{ trackID: 'b' }"))
+        ctx.evaluateScript("el.artworkImg.onerror()")
+        XCTAssertFalse(asks("{ trackID: 'b' }"))
+        #endif
+    }
+
     func testLivingRoomDisplayPollingStopsOnUnauthorizedOrForbidden() {
         let html = LivingRoomDisplayPage.renderStaticHTML()
         guard let start = html.range(of: "let authStopped = false;"),

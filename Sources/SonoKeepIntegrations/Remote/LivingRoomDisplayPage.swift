@@ -778,6 +778,8 @@ public enum LivingRoomDisplayPage {
           el.artworkImg.onerror = () => {
             el.artworkImg.classList.remove('loaded');
             el.artworkFallback.classList.remove('hidden');
+            // The connection was gone for a moment. The song has a cover, so the next look at the Mac asks for it again.
+            if (snap.artworkHash) lastArtworkKey = '';
           };
           el.artworkImg.src = '/display/artwork?v=' + encodeURIComponent(key);
         }

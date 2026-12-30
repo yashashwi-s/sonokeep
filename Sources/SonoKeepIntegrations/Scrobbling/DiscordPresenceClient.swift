@@ -135,6 +135,8 @@ public actor DiscordPresenceClient {
     private let socketDirectories: [String]
     private var isHandshaken: Bool = false
     private var connectionGeneration: UInt64 = 0
+    /// Counts what Discord was asked to show, so that an older song is never sent again after a newer one.
+    private var updateCount: UInt64 = 0
 
     /// Dedicated serial queue isolating all blocking POSIX socket I/O off the Swift concurrency cooperative pool.
     private let ioQueue = DispatchQueue(label: "audio.sonokeep.discord.ipc.io", qos: .utility)
@@ -378,7 +380,10 @@ public actor DiscordPresenceClient {
         return
         #else
         guard isEnabled else { return }
-        if !isConnectedToDiscord() {
+        updateCount &+= 1
+        let update = updateCount
+        let wasConnected = isConnectedToDiscord()
+        if !wasConnected {
             guard await connect() else { return }
         }
         guard let frame = try? Self.makeSetActivityFrame(
@@ -398,6 +403,11 @@ public actor DiscordPresenceClient {
             try? await runOnIOQueue { transport in
                 transport.closeSocketOnly()
             }
+            // Discord was quit and opened again since the last song. Without another try, this song would never be shown there.
+            guard wasConnected, isEnabled, update == updateCount, await connect(), isEnabled, update == updateCount else { return }
+            try? await runOnIOQueue { transport in
+                try transport.sendFrameAndDrainAck(serialized)
+            }
         }
         #endif
     }
@@ -407,6 +417,7 @@ public actor DiscordPresenceClient {
         #if MAC_APP_STORE
         return
         #else
+        updateCount &+= 1
         guard isConnectedToDiscord() else { return }
         guard let frame = try? Self.makeClearActivityFrame() else { return }
         let serialized = frame.serialize()
