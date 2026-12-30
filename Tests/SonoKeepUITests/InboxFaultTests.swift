@@ -93,6 +93,11 @@ final class InboxFaultTests: XCTestCase {
         other.album = "Other"
         XCTAssertNotEqual(InboxSessionStore.key(one), InboxSessionStore.key(other))
         XCTAssertEqual(InboxSessionStore.key(one), InboxSessionStore.key(one))
+        // The same name by another artist is another album too.
+        var namesake = one
+        namesake.artist = "B"
+        XCTAssertNotEqual(InboxSessionStore.dismissalKey(one), InboxSessionStore.dismissalKey(namesake))
+        XCTAssertEqual(InboxSessionStore.dismissalKey(one), InboxSessionStore.dismissalKey(one))
     }
 
     /// An archive stayed in the list after it was unpacked, beside its own album.

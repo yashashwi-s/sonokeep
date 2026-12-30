@@ -786,6 +786,9 @@ public final class InboxSessionStore: ObservableObject {
         "\(group.sourceDirectory.standardizedFileURL.path)\n\(group.album)"
     }
 
+    /// "Greatest Hits" by two artists in one folder are two albums, and only one of them is dismissed.
+    nonisolated static func dismissalKey(_ group: InboxAlbumGroup) -> String { "\(key(group))\n\(group.artist)" }
+
     /// Albums found again keep their ids, so what is selected, opened or in focus stays that way.
     static func recognized(_ found: [InboxAlbumGroup], from known: [InboxAlbumGroup]) -> [InboxAlbumGroup] {
         var ids = Dictionary(known.map { (key($0), $0.id) }, uniquingKeysWith: { first, _ in first })
@@ -1005,7 +1008,7 @@ public struct NewMusicInboxView: View {
 
     @State private var albumGroups: [InboxAlbumGroup] = []
     @State private var pendingArchives: [PendingInboxZipArchive] = []
-    /// By `InboxSessionStore.key`.
+    /// By `InboxSessionStore.dismissalKey`.
     @State private var dismissedGroups: Set<String> = []
     @State private var selectedGroupIDs: Set<UUID> = []
     @State private var focusedGroupID: UUID?
@@ -1068,7 +1071,7 @@ public struct NewMusicInboxView: View {
     }
 
     private var visibleAlbumGroups: [InboxAlbumGroup] {
-        albumGroups.filter { !dismissedGroups.contains(InboxSessionStore.key($0)) }
+        albumGroups.filter { !dismissedGroups.contains(InboxSessionStore.dismissalKey($0)) }
     }
 
     private var selectedGroups: [InboxAlbumGroup] {
@@ -2377,7 +2380,7 @@ public struct NewMusicInboxView: View {
     }
 
     private func dismissGroup(_ group: InboxAlbumGroup) {
-        dismissedGroups.insert(InboxSessionStore.key(group))
+        dismissedGroups.insert(InboxSessionStore.dismissalKey(group))
         selectedGroupIDs.remove(group.id)
         if focusedGroupID == group.id {
             focusedGroupID = visibleAlbumGroups.first?.id
