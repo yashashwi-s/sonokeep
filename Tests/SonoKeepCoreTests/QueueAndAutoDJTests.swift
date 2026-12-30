@@ -103,6 +103,11 @@ final class QueueAndAutoDJTests: XCTestCase {
         XCTAssertEqual(other.trackIDWhenSongEnds, d)
         other.move(fromOffsets: IndexSet(integer: 2), toOffset: 0)
         XCTAssertNil(other.trackIDWhenSongEnds, "It was put before the songs that were heard")
+        // With Repeat All, Up Next goes on at the top of the queue. From there to its first row.
+        let third = PlayQueueManager(queue: [a, b, c, d], currentIndex: 2, repeatMode: .all)
+        third.remove(at: 2)
+        third.move(fromOffsets: IndexSet(integer: 0), toOffset: 2)
+        XCTAssertEqual(third.trackIDWhenSongEnds, a)
     }
 
     func testPlayNextReorderRemoveRepeatAndStopAfterCurrent() {

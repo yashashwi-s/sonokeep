@@ -514,7 +514,8 @@ public final class PlayQueueManager: @unchecked Sendable {
                 let gap = oldCurrent + 1
                 var before = tagged.prefix(gap).filter { !validOffsets.contains($0.origIdx) }.count
                 if destination < gap { before += moving.count }
-                if destination == gap { before += moving.filter { $0.origIdx < gap }.count }
+                // Put down right there, a song comes next, unless it already was the last one before the place.
+                if destination == gap, validOffsets.contains(oldCurrent) { before += moving.filter { $0.origIdx < gap }.count }
                 _currentIndex = before > 0 ? before - 1 : nil
                 _currentLeftQueue = true
             } else {

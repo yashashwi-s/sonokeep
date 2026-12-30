@@ -51,7 +51,11 @@ private struct QueueModel {
         if let gap, let ghost {
             if d < gap { after.insert(ghost.id, at: after.count - vis[gap...].filter { !moving.contains($0) }.count); before += moving }
             else if d > gap { before.insert(ghost.id, at: vis[..<gap].filter { !moving.contains($0) }.count); before += moving }
-            else { before += moving.filter { vis.firstIndex(of: $0)! < gap }; before.append(ghost.id); before += moving.filter { vis.firstIndex(of: $0)! >= gap } }
+            else {
+                // Put down right there, a song comes next, unless it already was the last one before the place.
+                let stays = v.contains(gap - 1) ? moving.filter { vis.firstIndex(of: $0)! < gap } : []
+                before += stays + [ghost.id] + moving.dropFirst(stays.count)
+            }
             list = (before + after).map { ($0, $0 == ghost.id) }
         } else { list = (before + moving + after).map { ($0, false) } }
         cursor = playing.flatMap { p in list.firstIndex { $0.id == p } }
