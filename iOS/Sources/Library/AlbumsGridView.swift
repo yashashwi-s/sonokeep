@@ -456,7 +456,7 @@ public struct AlbumsGridView: View {
                     Image(systemName: presentation.icon).frame(width: 44, height: 44)
                 }
                 .accessibilityLabel("Album view")
-                .accessibilityValue(presentation.rawValue)
+                .accessibilityValue(Text(LocalizedStringKey(presentation.rawValue)))
                 if presentation != .archive {
                     Button { showEdition = true } label: {
                         Label("Archive Edition", systemImage: "square.and.arrow.up").frame(minWidth: 44, minHeight: 44)
@@ -735,7 +735,7 @@ public struct AlbumsGridView: View {
     }
 
     private func albumAccessibilityLabel(_ album: GroupedAlbum) -> String {
-        var parts = [album.title.shownName, "by \(album.albumArtist.shownName)"]
+        var parts = [String(localized: "\(album.title.shownName) by \(album.albumArtist.shownName)")]
         if let year = album.year {
             parts.append(String(year))
         }

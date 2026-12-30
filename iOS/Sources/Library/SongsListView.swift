@@ -446,7 +446,7 @@ public struct SongsListView: View {
 
     private var activeArtistFacetDisplayName: String? {
         guard let key = selectedArtistFacetKey else { return nil }
-        return store.artist(byNormalizedKey: key)?.name ?? selectedArtistFacetLabel ?? key
+        return store.artist(byNormalizedKey: key)?.name.shownName ?? selectedArtistFacetLabel ?? key
     }
 
     private static func tableSortOrder(for option: MobileSongSortOption, ascending: Bool) -> [KeyPathComparator<Track>] {
