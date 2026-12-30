@@ -68,6 +68,24 @@ final class SwitchFromAnotherPlayerTests: XCTestCase {
         XCTAssertEqual(stars([ofASheet], song(place)), [0], "Part of a file")
     }
 
+    /// Every audiobook and every live album has a "CD 1/01 Intro".
+    func testSongsOfTwoAlbumsAreNeverOne() {
+        func track(_ album: String, in folder: String) -> Track {
+            Track(filePath: "\(folder)/\(album)/CD 1/01 Intro.mp3", fileSize: 5_000, durationSeconds: 60, title: "Intro", artists: ["Singer"], album: album)
+        }
+        var theirs = track("Live in Paris", in: "C:/Music")
+        theirs.rating = 80
+        XCTAssertEqual(importing([theirs], into: [track("Live in Rome", in: "/Music")]).mergedTracks.map(\.rating), [0])
+        XCTAssertEqual(importing([theirs], into: [track("Live in Paris", in: "/Music")]).mergedTracks.map(\.rating), [80])
+    }
+
+    /// A WAV file has no tags. Its names are only in the other player's library, and reading the file must not empty them.
+    func testNamesFromTheOtherPlayerFillWhatTheFileDoesNotSay() {
+        var read = Track(filePath: here, title: "", artists: [], album: "Own")
+        AppleMusicIncrementalImporter.fillEmptyTags(of: &read, from: Track(filePath: here, title: "One More Time", artists: ["Daft Punk"], album: "Discovery"))
+        XCTAssertEqual([read.title, read.artistDisplay, read.album], ["One More Time", "Daft Punk", "Own"])
+    }
+
     func testASongThatIsStillThereStaysASongOfItsOwn() throws {
         let folder = try TestAudioFixtures.makeTempDirectory(prefix: "SwitchPlayer")
         defer { try? FileManager.default.removeItem(at: folder) }

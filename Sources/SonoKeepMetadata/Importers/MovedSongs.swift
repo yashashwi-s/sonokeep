@@ -23,13 +23,15 @@ public struct MovedSongs: Sendable {
 
     /// The place of the song in the library it was made with, or nil. Whoever asks has to know that one of the two files is gone.
     /// The same file name in a folder of the same name, as long, and either the same size or the same title and artist.
+    /// "CD 1/01 Intro" is in many albums, so two different albums are never the same.
     public func index(of song: Track) -> Int? {
         guard !byPlace.isEmpty, song.cueTrackNumber == nil, song.durationSeconds > 0, let wanted = Self.folders(of: song.filePath),
               let sameName = byPlace[wanted.suffix(2).joined(separator: "/")] else { return nil }
-        let artist = song.artistDisplay.lowercased(), title = song.title.lowercased()
+        let artist = song.artistDisplay.lowercased(), title = song.title.lowercased(), album = song.album.lowercased()
         let found = sameName.filter { index in
             let mine = library[index]
-            guard abs(mine.durationSeconds - song.durationSeconds) < 2 else { return false }
+            guard abs(mine.durationSeconds - song.durationSeconds) < 2,
+                  album.isEmpty || mine.album.isEmpty || mine.album.lowercased() == album else { return false }
             return (song.fileSize > 0 && mine.fileSize == song.fileSize)
                 || (!title.isEmpty && !artist.isEmpty && mine.title.lowercased() == title && mine.artistDisplay.lowercased() == artist)
         }

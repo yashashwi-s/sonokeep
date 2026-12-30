@@ -1034,6 +1034,11 @@ public enum AppleMusicIncrementalImporter {
         options.lastImportTimestamp.map { track.dateModified > $0 } ?? false
     }
 
+    /// For files without tags, such as WAV: their names are only known from the player they were imported from.
+    public static func fillEmptyTags(of track: inout Track, from other: Track) {
+        mergeTags(from: other, into: &track, replace: false)
+    }
+
     /// Fills in what a song is missing, or replaces everything the other player knows if the user asked for that.
     private static func mergeTags(from incoming: Track, into track: inout Track, replace: Bool) {
         func take(_ path: WritableKeyPath<Track, String>) {

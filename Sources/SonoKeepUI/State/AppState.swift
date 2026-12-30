@@ -9327,6 +9327,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         }
                         if let existing = existingTrack {
                             Self.preserveDBMetadata(from: existing, into: &t, readOnlyMode: policy == .neverModifyFiles)
+                            // Imported from another player and read here for the first time.
+                            if existing.fileSize == 0 || existing.sourceID == nil {
+                                AppleMusicIncrementalImporter.fillEmptyTags(of: &t, from: existing)
+                            }
                         }
                         if separateTrackFileKeys.contains(pathKey) {
                             for row in previousRows where row.cueSheetPath != nil && row.id != t.id {
