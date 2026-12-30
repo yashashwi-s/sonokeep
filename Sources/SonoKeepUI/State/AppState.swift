@@ -8703,6 +8703,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 var filesRead = 0
                 // Rows for a file that another row now stands for (old ID → remaining ID).
                 var replacedRows: [UUID: UUID] = [:]
+                var refusedRowIDs = Set<UUID>()
                 // "Organize by pattern" moves not yet in the undo history.
                 var pendingMoves: [FileMoveRecord] = []
                 var pendingMoveSnapshots: [TagSnapshot] = []
@@ -8817,6 +8818,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         let batch = pendingBatch
                         pendingBatch.removeAll(keepingCapacity: true)
                         let saved = try await db.upsertScannedTracks(batch, leavingOutRefused: true)
+                        if saved.count < batch.count { refusedRowIDs.formUnion(Set(batch.map(\.id)).subtracting(saved.map(\.id))) }
                         if spotlightEnabled {
                             try? await spotlight.indexTracks(saved)
                         }
@@ -9120,6 +9122,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
 
                 try await flushBatch(forceUIPublish: true)
+                // A row stays, with its rating and playlists, when the library refused the song that was to stand for it.
+                replacedRows = replacedRows.filter { !refusedRowIDs.contains($0.value) }
                 if !replacedRows.isEmpty {
                     try await db.replaceTracks(replacedRows)
                     if spotlightEnabled {
