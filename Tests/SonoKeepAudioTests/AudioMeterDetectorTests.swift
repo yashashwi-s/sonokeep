@@ -187,6 +187,34 @@ final class AudioMeterDetectorTests: XCTestCase {
         XCTAssertFalse(tap.pollFrame(isPlaying: true).leftOverload)
     }
 
+    /// A page on a television keeps the meters measured while the music is paused, for hours.
+    @MainActor
+    func testMetersAreMeasuredLessOftenWhileNothingPlays() async throws {
+        let tap = AudioTelemetryTap()
+        let distributor = tap.distributor
+        var frames: [AudioMeterSnapshot] = []
+        let token = distributor.addObserver { frames.append($0) }
+        push([1], to: tap)
+        await eventually { frames.contains { $0.leftOverload } }
+        XCTAssertFalse(distributor.isSlowForTesting)
+        await eventually { distributor.isSlowForTesting }
+        XCTAssertTrue(distributor.isSlowForTesting)
+
+        // Another page gets what is known at once, and the first new sound brings the full pace back.
+        var late: [AudioMeterSnapshot] = []
+        let second = distributor.addObserver { late.append($0) }
+        await eventually { !late.isEmpty }
+        XCTAssertFalse(late.isEmpty)
+        frames = []
+        push([0.5], to: tap)
+        await eventually { !distributor.isSlowForTesting && frames.contains { $0.leftSamplePeakDB > -7 } }
+        XCTAssertFalse(distributor.isSlowForTesting)
+        XCTAssertTrue(frames.contains { $0.leftSamplePeakDB > -7 })
+        distributor.removeObserver(token)
+        distributor.removeObserver(second)
+        XCTAssertFalse(distributor.isRunning)
+    }
+
     // MARK: - Wave H stereo field: phase correlation, balance and goniometer
 
     private func tone(rate: Int, seconds: Double, phase: Double = 0, amplitude: Double = 0.5) -> [Float] {

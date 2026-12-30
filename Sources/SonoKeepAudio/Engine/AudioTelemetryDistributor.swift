@@ -14,6 +14,13 @@ public final class AudioTelemetryDistributor: @unchecked Sendable {
     private var timer: DispatchSourceTimer?
     private var latest = AudioMeterSnapshot.silent
     private var deliveryPending = false
+    /// Ticks since the last new sound. A page on a television or a phone keeps asking while the music is paused, for hours.
+    private var quietTicks = 0
+    private var isSlow = false
+    /// The meters have sunk to the bottom long before this: five seconds.
+    static let quietTicksBeforeSlow = 150
+    /// The buffer of the tap holds 170 ms at 384 kHz, so the first sound after a pause is measured completely.
+    private static let slowNanoseconds = 150_000_000
 
     internal init(tap: AudioTelemetryTap) { self.tap = tap }
 
@@ -21,16 +28,19 @@ public final class AudioTelemetryDistributor: @unchecked Sendable {
 
     public var observerCount: Int { lock.withLock { observers.count } }
     public var isRunning: Bool { lock.withLock { timer != nil } }
+    var isSlowForTesting: Bool { lock.withLock { isSlow } }
     public var latestSnapshot: AudioMeterSnapshot { lock.withLock { latest } }
 
     public func addObserver(_ observer: @escaping Observer) -> ObserverToken {
         lock.withLock {
             let token = ObserverToken()
             observers[token] = observer
-            if !latest.isAvailable { scheduleDeliveryLocked() }
+            if !latest.isAvailable || isSlow { scheduleDeliveryLocked() }
             if timer == nil, let tap {
                 tap.beginDistribution()
                 let source = DispatchSource.makeTimerSource(queue: queue)
+                quietTicks = 0
+                isSlow = false
                 source.schedule(deadline: .now(), repeating: .nanoseconds(1_000_000_000 / 30), leeway: .milliseconds(2))
                 source.setEventHandler { [weak self] in self?.consume() }
                 timer = source
@@ -54,6 +64,7 @@ public final class AudioTelemetryDistributor: @unchecked Sendable {
         lock.withLock {
             tap?.resetPeaks()
             latest.clearPeaks()
+            quietTicks = 0
         }
     }
 
@@ -65,8 +76,19 @@ public final class AudioTelemetryDistributor: @unchecked Sendable {
                 timer = nil
                 return
             }
+            let hasNewSound = tap.hasUnreadSound
             let frame = tap.consumeDistributedFrame()
-            if !frame.isAvailable && frame == latest { return }
+            quietTicks = hasNewSound ? 0 : min(quietTicks + 1, Self.quietTicksBeforeSlow)
+            let slow = quietTicks >= Self.quietTicksBeforeSlow
+            if slow != isSlow {
+                isSlow = slow
+                let nanoseconds = slow ? Self.slowNanoseconds : 1_000_000_000 / 30
+                timer?.schedule(
+                    deadline: .now() + .nanoseconds(nanoseconds), repeating: .nanoseconds(nanoseconds),
+                    leeway: .milliseconds(slow ? 15 : 2)
+                )
+            }
+            if (slow || !frame.isAvailable) && frame == latest { return }
             latest = frame
             scheduleDeliveryLocked()
         }

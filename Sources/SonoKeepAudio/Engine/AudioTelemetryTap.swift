@@ -229,6 +229,9 @@ public final class AudioTelemetryTap: @unchecked Sendable {
         }
     }
 
+    /// Music has arrived since the last look.
+    var hasUnreadSound: Bool { writeIndex.load(ordering: .acquiring) != readIndex.load(ordering: .relaxed) }
+
     func beginDistribution() {
         analyzerLock.withLock {
             distributedFrame = .silent
