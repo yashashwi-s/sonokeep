@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-30T16:09:45Z",
-  "now": "The thirty-ninth version is being tested on the real Mac and the iPhone. It removes the reason why libraries with German names could look damaged, and what got lost in the first days with the app. The thirty-eighth passed everything but one test that expected an old library to stay closed; it opens now. The thirty-sixth passed all tests.",
+  "updated": "2026-12-30T18:14:15Z",
+  "now": "The fortieth version is being tested. Readers followed the life with the app step by step: the first days, a week of editing, a day of listening, travelling, Mac and iPhone together. The thirty-ninth passed everything on the iPhone and all but one test on the Mac, a picture of the sound that was measured too early by the test. The update with both real apps was repeated with German names: nothing lost. The thirty-sixth passed all tests.",
   "limits": {
-    "at": "2026-12-30T16:09:11Z",
-    "window": 12,
+    "at": "2026-12-30T18:14:11Z",
+    "window": 26,
     "reset": "2026-12-30T20:30:00Z",
-    "week": 67
+    "week": 68
   },
   "cards": [
     {
@@ -28,6 +28,67 @@
         "cmy9n3ow71qg5"
       ],
       "updated": "2026-12-30T08:38:30Z"
+    },
+    {
+      "id": "ALL-85",
+      "title": "A WEEK OF EDITING ON THE MAC, FOLLOWED STEP BY STEP",
+      "type": "bug",
+      "status": "testing",
+      "note": "About 900 random sequences of edits, moves and Undo ran with the real code. What went wrong and is repaired: Undo refused by the library after a music folder was removed or added anew; songs moved to another music folder went away with the old one; CUE sheets and lyrics files stayed behind; converted songs lost their lyrics; covers chosen only in the library never reached a player. No file was lost in any run.",
+      "commits": [
+        "f3a087df",
+        "37a4d01a",
+        "b5fdc0b7",
+        "91f0c3b2",
+        "34782f29",
+        "6ba73e08"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T18:14:15Z"
+    },
+    {
+      "id": "ALL-86",
+      "title": "A DAY OF LISTENING ON THE MAC, FOLLOWED STEP BY STEP",
+      "type": "bug",
+      "status": "testing",
+      "note": "Twenty-two small repairs. Auto-DJ no longer runs out when one goes on with Next. Songs of a drive that is away are passed over and the music goes on. The place in a long recording is kept after the sleep timer, a lost output or a comparison. The correction for headphones no longer stays on the speakers when they are pulled out. A radio station that is gone says so on every page. Space works in the mini player. A song started in the first seconds after opening already has the equalizer and loudness of the settings.",
+      "commits": [
+        "b9de5dbf",
+        "4fb84afe",
+        "836fa49d",
+        "861ba20f",
+        "92ff5ce2",
+        "1d28ecb8",
+        "df649e2d",
+        "3c35826b",
+        "da7e7500",
+        "5f75bf92"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T18:14:15Z"
+    },
+    {
+      "id": "ALL-87",
+      "title": "TRAVELLING WITH THE IPHONE, FOLLOWED STEP BY STEP",
+      "type": "bug",
+      "status": "testing",
+      "note": "An album from a music server goes on when a song comes later than the one before it ends, on a weak connection, and when another album that was tapped cannot be reached. In a Wi-Fi without internet (plane, hotel) songs that are on the phone play after three seconds instead of thirty. Downloads play an album from its first song to its last. Going on with one audiobook no longer loses the place in the next one. A deleted radio station stays silent. A heart for a song from a server says why it is not kept.",
+      "commits": [
+        "a72cfb1e",
+        "5c5c44df",
+        "043278a5",
+        "6c316f49",
+        "30441a2d",
+        "7807833d",
+        "5bec5d99",
+        "1f1f4e3f",
+        "69f65d8b"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T18:14:15Z"
     },
     {
       "id": "ALL-80",
