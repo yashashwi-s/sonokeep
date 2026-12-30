@@ -197,6 +197,7 @@ public struct SonicRadioView: View {
             appState.activeRadioSeedTrack = nil
             seedTrack = nil
             isSeedCleared = false
+            queueItems = []
             hasLoadedAnalysis = false
             refreshModeAndQueue()
         }

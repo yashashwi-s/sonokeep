@@ -3262,6 +3262,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.safeTagWriter = primary.safeTagWriter
                 self.isUsingInMemoryDatabase = primary.isUsingInMemoryDatabase
                 self.forgetSelectionAndFilters()
+                self.activeRadioSeedTrack = nil
                 self.hasUnsavedInspectorChanges = false
                 self.forgetUnsavedPages()
                 self.discardPendingDeferredEditPrompts()
