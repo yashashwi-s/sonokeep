@@ -120,4 +120,27 @@ final class AlbumNotesFollowTests: XCTestCase {
         XCTAssertEqual(first?.note, "Mono pressing")
         XCTAssertEqual(second?.note, "From my aunt")
     }
+
+    /// Two albums became one, and only the first had a note. After Undo it was often the note of the second.
+    func testUndoTakesTheNoteBackToTheAlbumItCameFrom() async throws {
+        let (state, songs) = try await library()
+        let others = (4...6).map { number in
+            Track(filePath: "/Music/Other/\(number).flac", format: .flac, isLossless: true, title: "Song \(number)",
+                  artists: ["Miles Davis"], album: "KOB", albumArtists: ["Miles Davis"], trackNumber: number)
+        }
+        try await state.database.upsertTracks(others)
+        await state.reloadTracksFromDatabase()
+        // Both get a new name, and then only the first takes the name of the second, which is still there.
+        for (edited, name) in [(songs + others, "Kind of Blue"), (songs, "KOB")] {
+            let done = await state.commitTagEdits(updatedTracks: renamed(edited, name), operationName: "Edit Album")
+            XCTAssertTrue(done)
+            let there = await state.albumNotesStore.note(for: renamed(songs, name)[0])
+            XCTAssertEqual(there?.note, "Mono pressing")
+            let transaction = try XCTUnwrap(state.tagTransactions.first { !$0.isRestored })
+            let undone = await state.restoreTagTransaction(transaction)
+            XCTAssertTrue(undone)
+            let all = await state.albumNotesStore.allNotes()
+            XCTAssertEqual(all.map(\.albumTitle), ["Knd of Blue"])
+        }
+    }
 }

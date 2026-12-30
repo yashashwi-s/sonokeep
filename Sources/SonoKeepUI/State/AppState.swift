@@ -904,6 +904,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published internal var unreadableSourceIDs: Set<UUID> = []
     /// Sources scanned since SonoKeep was started, whether to the end or not.
     private var sourceIDsScannedSinceStart: Set<UUID> = []
+    /// Where album notes came from when their album got another name, by their place now: Undo takes them back there.
+    var albumNoteOrigins: [String: (key: String, songs: Set<UUID>, note: AlbumNoteRecord)] = [:]
     /// What the last scan of a folder found, only while that folder is being added.
     private var filesListedByScan: [UUID: (paths: Set<String>, at: Date)] = [:]
     /// Sources whose last scan somebody stopped.
