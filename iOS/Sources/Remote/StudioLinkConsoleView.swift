@@ -824,6 +824,7 @@ private struct StudioLinkLiveTelemetrySection: View {
     let reduceMotion: Bool
 
     @State private var isScrubbing = false
+    @State private var scrubbedSong: [String] = []
     @State private var draftSeekSeconds: Double = 0
     @State private var seekCommitToken: UUID?
     @State private var isDraggingVolume = false
@@ -908,7 +909,9 @@ private struct StudioLinkLiveTelemetrySection: View {
                             if editing {
                                 seekCommitToken = nil
                                 draftSeekSeconds = m.currentTimeSeconds
-                            } else {
+                                scrubbedSong = shownSong
+                            } else if scrubbedSong == shownSong {
+                                // Otherwise the Mac went on to the next song under the finger.
                                 commitSeek(draftSeekSeconds)
                             }
                         }
@@ -1185,6 +1188,12 @@ private struct StudioLinkLiveTelemetrySection: View {
     }
 
     // MARK: - Helpers
+
+    /// The Mac tells the console names only, no ID.
+    private var shownSong: [String] {
+        let song = metersState.payload
+        return [song.trackTitle, song.artistName, song.albumName]
+    }
 
     private func commitSeek(_ target: Double) {
         let clamped = max(0.0, target)

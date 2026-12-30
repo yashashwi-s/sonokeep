@@ -2187,7 +2187,7 @@ private struct AlbumInlineDetailPanel: View {
                 return
             }
             hasBooklet = await Task.detached(priority: .utility) {
-                DigitalBookletItemLoader.hasBookletContent(in: dir)
+                await FileReading.run { DigitalBookletItemLoader.hasBookletContent(in: dir) }
             }.value
         }
     }

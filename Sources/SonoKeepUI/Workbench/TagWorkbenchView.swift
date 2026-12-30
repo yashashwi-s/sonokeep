@@ -246,7 +246,7 @@ public struct TagWorkbenchView: View {
                     guard !isMutatingActionGroups else { return }
                     isMutatingActionGroups = true
                     defer { isMutatingActionGroups = false }
-                    await appState.deleteTagActionGroup(id: id)
+                    guard await appState.deleteTagActionGroup(id: id) else { return }
                     selectedActionGroupID = appState.tagActionGroups.first?.id
                     draftActionGroup = appState.tagActionGroups.first
                     clearPreview()
@@ -624,7 +624,7 @@ public struct TagWorkbenchView: View {
                                 guard !isMutatingActionGroups, let toSave = draftActionGroup else { return }
                                 isMutatingActionGroups = true
                                 defer { isMutatingActionGroups = false }
-                                await appState.upsertTagActionGroup(toSave)
+                                guard await appState.upsertTagActionGroup(toSave) else { return }
                                 appState.showToast(String(localized: "Action Group Saved"), detail: toSave.name)
                             }
                         }
@@ -958,7 +958,7 @@ public struct TagWorkbenchView: View {
             steps: [defaultStep(for: .trimAndNormalize)],
             isBuiltIn: false
         )
-        await appState.upsertTagActionGroup(created)
+        guard await appState.upsertTagActionGroup(created) else { return }
         selectedActionGroupID = created.id
         draftActionGroup = created
         clearPreview()
@@ -985,7 +985,7 @@ public struct TagWorkbenchView: View {
             },
             isBuiltIn: false
         )
-        await appState.upsertTagActionGroup(copy)
+        guard await appState.upsertTagActionGroup(copy) else { return }
         selectedActionGroupID = copy.id
         draftActionGroup = copy
         clearPreview()

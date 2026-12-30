@@ -346,6 +346,34 @@ final class LibraryFileRefusesTests: XCTestCase {
         }
     }
 
+    /// "Action Group Saved" was said of a group that was not saved, and a new name for a bookmark was gone without a word.
+    func testNamesAndActionGroupsThatWereNotSavedDoNotLookSaved() async throws {
+        let (state, songs, undo) = try await library(songs: 1)
+        let bookmark = TrackBookmark(trackID: songs[0].id, trackPath: songs[0].filePath, positionSeconds: 1, name: "Solo")
+        try await state.database.upsertBookmark(bookmark)
+        await state.reloadBookmarksCaches()
+        let group = TagActionGroup(name: "Mine", description: "", steps: [], isBuiltIn: false)
+        let isKept = await state.upsertTagActionGroup(group)
+        XCTAssertTrue(isKept)
+        try await refuse("track_bookmarks", in: state)
+        try await refuse("tag_action_groups", in: state)
+
+        await state.renameBookmark(id: bookmark.id, newName: "Bridge")
+        XCTAssertEqual(state.toast?.isError, true)
+        XCTAssertEqual(state.allBookmarks.map(\.name), ["Solo"])
+        XCTAssertFalse(undo.canUndo)
+
+        var changed = group
+        changed.name = "Other"
+        for change in ["save", "delete"] {
+            state.toast = nil
+            let isDone = change == "save" ? await state.upsertTagActionGroup(changed) : await state.deleteTagActionGroup(id: group.id)
+            XCTAssertFalse(isDone, change)
+            XCTAssertEqual(state.toast?.isError, true, change)
+            XCTAssertEqual(state.tagActionGroups.first { $0.id == group.id }?.name, "Mine", change)
+        }
+    }
+
     // MARK: - Reload Tags from File
 
     func testReloadSaysWhichSongsItCouldNotRead() async throws {

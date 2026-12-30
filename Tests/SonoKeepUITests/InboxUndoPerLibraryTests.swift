@@ -84,6 +84,26 @@ final class InboxUndoPerLibraryTests: XCTestCase {
         XCTAssertFalse(store.canUndoFiling(in: state))
     }
 
+    /// The playing song was taken out of the queue. After a visit to another library the song before it came again.
+    func testTheQueueGoesOnAfterAnotherLibraryWithTheSongThatWasNext() async throws {
+        let main = try XCTUnwrap(state.activeLibraryEntry)
+        let songs = (1...3).map { Track(filePath: "/Music/\($0).flac", format: .flac, title: "Song \($0)") }
+        try await state.database.upsertTracks(songs)
+        await state.reloadTracksFromDatabase()
+        for isTakenOut in [false, true] {
+            state.queueManager.replaceQueue(songs.map(\.id), startAt: 1)
+            if isTakenOut { state.queueManager.remove(at: 1) }
+            state.syncQueueSnapshot()
+            let other = try state.createNewLibrary(name: "Other \(isTakenOut)")
+            let opened = await state.switchLibrary(to: other)
+            XCTAssertTrue(opened.succeeded)
+            XCTAssertTrue(state.queueManager.queue.isEmpty)
+            let back = await state.switchLibrary(to: main)
+            XCTAssertTrue(back.succeeded)
+            XCTAssertEqual(state.queueManager.currentTrackID, songs[isTakenOut ? 2 : 1].id, "taken out: \(isTakenOut)")
+        }
+    }
+
     func testCommandZAfterTheUndoButtonDoesNotTakeBackAnOlderFiling() async throws {
         let store = InboxSessionStore(inboxService: NewMusicInboxService())
         let first = try album("First"), second = try album("Second")
