@@ -100,6 +100,18 @@ final class MacAppStoreGatingTests: XCTestCase {
         }
     }
 
+    /// "Check Another Server" in Settings is for servers at home. They answer at http://192.168.…, which macOS refused in Apple's
+    /// words about a "security policy" that nobody can change. The iPhone app has the same key.
+    func testServersOnTheLocalNetworkMayBeAskedWithoutEncryption() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let script = try String(contentsOf: root.appendingPathComponent("scripts/package-app.sh"), encoding: .utf8)
+        let start = try XCTUnwrap(script.range(of: "<key>NSAppTransportSecurity</key>"))
+        let end = try XCTUnwrap(script.range(of: "<key>NSAppleScriptEnabled</key>"))
+        let transport = script[start.upperBound..<end.lowerBound]
+        XCTAssertNotNil(transport.range(of: #"<key>NSAllowsLocalNetworking</key>\s*<true/>"#, options: .regularExpression))
+        XCTAssertNil(transport.range(of: "NSAllowsArbitraryLoads"), "Everything else stays encrypted")
+    }
+
     /// macOS ends an app that opens the Music library without this text, and the text is what people read before they allow it.
     func testMusicLibraryPermissionTextIsPackagedInEveryLanguage() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

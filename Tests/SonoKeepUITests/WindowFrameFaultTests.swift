@@ -101,6 +101,43 @@ final class WindowFrameFaultTests: XCTestCase {
         XCTAssertEqual(state.destination, .genres)
     }
 
+    /// New Tab in the menu, the button beside the tabs and ⌘K opened All Tracks. Its own key, ⌘T, opened the same page a second time.
+    func testTheKeyForNewTabOpensWhatTheMenuOpens() async throws {
+        let (state, _) = try await makeState()
+        state.destination = .artists
+        state.performCommand(.newWorkspaceTab)
+        XCTAssertEqual(state.tabs.map(\.destination), [.artists, .allTracks])
+        XCTAssertEqual(state.destination, .allTracks)
+    }
+
+    /// The outputs, bookmarks, speed, Customize and Get Info opened in the library, which the theater covers: grey, or not to be seen at all.
+    func testWhatOpensInTheLibraryLeavesTheTheater() {
+        let state = AppState(inMemory: true)
+        state.destination = .allTracks
+        let commands: [(String, () -> Void)] = [
+            ("Output Devices", { state.performCommand(.openAudioOutput) }),
+            ("Bookmarks", { state.performCommand(.showBookmarks) }),
+            ("Auto-DJ Rules", { state.performCommand(.openAutoDJRules) }),
+            ("Playback Speed Controls", { state.showPlaybackSpeedPopover = true }),
+            ("Annotated Folio", { state.openAnnotatedFolio() }),
+            ("Customize", { state.performCommand(.openCustomisationStudio) }),
+            ("Get Info", { state.setStudioRightPanel(.artworkInspector) }),
+            ("Hide Right Panel", { state.performCommand(.toggleRightPanel) })
+        ]
+        for (name, open) in commands {
+            state.theaterPresented = true
+            open()
+            XCTAssertFalse(state.theaterPresented, name)
+        }
+        state.theaterPresented = true
+        XCTAssertFalse(state.canToggleFilterBar)
+        XCTAssertFalse(state.canToggleColumnBrowser)
+        // Closing something there is no reason to leave it.
+        state.studioPresented = false
+        state.showBookmarksPopover = false
+        XCTAssertTrue(state.theaterPresented)
+    }
+
     /// In a library of over 10,000 songs the column browser kept its old genres and artists after a scan or an edit.
     func testTheColumnBrowserNoticesNewSongsInALargeLibrary() async throws {
         let (state, songs) = try await makeState(largeLibrary: true)

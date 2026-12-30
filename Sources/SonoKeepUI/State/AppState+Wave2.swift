@@ -234,6 +234,11 @@ extension AppState {
         return map
     }
 
+    /// The keys of a built-in layout as they are set now, for the lists of layouts.
+    func shortcutText(for layout: BuiltInLayoutKind) -> String? {
+        SonoKeepCommandID(rawValue: "switchLayout\(layout.shortcutDigit)").flatMap { shortcutAssignment(for: $0).combo?.displayString }
+    }
+
     public func shortcutAssignment(for command: SonoKeepCommandID) -> ShortcutAssignment {
         resolvedShortcutAssignments[command] ?? command.defaultShortcutAssignment ?? ShortcutAssignment(combo: nil, scope: .app)
     }

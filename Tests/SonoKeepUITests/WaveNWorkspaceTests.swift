@@ -193,6 +193,28 @@ final class WaveNWorkspaceTests: XCTestCase {
         XCTAssertEqual(appState.activeAlbumSessionTracker?.albumKey, nextAlbum.id)
     }
 
+    /// Both picked from the list of the first window, whatever the second one showed.
+    func testRandomAlbumAndNeedleDropTakeTheListOfTheirWindow() async throws {
+        let (first, _) = try await makeTestAppState()
+        let tracks = makeSampleTracks()
+        try await first.database.upsertTracks(tracks)
+        await first.reloadTracksFromDatabase()
+        let second = first.makeSecondaryBrowserState()
+        first.displayedTracks = [tracks[0]]
+        second.displayedTracks = [tracks[2]]
+        let picked = await second.playRandomAlbum()
+        XCTAssertEqual(picked?.title, "Spirit of Eden")
+        XCTAssertEqual(first.queueTrackIDs, [tracks[2].id])
+
+        first.clearQueue()
+        first.displayedTracks = [tracks[0]]
+        second.displayedTracks = [tracks[2]]
+        XCTAssertTrue(first.queueTrackIDs.isEmpty)
+        await second.startNeedleDrop(secondsPerTrack: 60)
+        XCTAssertEqual(first.queueTrackIDs, [tracks[2].id])
+        first.stopNeedleDrop()
+    }
+
     // MARK: - 3. Stop After Current Album, Per-Track Stop Fence & Auto-Skip <= 1 Star in Shuffle
 
     func testStopAfterCurrentAlbumStopFenceAndAutoSkipLowRatedInShuffle() async throws {

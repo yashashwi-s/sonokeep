@@ -59,6 +59,17 @@ final class WindowsRepairTests: XCTestCase {
         XCTAssertFalse(second.showLibraryManagerSheet)
     }
 
+    /// Settings stay open beside a sheet: "Open Setup Assistant…" replaced it, and the rules typed for a smart playlist were gone.
+    func testTheSetupAssistantDoesNotReplaceAnOpenSheet() async throws {
+        let state = try await makeState()
+        state.activeSheet = .smartPlaylistEditor(nil)
+        state.openSetupAssistant()
+        XCTAssertEqual(state.activeSheet, .smartPlaylistEditor(nil))
+        state.activeSheet = nil
+        state.openSetupAssistant()
+        XCTAssertEqual(state.activeSheet, .onboarding)
+    }
+
     /// Right after Select All in a large library the selected songs are still being read. A command must wait for them.
     func testCommandsWaitForTheSongsOfANewSelection() async throws {
         let state = try await makeState()
@@ -116,7 +127,11 @@ final class WindowsRepairTests: XCTestCase {
         state.performCommand(.toggleColumnBrowser)
         XCTAssertEqual(state.studioFilters, before)
 
+        // At the first start only the name of the command changed.
         state.destination = .allTracks
+        XCTAssertFalse(state.canToggleColumnBrowser, "There are no columns without music")
+        try await state.database.upsertTracks(MacRobot.songs(2))
+        await state.reloadTracksFromDatabase()
         XCTAssertTrue(state.canToggleFilterBar)
         XCTAssertTrue(state.canToggleColumnBrowser)
         state.performCommand(.toggleColumnBrowser)

@@ -680,7 +680,7 @@ private struct GeneralSettingsPane: View {
                     HStack(spacing: 8) {
                         Button("Open Setup Assistant…") {
                             appState.bringFirstWindowToFront()
-                            appState.activeSheet = .onboarding
+                            appState.openSetupAssistant()
                         }
                         .controlSize(.small)
 
@@ -942,8 +942,8 @@ private struct WorkspaceSettingsPane: View {
                                 Text(layout.displayName)
                                     .font(.system(size: 13, weight: isActive ? .semibold : .regular))
                                     .foregroundStyle(isActive ? palette.accentText : palette.ink)
-                                if let kind = layout.builtInKind {
-                                    Text("⌃⌘\(kind.shortcutDigit)")
+                                if let keys = layout.builtInKind.flatMap({ appState.shortcutText(for: $0) }) {
+                                    Text(verbatim: keys)
                                         .font(.caption.monospaced())
                                         .foregroundStyle(palette.secondaryInk)
                                 }
@@ -1227,7 +1227,7 @@ private struct SourcesSettingsPane: View {
     @State private var hasPendingDraftChanges: Bool = false
     @State private var sourceSaveTask: Task<Void, Never>? = nil
 
-    private static let allSelectableFormats: [AudioFormat] = AudioFormat.allCases.filter { $0 != .unknown }
+    private static let allSelectableFormats: [AudioFormat] = AudioFormat.selectable()
     private var selectableFormats: [AudioFormat] { Self.allSelectableFormats }
 
     init(initialSource: LibrarySource? = nil) {
@@ -2317,7 +2317,11 @@ private struct IntegrationsSettingsPane: View {
                             Task { await flushScrobbles() }
                         }
                         .controlSize(.small)
-                        .disabled(isFlushingScrobbles || appState.scrobbleQueue.isEmpty)
+                        // With both services off nothing is sent, and the answer was a cheerful "Submitted 0".
+                        .disabled(
+                            isFlushingScrobbles || appState.scrobbleQueue.isEmpty
+                                || !(appState.preferences.lastFMEnabled || appState.preferences.listenBrainzEnabled)
+                        )
                     }
                 }
             }

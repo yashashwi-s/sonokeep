@@ -198,9 +198,13 @@ extension AppState {
     public var isFilterBarShown: Bool { showFocusBar || hasFiltersInTheBar }
 
     /// The bar only exists on some pages, and stays as long as it holds filters.
-    public var canToggleFilterBar: Bool { destination.supportsFilterBar && !isInNowPlaying && !hasFiltersInTheBar }
+    public var canToggleFilterBar: Bool { destination.supportsFilterBar && !isInNowPlaying && !theaterPresented && !hasFiltersInTheBar }
 
-    public var canToggleColumnBrowser: Bool { destination.supportsColumnBrowser && !isInNowPlaying }
+    /// Without any music the page only says how to add some, and has no columns above it.
+    public var canToggleColumnBrowser: Bool {
+        destination.supportsColumnBrowser && !isInNowPlaying && !theaterPresented
+            && !(shouldShowEmptyLibrary && destination.isLibraryOrBrowseDestination)
+    }
 
     public func canMoveActiveRightPanelTab(delta: Int) -> Bool {
         let slots = studioWorkspace.rightPanelSlots
@@ -347,6 +351,7 @@ extension AppState {
     }
 
     public func setStudioRightPanel(_ mode: RightPanelMode) {
+        leaveTheater()
         if mode == .none && studioDraft == nil && rightPanel == .none && !studioWorkspace.rightPanelSlots.isEmpty {
             rememberCurrentRightPanelIfNonEmpty(forDraft: false)
             editWorkspace { $0.rightPanelSlots = [] }
@@ -365,6 +370,7 @@ extension AppState {
     }
 
     public func toggleStudioRightPanel() {
+        leaveTheater()
         setStudioRightPanelVisible(studioWorkspace.rightPanelSlots.isEmpty)
     }
 
@@ -1013,6 +1019,8 @@ extension AppState {
             }
         case .clearQueue: clearQueue()
         case .addBookmark:
+            // The station is heard. The bookmark went to the song that was paused for it.
+            guard !isRadioPlayingInMenuBar else { return }
             Task { _ = await addBookmarkAtCurrentPosition() }
         case .showBookmarks:
             refreshBookmarksForCurrentTrack()
@@ -1027,7 +1035,7 @@ extension AppState {
         case .goToArtists: navigate(to: .artists)
         case .goToFolders: navigate(to: .folders)
         case .goToInbox: navigate(to: .inbox)
-        case .newWorkspaceTab: openNewTab(destination: destination)
+        case .newWorkspaceTab: openNewTab()
         case .closeWorkspaceTab:
             if tabs.count > 1 { closeTab(id: activeTabID) }
         case .toggleSidebar: editDetails { $0.sidebar.toggle() }

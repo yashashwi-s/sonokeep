@@ -236,10 +236,11 @@ public extension AppState {
 
     public func startNeedleDrop(
         secondsPerTrack: Double = 15.0,
-        startFraction: Double = 0.25
+        startFraction: Double = 0.25,
+        from shown: [Track]? = nil
     ) async {
         if let primary = primaryState {
-            await primary.startNeedleDrop(secondsPerTrack: secondsPerTrack, startFraction: startFraction)
+            await primary.startNeedleDrop(secondsPerTrack: secondsPerTrack, startFraction: startFraction, from: shown ?? displayedTracks)
             return
         }
         let clampedDuration = max(0.05, min(120.0, secondsPerTrack.isFinite ? secondsPerTrack : 15.0))
@@ -259,7 +260,8 @@ public extension AppState {
         // Populate queue from visible/library tracks if nothing is currently queued
         if queueTrackIDs.isEmpty {
             // The list of a large library is not in memory.
-            let sourcePool = displayedTracks.isEmpty ? ((try? await wholeLibraryTracks()) ?? []) : displayedTracks
+            let list = shown ?? displayedTracks
+            let sourcePool = list.isEmpty ? ((try? await wholeLibraryTracks()) ?? []) : list
             guard isNeedleDropActive, needleDropSessionID == expectedSessionID, waveNLibraryGeneration == expectedGen else { return }
             let playable = sourcePool.filter { !$0.isOffline }
             guard !playable.isEmpty else {
@@ -506,14 +508,16 @@ public extension AppState {
     // MARK: - 4. One-Click "Play Random Album" (⌥⌘R)
 
     @discardableResult
-    public func playRandomAlbum(unheardOnly: Bool = false) async -> GroupedAlbum? {
+    public func playRandomAlbum(unheardOnly: Bool = false, from shown: [Track]? = nil) async -> GroupedAlbum? {
         if let primary = primaryState {
-            return await primary.playRandomAlbum(unheardOnly: unheardOnly)
+            // Out of the list in this window, not the one the first window happens to show.
+            return await primary.playRandomAlbum(unheardOnly: unheardOnly, from: shown ?? displayedTracks)
         }
-        if isVirtualizedLibraryMode && allTracks.isEmpty && displayedTracks.isEmpty {
+        if isVirtualizedLibraryMode && allTracks.isEmpty && (shown ?? displayedTracks).isEmpty {
             await ensureAllTracksHydratedIfNeeded()
         }
-        let poolSource = !displayedTracks.isEmpty ? displayedTracks : allTracks
+        let list = shown ?? displayedTracks
+        let poolSource = !list.isEmpty ? list : allTracks
         let playablePool = poolSource.filter { !$0.isOffline }
         let allGrouped = AlbumGrouper.group(tracks: playablePool).filter { !$0.tracks.isEmpty }
         guard !allGrouped.isEmpty else {

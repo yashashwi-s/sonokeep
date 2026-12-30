@@ -291,7 +291,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
     @Published public var theaterPresented = false
-    @Published public var studioPresented = false
+    @Published public var studioPresented = false {
+        didSet { if studioPresented { leaveTheater() } }
+    }
     @Published var theaterOriginTabID: UUID?
     @Published var pendingJumpToRowIndex: Int?
     @Published var studioCenterOverride: StudioLibraryViewMode?
@@ -416,9 +418,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published public var currentTrackPracticeLoops: [TrackPracticeLoop] = []
     @Published public var allBookmarks: [TrackBookmark] = []
     @Published public var lastBookmarkConfirmation: TrackBookmark? = nil
-    @Published public var showPlaybackSpeedPopover: Bool = false
-    @Published public var showBookmarksPopover: Bool = false
-    @Published public var showAutoDJRulesPopover: Bool = false
+    @Published public var showPlaybackSpeedPopover: Bool = false {
+        didSet { if showPlaybackSpeedPopover { leaveTheater() } }
+    }
+    @Published public var showBookmarksPopover: Bool = false {
+        didSet { if showBookmarksPopover { leaveTheater() } }
+    }
+    @Published public var showAutoDJRulesPopover: Bool = false {
+        didSet { if showAutoDJRulesPopover { leaveTheater() } }
+    }
     @Published public var skippedInAutomationTrackIDs: Set<UUID> = []
     /// Optional test hooks allowing deterministic verification of macOS global shortcut transactional registration/rollback.
     public var globalShortcutRegistrarOverride: ((SonoKeepCommandID, ShortcutKeyCombo) -> Bool)? = nil
@@ -572,7 +580,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published public var isEarMatchPreviewActive: Bool = false
     /// "Compare A/B" of the equalizer. There is one sound, so every window shows the same.
     @Published internal private(set) var isEQComparing = false
-    @Published public var showAnnotatedFolioPopover: Bool = false
+    @Published public var showAnnotatedFolioPopover: Bool = false {
+        didSet { if showAnnotatedFolioPopover { leaveTheater() } }
+    }
     @Published public var isPressingForensicsPresented: Bool = false
     @Published public internal(set) var waveNLibraryGeneration: UInt64 = 0
 
@@ -2190,7 +2200,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     // MARK: - SonoKeep v2 State (Devices, Radio, Output Popover, Inbox Albums, Playback Purity)
     @Published public var pairedDevices: [PairedDeviceDescriptor] = []
     @Published public var activeRadioSeedTrack: Track? = nil
-    @Published public var showAudioOutputPopover: Bool = false
+    @Published public var showAudioOutputPopover: Bool = false {
+        didSet { if showAudioOutputPopover { leaveTheater() } }
+    }
     @Published public var inboxWatchAlbumCount: Int = 0
     @Published public var latestYearInReviewReport: YearInReviewReport? = nil
 
@@ -4372,6 +4384,16 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
+    /// Settings stay open beside a sheet of the window. What was typed there, such as the rules of a new smart playlist, must not be lost.
+    func openSetupAssistant() {
+        if activeSheet == nil { activeSheet = .onboarding }
+    }
+
+    /// For what opens in the library or its player bar. The theater covers both, and nothing there can be clicked meanwhile.
+    func leaveTheater() {
+        if theaterPresented { theaterPresented = false }
+    }
+
     /// Closes what lies over the pages. Going on to another page is up to the caller.
     private func uncoverPages() {
         if theaterPresented { theaterPresented = false }
@@ -6150,6 +6172,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             showToast(String(localized: "Select or Play a Track"), detail: String(localized: "Choose a track to sync lyrics in Lyrics Studio."))
             return
         }
+        leaveTheater()
         inspectorTab = .lyrics
         setRightPanel(.artworkInspector)
         openLyricsSyncStudioNonce &+= 1
@@ -7437,11 +7460,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     // MARK: - Sources, Live Watching & Sample Library
+    private var isLoadingSampleLibrary = false
+
     public func loadDemoLibrary() async {
         if let primary = primaryState {
             await primary.loadDemoLibrary()
             return
         }
+        // The File menu offers it until the songs are there. A second click meanwhile ended with a database error.
+        guard !isLoadingSampleLibrary else { return }
+        isLoadingSampleLibrary = true
+        defer { isLoadingSampleLibrary = false }
         isScanning = true
         scanStatusText = String(localized: "Generating playable Sample Library…")
         let work = runningWork.begin(scanStatusText, canStop: false)

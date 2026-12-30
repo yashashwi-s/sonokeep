@@ -77,6 +77,10 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             let isBrowser = self.isKeyWindowTrackedBrowser
             if self.keyWindowKind.isBrowser != isBrowser { self.keyWindowKind.isBrowser = isBrowser }
+            // Closing the last window put the player into the menu bar although Settings say no. With a window it is not needed there.
+            if isBrowser, let appState = self.appState, !appState.preferences.menuBarMiniPlayerEnabled {
+                self.miniPlayerController?.setEnabled(false)
+            }
             let hasSheet = self.browserWindowInFront?.attachedSheet != nil
             if self.keyWindowKind.hasSheet != hasSheet { self.keyWindowKind.hasSheet = hasSheet }
         }
@@ -640,7 +644,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
                     isARepeat: event.isARepeat,
                     firstResponder: keyWindow?.firstResponder,
                     keyWindow: keyWindow,
-                    hasCurrentTrack: appState.currentTrack != nil,
+                    hasCurrentTrack: appState.currentTrack != nil && !appState.isRadioPlayingInMenuBar,
                     isBlockedByModalOrSheetOrRecorder: isBlocked,
                     allowVolumeArrowShortcuts: false
                 )
@@ -1050,6 +1054,8 @@ struct SonoKeepCommands: Commands {
                     }
                 }
                 .commandShortcut(.focusSearch, appState: appState)
+                // An empty library has no search field. In Settings it searches the settings.
+                .disabled(keyWindow.isBrowser && targetState.shouldShowEmptyLibrary)
 
                 Button("Search Syntax…") {
                     helpNavState.selectedTopic = .searchSyntax
@@ -1720,12 +1726,12 @@ struct SonoKeepCommands: Commands {
                 Button("Set Loop Point A ([)") {
                     appState.setLoopPointA()
                 }
-                .disabled(appState.currentTrack == nil)
+                .disabled(appState.currentTrack == nil || isRadioPlaying)
 
                 Button("Set Loop Point B (])") {
                     appState.setLoopPointB()
                 }
-                .disabled(appState.currentTrack == nil)
+                .disabled(appState.currentTrack == nil || isRadioPlaying)
 
                 Button("Clear Loop (\\)") {
                     appState.clearABLoop()
@@ -1769,7 +1775,7 @@ struct SonoKeepCommands: Commands {
                     Task { _ = await appState.addBookmarkAtCurrentPosition() }
                 }
                 .commandShortcut(.addBookmark, appState: appState)
-                .disabled(appState.currentTrack == nil)
+                .disabled(appState.currentTrack == nil || isRadioPlaying)
 
                 Button("Bookmarks…") {
                     appDelegate.openOrFrontBrowserWindow()

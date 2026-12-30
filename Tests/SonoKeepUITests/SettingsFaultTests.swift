@@ -200,6 +200,18 @@ final class SettingsFaultTests: XCTestCase {
         XCTAssertEqual(state.saveCurrentAsSyncedStudioProfile(named: "Pass").widgetSkin, .standard)
     }
 
+    /// The lists of layouts always said Control-Command-1 to 4, also after other keys or none were chosen under Shortcuts.
+    func testTheLayoutsShowTheKeysTheyHave() {
+        let keys = ShortcutKeyCombo(keyCode: 97, modifierBits: ShortcutKeyCombo.commandBit | ShortcutKeyCombo.controlBit)
+        XCTAssertEqual(
+            state.shortcutText(for: .songs), SonoKeepCommandID.switchLayout2.defaultShortcutAssignment?.combo?.displayString
+        )
+        XCTAssertEqual(state.assignShortcut(keys, scope: .app, for: .switchLayout2), .assigned)
+        XCTAssertEqual(state.shortcutText(for: .songs), keys.displayString)
+        state.clearShortcut(for: .switchLayout2)
+        XCTAssertNil(state.shortcutText(for: .songs))
+    }
+
     /// These menu commands were missing from the list, so a recorded shortcut took their keys without a word.
     func testKeysOfMenuCommandsAreNotGivenAway() {
         let command = ShortcutKeyCombo.commandBit, option = ShortcutKeyCombo.optionBit
