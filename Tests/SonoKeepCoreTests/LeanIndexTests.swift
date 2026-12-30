@@ -253,9 +253,23 @@ final class LeanIndexTests: XCTestCase {
         let saved = try await database.fetchTrackCount()
         XCTAssertEqual(saved, 500)
     }
+
+    /// "Optimize" had done its work, and the app said that it failed because the statistics found no room on the disk.
+    func testANewSearchIndexIsNotCalledFailedWithoutStatistics() async throws {
+        let database = try LibraryDatabase.inMemory()
+        try await database.upsertTracks([Track(filePath: "/Music/1.flac", format: .flac, title: "Song")])
+        try await database.refuseStatisticsForTesting()
+        try await database.rebuildFTSIndex()
+        let found = try await database.searchTracks(query: "song").count
+        XCTAssertEqual(found, 1)
+    }
 }
 
 private extension LibraryDatabase {
+    func refuseStatisticsForTesting() throws {
+        sqlite3_set_authorizer(try requireHandle(), { _, action, _, _, _, _ in action == SQLITE_ANALYZE ? SQLITE_DENY : SQLITE_OK }, nil)
+    }
+
     /// Writing to the search index fails outside a transaction.
     func refuseToTidyTheIndexForTesting() throws {
         let handle = try requireHandle()

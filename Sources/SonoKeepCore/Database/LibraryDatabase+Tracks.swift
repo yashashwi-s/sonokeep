@@ -1175,7 +1175,8 @@ extension LibraryDatabase {
             try Self.recreateAndRepopulateFTS(handle)
             try Self.executeRaw(handle, sql: "INSERT INTO tracks_fts(tracks_fts) VALUES('optimize');")
         }
-        try Self.executeRaw(handle, sql: "ANALYZE;")
+        // Only makes later queries faster. The index is saved by now, so this is no reason to call the work failed.
+        try? Self.executeRaw(handle, sql: "ANALYZE;")
     }
 
     public func fetchTracks(ids: [UUID], includeBlobs: Bool = false) throws -> [Track] {
@@ -2186,7 +2187,8 @@ extension LibraryDatabase {
         func sorted(_ values: some Sequence<String>) -> [String] { values.sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
         let whereClause = sourceID != nil ? " WHERE source_id = ?" : ""
         /// Names are told apart by their bytes here. Comparing them by the rules of the language is only needed for the order.
-        func queryStrings(_ sql: String, isJSONArray: Bool = false) throws -> [String] {
+        /// `missing` is the row for songs without a value, which the browser of a library in memory has too.
+        func queryStrings(_ sql: String, isJSONArray: Bool = false, missing: String? = nil) throws -> [String] {
             let stmt = try prepare(sql)
             defer { sqlite3_finalize(stmt) }
             if let sid = sourceID {
@@ -2195,8 +2197,8 @@ extension LibraryDatabase {
             var set = Set<String>()
             let decoder = JSONDecoder()
             while sqlite3_step(stmt) == SQLITE_ROW {
-                guard let cStr = sqlite3_column_text(stmt, 0) else { continue }
-                let raw = String(cString: cStr)
+                let raw = Self.columnString(stmt, 0)
+                if let missing, raw.isEmpty || isJSONArray && raw == "[]" { set.insert(missing) }
                 guard !PlainText.isBlank(raw) else { continue }
                 if isJSONArray, let data = raw.data(using: .utf8),
                    let arr = try? decoder.decode([String].self, from: data) {
@@ -2217,30 +2219,31 @@ extension LibraryDatabase {
             case .genre:
                 // "indie rock" and "Indie Rock" are one genre here, shown with its capital letters.
                 var shown: [String: String] = [:]
-                for genre in try queryStrings("SELECT DISTINCT genres_json FROM tracks\(whereClause);", isJSONArray: true) {
+                for genre in try queryStrings("SELECT DISTINCT genres_json FROM tracks\(whereClause);", isJSONArray: true, missing: "(No Genre)") {
                     let key = genre.lowercased()
                     if shown[key] == nil || shown[key] == key { shown[key] = genre }
                 }
                 results.append(sorted(shown.values))
             case .albumArtist:
                 // The name shown in the list, which is the song's own artist when the album has none.
-                results.append(try queryStrings("SELECT DISTINCT album_artist_display COLLATE BINARY FROM tracks\(whereClause);"))
+                results.append(try queryStrings("SELECT DISTINCT album_artist_display COLLATE BINARY FROM tracks\(whereClause);", missing: "(Unknown Artist)"))
             case .artist:
-                results.append(try queryStrings("SELECT DISTINCT artists_json FROM tracks\(whereClause);", isJSONArray: true))
+                results.append(try queryStrings("SELECT DISTINCT artists_json FROM tracks\(whereClause);", isJSONArray: true, missing: "(Unknown Artist)"))
             case .album:
-                results.append(try queryStrings("SELECT DISTINCT album COLLATE BINARY FROM tracks\(whereClause);"))
+                results.append(try queryStrings("SELECT DISTINCT album COLLATE BINARY FROM tracks\(whereClause);", missing: "(No Album)"))
             case .composer:
-                results.append(try queryStrings("SELECT DISTINCT composers_json FROM tracks\(whereClause);", isJSONArray: true))
+                results.append(try queryStrings("SELECT DISTINCT composers_json FROM tracks\(whereClause);", isJSONArray: true, missing: "(No Composer)"))
             case .work:
-                results.append(try queryStrings("SELECT DISTINCT work COLLATE BINARY FROM tracks\(whereClause);"))
+                results.append(try queryStrings("SELECT DISTINCT work COLLATE BINARY FROM tracks\(whereClause);", missing: "(No Work)"))
             case .conductor:
-                results.append(try queryStrings("SELECT DISTINCT conductors_json FROM tracks\(whereClause);", isJSONArray: true))
+                results.append(try queryStrings("SELECT DISTINCT conductors_json FROM tracks\(whereClause);", isJSONArray: true, missing: "(No Conductor)"))
             case .year:
-                let vals = try queryStrings("SELECT DISTINCT CAST(year AS TEXT) FROM tracks\(whereClause.isEmpty ? " WHERE year IS NOT NULL AND year > 0" : "\(whereClause) AND year IS NOT NULL AND year > 0");")
-                results.append(vals)
+                results.append(try queryStrings("SELECT DISTINCT CAST(year AS TEXT) FROM tracks\(whereClause);", missing: "(Unknown Year)"))
             case .decade:
-                let vals = try queryStrings("SELECT DISTINCT CAST((year / 10) * 10 AS TEXT) || 's' FROM tracks\(whereClause.isEmpty ? " WHERE year IS NOT NULL AND year > 0" : "\(whereClause) AND year IS NOT NULL AND year > 0");")
-                results.append(vals)
+                // The word of the tag "decade" for songs without a year.
+                results.append(try queryStrings("""
+                SELECT DISTINCT CASE WHEN year > 0 THEN CAST((year / 10) * 10 AS TEXT) || 's' ELSE 'Unknown' END FROM tracks\(whereClause);
+                """))
             case .format:
                 let rawFmts = try queryStrings("SELECT DISTINCT format FROM tracks\(whereClause);")
                 results.append(sorted(Set(rawFmts.map { AudioFormat(rawValue: $0)?.displayName ?? $0.uppercased() })))
@@ -2254,10 +2257,10 @@ extension LibraryDatabase {
                 """)
                 results.append(rawHiRes)
             case .recordLabel:
-                results.append(try queryStrings("SELECT DISTINCT record_label COLLATE BINARY FROM tracks\(whereClause);"))
+                results.append(try queryStrings("SELECT DISTINCT record_label COLLATE BINARY FROM tracks\(whereClause);", missing: "(No Label)"))
             case .source:
-                let rawSources = try queryStrings("SELECT DISTINCT source_id FROM tracks\(whereClause);")
-                let mapped = rawSources.compactMap { UUID(uuidString: $0).flatMap { sourceNames[$0] } }
+                let rawSources = try queryStrings("SELECT DISTINCT source_id FROM tracks\(whereClause);", missing: "(Unassigned)")
+                let mapped = rawSources.map { UUID(uuidString: $0).flatMap { sourceNames[$0] } ?? "(Unassigned)" }
                 results.append(sorted(Set(mapped)))
             }
         }
@@ -3686,6 +3689,12 @@ extension LibraryDatabase {
         }
     }
 
+    /// One spelling for a name in `library_stats_distinct`. To Swift an "é" of one sign and one of two are the same name, to
+    /// SQLite they are two, and an album that has both was counted twice or stayed in the count after its last song.
+    private static func statsKey(_ name: String) -> String {
+        name.utf8.allSatisfy { $0 < 0x80 } ? name : name.precomposedStringWithCanonicalMapping
+    }
+
     @discardableResult
     internal static func rebuildLibraryStatsCache(_ handle: OpaquePointer) throws -> LibraryStats {
         try executeRaw(handle, sql: "BEGIN IMMEDIATE;")
@@ -3723,7 +3732,7 @@ extension LibraryDatabase {
                     sqlite3_reset(insDist)
                     sqlite3_clear_bindings(insDist)
                     bindText(insDist, 1, kind)
-                    bindText(insDist, 2, key)
+                    bindText(insDist, 2, statsKey(key))
                     sqlite3_bind_int64(insDist, 3, Int64(refCount))
                     guard sqlite3_step(insDist) == SQLITE_DONE else {
                         throw SonoKeepError.databaseError(errorMessage(handle))
@@ -3814,7 +3823,8 @@ extension LibraryDatabase {
 
         func applyDistinctRefs(kind: String, refs: [String: Int]) throws -> Int {
             var distinctDelta = 0
-            for (key, change) in refs where change != 0 {
+            for (name, change) in refs where change != 0 {
+                let key = statsKey(name)
                 sqlite3_reset(selRef)
                 bindText(selRef, 1, kind)
                 bindText(selRef, 2, key)
@@ -4133,7 +4143,8 @@ extension LibraryDatabase {
             MAX(t.date_added) AS latest_added,
             MAX(t.sample_rate) AS max_sr,
             MAX(t.bit_depth) AS max_bd,
-            MIN(t.id) AS rep_track_id
+            MIN(t.id) AS rep_track_id,
+            \(Self.hasOtherSigns("t.album")) OR \(Self.hasOtherSigns("t.album_artist_display"))
         FROM tracks t
         WHERE \(whereClauses.joined(separator: " AND "))
         GROUP BY t.album COLLATE NOCASE, t.album_artist_display COLLATE NOCASE
@@ -4149,13 +4160,6 @@ extension LibraryDatabase {
         if safeLimit == 0 {
             return []
         }
-        if safeLimit != nil && safeOffset != nil {
-            sql += " LIMIT ? OFFSET ?"
-        } else if safeLimit != nil {
-            sql += " LIMIT ?"
-        } else if safeOffset != nil {
-            sql += " LIMIT -1 OFFSET ?"
-        }
         sql += ";"
 
         let stmt = try prepare(sql)
@@ -4170,23 +4174,24 @@ extension LibraryDatabase {
             bind(stmt, bindIdx)
             bindIdx += 1
         }
-        if let safeLimit {
-            sqlite3_bind_int64(stmt, bindIdx, Int64(safeLimit))
-            bindIdx += 1
-        }
-        if let safeOffset {
-            sqlite3_bind_int64(stmt, bindIdx, Int64(safeOffset))
-        }
 
         let handle = try requireHandle()
+        let page = min(safeOffset ?? 0, Int.max / 2)..<(min(safeOffset ?? 0, Int.max / 2) + min(safeLimit ?? .max, Int.max / 2))
         var rows: [AlbumSummaryRow] = []
-        if let safeLimit {
-            rows.reserveCapacity(min(safeLimit, 4096))
-        }
+        // SQLite knows the capitals of A to Z only, and an "é" of one sign is another text to it than one of two. The rows it makes
+        // of such an album have the same `id`, so they are one album here, as in a library that is held in memory. That is also
+        // why it is not told the limit: where a page begins depends on the albums in front of it.
+        var albumCount = 0
+        var places: [String: Int] = [:]
 
         while true {
             let rc = sqlite3_step(stmt)
             if rc == SQLITE_ROW {
+                let mayBeThereAlready = Self.columnBool(stmt, 13)
+                if !mayBeThereAlready, !page.contains(albumCount) {
+                    albumCount += 1
+                    continue
+                }
                 let albumName = Self.columnString(stmt, 0)
                 let albumArtist = Self.columnString(stmt, 1)
                 let year = Self.columnOptionalInt(stmt, 2)
@@ -4202,7 +4207,7 @@ extension LibraryDatabase {
                 let repID = UUID(uuidString: Self.columnString(stmt, 12)) ?? UUID()
                 let canonicalID = "\(albumArtist.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())|\(albumName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())"
 
-                rows.append(AlbumSummaryRow(
+                let row = AlbumSummaryRow(
                     id: canonicalID,
                     album: albumName,
                     albumArtist: albumArtist,
@@ -4217,7 +4222,14 @@ extension LibraryDatabase {
                     maxSampleRate: maxSampleRate,
                     maxBitDepth: maxBitDepth,
                     representativeTrackID: repID
-                ))
+                )
+                if mayBeThereAlready, let place = places[canonicalID] {
+                    if page.contains(place) { rows[place - page.lowerBound] = Self.joined(rows[place - page.lowerBound], row) }
+                    continue
+                }
+                if mayBeThereAlready { places[canonicalID] = albumCount }
+                if page.contains(albumCount) { rows.append(row) }
+                albumCount += 1
             } else if rc == SQLITE_DONE {
                 break
             } else {
@@ -4225,6 +4237,55 @@ extension LibraryDatabase {
             }
         }
         return rows
+    }
+
+    /// Whether a column holds more than plain letters, digits and signs. Only then can a name be written in two ways that SQLite
+    /// tells apart.
+    private static func hasOtherSigns(_ column: String) -> String { "\(column) GLOB '*[^ -~]*'" }
+
+    /// One album whose name is written in two ways.
+    private static func joined(_ first: AlbumSummaryRow, _ other: AlbumSummaryRow) -> AlbumSummaryRow {
+        AlbumSummaryRow(
+            id: first.id, album: first.album, albumArtist: first.albumArtist,
+            year: [first.year, other.year].compactMap { $0 }.min(),
+            trackCount: first.trackCount + other.trackCount,
+            totalDuration: first.totalDuration + other.totalDuration,
+            artworkHash: first.artworkHash ?? other.artworkHash,
+            isLossless: first.isLossless && other.isLossless,
+            isHiRes: first.isHiRes || other.isHiRes,
+            releaseType: first.releaseType == "studio" ? other.releaseType : first.releaseType,
+            dateAdded: max(first.dateAdded, other.dateAdded),
+            maxSampleRate: max(first.maxSampleRate, other.maxSampleRate),
+            maxBitDepth: max(first.maxBitDepth, other.maxBitDepth),
+            representativeTrackID: first.representativeTrackID
+        )
+    }
+
+    /// The names as they are written in the library, for a query that tells spellings apart (see `fetchAlbumSummaries`).
+    private func storedSpellings(ofAlbum album: String, artists: [String]) throws -> (albums: [String], artists: [String]) {
+        func isPlain(_ name: String) -> Bool { name.utf8.allSatisfy { $0 < 0x80 } }
+        guard !([album] + artists).allSatisfy(isPlain) else { return ([album], artists) }
+        func key(_ name: String) -> String { name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        let albumKey = key(album), artistKeys = Set(artists.map(key))
+        var albums = [album], names = artists
+        // The index on albums answers this: at one place for a plain album name, otherwise from one end to the other.
+        let stmt = try prepare("""
+        SELECT album, album_artist_display FROM tracks
+        WHERE is_offline IN (0, 1) AND \(isPlain(album) ? "album COLLATE NOCASE = ?" : Self.hasOtherSigns("album"))
+        GROUP BY album COLLATE BINARY, album_artist_display COLLATE BINARY;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        if isPlain(album) { Self.bindText(stmt, 1, album) }
+        func add(_ name: String, to list: inout [String]) {
+            if !list.contains(where: { $0.utf8.elementsEqual(name.utf8) }) { list.append(name) }
+        }
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            let name = Self.columnString(stmt, 0), artist = Self.columnString(stmt, 1)
+            guard key(name) == albumKey, artistKeys.contains(key(artist)) else { continue }
+            add(name, to: &albums)
+            add(artist, to: &names)
+        }
+        return (albums, names)
     }
 
     /// Fetches all tracks belonging to a specific `(album, albumArtist)` using the composite album index,
@@ -4242,22 +4303,23 @@ extension LibraryDatabase {
         case "unknown artist": artists = ["Unknown Artist", ""]
         default: artists = [albumArtist]
         }
+        let names = try storedSpellings(ofAlbum: album, artists: artists)
+        func marks(_ values: [String]) -> String { values.map { _ in "?" }.joined(separator: ", ") }
 
         let stmt = try prepare("""
         SELECT \(Self.trackListSelectColumnsSQL)
         FROM tracks t
         WHERE \(offlineClause)
-          AND t.album COLLATE NOCASE = ?
-          AND t.album_artist_display COLLATE NOCASE IN (\(artists.map { _ in "?" }.joined(separator: ", ")))
+          AND t.album COLLATE NOCASE IN (\(marks(names.albums)))
+          AND t.album_artist_display COLLATE NOCASE IN (\(marks(names.artists)))
         ORDER BY COALESCE(t.disc_number, 1) ASC,
                  COALESCE(t.track_number, 999999) ASC,
                  t.effective_sort_title COLLATE MAC_LOCALIZED ASC,
                  t.rowid ASC;
         """)
         defer { sqlite3_finalize(stmt) }
-        Self.bindText(stmt, 1, album)
-        for (index, artist) in artists.enumerated() {
-            Self.bindText(stmt, Int32(index + 2), artist)
+        for (index, name) in (names.albums + names.artists).enumerated() {
+            Self.bindText(stmt, Int32(index + 1), name)
         }
 
         var tracks: [Track] = []

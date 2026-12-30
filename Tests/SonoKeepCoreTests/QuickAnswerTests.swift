@@ -212,12 +212,22 @@ final class QuickAnswerTests: XCTestCase {
             library[index].sampleRate = Bool.random(using: &dice) ? 96_000 : 44_100
             library[index].isCompilation = index % 9 == 0
             library[index].artworkHash = index % 3 == 0 ? "cover \(index)" : nil
+            if index % 7 == 0 { library[index].composers = ["Bach", "Berg"] }
+            if index % 8 == 0 { (library[index].work, library[index].conductors, library[index].recordLabel) = ("Suite", ["Abbado"], "Decca") }
+            if index % 10 == 0 { (library[index].artists, library[index].albumArtists, library[index].album, library[index].isCompilation) = ([], [], "", false) }
         }
         let db = try LibraryDatabase.inMemory()
         try await db.upsertTracks(library)
         let fields: [(BrowserPaneField, (Track) -> [String])] = [
-            (.genre, { $0.genres }), (.albumArtist, { [$0.albumArtistDisplay] }), (.artist, { $0.artists }), (.album, { [$0.album] }),
-            (.year, { [$0.year.map(String.init) ?? ""] }), (.decade, { [$0.year.map { "\($0 / 10 * 10)s" } ?? ""] }), (.format, { [$0.format.displayName] }),
+            // Songs without a value have a row of their own. In a large library it was not there until something else was picked.
+            (.genre, { $0.genres.isEmpty ? ["(No Genre)"] : $0.genres }),
+            (.albumArtist, { [$0.albumArtistDisplay.isEmpty ? "(Unknown Artist)" : $0.albumArtistDisplay] }),
+            (.artist, { $0.artists.isEmpty ? ["(Unknown Artist)"] : $0.artists }), (.album, { [$0.album.isEmpty ? "(No Album)" : $0.album] }),
+            (.composer, { $0.composers.isEmpty ? ["(No Composer)"] : $0.composers }), (.work, { [$0.work ?? "(No Work)"] }),
+            (.conductor, { $0.conductors.isEmpty ? ["(No Conductor)"] : $0.conductors }), (.recordLabel, { [$0.recordLabel ?? "(No Label)"] }),
+            (.source, { _ in ["(Unassigned)"] }),
+            (.year, { [$0.year.map(String.init) ?? "(Unknown Year)"] }), (.format, { [$0.format.displayName] }),
+            (.decade, { [VirtualTagEngine.shared.evaluate(definition: VirtualTagDefinition.builtIns.first { $0.key == "decade" }!, for: $0)] }),
             (.hiRes, { [$0.computedIsHiRes ? "Hi-Res" : $0.isLossless ? "CD Lossless" : "Lossy"] })
         ]
         let lists = try await db.fetchDistinctBrowserFacets(fields: fields.map(\.0), sourceID: nil)
@@ -231,7 +241,7 @@ final class QuickAnswerTests: XCTestCase {
                 XCTAssertNotEqual(first.localizedStandardCompare(second), .orderedDescending, "\(field): \(first) before \(second)")
             }
             if [.genre, .albumArtist, .artist, .album].contains(field) {
-                XCTAssertEqual(shown.filter { covers[index][$0] == nil }, [], "\(field) without a cover")
+                XCTAssertEqual(shown.filter { covers[index][$0] == nil && !$0.hasPrefix("(") }, [], "\(field) without a cover")
             }
         }
         await db.close()

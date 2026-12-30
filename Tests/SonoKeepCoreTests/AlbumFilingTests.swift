@@ -140,6 +140,80 @@ final class AlbumFilingTests: XCTestCase {
         XCTAssertEqual(AlbumGrouper.classifyReleaseType(for: Array(sonata.prefix(1))), .single)
     }
 
+    /// "é" can be one sign or two, and SQLite knows the capitals of A to Z only. In a large library such an album stood there
+    /// twice, both cards opened the songs of the same half, and playing it left the other half out.
+    func testAnAlbumWrittenInTwoWaysIsOneAlbum() async throws {
+        let one = "\u{C1}g\u{E6}tis byrjun", two = "A\u{301}g\u{E6}tis byrjun"
+        try await expectAlbums(["Sigur R\u{F3}s|\(one)|4"], from: [
+            song("1", "Sigur R\u{F3}s", one), song("2", "Sigur R\u{F3}s", two), song("3", "Sigur Ro\u{301}s", one), song("4", "Sigur Ro\u{301}s", two),
+        ])
+
+        var songs = [song("1", "Bj\u{F6}rk", "\u{C9}t\u{C9}"), song("2", "BJ\u{D6}RK", "\u{E9}t\u{E9}"), song("3", "Bjork", "ete")]
+        songs[0].year = 1990
+        songs[1].year = 1985
+        songs[1].artworkHash = "cover"
+        songs[1].sampleRate = 96_000
+        songs[1].isLossless = true
+        songs[1].dateAdded = Date(timeIntervalSince1970: 2_000_000_000)
+        let db = try LibraryDatabase(inMemory: true)
+        try await db.upsertTracks(songs)
+        for sort in AlbumSortOrder.allCases {
+            let rows = try await db.fetchAlbumSummaries(sort: sort)
+            XCTAssertEqual(rows.map(\.trackCount).sorted(), [1, 2], sort.rawValue)
+            XCTAssertEqual(Set(rows.map(\.id)).count, rows.count, "Two cards with one identity")
+            let row = try XCTUnwrap(rows.first { $0.trackCount == 2 })
+            XCTAssertEqual(row.year, 1985)
+            XCTAssertEqual(row.artworkHash, "cover")
+            XCTAssertTrue(row.isHiRes)
+            XCTAssertEqual(row.totalDuration, 400)
+            XCTAssertEqual(row.dateAdded, songs[1].dateAdded)
+            let found = try await db.fetchTracksForAlbum(album: row.album, albumArtist: row.albumArtist)
+            XCTAssertEqual(found.map(\.title), ["1", "2"])
+        }
+        // Page by page, with such albums before, on and after each page.
+        try await db.upsertTracks((0..<60).map { n in
+            song("p\(n)", ["\u{C9}mile", "\u{E9}mile", "E\u{301}mile", "Zoe"][n % 4], "Album \(n % 7)")
+        })
+        for sort in AlbumSortOrder.allCases {
+            let all = try await db.fetchAlbumSummaries(sort: sort)
+            XCTAssertEqual(all.map(\.trackCount).reduce(0, +), 63)
+            XCTAssertEqual(all.count, 16)
+            for size in [1, 3, 5, 16, 20] {
+                var pages: [AlbumSummaryRow] = []
+                for offset in stride(from: 0, through: 20, by: size) {
+                    pages += try await db.fetchAlbumSummaries(sort: sort, limit: size, offset: offset)
+                }
+                XCTAssertEqual(pages, all, "\(sort) in pages of \(size)")
+            }
+            let rest = try await db.fetchAlbumSummaries(sort: sort, offset: 10)
+            XCTAssertEqual(rest, Array(all.dropFirst(10)))
+        }
+        let plain = try await db.fetchTracksForAlbum(album: "ETE", albumArtist: "bjork")
+        XCTAssertEqual(plain.map(\.title), ["3"], "Letters without accents are other letters")
+        await db.close()
+    }
+
+    /// The number of albums stayed too high for good once an album had been saved in two spellings, one after the other.
+    func testTheNumberOfAlbumsDoesNotDependOnTheSpelling() async throws {
+        let db = try LibraryDatabase(inMemory: true)
+        var songs = [song("1", "Bj\u{F6}rk", "Jo\u{301}ga"), song("2", "Bjo\u{308}rk", "J\u{F3}ga"), song("3", "BJ\u{D6}RK", "J\u{D3}GA")]
+        for index in songs.indices {
+            songs[index].genres = [["\u{C9}lectro"], ["E\u{301}lectro"], ["e\u{301}lectro"]][index]
+            try await db.upsertTracks([songs[index]])
+            let stats = try await db.fetchLibraryStats()
+            XCTAssertEqual([stats.totalTracks, stats.totalAlbums, stats.totalArtists, stats.totalGenres], [index + 1, 1, 1, 1])
+        }
+        let counted = try await db.rebuildLibraryStats()
+        XCTAssertEqual([counted.totalAlbums, counted.totalArtists, counted.totalGenres], [1, 1, 1])
+        for index in [1, 0, 2] {
+            try await db.deleteTracks(ids: [songs[index].id])
+            let stats = try await db.fetchLibraryStats()
+            let left = stats.totalTracks == 0 ? 0 : 1
+            XCTAssertEqual([stats.totalAlbums, stats.totalArtists, stats.totalGenres], [left, left, left], "\(stats.totalTracks) songs left")
+        }
+        await db.close()
+    }
+
     private func song(
         _ path: String, _ artist: String, _ album: String, albumArtist: String? = nil, compilation: Bool = false
     ) -> Track {
