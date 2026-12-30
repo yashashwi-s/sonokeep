@@ -500,8 +500,8 @@ private struct RecordShelf: View {
         .onHover { inside in
             if inside { hovering = item.id } else if hovering == item.id { hovering = nil }
         }
-        .help("\(item.artist) · \(item.title) — \(countText(item.trackCount, "track"))\(physicalGlyph.map { " · Owned (\($0))" } ?? "")")
-        .accessibilityLabel("\(item.title), \(item.artist), \(countText(item.trackCount, "track")), \(quality)\(physicalGlyph.map { ", owned physically \($0)" } ?? "")")
+        .help("\(item.artist) · \(item.title) — \(countText(item.trackCount, "track"))\(physicalGlyph.map { " · " + String(localized: "OWNED · \($0)") } ?? "")")
+        .accessibilityLabel("\(item.title), \(item.artist), \(countText(item.trackCount, "track")), \(quality)\(physicalGlyph.map { ", " + String(localized: "OWNED · \($0)") } ?? "")")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

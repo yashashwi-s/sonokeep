@@ -948,10 +948,14 @@ public struct MainWindowView: View {
         return VStack(spacing: 0) {
             HStack(spacing: 0) {
                 if shouldScrollTabs {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 0) {
-                            workspaceTabItems(minWidth: 110)
+                    ScrollViewReader { strip in
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 0) {
+                                workspaceTabItems(minWidth: 110)
+                            }
                         }
+                        // A new tab stands at the end, where a small window does not reach.
+                        .onChange(of: appState.activeTabID, initial: true) { _, id in strip.scrollTo(id) }
                     }
                 } else {
                     workspaceTabItems(minWidth: nil)
