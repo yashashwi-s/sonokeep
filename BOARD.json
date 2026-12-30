@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-30T20:15:12Z",
-  "now": "The fortieth version passed all tests and is the safe one. The forty-first is being tested: it makes switching over from another player right, in every order and from every place. From 31 December, 12:00 on, only faults that lose data, end the app or meet everybody on the first day are repaired.",
+  "updated": "2026-12-30T22:16:10Z",
+  "now": "The fortieth version passed all tests and is the safe one. The forty-first had one test red on each side, both because the test machines stood still for a moment. The forty-second is being tested, with everything about external drives. From 31 December, 12:00 on, only faults that lose data, end the app or meet everybody on the first day are repaired.",
   "limits": {
-    "at": "2026-12-30T20:15:07Z",
-    "window": 38,
-    "reset": "2026-12-30T20:30:00Z",
-    "week": 70
+    "at": "2026-12-30T22:16:06Z",
+    "window": 4,
+    "reset": "2026-12-31T01:30:00Z",
+    "week": 71
   },
   "cards": [
     {
@@ -28,6 +28,51 @@
         "cmy9n3ow71qg5"
       ],
       "updated": "2026-12-30T08:38:30Z"
+    },
+    {
+      "id": "ALL-90",
+      "title": "A MONTH WITH EXTERNAL DRIVES AND A SERVER: STARS, PLAYS AND PLAYLISTS STAY WITH THE SONGS",
+      "type": "bug",
+      "status": "testing",
+      "note": "2,300 random months with two drives, backups and duplicates ran with the real code, 2,000 of them by a second reader who tried to disprove it: no star, play or playlist entry was lost. What went wrong before: a drive renamed in Finder was not found, songs moved from one drive to another came in twice, removing the old drive took the stars from the copies on the new one, and a server that broke off stopped the window.",
+      "commits": [
+        "ad1b7106",
+        "b2ae7234",
+        "8d5d153d",
+        "54b96a36",
+        "740099b4",
+        "4b3a878d",
+        "298d481a",
+        "8f315999",
+        "2d48e4d5"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T22:16:10Z"
+    },
+    {
+      "id": "ALL-91",
+      "title": "EVERY SETTING AND EVERY MENU ITEM OF THE MAC APP FOLLOWED TO ITS EFFECT",
+      "type": "bug",
+      "status": "testing",
+      "note": "399 controls, 165 of them in the menu bar. Twelve did not do what they say, for example: things opened unseen behind the theater, Load Sample Library clicked twice ended with an error, bookmarks and loops went to the paused song while the radio was on, and in the second window Random Album played from the list of the first one.",
+      "commits": [
+        "1061e7a9",
+        "742d1ef9",
+        "adb7f791",
+        "04972a28",
+        "d8c33c97",
+        "3107725a",
+        "fd4d3bb8",
+        "9c5c9823",
+        "7b82ef11",
+        "50f6aa2b",
+        "c310a60a",
+        "d32a0522"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T22:16:10Z"
     },
     {
       "id": "ALL-88",
