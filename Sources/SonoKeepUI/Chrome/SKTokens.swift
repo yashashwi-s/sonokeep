@@ -863,10 +863,13 @@ struct ListAndSongs<ListPane: View, SongsPane: View>: View {
                     songs().frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
                 }
             } else {
+                // Straight beside the right panel a split view reaches below it when it is as wide as the page, and then asks for less
+                // width, which takes it out again: without end, until the system ends the app. Inside a scroll view it does neither.
                 HSplitView {
                     list()
                     songs()
                 }
+                .scrollsSideways(below: 0)
             }
         }
     }
