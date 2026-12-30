@@ -101,6 +101,15 @@ final class WindowFrameFaultTests: XCTestCase {
         XCTAssertEqual(state.destination, .genres)
     }
 
+    /// New Tab in the menu, the button beside the tabs and ⌘K opened All Tracks. Its own key, ⌘T, opened the same page a second time.
+    func testTheKeyForNewTabOpensWhatTheMenuOpens() async throws {
+        let (state, _) = try await makeState()
+        state.destination = .artists
+        state.performCommand(.newWorkspaceTab)
+        XCTAssertEqual(state.tabs.map(\.destination), [.artists, .allTracks])
+        XCTAssertEqual(state.destination, .allTracks)
+    }
+
     /// The outputs, bookmarks, speed, Customize and Get Info opened in the library, which the theater covers: grey, or not to be seen at all.
     func testWhatOpensInTheLibraryLeavesTheTheater() {
         let state = AppState(inMemory: true)

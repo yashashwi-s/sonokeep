@@ -1031,7 +1031,7 @@ extension AppState {
         case .goToArtists: navigate(to: .artists)
         case .goToFolders: navigate(to: .folders)
         case .goToInbox: navigate(to: .inbox)
-        case .newWorkspaceTab: openNewTab(destination: destination)
+        case .newWorkspaceTab: openNewTab()
         case .closeWorkspaceTab:
             if tabs.count > 1 { closeTab(id: activeTabID) }
         case .toggleSidebar: editDetails { $0.sidebar.toggle() }
