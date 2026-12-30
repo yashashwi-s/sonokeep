@@ -1,0 +1,82 @@
+mac: build success, tests failure
+	 Executed 4 tests, with 0 failures (0 unexpected) in 36.908 (36.909) seconds
+	 Executed 47 tests, with 0 failures (0 unexpected) in 7.121 (7.132) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.001 (0.002) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.002 (0.002) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.039 (0.040) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.055 (0.056) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.218 (0.218) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.603 (0.604) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 14.504 (14.505) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 16.541 (16.543) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 2.145 (2.146) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 3.331 (3.332) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 5.760 (5.761) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 7.031 (7.032) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 7.752 (7.753) seconds
+	 Executed 5 tests, with 1 test skipped and 0 failures (0 unexpected) in 2.715 (2.716) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.006 (0.007) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.021 (0.021) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.023 (0.025) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.024 (0.025) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.030 (0.031) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.049 (0.050) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.078 (0.080) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.227 (0.228) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.251 (0.252) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.362 (0.363) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.381 (0.382) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.386 (0.388) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 1.308 (1.310) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 11.227 (11.228) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 13.405 (13.407) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 2.326 (2.327) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 2.632 (2.634) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 21.830 (21.831) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 4.766 (4.767) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 5.055 (5.056) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.054 (0.056) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.112 (0.113) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.393 (0.395) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.733 (0.735) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.866 (0.867) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 5.666 (5.668) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 5.858 (5.859) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.010 (0.011) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.043 (0.044) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.229 (0.231) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.240 (0.241) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.561 (0.563) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 10.906 (10.909) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 2.618 (2.620) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 50.555 (50.557) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.808 (0.810) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 1.421 (1.423) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 3.851 (3.853) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 31.196 (31.198) seconds
+hang: error: 00 -[PlayGoesOnTests testNextWhileAHeardSongOpensAgainIsASkip] did not end after 600 seconds
+hang: error: 01 -- where it is
+hang: error: 02 1382 +[XCTWaiter waitForExpectations:timeout:enforceOrder:]  (in XCTestCore) + 76  [0x102b7f4c4]
+hang: error: 03 1382 -[XCTWaiter waitForExpectations:timeout:enforceOrder:]  (in XCTestCore) + 136  [0x102b7f0bc]
+hang: error: 04 1382 -[XCTWaiter _waitForExpectations:timeout:enforceOrder:synchronously:completionHandler:]  (in XCTestCore) + 556  [0x102b7f338]
+hang: error: 05 1382 -[XCTWaiter _performWait:manager:completionHandler:]  (in XCTestCore) + 892  [0x102b816ac]
+hang: error: 06 1382 +[XCTWaiter _synchronouslyWaitForTimeInterval:]  (in XCTestCore) + 248  [0x102b80ef4]
+hang: error: 07 1382 _CFRunLoopRunSpecificWithOptions  (in CoreFoundation) + 532  [0x18e3d7508]
+hang: error: 08 1382 __CFRunLoopRun  (in CoreFoundation) + 1188  [0x18e304a44]
+hang: error: 09 1382 __CFRunLoopServiceMachPort  (in CoreFoundation) + 160  [0x18e306158]
+hang: error: 10 1382 mach_msg  (in libsystem_kernel.dylib) + 24  [0x18e204fc0]
+hang: error: 11 1382 mach_msg_overwrite  (in libsystem_kernel.dylib) + 480  [0x18e20d9c0]
+hang: error: 12 1382 mach_msg2_internal  (in libsystem_kernel.dylib) + 76  [0x18e2175a4]
+hang: error: 13 1382 mach_msg2_trap  (in libsystem_kernel.dylib) + 8  [0x18e204c34]
+zprobe: error: click change equalizer preset: median 177 ms, worst 193 ms
+zprobe: error: click equalizer on/off: median 145 ms, worst 162 ms
+zprobe: error: click idle pass: median 0 ms, worst 0 ms
+zprobe: error: click open equalizer popover: median 173 ms, worst 235 ms
+zprobe: error: click play another song: median 103 ms, worst 118 ms
+zprobe: error: click select everything: median 98 ms, worst 132 ms
+zprobe: error: click show new ratings on 3,000 songs: median 188 ms, worst 193 ms
+zprobe: error: click volume step: median 108 ms, worst 122 ms
+zprobe: error: scroll bars at 1000.0: ["201-218", "983-1000", "983-1000", "722-739"]
+zprobe: error: scroll bars at 1200.0: ["201-218", "1183-1200", "1183-1200", "855-872"]
+zprobe: error: scroll bars at 900.0: ["201-218", "883-900", "883-900", "655-672"]
+No crash report was written: the tests failed without a crash.
