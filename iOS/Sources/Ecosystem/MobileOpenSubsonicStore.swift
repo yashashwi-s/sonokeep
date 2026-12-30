@@ -533,8 +533,11 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     public func selectProfile(_ id: UUID) {
         guard profiles.contains(where: { $0.id == id }) else { return }
         if id != activeProfile?.id { stopAllDownloads() }
+        // Saving a new name or more space for a server does not end the album that plays from it.
+        let rest = id == activeProfile?.id ? songsToCome : []
         leaveActiveServer(stoppingDownloads: false)
         activeProfileID = id
+        if let queueOwner { fetchAhead(rest, via: queueOwner) }
         persistProfiles()
         scanOfflineCacheInventory()
         isSavedCatalogLoaded = false
@@ -1262,8 +1265,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             }
             // "Clear Upcoming" means the songs that are still to come as well. Undo brings them back.
             @MainActor func isCleared() -> Bool {
-                !playback.queue.contains { $0.id == self.lastArrivedID }
-                    && !playback.queue.dropFirst(playback.currentQueueIndex + 1).contains { self.arrivedIDs.contains($0.id) }
+                self.lastArrivedID.map { playback.clearedIDs.contains($0) } == true
+                    && !playback.queue.contains { $0.id == self.lastArrivedID }
             }
             for (offset, song) in remaining.enumerated() {
                 // Twelve songs ahead of the one playing are enough, so a long playlist isn't downloaded at once.
@@ -1283,10 +1286,11 @@ public final class MobileOpenSubsonicStore: ObservableObject {
                     time.end()
                     while stillWanted(), isCleared() { try? await Task.sleep(for: self.prefetchCheckPause) }
                     guard stillWanted() else { break }
+                    let (before, last) = (self.arrivedIDs, self.lastArrivedID)
                     self.arrivedIDs.insert(track.id)
                     self.lastArrivedID = track.id
                     self.songsToCome = later
-                    await playback.enqueueArrived(track)
+                    await playback.enqueueArrived(track, after: before, last: last)
                 } catch {
                     break
                 }

@@ -785,7 +785,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private struct QueueUndoSnapshot {
         let label: String
         /// Only the IDs: whole songs would keep a copy of a long queue for every step.
-        let trackIDs: [UUID]
+        var trackIDs: [UUID]
         /// The songs that left the queue with this change. All others are still in it when the step is undone.
         var leaving: [Track]
         let currentQueueIndex: Int
@@ -796,7 +796,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         let destination: (queue: SavedQueue, track: Track)?
         let isShuffleEnabled: Bool
         let shuffleMode: ShuffleMode
-        let originalPositions: [Int]?
+        var originalPositions: [Int]?
         let activeSavedQueueID: UUID?
         /// The change only touched songs around the one that plays. Undoing it leaves the music alone.
         let keepsPlayingSong: Bool
@@ -1926,6 +1926,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     public func enqueueLast(_ tracks: [Track]) {
         guard !tracks.isEmpty else { return }
         captureQueueUndoSnapshot(label: String(localized: "Add to Queue"), keepsPlayingSong: true)
+        appendToQueue(tracks)
+    }
+
+    private func appendToQueue(_ tracks: [Track]) {
         let wasAtLastTrack = (currentQueueIndex == queue.count - 1)
         if let last = originalPositions?.max() {
             originalPositions?.append(contentsOf: (last + 1)...(last + tracks.count))
@@ -1942,12 +1946,25 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     /// The next song of an album that comes from a server. On a slow connection the one before can be over by then. The music
     /// goes on with this song, and Play would otherwise begin with the old one again.
-    func enqueueArrived(_ track: Track) async {
+    /// Nobody asked for it to be added, so it is no step of its own for Undo: it stood before the change that Undo was
+    /// meant for. The steps since the album began have it too, or Undo would lose it. `album` are its songs that came
+    /// before, and `last` the one that came last.
+    func enqueueArrived(_ track: Track, after album: Set<UUID>, last: UUID?) async {
         let end = heardToTheEnd
         let goesOn = end?.generation == playbackGeneration && end?.request == musicRequests
             && playbackStatus == .stopped && currentTime == 0 && currentQueueIndex == queue.count - 1
             && !hasPrivateAudition && !engine.isPrivateAuditionActive && activeEarMatchPreviewToken == nil && liveRadio?.isOn != true
-        enqueueLast([track])
+        func add(to step: inout QueueUndoSnapshot) {
+            step.trackIDs.append(track.id)
+            if let end = step.originalPositions?.max() { step.originalPositions?.append(end + 1) }
+        }
+        for step in undoStack.indices where undoStack[step].trackIDs.contains(where: { album.contains($0) }) {
+            add(to: &undoStack[step])
+        }
+        for step in redoStack.indices where redoStack[step].trackIDs.contains(where: { $0 == last }) {
+            add(to: &redoStack[step])
+        }
+        appendToQueue([track])
         guard goesOn, let end else { return }
         currentQueueIndex += 1
         // Nobody expects music after a long silence, or on the speaker once the headphones are gone. The song waits for Play.
@@ -1995,9 +2012,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         persistActiveSavedQueueSnapshotAsync()
     }
 
+    /// The songs that the last "Clear Upcoming" took away.
+    private(set) var clearedIDs: Set<UUID> = []
+
     public func clearUpcoming() {
         let first = currentQueueIndex + 1
         guard first < queue.count else { return }
+        clearedIDs = Set(queue[first...].map(\.id))
         captureQueueUndoSnapshot(
             label: String(localized: "Clear Upcoming"), leaving: Array(queue[first...]),
             offersToast: true, keepsPlayingSong: true

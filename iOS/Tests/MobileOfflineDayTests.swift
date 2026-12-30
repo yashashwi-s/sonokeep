@@ -176,6 +176,48 @@ final class MobileOfflineDayTests: XCTestCase {
         XCTAssertEqual(player.queue.map(\.title), ["first", "tunnel", "last"])
     }
 
+    /// Every song that arrived was a step for Undo. It took away the newest song instead of bringing back what was removed,
+    /// and the queue before the album was fifteen steps away or gone.
+    func testUndoMeansTheListenersOwnChangeWhileAnAlbumArrives() async throws {
+        let store = try makeServer()
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        await store.playSongs([try song("old")], via: player)
+        TunnelMusicServer.isOffline = true
+        await store.playSongs([try song("first"), try song("second"), try song("tunnel"), try song("last")], via: player)
+        player.pausePlayback()
+        let isWaiting = await eventually { player.queue.count == 2 && TunnelMusicServer.failedRequests >= 1 }
+        XCTAssertTrue(isWaiting)
+        player.removeQueueItem(at: [1]) // Only this one. The album still comes.
+        TunnelMusicServer.isOffline = false
+        let arrived = await eventually { player.queue.count == 3 }
+        XCTAssertTrue(arrived)
+
+        player.undoLastQueueMutation()
+        XCTAssertEqual(player.queue.map(\.title), ["first", "second", "tunnel", "last"])
+        player.undoLastQueueMutation()
+        XCTAssertEqual(player.queue.map(\.title), ["old"])
+    }
+
+    /// A new name for the server, saved while an album from it played, ended the album after the songs that were there.
+    func testAnAlbumGoesOnAfterItsServerWasRenamed() async throws {
+        let store = try makeServer()
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        TunnelMusicServer.isOffline = true
+        await store.playSongs([try song("first"), try song("tunnel"), try song("last")], via: player)
+        player.pausePlayback()
+        let profile = try XCTUnwrap(store.activeProfile)
+        _ = try store.addOrUpdateProfile(
+            existingID: profile.id, name: "Home", serverURL: profile.serverURL, username: profile.username, password: ""
+        )
+        store.selectProfile(profile.id)
+        TunnelMusicServer.isOffline = false
+        let complete = await eventually { player.queue.count == 3 }
+        XCTAssertTrue(complete)
+        XCTAssertEqual(player.queue.map(\.title), ["first", "tunnel", "last"])
+    }
+
     /// Whoever stopped the music, or listens to the radio by now, is not interrupted by a song that comes late.
     func testALateSongDoesNotStartWhatWasStopped() async throws {
         let store = try makeServer()
