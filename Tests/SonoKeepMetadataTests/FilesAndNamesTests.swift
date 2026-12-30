@@ -51,7 +51,7 @@ final class FilesAndNamesTests: XCTestCase {
 
     /// The file name is all that says what an untagged song is.
     func testSongWithoutTitleKeepsItsFileName() throws {
-        let songs = ["07 Grandma sings.mp3", "Interview 1998.mp3"].map {
+        let songs = ["07 Grandma sings.mp3", "Who was it?.mp3"].map {
             Track(filePath: folder.appendingPathComponent("New/" + $0).path, title: $0.hasPrefix("07") ? "" : "  ", trackNumber: $0.hasPrefix("07") ? 7 : nil)
         }
         let pattern = "%albumartist%/%year% - %album%/%disc%-%track:02d% %title%"
@@ -59,7 +59,7 @@ final class FilesAndNamesTests: XCTestCase {
             FileOrganizer.previewOrganizePlan(tracks: songs, rootDirectory: folder, pattern: pattern).map(\.destinationPath)
         }
         let first = plan(songs)
-        XCTAssertEqual(first.map { ($0 as NSString).lastPathComponent }, ["07 Grandma sings.mp3", "Interview 1998.mp3"])
+        XCTAssertEqual(first.map { ($0 as NSString).lastPathComponent }, ["07 Grandma sings.mp3", "Who was it_.mp3"])
         // A folder that is kept in order is looked at again and again. The name must not grow.
         let again = zip(songs, first).map { song, path -> Track in
             var moved = song

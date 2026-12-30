@@ -1556,8 +1556,9 @@ public final class SafeTagWriter: Sendable {
     /// in place of the link would leave the song as it was.
     static func realFile(_ url: URL) -> URL {
         var info = stat()
-        guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFLNK else { return url }
-        return url.resolvingSymlinksInPath()
+        guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFLNK, let real = realpath(url.path, nil) else { return url }
+        defer { free(real) }
+        return URL(fileURLWithPath: String(cString: real))
     }
 
     /// The name a file has for a moment while only the capitals of its name change. Long names are shortened, but keep their
