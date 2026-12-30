@@ -4285,11 +4285,11 @@ extension LibraryDatabase {
         summaries.reserveCapacity(buckets.count)
 
         for (_, movements) in buckets {
-            // Without a number of its own for every movement, the discs come one after another: the numbers of the tracks
-            // begin again on each of them.
+            // Without a number of its own for every movement, the album's order counts: disc by disc, track by track.
             let isNumberedThrough = Set(movements.compactMap(\.movementNumber)).count == movements.count
             let ordered = movements.sorted { a, b in
                 if !isNumberedThrough, a.discNumber ?? 1 != b.discNumber ?? 1 { return a.discNumber ?? 1 < b.discNumber ?? 1 }
+                if !isNumberedThrough, a.trackNumber != b.trackNumber { return a.trackNumber ?? Int.max < b.trackNumber ?? Int.max }
                 let m1 = a.movementNumber ?? a.trackNumber ?? Int.max
                 let m2 = b.movementNumber ?? b.trackNumber ?? Int.max
                 if m1 != m2 { return m1 < m2 }

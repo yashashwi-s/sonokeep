@@ -258,10 +258,15 @@ public enum ClassicalRepertoireIndex {
                     if uniqueTracks.count <= 1 {
                         ordered = uniqueTracks
                     } else {
+                        // One movement can be cut into several tracks, or lack its number. Then the tracks decide.
+                        let isNumberedThrough = Set(uniqueTracks.compactMap(\.movementNumber)).count == uniqueTracks.count
                         ordered = uniqueTracks.sorted { a, b in
                             let d1 = a.discNumber ?? 1
                             let d2 = b.discNumber ?? 1
                             if d1 != d2 { return d1 < d2 }
+                            if !isNumberedThrough, a.trackNumber != b.trackNumber {
+                                return a.trackNumber ?? Int.max < b.trackNumber ?? Int.max
+                            }
                             let m1 = a.movementNumber ?? a.trackNumber ?? Int.max
                             let m2 = b.movementNumber ?? b.trackNumber ?? Int.max
                             if m1 != m2 { return m1 < m2 }
