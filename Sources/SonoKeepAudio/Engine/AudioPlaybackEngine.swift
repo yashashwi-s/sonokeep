@@ -6226,6 +6226,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         deviceManager.stopMonitoringNominalSampleRate()
         deviceManager.stopMonitoringDeviceAlive()
         stopReaderAndEngine(releaseHog: true)
+        // Nothing sounds until a song starts again, and that starts it too. Paused, it ran on 50 times a second.
+        stopRenderEventTimer()
 
         let fallback = resolveFallbackOutputDevice(excluding: lostDeviceID)
 

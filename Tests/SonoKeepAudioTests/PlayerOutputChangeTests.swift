@@ -237,6 +237,23 @@ final class PlayerOutputChangeTests: XCTestCase {
         XCTAssertEqual(rest.next(heardUpTo: 5 * 512), 30)
     }
 
+    /// Headphones pulled out pause the music. The clock for the song's events then ran on, 50 times a second for hours.
+    func testALostOutputLeavesNoClockRunning() async throws {
+        let songs = try songs([120_000])
+        let player = OfflinePlayer(songs: songs, speed: 1)
+        defer { player.close() }
+        player.engine.pauseOnOutputDeviceDisconnect = true
+        await player.play(songs)
+        await player.listen(4_000)
+        player.engine.handleActiveDeviceLost()
+        XCTAssertNotEqual(player.engine.status, .playing)
+        XCTAssertFalse(player.engine.isRenderEventTimerRunning)
+        guard player.engine.status == .paused else { throw XCTSkip("Needs an audio output") }
+        player.engine.resume()
+        await eventually { player.engine.status == .playing }
+        XCTAssertTrue(player.engine.isRenderEventTimerRunning)
+    }
+
     /// The menu shows the Mac's default output as chosen then, but the music stayed on the old one.
     func testTheDefaultIsFollowedWhileTheChosenOutputIsAway() async throws {
         let engine = AudioPlaybackEngine()
