@@ -6412,10 +6412,13 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         deviceManager.restoreOriginalSampleRates()
     }
 
-    private static func isSameAlbum(_ lhs: Track, _ rhs: Track) -> Bool {
+    static func isSameAlbum(_ lhs: Track, _ rhs: Track) -> Bool {
         let a = lhs.album.trimmingCharacters(in: .whitespacesAndNewlines)
         let b = rhs.album.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !a.isEmpty, a.caseInsensitiveCompare(b) == .orderedSame else { return false }
+        guard !a.isEmpty, !b.isEmpty else { return false }
+        // As on the page of the albums and for Stop After Current Album: "Blue (Disc 2)" goes on with "Blue (Disc 1)".
+        if AlbumGrouper.canonicalAlbumKey(for: lhs) == AlbumGrouper.canonicalAlbumKey(for: rhs) { return true }
+        guard a.caseInsensitiveCompare(b) == .orderedSame else { return false }
         let artistA = lhs.albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
         let artistB = rhs.albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
         if !artistA.isEmpty && !artistB.isEmpty {

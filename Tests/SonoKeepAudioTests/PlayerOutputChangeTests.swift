@@ -367,6 +367,29 @@ final class PlayerOutputChangeTests: XCTestCase {
         XCTAssertTrue(player.engine.didStopForSleepTimer)
     }
 
+    /// The first disc is not the whole album. The timer stopped the music there.
+    func testSleepAtTheEndOfTheAlbumPlaysTheSecondDiscToo() async throws {
+        let songs = [
+            try CountedSong(number: 1, frames: 60_000, album: "One (Disc 1)", in: folder),
+            try CountedSong(number: 2, frames: 60_000, album: "One (Disc 2)", in: folder),
+            try CountedSong(number: 3, frames: 60_000, album: "Two (Disc 1)", in: folder)
+        ]
+        let player = OfflinePlayer(songs: songs)
+        defer { player.close() }
+        var ended: [String] = []
+        await player.play(songs)
+        player.engine.setSleepTimerEndOfAlbum()
+        let goesOn = player.engine.onTrackFinished
+        player.engine.onTrackFinished = { track in
+            ended.append(track.album)
+            if ended.count < 2 { goesOn?(track) } // The app starts nothing after the sleep timer.
+        }
+        await player.listen(250_000)
+        XCTAssertEqual(ended, ["One (Disc 1)", "One (Disc 2)"])
+        XCTAssertTrue(player.engine.didStopForSleepTimer)
+        XCTAssertEqual(player.runs().map(\.song), [1, 2])
+    }
+
     /// The timer can run out between two songs, while the next one is being chosen. It must not start then.
     func testASleepTimerThatRunsOutBetweenTwoSongsIsRemembered() async throws {
         let engine = AudioPlaybackEngine()
