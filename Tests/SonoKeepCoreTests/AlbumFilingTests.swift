@@ -172,7 +172,10 @@ final class AlbumFilingTests: XCTestCase {
         }
         // Page by page, with such albums before, on and after each page.
         try await db.upsertTracks((0..<60).map { n in
-            song("p\(n)", ["\u{C9}mile", "\u{E9}mile", "E\u{301}mile", "Zoe"][n % 4], "Album \(n % 7)")
+            var song = song("p\(n)", ["\u{C9}mile", "\u{E9}mile", "E\u{301}mile", "Zoe"][n % 4], "Album \(n % 7)")
+            song.year = n % 5 == 0 ? nil : 1970 + n * 7 % 40
+            song.dateAdded = Date(timeIntervalSince1970: 1_700_000_000 + Double(n * 37 % 60))
+            return song
         })
         for sort in AlbumSortOrder.allCases {
             let all = try await db.fetchAlbumSummaries(sort: sort)
@@ -184,6 +187,16 @@ final class AlbumFilingTests: XCTestCase {
                     pages += try await db.fetchAlbumSummaries(sort: sort, limit: size, offset: offset)
                 }
                 XCTAssertEqual(pages, all, "\(sort) in pages of \(size)")
+            }
+            // Six songs written one way and six the other are twelve, and stand where twelve belong.
+            switch sort {
+            case .trackCount: XCTAssertEqual(all.map(\.trackCount), all.map(\.trackCount).sorted(by: >))
+            case .duration: XCTAssertEqual(all.map(\.totalDuration), all.map(\.totalDuration).sorted(by: >))
+            case .yearNewest: XCTAssertEqual(all.map { $0.year ?? 0 }, all.map { $0.year ?? 0 }.sorted(by: >))
+            case .yearOldest: XCTAssertEqual(all.map { $0.year ?? 9_999 }, all.map { $0.year ?? 9_999 }.sorted())
+            case .dateAddedNewest: XCTAssertEqual(all.map(\.dateAdded), all.map(\.dateAdded).sorted(by: >))
+            case .dateAddedOldest: XCTAssertEqual(all.map(\.dateAdded), all.map(\.dateAdded).sorted())
+            default: break
             }
             let rest = try await db.fetchAlbumSummaries(sort: sort, offset: 10)
             XCTAssertEqual(rest, Array(all.dropFirst(10)))
@@ -214,6 +227,43 @@ final class AlbumFilingTests: XCTestCase {
         await db.close()
     }
 
+    /// Opening such an album read every album of the library, a tenth of a second each time in a large Japanese or Russian one.
+    /// Now it looks only where one of the spellings can stand.
+    func testEverySpellingOfAnAlbumIsFoundWithoutReadingAll() async throws {
+        for name in ["\u{C9}milie", "J\u{F3}ga", "\u{1EC7} vang", "\u{413}\u{440}\u{443}\u{43F}\u{43F}\u{430}", "\u{304C}\u{3063}\u{3053}\u{3046}", "\u{AC01}\u{D558}", "\u{591C}\u{306B}", "abc \u{E9}\u{E9}"] {
+            var spellings: [String] = []
+            for form in [name, name.lowercased(), name.uppercased(), name.capitalized, "\(name) "] {
+                for spelling in [form.precomposedStringWithCanonicalMapping, form.decomposedStringWithCanonicalMapping]
+                where !spellings.contains(where: { $0.utf8.elementsEqual(spelling.utf8) }) { spellings.append(spelling) }
+            }
+            if name.hasPrefix("\u{1EC7}") { spellings += ["e\u{323}\u{302} vang", "\u{EA}\u{323} vang", "\u{1EB9}\u{302} Vang"] }
+            let db = try LibraryDatabase(inMemory: true)
+            try await db.upsertTracks(spellings.enumerated().map { song("\($0)", "Bj\u{F6}rk", $1) } + [song("other", "Bj\u{F6}rk", "\(name)s")])
+            for spelling in spellings {
+                let found = try await db.fetchTracksForAlbum(album: spelling, albumArtist: "BJO\u{308}RK")
+                XCTAssertEqual(found.count, spellings.count, "\(Array(spelling.unicodeScalars))")
+            }
+            await db.close()
+        }
+        XCTAssertEqual(LibraryDatabase.beginnings(ofSpellings: "\u{591C}\u{306B}1"), ["\u{591C}\u{306B}1"])
+        XCTAssertTrue(LibraryDatabase.beginnings(ofSpellings: "J\u{F3}ga").allSatisfy { $0.count == 2 && $0.hasPrefix("J") })
+    }
+
+    /// The numbers of a library can come from a version that counted "\u{E9}" of one sign and of two apart. Its last song took the album
+    /// away, and the count stayed one too high for good.
+    func testTotalsOfAnEarlierVersionAreCountedAnewWhenTheyAreOff() async throws {
+        let db = try LibraryDatabase(inMemory: true)
+        let songs = [song("1", "Bjo\u{308}rk", "Jo\u{301}ga"), song("2", "A", "B")]
+        try await db.upsertTracks(songs)
+        try await db.writeTotalsLikeAnEarlierVersionForTesting()
+        for left in [1, 0] {
+            try await db.deleteTracks(ids: [songs[1 - left].id])
+            let stats = try await db.fetchLibraryStats()
+            XCTAssertEqual([stats.totalTracks, stats.totalAlbums, stats.totalArtists], [left, left, left])
+        }
+        await db.close()
+    }
+
     private func song(
         _ path: String, _ artist: String, _ album: String, albumArtist: String? = nil, compilation: Bool = false
     ) -> Track {
@@ -239,5 +289,14 @@ final class AlbumFilingTests: XCTestCase {
             let found = try await db.fetchTracksForAlbum(album: row.album, albumArtist: row.albumArtist)
             XCTAssertEqual(found.count, row.trackCount, line: line)
         }
+    }
+}
+
+private extension LibraryDatabase {
+    func writeTotalsLikeAnEarlierVersionForTesting() throws {
+        try execute("""
+        UPDATE library_stats_distinct SET key = 'bjo\u{308}rk|jo\u{301}ga' WHERE kind = 'album' AND key LIKE 'bj%';
+        UPDATE library_stats_distinct SET key = 'bjo\u{308}rk' WHERE kind = 'artist' AND key LIKE 'bj%';
+        """)
     }
 }

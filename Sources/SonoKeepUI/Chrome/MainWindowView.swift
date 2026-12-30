@@ -717,7 +717,8 @@ public struct MainWindowView: View {
                     .compactMap { Int($0.trimmingCharacters(in: CharacterSet(charactersIn: "sS "))) }
                     .filter { $0 > 1000 }
                     .sorted(by: >)
-                let genres = genreStrings.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+                // The Column Browser has a row for songs without a genre. This menu has none, in a small library either.
+                let genres = genreStrings.filter { $0 != "(No Genre)" }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
                 availableDecades = decades
                 availableGenres = genres
                 return
