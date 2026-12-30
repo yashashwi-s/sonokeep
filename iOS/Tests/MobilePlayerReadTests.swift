@@ -278,6 +278,13 @@ final class MobilePlayerReadTests: XCTestCase {
         XCTAssertFalse(player.isPlaying)
         XCTAssertTrue(radio.isOn)
 
+        // Headphones taken off pause the station. The car started the song all the same then, and the station was gone.
+        radio.answer(.pause)
+        player.handleRouteChange(kind: .speaker, name: "iPhone", reason: .oldDeviceUnavailable)
+        player.handleRouteChange(kind: .carPlay, name: "Car", reason: .newDeviceAvailable)
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertNotNil(radio.player.systemStation)
+
         // Without the radio the song goes on by itself, as before.
         radio.stop()
         player.handleRouteChange(kind: .speaker, name: "iPhone", reason: .oldDeviceUnavailable)
