@@ -10805,13 +10805,18 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             // Songs on it that belong to no music folder.
             let access = keptAccess
             Task { await access.open() }
-            let affected = sources.filter { $0.volumeUUID == volumeUUID || Self.path($0.rootPath, isWithinMount: mountPath) }
+            let affected = sources.filter {
+                $0.volumeUUID == volumeUUID || Self.path($0.rootPath, isWithinMount: mountPath)
+                    || (!$0.isOnline && FolderWatcher.isSamePlace(mountPath, as: $0.volumeUUID))
+            }
+            var backIDs: [UUID] = []
             guard !affected.isEmpty, beginWriteOperation() else { return }
             defer {
                 endWriteOperation()
                 // Songs may have been added, changed or deleted while the drive was used elsewhere.
+                let toScan = backIDs
                 Task { [weak self] in
-                    for id in affected.map(\.id) {
+                    for id in toScan {
                         guard let self, let source = self.sources.first(where: { $0.id == id }) else { continue }
                         await self.scanSource(source)
                     }
@@ -10824,10 +10829,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             for s in sources.filter({ affectedIDs.contains($0.id) }) {
                 guard isStillBoundLibrary() else { return }
                 // Another drive of the same name can be at the same place.
-                guard await Task.detached(priority: .userInitiated, operation: { FolderWatcher.isSourceOnline(s) }).value else { continue }
+                let isThere = await Task.detached(priority: .userInitiated, operation: { FolderWatcher.isSourceOnline(s) }).value
                 guard isStillBoundLibrary() else { return }
-                try? await db.markSourceOffline(sourceID: s.id, isOffline: false)
+                try? await db.markSourceOffline(sourceID: s.id, isOffline: !isThere)
+                guard isThere else { continue }
                 guard isStillBoundLibrary() else { return }
+                backIDs.append(s.id)
                 try? folderWatcher.startWatching(source: s)
             }
             guard isStillBoundLibrary() else { return }
@@ -10835,6 +10842,18 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             guard isStillBoundLibrary() else { return }
             await reloadTracksFromDatabase()
             guard isStillBoundLibrary() else { return }
+            guard !backIDs.isEmpty else {
+                // The music was copied to another drive of the same name, or this one was erased. Only the user knows.
+                if let folder = sources.first(where: { affectedIDs.contains($0.id) && Self.path($0.rootPath, isWithinMount: mountPath) }),
+                   FileManager.default.fileExists(atPath: folder.rootPath) {
+                    showToast(
+                        String(localized: "Music Folder Not Connected"),
+                        detail: String(localized: "This is another drive with the same name. If your music is on it now, right-click “\(folder.name)” in the sidebar and choose Reconnect Folder…"),
+                        isError: true, durationSeconds: 10.0
+                    )
+                }
+                return
+            }
             showToast(String(localized: "Drive Reconnected"), detail: String(localized: "\(URL(fileURLWithPath: mountPath).lastPathComponent) tracks restored online"))
         }
     }
