@@ -53,10 +53,11 @@ public enum ITunesLibraryImporter {
         do {
             plistObj = try PropertyListSerialization.propertyList(from: data, options: [], format: nil)
         } catch {
-            throw SonoKeepError.tagParseFailure("Invalid iTunes Library.xml plist: \(error.localizedDescription)")
+            throw PlaylistFileError(String(localized: "Could not read Library.xml."))
         }
-        guard let root = plistObj as? [String: Any] else {
-            throw SonoKeepError.tagParseFailure("iTunes Library.xml root is not a dictionary")
+        // Many other files are property lists too.
+        guard let root = plistObj as? [String: Any], root["Tracks"] != nil || root["Playlists"] != nil else {
+            throw PlaylistFileError(String(localized: "Could not read Library.xml."))
         }
 
         var result = ITunesImportResult()
@@ -73,6 +74,8 @@ public enum ITunesLibraryImporter {
                 if (dict["Has Video"] as? Bool) == true || (dict["Movie"] as? Bool) == true || (dict["TV Show"] as? Bool) == true {
                     continue
                 }
+                // The digital booklet of a purchased album stands among its songs.
+                if (dict["Location"] as? String)?.lowercased().hasSuffix(".pdf") == true { continue }
                 guard let track = parseTrackDict(dict, sourceID: sourceID, pathRemappings: pathRemappings) else {
                     if isCopyProtected(dict, filePath: "") { protectedCount += 1 } else { elsewhereCount += 1 }
                     continue
@@ -341,7 +344,7 @@ public enum ITunesLibraryImporter {
         playlistNames: [UInt64: String] = [:]
     ) -> (playlist: SmartPlaylist, warnings: [String]) {
         var warnings: [String] = []
-        let rootGroup: SmartRuleGroup
+        var rootGroup: SmartRuleGroup
 
         // Decode Smart Criteria (`SLst` big-endian binary format, supporting recursive nested sub-groups)
         if let decoded = decodeSLstGroup(
@@ -389,6 +392,12 @@ public enum ITunesLibraryImporter {
                 default: break
                 }
             }
+        }
+
+        // Byte 1 is the switch "Match the following rules". The rules stay in the file when it is off.
+        if let info = infoData, info.count >= 14, info[info.startIndex + 1] == 0 {
+            rootGroup = SmartRuleGroup(matchMode: .all, children: [])
+            warnings = []
         }
 
         let playlist = SmartPlaylist(
@@ -489,7 +498,11 @@ public enum ITunesLibraryImporter {
                 payload: payload,
                 playlistNames: playlistNames
             ) {
-                group.children.append(.predicate(pred))
+                if isNegated && pred.op == .between {
+                    group.children.append(.group(SmartRuleGroup(matchMode: .none, children: [.predicate(pred)])))
+                } else {
+                    group.children.append(.predicate(pred))
+                }
             } else {
                 let warning = String(localized: "Some rules of the smart playlist “\(playlistName)” don’t exist in SonoKeep and were left out.")
                 if !warnings.contains(warning) { warnings.append(warning) }

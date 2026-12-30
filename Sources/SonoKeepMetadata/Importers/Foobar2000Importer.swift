@@ -606,9 +606,7 @@ public enum Foobar2000Importer {
         let parser = XMLParser(data: data)
         parser.delegate = delegate
         guard parser.parse() else {
-            throw SonoKeepError.tagParseFailure(
-                "Failed to parse foo_playcount XML: \(parser.parserError?.localizedDescription ?? "Unknown XML error")"
-            )
+            throw PlaylistFileError(String(localized: "The file couldn't be read because its data appears damaged."))
         }
 
         let rules = pathRemappings.map { PathRemappingRule(from: $0.from, to: $0.to) }

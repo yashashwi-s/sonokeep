@@ -42,9 +42,11 @@ public enum ImporterPathRemapper {
             return ("", false)
         }
 
-        // Convert Windows backslashes to forward slashes
+        // Convert Windows backslashes to forward slashes. In a whole path of a Mac, "AC\DC" is the name of a folder.
         let isUNC = working.hasPrefix("\\\\") || working.hasPrefix("//")
-        working = working.replacingOccurrences(of: "\\", with: "/")
+        if isUNC || !working.hasPrefix("/") || isWindowsDrivePath(String(working.dropFirst())) {
+            working = working.replacingOccurrences(of: "\\", with: "/")
+        }
 
         // Strip leading slash before a Windows drive letter: "/C:/Music/..." -> "C:/Music/..."
         if working.count >= 3,
@@ -94,6 +96,11 @@ public enum ImporterPathRemapper {
         baseDirectory: URL? = nil
     ) -> (path: String, wasRemapped: Bool) {
         remap(rawPath, rules: pathRemappings.map { PathRemappingRule(from: $0.from, to: $0.to) }, baseDirectory: baseDirectory)
+    }
+
+    /// Whether a path can lead to a file on a Mac. "C:/Music/a.mp3" and "//server/Music/a.mp3" cannot.
+    public static func isMacPath(_ path: String) -> Bool {
+        path.hasPrefix("/") && !path.hasPrefix("//")
     }
 
     public static func isWindowsDrivePath(_ path: String) -> Bool {
@@ -274,11 +281,12 @@ public enum MusicBeeImporter {
                     result.manualPlaylists.append(imported.playlist)
                     if !imported.unmatchedPaths.isEmpty {
                         result.warnings.append(
-                            "Playlist '\(imported.playlist.name)': \(imported.unmatchedPaths.count) track path(s) did not match imported library tracks"
+                            "\(imported.playlist.name): " + String(localized: "Matched \(imported.playlist.trackIDs.count) of \(imported.imported.entries.count) songs in your library.")
                         )
                     }
                 } catch {
-                    result.warnings.append("Failed to import playlist '\(plURL.lastPathComponent)': \(error.localizedDescription)")
+                    let reason = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not import playlist file."))
+                    result.warnings.append("\(plURL.lastPathComponent): \(reason)")
                 }
             }
         }
@@ -427,10 +435,10 @@ public enum MusicBeeImporter {
         do {
             plistObj = try PropertyListSerialization.propertyList(from: data, options: [], format: nil)
         } catch {
-            throw SonoKeepError.tagParseFailure("Invalid MusicBee iTunes-compatible XML: \(error.localizedDescription)")
+            throw PlaylistFileError(String(localized: "The file couldn't be read because its data appears damaged."))
         }
         guard let root = plistObj as? [String: Any] else {
-            throw SonoKeepError.tagParseFailure("MusicBee XML root is not a dictionary")
+            throw PlaylistFileError(String(localized: "The file couldn't be read because its data appears damaged."))
         }
 
         var result = MusicBeeImportResult()
@@ -438,12 +446,14 @@ public enum MusicBeeImporter {
 
         if let tracksDict = root["Tracks"] as? [String: [String: Any]] {
             let sortedEntries = tracksDict.sorted { (Int($0.key) ?? 0) < (Int($1.key) ?? 0) }
+            var elsewhereCount = 0
             for (index, (keyStr, dict)) in sortedEntries.enumerated() {
                 if index > 0, index % 100 == 0 { try onProgress?(index, sortedEntries.count) }
                 if (dict["Has Video"] as? Bool) == true || (dict["Movie"] as? Bool) == true || (dict["TV Show"] as? Bool) == true {
                     continue
                 }
                 guard let parsed = parsePlistTrackDict(dict, sourceID: sourceID, rules: rules, baseDirectory: baseDirectory) else {
+                    elsewhereCount += 1
                     continue
                 }
                 if parsed.wasRemapped {
@@ -454,6 +464,7 @@ public enum MusicBeeImporter {
                 result.tracks.append(parsed.track)
             }
             if !sortedEntries.isEmpty { try onProgress?(sortedEntries.count, sortedEntries.count) }
+            nameSongsElsewhere(elsewhereCount, in: &result)
         }
 
         if let playlistsArr = root["Playlists"] as? [[String: Any]] {
@@ -523,6 +534,12 @@ public enum MusicBeeImporter {
         }
 
         return result
+    }
+
+    /// Radio stations and songs whose file MusicBee does not know.
+    private static func nameSongsElsewhere(_ count: Int, in result: inout MusicBeeImportResult) {
+        guard count > 0 else { return }
+        result.warnings.append(String(localized: "Songs that are not stored on this Mac were left out (\(count))."))
     }
 
     private static func parsePlistTrackDict(
@@ -780,15 +797,14 @@ public enum MusicBeeImporter {
         let parser = XMLParser(data: data)
         parser.delegate = delegate
         guard parser.parse() else {
-            throw SonoKeepError.tagParseFailure(
-                "Failed to parse MusicBee XML: \(parser.parserError?.localizedDescription ?? "Unknown XML error")"
-            )
+            throw PlaylistFileError(String(localized: "The file couldn't be read because its data appears damaged."))
         }
 
         var result = MusicBeeImportResult()
         var trackIDByCanonicalPath: [String: UUID] = [:]
 
         let songCount = delegate.trackFieldsList.count
+        var elsewhereCount = 0
         for (index, fields) in delegate.trackFieldsList.enumerated() {
             if index > 0, index % 100 == 0 { try onProgress?(index, songCount) }
             var anyDict: [String: Any] = [:]
@@ -796,6 +812,7 @@ public enum MusicBeeImporter {
                 anyDict[k] = v
             }
             guard let parsed = parsePlistTrackDict(anyDict, sourceID: sourceID, rules: rules, baseDirectory: baseDirectory) else {
+                elsewhereCount += 1
                 continue
             }
             if parsed.wasRemapped {
@@ -805,6 +822,7 @@ public enum MusicBeeImporter {
             result.tracks.append(parsed.track)
         }
         if songCount > 0 { try onProgress?(songCount, songCount) }
+        nameSongsElsewhere(elsewhereCount, in: &result)
 
         for rawPl in delegate.playlists {
             var ids: [UUID] = []
@@ -968,7 +986,10 @@ public enum MusicBeeImporter {
             if trackDepth > 0 {
                 if tag == "track" {
                     if trackDepth == 1, !curLocation.isEmpty {
-                        let resolved = ImporterPathRemapper.remap(curLocation, rules: rules, baseDirectory: baseDirectory).path
+                        // A place in XSPF is an address, also without "file://" in front: "My%20Song.mp3".
+                        let isPlain = curLocation.contains("://") || curLocation.contains("\\")
+                        let place = isPlain ? curLocation : curLocation.removingPercentEncoding ?? curLocation
+                        let resolved = ImporterPathRemapper.remap(place, rules: rules, baseDirectory: baseDirectory).path
                         if !resolved.isEmpty {
                             entries.append(PlaylistEntry(
                                 filePath: resolved,
@@ -1021,7 +1042,7 @@ public enum MusicBeeImporter {
         parser.shouldResolveExternalEntities = false
         parser.delegate = delegate
         guard parser.parse() else {
-            throw SonoKeepError.tagParseFailure("Failed to parse XSPF playlist: \(parser.parserError?.localizedDescription ?? "Unknown error")")
+            throw PlaylistFileError(String(localized: "The file couldn't be read because its data appears damaged."))
         }
         return ImportedPlaylist(
             name: delegate.playlistTitle ?? defaultName,

@@ -649,6 +649,7 @@ public enum AppleMusicIncrementalImporter {
         var updatedIndices: [Int] = []
         var artworkOverwritesPerformed = 0
         var artworkProtectionsEnforced = 0
+        var elsewhereCount = 0
 
         for incoming in importedLibrary.tracks {
             let key = songKey(incoming)
@@ -658,6 +659,11 @@ public enum AppleMusicIncrementalImporter {
                 // One file that SonoKeep shows as the songs of its CUE sheet. Its counts belong to none of them.
                 if let row = firstCueRowByPath[key] {
                     libraryIDByImportedID[incoming.id] = mergedTracks[row].id
+                    continue
+                }
+                // Of a PC, without the folder that stands for it here. Such a song could never be played.
+                guard ImporterPathRemapper.isMacPath(incoming.filePath) else {
+                    elsewhereCount += 1
                     continue
                 }
                 var newTrack = incoming
@@ -738,6 +744,10 @@ public enum AppleMusicIncrementalImporter {
             }
         }
 
+        if elsewhereCount > 0 {
+            diff.warnings.append(String(localized: "Songs that are not stored on this Mac were left out (\(elsewhereCount))."))
+        }
+
         let addedTracks = Array(mergedTracks[existingTracks.count...])
         diff.newTracks = addedTracks
         var seenIndices = Set<Int>()
@@ -780,6 +790,7 @@ public enum AppleMusicIncrementalImporter {
         var mergedManualPlaylists = existingManualPlaylists
         var manualFinder = PlaylistFinder(existingManualPlaylists.map { ($0.name, $0.folderID) })
         let knownTrackIDs = Set(mergedTracks.map(\.id))
+        var emptiedCount = 0
         for incoming in importedLibrary.manualPlaylists {
             let songs = incoming.trackIDs.compactMap { id in
                 libraryIDByImportedID[id] ?? (knownTrackIDs.contains(id) ? id : nil)
@@ -791,6 +802,10 @@ public enum AppleMusicIncrementalImporter {
                 return !songs.isEmpty && songs.filter(here.contains).count * 2 >= max(songs.count, here.count)
             }
             guard let match else {
+                if songs.isEmpty && !incoming.trackIDs.isEmpty {
+                    emptiedCount += 1
+                    continue
+                }
                 let added = ManualPlaylist(
                     id: incoming.id,
                     name: incoming.name,
@@ -836,6 +851,10 @@ public enum AppleMusicIncrementalImporter {
                 removedTrackIDs: takenOut,
                 resultingPlaylist: updated
             ))
+        }
+
+        if emptiedCount > 0 {
+            diff.warnings.append(String(localized: "Playlists without any songs stored on this Mac were left out (\(emptiedCount))."))
         }
 
         // Smart playlists
@@ -951,7 +970,10 @@ public enum AppleMusicIncrementalImporter {
             // Without a time the phone's sync takes the Mac's rating. With an old one it could put the old rating back.
             if track.ratingUpdatedAt != nil { track.ratingUpdatedAt = now }
         }
-        if incoming.isLoved && !track.isLoved && !changedSinceLastImport(track.lovedUpdatedAt, options: options) {
+        // A song without a heart that has a time for it lost it in SonoKeep, however long ago.
+        let isUnlovedHere = options.conflictPolicy == .preferIncoming
+            ? changedSinceLastImport(track.lovedUpdatedAt, options: options) : track.lovedUpdatedAt != nil
+        if incoming.isLoved && !track.isLoved && !isUnlovedHere {
             track.isLoved = true
             if track.lovedUpdatedAt != nil { track.lovedUpdatedAt = now }
         }
@@ -981,7 +1003,8 @@ public enum AppleMusicIncrementalImporter {
         guard incoming.rating > 0 else { return existing.rating }
         if options.conflictPolicy == .preferIncoming { return incoming.rating }
         if changedSinceLastImport(existing.ratingUpdatedAt, options: options) { return existing.rating }
-        guard existing.rating > 0 else { return incoming.rating }
+        // Without stars but with a time for them, they were taken away in SonoKeep.
+        guard existing.rating > 0 else { return existing.ratingUpdatedAt == nil ? incoming.rating : 0 }
         guard let lastImport = options.lastImportTimestamp else {
             // First import: a rating given in SonoKeep stays, one that was only read from the file doesn't.
             return existing.ratingUpdatedAt == nil ? incoming.rating : existing.rating

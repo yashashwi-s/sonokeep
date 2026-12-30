@@ -34,8 +34,7 @@ final class ImportTwiceAndPlaylistRoundTripTests: XCTestCase {
     }
 
     func testARatingThatCameWithTheLastImportFollowsTheNext() {
-        var song = Track(filePath: "/Music/a.mp3", dateModified: Date(timeIntervalSince1970: 1), title: "A")
-        song.ratingUpdatedAt = Date(timeIntervalSince1970: 1_000)
+        let song = Track(filePath: "/Music/a.mp3", dateModified: Date(timeIntervalSince1970: 1), title: "A")
         let first = AppleMusicIncrementalImporter.applyIncrementalImport(importedLibrary: incoming(rating: 60), existingTracks: [song])
         XCTAssertEqual(first.mergedTracks[0].rating, 60)
         let again = AppleMusicIncrementalOptions(lastImportTimestamp: first.diff.computedAt)
