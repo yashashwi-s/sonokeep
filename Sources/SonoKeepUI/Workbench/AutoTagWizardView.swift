@@ -509,8 +509,8 @@ public struct AutoTagWizardView: View {
                                         let fieldName = item.entry.field == .custom ? (item.entry.customKey ?? String(localized: "Custom")) : item.entry.field.displayLabel
                                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                                             Toggle("Apply \(fieldName) change", isOn: Binding(
-                                                get: { diffPlan?.items[idx].isSelected ?? false },
-                                                set: { diffPlan?.items[idx].isSelected = $0 }
+                                                get: { Self.isChosen(idx, in: diffPlan?.items) },
+                                                set: { if diffPlan?.items.indices.contains(idx) == true { diffPlan?.items[idx].isSelected = $0 } }
                                             ))
                                             .toggleStyle(.checkbox)
                                             .labelsHidden()
@@ -851,6 +851,12 @@ public struct AutoTagWizardView: View {
             return nil
         }.value
         #endif
+    }
+
+    /// Another candidate, or the tags just written, can leave fewer differences than there are rows on the page.
+    static func isChosen(_ row: Int, in items: [SelectableTagDiffItem]?) -> Bool {
+        guard let items, items.indices.contains(row) else { return false }
+        return items[row].isSelected
     }
 
     private func selectCandidate(_ scored: ScoredAutoTagCandidate) {

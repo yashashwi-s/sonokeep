@@ -244,6 +244,8 @@ final class MacListeningFlightCoordinator {
                 let player = try FlightOutput(pcm,at: seconds,remaster: index == 4,state: activeRoot)
                 output = player
                 try tick(player)
+                // A change of the output stops the engine, and starting a player on a stopped one ends the app.
+                guard player.graph.isRunning else { throw MusicWorkspaceError.unavailable }
                 player.node.play()
                 phase = .listening
                 starting = false

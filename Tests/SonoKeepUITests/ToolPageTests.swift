@@ -24,6 +24,17 @@ final class ToolPageTests: XCTestCase {
         XCTAssertEqual(AutoTagWizardView.nearby(many, around: nil).first?.id, many[0].id)
     }
 
+    /// Applying some of the changes leaves a shorter list, and the rows of the longer one are still asked once more.
+    func testARowOfAutoTagThatIsGoneIsNotChosen() {
+        let item = SelectableTagDiffItem(entry: TagDiffEntry(
+            trackID: UUID(), trackDisplayTitle: "Song", filePath: "/Music/1.flac", field: .title, oldValue: "a", newValue: "b"
+        ))
+        XCTAssertTrue(AutoTagWizardView.isChosen(0, in: [item]))
+        XCTAssertFalse(AutoTagWizardView.isChosen(1, in: [item]))
+        XCTAssertFalse(AutoTagWizardView.isChosen(0, in: []))
+        XCTAssertFalse(AutoTagWizardView.isChosen(0, in: nil))
+    }
+
     func testSaveClickedTwiceKeepsOnePracticeLoop() {
         let song = Track(filePath: "/Music/1.flac", format: .flac, durationSeconds: 60, title: "Song")
         let deck = RehearsalDeck()

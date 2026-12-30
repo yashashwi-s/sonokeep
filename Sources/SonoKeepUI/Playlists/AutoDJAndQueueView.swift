@@ -729,6 +729,13 @@ public struct PlayQueueView: View {
         }
     }
 
+    private func moveEntries(from source: IndexSet, to destination: Int) {
+        guard QueueRow.canMove(source, to: destination, in: queueEntries.count) else { return }
+        queueEntries.move(fromOffsets: source, toOffset: destination)
+        reindexQueueEntries()
+        appState.moveQueueItems(from: source, to: destination)
+    }
+
     private func countQueueLength(of trackIDs: [UUID], songsChanged: Bool = false) {
         queueLength.count(
             trackIDs,
@@ -1104,19 +1111,11 @@ public struct PlayQueueView: View {
                             }
                             Divider()
                             Button("Move Up") {
-                                guard idx > 0 else { return }
-                                let src = IndexSet(integer: idx)
-                                queueEntries.move(fromOffsets: src, toOffset: idx - 1)
-                                reindexQueueEntries()
-                                appState.moveQueueItems(from: src, to: idx - 1)
+                                moveEntries(from: IndexSet(integer: idx), to: idx - 1)
                             }
                             .disabled(idx <= 0)
                             Button("Move Down") {
-                                guard idx + 1 < queueEntries.count else { return }
-                                let src = IndexSet(integer: idx)
-                                queueEntries.move(fromOffsets: src, toOffset: idx + 2)
-                                reindexQueueEntries()
-                                appState.moveQueueItems(from: src, to: idx + 2)
+                                moveEntries(from: IndexSet(integer: idx), to: idx + 2)
                             }
                             .disabled(idx + 1 >= queueEntries.count)
                             Divider()
@@ -1134,9 +1133,7 @@ public struct PlayQueueView: View {
                         }
                     }
                     .onMove { source, destination in
-                        queueEntries.move(fromOffsets: source, toOffset: destination)
-                        reindexQueueEntries()
-                        appState.moveQueueItems(from: source, to: destination)
+                        moveEntries(from: source, to: destination)
                     }
                 }
                 .listStyle(.inset)

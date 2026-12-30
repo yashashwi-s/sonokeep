@@ -413,10 +413,12 @@ struct SoundMapView: View {
     }
 
     private var runningOrder: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        // Read once: a new route can be shorter than the one the rows were made for.
+        let stations = model.stations
+        return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(Array(model.stations.indices), id: \.self) { index in
-                    if let id = model.stations[index] {
+                ForEach(Array(stations.indices), id: \.self) { index in
+                    if let id = stations[index] {
                         VStack(alignment: .leading, spacing: 4) {
                             Button {
                                 workspace.select(id)
