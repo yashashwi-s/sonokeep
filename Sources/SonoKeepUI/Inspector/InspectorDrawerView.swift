@@ -2835,19 +2835,7 @@ private struct InspectorArtworkTab: View {
                     )
                 }.value
 
-                let modifiedIDs = Set(result.transaction.snapshots.map(\.trackID))
-                let resizedByID = Dictionary(result.updatedTracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-                // The rows as they are now: many files take a while, and a song can be rated or played meanwhile. A cover that
-                // only the library has stays.
-                let modifiedTracks = try await targetDB.fetchTracks(ids: Array(modifiedIDs), includeBlobs: true).map { row -> Track in
-                    var row = row
-                    if let resized = resizedByID[row.id], !row.userEditedFields.contains(TrackMetadataField.artwork.rawValue) {
-                        AppState.copyArtworkFields(from: resized, to: &row)
-                    }
-                    row.contentSHA256 = nil
-                    return row
-                }
-
+                let modifiedTracks = try await appState.saveResizedCovers(result.updatedTracks, as: result.transaction)
                 if modifiedTracks.isEmpty {
                     statusText = String(localized: "All selected artworks are already within \(maxDim) px.")
                     return
@@ -2876,8 +2864,6 @@ private struct InspectorArtworkTab: View {
                     }
                 }
 
-                try await targetDB.upsertTracks(modifiedTracks)
-                try await targetDB.saveTagTransaction(result.transaction)
                 guard appState.activeLibraryGeneration == startLibraryGen else { return }
                 appState.tagTransactions = (try? await targetDB.fetchTagTransactions(limit: 100)) ?? appState.tagTransactions
                 await appState.reloadTracksFromDatabase()
