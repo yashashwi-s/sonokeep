@@ -200,7 +200,11 @@ extension AppState {
     /// The bar only exists on some pages, and stays as long as it holds filters.
     public var canToggleFilterBar: Bool { destination.supportsFilterBar && !isInNowPlaying && !theaterPresented && !hasFiltersInTheBar }
 
-    public var canToggleColumnBrowser: Bool { destination.supportsColumnBrowser && !isInNowPlaying && !theaterPresented }
+    /// Without any music the page only says how to add some, and has no columns above it.
+    public var canToggleColumnBrowser: Bool {
+        destination.supportsColumnBrowser && !isInNowPlaying && !theaterPresented
+            && !(shouldShowEmptyLibrary && destination.isLibraryOrBrowseDestination)
+    }
 
     public func canMoveActiveRightPanelTab(delta: Int) -> Bool {
         let slots = studioWorkspace.rightPanelSlots

@@ -127,7 +127,11 @@ final class WindowsRepairTests: XCTestCase {
         state.performCommand(.toggleColumnBrowser)
         XCTAssertEqual(state.studioFilters, before)
 
+        // At the first start only the name of the command changed.
         state.destination = .allTracks
+        XCTAssertFalse(state.canToggleColumnBrowser, "There are no columns without music")
+        try await state.database.upsertTracks(MacRobot.songs(2))
+        await state.reloadTracksFromDatabase()
         XCTAssertTrue(state.canToggleFilterBar)
         XCTAssertTrue(state.canToggleColumnBrowser)
         state.performCommand(.toggleColumnBrowser)

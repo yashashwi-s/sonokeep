@@ -1054,6 +1054,8 @@ struct SonoKeepCommands: Commands {
                     }
                 }
                 .commandShortcut(.focusSearch, appState: appState)
+                // An empty library has no search field. In Settings it searches the settings.
+                .disabled(keyWindow.isBrowser && targetState.shouldShowEmptyLibrary)
 
                 Button("Search Syntax…") {
                     helpNavState.selectedTopic = .searchSyntax
