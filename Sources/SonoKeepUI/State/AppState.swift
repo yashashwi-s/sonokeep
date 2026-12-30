@@ -3968,6 +3968,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         do {
             virtualizedTrackStore.invalidate()
             let stats = try await database.fetchLibraryStats()
+            // The list was filled before the songs were read. Empty, it said "No Tracks" until they came.
+            if stats.totalTracks > 0, allTracks.isEmpty, !isVirtualizedLibraryMode { listedDestination = nil }
             self.libraryStats = stats
             if !hasReadLibrary { hasReadLibrary = true }
 

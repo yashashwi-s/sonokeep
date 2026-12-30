@@ -27,6 +27,35 @@ final class LibraryOpeningTests: XCTestCase {
         XCTAssertThrowsError(try LibraryOpening.open(file))
     }
 
+    /// At every start the page said for a moment that there are no songs and that a music folder has to be added.
+    func testALibraryIsNotCalledEmptyBeforeItsSongsAreRead() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepOpening-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let library = try LibraryDatabase(url: folder.appendingPathComponent("library.sqlite"))
+        try await library.upsertTracks((0..<900).map { Track(filePath: "/\($0).flac", title: "Song \($0)") })
+        await library.close()
+
+        // A library that is held in memory, and one that is read page by page.
+        for pageByPage in [false, true] {
+            let state = AppState(appDataDirectory: folder, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+            if pageByPage { state.virtualizationThreshold = 100 }
+            var isStarted = false, wasCalledEmpty = false
+            let start = Task { await state.ensureBootstrapped(); isStarted = true }
+            let end = Date().addingTimeInterval(30)
+            while !isStarted || state.effectiveDisplayedTrackCount == 0, Date() < end {
+                if state.hasReadLibrary, state.isListReady, state.effectiveDisplayedTrackCount == 0 { wasCalledEmpty = true }
+                await Task.yield()
+            }
+            await start.value
+            XCTAssertEqual(state.isVirtualizedLibraryMode, pageByPage)
+            XCTAssertEqual(state.effectiveDisplayedTrackCount, 900)
+            XCTAssertTrue(state.isListReady)
+            XCTAssertFalse(wasCalledEmpty, pageByPage ? "read page by page" : "held in memory")
+            await state.database.close()
+        }
+    }
+
     func testTheWindowSaysWhatItWaitsFor() throws {
         let panel = LibraryOpening.makePanel()
         defer { panel.close() }
