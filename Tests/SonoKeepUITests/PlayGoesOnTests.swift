@@ -389,13 +389,15 @@ final class PlayGoesOnTests: XCTestCase {
             XCTAssertEqual(mkfifo(songs[index].filePath, 0o600), 0)
         }
         // Whoever still waits at a pipe afterwards, such as the waveform of a song on the player, keeps a thread. Three of them
-        // on a small machine, and the tests that follow wait for ever.
+        // on a small machine, and nothing that is awaited comes back. So all are opened in the end, by a timer that needs none.
         let pipes = songs.map(\.filePath)
-        addTeardownBlock {
+        @Sendable func openAll() {
             let open = pipes.filter { FileManager.default.fileExists(atPath: $0) }.map { Darwin.open($0, O_RDWR) }
-            try? await Task.sleep(for: .milliseconds(200))
+            Thread.sleep(forTimeInterval: 0.2)
             for pipe in open { close(pipe) }
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { openAll() }
+        addTeardownBlock { openAll() }
         try await state.database.upsertTracks(songs)
         await state.reloadTracksFromDatabase()
     }
@@ -530,7 +532,10 @@ final class PlayGoesOnTests: XCTestCase {
         await state.reloadTracksFromDatabase()
         state.queueManager.replaceQueue(songs.map(\.id), startAt: 1)
         state.syncQueueSnapshot()
-        state.currentTrack = songs[0]
+        // Not a pipe: its waveform would keep one thread more.
+        var before = songs[0]
+        before.filePath = "/nowhere/before.flac"
+        state.currentTrack = before
         state.playbackProgress.currentTimeSeconds = 90
         state.playbackProgress.durationSeconds = 100
         let starting = Task { await state.startPlaybackOfCurrentQueueTrack() }
@@ -570,10 +575,9 @@ final class PlayGoesOnTests: XCTestCase {
             await state.nextTrack()
             done.next = true
         }
+        // By a timer: every reader of the two songs keeps a thread, and on a small machine nothing that is awaited comes back then.
+        for song in songs { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { MainActor.assumeIsolated { self.letOpen(song) } } }
         await eventually { self.state.queueManager.currentIndex == 1 }
-        await pause(0.2)
-        letOpen(songs[0])
-        letOpen(songs[1])
         let isOver = await eventually(within: 15) { done.starting && done.next }
         XCTAssertTrue(isOver, "started \(done.starting), went on \(done.next)")
         let stored = try await state.database.fetchTrack(id: songs[0].id)
