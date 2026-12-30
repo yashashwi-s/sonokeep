@@ -8713,6 +8713,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 pendingUIPublishTracks.reserveCapacity(subsequentBatchSize)
                 var hasPublishedFirstBatch = false
                 var lastUIPublishTime = CFAbsoluteTimeGetCurrent()
+                var lastSaveTime = lastUIPublishTime
                 var importedCount = 0
                 var skippedUnchangedCount = 0
                 var foundCanonicalPaths = Set<String>()
@@ -8861,6 +8862,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         }
                         importedCount += saved.count
                         pendingUIPublishTracks.append(contentsOf: saved)
+                        lastSaveTime = CFAbsoluteTimeGetCurrent()
                     }
                 }
 
@@ -8868,11 +8870,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     let threshold = hasPublishedFirstBatch ? subsequentBatchSize : firstBatchSize
                     if pendingBatch.count >= threshold {
                         try await flushBatch(forceUIPublish: !hasPublishedFirstBatch)
-                    } else if hasPublishedFirstBatch,
-                              (!pendingBatch.isEmpty || !pendingUIPublishTracks.isEmpty),
-                              throttleSeconds > 0,
-                              pace.isDue(after: CFAbsoluteTimeGetCurrent() - lastUIPublishTime, shortest: throttleSeconds) {
-                        try await flushBatch(forceUIPublish: true)
+                    } else if hasPublishedFirstBatch, throttleSeconds > 0 {
+                        // Saving never waits for the window: only showing does.
+                        if !pendingBatch.isEmpty, CFAbsoluteTimeGetCurrent() - lastSaveTime >= throttleSeconds {
+                            try await flushBatch()
+                        } else {
+                            await publishPendingUITracks(force: false)
+                        }
                     }
                 }
 
@@ -8952,6 +8956,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                             }
                         }
                         skippedUnchangedCount += existingFingerprints.count
+                        try await flushIfBatchThresholdReached()
                         continue
                     }
 
@@ -9049,9 +9054,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                             existing.isOffline = false
                             if existing.sourceID == nil { existing.sourceID = source.id }
                             pendingBatch.append(existing)
-                            try await flushIfBatchThresholdReached()
                         }
                         skippedUnchangedCount += 1
+                        // New songs from before wait for their turn, and thousands of unchanged ones may follow.
+                        try await flushIfBatchThresholdReached()
                         continue
                     }
 
