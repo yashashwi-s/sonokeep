@@ -2291,19 +2291,21 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
           });
 
           dropzone.addEventListener('drop', async (e) => {
-            const items = Array.from(e.dataTransfer.items || []);
+            // The browser empties the drop at the first await, so everything is taken out of it before.
+            const files = Array.from(e.dataTransfer.files || []);
+            const dropped = Array.from(e.dataTransfer.items || []).map((item) => (
+              (item.webkitGetAsEntry && item.webkitGetAsEntry()) || (item.getAsFile && item.getAsFile())
+            ));
             const collected = [];
-            for (const item of items) {
-              const entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
-              if (entry) {
+            for (const entry of dropped) {
+              if (entry instanceof File) {
+                collected.push(entry);
+              } else if (entry) {
                 await collectEntry(entry, collected);
-              } else {
-                const f = item.getAsFile && item.getAsFile();
-                if (f) collected.push(f);
               }
             }
-            if (collected.length === 0 && e.dataTransfer.files) {
-              enqueueFiles(Array.from(e.dataTransfer.files));
+            if (collected.length === 0) {
+              enqueueFiles(files);
             } else {
               enqueueFiles(collected);
             }
@@ -2381,7 +2383,8 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
               job.statusEl.textContent = '\(scriptText(String(localized: "Uploading")))';
               updateSummary();
               try {
-                const pin = (pinInput && pinInput.value ? pinInput.value.trim() : '');
+                // Japanese keyboards type full-width digits, which no request can carry.
+                const pin = (pinInput && pinInput.value ? pinInput.value.normalize('NFKC').replace(/[^0-9]/g, '') : '');
                 const query = '?filename=' + encodeURIComponent(job.file.name);
                 // Ask first, without the file: an answer in the middle of a large upload would only show as a lost connection.
                 let response = await fetch('/check' + query + '&size=' + job.file.size, {
