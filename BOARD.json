@@ -1,6 +1,6 @@
 {
   "area": "all",
-  "updated": "2026-12-30T06:09:23Z",
+  "updated": "2026-12-30T07:22:52Z",
   "now": "The iPhone passed all tests with the thirty-third version. On the Mac a test showed that a drive that does not answer could hold up the whole app; that is repaired in the thirty-fourth version, which is being tested. The thirty-first stays the safe one.",
   "limits": {
     "at": "2026-12-30T06:09:21Z",
@@ -9,6 +9,19 @@
     "week": 54
   },
   "cards": [
+    {
+      "id": "ALL-74",
+      "title": "CRASH WHILE SCANNING A LARGE LIBRARY (A USER, AFTER ABOUT 1,500 OF 12,000 FILES)",
+      "type": "bug",
+      "status": "doing",
+      "note": "BEING WORKED ON BEFORE EVERYTHING ELSE. The scan of the store version and of the new version is run with thousands of real, unusual and damaged files to find what ends the app.",
+      "commits": [],
+      "media": [],
+      "comments": [
+        "cmy9n3ow71qg5"
+      ],
+      "updated": "2026-12-30T07:22:52Z"
+    },
     {
       "id": "ALL-1",
       "title": "One version of the app with everything together",
@@ -1047,5 +1060,12 @@
       "updated": "2026-12-30T06:09:23Z"
     }
   ],
-  "replies": []
+  "replies": [
+    {
+      "to": "cmy9n3ow71qg5",
+      "text": "I am on it now, before everything else. I look for what can end the store version while it scans a large folder, and check whether the new version still has it.",
+      "status": "doing",
+      "at": "2026-12-30T07:22:52Z"
+    }
+  ]
 }
