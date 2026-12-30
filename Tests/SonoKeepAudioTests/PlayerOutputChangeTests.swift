@@ -204,6 +204,56 @@ final class PlayerOutputChangeTests: XCTestCase {
         }
     }
 
+    /// Paused for hours, the player still woke the Mac 67 times a second to look at a buffer nobody takes music from.
+    func testAPausedPlayerLetsTheMacRest() async throws {
+        let songs = try songs([120_000, 120_000])
+        let player = OfflinePlayer(songs: songs, speed: 4)
+        defer { player.close() }
+        await player.play(songs)
+        await player.listen(8_000)
+        XCTAssertTrue(player.engine.isRenderEventTimerRunning)
+        player.command("pause")
+        player.engine.pause()
+        await eventually { !player.engine.isRenderEventTimerRunning }
+        XCTAssertFalse(player.engine.isRenderEventTimerRunning)
+        // The rest grows in half a second.
+        try await Task.sleep(for: .milliseconds(1_000))
+        let before = player.engine.readerRestsForTesting
+        XCTAssertGreaterThan(before, 0, "the buffer is not full")
+        try await Task.sleep(for: .milliseconds(1_500))
+        XCTAssertLessThan(player.engine.readerRestsForTesting - before, 20)
+        player.command("resume")
+        player.engine.resume()
+        await player.listen(260_000)
+        player.checkEverySample()
+        XCTAssertEqual(player.problems, [])
+    }
+
+    func testTheRestOfTheReaderIsShortWhileMusicMoves() {
+        var rest = AudioPlaybackEngine.ReaderRest()
+        XCTAssertEqual((1...4).map { rest.next(heardUpTo: $0 * 512) }, [15, 15, 15, 15])
+        XCTAssertEqual((1...7).map { _ in rest.next(heardUpTo: 4 * 512) }, [30, 60, 120, 240, 240, 240, 240])
+        XCTAssertEqual(rest.next(heardUpTo: 5 * 512), 15)
+        XCTAssertEqual(rest.next(heardUpTo: 5 * 512), 30)
+    }
+
+    /// Headphones pulled out pause the music. The clock for the song's events then ran on, 50 times a second for hours.
+    func testALostOutputLeavesNoClockRunning() async throws {
+        let songs = try songs([120_000])
+        let player = OfflinePlayer(songs: songs, speed: 1)
+        defer { player.close() }
+        player.engine.pauseOnOutputDeviceDisconnect = true
+        await player.play(songs)
+        await player.listen(4_000)
+        player.engine.handleActiveDeviceLost()
+        XCTAssertNotEqual(player.engine.status, .playing)
+        XCTAssertFalse(player.engine.isRenderEventTimerRunning)
+        guard player.engine.status == .paused else { throw XCTSkip("Needs an audio output") }
+        player.engine.resume()
+        await eventually { player.engine.status == .playing }
+        XCTAssertTrue(player.engine.isRenderEventTimerRunning)
+    }
+
     /// The menu shows the Mac's default output as chosen then, but the music stayed on the old one.
     func testTheDefaultIsFollowedWhileTheChosenOutputIsAway() async throws {
         let engine = AudioPlaybackEngine()

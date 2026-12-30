@@ -2771,10 +2771,28 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     @Published public private(set) var practicePassIndex: Int = 0
     @Published public private(set) var clippingMetrics: ClippingMetrics = .zero
 
+    /// How long the reader rests while its buffer of two seconds and more is full. Paused music takes nothing out of it, so
+    /// the rest grows up to a quarter of a second. It used to look 67 times a second for as long as the app stayed paused.
+    struct ReaderRest {
+        static let shortest = 15
+        static let longest = 240
+        private var place: UInt64?
+        private var milliseconds = Self.shortest
+
+        /// - Parameter place: how far the output has read. The rest is short again as soon as it moves.
+        mutating func next(heardUpTo place: UInt64) -> Int {
+            milliseconds = place == self.place ? min(milliseconds * 2, Self.longest) : Self.shortest
+            self.place = place
+            return milliseconds
+        }
+    }
+
     private final class ReaderSession: @unchecked Sendable {
         let generation: UInt64
         let cancelFlag = AtomicBoolFlag(false)
         let wakeSemaphore = DispatchSemaphore(value: 0)
+        /// How often the reader found its buffer full.
+        let rests = CompatAtomicUInt64(0)
 
         init(generation: UInt64) {
             self.generation = generation
@@ -5464,10 +5482,12 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                 return written
             }
 
+            var rest = ReaderRest()
             while !session.cancelFlag.load() {
                 let freeSpace = ring.availableToWrite
                 if freeSpace < chunkSize * 4 {
-                    _ = session.wakeSemaphore.wait(timeout: .now() + .milliseconds(15))
+                    session.rests.store(session.rests.load(ordering: .relaxed) &+ 1, ordering: .relaxed)
+                    _ = session.wakeSemaphore.wait(timeout: .now() + .milliseconds(rest.next(heardUpTo: ring.currentReadFrame)))
                     continue
                 }
 
@@ -6206,6 +6226,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         deviceManager.stopMonitoringNominalSampleRate()
         deviceManager.stopMonitoringDeviceAlive()
         stopReaderAndEngine(releaseHog: true)
+        // Nothing sounds until a song starts again, and that starts it too. Paused, it ran on 50 times a second.
+        stopRenderEventTimer()
 
         let fallback = resolveFallbackOutputDevice(excluding: lostDeviceID)
 
@@ -6624,6 +6646,10 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             self.refreshBitPerfectAndSignalPath()
         }
     }
+
+    /// For tests: what still wakes the Mac for the player.
+    internal var isRenderEventTimerRunning: Bool { renderEventTimer != nil }
+    internal var readerRestsForTesting: UInt64 { activeReaderSession?.rests.load(ordering: .relaxed) ?? 0 }
 
     internal func pollRenderEvents() {
         pollRenderEvents(privateCompletionAlreadyConsumed: false)

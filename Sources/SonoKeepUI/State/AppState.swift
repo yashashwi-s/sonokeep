@@ -612,6 +612,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     internal var studioLinkTelemetryToken: AudioTelemetryDistributor.ObserverToken? = nil
     internal var studioLinkTelemetryDistributor: AudioTelemetryDistributor? = nil
     internal var studioLinkTelemetryIdleTask: Task<Void, Never>? = nil
+    internal var studioLinkOutputs = RecentOutputs()
     internal var onAfterNeedleDropStartTrackForTesting: (@MainActor () async -> Void)? = nil
     internal var onBeforeSidecarMergeApplyForTesting: (@MainActor () async -> Void)? = nil
     internal var lastTriggeredBookletAnchorID: UUID? = nil

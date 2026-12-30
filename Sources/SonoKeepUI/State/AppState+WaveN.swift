@@ -28,6 +28,21 @@ public enum TrackCopyFormat: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// The Mac's outputs as they were at most a second ago.
+struct RecentOutputs {
+    private var outputs: [AudioDeviceInfo] = []
+    private var readAt: TimeInterval?
+
+    mutating func list(
+        fresh: Bool = false, now: TimeInterval = ProcessInfo.processInfo.systemUptime, read: () -> [AudioDeviceInfo]
+    ) -> [AudioDeviceInfo] {
+        if !fresh, let readAt, now - readAt < 1 { return outputs }
+        outputs = read()
+        readAt = now
+        return outputs
+    }
+}
+
 // MARK: - Wave N: Mac Desktop Power Scoop, Tiny Delighters & Reference Instruments
 
 @MainActor
@@ -1936,7 +1951,8 @@ public extension AppState {
         // As in the remote control: the song that was paused for the radio is not what is heard.
         let isRadio = isRadioPlayingInMenuBar
         let track = isRadio ? nil : currentTrack
-        let liveDevices = playbackEngine.deviceManager.enumerateOutputDevices()
+        // The phone asks 30 times a second, and each list is over a dozen questions to macOS for every output.
+        let liveDevices = studioLinkOutputs.list(fresh: controlAck != nil) { playbackEngine.deviceManager.enumerateOutputDevices() }
         let devices = liveDevices.isEmpty ? outputDevices : liveDevices
         let resolvedActiveDevice = activeOutputDevice ?? playbackEngine.activeOutputDevice ?? devices.first(where: \.isDefault) ?? devices.first
         let currentUID = resolvedActiveDevice?.uid
