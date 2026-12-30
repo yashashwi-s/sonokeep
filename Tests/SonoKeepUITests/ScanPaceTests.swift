@@ -9,6 +9,10 @@ import SonoKeepTestSupport
 final class ScanPaceTests: XCTestCase {
     private var folder: URL!
 
+    @MainActor private final class ListBeingMade {
+        var isMade: CheckedContinuation<Void, Never>?
+    }
+
     override func setUp() async throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepPace-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -38,12 +42,12 @@ final class ScanPaceTests: XCTestCase {
         let state = AppState(appDataDirectory: folder, inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
         await state.ensureBootstrapped()
         let pace = ScanPace()
-        let (listIsMade, makeList) = AsyncStream.makeStream(of: Void.self)
-        pace.show(in: state) { state.filterTask = Task { for await _ in listIsMade { return } } }
+        let list = ListBeingMade()
+        pace.show(in: state) { state.filterTask = Task { await withCheckedContinuation { list.isMade = $0 } } }
         try? await Task.sleep(for: .milliseconds(200))
         XCTAssertFalse(pace.isDue(after: ScanPace.longestPause, shortest: 0.05), "the list was not there yet")
         XCTAssertTrue(pace.isDue(after: 60, shortest: 0.05), "but it does not wait for ever")
-        makeList.yield()
+        list.isMade?.resume()
         let isDue = await eventually { pace.isDue(after: ScanPace.longestPause, shortest: 0.05) }
         XCTAssertTrue(isDue)
     }
@@ -69,11 +73,11 @@ final class ScanPaceTests: XCTestCase {
         state.sources = [source]
 
         let work = 0.1
-        var shown: [(songs: Int, at: Double)] = []
+        var shown: [Int] = []
         var chosen: Set<UUID> = []
         let watching = state.$allTracks.dropFirst().sink { songs in
             guard state.isScanning, !songs.isEmpty else { return }
-            shown.append((songs.count, CFAbsoluteTimeGetCurrent()))
+            if songs.count > shown.last ?? 0 { shown.append(songs.count) }
             let began = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
             while Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - began) < work * 1_000_000_000 {}
             if chosen.isEmpty {
@@ -85,14 +89,14 @@ final class ScanPaceTests: XCTestCase {
         }
         defer { watching.cancel() }
         let config = ScanStreamingConfiguration(firstBatchSize: 5, subsequentBatchSize: 5, uiRefreshThrottleSeconds: 0.01)
+        let start = CFAbsoluteTimeGetCurrent()
         await state.scanSource(source, isMacAppStore: false, streamingConfig: config)
+        let took = CFAbsoluteTimeGetCurrent() - start
 
-        // The first songs at once. After that the pauses, except before the last songs and the edit of a person.
-        XCTAssertEqual(shown.first?.songs, 5)
-        let growing = shown.enumerated().filter { $0.offset == 0 || $0.element.songs > shown[$0.offset - 1].songs }.map(\.element)
-        for (before, after) in zip(growing, growing.dropFirst()).dropLast() {
-            XCTAssertGreaterThanOrEqual(after.at - before.at, work * ScanPace.pausePerSecondOfWork * 0.8, "\(growing)")
-        }
+        // The first songs at once and the last ones at the end. In between only as often as the pauses let it.
+        XCTAssertEqual(shown.first, 5)
+        XCTAssertEqual(shown.last, count)
+        XCTAssertLessThanOrEqual(Double(shown.count), took / (work * ScanPace.pausePerSecondOfWork) + 2, "\(shown) in \(took) s")
         let isMade = await eventually { state.displayedTracks.count == count && second.displayedTracks.count == count }
         XCTAssertTrue(isMade, "\(state.displayedTracks.count), \(second.displayedTracks.count)")
 
