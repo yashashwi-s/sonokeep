@@ -129,12 +129,13 @@ final class MobileServerReadTests: XCTestCase {
         SwitchedMusicServer.isOff = false
         SwitchedMusicServer.isHolding = true
         store.serverPatience = .milliseconds(100)
-        Task {
+        let release = Task {
             try? await Task.sleep(for: .seconds(2))
-            SwitchedMusicServer.isHolding = false
+            if !Task.isCancelled { SwitchedMusicServer.isHolding = false }
         }
         let onThePlane = try await store.downloadSongForOffline(wanted)
         XCTAssertEqual(onThePlane.filePath, download.filePath, "It does not wait for the answer that comes later")
+        release.cancel()
         SwitchedMusicServer.isHolding = false
         store.serverPatience = .seconds(10)
 

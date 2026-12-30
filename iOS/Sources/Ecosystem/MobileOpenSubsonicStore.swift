@@ -1233,7 +1233,11 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             let firstTrack = try await downloadSongForOffline(songs[index])
             guard prefetchGeneration == generation, activeProfile?.id == targetProfileID else { return }
             // The song took a while, and the listener started other music meanwhile.
-            guard playback.isNewest(request) else { return }
+            guard playback.isNewest(request) else {
+                // A song of the album that plays, for example. Then the rest of that album still comes.
+                fetchAhead(before, via: playback)
+                return
+            }
             await playback.play(tracks: [firstTrack], startingAt: 0)
             guard prefetchGeneration == generation else { return }
             arrivedIDs = [firstTrack.id]
