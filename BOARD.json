@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-29T23:35:00Z",
-  "now": "The twenty-eighth version is green on the Mac and the twenty-ninth on the iPhone. In the twenty-ninth the Mac's main window got into an endless loop while it was laid out, which would end the app. It showed for the first time and is being hunted down on the test Macs. The thirtieth version is being tested too.",
+  "updated": "2026-12-30T00:30:00Z",
+  "now": "The iPhone passed all tests with the thirtieth version. On the Mac one test of the song menu was red and is repaired, the thirty-first version is being tested. The endless loop of the main window can now be made to happen on the test Macs, so its cause can be found.",
   "limits": {
-    "at": "2026-12-29T23:24:00Z",
-    "window": 44,
+    "at": "2026-12-30T00:20:00Z",
+    "window": 53,
     "reset": "2026-12-30T00:30:00Z",
-    "week": 39
+    "week": 40
   },
   "cards": [
     {
@@ -704,6 +704,38 @@
       "media": [],
       "comments": [],
       "updated": "2026-12-29T23:35:00Z"
+    },
+    {
+      "id": "ALL-52",
+      "title": "The iPhone's player was read as one piece",
+      "type": "bug",
+      "status": "testing",
+      "note": "Ten faults, each shown by a test before it was repaired. The worst: when a drive disappeared with a long queue, the app froze, for 46 seconds with 8,000 songs. Also: a song was counted twice after a preview, saved queues lost their place, songs after a slowly practised one stayed slow, and getting into the car replaced the radio with a paused song.",
+      "commits": [
+        "a50edf96",
+        "93650e44",
+        "c1cc5994",
+        "6365a0b9",
+        "12525038"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T00:30:00Z"
+    },
+    {
+      "id": "ALL-53",
+      "title": "Linked folders on the iPhone keep every heart when files are renamed",
+      "type": "bug",
+      "status": "testing",
+      "note": "Folders were renamed, numbered anew, copied and moved to iCloud in hundreds of random ways. Before, up to two thirds of the hardest cases ended with hearts at the wrong song or a lost one, now nearly none. Left: two different songs of exactly the same length in one album can still swap their hearts when they are numbered anew.",
+      "commits": [
+        "12c8817e",
+        "d99c9eb5",
+        "dae18f33"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T00:30:00Z"
     }
   ],
   "replies": []
