@@ -170,6 +170,24 @@ final class AlbumFilingTests: XCTestCase {
             let found = try await db.fetchTracksForAlbum(album: row.album, albumArtist: row.albumArtist)
             XCTAssertEqual(found.map(\.title), ["1", "2"])
         }
+        // Page by page, with such albums before, on and after each page.
+        try await db.upsertTracks((0..<60).map { n in
+            song("p\(n)", ["\u{C9}mile", "\u{E9}mile", "E\u{301}mile", "Zoe"][n % 4], "Album \(n % 7)")
+        })
+        for sort in AlbumSortOrder.allCases {
+            let all = try await db.fetchAlbumSummaries(sort: sort)
+            XCTAssertEqual(all.map(\.trackCount).reduce(0, +), 63)
+            XCTAssertEqual(all.count, 16)
+            for size in [1, 3, 5, 16, 20] {
+                var pages: [AlbumSummaryRow] = []
+                for offset in stride(from: 0, through: 20, by: size) {
+                    pages += try await db.fetchAlbumSummaries(sort: sort, limit: size, offset: offset)
+                }
+                XCTAssertEqual(pages, all, "\(sort) in pages of \(size)")
+            }
+            let rest = try await db.fetchAlbumSummaries(sort: sort, offset: 10)
+            XCTAssertEqual(rest, Array(all.dropFirst(10)))
+        }
         let plain = try await db.fetchTracksForAlbum(album: "ETE", albumArtist: "bjork")
         XCTAssertEqual(plain.map(\.title), ["3"], "Letters without accents are other letters")
         await db.close()

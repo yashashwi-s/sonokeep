@@ -4143,7 +4143,8 @@ extension LibraryDatabase {
             MAX(t.date_added) AS latest_added,
             MAX(t.sample_rate) AS max_sr,
             MAX(t.bit_depth) AS max_bd,
-            MIN(t.id) AS rep_track_id
+            MIN(t.id) AS rep_track_id,
+            \(Self.hasOtherSigns("t.album")) OR \(Self.hasOtherSigns("t.album_artist_display"))
         FROM tracks t
         WHERE \(whereClauses.joined(separator: " AND "))
         GROUP BY t.album COLLATE NOCASE, t.album_artist_display COLLATE NOCASE
@@ -4175,11 +4176,22 @@ extension LibraryDatabase {
         }
 
         let handle = try requireHandle()
+        let page = min(safeOffset ?? 0, Int.max / 2)..<(min(safeOffset ?? 0, Int.max / 2) + min(safeLimit ?? .max, Int.max / 2))
         var rows: [AlbumSummaryRow] = []
+        // SQLite knows the capitals of A to Z only, and an "é" of one sign is another text to it than one of two. The rows it makes
+        // of such an album have the same `id`, so they are one album here, as in a library that is held in memory. That is also
+        // why it is not told the limit: where a page begins depends on the albums in front of it.
+        var albumCount = 0
+        var places: [String: Int] = [:]
 
         while true {
             let rc = sqlite3_step(stmt)
             if rc == SQLITE_ROW {
+                let mayBeThereAlready = Self.columnBool(stmt, 13)
+                if !mayBeThereAlready, !page.contains(albumCount) {
+                    albumCount += 1
+                    continue
+                }
                 let albumName = Self.columnString(stmt, 0)
                 let albumArtist = Self.columnString(stmt, 1)
                 let year = Self.columnOptionalInt(stmt, 2)
@@ -4195,7 +4207,7 @@ extension LibraryDatabase {
                 let repID = UUID(uuidString: Self.columnString(stmt, 12)) ?? UUID()
                 let canonicalID = "\(albumArtist.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())|\(albumName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())"
 
-                rows.append(AlbumSummaryRow(
+                let row = AlbumSummaryRow(
                     id: canonicalID,
                     album: albumName,
                     albumArtist: albumArtist,
@@ -4210,63 +4222,60 @@ extension LibraryDatabase {
                     maxSampleRate: maxSampleRate,
                     maxBitDepth: maxBitDepth,
                     representativeTrackID: repID
-                ))
+                )
+                if mayBeThereAlready, let place = places[canonicalID] {
+                    if page.contains(place) { rows[place - page.lowerBound] = Self.joined(rows[place - page.lowerBound], row) }
+                    continue
+                }
+                if mayBeThereAlready { places[canonicalID] = albumCount }
+                if page.contains(albumCount) { rows.append(row) }
+                albumCount += 1
             } else if rc == SQLITE_DONE {
                 break
             } else {
                 throw SonoKeepError.databaseError("fetchAlbumSummaries failed (code \(rc)): \(Self.errorMessage(handle))")
             }
         }
-        // The page is cut out of the joined list. SQLite has to go through all albums for it anyway.
-        let albums = Self.joiningSpellings(rows)
-        guard safeLimit != nil || safeOffset != nil else { return albums }
-        return Array(albums.dropFirst(safeOffset ?? 0).prefix(safeLimit ?? .max))
+        return rows
     }
 
-    /// SQLite knows the capitals of A to Z only, and an "é" of one sign is another text to it than one of two. The rows it makes
-    /// of such an album have the same `id`, so they are one album here, as in a library that is held in memory.
-    private static func joiningSpellings(_ rows: [AlbumSummaryRow]) -> [AlbumSummaryRow] {
-        var places: [String: Int] = [:]
-        var joined: [AlbumSummaryRow] = []
-        joined.reserveCapacity(rows.count)
-        for row in rows {
-            guard !row.id.utf8.allSatisfy({ $0 < 0x80 }) else { joined.append(row); continue }
-            guard let place = places[row.id] else {
-                places[row.id] = joined.count
-                joined.append(row)
-                continue
-            }
-            let first = joined[place]
-            joined[place] = AlbumSummaryRow(
-                id: first.id, album: first.album, albumArtist: first.albumArtist,
-                year: [first.year, row.year].compactMap(\.self).min(),
-                trackCount: first.trackCount + row.trackCount,
-                totalDuration: first.totalDuration + row.totalDuration,
-                artworkHash: first.artworkHash ?? row.artworkHash,
-                isLossless: first.isLossless && row.isLossless,
-                isHiRes: first.isHiRes || row.isHiRes,
-                releaseType: first.releaseType == "studio" ? row.releaseType : first.releaseType,
-                dateAdded: max(first.dateAdded, row.dateAdded),
-                maxSampleRate: max(first.maxSampleRate, row.maxSampleRate),
-                maxBitDepth: max(first.maxBitDepth, row.maxBitDepth),
-                representativeTrackID: first.representativeTrackID
-            )
-        }
-        return joined
+    /// Whether a column holds more than plain letters, digits and signs. Only then can a name be written in two ways that SQLite
+    /// tells apart.
+    private static func hasOtherSigns(_ column: String) -> String { "\(column) GLOB '*[^ -~]*'" }
+
+    /// One album whose name is written in two ways.
+    private static func joined(_ first: AlbumSummaryRow, _ other: AlbumSummaryRow) -> AlbumSummaryRow {
+        AlbumSummaryRow(
+            id: first.id, album: first.album, albumArtist: first.albumArtist,
+            year: [first.year, other.year].compactMap { $0 }.min(),
+            trackCount: first.trackCount + other.trackCount,
+            totalDuration: first.totalDuration + other.totalDuration,
+            artworkHash: first.artworkHash ?? other.artworkHash,
+            isLossless: first.isLossless && other.isLossless,
+            isHiRes: first.isHiRes || other.isHiRes,
+            releaseType: first.releaseType == "studio" ? other.releaseType : first.releaseType,
+            dateAdded: max(first.dateAdded, other.dateAdded),
+            maxSampleRate: max(first.maxSampleRate, other.maxSampleRate),
+            maxBitDepth: max(first.maxBitDepth, other.maxBitDepth),
+            representativeTrackID: first.representativeTrackID
+        )
     }
 
-    /// The names as they are written in the library, for a query that tells spellings apart (see `joiningSpellings`).
+    /// The names as they are written in the library, for a query that tells spellings apart (see `fetchAlbumSummaries`).
     private func storedSpellings(ofAlbum album: String, artists: [String]) throws -> (albums: [String], artists: [String]) {
-        guard !([album] + artists).allSatisfy({ $0.utf8.allSatisfy { $0 < 0x80 } }) else { return ([album], artists) }
+        func isPlain(_ name: String) -> Bool { name.utf8.allSatisfy { $0 < 0x80 } }
+        guard !([album] + artists).allSatisfy(isPlain) else { return ([album], artists) }
         func key(_ name: String) -> String { name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
         let albumKey = key(album), artistKeys = Set(artists.map(key))
         var albums = [album], names = artists
-        // The index on albums answers this.
+        // The index on albums answers this: at one place for a plain album name, otherwise from one end to the other.
         let stmt = try prepare("""
-        SELECT album, album_artist_display FROM tracks WHERE is_offline IN (0, 1)
+        SELECT album, album_artist_display FROM tracks
+        WHERE is_offline IN (0, 1) AND \(isPlain(album) ? "album COLLATE NOCASE = ?" : Self.hasOtherSigns("album"))
         GROUP BY album COLLATE BINARY, album_artist_display COLLATE BINARY;
         """)
         defer { sqlite3_finalize(stmt) }
+        if isPlain(album) { Self.bindText(stmt, 1, album) }
         func add(_ name: String, to list: inout [String]) {
             if !list.contains(where: { $0.utf8.elementsEqual(name.utf8) }) { list.append(name) }
         }
