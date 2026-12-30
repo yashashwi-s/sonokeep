@@ -30,7 +30,7 @@ final class DriveJourneyTests: XCTestCase {
     private func copyLikeFinder(_ old: URL, to new: URL) throws {
         let fm = FileManager.default
         try fm.copyItem(at: old, to: new)
-        for name in try fm.subpathsOfDirectory(atPath: root.path) where URL(fileURLWithPath: name, relativeTo: root).path.hasPrefix(new.path) {
+        for name in try fm.subpathsOfDirectory(atPath: root.path) where root.appendingPathComponent(name).path.hasPrefix(new.path) {
             let copy = root.appendingPathComponent(name).path, original = old.path + copy.dropFirst(new.path.count)
             guard let time = try fm.attributesOfItem(atPath: original)[.modificationDate] else { continue }
             try fm.setAttributes([.modificationDate: time], ofItemAtPath: copy)
