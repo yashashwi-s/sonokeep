@@ -130,6 +130,51 @@ final class MusicWorkspaceFaultTests: XCTestCase {
         XCTAssertTrue(isThere)
         XCTAssertEqual(page.deck.a, 0.1, accuracy: 0.001, "The chosen passage stays")
     }
+
+    /// "Analyze missing tracks" seemed to do nothing: the page was not told, and stayed without a map after the analysis.
+    func testTheSoundMapComesWhenTheAnalysisIsOver() async throws {
+        let songs = MacRobot.songs(12)
+        try await state.database.upsertTracks(songs)
+        state.isAnalyzingSonicLibrary = true
+        state.openMusic(.map, track: songs[0])
+        let page = try XCTUnwrap(state.musicWorkspace.page)
+        let host = NSHostingView(rootView: MusicWorkspaceView(workspace: state.musicWorkspace))
+        host.frame = NSRect(x: 0, y: 0, width: 1_000, height: 700)
+        let window = RobotWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.contentView = nil; window.close() }
+        host.layoutSubtreeIfNeeded()
+        for (index, song) in songs.enumerated() {
+            let sound = SonicFeatureVector(rawValues: (0..<SonicFeatureVector.dimension).map { Float((index * ($0 + 3)) % 17) / 17 + 0.05 })
+            try await state.database.upsertSonicFeatures(SonicFeaturesRecord(
+                trackID: song.id, vector: sound.toBytes(), bpm: 100, energy: 0.5, brightness: 0.5, analyzedAt: Date().addingTimeInterval(60)
+            ))
+        }
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertNil(page.drawing.map)
+        state.isAnalyzingSonicLibrary = false
+        let isThere = await eventually { page.drawing.map != nil }
+        XCTAssertTrue(isThere)
+    }
+
+    /// The button on the Sound Map said "Listen" while a song was heard and "Stop" after it, until the pointer moved.
+    func testThePageHearsThatListeningBeginsAndEnds() {
+        let workspace = MusicWorkspace(state: state)
+        let heard = Heard()
+        withObservationTracking { _ = workspace.isPreviewing } onChange: { heard.changes += 1 }
+        workspace.preview = Task {}
+        XCTAssertTrue(workspace.isPreviewing)
+        XCTAssertEqual(heard.changes, 1)
+        withObservationTracking { _ = workspace.isPreviewing } onChange: { heard.changes += 1 }
+        workspace.stopPreview()
+        XCTAssertFalse(workspace.isPreviewing)
+        XCTAssertEqual(heard.changes, 2)
+    }
+}
+
+private final class Heard: @unchecked Sendable {
+    var changes = 0
 }
 
 @MainActor
