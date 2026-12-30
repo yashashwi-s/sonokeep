@@ -716,6 +716,8 @@ final class DataSafetyRegressionTests: XCTestCase {
     func testOrganizingDuringAScanCanBeUndone() async throws {
         let url = try writeSong("loose.wav", title: "Song", artist: "Artist", album: "Album")
         let bytes = try Data(contentsOf: url)
+        let lyrics = musicDir.appendingPathComponent("loose.lrc")
+        try "[00:01.00]Words".write(to: lyrics, atomically: true, encoding: .utf8)
         source.managementMode = .managed
         source.managedPattern = "%albumartist%/%album%/%title%"
         try await state.database.upsertSource(source)
@@ -726,11 +728,15 @@ final class DataSafetyRegressionTests: XCTestCase {
         let moved = musicDir.appendingPathComponent("Artist/Album/Song.wav")
         XCTAssertTrue(FileManager.default.fileExists(atPath: moved.path))
         let transaction = try XCTUnwrap(state.tagTransactions.first { !$0.fileMoves.isEmpty })
+        let movedLyrics = musicDir.appendingPathComponent("Artist/Album/Song.lrc")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: movedLyrics.path))
         let restored = await state.restoreTagTransaction(transaction)
         XCTAssertTrue(restored)
 
         XCTAssertEqual(try Data(contentsOf: url), bytes)
         XCTAssertFalse(FileManager.default.fileExists(atPath: moved.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: movedLyrics.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: lyrics.path), "The lyrics go back with their song")
         let row = try await onlyRow()
         XCTAssertEqual(URL(fileURLWithPath: row.filePath).lastPathComponent, "loose.wav")
     }

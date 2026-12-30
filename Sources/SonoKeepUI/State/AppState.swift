@@ -8888,7 +8888,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         let moves = pendingMoves
                         let transaction = TagEditTransaction(
                             id: moveTransactionID,
-                            operationName: String(localized: "Organize by Pattern (\(moves.count))"),
+                            operationName: String(localized: "Organize by Pattern (\(pendingMoveSnapshots.count))"),
                             snapshots: pendingMoveSnapshots,
                             fileMoves: moves,
                             writePolicyAtCommit: policy,
@@ -9126,6 +9126,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         var existingTrack = previousRows.first(where: { $0.cueSheetPath == nil })
                             ?? (separateTrackFileKeys.contains(pathKey) ? previousRows.first : nil)
                         var executedMove: FileMoveRecord?
+                        // The lyrics file went along with its song, and goes back with it.
+                        var movedLyrics: [FileMoveRecord] = []
                         if source.managementMode == .managed &&
                            !source.managedPattern.isEmpty &&
                            policy != .neverModifyFiles {
@@ -9146,6 +9148,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                                 ),
                                    let done = executed.first {
                                     executedMove = done
+                                    movedLyrics = Array(executed.dropFirst())
                                     t.filePath = done.destinationPath
                                 }
                             }
@@ -9194,6 +9197,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                                 sourcePath: executedMove.sourcePath,
                                 destinationPath: executedMove.destinationPath
                             ))
+                            pendingMoves += movedLyrics
                         }
                         let shouldSaveDiskArtwork =
                             !t.userEditedFields.contains(TrackMetadataField.artwork.rawValue) &&
