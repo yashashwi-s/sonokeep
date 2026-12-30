@@ -196,6 +196,9 @@ public struct SyncTrackTagEdit: Codable, Sendable, Hashable {
     public private(set) var userEditedFields: Set<String>
     public let updatedAt: Date
     public let originDeviceID: String
+    /// When those of the fields were edited that are older than `updatedAt`. Without it a comment typed at 10:00 would count
+    /// as typed at 12:00, only because the words were changed then. Older versions do not send it, and leave it unread.
+    public var earlierFieldDates: [String: Date]?
 
     public var title: String?
     public var artists: [String]?
@@ -637,7 +640,7 @@ public enum SyncMergeEngine {
         }
     }
 
-    private static func fieldKeyVariants(_ field: TrackMetadataField) -> [String] {
+    static func fieldKeyVariants(_ field: TrackMetadataField) -> [String] {
         switch field {
         case .artist, .artists:
             return [TrackMetadataField.artist.rawValue, TrackMetadataField.artists.rawValue]
@@ -712,16 +715,15 @@ public enum SyncMergeEngine {
             let key = canonicalFieldKey(field)
             stamps[key] = SyncFieldLWWStamp(updatedAt: max(date, stamps[key]?.updatedAt ?? date), originDeviceID: localOriginDeviceID)
         }
-        // The song's own date is one of the edits in the history, so all other fields are untouched since.
+        // The song's own date is one of the edits in the history, so all other fields are untouched since. That is true for
+        // those with a mark too: the edit was made with version 1.0, or it changed nothing.
         let isComplete = (history.values.max()).map { $0.addingTimeInterval(1) >= local.tagsUpdatedAt ?? .distantPast } ?? false
         for raw in incoming.userEditedFields {
             guard let field = TrackMetadataField(rawValue: raw), stamps[canonicalFieldKey(field)] == nil else { continue }
-            if fieldKeyVariants(field).contains(where: { local.userEditedFields.contains($0) }) {
-                if let date = local.tagsUpdatedAt {
-                    stamps[canonicalFieldKey(field)] = SyncFieldLWWStamp(updatedAt: date, originDeviceID: localOriginDeviceID)
-                }
-            } else if isComplete {
+            if isComplete {
                 stamps[canonicalFieldKey(field)] = SyncFieldLWWStamp(updatedAt: .distantPast, originDeviceID: localOriginDeviceID)
+            } else if fieldKeyVariants(field).contains(where: { local.userEditedFields.contains($0) }), let date = local.tagsUpdatedAt {
+                stamps[canonicalFieldKey(field)] = SyncFieldLWWStamp(updatedAt: date, originDeviceID: localOriginDeviceID)
             }
         }
         return mergeTagEdit(
@@ -787,13 +789,6 @@ public enum SyncMergeEngine {
             )
         }
 
-        let trackLevelIncomingWins = shouldIncomingWin(
-            localTimestamp: local.tagsUpdatedAt,
-            localOrigin: localOriginDeviceID,
-            incomingTimestamp: incoming.updatedAt,
-            incomingOrigin: incoming.originDeviceID
-        )
-
         var merged = local
         var applied = Set<String>()
         var acceptedAnyField = false
@@ -802,6 +797,13 @@ public enum SyncMergeEngine {
             guard let field = TrackMetadataField(rawValue: rawField) else { continue }
             let canonical = canonicalFieldKey(field)
             let variants = fieldKeyVariants(field)
+            let editedAt = incoming.earlierFieldDates?[rawField] ?? incoming.updatedAt
+            let trackLevelIncomingWins = shouldIncomingWin(
+                localTimestamp: local.tagsUpdatedAt,
+                localOrigin: localOriginDeviceID,
+                incomingTimestamp: editedAt,
+                incomingOrigin: incoming.originDeviceID
+            )
 
             let fieldAllowed: Bool
             if useFieldStamps {
@@ -809,7 +811,7 @@ public enum SyncMergeEngine {
                     fieldAllowed = shouldIncomingWin(
                         localTimestamp: existingStamp.updatedAt,
                         localOrigin: existingStamp.originDeviceID,
-                        incomingTimestamp: incoming.updatedAt,
+                        incomingTimestamp: editedAt,
                         incomingOrigin: incoming.originDeviceID
                     )
                 } else if local.tagsUpdatedAt != nil && local.userEditedFields.isEmpty {
@@ -833,7 +835,7 @@ public enum SyncMergeEngine {
             acceptedAnyField = true
             if useFieldStamps {
                 fieldStamps[canonical] = SyncFieldLWWStamp(
-                    updatedAt: incoming.updatedAt,
+                    updatedAt: editedAt,
                     originDeviceID: incoming.originDeviceID
                 )
             }
@@ -1083,8 +1085,10 @@ public enum SyncMergeEngine {
 
     /// Merges a song as the Mac sent it into the phone's own row, whose changes may not have been sent yet.
     /// `hasUnsentTagEdit`: the Mac has not heard of the last edit made here, so its row cannot hold it.
+    /// `earlierFieldDates`: from `fetchEarlierTagEditDates`, for a song whose edits the Mac has all heard of.
     public static func mergePulledTrack(
-        local: Track, localPeerID: String, remote: Track, remoteOrigin: String, hasUnsentTagEdit: Bool = false
+        local: Track, localPeerID: String, remote: Track, remoteOrigin: String, hasUnsentTagEdit: Bool = false,
+        earlierFieldDates: [String: Date] = [:]
     ) -> Track {
         var merged = local
 
@@ -1175,9 +1179,15 @@ public enum SyncMergeEngine {
                 merged.userEditedFields = mine.userEditedFields
             }
         } else {
+            // The last edit here can be of another field, or one that changed nothing on the Mac. A field the Mac has edited
+            // later than this device is the Mac's.
+            var mine = local
+            if let remoteTagTime = remote.tagsUpdatedAt {
+                mine.userEditedFields.subtract(earlierFieldDates.filter { $0.value < remoteTagTime }.keys)
+            }
             merged.copyDescriptiveTags(from: remote)
-            merged.copyUserEdits(from: local)
-            merged.userEditedFields = local.userEditedFields
+            merged.copyUserEdits(from: mine)
+            merged.userEditedFields = mine.userEditedFields
             merged.tagsUpdatedAt = local.tagsUpdatedAt
             merged.dateModified = max(local.dateModified, remote.dateModified)
         }

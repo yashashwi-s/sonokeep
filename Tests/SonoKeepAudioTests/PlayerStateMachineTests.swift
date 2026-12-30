@@ -218,6 +218,8 @@ final class PlayerStateMachineTests: XCTestCase {
         case 4, 5, 6:
             let part = random.pick([0, 0.2, 0.5, 0.8, 0.97, 0.999, 1, 1.4])
             let seconds = part * engine.durationSeconds
+            // While nothing plays and the engine still has another song, the app keeps the place for later.
+            if engine.status == .stopped, engine.currentTrack?.id != player.queue.currentTrackID { return }
             player.command("seek \(part)")
             player.run { try? await engine.seek(to: seconds) }
         case 7, 8:

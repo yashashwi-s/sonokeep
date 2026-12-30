@@ -6191,6 +6191,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         let wasPaused = (status == .paused)
         let savedTrack = interruptedLoad?.track ?? currentTrack
         let savedPos = interruptedLoad.map { pendingLoadSeekSeconds ?? $0.startSeconds } ?? positionForRestart
+        // Pause was pressed while the song was still opening. It must not start on another output then.
+        let isPauseWanted = interruptedLoad != nil && isPauseRequestedWhileLoading
         if interruptedLoad != nil {
             // Invalidate the load still opening the lost device.
             playbackGeneration &+= 1
@@ -6232,7 +6234,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         deviceManager.monitorDeviceAlive(deviceID: fb.deviceID)
 
         if wasPlaying, let track = savedTrack {
-            if pauseOnOutputDeviceDisconnect {
+            if pauseOnOutputDeviceDisconnect || isPauseWanted {
                 // Respect office/library safety: never blast music through MacBook speakers when headphones/DAC unplug.
                 currentTrack = track
                 currentTimeSeconds = savedPos
@@ -6242,7 +6244,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                 stopPositionTimer()
                 setStatus(.paused)
                 refreshBitPerfectAndSignalPath()
-                onOutputDeviceDisconnectedPause?(lostDeviceName)
+                if pauseOnOutputDeviceDisconnect { onOutputDeviceDisconnectedPause?(lostDeviceName) }
             } else {
                 restartPlayback(track: track, at: savedPos)
             }

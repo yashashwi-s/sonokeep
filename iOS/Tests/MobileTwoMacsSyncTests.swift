@@ -22,6 +22,7 @@ private actor SmallMac: SyncServerHandler {
     private var history: LibraryDatabase?
     private(set) var playsSent: [Int] = []
     private(set) var fieldsSent: [Set<String>] = []
+    private(set) var earlierDatesSent: [[String: Date]?] = []
 
     init(name: String, folder: URL) {
         serverPeerID = "mac-\(name)-\(UUID().uuidString)"
@@ -112,6 +113,7 @@ private actor SmallMac: SyncServerHandler {
         pushes += 1
         let isNew = applied.insert(req.batchID).inserted
         fieldsSent += req.tagEdits.map(\.userEditedFields)
+        earlierDatesSent += req.tagEdits.map(\.earlierFieldDates)
         for delta in isNew ? req.playDeltas : [] {
             guard var song = songs[delta.trackID] else { continue }
             song.playCount += delta.playCountDelta
@@ -439,6 +441,33 @@ final class MobileTwoMacsSyncTests: XCTestCase {
         try await sync(home, listener)
         let sent = await home.fieldsSent
         XCTAssertEqual(sent, [[TrackMetadataField.genres.rawValue]])
+    }
+
+    /// The title was edited first and the words later. The Mac hears when, because it may have a title from in between.
+    func testEachEditedFieldIsSentWithItsOwnDate() async throws {
+        let home = SmallMac(name: "Home", folder: folder), song = UUID()
+        try await home.put(song, file: "a", plays: 0)
+        let listener = try await start(home)
+        try await pair(home, listener)
+        try await sync(home, listener)
+
+        var title = MobileTagEditDraft(), words = MobileTagEditDraft()
+        title.title = .set("New")
+        words.lyricsPlain = .set("Words")
+        var times: [Date] = []
+        for draft in [title, words] {
+            let edited = try await database.commitMobileTagEdit(
+                draft, cover: nil, releaseTypes: [:], to: [song], originDeviceID: "local", onProgress: { _ in }
+            )
+            times.append(try XCTUnwrap(edited.tracks.first?.tagsUpdatedAt))
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        try await sync(home, listener)
+        let fields = await home.fieldsSent, dates = await home.earlierDatesSent
+        XCTAssertEqual(fields, [[TrackMetadataField.title.rawValue, TrackMetadataField.lyrics.rawValue]])
+        let first = try XCTUnwrap(dates.first), sent = try XCTUnwrap(first)
+        XCTAssertEqual(Array(sent.keys), [TrackMetadataField.title.rawValue])
+        XCTAssertEqual(try XCTUnwrap(sent.values.first).timeIntervalSince(times[0]), 0, accuracy: 0.001)
     }
 
     /// Words and cover were taken away on the Mac, and the file still has them. They came back on the phone.
