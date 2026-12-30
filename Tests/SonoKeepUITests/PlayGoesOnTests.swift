@@ -535,6 +535,30 @@ final class PlayGoesOnTests: XCTestCase {
         _ = await starting.value
     }
 
+    /// Another output opens the song again. Next in that moment did not count the skip of a song that was heard.
+    func testNextWhileAHeardSongOpensAgainIsASkip() async throws {
+        try await addSongsThatOpenSlowly(2)
+        for index in songs.indices { songs[index].durationSeconds = 200 }
+        try await state.database.upsertTracks(songs)
+        await state.reloadTracksFromDatabase()
+        state.queueManager.replaceQueue(songs.map(\.id), startAt: 0)
+        state.syncQueueSnapshot()
+        let starting = Task { await state.startPlaybackOfCurrentQueueTrack() }
+        await eventually { self.state.playbackEngine.status == .loading }
+        guard state.playbackEngine.status == .loading else { throw XCTSkip("Opening the pipe did not wait") }
+        state.accumulatedListenSeconds = 40
+        state.playbackProgress.currentTimeSeconds = 40
+        let next = Task { await state.nextTrack() }
+        await eventually { self.state.queueManager.currentIndex == 1 }
+        await pause(0.2)
+        letOpen(songs[0])
+        letOpen(songs[1])
+        await next.value
+        _ = await starting.value
+        let stored = try await state.database.fetchTrack(id: songs[0].id)
+        XCTAssertEqual(stored?.skipCount, 1)
+    }
+
     /// A restored song waits at its beginning. The slider then opened the song that had played before it.
     func testTheSliderOfAWaitingSongMeansThatSong() async throws {
         try await addSilentRows(2)

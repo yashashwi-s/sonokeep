@@ -350,7 +350,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     /// A playlist opens in its own order, and the page after it in the order the lists had before.
-    private func takeSortOrder(from oldPage: SidebarDestination) {
+    /// An order chosen in the playlist goes on to the next page of the same tab, but not to another tab.
+    private func takeSortOrder(from oldPage: SidebarDestination, inAnotherTab: Bool = false) {
         switch (oldPage, destination) {
         case (_, .manualPlaylist):
             if case .manualPlaylist = oldPage {
@@ -362,7 +363,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 sortSpec = TrackSortSpec(field: "trackNumber", ascending: true)
             }
         case (.manualPlaylist, _):
-            if sortSpec.field == "trackNumber", let saved = previousNonPlaylistSortSpec {
+            if inAnotherTab || sortSpec.field == "trackNumber", let saved = previousNonPlaylistSortSpec {
                 sortSpec = saved
             }
         default:
@@ -6192,8 +6193,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let elapsed = currentTimeSeconds
         let duration = durationSeconds
         // A song that came back with its queue only waits at its place, and one that is still opening has not begun. Passing
-        // it over is no skip in the middle.
-        let wasHeard = placeToStart == nil && playbackEngine.status != .loading
+        // it over is no skip in the middle. A song that was heard also opens again, on another output or after a seek.
+        let wasHeard = placeToStart == nil && (playbackEngine.status != .loading || accumulatedListenSeconds > 0)
         var savingOutgoing: Task<Void, Never>?
         if let outgoing {
             recordAlbumSessionSkip(trackID: outgoing.id)
@@ -6965,6 +6966,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 station.name, title: song?.title ?? "", artist: song?.artist ?? "", isPlaying: internetRadioPlayer.isOn
             )
         } else {
+            // After a song without a cover the one before may be needed again, and the cache may have let its cover go.
+            if coverAskedForControlCenter != currentTrack?.artworkHash { coverAskedForControlCenter = nil }
             let artData = currentTrack?.artworkHash.flatMap { artworkCache.cachedRawData(hash: $0) }
             if artData == nil, let track = currentTrack, let hash = track.artworkHash, !hash.isEmpty {
                 loadCoverForControlCenter(of: track, hash: hash)
@@ -7885,7 +7888,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         activeTabID = tab.id
         destination = tab.destination
         if destination != pageBefore {
-            takeSortOrder(from: pageBefore)
+            takeSortOrder(from: pageBefore, inAnotherTab: true)
             if let left = playlistSortsOfTabs[tab.id], left.page == destination, left.sort != sortSpec { sortSpec = left.sort }
         }
         searchQuery = tab.searchQuery
@@ -8472,7 +8475,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     /// The scan of a folder does not end with the analysis, or the sample library, that ran beside it.
     func endAnalysisStatus() {
-        guard !isScanningFolders else { return }
+        guard !isScanningFolders else {
+            if let folder = sources.first(where: { scanningSourceIDs.contains($0.id) }) {
+                scanStatusText = String(localized: "Scanning \(folder.name)…")
+            }
+            return
+        }
         isScanning = false
         scanStatusText = ""
     }

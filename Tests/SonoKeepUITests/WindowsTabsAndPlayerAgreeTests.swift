@@ -84,6 +84,8 @@ final class WindowsTabsAndPlayerAgreeTests: XCTestCase {
         state.openNewTab(destination: .albums)
         state.selectTab(id: second)
         XCTAssertEqual(state.sortSpec, byTitle, "The order chosen in the playlist stays with its tab")
+        state.selectTab(id: first)
+        XCTAssertEqual(state.sortSpec, byAlbum, "and does not change the page in the other tab")
     }
 
     func testPlayBeginsWithTheTopSongOfTheWindowItWasPressedIn() async throws {

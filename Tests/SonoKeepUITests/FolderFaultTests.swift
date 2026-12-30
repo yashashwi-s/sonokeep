@@ -149,17 +149,20 @@ final class FolderFaultTests: XCTestCase {
     func testAnAnalysisThatEndsDoesNotEndTheScanBesideIt() async throws {
         let (app, music) = try folders()
         let state = await start(app)
-        var isStillScanning: Bool?, waiting: [String] = []
+        var isStillScanning: Bool?, waiting: [String] = [], status = ""
         let entry = try XCTUnwrap(state.activeLibraryEntry)
         let watch = state.$allTracks.sink { songs in
             guard !songs.isEmpty, isStillScanning == nil, state.isReadingMusicFolders else { return }
+            state.scanStatusText = "Analysis"
             state.cancelSonicLibraryAnalysis()
             isStillScanning = state.isScanning
+            status = state.scanStatusText
             waiting = state.precheckLibrarySwitch(to: entry).activeOperations
         }
         await state.addSource(url: music)
         watch.cancel()
         XCTAssertEqual(isStillScanning, true)
+        XCTAssertTrue(status.contains(music.lastPathComponent), "The scan is named again, not the analysis that is over: \(status)")
         XCTAssertFalse(waiting.isEmpty, "another library could be opened in the middle of the scan")
         XCTAssertFalse(state.isScanning)
     }
