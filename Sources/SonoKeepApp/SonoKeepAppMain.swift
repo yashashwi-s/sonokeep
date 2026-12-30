@@ -370,8 +370,10 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
                 Task { @MainActor in
                     await appState.ensureBootstrapped()
                     let router = URLSchemeRouter()
-                    if let parsed = try? router.parse(url),
-                       case .rateTrack = parsed,
+                    let parsed = try? router.parse(url)
+                    // What was searched for is shown. Scripts search too, and must not close Now Playing.
+                    if case .search = parsed { appState.navigate(to: .allTracks) }
+                    if case .rateTrack = parsed,
                        !appState.preferences.allowExternalURLMutations {
                         appState.showToast(
                             String(localized: "External URL Blocked"),

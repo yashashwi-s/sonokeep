@@ -429,7 +429,8 @@ public struct SmartPlaylistEditorSheet: View {
                             isSaving = false
                             return
                         }
-                        appState.destination = .smartPlaylist(saved.id)
+                        // Also from Now Playing, where the menu offers a new list too.
+                        appState.navigate(to: .smartPlaylist(saved.id))
                         appState.showToast(String(localized: "Smart Playlist Saved"), detail: "\(saved.name) (\(countText(count, "track")))")
                         dismiss()
                     }
