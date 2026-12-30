@@ -310,7 +310,9 @@ struct MobileMasteringEQDeck: View {
                 }
                 ParametricFilterRow(band: Binding(get: { band }, set: { next in
                     var changed = bands
-                    changed[index] = next
+                    // The filter can be deleted, or the output change, while a finger still holds its slider.
+                    guard let place = changed.firstIndex(where: { $0.id == band.id }) else { return }
+                    changed[place] = next
                     setBands(changed)
                 }), sampleRate: sampleRate, onEdit: edit)
             }
