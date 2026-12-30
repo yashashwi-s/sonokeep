@@ -101,7 +101,7 @@ extension AppState {
             // The page opens on the part that was shown last, for example the internet stations.
             radioWorkspaceMode = .seed
         }
-        destination = .radio
+        navigate(to: .radio)
     }
 
     public var hasBookletForCurrentSelection: Bool {
@@ -587,11 +587,11 @@ extension AppState {
 
     public func handleOpenPlaylist(id: UUID) async -> Bool {
         if manualPlaylists.contains(where: { $0.id == id }) {
-            destination = .manualPlaylist(id)
+            navigate(to: .manualPlaylist(id))
             return true
         }
         if smartPlaylists.contains(where: { $0.id == id }) {
-            destination = .smartPlaylist(id)
+            navigate(to: .smartPlaylist(id))
             return true
         }
         return false
@@ -618,7 +618,7 @@ extension AppState {
     }
 
     public func handleOpenAlbum(artist: String?, album: String) async {
-        destination = .allTracks
+        navigate(to: .allTracks)
         if let artist, !artist.isEmpty {
             searchQuery = "artist:\"\(artist)\" album:\"\(album)\""
         } else {
@@ -704,11 +704,11 @@ extension AppState {
     }
 
     public func handleOpenInbox() async {
-        destination = .inbox
+        navigate(to: .inbox)
     }
 
     public func handleShowYearInReview() async {
-        destination = .insights(.yearInReview)
+        navigate(to: .insights(.yearInReview))
     }
 
     public func currentNowPlayingSnapshot() async -> NowPlayingSnapshot {

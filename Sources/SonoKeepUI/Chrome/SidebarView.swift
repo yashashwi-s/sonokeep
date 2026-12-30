@@ -88,10 +88,12 @@ public struct SidebarView: View {
     public init() {}
 
     private func selectDestination(_ newValue: SidebarDestination) {
+        // The sidebar can be opened beside Now Playing, which has to make room for the chosen page.
         if case .insights = newValue, case .insights = appState.destination {
+            appState.navigate(to: appState.destination)
             return
         }
-        appState.destination = newValue
+        appState.navigate(to: newValue)
     }
 
     private var shouldShowInboxRow: Bool {
@@ -1250,7 +1252,7 @@ private struct ManualPlaylistSidebarRow: View {
 
     var body: some View {
         Button {
-            appState.destination = .manualPlaylist(playlist.id)
+            appState.navigate(to: .manualPlaylist(playlist.id))
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: "music.note.list")

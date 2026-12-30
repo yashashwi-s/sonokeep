@@ -60,7 +60,7 @@ extension AppState {
     /// Opens the full Audio & DSP console directly on the Audio Units tab (reachable from EQ popover & DSP workspace).
     public func openAudioUnitsChain() {
         eqConsoleTab = .audioUnits
-        destination = .eqAndDSP
+        navigate(to: .eqAndDSP)
         if availableAudioUnits.isEmpty && !isDiscoveringAudioUnits {
             refreshAvailableAudioUnits()
         }
@@ -658,9 +658,10 @@ extension AppState {
 
     /// Opens Tag Workbench directly on the Raw Tags tab focused on `track`.
     public func openTrackInRawTagWorkbench(_ track: Track) {
+        // First the page: leaving Now Playing brings back the songs that were selected before it.
+        navigate(to: .tagWorkbench)
         selectedTrackIDs = [track.id]
         openRawTagsTrackID = track.id
-        destination = .tagWorkbench
     }
 
     /// Applies reviewed raw-tag changes in Safe Tag Writing mode with verified rollback snapshot,

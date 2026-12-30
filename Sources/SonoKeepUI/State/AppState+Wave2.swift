@@ -727,7 +727,7 @@ extension AppState {
 
     public func openWeightedMixer() {
         radioWorkspaceMode = .mixer
-        destination = .radio
+        navigate(to: .radio)
     }
 
     internal func invalidateContinuousAutoDJ(clearSelectedSource: Bool = false) {

@@ -4297,6 +4297,20 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
+    /// Closes what lies over the pages. Going on to another page is up to the caller.
+    private func uncoverPages() {
+        if theaterPresented { theaterPresented = false }
+        if showsMusicWorkspace {
+            musicWorkspace.close()
+            showsMusicWorkspace = false
+        }
+        guard isInNowPlaying else { return }
+        let wasSuppressed = suppressDisplayedTracksRecompute
+        suppressDisplayedTracksRecompute = true
+        exitNowPlaying()
+        suppressDisplayedTracksRecompute = wasSuppressed
+    }
+
     public func goToAlbum(for track: Track) {
         guard !track.album.isEmpty else { return }
         let didClear = clearAllTrackFiltersIfActive()
@@ -6011,32 +6025,32 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     /// Deep-link navigation helpers for Command Palette and Menu Bar commands.
     public func openDSPLab() {
-        destination = .eqAndDSP
+        navigate(to: .eqAndDSP)
         eqConsoleTab = .dspLab
     }
 
     public func openABXComparator() {
-        destination = .eqAndDSP
+        navigate(to: .eqAndDSP)
         eqConsoleTab = .abxComparator
     }
 
     public func openLiveInternetRadio() {
-        destination = .radio
+        navigate(to: .radio)
         radioWorkspaceMode = .liveRadio
     }
 
     public func openDiscoveryLab() {
-        destination = .radio
+        navigate(to: .radio)
         radioWorkspaceMode = .discover
     }
 
     public func openAudioIntegrityVerifier() {
-        destination = .libraryHealth
+        navigate(to: .libraryHealth)
         openIntegrityVerifierNonce &+= 1
     }
 
     public func openListeningJournal() {
-        destination = .playQueue
+        navigate(to: .playQueue)
         openListeningJournalNonce &+= 1
     }
 
@@ -7919,6 +7933,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     public func selectTab(id: UUID) {
         guard let tab = tabs.first(where: { $0.id == id }) else { return }
+        // A tab chosen while Now Playing, the theater or a music page is open would open unseen behind it.
+        uncoverPages()
         let pageBefore = destination
         if case .manualPlaylist = pageBefore, tabs.contains(where: { $0.id == activeTabID }) {
             playlistSortsOfTabs[activeTabID] = (pageBefore, sortSpec)

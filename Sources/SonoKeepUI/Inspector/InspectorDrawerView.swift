@@ -1268,7 +1268,7 @@ private struct InspectorTagsEditorTab: View {
 
                 HStack(spacing: 6) {
                     Button("Tag Workbench") {
-                        appState.destination = .tagWorkbench
+                        appState.navigate(to: .tagWorkbench)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
