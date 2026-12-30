@@ -37,12 +37,12 @@ public enum TextOrder {
             }
         }
         let order = Array(unique.indices).sorted {
-            unique[$0].localizedStandardCompare(unique[$1]) == .orderedAscending
+            NameOrder.compare(unique[$0], unique[$1]) == .orderedAscending
         }
         var rankByID = [Int](repeating: 0, count: unique.count)
         var place = 0
         for (index, id) in order.enumerated() {
-            if index > 0, unique[order[index - 1]].localizedStandardCompare(unique[id]) != .orderedSame {
+            if index > 0, NameOrder.compare(unique[order[index - 1]], unique[id]) != .orderedSame {
                 place += 1
             }
             rankByID[id] = place
@@ -74,7 +74,7 @@ public enum TrackListSorter {
             }
             if result != .orderedSame { return result == .orderedAscending }
             // Titles hardly ever repeat, so giving them places first would take longer.
-            return tracks[left].displayTitle.localizedStandardCompare(tracks[right].displayTitle) == .orderedAscending
+            return NameOrder.compare(tracks[left].displayTitle, tracks[right].displayTitle) == .orderedAscending
         }
         return order.map { tracks[$0] }
     }

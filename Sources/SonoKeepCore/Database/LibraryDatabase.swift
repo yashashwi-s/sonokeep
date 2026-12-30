@@ -29,7 +29,7 @@ private func isLetterOrDigit(_ byte: UInt8) -> Bool {
     }
 }
 
-/// Custom C-compatible SQLite collation delegating to Foundation's `localizedStandardCompare`
+/// Custom C-compatible SQLite collation delegating to Foundation's `localizedStandardCompare` (see `NameOrder`)
 /// for native Unicode/ICU sorting of Japanese, Chinese, Korean, Cyrillic, accented Latin, and natural numbers.
 private func macLocalizedCollationCallback(
     _: UnsafeMutableRawPointer?,
@@ -64,7 +64,7 @@ private func macLocalizedCollationCallback(
         s2 = ""
     }
 
-    switch s1.localizedStandardCompare(s2) {
+    switch NameOrder.compare(s1, s2) {
     case .orderedAscending: return -1
     case .orderedSame: return 0
     case .orderedDescending: return 1
@@ -532,8 +532,8 @@ public actor LibraryDatabase {
         CREATE INDEX IF NOT EXISTS idx_tracks_track_number ON tracks(COALESCE(disc_number, 1), COALESCE(track_number, 999999));
         """
 
-    /// The indexes in the order of names. The system's order can contradict itself: "Groß a" before "Große", that before "Grosser", and
-    /// that before "Groß a" (seen on Linux). SQLite then looks for an entry in the wrong place and calls the file malformed.
+    /// The indexes in the order of names. If that order contradicts itself (see `NameOrder`), SQLite looks for an entry in the wrong
+    /// place and calls the file malformed.
     static let nameIndexes = """
         CREATE INDEX IF NOT EXISTS idx_tracks_sort_album ON tracks(effective_sort_album COLLATE MAC_LOCALIZED, disc_number, track_number);
         CREATE INDEX IF NOT EXISTS idx_tracks_sort_album_artist ON tracks(effective_sort_album_artist COLLATE MAC_LOCALIZED, effective_sort_album COLLATE MAC_LOCALIZED);
@@ -565,7 +565,7 @@ public actor LibraryDatabase {
 
     private static var markOfThisSystem: Int {
         let version = ProcessInfo.processInfo.operatingSystemVersion
-        let system = "\(Locale.current.identifier)|\(Locale.current.collatorIdentifier ?? "")|\(version.majorVersion).\(version.minorVersion)"
+        let system = "\(Locale.current.identifier)|\(Locale.current.collatorIdentifier ?? "")|\(version.majorVersion).\(version.minorVersion)|\(NameOrder.version)"
         return Int(system.utf8.reduce(5381 as UInt32) { $0 &* 33 ^ UInt32($1) } >> 1)
     }
 
