@@ -362,7 +362,7 @@ public struct FolderNodeDetailView: View {
                                 let track = row.item.song
                                 MobileRichTrackRow(
                                     track: track,
-                                    subtitle: "\(track.artistDisplay) · \(track.formatBadge)",
+                                    subtitle: [track.artistDisplay, track.formatBadge].filter { !$0.isEmpty }.joined(separator: " · "),
                                     showArtwork: true,
                                     isPlayingThis: store.nowPlayingTrackID == track.id,
                                     isPlaybackPlaying: store.isPlaybackPlaying,

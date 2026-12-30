@@ -513,6 +513,15 @@ public struct MobileSearchView: View {
         }
     }
 
+    /// A file without tags has no artist to stand behind the dot.
+    private func songLine(_ artist: String) -> Text {
+        artist.isEmpty ? Text("Song") : Text("Song · \(artist.shownName)")
+    }
+
+    private func lyricsLine(_ artist: String) -> Text {
+        artist.isEmpty ? Text("Lyrics") : Text("Lyrics · \(artist.shownName)")
+    }
+
     @ViewBuilder
     private func topResultRow(_ item: TopResultItem) -> some View {
         switch item {
@@ -655,7 +664,7 @@ public struct MobileSearchView: View {
                             .font(.headline)
                             .foregroundStyle(isPlayingThis ? palette.accentColor : .primary)
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                        Text("Song · \(match.artist.shownName)")
+                        songLine(match.artist)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
@@ -706,7 +715,7 @@ public struct MobileSearchView: View {
                                 .font(.headline)
                                 .foregroundStyle(isPlayingThis ? palette.accentColor : .primary)
                                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                            Text("Lyrics · \(match.artist.shownName)")
+                            lyricsLine(match.artist)
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)

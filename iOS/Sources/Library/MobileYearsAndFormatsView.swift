@@ -397,7 +397,10 @@ public struct MobileBookmarksHubView: View {
                     } header: {
                         VStack(alignment: .leading) {
                             Text(group.track?.displayTitle ?? String(localized: "Unavailable Track")).font(.headline)
-                            if let track = group.track { Text("\(track.artistDisplay) · \(track.album)") }
+                            if let track = group.track {
+                                let names = [track.artistDisplay, track.album].filter { !$0.isEmpty }
+                                if !names.isEmpty { Text(names.joined(separator: " · ")) }
+                            }
                             else if let path = group.items.first?.trackPath { Text(URL(fileURLWithPath: path).lastPathComponent) }
                         }.textCase(nil)
                     }
