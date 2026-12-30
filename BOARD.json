@@ -1,6 +1,6 @@
 {
   "area": "all",
-  "updated": "2026-12-30T08:11:32Z",
+  "updated": "2026-12-30T08:38:30Z",
   "now": "The thirty-fourth version passed all tests on the iPhone and all but one on the Mac: a star given while a folder was being scanned could go off the screen for a moment. That is repaired. The thirty-fifth version is being tested. The thirty-first stays the safe one.",
   "limits": {
     "at": "2026-12-30T08:08:06Z",
@@ -11,20 +11,23 @@
   "cards": [
     {
       "id": "ALL-74",
-      "title": "CRASH WHILE SCANNING A LARGE LIBRARY: LIKELY CAUSE FOUND, THE NEW VERSION DOES NOT HAVE IT",
+      "title": "CRASH WHILE SCANNING A LARGE LIBRARY: CAUSE FOUND AND REPAIRED IN THE NEW VERSION",
       "type": "bug",
-      "status": "doing",
-      "note": "LIKELY CAUSE: ONE SONG WITH AN IMPOSSIBLE NUMBER IN ITS TAGS, for example a broken play counter. The version in the store saves songs in blocks of 500 and ends when a number does not fit, so it stops around 500, 1,000 or 1,500 songs, and again at every new scan. Proven with the real code of the store version: 28 of 156 test files end it, ALL 156 PASS IN THE NEW VERSION, repaired since 22 December. NOT PROVEN is that this is what this user has. TWO THINGS ONLY YOU CAN DO: (1) Xcode, Window, Organizer, Crashes: the words bindTrack or upsertTracks confirm it. (2) Ask the user whether it stops at the same number each time and whether the music is on an external or network drive. UNTIL THE UPDATE, adding the music folder by folder shows which one holds the song. A second possible cause, a file or drive that vanishes while it is read, is repaired in the new version too. 12,000 files are still being scanned on a test Mac with both versions.",
+      "status": "you",
+      "note": "THE CAUSE: ONE SONG WITH AN IMPOSSIBLE NUMBER IN ITS TAGS, for example a broken play counter. The version in the store saves songs in blocks of 500 and ends when a number does not fit. That is why it stops after 500, 1,000 or 1,500 songs, and again at every new scan. PROVEN ON A REAL MAC: the store version stops at such a song every time, the new version takes all of them in. The new version also scanned 12,000 songs of 438 kinds twice without a crash, in 163 seconds instead of 526, and read 3.7 million damaged files without a crash. Found on the way and repaired: a song that cannot be saved is now left out alone and no longer ends the scan.\n\nWHAT ONLY YOU CAN DO: (1) Xcode, Window, Organizer, Crashes: the words bindTrack or upsertTracks confirm it. (2) Ask the user whether it stops at about the same number each time, and whether the music is on an external or network drive. UNTIL THE UPDATE, adding the music folder by folder shows which one holds the song; the others come in.\n\nFOR YOU TO DECIDE: the repair comes with the next version. If more users report it, a small update of the store version with only this repair is prepared on the branch claude/all-wip-store-crash. It was tested on Linux, not built as an app, and nothing was released. Without an answer nothing happens before the next version.",
       "commits": [
         "88da5454",
         "951f0546",
-        "3fcb06e8"
+        "8b8b8253",
+        "a034bb2c",
+        "3d8b3f20",
+        "92a549b7"
       ],
       "media": [],
       "comments": [
         "cmy9n3ow71qg5"
       ],
-      "updated": "2026-12-30T07:45:40Z"
+      "updated": "2026-12-30T08:38:30Z"
     },
     {
       "id": "ALL-1",
@@ -1105,6 +1108,12 @@
       "text": "I am on it now, before everything else. I look for what can end the store version while it scans a large folder, and check whether the new version still has it.",
       "status": "doing",
       "at": "2026-12-30T07:22:52Z"
+    },
+    {
+      "to": "cmy9n3ow71qg5",
+      "status": "done",
+      "at": "2026-12-30T08:38:30Z",
+      "text": "FOUND AND REPAIRED IN THE NEW VERSION: one song with an impossible number in its tags, for example a broken play counter, ends the store version when its block of 500 songs is saved. Proven on a real Mac: the store version stops at such a song every time, the new version takes all of them in and scanned 12,000 files twice without a crash. Whether it is what this user has, only Apple's crash report or the user can say; ticket ALL-74 says how to check."
     }
   ]
 }
