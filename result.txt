@@ -1,0 +1,4 @@
+mac: build failure, tests skipped
+    |                                 `- error: failed to produce diagnostic for expression; please submit a bug report (https://swift.org/contributing/#reporting-bugs)
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepCoreTests/SmartPlaylistEvaluatorTests.swift:22:33: error: failed to produce diagnostic for expression; please submit a bug report (https://swift.org/contributing/#reporting-bugs)
+No crash report was written: the tests failed without a crash.
