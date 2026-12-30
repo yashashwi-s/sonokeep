@@ -2438,7 +2438,8 @@ public final class PortableFolderSyncEngine: Sendable {
         let shared = zip(folders, steps.dropLast()).prefix { $0 == $1 }.count
         let path = (Array(repeating: "..", count: folders.count - shared) + steps.dropFirst(shared).map(String.init)).joined(separator: "/")
         // A line that starts with "#" is a comment, so players would leave out the songs of a folder such as "#1 Hits".
-        return path.hasPrefix("#") ? "./" + path : path
+        // Asked by its byte: in "#️⃣ Hits" the sign is part of an emoji, which players do not know.
+        return path.utf8.first == UInt8(ascii: "#") ? "./" + path : path
     }
 
     /// Returns `true` only when both paths have identical UTF-8 bytes (distinguishing case and NFC/NFD normalization).
