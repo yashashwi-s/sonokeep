@@ -70,6 +70,22 @@ final class PlayerPlaceTests: XCTestCase {
         XCTAssertEqual(state.artworkCache.cachedRawData(hash: "cover-1"), picture)
     }
 
+    /// The cache for covers holds 12 MB. A larger one was read, thrown away at once and never shown.
+    func testAVeryLargeCoverReachesControlCenter() async throws {
+        let picture = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 30, pixelsHigh: 20, bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ))
+        // What stands after the end of a PNG is not looked at.
+        let scan = try XCTUnwrap(picture.representation(using: .png, properties: [:])) + Data(count: 13 * 1_024 * 1_024)
+        try await state.database.saveArtwork(hash: "cover-large", mimeType: "image/png", width: 30, height: 20, data: scan)
+        songs[0].artworkHash = "cover-large"
+        state.currentTrack = songs[0]
+        state.updateExternalNowPlaying()
+        let isShown = await eventually { self.state.nowPlayingController.cachedArtwork != nil }
+        XCTAssertTrue(isShown)
+    }
+
     /// A scan of 3,000 pixels a side was unpacked in full for every song.
     func testControlCenterGetsASmallCover() throws {
         let scan = try XCTUnwrap(NSBitmapImageRep(

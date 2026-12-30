@@ -763,6 +763,19 @@ extension AppState {
             }
             return (true, detail, nil, transaction, finalTracks)
         } catch {
+            // The files have their new tags, only the library does not. Undo puts the files back. Who moved them does that alone.
+            let written = snapshots.filter { fileTagsBeforeWrite[$0.trackID] != nil }
+            if !written.isEmpty, fileMoves.isEmpty, activeLibraryGeneration == startLibraryGen, let undoManager {
+                registerTagCommitUndo(
+                    transaction: TagEditTransaction(
+                        id: txID, operationName: operationName, snapshots: written, writePolicyAtCommit: policy, modifiedFilesOnDisk: true
+                    ),
+                    redoTracks: updatedTracks.filter { fileTagsBeforeWrite[$0.id] != nil },
+                    operationName: operationName,
+                    artworkEdits: artworkEdits,
+                    on: undoManager
+                )
+            }
             if !suppressToast {
                 showToast(String(localized: "Save Failed"), detail: error.plainText, isError: true)
             }
@@ -1520,15 +1533,29 @@ extension AppState {
     /// `userEditedFields` overrides and `hasLegacyMetadataGuard` while preserving DB-only stats.
     @discardableResult
     public func resyncTracksFromDisk(_ trackIDs: [UUID]) async -> Bool {
-        await (primaryState ?? self).resyncTracksFromDisk(trackIDs, registersUndo: true)
+        await (primaryState ?? self).resyncTracksFromDisk(trackIDs, registersUndo: true) ?? 0 > 0
     }
 
-    private func resyncTracksFromDisk(_ trackIDs: [UUID], registersUndo: Bool) async -> Bool {
-        guard !trackIDs.isEmpty, beginWriteOperation() else { return false }
+    /// The same for the menu, which says what became of it: a file can be damaged or away.
+    func reloadTagsFromFiles(_ trackIDs: [UUID]) async {
+        guard let count = await (primaryState ?? self).resyncTracksFromDisk(trackIDs, registersUndo: true) else { return }
+        let unread = Set(trackIDs).count - count
+        let notRead = unread > 0 ? String(localized: "Could not be read: \(countText(unread, "track")).") : nil
+        guard count > 0 else {
+            showToast(String(localized: "Reload Tags from File"), detail: notRead, isError: true)
+            return
+        }
+        let read = count == 1 ? String(localized: "Synced 1 track from disk") : String(localized: "Synced \(count) tracks from disk")
+        showToast(String(localized: "Reloaded Tags from File"), detail: [read, notRead].compactMap { $0 }.joined(separator: "\n"))
+    }
+
+    /// How many songs were read again, or nil when it did not begin or the reason was shown.
+    private func resyncTracksFromDisk(_ trackIDs: [UUID], registersUndo: Bool) async -> Int? {
+        guard !trackIDs.isEmpty, beginWriteOperation() else { return nil }
         defer { endWriteOperation() }
         let startLibraryGen = self.activeLibraryGeneration
         let existingTracks = await resolveFullTracks(ids: trackIDs, includeBlobs: true)
-        guard !existingTracks.isEmpty else { return false }
+        guard !existingTracks.isEmpty else { return nil }
 
         let db = self.database
         var refreshed: [Track] = await Task.detached(priority: .userInitiated) {
@@ -1631,7 +1658,8 @@ extension AppState {
         refreshed = await withWhatHappenedMeanwhile(
             refreshed, since: Dictionary(existingTracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         )
-        guard !refreshed.isEmpty, self.activeLibraryGeneration == startLibraryGen else { return false }
+        guard self.activeLibraryGeneration == startLibraryGen else { return nil }
+        guard !refreshed.isEmpty else { return 0 }
         var affectedHashes: Set<String> = []
         for old in existingTracks {
             if let h = old.artworkHash, !h.isEmpty { affectedHashes.insert(h) }
@@ -1649,10 +1677,10 @@ extension AppState {
             artworkCacheRevision &+= 1
         } catch {
             showToast(String(localized: "Save Failed"), detail: error.plainText, isError: true)
-            return false
+            return nil
         }
         if registersUndo { registerReloadUndo(from: existingTracks, to: refreshed) }
-        return true
+        return Set(refreshed.map(\.id)).count
     }
 
     /// A reload throws away what was typed only for the library, so it has a way back. Redo reads the files again.

@@ -5809,7 +5809,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let targetDB = database
         let expectedGen = activeLibraryGeneration
         let expectedDBID = ObjectIdentifier(targetDB)
-        try? await targetDB.deleteSavedQueue(id: id)
+        guard await isSaved({ try await targetDB.deleteSavedQueue(id: id) }) else { return }
         guard !Task.isCancelled,
               !isSwitchingLibrary,
               activeLibraryGeneration == expectedGen,
@@ -6979,11 +6979,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 return
             }
             self.artworkCache.store(hash: hash, data: data)
-            self.updateExternalNowPlaying()
+            self.updateExternalNowPlaying(cover: data)
         }
     }
 
-    func updateExternalNowPlaying() {
+    /// `cover` is the picture of this song that was just read. The cache keeps none over 12 MB, but Control Center can show it.
+    func updateExternalNowPlaying(cover: Data? = nil) {
         let place = placeForControlCenter
         if let station = internetRadioPlayer.systemStation {
             let song = internetRadioPlayer.announcedSong
@@ -6993,7 +6994,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         } else {
             // After a song without a cover the one before may be needed again, and the cache may have let its cover go.
             if coverAskedForControlCenter != currentTrack?.artworkHash { coverAskedForControlCenter = nil }
-            let artData = currentTrack?.artworkHash.flatMap { artworkCache.cachedRawData(hash: $0) }
+            let artData = currentTrack?.artworkHash.flatMap { artworkCache.cachedRawData(hash: $0) } ?? cover
             if artData == nil, let track = currentTrack, let hash = track.artworkHash, !hash.isEmpty {
                 loadCoverForControlCenter(of: track, hash: hash)
             }
@@ -8351,7 +8352,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
               ObjectIdentifier(database) == expectedDBID else {
             return
         }
-        try? await targetDB.deletePracticeLoop(id: id)
+        guard await isSaved({ try await targetDB.deletePracticeLoop(id: id) }) else { return }
         guard !Task.isCancelled,
               !isSwitchingLibrary,
               activeLibraryGeneration == expectedGen,
@@ -11218,10 +11219,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         return (failedLegacy, hasScrubbablePlaintext)
     }
 
+    /// `ofOpenLibrary` is false for the settings of a library that is about to be opened: Now Playing and its way back belong
+    /// to the one still on screen.
     internal func makeDiskSafePreferences(
         _ source: AppPreferences,
         scrubSecrets: Bool? = nil,
-        legacyFallbackOverride: [String: String]? = nil
+        legacyFallbackOverride: [String: String]? = nil,
+        ofOpenLibrary: Bool = true
     ) -> AppPreferences {
         var diskPrefs = source
         // A running Album Session turns crossfade and Skip Silence off for a while. Save the listener's own values,
@@ -11233,7 +11237,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         // M10 & v1.1: Never persist transient Now Playing (.focus / ...0206) as the relaunch layout
         // or overwrite the user's real prior destination/layout toggles when quitting inside Now Playing.
-        if isInNowPlaying || diskPrefs.activeLayoutPreset == .focus || diskPrefs.activeLayoutID == WorkspaceLayout.nowPlayingID {
+        if !ofOpenLibrary {
+            if diskPrefs.activeLayoutPreset == .focus || diskPrefs.activeLayoutID == WorkspaceLayout.nowPlayingID {
+                diskPrefs.activeLayoutID = WorkspaceLayout.songsID
+                diskPrefs.activeLayoutPreset = .browser
+            }
+        } else if isInNowPlaying || diskPrefs.activeLayoutPreset == .focus || diskPrefs.activeLayoutID == WorkspaceLayout.nowPlayingID {
             if let snapshot = nowPlayingReturnSnapshot {
                 let safeID = (snapshot.activeLayoutID == WorkspaceLayout.nowPlayingID)
                     ? WorkspaceLayout.songsID

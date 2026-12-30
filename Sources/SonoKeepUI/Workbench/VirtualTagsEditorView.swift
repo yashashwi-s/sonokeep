@@ -465,7 +465,7 @@ public struct VirtualTagsEditorView: View {
             isBuiltIn: false,
             description: editDescription.trimmingCharacters(in: .whitespacesAndNewlines)
         )
-        await appState.upsertVirtualTag(def)
+        guard await appState.upsertVirtualTag(def) else { return }
         guard appState.virtualTags.contains(where: { $0.id == def.id && $0.key == def.key }) else {
             appState.showToast(String(localized: "Save Failed"), isError: true)
             return
@@ -483,7 +483,7 @@ public struct VirtualTagsEditorView: View {
     private func deleteCurrentVirtualTag() async {
         guard !editIsBuiltIn else { return }
         let idToDelete = editID
-        await appState.deleteVirtualTag(id: idToDelete)
+        guard await appState.deleteVirtualTag(id: idToDelete) else { return }
         if let first = appState.virtualTags.first {
             selectedTagID = first.id
             loadIntoEditor(first)

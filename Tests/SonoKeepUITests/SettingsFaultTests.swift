@@ -103,6 +103,42 @@ final class SettingsFaultTests: XCTestCase {
         XCTAssertEqual(equalizer.graphicGainsDb, gains)
     }
 
+    /// Opened from inside Now Playing, the other library got the page and the layout of the one that was left written into its
+    /// own settings. When it could not be opened after all, they stayed there.
+    func testAnotherLibraryKeepsItsPageWhenItIsOpenedFromNowPlaying() async throws {
+        let state = try XCTUnwrap(self.state)
+        let other = try state.createNewLibrary(name: "Other")
+        let file = URL(fileURLWithPath: other.directoryPath).appendingPathComponent("library.sqlite")
+        var own = AppPreferences()
+        own.activeLayoutID = WorkspaceLayout.albumsID
+        own.activeLayoutPreset = .gallery
+        own.lastDestinationKey = SidebarDestination.albums.persistenceKey
+        own.lastShowColumnBrowser = true
+        own.lastShowInspector = true
+        let before = try LibraryDatabase(url: file)
+        try await before.savePreferences(own)
+        await before.close()
+
+        state.destination = .artists
+        state.showColumnBrowser = false
+        state.enterNowPlaying()
+        XCTAssertTrue(state.isInNowPlaying)
+        state.onBeforeSwitchTeardownForTesting = { [weak state] in state?.isScanning = true }
+        let opened = await state.switchLibrary(to: other)
+        state.onBeforeSwitchTeardownForTesting = nil
+        state.isScanning = false
+        XCTAssertFalse(opened.succeeded)
+
+        let after = try LibraryDatabase(url: file)
+        let kept = try await after.fetchPreferences()
+        await after.close()
+        XCTAssertEqual(kept.activeLayoutID, WorkspaceLayout.albumsID)
+        XCTAssertEqual(kept.activeLayoutPreset, .gallery)
+        XCTAssertEqual(kept.lastDestinationKey, SidebarDestination.albums.persistenceKey)
+        XCTAssertEqual(kept.lastShowColumnBrowser, true)
+        XCTAssertEqual(kept.lastShowInspector, true)
+    }
+
     /// The layouts of the library before stayed on screen. The next change wrote one of them into the other library, and
     /// that library's own layouts were only there after the next start.
     func testEveryLibraryShowsItsOwnLayouts() async throws {

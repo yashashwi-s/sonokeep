@@ -757,8 +757,14 @@ extension AppState {
         guard let row = await withWhatHappenedMeanwhile([edited], since: [edited.id: authoritativePreTrack]).first,
               self.activeLibraryGeneration == startLibraryGen else { return result.updatedReport }
         merged = row
-        try await database.upsertTracks([merged])
-        try await database.saveTagTransaction(result.transaction, updatedTracksByID: [edited.id: edited])
+        do {
+            try await database.upsertTracks([merged])
+            try await database.saveTagTransaction(result.transaction, updatedTracksByID: [edited.id: edited])
+        } catch {
+            // The file has its new tags, only the library does not. Undo puts the file back.
+            if let undoManager { registerRestoreUndo(result.transaction, named: operationName, on: undoManager) }
+            throw error
+        }
 
         tracksByID[merged.id] = merged
         if let idx = allTracks.firstIndex(where: { $0.id == merged.id }) {
@@ -1371,7 +1377,7 @@ extension AppState {
             // (preserving any raw destination legacy secrets untouched on disk until commit-ready Keychain migration!)
             var destPrefs = Self.applyingAppWidePreferences(from: appWideSnapshot, onto: rawDestPrefs)
             try await newDB.savePreferences(
-                makeDiskSafePreferences(destPrefs, scrubSecrets: true, legacyFallbackOverride: readOnlyDestLegacy)
+                makeDiskSafePreferences(destPrefs, scrubSecrets: true, legacyFallbackOverride: readOnlyDestLegacy, ofOpenLibrary: false)
             )
 
             let newSnapshotsDir = targetDir.appendingPathComponent("TagSnapshots", isDirectory: true)
@@ -1409,7 +1415,7 @@ extension AppState {
             if destCredentialMigration.hasScrubbablePlaintext {
                 do {
                     try await newDB.savePreferences(
-                        makeDiskSafePreferences(destPrefs, scrubSecrets: true, legacyFallbackOverride: destLegacyCredentials)
+                        makeDiskSafePreferences(destPrefs, scrubSecrets: true, legacyFallbackOverride: destLegacyCredentials, ofOpenLibrary: false)
                     )
                 } catch {
                     credentialScrubWarning = String(localized: "Switched to \"\(entry.name)\", but an old copy of the sign-in details could not be removed: \(error.plainText)")

@@ -5857,15 +5857,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                         guard let self else { return }
                         Task {
                             let orderedIDs = await resolver.resolveTargetIDs()
-                            if !orderedIDs.isEmpty {
-                                let ok = await self.appState.resyncTracksFromDisk(orderedIDs)
-                                if ok {
-                                    self.appState.showToast(
-                                        String(localized: "Reloaded Tags from File"),
-                                        detail: orderedIDs.count == 1 ? String(localized: "Synced 1 track from disk") : String(localized: "Synced \(orderedIDs.count) tracks from disk")
-                                    )
-                                }
-                            }
+                            await self.appState.reloadTagsFromFiles(orderedIDs)
                         }
                     }
                     reloadItem.isEnabled = entry.isEnabled
