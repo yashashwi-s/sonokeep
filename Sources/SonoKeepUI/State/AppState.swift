@@ -8238,12 +8238,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         try TagActionRunner.run(group: group, on: tracks)
     }
 
+    /// Where the song is at the moment of a key press. The clock on screen moves five times a second and is up to 0.2 s behind.
+    var placeHeardNow: Double {
+        playbackEngine.status == .playing ? playbackEngine.liveCurrentTimeSeconds : playbackProgress.currentTimeSeconds
+    }
+
     public func setLoopPointA(_ seconds: Double? = nil) {
         if let primary = primaryState {
             primary.setLoopPointA(seconds)
             return
         }
-        let pos = seconds ?? playbackProgress.currentTimeSeconds
+        let pos = seconds ?? placeHeardNow
         playbackEngine.setLoopPointA(pos)
         abLoop = playbackEngine.abLoop
         showToast(String(localized: "Loop A Set"), detail: SonoKeepFormatters.duration(pos))
@@ -8254,7 +8259,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             primary.setLoopPointB(seconds)
             return
         }
-        let pos = seconds ?? playbackProgress.currentTimeSeconds
+        let pos = seconds ?? placeHeardNow
         playbackEngine.setLoopPointB(pos)
         abLoop = playbackEngine.abLoop
         showToast(String(localized: "Loop B Set"), detail: SonoKeepFormatters.duration(pos))
