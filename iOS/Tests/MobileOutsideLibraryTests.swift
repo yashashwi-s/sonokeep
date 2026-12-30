@@ -129,6 +129,26 @@ final class MobileOutsideLibraryTests: XCTestCase {
         XCTAssertTrue(isRead)
     }
 
+    /// On the first of January the page opened on the new year and only said that nothing was played in it.
+    func testYearInReviewOpensOnTheYearThatJustEnded() async throws {
+        let newYear = try XCTUnwrap(Calendar.gregorianHere.date(from: DateComponents(year: 2026, month: 1, day: 1)))
+        let song = Track(filePath: "/Music/one.flac", durationSeconds: 3_600, title: "One")
+        try await database.upsertTracks([song])
+        for hour in 1...12 {
+            try await database.insertPlayHistoryEntry(PlayHistoryEntry(
+                trackID: song.id, trackTitle: "One", artistDisplay: "", album: "",
+                playedAt: newYear.addingTimeInterval(Double(-hour) * 7_200), durationPlayedSeconds: 3_600, completed: true
+            ))
+        }
+        let history = try await MobileListeningHistory(database: database, tracks: [song])
+        let onNewYear = try await history.yearToOpen(2026)
+        XCTAssertEqual(onNewYear, 2025)
+        let inDecember = try await history.yearToOpen(2025)
+        XCTAssertEqual(inDecember, 2025)
+        let muchLater = try await history.yearToOpen(2027)
+        XCTAssertEqual(muchLater, 2027)
+    }
+
     func testSettingsAreFoundByTheNamesTheyHaveInOtherLanguages() throws {
         for language in ["de", "es", "fr", "ja", "ko", "zh-Hans"] {
             let path = try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj"))

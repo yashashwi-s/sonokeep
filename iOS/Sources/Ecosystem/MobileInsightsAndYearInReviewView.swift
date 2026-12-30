@@ -30,6 +30,13 @@ actor MobileListeningHistory {
         try Task.checkCancellation()
         return YearInReviewService().computeReport(year: year, playEvents: events, libraryTracks: tracks)
     }
+
+    /// In the first weeks of January the new year holds next to nothing, and everybody comes for the one that just
+    /// ended. The Mac opens on that one too.
+    func yearToOpen(_ year: Int) throws -> Int {
+        guard try !yearInReview(year).isUnlocked else { return year }
+        return try yearInReview(year - 1).isUnlocked ? year - 1 : year
+    }
 }
 
 public struct MobileInsightsAndYearInReviewView: View {
@@ -47,6 +54,7 @@ public struct MobileInsightsAndYearInReviewView: View {
     @State private var tilesWidth: CGFloat = 340
     @State private var period = InsightsTimePeriod.allTime
     @State private var year = Calendar.gregorianHere.component(.year, from: Date())
+    @State private var hasChosenYear = false
     @State private var history: MobileListeningHistory?
     @State private var insights: CollectionInsightsReport?
     @State private var review: YearInReviewReport?
@@ -151,9 +159,14 @@ public struct MobileInsightsAndYearInReviewView: View {
             let activeReport = resolvedPeriod == .allTime
                 ? allTimeReport
                 : try await source.insights(resolvedPeriod)
-            let resolvedYear = allTimeReport.availableYears.contains(askedYear)
-                ? askedYear
-                : (allTimeReport.availableYears.first ?? askedYear)
+            let resolvedYear: Int
+            if !allTimeReport.availableYears.contains(askedYear) {
+                resolvedYear = allTimeReport.availableYears.first ?? askedYear
+            } else if history == nil, !hasChosenYear {
+                resolvedYear = try await source.yearToOpen(askedYear)
+            } else {
+                resolvedYear = askedYear
+            }
             let totalFull = (try? await store.database.fetchHeardInFullCount(year: nil)) ?? 0
             let yearFull = (try? await store.database.fetchHeardInFullCount(year: resolvedYear)) ?? 0
             guard !Task.isCancelled, store.searchIndexVersion == revision else { return }
@@ -241,7 +254,7 @@ public struct MobileInsightsAndYearInReviewView: View {
     }
 
     @ViewBuilder private func reviewContent(years: [Int]) -> some View {
-        Picker("Year", selection: $year) {
+        Picker("Year", selection: Binding(get: { year }, set: { year = $0; hasChosenYear = true })) {
             ForEach(years, id: \.self) { y in Text(String(y)).tag(y) }
         }
         if let review, review.year == year {
