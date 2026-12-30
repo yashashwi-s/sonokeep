@@ -1089,12 +1089,16 @@ public final class MobileIntentRouter: ObservableObject {
             let virtualTags = (try? await db.fetchVirtualTags()) ?? VirtualTagDefinition.builtIns
             let manualPlaylists = (try? await db.fetchManualPlaylists()) ?? []
             let smartPlaylists = (try? await db.fetchSmartPlaylists()) ?? []
+            let sources = (try? await db.fetchSources()) ?? []
+            // Without these names a playlist of the songs from one folder was empty here, and full in the library.
+            let sourceNames = Dictionary(sources.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
             // Checks every song, so it runs away from the main thread.
             return await Task.detached(priority: .userInitiated) {
                 SmartPlaylistEvaluator().evaluate(
                     smart,
                     tracks: allTracks,
                     virtualTagDefinitions: virtualTags,
+                    sourceNames: sourceNames,
                     randomSeed: MobileLibraryStore.randomOrderSeed,
                     manualPlaylists: manualPlaylists,
                     smartPlaylists: smartPlaylists
