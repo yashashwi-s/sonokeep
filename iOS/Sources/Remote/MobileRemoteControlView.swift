@@ -16,6 +16,7 @@ public struct MobileRemoteControlView: View {
     @State private var volumeCommit: UUID?
     @State private var draftElapsed: Double = 0
     @State private var isScrubbingElapsed = false
+    @State private var scrubbedSong: UUID?
     @State private var seekCommitToken: UUID?
     @State private var showsToken = false
     @State private var confirmingForget = false
@@ -343,8 +344,14 @@ public struct MobileRemoteControlView: View {
                             if editing {
                                 seekCommitToken = nil
                                 draftElapsed = s.elapsedSeconds
+                                scrubbedSong = client.snapshot.trackID
+                            } else if let target = StudioTimeline.seekTarget(
+                                position: draftElapsed, startedOn: scrubbedSong, nowPlaying: client.snapshot.trackID
+                            ) {
+                                commitSeek(target)
                             } else {
-                                commitSeek(draftElapsed)
+                                // The Mac went on to the next song under the finger.
+                                draftElapsed = client.snapshot.elapsedSeconds
                             }
                         }
                         .accessibilityLabel("Mac playback position")
