@@ -825,6 +825,23 @@ final class MacSyncServerTests: XCTestCase {
         await server.stop()
     }
 
+    /// Nobody touches the Mac while the first sync runs for hours, and it fell asleep in the middle.
+    func testTheMacStaysAwakeForASyncButNotForTheRemoteControl() async throws {
+        try await database.upsertTracks([makeLibraryTrack(title: "One")])
+        let server = makeServer(peerID: "mac-awake-01")
+        _ = try await server.start(advertiseBonjour: false)
+        _ = try await server.updatePeerScope(peerID: "phone", scope: SyncScopeConfiguration(syncEntireLibrary: true))
+        _ = try await server.handleStudioLinkMetersRequest(fromPeerID: "phone")
+        let forTheRemote = await server.isKeepingMacAwake
+        XCTAssertFalse(forTheRemote)
+        _ = try await server.handleChangeLog(SyncChangeLogRequestMessage(afterSeq: 0, snapshotCursor: ""), fromPeerID: "phone")
+        let forASync = await server.isKeepingMacAwake
+        XCTAssertTrue(forASync)
+        await server.stop()
+        let afterwards = await server.isKeepingMacAwake
+        XCTAssertFalse(afterwards)
+    }
+
     func testFullSnapshotAfterAScopeChangeIncludesMusicThatDidNotChange() async throws {
         let first = makeLibraryTrack(title: "One", artist: "First Artist")
         let second = makeLibraryTrack(title: "Two", artist: "Second Artist")
