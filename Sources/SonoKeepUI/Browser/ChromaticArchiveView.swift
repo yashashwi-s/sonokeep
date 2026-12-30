@@ -7,6 +7,11 @@ struct ArchiveOrder {
     var firstMissing = 0
     var indices: [String: Int] = [:]
 
+    /// The same sleeves in the same places. The albums themselves can still have changed.
+    func hasPlaces(of other: Self) -> Bool {
+        firstMissing == other.firstMissing && albums.lazy.map(\.id).elementsEqual(other.albums.lazy.map(\.id))
+    }
+
     static func sorted(_ albums: [AlbumSummaryCardModel], by signatures: [String: ArtworkArchiveSignature]) -> Self {
         var count = 0
         let keyed = albums.map { album in
@@ -46,6 +51,8 @@ struct ChromaticArchiveView: View {
     @State private var pending: ArchiveOrder?
     @State private var cacheFailed = false
     @State private var orderRevision: Int = 0
+    /// Covers that could not be read. They are tried again after every heart and play, and stand under Missing Artwork meanwhile.
+    @State private var unreadable: [String: ArtworkArchiveSignature] = [:]
     @State private var actionTask: Task<Void, Never>?
     @State private var prefetchTracker = ChromaticArchivePrefetchTracker()
 
@@ -262,11 +269,12 @@ struct ChromaticArchiveView: View {
         }
         var signatures = (try? await database.fetchArtworkArchiveSignatures(hashes: Array(seen))) ?? [:]
         guard !Task.isCancelled else { return }
-        let initial = await Task.detached(priority: .userInitiated) { [signatures] in
-            ArchiveOrder.sorted(albums, by: signatures)
+        let known = signatures.merging(unreadable) { read, _ in read }
+        let initial = await Task.detached(priority: .userInitiated) {
+            ArchiveOrder.sorted(albums, by: known)
         }.value
         guard !Task.isCancelled else { return }
-        let hasMoved = !initial.albums.lazy.map(\.id).elementsEqual(order.albums.lazy.map(\.id))
+        let hasMoved = !initial.hasPlaces(of: order)
         order = initial
         // A heart or a play leaves every sleeve in its place, and the page where somebody scrolled to.
         if hasMoved { orderRevision &+= 1 }
@@ -286,10 +294,12 @@ struct ChromaticArchiveView: View {
                     ArtworkArchiveExtractor.extract(from: image, artworkHash: hash)
                 }.value
                 signatures[hash] = signature
+                unreadable[hash] = nil
                 batch.append(signature)
             } else {
                 // A temporarily inaccessible file should be retried next time.
                 signatures[hash] = .missingArtwork(artworkHash: hash)
+                unreadable[hash] = .missingArtwork(artworkHash: hash)
             }
             if (index + 1).isMultiple(of: 24) || index + 1 == total {
                 do { try await database.upsertArtworkArchiveSignatures(batch) }
@@ -303,7 +313,9 @@ struct ChromaticArchiveView: View {
             ArchiveOrder.sorted(albums, by: signatures)
         }.value
         guard !Task.isCancelled else { return }
-        if browsing || hover != nil {
+        if updated.hasPlaces(of: order) {
+            order = updated
+        } else if browsing || hover != nil {
             pending = updated
         } else {
             order = updated

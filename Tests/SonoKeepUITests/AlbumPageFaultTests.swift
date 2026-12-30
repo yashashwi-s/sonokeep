@@ -165,6 +165,17 @@ final class AlbumPageFaultTests: XCTestCase {
         XCTAssertNil(listed("Schwarz", in: names, by: \.self))
     }
 
+    /// A cover that cannot be read is looked for after every heart. The wall was laid anew each time and left the place
+    /// somebody had scrolled to.
+    func testTheSleeveWallStandsStillWhenACoverCannotBeRead() {
+        let albums = ["One", "Two", "Three"].map { AlbumSummaryCardModel(album: $0, albumArtist: "Artist", artworkHash: $0) }
+        let missing = ["Two": ArtworkArchiveSignature.missingArtwork(artworkHash: "Two")]
+        let shown = ArchiveOrder.sorted(albums, by: missing)
+        XCTAssertTrue(ArchiveOrder.sorted(albums.reversed(), by: missing).hasPlaces(of: shown))
+        XCTAssertFalse(ArchiveOrder.sorted(albums, by: [:]).hasPlaces(of: shown), "Forgotten, the cover would leave Missing Artwork")
+        XCTAssertFalse(ArchiveOrder.sorted(Array(albums.prefix(2)), by: missing).hasPlaces(of: shown))
+    }
+
     /// Two recordings of one work, tagged with other capital letters, were two works here and one in the count beside them.
     func testClassicalWorksAreCountedAsTheyAreShown() {
         func movement(_ number: Int, album: String, work: String?, composer: String = "J.S. Bach") -> Track {
