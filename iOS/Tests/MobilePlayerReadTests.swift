@@ -229,6 +229,23 @@ final class MobilePlayerReadTests: XCTestCase {
         XCTAssertEqual(counted?.playCount, 1)
     }
 
+    /// A heart given on the Mac or in the widget while a blind test was open was gone from the player when the test ended.
+    func testAHeartGivenDuringAPreviewStays() async throws {
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        let songs = try await writeSongs("One", "Two")
+        await player.play(tracks: songs, startingAt: 0)
+        let token = player.beginPrivateAudition()
+        var loved = songs[0]
+        loved.isLoved = true
+        player.syncUpdatedTracks([loved])
+        await player.endPrivateAudition(token: token)
+        XCTAssertEqual(titles(player), ["One", "Two"])
+        XCTAssertEqual(player.queue.map(\.isLoved), [true, false])
+        XCTAssertTrue(player.isCurrentTrackLoved)
+        XCTAssertEqual(player.playbackStatus, .paused)
+    }
+
     /// A song that is in the queue twice was told to the library with the same number of plays twice.
     func testBothCopiesOfASongCount() async throws {
         let one = try await writeSongs("A")[0]
@@ -260,6 +277,13 @@ final class MobilePlayerReadTests: XCTestCase {
         player.handleRouteChange(kind: .carPlay, name: "Car", reason: .newDeviceAvailable)
         XCTAssertFalse(player.isPlaying)
         XCTAssertTrue(radio.isOn)
+
+        // Headphones taken off pause the station. The car started the song all the same then, and the station was gone.
+        radio.answer(.pause)
+        player.handleRouteChange(kind: .speaker, name: "iPhone", reason: .oldDeviceUnavailable)
+        player.handleRouteChange(kind: .carPlay, name: "Car", reason: .newDeviceAvailable)
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertNotNil(radio.player.systemStation)
 
         // Without the radio the song goes on by itself, as before.
         radio.stop()
