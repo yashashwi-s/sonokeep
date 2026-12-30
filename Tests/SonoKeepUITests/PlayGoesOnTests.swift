@@ -923,6 +923,12 @@ final class PlayGoesOnTests: XCTestCase {
         XCTAssertTrue(state.isNeedleDropActive)
         await state.jumpToQueueIndex(0)
         XCTAssertFalse(state.isNeedleDropActive)
+
+        await state.startNeedleDrop(secondsPerTrack: 60)
+        XCTAssertTrue(state.isNeedleDropActive)
+        state.startABXBlindSession()
+        XCTAssertFalse(state.isNeedleDropActive, "The next sample would end the blind test")
+        state.endABXBlindSession()
     }
 
     /// A station clicked while a song is still opening is the last thing that was asked for.

@@ -5349,8 +5349,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         return player.playWishCount
     }
 
-    /// A song or a station was chosen. The needle drop would leave it after a few seconds.
-    private func endNeedleDropForChoice() {
+    /// A song, a station or a comparison was chosen. The needle drop would leave it after a few seconds.
+    func endNeedleDropForChoice() {
         guard isNeedleDropActive else { return }
         // Where the sample is does not count as the place in that song.
         sampledTrackID = currentTrack?.id
