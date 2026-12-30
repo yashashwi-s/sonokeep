@@ -6965,6 +6965,22 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     private var ratingsBeingSaved: [UUID: Int] = [:]
     private var heartsBeingSaved: [UUID: Bool] = [:]
 
+    /// Shows ratings or hearts once more after they were saved. A large library reads its rows from the database. In a
+    /// smaller one it is only needed when the search was answered before they were saved, or when songs read from the
+    /// database meanwhile brought the old ones back. A newer rating or heart stays.
+    private func showSavedMarks(of tracks: [Track], isShown: (Track) -> Bool, _ change: (inout Track) -> Void) {
+        if !isVirtualizedLibraryMode {
+            // A song that was removed meanwhile must not come back.
+            let shown = tracks.compactMap { tracksByID[$0.id] }
+            let isSearched = allTracks.count > 2_500
+                && ([self] + secondaryWindowStates.allObjects).contains { $0.listComesFromDatabase }
+            guard !shown.isEmpty, isSearched || !shown.allSatisfy(isShown) else { return }
+            updateTracksInMemory(shown, refresh: .listeningMarks(saved: true), change)
+            return
+        }
+        updateTracksInMemory(tracks, refresh: .listeningMarks(saved: true), change)
+    }
+
     func setTracksRatingInternal(trackIDs: [UUID], rating: Int, undoManager: UndoManager?) async {
         guard !trackIDs.isEmpty else { return }
         // H7: Acquire write token BEFORE the first suspension and hold it across SQLite + cache updates!
@@ -6996,8 +7012,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         guard self.activeLibraryGeneration == startLibraryGen else { return }
-        if isVirtualizedLibraryMode {
-            updateTracksInMemory(resolved, refresh: .listeningMarks(saved: true)) { $0.rating = clamped }
+        showSavedMarks(of: resolved, isShown: { $0.rating == ratingsBeingSaved[$0.id] ?? clamped }) {
+            $0.rating = ratingsBeingSaved[$0.id] ?? clamped
         }
 
         if let undoManager {
@@ -7083,8 +7099,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         guard self.activeLibraryGeneration == startLibraryGen else { return }
-        if isVirtualizedLibraryMode {
-            updateTracksInMemory(resolved, refresh: .listeningMarks(saved: true)) { $0.isLoved = isLoved }
+        showSavedMarks(of: resolved, isShown: { $0.isLoved == heartsBeingSaved[$0.id] ?? isLoved }) {
+            $0.isLoved = heartsBeingSaved[$0.id] ?? isLoved
         }
         if let undoManager {
             let nextLoved = previousLoved.map { ($0.0, isLoved) }
