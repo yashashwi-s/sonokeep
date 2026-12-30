@@ -138,4 +138,30 @@ final class DriveJourneyTests: XCTestCase {
         other.folderWatcher.stopAll()
         await other.database.close()
     }
+
+    /// Until the next start nothing in it played, and Rescan said that the drive is disconnected.
+    func testAMusicFolderRenamedWhileSonoKeepIsOpenGoesOn() async throws {
+        let old = root.appendingPathComponent("Music"), new = root.appendingPathComponent("Musik")
+        try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
+        try TestFixtures.writeTaggedWAV(to: old.appendingPathComponent("a.wav"), title: "A", durationSeconds: 0.1)
+        guard let bookmark = try? old.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil) else {
+            throw XCTSkip("Bookmarks are not available here")
+        }
+        let source = LibrarySource(name: "Music", rootPath: old.path, watchEnabled: false, lastScanDate: Date(), bookmarkData: bookmark)
+        try await state.database.upsertSource(source)
+        state.sources = try await state.database.fetchSources()
+        await state.scanSource(source)
+        let scanned = try await state.database.fetchAllTracks()
+        let row = try XCTUnwrap(scanned.first)
+        await state.setTrackRating(trackID: row.id, rating: 80)
+        try FileManager.default.moveItem(at: old, to: new)
+
+        await state.handleFileWatchEvent(.directoryRemoved(url: old, sourceID: source.id))
+        let known = try await state.database.fetchAllTracks()
+        XCTAssertEqual(known.map(\.id), [row.id])
+        XCTAssertEqual(known.map(\.filePath), [new.appendingPathComponent("a.wav").path])
+        XCTAssertEqual(known.map(\.isOffline), [false])
+        XCTAssertEqual(known.map(\.rating), [80])
+        XCTAssertEqual(state.sources.map(\.isOnline), [true])
+    }
 }

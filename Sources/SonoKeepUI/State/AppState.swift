@@ -8810,6 +8810,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         // A sleeping drive answers only after some seconds, so the window does not wait for it.
         guard await Task.detached(priority: .userInitiated, operation: { FolderWatcher.isSourceOnline(source) }).value else {
+            // The folder or its drive may only have another name since.
+            let library = database
+            if await resolveSecurityScopedBookmarksForSources(only: [source.id]) { await reloadTracksFromDatabase() }
+            guard database === library else { return }
+            if let moved = sources.first(where: { $0.id == source.id }), moved.rootPath != source.rootPath {
+                if moved.watchEnabled { try? folderWatcher.startWatching(source: moved) }
+                return await performScan(of: moved, isMacAppStore: isMacAppStore, streamingConfig: streamingConfig)
+            }
             try? await database.markSourceOffline(sourceID: source.id, isOffline: true)
             sources = (try? await database.fetchSources()) ?? sources
             await reloadTracksFromDatabase()
@@ -10760,6 +10768,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
 
         case .directoryRemoved(let url, let sourceID):
+            // The music folder itself: gone, or renamed while SonoKeep is open.
+            if let source = sources.first(where: { $0.id == sourceID }), source.isOnline, CanonicalPath.key(source.rootPath) == CanonicalPath.key(url.path) {
+                await scanSource(source)
+                return
+            }
             if let source = sources.first(where: { $0.id == sourceID }), FolderWatcher.isSourceOnline(source) {
                 guard beginWriteOperation() else { return }
                 defer { endWriteOperation() }
