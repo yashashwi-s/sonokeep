@@ -257,6 +257,23 @@ final class MobileOfflineDayTests: XCTestCase {
         XCTAssertEqual(player.queue.map(\.title), ["first", "second", "tunnel", "last"])
     }
 
+    /// On the plane, the album under Downloads began with its last song and ended with its first.
+    func testDownloadsPlayAnAlbumInItsOrder() throws {
+        func song(_ id: String, album: String, track: Int?) throws -> OpenSubsonicSong {
+            let number = track.map { #","track":\#($0)"# } ?? ""
+            let json = #"{"id":"\#(id)","title":"\#(id)","album":"\#(album)","albumId":"\#(album)","artist":"Artist","duration":1\#(number)}"#
+            return try JSONDecoder().decode(OpenSubsonicSong.self, from: Data(json.utf8))
+        }
+        let newestFirst = try [
+            song("b3", album: "B", track: 3), song("a9", album: "A", track: 9), song("b2", album: "B", track: 2),
+            song("b1", album: "B", track: 1), song("a1", album: "A", track: 1),
+            song("second", album: "None", track: nil), song("first", album: "None", track: nil)
+        ]
+        XCTAssertEqual(
+            MobileOpenSubsonicStore.inAlbumOrder(newestFirst).map(\.id), ["b1", "b2", "b3", "a1", "a9", "first", "second"]
+        )
+    }
+
     // MARK: - Local Network refused
 
     /// After "Don't Allow", a server at home was said to be off. Nothing pointed to the switch in Settings.

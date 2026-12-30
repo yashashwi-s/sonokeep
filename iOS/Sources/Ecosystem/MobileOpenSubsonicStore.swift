@@ -1771,6 +1771,26 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         pathMonitor = monitor
     }
 
+    /// The songs of an album stand together and in their order. The list has the last download first, so an album stood in it,
+    /// and played from it, from its last song to its first.
+    nonisolated static func inAlbumOrder(_ newestFirst: [OpenSubsonicSong]) -> [OpenSubsonicSong] {
+        var albums: [String] = []
+        var seen = Set<String>()
+        var songs: [String: [OpenSubsonicSong]] = [:]
+        for song in newestFirst.reversed() {
+            songs[song.albumId ?? "\(song.artist)|\(song.album)", default: []].append(song)
+        }
+        for song in newestFirst {
+            let key = song.albumId ?? "\(song.artist)|\(song.album)"
+            if seen.insert(key).inserted { albums.append(key) }
+        }
+        return albums.flatMap { key in
+            (songs[key] ?? []).enumerated().sorted { a, b in
+                (a.element.discNumber ?? 1, a.element.track ?? .max, a.offset) < (b.element.discNumber ?? 1, b.element.track ?? .max, b.offset)
+            }.map(\.element)
+        }
+    }
+
     /// A server can send any number as a length, and adding two of the largest as whole numbers stops the app.
     nonisolated static func totalSeconds(of songs: [OpenSubsonicSong]) -> Double {
         songs.reduce(0.0) { $0 + Double($1.duration) }
