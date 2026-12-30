@@ -303,7 +303,7 @@ public struct MobileRemoteControlView: View {
                 HStack(spacing: 12) {
                     MobileArtworkImage(
                         artworkHash: s.artworkHash ?? matchedTrack?.artworkHash,
-                        trackFilePath: matchedTrack?.filePath,
+                        trackFilePath: matchedTrack?.artworkFallbackFilePath,
                         size: 64,
                         cornerRadius: MobileDesignTokens.artworkCompactRadius,
                         showsBorder: true
