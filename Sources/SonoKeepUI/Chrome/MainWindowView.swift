@@ -1101,7 +1101,8 @@ public struct MainWindowView: View {
                         appState.destination = .libraryHealth
                     }
                 )
-                .scrollsSideways(below: 620)
+                // The mixer has two columns that need more.
+                .scrollsSideways(below: appState.radioWorkspaceMode == .mixer ? 664 : 620)
             case .insights(let tab):
                 InsightsContainerView(
                     initialTab: tab,
