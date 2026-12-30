@@ -118,6 +118,39 @@ final class UpdateFromVersion1Tests: XCTestCase {
         await database.close()
     }
 
+    /// Some taggers leave a zero byte between two artists. SQLite ends the text there, so "a", zero, "b" and "a" were one and the
+    /// same name to it. Counting the artists failed, and with it the whole library did not open any more.
+    func testANameWithAZeroByteDoesNotKeepTheLibraryClosed() async throws {
+        try run("""
+        UPDATE tracks SET artists_json = '["a\\u0000b"]', genres_json = '["\\u0000", "Jazz\\u0000Rock"]' WHERE id = '\(id(12))';
+        UPDATE tracks SET album = 'Live', artists_json = '["a"]', genres_json = '["Jazz"]' WHERE id = '\(id(13))';
+        """, on: library)
+        let database = try LibraryDatabase(url: library)
+        let opened = try await database.fetchLibraryStats()
+        let songs = try await database.fetchAllTracks()
+        let twins = songs.filter { [id(12), id(13)].contains($0.id) }
+        XCTAssertEqual(Set(twins.flatMap(\.artists)), ["a\0b", "a"])
+
+        // Counted along with each change and counted anew it has to be the same, down to the last song.
+        try await database.deleteTracks(ids: [id(12)])
+        var counted = try await database.fetchLibraryStats()
+        var anew = try await database.rebuildLibraryStats()
+        XCTAssertEqual(counted, anew)
+        XCTAssertEqual(counted.totalArtists, opened.totalArtists)
+        try await database.upsertTracks(twins)
+        counted = try await database.fetchLibraryStats()
+        anew = try await database.rebuildLibraryStats()
+        XCTAssertEqual(counted, anew)
+        XCTAssertEqual(counted.totalArtists, opened.totalArtists)
+        XCTAssertEqual(counted.totalGenres, opened.totalGenres)
+        try await database.deleteTracks(ids: songs.map(\.id))
+        counted = try await database.fetchLibraryStats()
+        anew = try await database.rebuildLibraryStats()
+        XCTAssertEqual(counted, anew)
+        XCTAssertEqual(counted.totalArtists, 0)
+        await database.close()
+    }
+
     /// The first start after the update shows a small window while it works. Later starts and new libraries do not need it.
     func testOnlyTheFirstOpeningNeedsPreparation() async throws {
         XCTAssertTrue(LibraryDatabase.needsPreparation(at: library))
