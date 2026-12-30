@@ -424,13 +424,17 @@ public final class NowPlayingController {
     }
     #endif
 
-    private static func makeArtwork(from data: Data) -> MPMediaItemArtwork? {
+    static func makeArtwork(from data: Data) -> MPMediaItemArtwork? {
         #if os(macOS)
         // NSImage only reads the header here.
         guard let image = NSImage(data: data) else { return nil }
         // Control Center shows a small picture and asks for it on a thread of its own. A scan of 3,000 pixels a side would take
-        // 36 MB unpacked, for every song.
-        return MPMediaItemArtwork(boundsSize: NSSize(width: 600, height: 600)) { @Sendable _ in
+        // 36 MB unpacked, for every song. The bounds keep the shape of the cover, which is not always a square.
+        let longest = max(image.size.width, image.size.height)
+        let size = image.size.width > 0 && image.size.height > 0
+            ? NSSize(width: image.size.width * 600 / longest, height: image.size.height * 600 / longest)
+            : NSSize(width: 600, height: 600)
+        return MPMediaItemArtwork(boundsSize: size) { @Sendable _ in
             smallCopy(of: data) ?? image
         }
         #elseif canImport(UIKit)

@@ -1,4 +1,5 @@
 import AppKit
+import MediaPlayer
 import XCTest
 import SonoKeepTestSupport
 @testable import SonoKeepAudio
@@ -78,6 +79,9 @@ final class PlayerPlaceTests: XCTestCase {
         let png = try XCTUnwrap(scan.representation(using: .png, properties: [:]))
         XCTAssertEqual(NowPlayingController.smallCopy(of: png)?.size, NSSize(width: 600, height: 400))
         XCTAssertNil(NowPlayingController.smallCopy(of: Data([1, 2, 3])))
+        let bounds = try XCTUnwrap(NowPlayingController.makeArtwork(from: png)?.bounds)
+        XCTAssertEqual(bounds.width, 600, accuracy: 1)
+        XCTAssertEqual(bounds.height, 400, accuracy: 1, "A cover that is not a square keeps its shape")
     }
 
     /// The cover was asked for once only, although a song without one had been on the player since.
