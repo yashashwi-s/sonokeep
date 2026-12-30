@@ -111,8 +111,9 @@ struct TheaterModeView: View {
             do { try await Task.sleep(for: .seconds(3)) } catch { return }
             chrome = false
         }
-        .task(id: track?.id) {
-            pausedSync = false
+        .onChange(of: track?.id) { pausedSync = false }
+        // Also when the cover of the playing song is changed or found meanwhile, for example in another window.
+        .task(id: [track?.id.uuidString, track?.artworkHash]) {
             guard let track, let hash = track.artworkHash, !hash.isEmpty else {
                 sleeve = nil
                 loadedSleeveHash = nil
