@@ -200,6 +200,11 @@ final class SonoKeepButtonMatrixTests: XCTestCase {
             XCTAssertFalse(entry.note.contains("\u{2014}") || entry.note.contains("\u{2013}"))
         }
 
+        let layouts = ShortcutCatalog.all.first { $0.keys.contains("⌃⌘1") }
+        for kind in BuiltInLayoutKind.allCases {
+            XCTAssertTrue(layouts?.note.contains(kind.displayName) == true, "Help does not name the layout \(kind.displayName)")
+        }
+
         for token in SearchScopeToken.builtIns {
             XCTAssertFalse(token.description.contains("\u{2014}") || token.description.contains("\u{2013}"))
         }

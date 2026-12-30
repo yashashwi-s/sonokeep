@@ -26,7 +26,7 @@ public struct SonicRadioModePresentation: Equatable, Sendable {
             let formattedAnalyzed = Self.formatCount(analyzed)
             let formattedTotal = Self.formatCount(total)
             self.popoverLine1 = String(localized: "Matching tracks on this Mac with on-device audio fingerprints (\(formattedAnalyzed) of \(formattedTotal) analyzed).")
-            self.popoverLine2 = String(localized: "Transitions follow timbre, energy, and tempo with zero network calls.")
+            self.popoverLine2 = String(localized: "Transitions follow timbre, energy, and tempo, all without the internet.")
             self.showsAnalyzeAction = analyzed < total
         case .metadata(let reason, let analyzed, let total):
             let formattedAnalyzed = Self.formatCount(analyzed)
@@ -34,11 +34,11 @@ public struct SonicRadioModePresentation: Equatable, Sendable {
             switch reason {
             case .libraryUnderThreshold:
                 self.popoverLine1 = String(localized: "Using genre, era, artist, composer, and rating affinity for your \(formattedTotal)-track library.")
-                self.popoverLine2 = String(localized: "On-device Sonic vector mode activates automatically at 10,000+ analyzed tracks.")
+                self.popoverLine2 = String(localized: "Radio chooses by sound once 10,000 tracks are analyzed.")
                 self.showsAnalyzeAction = true
             case .insufficientVectors:
                 self.popoverLine1 = String(localized: "Using metadata affinity while on-device Sonic analysis runs (\(formattedAnalyzed) of \(formattedTotal) tracks analyzed).")
-                self.popoverLine2 = String(localized: "Analyze your library in the background to unlock timbral Sonic Radio.")
+                self.popoverLine2 = String(localized: "Analyze your library so that Radio can choose by sound.")
                 self.showsAnalyzeAction = true
             case .presetIsMetadataDriven:
                 self.popoverLine1 = String(localized: "Curated directly from your local play history, ratings, and listening dates.")
@@ -573,7 +573,7 @@ public struct SonicRadioView: View {
         case .similarArtists:
             return String(localized: "Blend tracks from your seed artist and adjacent catalog artists.")
         case .forgottenFavorites:
-            return String(localized: "Not played in 12+ months, rated 4+ stars or 10+ plays.")
+            return String(localized: "Loved, rated 4 stars or more, or played at least 10 times, and not heard for half a year.")
         case .neverPlayed:
             return String(localized: "Unheard tracks from your library, no seed required.")
         }

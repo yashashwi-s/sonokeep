@@ -979,19 +979,22 @@ public struct MacHomeView: View {
             let todayMonth = cal.component(.month, from: now)
             let todayDay = cal.component(.day, from: now)
 
-            var grouped: [String: [Track]] = [:]
-            grouped.reserveCapacity(min(2048, snapshot.count / 6 + 1))
+            var albums: [String: [Track]] = [:]
+            albums.reserveCapacity(min(2048, snapshot.count / 6 + 1))
             for track in snapshot {
                 let alb = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
                 let art = track.albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
                 let key = "\(art.lowercased())|\(alb.isEmpty ? track.displayTitle.lowercased() : alb.lowercased())"
-                grouped[key, default: []].append(track)
+                albums[key, default: []].append(track)
             }
+            // Always in the same order. Otherwise albums with equal plays, stars or sample rates change places, and other ones
+            // come onto the shelves, after every song that was played.
+            let grouped = albums.sorted { $0.key < $1.key }
 
             func makeCard(key: String, tracks: [Track], subtitle: String) -> AlbumCardModel {
                 let sorted = Self.sortAlbumTracks(tracks)
                 let rep = sorted[0]
-                let art = rep.albumArtistDisplay.isEmpty ? String(localized: "Unknown Artist") : rep.albumArtistDisplay
+                let art = GroupedNames.shown(rep.albumArtistDisplay.isEmpty ? "Unknown Artist" : rep.albumArtistDisplay)
                 let title = rep.album.isEmpty ? rep.displayTitle : rep.album
                 let hiRes = sorted.contains { $0.computedIsHiRes || $0.format.isDSD }
                 return AlbumCardModel(

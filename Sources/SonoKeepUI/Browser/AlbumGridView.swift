@@ -1339,6 +1339,9 @@ public struct AlbumGridView: View {
             focusedAlbumID = match.id
             viewModel.scheduleExpandAlbum(match, appState: appState)
             requestScroll(to: match.id, anchor: .center)
+        } else if let song = item.trackIDs.lazy.compactMap({ appState.tracksByID[$0] }).first, !song.album.isEmpty {
+            // Hidden by the filter or the search, or named with its "(Disc 1)" here.
+            appState.goToAlbum(for: song)
         } else {
             playOnThisDayItem(item)
         }

@@ -53,7 +53,7 @@ public enum LibraryHealthScanner {
                     title: countText(missingIDs.count, "Moved or Missing File"),
                     detail: String(localized: "Audio files could not be found at their indexed paths while their library source is online."),
                     trackIDs: missingIDs,
-                    suggestedFixDescription: String(localized: "Run File Relinker to locate moved files by SHA-256 hash, acoustic fingerprint, or metadata."),
+                    suggestedFixDescription: String(localized: "Open Moved-File Relinker to find them by content, sound or tags."),
                     canAutoFix: true
                 ))
             }
@@ -159,7 +159,7 @@ public enum LibraryHealthScanner {
                 title: String(localized: "\(countText(missingAAIDs.count, "Track")) Missing Album Artist"),
                 detail: String(localized: "Albums without an Album Artist tag can split awkwardly across multi-artist compilations or guest features."),
                 trackIDs: missingAAIDs,
-                suggestedFixDescription: String(localized: "Infer consensus Album Artist per album or assign 'Various Artists' for multi-artist albums."),
+                suggestedFixDescription: String(localized: "Enter the artist all tracks of an album share, guests aside, or “Various Artists” if they differ."),
                 canAutoFix: true
             ))
         }

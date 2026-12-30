@@ -151,7 +151,7 @@ public struct FlowStripView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!hasAnalysis)
-                .help("Opt-in tag write through Safe Tag Writing policy; SonoKeep never writes tags automatically")
+                .help("Writes tags only when you click here and Safe Tag Writing is on.")
             }
 
             if tracks.isEmpty {

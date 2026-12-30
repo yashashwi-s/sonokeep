@@ -9,7 +9,7 @@ public struct ClassicalBrowserView: View {
     @Environment(\.skTextSize) private var textSize
     @State private var pageWidth: CGFloat = 0
 
-    private struct ComposerEntry: Identifiable, Hashable, Sendable {
+    struct ComposerEntry: Identifiable, Hashable, Sendable {
         let name: String
         let workCount: Int
         let recordingCount: Int
@@ -17,7 +17,7 @@ public struct ClassicalBrowserView: View {
         var id: String { name }
     }
 
-    private struct RecordingRowModel: Identifiable, Sendable {
+    struct RecordingRowModel: Identifiable, Sendable {
         let summary: ClassicalWorkSummary
         let artworkHash: String?
         let fallbackFilePath: String?
@@ -25,7 +25,7 @@ public struct ClassicalBrowserView: View {
         var id: String { summary.id }
     }
 
-    private struct WorkGroup: Identifiable, Sendable {
+    struct WorkGroup: Identifiable, Sendable {
         let workName: String
         let recordings: [RecordingRowModel]
         var id: String { workName }
@@ -740,7 +740,7 @@ public struct ClassicalBrowserView: View {
         }
     }
 
-    private nonisolated static func buildClassicalIndex(
+    nonisolated static func buildClassicalIndex(
         baseWorks: [ClassicalWorkSummary],
         displayedTracks: [Track],
         tracksByID: [UUID: Track]
@@ -757,6 +757,7 @@ public struct ClassicalBrowserView: View {
             untitledByKey[key, default: []].append(track)
         }
 
+        let placeByID = Dictionary(summaries.indices.map { (summaries[$0].id, $0) }, uniquingKeysWith: { first, _ in first })
         for (_, group) in untitledByKey {
             let ordered = group.sorted { a, b in
                 let d1 = a.discNumber ?? 1, d2 = b.discNumber ?? 1
@@ -764,7 +765,7 @@ public struct ClassicalBrowserView: View {
                 return (a.trackNumber ?? Int.max) < (b.trackNumber ?? Int.max)
             }
             guard let first = ordered.first else { continue }
-            summaries.append(ClassicalWorkSummary(
+            let recording = ClassicalWorkSummary(
                 composer: first.composerDisplay,
                 work: first.album.isEmpty ? String(localized: "Standalone Pieces") : first.album,
                 conductor: first.conductorDisplay,
@@ -773,24 +774,28 @@ public struct ClassicalBrowserView: View {
                 movementCount: ordered.count,
                 totalDurationSeconds: ordered.reduce(0.0) { $0 + $1.effectiveDurationSeconds },
                 trackIDs: ordered.map(\.id)
-            ))
+            )
+            // A few songs of the album "Requiem" lack the work "Requiem". A second row of the same name could not be chosen.
+            if let place = placeByID[recording.id] {
+                summaries[place].movementCount += recording.movementCount
+                summaries[place].totalDurationSeconds += recording.totalDurationSeconds
+                summaries[place].trackIDs += recording.trackIDs
+            } else {
+                summaries.append(recording)
+            }
         }
 
-        summaries.sort { lhs, rhs in
-            let c1 = lhs.composer.localizedStandardCompare(rhs.composer)
-            if c1 != .orderedSame { return c1 == .orderedAscending }
-            let c2 = lhs.work.localizedStandardCompare(rhs.work)
-            if c2 != .orderedSame { return c2 == .orderedAscending }
-            return lhs.conductor.localizedStandardCompare(rhs.conductor) == .orderedAscending
-        }
+        summaries.sort(by: LibraryDatabase.isClassicalWorkInOrder)
 
-        let byComposer = Dictionary(grouping: summaries, by: \.composer)
+        // Capital letters do not make another composer or work, as in the counts beside them.
+        let byComposer = Dictionary(grouping: summaries) { $0.composer.lowercased() }
         var composers: [ComposerEntry] = []
         composers.reserveCapacity(byComposer.count)
         var groupsMap: [String: [WorkGroup]] = [:]
         groupsMap.reserveCapacity(byComposer.count)
 
-        for (composerName, recs) in byComposer {
+        for recs in byComposer.values {
+            let composerName = recs[0].composer
             var uniqueWorks = Set<String>()
             var movementTotal = 0
             var byWork: [String: [RecordingRowModel]] = [:]
@@ -819,7 +824,7 @@ public struct ClassicalBrowserView: View {
                     fallbackFilePath: fallbackPath,
                     isHiRes: isHiRes
                 )
-                byWork[rec.work, default: []].append(model)
+                byWork[rec.work.lowercased(), default: []].append(model)
             }
 
             composers.append(ComposerEntry(
@@ -829,9 +834,9 @@ public struct ClassicalBrowserView: View {
                 movementCount: movementTotal
             ))
 
-            groupsMap[composerName] = byWork.keys
-                .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-                .map { WorkGroup(workName: $0, recordings: byWork[$0] ?? []) }
+            groupsMap[composerName] = byWork.values
+                .map { WorkGroup(workName: $0[0].summary.work, recordings: $0) }
+                .sorted { $0.workName.localizedStandardCompare($1.workName) == .orderedAscending }
         }
 
         composers.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }

@@ -149,7 +149,7 @@ struct HybridAlbum: View {
                     }
                     for (field, selected) in state.columnBrowserSelections where !selected.isEmpty {
                         let values = AppState.staticColumnValues(for: field, track: track, vEngine: .shared, virtualTags: tags, sourceNames: names)
-                        if selected.isDisjoint(with: values) { return false }
+                        if !AppState.columnSelection(selected, of: field, matches: values) { return false }
                     }
                 }
                 switch state.destination {
