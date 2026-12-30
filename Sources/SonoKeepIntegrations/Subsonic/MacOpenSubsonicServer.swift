@@ -456,7 +456,14 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
         case "getRandomSongs":
             let tracks = await libraryTracks()
             let size = max(1, min(500, Int(query["size"] ?? "") ?? 10))
-            let songs = tracks.shuffled().prefix(size).map(Self.songDict)
+            let genre = query["genre"] ?? ""
+            let from = Int(query["fromYear"] ?? "") ?? Int.min
+            let to = Int(query["toYear"] ?? "") ?? Int.max
+            let fitting = tracks.filter { track in
+                (genre.isEmpty || track.genres.contains { $0.localizedCaseInsensitiveCompare(genre) == .orderedSame })
+                    && (track.year ?? 0) >= from && (track.year ?? 0) <= to
+            }
+            let songs = fitting.shuffled().prefix(size).map(Self.songDict)
             sendSubsonicOK(connection: connection, format: format, payload: ["randomSongs": ["song": songs]])
 
         case "getStarred2":
@@ -599,7 +606,9 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
             ])
 
         case "search3":
-            let needle = (query["query"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            // Some apps write an empty search as two quotation marks, and put a star behind the last word.
+            let needle = (query["query"] ?? "")
+                .trimmingCharacters(in: CharacterSet(charactersIn: "\"*").union(.whitespacesAndNewlines)).lowercased()
             let artistLimit = max(0, Int(query["artistCount"] ?? "") ?? 20)
             let albumLimit = max(0, Int(query["albumCount"] ?? "") ?? 20)
             let songLimit = max(0, Int(query["songCount"] ?? "") ?? 50)
@@ -727,7 +736,19 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
                 sendHTTPResponse(connection: connection, status: "404 Not Found", contentType: "text/plain", body: Data())
                 return
             }
-            let byteRange = headers["range"].flatMap { Self.parseByteRange($0, totalLength: size) }
+            let byteRange: ClosedRange<Int>?
+            switch Self.parseByteRange(headers["range"] ?? "", totalLength: size) {
+            case .whole: byteRange = nil
+            case .part(let part): byteRange = part
+            case .behindTheEnd:
+                // The app has the song already. Sending it once more would load all of it again.
+                try? file.close()
+                sendHTTPResponse(
+                    connection: connection, status: "416 Range Not Satisfiable", contentType: "text/plain", body: Data(),
+                    extraHeaders: ["Content-Range": "bytes */\(size)"]
+                )
+                return
+            }
             var extraHeaders = ["Accept-Ranges": "bytes"]
             if let byteRange {
                 extraHeaders["Content-Range"] = "bytes \(byteRange.lowerBound)-\(byteRange.upperBound)/\(size)"
@@ -983,16 +1004,19 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
     }
 
     private static func artistIndexes(tracks: [Track]) -> [[String: Any]] {
-        var byArtist: [String: (albums: Set<String>, coverArt: String?)] = [:]
+        // One artist for each ID, also when some songs write the name with other capitals.
+        var byArtist: [String: (name: String, albums: Set<String>, coverArt: String?)] = [:]
         for t in tracks {
             let name = Self.canonicalArtistName(t)
-            var entry = byArtist[name] ?? (Set<String>(), t.artworkHash)
+            let key = name.lowercased()
+            var entry = byArtist[key] ?? (name, Set<String>(), t.artworkHash)
             entry.albums.insert(Self.albumID(for: t))
             if entry.coverArt == nil { entry.coverArt = t.artworkHash }
-            byArtist[name] = entry
+            byArtist[key] = entry
         }
         var buckets: [String: [[String: Any]]] = [:]
-        for (name, info) in byArtist.sorted(by: { $0.key.localizedCaseInsensitiveCompare($1.key) == .orderedAscending }) {
+        for info in byArtist.values.sorted(by: { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }) {
+            let name = info.name
             let letter = name.first.map { $0.isLetter ? String($0).uppercased() : "#" } ?? "#"
             var dict: [String: Any] = [
                 "id": Self.artistID(forName: name),
@@ -1086,21 +1110,24 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
         }
     }
 
-    private static func parseByteRange(_ header: String, totalLength: Int) -> ClosedRange<Int>? {
-        guard totalLength > 0, header.lowercased().hasPrefix("bytes=") else { return nil }
+    private enum RequestedBytes {
+        case whole, behindTheEnd, part(ClosedRange<Int>)
+    }
+
+    private static func parseByteRange(_ header: String, totalLength: Int) -> RequestedBytes {
+        guard totalLength > 0, header.lowercased().hasPrefix("bytes=") else { return .whole }
         let spec = String(header.dropFirst("bytes=".count)).split(separator: ",").first.map(String.init) ?? ""
         let parts = spec.split(separator: "-", omittingEmptySubsequences: false)
-        guard parts.count == 2 else { return nil }
+        guard parts.count == 2 else { return .whole }
         let startStr = String(parts[0]).trimmingCharacters(in: .whitespaces)
         let endStr = String(parts[1]).trimmingCharacters(in: .whitespaces)
-        if startStr.isEmpty, let suffixLen = Int(endStr), suffixLen > 0 {
-            let start = max(0, totalLength - suffixLen)
-            return start...(totalLength - 1)
+        if startStr.isEmpty, let suffixLen = Int(endStr), suffixLen >= 0 {
+            return suffixLen == 0 ? .behindTheEnd : .part(max(0, totalLength - suffixLen)...(totalLength - 1))
         }
-        guard let start = Int(startStr), start >= 0, start < totalLength else { return nil }
-        let end = endStr.isEmpty ? (totalLength - 1) : min(totalLength - 1, Int(endStr) ?? (totalLength - 1))
-        guard end >= start else { return nil }
-        return start...end
+        guard let start = Int(startStr), start >= 0 else { return .whole }
+        let end = endStr.isEmpty ? Int.max : (Int(endStr) ?? Int.max)
+        guard end >= start else { return .whole }
+        return start < totalLength ? .part(start...min(totalLength - 1, end)) : .behindTheEnd
     }
 }
 #endif
