@@ -254,6 +254,24 @@ final class PlayerOutputChangeTests: XCTestCase {
         XCTAssertTrue(player.engine.isRenderEventTimerRunning)
     }
 
+    /// Pulled out while they played, headphones left their own correction and crossfeed on the speakers.
+    func testTheSettingsOfTheHeadphonesDoNotStayOnTheNextOutput() {
+        let engine = AudioPlaybackEngine()
+        let correction = HeadphoneProfile(id: "own-correction", name: "Mine", manufacturer: "", preampDb: -3, bands: [])
+        engine.registerHeadphoneProfile(correction)
+        engine.configureProtectedOutputForTesting(
+            device: output("Test Headphones", number: 900_003), bitPerfectEnabled: false, isExclusiveModeActive: false, isDoPActive: false
+        )
+        engine.updateDeviceSettings(PerDeviceAudioSettings(
+            deviceUID: "Test Headphones", preferredHeadphoneProfileID: correction.id, crossfeedOverride: .default
+        ))
+        XCTAssertEqual(engine.equalizer.headphoneProfile?.id, correction.id)
+        XCTAssertEqual(engine.crossfeedPreset, .default)
+        engine.handleActiveDeviceLost()
+        XCTAssertNil(engine.equalizer.headphoneProfile)
+        XCTAssertEqual(engine.crossfeedPreset, .off)
+    }
+
     /// The menu shows the Mac's default output as chosen then, but the music stayed on the old one.
     func testTheDefaultIsFollowedWhileTheChosenOutputIsAway() async throws {
         let engine = AudioPlaybackEngine()

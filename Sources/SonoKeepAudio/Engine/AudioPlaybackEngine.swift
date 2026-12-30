@@ -3790,6 +3790,12 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         }
     }
 
+    private func takeSettings(ofOutput uid: String?) {
+        isApplyingInternalEQUpdate = true
+        applyEffectiveDeviceAudioOverrides(forUID: uid)
+        isApplyingInternalEQUpdate = false
+    }
+
     private func syncDSPSampleRates(to rate: Double) {
         let clamped = max(8000.0, rate)
         isApplyingInternalEQUpdate = true
@@ -4028,8 +4034,11 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
         do {
             let outputDev = resolveActiveOutputDevice()
+            let isAnotherOutput = outputDev?.uid != activeOutputDeviceUID
             activeOutputDevice = outputDev
             activeOutputDeviceUID = outputDev?.uid
+            // The chosen output is back, for example.
+            if isAnotherOutput { takeSettings(ofOutput: outputDev?.uid) }
             deviceManager.restoreOriginalSampleRates(excluding: outputDev?.deviceID)
             let devSettings = outputDev.flatMap { perDeviceSettings[$0.uid] }
             let wantDoP = !isPrivateAudition && Self.canRequestDoP(track: track, device: outputDev, deviceSettings: devSettings)
@@ -6266,6 +6275,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
         activeOutputDevice = fallback
         activeOutputDeviceUID = fallback?.uid
+        // The correction for the headphones that were pulled out must not stay on the speakers.
+        takeSettings(ofOutput: fallback?.uid)
         currentOutputSampleRate = fallback?.nominalSampleRate ?? 44_100.0
         directHALRejectedForCurrentTrack = false
         clippingDetector.reset()
