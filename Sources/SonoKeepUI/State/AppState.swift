@@ -3460,6 +3460,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             refreshInboxWatchBadgeInBackground()
             self.lastSpotlightIndexingEnabled = loadedPrefs.spotlightIndexingEnabled
 
+            // Reading a large library takes seconds, and the first song can be started meanwhile. It must not sound without the
+            // loudness, the equalizer and the speed of the settings. The rest follows in `applyPreferencesToEngines`.
+            playbackEngine.applyPreferences(preferences, applyEQ: false)
+            playbackEngine.playbackSpeedRate = preferences.playbackSpeedRate
+            playbackEngine.preservePitchOnSpeedChange = preferences.preservePitchOnSpeedChange
+            recomputeAutoEQRouting()
+
             await reloadTracksFromDatabase()
             reviewPromptManager.updateLibraryTrackCount(nonSampleTrackCount)
             reviewPromptManager.recordAppActiveDay()

@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 import SonoKeepTestSupport
+import SonoKeepAudio
 @testable import SonoKeepCore
 @testable import SonoKeepIntegrations
 @testable import SonoKeepUI
@@ -57,6 +58,37 @@ final class FolderFaultTests: XCTestCase {
         addTeardownBlock { database.closeSynchronously() }
         XCTAssertFalse(after.preferences.hasCompletedOnboarding)
         XCTAssertNil(after.activeSheet)
+    }
+
+    /// Reading a large library takes seconds. A song started meanwhile sounded without the equalizer.
+    func testTheEqualizerIsReadyBeforeTheSongsAreThere() async throws {
+        let (app, music) = try folders()
+        let before = await start(app)
+        await before.addSource(url: music)
+        let preset = try XCTUnwrap(EQPreset.builtIns.last { $0.id != EQPreset.builtIns[0].id })
+        var settings = before.preferences
+        settings.eqEnabled = true
+        settings.autoEQRouting = .empty
+        settings.autoEQRouting.manualFallbackPresetID = preset.id
+        settings.selectedEQPresetID = preset.id
+        settings.crossfadeSeconds = 3
+        await before.waitForPendingSavesForTesting()
+        try await before.database.savePreferences(settings)
+        before.folderWatcher.stopAll()
+        before.database.closeSynchronously()
+
+        let after = AppState(appDataDirectory: app, inMemory: false, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        var atFirstSongs: (preset: String, crossfade: Double)?
+        let watch = after.$allTracks.sink { [weak after] songs in
+            guard let after, !songs.isEmpty, atFirstSongs == nil else { return }
+            atFirstSongs = (after.activeEQPreset.id, after.playbackEngine.crossfadeSeconds)
+        }
+        defer { watch.cancel() }
+        await after.ensureBootstrapped()
+        let database = after.database
+        addTeardownBlock { database.closeSynchronously() }
+        XCTAssertEqual(atFirstSongs?.preset, preset.id)
+        XCTAssertEqual(atFirstSongs?.crossfade, 3)
     }
 
     /// Quit while the first folder is read must not forget the others, so all are in the library before that.
