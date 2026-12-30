@@ -68,6 +68,22 @@ final class PlayerPlaceTests: XCTestCase {
         XCTAssertEqual(state.artworkCache.cachedRawData(hash: "cover-1"), picture)
     }
 
+    /// The cover was asked for once only, although a song without one had been on the player since.
+    func testTheCoverIsReadAgainAfterASongWithoutOne() async throws {
+        try await state.database.saveArtwork(hash: "cover-2", mimeType: "image/png", width: 1, height: 1, data: Data([5, 6]))
+        songs[0].artworkHash = "cover-2"
+        state.currentTrack = songs[0]
+        state.updateExternalNowPlaying()
+        await eventually { self.state.artworkCache.cachedRawData(hash: "cover-2") != nil }
+        state.currentTrack = songs[1]
+        state.updateExternalNowPlaying()
+        state.artworkCache.clear()
+        state.currentTrack = songs[0]
+        state.updateExternalNowPlaying()
+        let isBack = await eventually { self.state.artworkCache.cachedRawData(hash: "cover-2") != nil }
+        XCTAssertTrue(isBack)
+    }
+
     /// Let go after the next song had begun, the seek bar threw that song to another place.
     func testADragOfTheSeekBarMeansTheSongItBeganIn() {
         let first = UUID(), second = UUID()

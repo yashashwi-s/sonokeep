@@ -6966,6 +6966,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 station.name, title: song?.title ?? "", artist: song?.artist ?? "", isPlaying: internetRadioPlayer.isOn
             )
         } else {
+            // After a song without a cover the one before may be needed again, and the cache may have let its cover go.
+            if coverAskedForControlCenter != currentTrack?.artworkHash { coverAskedForControlCenter = nil }
             let artData = currentTrack?.artworkHash.flatMap { artworkCache.cachedRawData(hash: $0) }
             if artData == nil, let track = currentTrack, let hash = track.artworkHash, !hash.isEmpty {
                 loadCoverForControlCenter(of: track, hash: hash)
