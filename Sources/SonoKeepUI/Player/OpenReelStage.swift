@@ -64,6 +64,9 @@ struct OpenReelStage<Sleeve: View, Credits: View>: View {
                               rate: state.effectivePlaybackSpeedRate,
                               sessionSideLabel: state.activeAlbumSessionSideLabel)
                         .frame(width: deck, height: deck * 304 / 480)
+                        // Its counter is the place of the song that waits, not of the radio, as in the cassette deck.
+                        .opacity(state.isRadioPlayingInMenuBar ? 0.35 : 1)
+                        .accessibilityHidden(state.isRadioPlayingInMenuBar)
                 }
             } else {
                 sleeve(max(80, min(360, available.width - 48, height)))
