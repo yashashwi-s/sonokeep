@@ -461,10 +461,10 @@ public struct InternetRadioTunerView: View {
     /// Sent after every change, so that the page in another window shows the same lists.
     private static let listsChanged = Notification.Name("audio.sonokeep.radioListsChanged")
 
+    /// Nil while nothing is stored. An empty list means that all stations were deleted.
     private static func storedStations(in defaults: UserDefaults) -> [InternetRadioStation]? {
         guard let data = defaults.data(forKey: stationsKey),
-              let decoded = try? JSONDecoder().decode([InternetRadioStation].self, from: data),
-              !decoded.isEmpty else { return nil }
+              let decoded = try? JSONDecoder().decode([InternetRadioStation].self, from: data) else { return nil }
         return InternetRadioStation.replacingUnplayableBuiltIns(in: decoded)
     }
 

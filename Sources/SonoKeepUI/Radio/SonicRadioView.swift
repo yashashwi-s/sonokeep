@@ -85,6 +85,8 @@ public struct SonicRadioView: View {
     @State private var selectedPreset: RadioPreset
     @State private var discovery: RadioDiscoveryLevel = .balanced
     @State private var seedTrack: Track?
+    /// The cross was clicked. Without this, the song that plays or is selected took the empty place at once.
+    @State private var isSeedCleared = false
     @State private var queueItems: [SonicRadioQueueItem] = []
     @State private var selectedQueueTrackID: UUID?
     @State private var dislikedByPreset: [RadioPreset: Set<UUID>] = [:]
@@ -325,6 +327,7 @@ public struct SonicRadioView: View {
 
                 if seedTrack != nil {
                     Button {
+                        isSeedCleared = true
                         seedTrack = nil
                     } label: {
                         Image(systemName: "xmark")
@@ -804,7 +807,7 @@ public struct SonicRadioView: View {
     // MARK: - Actions & Background Queue Generation
 
     private func bootstrapSeedIfNeeded() {
-        if seedTrack == nil {
+        if seedTrack == nil, !isSeedCleared {
             if let initial = initialSeedTrack {
                 seedTrack = initial
             } else if let selected = appState.selectedTracks.first {
@@ -868,7 +871,8 @@ public struct SonicRadioView: View {
         let database = appState.database
 
         isGenerating = true
-        defer { self.isGenerating = false }
+        // Replaced by a newer one, this one says nothing about the station that is being built.
+        defer { if !Task.isCancelled { self.isGenerating = false } }
         let library = await Task.detached(priority: .userInitiated) { allSongs.filter { !$0.isSkippedInAutomation } }.value
         guard !Task.isCancelled else { return }
 
