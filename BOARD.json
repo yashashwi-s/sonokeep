@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-30T07:45:40Z",
-  "now": "The iPhone passed all tests with the thirty-third version. On the Mac a test showed that a drive that does not answer could hold up the whole app; that is repaired in the thirty-fourth version, which is being tested. The thirty-first stays the safe one.",
+  "updated": "2026-12-30T08:11:32Z",
+  "now": "The thirty-fourth version passed all tests on the iPhone and all but one on the Mac: a star given while a folder was being scanned could go off the screen for a moment. That is repaired. The thirty-fifth version is being tested. The thirty-first stays the safe one.",
   "limits": {
-    "at": "2026-12-30T06:09:21Z",
-    "window": 15,
+    "at": "2026-12-30T08:08:06Z",
+    "window": 45,
     "reset": "2026-12-30T10:30:00Z",
-    "week": 54
+    "week": 59
   },
   "cards": [
     {
@@ -1062,6 +1062,41 @@
       "media": [],
       "comments": [],
       "updated": "2026-12-30T06:09:23Z"
+    },
+    {
+      "id": "ALL-73",
+      "title": "All repairs since the safe version read together as one change",
+      "type": "test",
+      "status": "testing",
+      "note": "About 120 repairs came in since the thirty-first version, each read twice alone. Now one reader looked at all of them side by side for what contradicts. Seven small things were found and repaired, for example Undo of stars given while a folder is scanned, and a new smart playlist that opened behind Now Playing. No repair has to be taken back.",
+      "commits": [
+        "009fb377",
+        "4e3b6216",
+        "e5b03533",
+        "87cfe846",
+        "292edee6",
+        "36c13b3c",
+        "66d6c3dd"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T08:11:32Z"
+    },
+    {
+      "id": "ALL-75",
+      "title": "Coming from another player works in the first five minutes",
+      "type": "bug",
+      "status": "testing",
+      "note": "The import from Apple Music, iTunes, foobar2000, MusicBee, Swinsian and playlist files was read as one piece and tried with small libraries of each kind. Songs with Windows paths came in though they could never play; now they are counted and left out. After an import the app could be unable to open the songs without saying so; it now asks for the folder. Hearts and stars you took away no longer come back with the next import. Every smart playlist that loses rules is named.",
+      "commits": [
+        "dca7fe82",
+        "980839ab",
+        "3c863be6",
+        "08b4b4e7"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T08:11:32Z"
     }
   ],
   "replies": [
