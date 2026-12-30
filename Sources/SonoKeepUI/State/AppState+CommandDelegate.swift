@@ -98,6 +98,8 @@ extension AppState {
     public func startRadio(from track: Track? = nil) {
         if let seed = track ?? selectedTracks.first ?? currentTrack {
             activeRadioSeedTrack = seed
+            // The page opens on the part that was shown last, for example the internet stations.
+            radioWorkspaceMode = .seed
         }
         destination = .radio
     }

@@ -123,6 +123,28 @@ final class RadioAnswersFirstTests: XCTestCase {
         XCTAssertEqual(InternetRadioTunerView.putBack(station, at: 0, in: defaults).count, builtIn.count + 1)
     }
 
+    /// "Start Radio" on a song showed the internet stations when these were open last.
+    func testStartRadioFromASongShowsItsStation() {
+        let song = Track(filePath: "/Music/seed.flac", title: "Seed")
+        state.radioWorkspaceMode = .liveRadio
+        state.startRadio(from: song)
+        XCTAssertEqual(state.destination, .radio)
+        XCTAssertEqual(state.radioWorkspaceMode, .seed)
+        XCTAssertEqual(state.activeRadioSeedTrack?.id, song.id)
+    }
+
+    /// After the last station was deleted, all of the built-in ones were back at the next visit, and in the other window.
+    func testDeletedStationsStayDeletedWhenNoneIsLeft() throws {
+        let name = "SonoKeepStationTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let builtIn = InternetRadioStation.curatedDefaults
+        InternetRadioTunerView.changeStations(shown: builtIn, in: defaults) { $0.removeAll() }
+        XCTAssertEqual(InternetRadioTunerView.stationsToShow(insteadOf: builtIn, in: defaults), [])
+        let list = InternetRadioTunerView.changeStations(shown: builtIn, in: defaults) { $0.append(station) }
+        XCTAssertEqual(list.map(\.id), [station.id])
+    }
+
     /// The remote on the phone: Play used to switch a running station off.
     func testTheRemote() {
         turnOn()

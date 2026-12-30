@@ -157,6 +157,21 @@ final class UIV2RadioInsightsTests: XCTestCase {
         XCTAssertEqual(topTrackCount, 2)
     }
 
+    /// Twelve songs of a CUE sheet are one file of 600 MB, and were shown as 7 GB.
+    func testSongsOfACueSheetShareOneFile() {
+        let songs = (1...12).map { number -> Track in
+            var song = makeTrack(title: "Song \(number)", fileSize: 600_000_000)
+            song.filePath = "/Music/image.flac"
+            song.cueSheetPath = "/Music/image.cue"
+            song.cueTrackNumber = number
+            return song
+        }
+        let snapshot = CollectionInsightsAggregator.compute(tracks: songs + [makeTrack(title: "Alone", fileSize: 30_000_000)])
+        XCTAssertEqual(snapshot.totalLibraryBytes, 630_000_000)
+        XCTAssertEqual(snapshot.storageBuckets.first?.totalBytes, 630_000_000)
+        XCTAssertEqual(snapshot.formatBuckets.first?.trackCount, 13)
+    }
+
     func testCheckedFilesWithoutAClearResultAreNotCalledUnscanned() {
         let snapshot = CollectionInsightsAggregator.compute(tracks: [
             makeTrack(title: "Checked", format: .flac, isLossless: true, isHiRes: false, dr: nil, spectralVerdict: .inconclusive),

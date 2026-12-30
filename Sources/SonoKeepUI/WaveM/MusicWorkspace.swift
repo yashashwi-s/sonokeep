@@ -99,7 +99,11 @@ final class MusicWorkspace: MusicRouting {
     var page: MusicPage? { stack.last }
     var libraryID: UUID { state?.musicRoot.musicLibraryID ?? detachedLibraryID }
     var lease: PrivateListenCoordinator? { state?.musicRoot.privateListen }
-    @ObservationIgnored var preview: Task<Void, Never>?
+    @ObservationIgnored var preview: Task<Void, Never>? {
+        didSet { if isPreviewing != (preview != nil) { isPreviewing = preview != nil } }
+    }
+    /// What the pages show of `preview`, which they cannot watch.
+    private(set) var isPreviewing = false
 
     init(state: AppState) { self.state = state }
 

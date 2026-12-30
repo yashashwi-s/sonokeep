@@ -501,8 +501,6 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     var virtualTagDraft: VirtualTagDraft?
     /// The open pages with such changes. Emptied when the user gives them up.
     var pagesWithUnsavedInput: Set<SidebarDestination> = []
-    /// The year `heardInFullSessions` was asked for last, nil for this one.
-    var heardInFullYear: Int?
     @Published public var physicalEditions: [PhysicalEdition] = []
     @Published public var physicalEditionLinksByEditionID: [UUID: [PhysicalEditionLink]] = [:]
     @Published public var isDiscogsImportSheetPresented: Bool = false

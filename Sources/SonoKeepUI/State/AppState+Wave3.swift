@@ -1510,6 +1510,7 @@ extension AppState {
             self.needsHealthScanAgain = false
             self.latestDuplicateGroups = []
             self.latestYearInReviewReport = nil
+            self.activeRadioSeedTrack = nil
             DuplicateUndoSessionStore.shared.hasScanned = false
             AudioIntegrityRun.shared.stop()
 

@@ -1143,7 +1143,14 @@ public struct CommandPaletteView: View {
                 score: 0
             ) {
                 appState.navigate(to: .insights(.yearInReview))
-                appState.activeSheet = .yearInReviewExport(report: readyReport)
+                // The page may have been open last weeks ago.
+                let state = appState, library = appState.activeLibraryGeneration
+                Task {
+                    let report = await YearInReviewView.reportNow(of: readyReport.year, in: state) ?? readyReport
+                    guard state.activeLibraryGeneration == library, state.activeSheet == nil,
+                          state.destination == .insights(.yearInReview), YearInReviewGate.isUnlocked(report: report) else { return }
+                    state.activeSheet = .yearInReviewExport(report: report)
+                }
             })
         }
 

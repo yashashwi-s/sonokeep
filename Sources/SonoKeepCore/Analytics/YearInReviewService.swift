@@ -177,6 +177,19 @@ public struct YearInReviewReport: Codable, Sendable, Hashable {
     /// Wave L3: the album sessions heard in full during the year, oldest first.
     public var albumsHeardInFull: [AlbumSessionRecord] = []
 
+    /// The plays against the year before, e.g. `"+12% vs 2025"`. `nil` without plays then.
+    public var playCountDeltaText: String? {
+        playCountDeltaPercent.map {
+            String(localized: "\($0 >= 0 ? "+" : "")\(String(format: "%.0f", $0))% vs \(String(year - 1))")
+        }
+    }
+
+    /// One letter for each day, Monday first, as the rows of `peakListeningHeatmap`.
+    public static func weekdayLetters(_ calendar: Calendar = .gregorianHere) -> [String] {
+        let symbols = calendar.veryShortStandaloneWeekdaySymbols
+        return Array(symbols[1...] + symbols[..<1])
+    }
+
     public var isUnlocked: Bool {
         totalListeningHours >= Self.unlockThresholdHours
     }
@@ -289,6 +302,16 @@ public struct YearInReviewService: Sendable {
     ) -> YearInReviewReport {
         let tracksByID = Dictionary(libraryTracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
+        // A folder that was removed and added again has new rows for the same songs. What was played before belongs to them,
+        // otherwise a song stands in the list twice and its album without a cover.
+        func nameKey(_ title: String, _ artist: String, _ album: String) -> String {
+            [title, artist, album].map(AlbumGrouper.normalizeGroupingToken).joined(separator: "|")
+        }
+        let isAnySongGone = playEvents.contains { tracksByID[$0.trackID] == nil && !$0.artistDisplay.isEmpty }
+        let tracksByName = isAnySongGone ? Dictionary(
+            libraryTracks.map { (nameKey($0.displayTitle, $0.artistDisplay, $0.album), $0) }, uniquingKeysWith: { first, _ in first }
+        ) : [:]
+
         let yearEvents = playEvents.filter { $0.completed && calendar.component(.year, from: $0.playedAt) == year }
         let prevYearCount = playEvents.filter { $0.completed && calendar.component(.year, from: $0.playedAt) == (year - 1) }.count
         let deltaPercent: Double? = prevYearCount > 0
@@ -337,6 +360,8 @@ public struct YearInReviewService: Sendable {
 
         for event in yearEvents {
             let track = tracksByID[event.trackID]
+                ?? (event.artistDisplay.isEmpty ? nil : tracksByName[nameKey(event.trackTitle, event.artistDisplay, event.album)])
+            let songID = track?.id ?? event.trackID
             let playedDuration: Double
             if event.durationPlayedSeconds > 0 {
                 playedDuration = event.durationPlayedSeconds
@@ -365,7 +390,7 @@ public struct YearInReviewService: Sendable {
             // Artist / Album / Track aggregation
             let artistName: String = {
                 if let t = track, !t.albumArtistDisplay.isEmpty { return t.albumArtistDisplay }
-                if !event.artistDisplay.isEmpty { return event.artistDisplay }
+                if !event.artistDisplay.isEmpty { return AlbumGrouper.withoutGuests(event.artistDisplay) }
                 return String(localized: "Unknown Artist")
             }()
             // A compilation is an album by "Various Artists", but its plays belong to the artists on it.
@@ -392,15 +417,15 @@ public struct YearInReviewService: Sendable {
                 albEntry.plays += 1
                 albEntry.seconds += playedDuration
                 if albEntry.artworkHash == nil { albEntry.artworkHash = artHash }
-                albEntry.trackIDs.insert(event.trackID)
+                albEntry.trackIDs.insert(songID)
                 albumStats[key] = albEntry
             }
 
-            var tEntry = trackStats[event.trackID] ?? (titleName, creditedArtist, albumName, 0, 0, artHash, key)
+            var tEntry = trackStats[songID] ?? (titleName, creditedArtist, albumName, 0, 0, artHash, key)
             tEntry.plays += 1
             tEntry.seconds += playedDuration
             if tEntry.artworkHash == nil { tEntry.artworkHash = artHash }
-            trackStats[event.trackID] = tEntry
+            trackStats[songID] = tEntry
 
             // Format, Hi-Res purity & DR14
             if let track {
@@ -1018,13 +1043,7 @@ public enum YearInReviewCardRenderer {
         let hoursValue = report.totalListeningHours >= 10
             ? String(format: "%.0f h", report.totalListeningHours)
             : shownNumber("%.1f h", report.totalListeningHours)
-        let playsSub: String = {
-            if let delta = report.playCountDeltaPercent {
-                let sign = delta >= 0 ? "+" : ""
-                return String(localized: "\(sign)\(String(format: "%.0f", delta))% vs \(String(report.year - 1))")
-            }
-            return String(localized: "total plays")
-        }()
+        let playsSub = report.playCountDeltaText ?? String(localized: "total plays")
         let drValue = report.averageDR14.map { shownNumber("DR %.1f", $0) } ?? "-"
         let streakValue = "\(report.longestStreakDays) d"
 
@@ -1187,7 +1206,7 @@ public enum YearInReviewCardRenderer {
             }
         }
 
-        let dayLabels = ["M", "T", "W", "T", "F", "S", "S"]
+        let dayLabels = YearInReviewReport.weekdayLetters()
         for r in 0..<rows {
             let cy = rect.minY + CGFloat(r) * (cellH + gap)
             drawText(ctx: ctx, text: dayLabels[r], x: rect.minX, y: cy + max(0, (cellH - 12) * 0.5), fontSize: 11, weight: .medium, color: palette.tertiaryInk, monospaced: true)

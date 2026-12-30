@@ -311,8 +311,8 @@ public enum DiagnosticsExporter {
     @discardableResult
     public static func exportWithSavePanel(from appState: AppState, now: Date = Date()) -> Bool {
         let panel = NSSavePanel()
-        panel.title = "Export Local Diagnostics"
-        panel.prompt = "Export"
+        panel.title = String(localized: "Export Local Diagnostics…")
+        panel.prompt = String(localized: "Export")
         panel.canCreateDirectories = true
         panel.allowedContentTypes = [.plainText]
         panel.nameFieldStringValue = defaultFilename(for: now)

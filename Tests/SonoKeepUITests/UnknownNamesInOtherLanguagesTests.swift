@@ -27,4 +27,19 @@ final class UnknownNamesInOtherLanguagesTests: XCTestCase {
             XCTAssertEqual(languages.map { Set($0.keys) }, ["en", "de", "es", "fr", "ja", "ko", "zh-Hans"], name)
         }
     }
+
+    /// These names stood in English on the pages of every language, though the catalogue has them.
+    func testTheWordsOfTheInsightsPagesAreGerman() async throws {
+        try await OtherLanguage.show("de") {
+            XCTAssertEqual(IntegritySegmentKind.unscanned.displayLabel, "Nicht geprüft")
+            XCTAssertEqual(IntegritySegmentKind.inconclusive.displayLabel, "Kein eindeutiges Ergebnis")
+            XCTAssertEqual(ResolutionBucketKind.lossy.displayLabel, "Verlustbehaftet")
+            XCTAssertEqual(ResolutionBucketKind.cd16_44.displayLabel, "16/44.1")
+            XCTAssertEqual(YearInReviewExportModule.heroMetrics.displayName, "Wichtigste Zahlen")
+            XCTAssertEqual(YearInReviewExportModule.peakHeatmap.displayName, "Haupthörzeiten")
+        }
+        for kind in ResolutionBucketKind.allCases {
+            XCTAssertEqual(ResolutionBucketKind.allCases.filter { $0.displayLabel == kind.displayLabel }, [kind], "A click finds the bar by its name")
+        }
+    }
 }

@@ -130,6 +130,21 @@ private struct MapScale {
     }
 }
 
+/// Follows the app's state by itself: the page around it is not drawn again with every song that was read.
+private struct MapScanButton: View {
+    @ObservedObject var state: AppState
+
+    var body: some View {
+        if state.isAnalyzingSonicLibrary {
+            Button("\(musicText("cancel", "Cancel")) · \(state.sonicAnalysisCompleted)/\(max(state.sonicAnalysisTotal, state.sonicAnalysisCompleted))") {
+                state.cancelSonicLibraryAnalysis()
+            }.monospacedDigit()
+        } else {
+            Button(musicText("map.analyze", "Analyze missing tracks")) { state.scanMusicMap() }
+        }
+    }
+}
+
 struct SoundMapView: View {
     let workspace: MusicWorkspace
     let page: MusicPage
@@ -145,8 +160,16 @@ struct SoundMapView: View {
     @State private var refit = 0
     @State private var spaceDown = false
     @State private var committing = false
+    /// A page of the workspace is not drawn again when the app's state changes, so it is told when an analysis begins and ends.
+    @State private var isAnalyzing = false
 
     var body: some View {
+        if let root = workspace.state?.musicRoot {
+            mapPage.onReceive(root.$isAnalyzingSonicLibrary) { isAnalyzing = $0 }
+        }
+    }
+
+    @ViewBuilder private var mapPage: some View {
         @Bindable var model = model
         VStack(alignment: .leading, spacing: 10) {
             ScrollView(.horizontal, showsIndicators: false) {
@@ -214,7 +237,7 @@ struct SoundMapView: View {
             runningOrder
             actions
         }
-        .task(id: "\(refit)-\(model.literal)-\(workspace.state?.musicRoot.isAnalyzingSonicLibrary ?? false)") {
+        .task(id: "\(refit)-\(model.literal)-\(isAnalyzing)") {
             guard let state = workspace.state, !state.musicRoot.isAnalyzingSonicLibrary else { return }
             do {
                 let basisMatchesMode = model.map?.basis.isLiteralBrightnessEnergy == model.literal
@@ -237,18 +260,8 @@ struct SoundMapView: View {
         }
     }
 
-    private var scanButton: some View {
-        Group {
-            if let state = workspace.state?.musicRoot {
-                if state.isAnalyzingSonicLibrary {
-                    Button("\(musicText("cancel", "Cancel")) · \(state.sonicAnalysisCompleted)/\(max(state.sonicAnalysisTotal, state.sonicAnalysisCompleted))") {
-                        state.cancelSonicLibraryAnalysis()
-                    }.monospacedDigit()
-                } else {
-                    Button(musicText("map.analyze", "Analyze missing tracks")) { state.scanMusicMap() }
-                }
-            }
-        }
+    @ViewBuilder private var scanButton: some View {
+        if let state = workspace.state?.musicRoot { MapScanButton(state: state) }
     }
 
     private var search: some View {
@@ -443,7 +456,7 @@ struct SoundMapView: View {
     }
 
     private var actions: some View {
-        let isPreviewing = workspace.preview != nil
+        let isPreviewing = workspace.isPreviewing
         let trimmedPlaylistName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         return HStack {
             Button(isPreviewing ? musicText("stop", "Stop") : musicText("map.listen", "Listen")) {

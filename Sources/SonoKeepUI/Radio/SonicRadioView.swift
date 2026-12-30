@@ -85,6 +85,8 @@ public struct SonicRadioView: View {
     @State private var selectedPreset: RadioPreset
     @State private var discovery: RadioDiscoveryLevel = .balanced
     @State private var seedTrack: Track?
+    /// The cross was clicked. Without this, the song that plays or is selected took the empty place at once.
+    @State private var isSeedCleared = false
     @State private var queueItems: [SonicRadioQueueItem] = []
     @State private var selectedQueueTrackID: UUID?
     @State private var dislikedByPreset: [RadioPreset: Set<UUID>] = [:]
@@ -185,6 +187,18 @@ public struct SonicRadioView: View {
         // Opened with another part of the page, nothing was put together yet.
         .onChange(of: appState.radioWorkspaceMode) { _, mode in
             if mode == .seed, queueItems.isEmpty { refreshModeAndQueue() }
+        }
+        // "Start Radio from Selection" while this page is open.
+        .onReceive(appState.$activeRadioSeedTrack.dropFirst()) { seed in
+            if let seed { seedTrack = seed }
+        }
+        // The song and the analysis are those of the library before.
+        .onChange(of: appState.activeLibraryGeneration) { _, _ in
+            appState.activeRadioSeedTrack = nil
+            seedTrack = nil
+            isSeedCleared = false
+            hasLoadedAnalysis = false
+            refreshModeAndQueue()
         }
         .onChange(of: appState.isAnalyzingSonicLibrary) { _, isAnalyzing in
             guard !isAnalyzing else { return }
@@ -325,6 +339,7 @@ public struct SonicRadioView: View {
 
                 if seedTrack != nil {
                     Button {
+                        isSeedCleared = true
                         seedTrack = nil
                     } label: {
                         Image(systemName: "xmark")
@@ -804,7 +819,7 @@ public struct SonicRadioView: View {
     // MARK: - Actions & Background Queue Generation
 
     private func bootstrapSeedIfNeeded() {
-        if seedTrack == nil {
+        if seedTrack == nil, !isSeedCleared {
             if let initial = initialSeedTrack {
                 seedTrack = initial
             } else if let selected = appState.selectedTracks.first {
@@ -868,7 +883,8 @@ public struct SonicRadioView: View {
         let database = appState.database
 
         isGenerating = true
-        defer { self.isGenerating = false }
+        // Replaced by a newer one, this one says nothing about the station that is being built.
+        defer { if !Task.isCancelled { self.isGenerating = false } }
         let library = await Task.detached(priority: .userInitiated) { allSongs.filter { !$0.isSkippedInAutomation } }.value
         guard !Task.isCancelled else { return }
 

@@ -96,6 +96,7 @@ final class ToolPageTests: XCTestCase {
     }
 
     /// "Recompute" and the end of an album read this year again while the page showed another one, which then looked empty.
+    /// A second window that showed another year emptied the first one, and its picture as well.
     func testTheYearShownInHeardInFullStays() async throws {
         let (state, folder) = try await openState()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -104,10 +105,34 @@ final class ToolPageTests: XCTestCase {
             albumKey: "a", albumTitle: "Album", startedAt: old, endedAt: old.addingTimeInterval(1_800),
             tracksHeard: 4, tracksTotal: 4, heardInFull: true
         ))
-        await state.refreshHeardInFullSessions(year: 2021)
-        XCTAssertEqual(state.heardInFullSessions.count, 1)
+        let newer = try XCTUnwrap(Calendar.gregorianHere.date(from: DateComponents(year: 2025, month: 12, day: 31, hour: 23, minute: 50)))
+        for (day, isWhole) in [(newer, true), (newer.addingTimeInterval(-86_400), false)] {
+            try await state.database.insertAlbumSession(AlbumSessionRecord(
+                albumKey: "b", albumTitle: "Other", startedAt: day, endedAt: day.addingTimeInterval(1_800),
+                tracksHeard: 4, tracksTotal: 4, heardInFull: isWhole
+            ))
+        }
         await state.refreshHeardInFullSessions()
-        XCTAssertEqual(state.heardInFullSessions.count, 1)
+        XCTAssertEqual(state.heardInFullSessions.map(\.startedAt), [old, newer], "Every year is there, for each window to choose from")
+    }
+
+    /// The palette offered the picture with the numbers of the last visit to the page, weeks ago for an app that is always open.
+    func testThePictureOfTheYearFromThePaletteKnowsTheLastPlays() async throws {
+        let (state, folder) = try await openState()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let song = Track(filePath: "/Music/last.flac", format: .flac, durationSeconds: 200, title: "Last", artists: ["A"], album: "B")
+        try await state.database.upsertTracks([song])
+        await state.reloadTracksFromDatabase()
+        let lastDay = try XCTUnwrap(Calendar.gregorianHere.date(from: DateComponents(year: 2025, month: 12, day: 31, hour: 23, minute: 58)))
+        for seconds in [0.0, 300] {
+            try await state.database.insertPlayHistoryEntry(PlayHistoryEntry(
+                trackID: song.id, trackTitle: "Last", artistDisplay: "A", album: "B",
+                playedAt: lastDay.addingTimeInterval(seconds), durationPlayedSeconds: 200, completed: true
+            ))
+        }
+        let report = await YearInReviewView.reportNow(of: 2025, in: state)
+        XCTAssertEqual(report?.totalPlayCount, 1, "The other one is of the new year")
+        XCTAssertEqual(report?.topTracks.first?.title, "Last")
     }
 
     func testWhatWasTypedOnAToolPageIsAskedAboutBeforeItIsLost() async throws {

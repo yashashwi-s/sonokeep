@@ -38,7 +38,7 @@ public enum ResolutionBucketKind: String, CaseIterable, Identifiable, Sendable, 
     case hiRes24_192Plus = "24/192+"
 
     public var id: String { rawValue }
-    public var displayLabel: String { rawValue }
+    public var displayLabel: String { self == .lossy ? String(localized: "Lossy") : rawValue }
 
     public var isHiResBucket: Bool {
         switch self {
@@ -107,7 +107,16 @@ public enum IntegritySegmentKind: String, CaseIterable, Identifiable, Sendable, 
     case unscanned = "Unscanned"
 
     public var id: String { rawValue }
-    public var displayLabel: String { rawValue }
+    public var displayLabel: String {
+        switch self {
+        case .verifiedHiRes: return String(localized: "Hi-Res")
+        case .verifiedLossless: return String(localized: "Lossless")
+        case .lossy: return String(localized: "Lossy")
+        case .suspect: return String(localized: "Suspect")
+        case .inconclusive: return String(localized: "No Clear Result")
+        case .unscanned: return String(localized: "Unscanned")
+        }
+    }
 }
 
 public struct IntegrityInsightSegment: Identifiable, Hashable, Sendable {
@@ -187,14 +196,18 @@ public enum CollectionInsightsAggregator {
         var suspectCount = 0
         var totalBytes: Int64 = 0
         var artistStats: [String: (display: String, plays: Int, tracks: Int)] = [:]
+        var cueFiles = Set<String>()
 
         for track in tracks {
-            totalBytes += max(0, track.fileSize)
+            // The songs of a CUE sheet share one file, and each of them carries the size of the whole.
+            let isCounted = track.cueSheetPath != nil && !cueFiles.insert(track.filePath).inserted
+            let bytes = isCounted ? 0 : max(0, track.fileSize)
+            totalBytes += bytes
 
             // 1 & 5. Format + Storage
             var fEntry = formatCounts[track.format] ?? (0, 0)
             fEntry.count += 1
-            fEntry.bytes += max(0, track.fileSize)
+            fEntry.bytes += bytes
             formatCounts[track.format] = fEntry
 
             // 2. Resolution
@@ -893,7 +906,7 @@ public struct CollectionInsightsView: View {
                             let origin = geo[plotFrame].origin
                             let xPos = location.x - origin.x
                             if let label: String = proxy.value(atX: xPos),
-                               let kind = ResolutionBucketKind(rawValue: label) {
+                               let kind = ResolutionBucketKind.allCases.first(where: { $0.displayLabel == label }) {
                                 openResolutionDrillDown(kind)
                             }
                         }

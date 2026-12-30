@@ -54,7 +54,9 @@ final class InboxUndoPerLibraryTests: XCTestCase {
         store.setCustomDestination(folder.appendingPathComponent("Music A"), for: state)
 
         let other = try state.createNewLibrary(name: "Other")
+        state.activeRadioSeedTrack = Track(filePath: "/Music/seed.flac", title: "Seed")
         let opened = await state.switchLibrary(to: other)
+        XCTAssertNil(state.activeRadioSeedTrack, "A song of the library that was closed")
         XCTAssertTrue(opened.succeeded)
         XCTAssertFalse(undo.canUndo, "Edit > Undo still offers the filing of the other library")
         XCTAssertFalse(store.canUndoFiling(in: state))
