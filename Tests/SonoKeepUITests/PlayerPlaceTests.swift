@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 import SonoKeepTestSupport
 @testable import SonoKeepAudio
@@ -66,6 +67,17 @@ final class PlayerPlaceTests: XCTestCase {
         state.updateExternalNowPlaying()
         await eventually { self.state.artworkCache.cachedRawData(hash: "cover-1") != nil }
         XCTAssertEqual(state.artworkCache.cachedRawData(hash: "cover-1"), picture)
+    }
+
+    /// A scan of 3,000 pixels a side was unpacked in full for every song.
+    func testControlCenterGetsASmallCover() throws {
+        let scan = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 1_500, pixelsHigh: 1_000, bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ))
+        let png = try XCTUnwrap(scan.representation(using: .png, properties: [:]))
+        XCTAssertEqual(NowPlayingController.smallCopy(of: png)?.size, NSSize(width: 600, height: 400))
+        XCTAssertNil(NowPlayingController.smallCopy(of: Data([1, 2, 3])))
     }
 
     /// The cover was asked for once only, although a song without one had been on the player since.

@@ -2,6 +2,7 @@ import Foundation
 import MediaPlayer
 #if os(macOS)
 import AppKit
+import ImageIO
 #elseif canImport(UIKit)
 import UIKit
 #endif
@@ -410,11 +411,28 @@ public final class NowPlayingController {
     }
     #endif
 
+    #if os(macOS)
+    nonisolated static func smallCopy(of data: Data) -> NSImage? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 600
+        ]
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let small = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return NSImage(cgImage: small, size: NSSize(width: small.width, height: small.height))
+    }
+    #endif
+
     private static func makeArtwork(from data: Data) -> MPMediaItemArtwork? {
         #if os(macOS)
+        // NSImage only reads the header here.
         guard let image = NSImage(data: data) else { return nil }
-        let size = image.size.width > 0 && image.size.height > 0 ? image.size : NSSize(width: 512, height: 512)
-        return MPMediaItemArtwork(boundsSize: size) { @Sendable _ in image }
+        // Control Center shows a small picture and asks for it on a thread of its own. A scan of 3,000 pixels a side would take
+        // 36 MB unpacked, for every song.
+        return MPMediaItemArtwork(boundsSize: NSSize(width: 600, height: 600)) { @Sendable _ in
+            smallCopy(of: data) ?? image
+        }
         #elseif canImport(UIKit)
         guard let image = UIImage(data: data) else { return nil }
         let size = image.size.width > 0 && image.size.height > 0 ? image.size : CGSize(width: 512, height: 512)
