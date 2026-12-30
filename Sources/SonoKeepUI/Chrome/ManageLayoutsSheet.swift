@@ -141,8 +141,8 @@ public struct ManageLayoutsSheet: View {
                     Text(layout.displayName)
                         .font(SKTokens.bodyFont(textSize, weight: isActive ? .semibold : .regular))
                         .foregroundStyle(palette.ink)
-                    if let kind = layout.builtInKind {
-                        Text("⌃⌘\(kind.shortcutDigit)")
+                    if let keys = layout.builtInKind.flatMap({ appState.shortcutText(for: $0) }) {
+                        Text(verbatim: keys)
                             .font(SKTokens.monoCaption(textSize))
                             .foregroundStyle(palette.secondaryInk)
                     }

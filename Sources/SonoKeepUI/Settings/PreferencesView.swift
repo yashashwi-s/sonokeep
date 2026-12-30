@@ -942,8 +942,8 @@ private struct WorkspaceSettingsPane: View {
                                 Text(layout.displayName)
                                     .font(.system(size: 13, weight: isActive ? .semibold : .regular))
                                     .foregroundStyle(isActive ? palette.accentText : palette.ink)
-                                if let kind = layout.builtInKind {
-                                    Text("⌃⌘\(kind.shortcutDigit)")
+                                if let keys = layout.builtInKind.flatMap({ appState.shortcutText(for: $0) }) {
+                                    Text(verbatim: keys)
                                         .font(.caption.monospaced())
                                         .foregroundStyle(palette.secondaryInk)
                                 }
