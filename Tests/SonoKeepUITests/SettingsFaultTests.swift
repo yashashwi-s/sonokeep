@@ -155,6 +155,15 @@ final class SettingsFaultTests: XCTestCase {
         XCTAssertEqual(bridge.activeUsername, "anna")
     }
 
+    /// The high-contrast widget is free, and a profile saved without the Studio Pass forgot it.
+    func testAProfileKeepsTheFreeWidget() throws {
+        let state = try XCTUnwrap(self.state)
+        state.preferences.syncedStudioWidgetSkin = .highContrastOLED
+        XCTAssertEqual(state.saveCurrentAsSyncedStudioProfile(named: "Night").widgetSkin, .highContrastOLED)
+        state.preferences.syncedStudioWidgetSkin = .vinylSleeve
+        XCTAssertEqual(state.saveCurrentAsSyncedStudioProfile(named: "Pass").widgetSkin, .standard)
+    }
+
     /// These menu commands were missing from the list, so a recorded shortcut took their keys without a word.
     func testKeysOfMenuCommandsAreNotGivenAway() {
         let command = ShortcutKeyCombo.commandBit, option = ShortcutKeyCombo.optionBit

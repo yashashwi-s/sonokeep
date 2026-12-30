@@ -1733,7 +1733,8 @@ extension AppState {
             name: trimmed.isEmpty ? currentLook.skin.shortName : trimmed,
             sharedAppearance: currentLook,
             artworkFrame: hasStudioPassEntitlement ? preferences.syncedStudioArtworkFrame : .clean,
-            widgetSkin: hasStudioPassEntitlement ? preferences.syncedStudioWidgetSkin : .standard,
+            widgetSkin: hasStudioPassEntitlement || !preferences.syncedStudioWidgetSkin.isStudioPass
+                ? preferences.syncedStudioWidgetSkin : .standard,
             macOverride: macOverride,
             updatedAt: now,
             originDeviceID: originDeviceID

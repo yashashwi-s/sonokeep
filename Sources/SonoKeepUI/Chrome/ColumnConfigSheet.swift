@@ -95,7 +95,7 @@ public struct ColumnConfigSheet: View {
                             .controlSize(.small)
                             .accessibilityLabel("\(column.displayTitle) width in points")
 
-                            Stepper("\(column.displayTitle) width", value: widthBinding(for: column), in: 34...650, step: 10)
+                            Stepper("\(column.displayTitle) width", value: widthBinding(for: column), in: 34...480, step: 10)
                                 .labelsHidden()
                                 .controlSize(.small)
                                 .accessibilityLabel("\(column.displayTitle) width stepper")
@@ -184,7 +184,7 @@ public struct ColumnConfigSheet: View {
             set: { rawWidth in
                 var cols = mergedColumns
                 guard let idx = cols.firstIndex(where: { $0.id == column.id }) else { return }
-                cols[idx].width = max(34, min(650, rawWidth.rounded()))
+                cols[idx].width = max(34, min(480, rawWidth.rounded()))
                 appState.updateActiveLayoutColumns(cols, actionName: String(localized: "Resize Column"))
             }
         )
