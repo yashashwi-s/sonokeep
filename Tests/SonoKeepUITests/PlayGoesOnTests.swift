@@ -394,7 +394,8 @@ final class PlayGoesOnTests: XCTestCase {
     private func letOpen(_ song: Track) {
         let pipe = open(song.filePath, O_RDWR)
         try? FileManager.default.removeItem(atPath: song.filePath)
-        close(pipe)
+        // Closed at once, a reader that has not woken up yet finds nobody at the other end again and waits for ever.
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { close(pipe) }
     }
 
     /// Stop was pressed while the next song was still opening. The player took that for a damaged song and went on with the one after it.
