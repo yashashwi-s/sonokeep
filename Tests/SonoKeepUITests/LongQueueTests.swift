@@ -46,6 +46,18 @@ final class LongQueueTests: XCTestCase {
 
     // MARK: - Length
 
+    /// The side panel goes on at the top of the queue with Repeat All. Moving the last but one of its rows down did nothing.
+    func testRowsMoveInAListThatGoesOnAtTheTop() {
+        let (a, b, c, d) = (UUID(), UUID(), UUID(), UUID())
+        let queue = PlayQueueManager(queue: [a, b, c, d], currentIndex: 2, repeatMode: .all)
+        // Shown: d, a, b. Now a goes behind b.
+        queue.move(fromOffsets: IndexSet(integer: 0), toOffset: QueueRow.place(forRow: 3, among: [3, 0, 1]))
+        XCTAssertEqual(queue.queue, [b, a, c, d])
+        XCTAssertEqual(queue.currentTrackID, c)
+        XCTAssertEqual(QueueRow.place(forRow: 1, among: [4, 5, 6]), 5)
+        XCTAssertEqual(QueueRow.place(forRow: 3, among: [4, 5, 6]), 7)
+    }
+
     func testTheLengthOfALongQueueIsAddedUpElsewhere() async throws {
         let songs = songs(3_000), database = try LibraryDatabase(inMemory: true)
         try await database.upsertTracks(songs)

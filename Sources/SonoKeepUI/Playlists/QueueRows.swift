@@ -35,6 +35,12 @@ struct QueueRow: Identifiable, Equatable, Sendable {
         for place in rows.indices where rows[place].index != place { rows[place].index = place }
         return rows
     }
+
+    /// Where in the queue a song goes that is moved in front of `row` of a shorter list. `places` are the places of its rows.
+    /// With Repeat All the list goes on at the top of the queue, so its last row is not always near the end of the queue.
+    static func place(forRow row: Int, among places: [Int]) -> Int {
+        places.indices.contains(row) ? places[row] : (places.last ?? -1) + 1
+    }
 }
 
 /// How long the whole queue is. A long queue is added up away from the main thread. Until then the length is nil: a number
