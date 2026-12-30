@@ -2799,6 +2799,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         follow(\.isDiscoveringAudioUnits, primary.$isDiscoveringAudioUnits)
         follow(\.inboxWatchAlbumCount, primary.$inboxWatchAlbumCount)
         follow(\.lastBookmarkConfirmation, primary.$lastBookmarkConfirmation)
+        follow(\.cursorFollowsPlayback, primary.$cursorFollowsPlayback)
+        follow(\.playbackFollowsCursor, primary.$playbackFollowsCursor)
+        follow(\.databaseOpenError, primary.$databaseOpenError)
+        follow(\.isHydratingLargeLibrary, primary.$isHydratingLargeLibrary)
+        follow(\.sidebarFacts, primary.$sidebarFacts)
 
         primary.$allTracks
             .dropFirst()
