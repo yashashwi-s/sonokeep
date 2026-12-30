@@ -221,6 +221,34 @@ final class PlayGoesOnTests: XCTestCase {
         XCTAssertTrue(goesOn)
     }
 
+    /// Auto-DJ only added songs when one had ended. With Next, or a click on the last row, the music ran out.
+    func testAutoDJAddsSongsWhenGoingOnWithNext() async throws {
+        try await addSilentRows(40)
+        state.updateAutoDJRules {
+            $0.refillBatchSize = 5
+            $0.refillThreshold = 3
+            $0.minRating = 0
+            $0.recentlyPlayedHours = 0
+            $0.artistSeparation = 0
+        }
+        state.queueManager.replaceQueue([songs[0].id, songs[1].id], startAt: 0)
+        state.syncQueueSnapshot()
+        state.currentTrack = songs[0]
+        state.playbackStatus = .playing
+        await state.startContinuousAutoDJ(seed: .neverPlayed)
+        XCTAssertEqual(state.autoDJRunState, .running)
+        let before = state.queueManager.queue.count
+        XCTAssertEqual(before, 7)
+        for _ in 0..<4 { await state.nextTrack() }
+        let hasMore = await eventually(within: 5) { self.state.queueManager.queue.count > before }
+        XCTAssertTrue(hasMore)
+
+        let filled = state.queueManager.queue.count
+        await state.jumpToQueueIndex(filled - 1)
+        let hasMoreAgain = await eventually(within: 5) { self.state.queueManager.queue.count > filled }
+        XCTAssertTrue(hasMoreAgain)
+    }
+
     /// The song played, was taken out of the queue and stopped. Play then began the song before it.
     func testPlayAfterStopGoesOnBehindASongTakenOut() async throws {
         try await addSilentRows(3)

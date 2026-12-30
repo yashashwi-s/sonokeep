@@ -6003,6 +6003,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if queueManager.jumpTo(index: index) != nil {
             syncQueueSnapshot()
             await startPlaybackOfCurrentQueueTrack()
+            scheduleAutoDJTopUpIfNeeded()
         }
     }
 
@@ -6257,6 +6258,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if queueManager.nextTrack(manual: true) != nil {
             syncQueueSnapshot()
             await startPlaybackOfCurrentQueueTrack()
+            // Going on with Next, one would come to the end of the queue before a song has ended and called for more.
+            scheduleAutoDJTopUpIfNeeded()
         } else {
             playbackCommandCount &+= 1
             stoppedBecauseSongEnded = true
