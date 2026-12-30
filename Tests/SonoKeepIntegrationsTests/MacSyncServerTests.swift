@@ -824,6 +824,29 @@ final class MacSyncServerTests: XCTestCase {
         await server.stop()
     }
 
+    /// With one paired device the connection says whose it is. With two, songs came for a device without a name.
+    func testCancelStopsTheSongsWithTwoPairedDevicesToo() async throws {
+        let server = makeServer(peerID: "mac-cancel-02")
+        defer { Task { await server.stop() } }
+        let (first, _) = try await pairAndConnect(server: server, clientPeerID: "iphone-cancel-02")
+        let (session, _) = try await pairAndConnect(server: server, clientPeerID: "ipad-cancel-02")
+        await server.cancelSync(ofPeer: "ipad-cancel-02")
+        do {
+            _ = try await session.downloadFile(
+                contentSHA256: "ab", stagingDirectory: tempDir.appendingPathComponent("Staging"),
+                destinationURL: tempDir.appendingPathComponent("Song.flac")
+            )
+            XCTFail("The song came")
+        } catch SyncTransferError.remoteError(let message) {
+            XCTAssertEqual(message.code, .stopped)
+        }
+        let shown = await server.telemetry.activePeerID
+        XCTAssertEqual(shown, "ipad-cancel-02")
+        await first.disconnect()
+        await session.disconnect()
+        await server.stop()
+    }
+
     /// Nobody touches the Mac while the first sync runs for hours, and it fell asleep in the middle.
     func testTheMacStaysAwakeForASyncButNotForTheRemoteControl() async throws {
         try await database.upsertTracks([makeLibraryTrack(title: "One")])

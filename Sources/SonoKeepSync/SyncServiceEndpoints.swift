@@ -741,7 +741,9 @@ public actor SyncServerListener {
 
                     case .fileChunkReq:
                         let msg = try frame.decodeJSON(SyncFileChunkRequestMessage.self)
-                        let peerID = authenticatedPeerID ?? "paired-peer"
+                        // The name in the request is only taken for one of the paired devices, see there.
+                        let peerID = authenticatedPeerID
+                            ?? initialCredentials.first { $0.identity == msg.peerID }?.identity ?? "paired-peer"
                         let resp = try await handler.handleFileChunk(msg, fromPeerID: peerID)
                         try await framed.send(try resp.toFrame(streamID: streamID))
 
