@@ -310,6 +310,22 @@ final class UpdateFromVersion1Tests: XCTestCase {
         await database.close()
     }
 
+    func testAlbumsKeepsAGroupingAndSortingOfItsOwn() async throws {
+        try run("""
+        UPDATE saved_layouts SET layout_json = json_set(layout_json, '$.groupByField', 'genre', '$.sortColumnID', 'year', '$.sortAscending', json('false'))
+            WHERE id = '\(WorkspaceLayout.albumsID.uuidString)';
+        UPDATE saved_layouts SET layout_json = json_set(layout_json, '$.groupByField', 'artist', '$.sortColumnID', 'title')
+            WHERE id = '\(WorkspaceLayout.songsID.uuidString)';
+        """, on: library)
+        let database = try LibraryDatabase(url: library)
+        let layouts = try await database.fetchSavedLayouts()
+        let albums = try XCTUnwrap(layouts.first { $0.id == WorkspaceLayout.albumsID })
+        XCTAssertEqual(albums.groupByField, "genre")
+        XCTAssertEqual(albums.sortColumnID, "year")
+        XCTAssertFalse(albums.sortAscending)
+        await database.close()
+    }
+
     // MARK: - Opening whatever the rows hold
 
     /// An index, the search and the totals are made from the songs. Version 1.0 opened a library with damage in one of them every day, the

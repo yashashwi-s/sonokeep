@@ -333,15 +333,18 @@ public struct WorkspaceLayout: Codable, Sendable, Hashable, Identifiable {
     }
 
     /// Version 1.0 had one list of songs for Classic, Browser, Gallery and Focus, now each layout has its own. Takes over the
-    /// columns, their order, groups and sorting from the layout that had them, unless this layout has columns of its own.
+    /// columns, their order, groups and sorting from the layout that had them, unless this layout has any of its own.
     func takingSongList(of other: WorkspaceLayout) -> WorkspaceLayout {
-        guard columns == TableColumnConfig.defaults, !other.columns.isEmpty else { return self }
+        let canonical = Self.canonicalBuiltIn(for: builtInKind ?? .songs)
+        guard columns == TableColumnConfig.defaults, !other.columns.isEmpty, groupByField == canonical.groupByField,
+              sortColumnID == canonical.sortColumnID, sortAscending == canonical.sortAscending else { return self }
         var next = self
         next.columns = other.columns
         next.groupByField = other.groupByField
         next.sortColumnID = other.sortColumnID
         next.sortAscending = other.sortAscending
-        if other.columnBrowserPanes != Self.canonicalBuiltIn(for: .songs).columnBrowserPanes {
+        if columnBrowserPanes == canonical.columnBrowserPanes,
+           other.columnBrowserPanes != Self.canonicalBuiltIn(for: .songs).columnBrowserPanes {
             next.columnBrowserPanes = other.columnBrowserPanes
         }
         return next

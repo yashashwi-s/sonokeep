@@ -9124,8 +9124,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         func isKnownFile() -> Bool {
                             guard let attrs = Self.fileAttributes(at: stdURL) else { return false }
                             return existingFPs.contains {
-                                $0.cueSheetPath == nil && $0.filePath == stdURL.path && $0.fileSize == attrs.fileSize
-                                    && abs($0.dateModified.timeIntervalSince(attrs.dateModified)) < 1.0
+                                guard $0.filePath == stdURL.path, $0.fileSize == attrs.fileSize else { return false }
+                                // Version 1.0 knew separate files with a sheet beside them only as songs of that sheet, with its date.
+                                return $0.cueSheetPath == nil ? abs($0.dateModified.timeIntervalSince(attrs.dateModified)) < 1.0
+                                    : separateTrackFileKeys.contains(pathKey)
                             }
                         }
                         var executedMove: FileMoveRecord?
