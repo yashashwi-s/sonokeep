@@ -680,6 +680,7 @@ private struct MiniPlayerTimelineView: View {
                 spectralBins: envelope?.spectralBins,
                 presentation: state.studioAppearance.waveformPresentation,
                 archivalPreset: state.studioAppearance.waveformInkPreset,
+                songID: state.currentTrack?.id,
                 currentTime: progress.currentTimeSeconds,
                 duration: effectiveDuration,
                 cueMarkerProgresses: cueMarkers,
@@ -705,6 +706,9 @@ private struct MiniPlayerTimelineView: View {
             .font(SKTokens.monoCaption(textSize))
             .monospacedDigit()
             .foregroundStyle(palette.secondaryInk)
+            // As in the main window: these are the times of the song that waits, not of the radio.
+            .opacity(isIdle ? 0 : 1)
+            .accessibilityHidden(isIdle)
         }
     }
 }
@@ -948,12 +952,13 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate, NSPopo
         }
         .store(in: &cancellables)
 
-        Publishers.CombineLatest(
+        Publishers.CombineLatest3(
             appState.internetRadioPlayer.$activeStation,
-            appState.internetRadioPlayer.$isBuffering
+            appState.internetRadioPlayer.$isBuffering,
+            appState.internetRadioPlayer.$liveTitle
         )
         .receive(on: RunLoop.main)
-        .sink { [weak self] _, _ in
+        .sink { [weak self] _, _, _ in
             self?.updateStatusItemAppearance()
         }
         .store(in: &cancellables)

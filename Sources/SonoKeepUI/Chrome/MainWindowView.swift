@@ -1564,7 +1564,9 @@ private struct FocusModeWorkspaceView: View {
 
                 Spacer(minLength: SKTokens.space12)
 
-                if let track = appState.currentTrack {
+                if appState.isRadioPlayingInMenuBar {
+                    NowPlayingRadioView()
+                } else if let track = appState.currentTrack {
                     VStack(spacing: isCompactHeight ? SKTokens.space16 : SKTokens.space24) {
                         CachedArtworkView(
                             hash: track.artworkHash,
@@ -1631,6 +1633,7 @@ private struct FocusModeWorkspaceView: View {
                         VStack(spacing: SKTokens.space12) {
                             NowPlayingScrubBarView(
                                 progress: appState.playbackProgress,
+                                songID: track.id,
                                 fallbackDurationSeconds: track.effectiveDurationSeconds
                             ) { targetSeconds in
                                 appState.seek(to: targetSeconds)
@@ -1712,12 +1715,45 @@ private struct FocusModeWorkspaceView: View {
     }
 }
 
+/// The station that is heard, instead of the song that was paused for it.
+private struct NowPlayingRadioView: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+
+    var body: some View {
+        let radio = appState.internetRadioPlayer
+        let station = radio.activeStation?.name ?? String(localized: "Live Radio")
+        VStack(spacing: SKTokens.space12) {
+            Image(systemName: "dot.radiowaves.left.and.right")
+                .font(.system(size: 32, weight: .light))
+                .foregroundStyle(palette.playerAccent)
+                .accessibilityHidden(true)
+            Text(radio.liveTitle.isEmpty ? station : radio.liveTitle)
+                .font(.system(size: max(20, textSize.bodyFontSize + 7), weight: .semibold))
+                .foregroundStyle(palette.ink)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+            Text(radio.liveArtist.isEmpty ? station : "\(radio.liveArtist) · \(station)")
+                .font(SKTokens.bodyFont(textSize))
+                .foregroundStyle(palette.secondaryInk)
+                .lineLimit(1)
+            Button("Stop Internet Radio") { appState.stopInternetRadio() }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, SKTokens.space24)
+    }
+}
+
 /// Isolated 5Hz scrub bar subview so playback ticks never re-render Now Playing artwork or chrome.
 struct NowPlayingScrubBarView: View {
     @ObservedObject var progress: PlaybackProgressState
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
 
+    var songID: UUID? = nil
     let fallbackDurationSeconds: Double
     let onSeek: (Double) -> Void
     var editingChanged: (Bool) -> Void = { _ in }
@@ -1725,6 +1761,7 @@ struct NowPlayingScrubBarView: View {
     @State private var isScrubbing: Bool = false
     @State private var scrubSeconds: Double = 0
     @State private var hasPendingScrubValue: Bool = false
+    @State private var drag = SeekDrag()
 
     private var effectiveDuration: Double {
         let dur = progress.durationSeconds > 0 ? progress.durationSeconds : fallbackDurationSeconds
@@ -1763,12 +1800,14 @@ struct NowPlayingScrubBarView: View {
                             scrubSeconds = progress.currentTimeSeconds
                         }
                         isScrubbing = true
+                        drag.move(in: songID)
                     } else {
                         isScrubbing = false
                         if hasPendingScrubValue {
-                            onSeek(scrubSeconds)
+                            if drag.isMeant(for: songID) { onSeek(scrubSeconds) }
                             hasPendingScrubValue = false
                         }
+                        drag.end()
                     }
                 }
             )

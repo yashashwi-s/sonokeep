@@ -593,7 +593,7 @@ struct TheaterModeView: View {
     }
 
     private var seekBar: some View {
-        NowPlayingScrubBarView(progress: state.playbackProgress, fallbackDurationSeconds: track?.effectiveDurationSeconds ?? 0,
+        NowPlayingScrubBarView(progress: state.playbackProgress, songID: state.currentTrack?.id, fallbackDurationSeconds: track?.effectiveDurationSeconds ?? 0,
                                onSeek: { state.seek(to: $0) }, editingChanged: { scrubbing = $0 })
             // Quiet like in the mini player: this is the place of the song that waits, not of the radio.
             .opacity(state.isRadioPlayingInMenuBar ? 0.35 : 1)

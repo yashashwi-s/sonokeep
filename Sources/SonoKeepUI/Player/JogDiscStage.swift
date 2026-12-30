@@ -70,7 +70,8 @@ struct JogDiscStage<Sleeve: View, Credits: View>: View {
 
     private var jogClockView: some View {
         JogDiscClock(
-            track: state.currentTrack,
+            // The radio is heard instead of the song that waits, as in the rest of the theater.
+            track: state.isRadioPlayingInMenuBar ? nil : state.currentTrack,
             progress: state.playbackProgress,
             playing: state.playbackStatus == .playing,
             visible: visible && inWindow,
@@ -79,6 +80,9 @@ struct JogDiscStage<Sleeve: View, Credits: View>: View {
             shortTermLUFS: activeFrame.isAvailable ? activeFrame.shortTermLUFS : nil,
             onSeek: onSeek
         )
+        .opacity(state.isRadioPlayingInMenuBar ? 0.35 : 1)
+        .disabled(state.isRadioPlayingInMenuBar)
+        .accessibilityHidden(state.isRadioPlayingInMenuBar)
     }
 }
 
