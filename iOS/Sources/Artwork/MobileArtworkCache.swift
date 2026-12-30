@@ -891,6 +891,7 @@ public final class MobileArtworkCache: @unchecked Sendable {
                 return preferred?.data
             }
             if let data = extractedData, !data.isEmpty {
+                guard Self.mayKeep(data, as: effectiveHash) else { return data }
                 diskWriteQueue.async { [weak self] in
                     guard let self else { return }
                     try? FileManager.default.createDirectory(at: self.cacheDirectory, withIntermediateDirectories: true)
@@ -943,6 +944,8 @@ public final class MobileArtworkCache: @unchecked Sendable {
         if FileManager.default.fileExists(atPath: thumbURL.path) {
             return thumbURL.path
         }
+        // This may be the old cover of the file, see `mayKeep`. Its place is one that `loadImage` never reads.
+        let widgetURL = cacheDirectory.appendingPathComponent("widget-\(Self.sanitizeHash(effectiveHash)).jpg")
         return await withCheckedContinuation { continuation in
             diskWriteQueue.async { [weak self] in
                 guard let self else {
@@ -950,10 +953,12 @@ public final class MobileArtworkCache: @unchecked Sendable {
                     return
                 }
                 try? FileManager.default.createDirectory(at: self.cacheDirectory, withIntermediateDirectories: true)
-                if let jpeg = image.jpegData(compressionQuality: 0.80) {
-                    try? jpeg.write(to: thumbURL, options: [.atomic])
-                    self.noteDiskWriteAndSchedulePruneIfNeeded()
+                if FileManager.default.fileExists(atPath: thumbURL.path) {
                     continuation.resume(returning: thumbURL.path)
+                } else if let jpeg = image.jpegData(compressionQuality: 0.80) {
+                    try? jpeg.write(to: widgetURL, options: [.atomic])
+                    self.noteDiskWriteAndSchedulePruneIfNeeded()
+                    continuation.resume(returning: widgetURL.path)
                 } else {
                     continuation.resume(returning: nil)
                 }
@@ -995,6 +1000,12 @@ public final class MobileArtworkCache: @unchecked Sendable {
     }
 
     // MARK: - Internal Pipeline
+
+    /// Whether a picture from a music file may be stored under `hash`. After a cover was changed on the Mac, the song has the
+    /// hash of the new one before its picture arrives, and the file still holds the old one: stored, it would stay for good.
+    private static func mayKeep(_ picture: Data, as hash: String) -> Bool {
+        hash.hasPrefix("path_") || sha256Hex(picture) == hash.lowercased()
+    }
 
     private func performOffMainLoad(
         artworkHash: String?,
@@ -1064,12 +1075,15 @@ public final class MobileArtworkCache: @unchecked Sendable {
             }
             guard isStillCurrent() else { return nil }
             if let data = extractedData, !data.isEmpty {
-                try? FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
-                try? data.write(to: originalURL, options: [.atomic])
-                noteDiskWriteAndSchedulePruneIfNeeded()
+                let isKept = Self.mayKeep(data, as: effectiveHash)
+                if isKept {
+                    try? FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
+                    try? data.write(to: originalURL, options: [.atomic])
+                    noteDiskWriteAndSchedulePruneIfNeeded()
+                }
                 if let decoded = await decodeDownscaledFromData(data, maxPixelSize: maxPixelSize) {
                     guard isStillCurrent() else { return nil }
-                    writeThumbnailToDisk(decoded, to: thumbURL)
+                    if isKept { writeThumbnailToDisk(decoded, to: thumbURL) }
                     storeInMemory(decoded, forKey: memoryKey)
                     return decoded
                 }
