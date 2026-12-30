@@ -83,6 +83,32 @@ final class NarrowWindowTests: XCTestCase {
         XCTAssertTrue(wide, "song list \(robot.table?.enclosingScrollView?.frame.width ?? 0) points wide")
     }
 
+    /// Beside the right panel, the list and the songs asked for another width in every pass of the layout, without end, and the system
+    /// ended the app.
+    func testArtistsGenresAndFoldersStandStillBesideTheRightPanel() async throws {
+        let robot = try await MacRobot(size: NSSize(width: 1_280, height: 640), tracks: MacRobot.songs(120)) { $0.destination = .folders }
+        defer { robot.close() }
+        await robot.show()
+        let state = robot.state
+        for page in [SidebarDestination.folders, .artists, .genres] {
+            state.destination = page
+            await robot.settle(0.6)
+            for panel in [RightPanelMode.artworkInspector, .queue] {
+                state.setStudioRightPanel(panel)
+                await robot.settle(0.6)
+                // Without the sidebar the page is wider, and with it narrower again.
+                for _ in 0..<2 {
+                    state.editDetails { $0.sidebar.toggle() }
+                    await robot.settle(0.6)
+                }
+                let isIn = await eventually(within: 5) { await robot.settle(0.05); return Self.panelIsIn(robot) }
+                XCTAssertTrue(isIn, "\(page): the songs reach over the place of the right panel")
+            }
+            state.setStudioRightPanel(.none)
+            await robot.settle(0.6)
+        }
+    }
+
     /// The list of artists took half of the page, and the songs beside it were cut off.
     func testTheListLeavesRoomForTheSongsInASmallWindow() async throws {
         let robot = try await MacRobot(size: NSSize(width: 900, height: 600), tracks: MacRobot.songs(120)) { $0.destination = .artists }
