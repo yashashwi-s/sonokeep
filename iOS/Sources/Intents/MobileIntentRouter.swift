@@ -1095,6 +1095,7 @@ public final class MobileIntentRouter: ObservableObject {
                     smart,
                     tracks: allTracks,
                     virtualTagDefinitions: virtualTags,
+                    randomSeed: MobileLibraryStore.randomOrderSeed,
                     manualPlaylists: manualPlaylists,
                     smartPlaylists: smartPlaylists
                 ).filter { !$0.isOffline }

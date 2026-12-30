@@ -537,6 +537,7 @@ extension AppState {
                 tracks: tracks,
                 virtualTagDefinitions: definitions,
                 sourceNames: sourceNames,
+                randomSeed: Self.randomOrderSeed,
                 manualPlaylists: manuals,
                 smartPlaylists: smarts
             )
