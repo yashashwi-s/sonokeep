@@ -214,7 +214,8 @@ extension LibraryDatabase {
         case "albumArtist", "album_artist":
             // SQLite puts the few songs of each album in order, the index holds the rest.
             return (text(
-                "t.effective_sort_album_artist", then: "t.effective_sort_album COLLATE MAC_LOCALIZED ASC, t.disc_number ASC, t.track_number ASC, "
+                "t.effective_sort_album_artist",
+                then: "t.effective_sort_album COLLATE MAC_LOCALIZED ASC, COALESCE(t.disc_number, 1) ASC, t.track_number ASC, "
             ).0, .indexedGroups)
         case "genre": return text("t.genre_display")
         case "composer": return text("t.effective_sort_composer", then: "t.work COLLATE MAC_LOCALIZED ASC, ")
@@ -243,7 +244,8 @@ extension LibraryDatabase {
         case "movement", "sampleRate", "sample_rate", "bitDepth", "bit_depth",
              "skipCount", "skip_count", "dateModified", "date_modified", "peakToLoudnessRatio", "plr":
             return (orderByClause(for: sort), .sorting)
-        default: return text("t.effective_sort_album", then: "t.disc_number ASC, t.track_number ASC, ")
+        // A song without a disc number is on the first disc. The index has those in front of disc 1, so SQLite puts each album in order.
+        default: return (text("t.effective_sort_album", then: "COALESCE(t.disc_number, 1) ASC, t.track_number ASC, ").0, .indexedGroups)
         }
     }
 

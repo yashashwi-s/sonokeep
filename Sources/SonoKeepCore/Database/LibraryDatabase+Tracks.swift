@@ -1175,7 +1175,8 @@ extension LibraryDatabase {
             try Self.recreateAndRepopulateFTS(handle)
             try Self.executeRaw(handle, sql: "INSERT INTO tracks_fts(tracks_fts) VALUES('optimize');")
         }
-        try Self.executeRaw(handle, sql: "ANALYZE;")
+        // Only makes later queries faster. The index is saved by now, so this is no reason to call the work failed.
+        try? Self.executeRaw(handle, sql: "ANALYZE;")
     }
 
     public func fetchTracks(ids: [UUID], includeBlobs: Bool = false) throws -> [Track] {
@@ -3686,6 +3687,12 @@ extension LibraryDatabase {
         }
     }
 
+    /// One spelling for a name in `library_stats_distinct`. To Swift an "é" of one sign and one of two are the same name, to
+    /// SQLite they are two, and an album that has both was counted twice or stayed in the count after its last song.
+    private static func statsKey(_ name: String) -> String {
+        name.utf8.allSatisfy { $0 < 0x80 } ? name : name.precomposedStringWithCanonicalMapping
+    }
+
     @discardableResult
     internal static func rebuildLibraryStatsCache(_ handle: OpaquePointer) throws -> LibraryStats {
         try executeRaw(handle, sql: "BEGIN IMMEDIATE;")
@@ -3723,7 +3730,7 @@ extension LibraryDatabase {
                     sqlite3_reset(insDist)
                     sqlite3_clear_bindings(insDist)
                     bindText(insDist, 1, kind)
-                    bindText(insDist, 2, key)
+                    bindText(insDist, 2, statsKey(key))
                     sqlite3_bind_int64(insDist, 3, Int64(refCount))
                     guard sqlite3_step(insDist) == SQLITE_DONE else {
                         throw SonoKeepError.databaseError(errorMessage(handle))
@@ -3814,7 +3821,8 @@ extension LibraryDatabase {
 
         func applyDistinctRefs(kind: String, refs: [String: Int]) throws -> Int {
             var distinctDelta = 0
-            for (key, change) in refs where change != 0 {
+            for (name, change) in refs where change != 0 {
+                let key = statsKey(name)
                 sqlite3_reset(selRef)
                 bindText(selRef, 1, kind)
                 bindText(selRef, 2, key)
@@ -4149,13 +4157,6 @@ extension LibraryDatabase {
         if safeLimit == 0 {
             return []
         }
-        if safeLimit != nil && safeOffset != nil {
-            sql += " LIMIT ? OFFSET ?"
-        } else if safeLimit != nil {
-            sql += " LIMIT ?"
-        } else if safeOffset != nil {
-            sql += " LIMIT -1 OFFSET ?"
-        }
         sql += ";"
 
         let stmt = try prepare(sql)
@@ -4170,19 +4171,9 @@ extension LibraryDatabase {
             bind(stmt, bindIdx)
             bindIdx += 1
         }
-        if let safeLimit {
-            sqlite3_bind_int64(stmt, bindIdx, Int64(safeLimit))
-            bindIdx += 1
-        }
-        if let safeOffset {
-            sqlite3_bind_int64(stmt, bindIdx, Int64(safeOffset))
-        }
 
         let handle = try requireHandle()
         var rows: [AlbumSummaryRow] = []
-        if let safeLimit {
-            rows.reserveCapacity(min(safeLimit, 4096))
-        }
 
         while true {
             let rc = sqlite3_step(stmt)
@@ -4224,7 +4215,66 @@ extension LibraryDatabase {
                 throw SonoKeepError.databaseError("fetchAlbumSummaries failed (code \(rc)): \(Self.errorMessage(handle))")
             }
         }
-        return rows
+        // The page is cut out of the joined list. SQLite has to go through all albums for it anyway.
+        let albums = Self.joiningSpellings(rows)
+        guard safeLimit != nil || safeOffset != nil else { return albums }
+        return Array(albums.dropFirst(safeOffset ?? 0).prefix(safeLimit ?? .max))
+    }
+
+    /// SQLite knows the capitals of A to Z only, and an "é" of one sign is another text to it than one of two. The rows it makes
+    /// of such an album have the same `id`, so they are one album here, as in a library that is held in memory.
+    private static func joiningSpellings(_ rows: [AlbumSummaryRow]) -> [AlbumSummaryRow] {
+        var places: [String: Int] = [:]
+        var joined: [AlbumSummaryRow] = []
+        joined.reserveCapacity(rows.count)
+        for row in rows {
+            guard !row.id.utf8.allSatisfy({ $0 < 0x80 }) else { joined.append(row); continue }
+            guard let place = places[row.id] else {
+                places[row.id] = joined.count
+                joined.append(row)
+                continue
+            }
+            let first = joined[place]
+            joined[place] = AlbumSummaryRow(
+                id: first.id, album: first.album, albumArtist: first.albumArtist,
+                year: [first.year, row.year].compactMap(\.self).min(),
+                trackCount: first.trackCount + row.trackCount,
+                totalDuration: first.totalDuration + row.totalDuration,
+                artworkHash: first.artworkHash ?? row.artworkHash,
+                isLossless: first.isLossless && row.isLossless,
+                isHiRes: first.isHiRes || row.isHiRes,
+                releaseType: first.releaseType == "studio" ? row.releaseType : first.releaseType,
+                dateAdded: max(first.dateAdded, row.dateAdded),
+                maxSampleRate: max(first.maxSampleRate, row.maxSampleRate),
+                maxBitDepth: max(first.maxBitDepth, row.maxBitDepth),
+                representativeTrackID: first.representativeTrackID
+            )
+        }
+        return joined
+    }
+
+    /// The names as they are written in the library, for a query that tells spellings apart (see `joiningSpellings`).
+    private func storedSpellings(ofAlbum album: String, artists: [String]) throws -> (albums: [String], artists: [String]) {
+        guard !([album] + artists).allSatisfy({ $0.utf8.allSatisfy { $0 < 0x80 } }) else { return ([album], artists) }
+        func key(_ name: String) -> String { name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        let albumKey = key(album), artistKeys = Set(artists.map(key))
+        var albums = [album], names = artists
+        // The index on albums answers this.
+        let stmt = try prepare("""
+        SELECT album, album_artist_display FROM tracks WHERE is_offline IN (0, 1)
+        GROUP BY album COLLATE BINARY, album_artist_display COLLATE BINARY;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        func add(_ name: String, to list: inout [String]) {
+            if !list.contains(where: { $0.utf8.elementsEqual(name.utf8) }) { list.append(name) }
+        }
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            let name = Self.columnString(stmt, 0), artist = Self.columnString(stmt, 1)
+            guard key(name) == albumKey, artistKeys.contains(key(artist)) else { continue }
+            add(name, to: &albums)
+            add(artist, to: &names)
+        }
+        return (albums, names)
     }
 
     /// Fetches all tracks belonging to a specific `(album, albumArtist)` using the composite album index,
@@ -4242,22 +4292,23 @@ extension LibraryDatabase {
         case "unknown artist": artists = ["Unknown Artist", ""]
         default: artists = [albumArtist]
         }
+        let names = try storedSpellings(ofAlbum: album, artists: artists)
+        func marks(_ values: [String]) -> String { values.map { _ in "?" }.joined(separator: ", ") }
 
         let stmt = try prepare("""
         SELECT \(Self.trackListSelectColumnsSQL)
         FROM tracks t
         WHERE \(offlineClause)
-          AND t.album COLLATE NOCASE = ?
-          AND t.album_artist_display COLLATE NOCASE IN (\(artists.map { _ in "?" }.joined(separator: ", ")))
+          AND t.album COLLATE NOCASE IN (\(marks(names.albums)))
+          AND t.album_artist_display COLLATE NOCASE IN (\(marks(names.artists)))
         ORDER BY COALESCE(t.disc_number, 1) ASC,
                  COALESCE(t.track_number, 999999) ASC,
                  t.effective_sort_title COLLATE MAC_LOCALIZED ASC,
                  t.rowid ASC;
         """)
         defer { sqlite3_finalize(stmt) }
-        Self.bindText(stmt, 1, album)
-        for (index, artist) in artists.enumerated() {
-            Self.bindText(stmt, Int32(index + 2), artist)
+        for (index, name) in (names.albums + names.artists).enumerated() {
+            Self.bindText(stmt, Int32(index + 1), name)
         }
 
         var tracks: [Track] = []

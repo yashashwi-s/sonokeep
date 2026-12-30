@@ -127,15 +127,21 @@ extension LibraryDatabase {
         // A library that was once opened from a backup by an older version may still hold the notes of that day.
         try executeRaw(copy, sql: "DROP TABLE IF EXISTS \(albumNotesTable);")
         let notesFile = library.deletingLastPathComponent().appendingPathComponent(LocalAlbumNotesStore.defaultFilename)
-        guard let notes = try? Data(contentsOf: notesFile), !notes.isEmpty else { return }
-        try executeRaw(copy, sql: "CREATE TABLE \(albumNotesTable) (notes BLOB);")
-        var statement: OpaquePointer?
-        guard sqlite3_prepare_v2(copy, "INSERT INTO \(albumNotesTable) VALUES (?);", -1, &statement, nil) == SQLITE_OK, let statement else {
+        if let notes = try? Data(contentsOf: notesFile), !notes.isEmpty {
+            try executeRaw(copy, sql: "CREATE TABLE \(albumNotesTable) (notes BLOB);")
+            var statement: OpaquePointer?
+            guard sqlite3_prepare_v2(copy, "INSERT INTO \(albumNotesTable) VALUES (?);", -1, &statement, nil) == SQLITE_OK, let statement else {
+                throw SonoKeepError.databaseError(errorMessage(copy))
+            }
+            defer { sqlite3_finalize(statement) }
+            bindBlob(statement, 1, notes)
+            guard sqlite3_step(statement) == SQLITE_DONE else { throw SonoKeepError.databaseError(errorMessage(copy)) }
+        }
+        // All this stands in a log beside the file until now, and only the file becomes the backup. Closing writes the log into
+        // it too, but says nothing when the disk is full by then: half of it is no library any more.
+        guard sqlite3_wal_checkpoint_v2(copy, nil, SQLITE_CHECKPOINT_TRUNCATE, nil, nil) == SQLITE_OK else {
             throw SonoKeepError.databaseError(errorMessage(copy))
         }
-        defer { sqlite3_finalize(statement) }
-        bindBlob(statement, 1, notes)
-        guard sqlite3_step(statement) == SQLITE_DONE else { throw SonoKeepError.databaseError(errorMessage(copy)) }
     }
 
     /// The album notes a backup brought along, taken out of its opened copy. Nil for a backup without any.

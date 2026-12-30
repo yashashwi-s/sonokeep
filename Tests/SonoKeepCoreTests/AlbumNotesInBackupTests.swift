@@ -64,6 +64,51 @@ final class AlbumNotesInBackupTests: XCTestCase {
         await db.close()
     }
 
+    /// The disk had room for the copy of the library and for the log with the notes, but not for writing the log into the copy.
+    /// Then half of it was in there: the backup was called done, and it was damaged or had no notes.
+    func testABackupWithoutRoomForTheNotesFails() async throws {
+        let url = folder.appendingPathComponent("library.sqlite"), backup = folder.appendingPathComponent("backup.sqlite")
+        let db = try LibraryDatabase(url: url)
+        try await db.upsertTracks((0..<400).map { Track(filePath: "/m/\($0).flac", format: .flac, title: "Song \($0)") })
+        try LibraryDatabase.copyLibraryFile(at: url, to: backup)
+        let good = try Data(contentsOf: backup)
+        try Data(repeating: 65, count: 300_000).write(to: folder.appendingPathComponent(LocalAlbumNotesStore.defaultFilename))
+        let room = [0, 40_000, 150_000, 290_000]
+        for extra in room {
+            // No file may grow past the size of the library and a little more.
+            let failed = Self.withFilesUpTo(good.count + extra) {
+                (try? LibraryDatabase.copyLibraryFile(at: url, to: backup)) == nil
+            }
+            XCTAssertTrue(failed, "\(extra) bytes")
+            XCTAssertEqual(try Data(contentsOf: backup), good, "The earlier backup stays, \(extra) bytes")
+        }
+        try LibraryDatabase.copyLibraryFile(at: url, to: backup)
+        XCTAssertEqual(LibraryDatabase.takeAlbumNotes(outOf: backup)?.count, 300_000)
+        XCTAssertTrue(LibraryDatabase.isIntactLibrary(at: backup))
+        await db.close()
+    }
+
+    private static func withFilesUpTo<T>(_ bytes: Int, _ body: () -> T) -> T {
+        var before = rlimit()
+        getrlimit(fileSizeLimit, &before)
+        // Without this the system ends the app at the first byte too many.
+        let handler = signal(SIGXFSZ, SIG_IGN)
+        var limit = before
+        limit.rlim_cur = rlim_t(bytes)
+        setrlimit(fileSizeLimit, &limit)
+        defer {
+            setrlimit(fileSizeLimit, &before)
+            signal(SIGXFSZ, handler)
+        }
+        return body()
+    }
+
+    #if canImport(Darwin)
+    private static let fileSizeLimit = RLIMIT_FSIZE
+    #else
+    private static let fileSizeLimit = __rlimit_resource_t(RLIMIT_FSIZE.rawValue)
+    #endif
+
     func testABackupWithoutNotesTakesThoseOfToday() throws {
         let today = folder.appendingPathComponent("today.json"), file = folder.appendingPathComponent("new.json")
         try LocalAlbumNotesStore.writeNotes(ofBackup: nil, andOf: today, to: file)

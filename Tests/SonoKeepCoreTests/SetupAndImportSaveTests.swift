@@ -71,6 +71,24 @@ final class SetupAndImportSaveTests: XCTestCase {
         XCTAssertEqual([tracks, folders, playlists], [0, 0, 0])
     }
 
+    /// The list was saved, its entry for the sync was not: the Mac said that it could not save, and the phone never heard of the list.
+    func testASmartPlaylistIsNotSavedWithoutItsEntryForTheSync() async throws {
+        let database = try LibraryDatabase(inMemory: true)
+        let kept = smart("Kept")
+        try await database.upsertSmartPlaylist(kept)
+        try await database.refuseToWriteTheChangeLogForTesting()
+        var renamed = kept
+        renamed.name = "Renamed"
+        for playlist in [smart("New"), renamed] {
+            do {
+                try await database.upsertSmartPlaylist(playlist)
+                XCTFail("The change log took nothing")
+            } catch {}
+        }
+        let stored = try await database.fetchSmartPlaylists()
+        XCTAssertEqual(stored.map(\.name), ["Kept"])
+    }
+
     func testAnImportNoticesWhatWasSavedMeanwhile() async throws {
         let database = try LibraryDatabase(inMemory: true)
         var song = Track(filePath: "/a.flac", title: "A")
@@ -106,5 +124,11 @@ final class SetupAndImportSaveTests: XCTestCase {
             XCTAssertEqual(entries.map(\.artist), ["Beyoncé", "Björk"], encoding)
             XCTAssertEqual(entries.map(\.title), ["Déjà Vu", "Jóga"], encoding)
         }
+    }
+}
+
+private extension LibraryDatabase {
+    func refuseToWriteTheChangeLogForTesting() throws {
+        try execute("CREATE TRIGGER refuse BEFORE INSERT ON change_log BEGIN SELECT RAISE(ABORT, 'full'); END;")
     }
 }

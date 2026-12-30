@@ -538,36 +538,39 @@ extension LibraryDatabase {
         let jsonData = try JSONEncoder().encode(playlist)
         let json = String(data: jsonData, encoding: .utf8) ?? "{}"
 
-        let stmt = try prepare("""
-        INSERT INTO smart_playlists (id, name, folder_id, definition_json, date_created, date_modified)
-        VALUES (?, ?, ?, ?, ?, ?)
-        ON CONFLICT(id) DO UPDATE SET
-            name = excluded.name,
-            folder_id = excluded.folder_id,
-            definition_json = excluded.definition_json,
-            date_created = excluded.date_created,
-            date_modified = excluded.date_modified;
-        """)
-        defer { sqlite3_finalize(stmt) }
-        Self.bindText(stmt, 1, playlist.id.uuidString)
-        Self.bindText(stmt, 2, playlist.name)
-        Self.bindOptionalText(stmt, 3, playlist.folderID?.uuidString)
-        Self.bindText(stmt, 4, json)
-        sqlite3_bind_double(stmt, 5, playlist.dateCreated.timeIntervalSince1970)
-        sqlite3_bind_double(stmt, 6, playlist.dateModified.timeIntervalSince1970)
+        // With its entry for the sync, or not at all: a list that is saved is not called failed, and the phone hears of it.
+        try withTransaction {
+            let stmt = try prepare("""
+            INSERT INTO smart_playlists (id, name, folder_id, definition_json, date_created, date_modified)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                name = excluded.name,
+                folder_id = excluded.folder_id,
+                definition_json = excluded.definition_json,
+                date_created = excluded.date_created,
+                date_modified = excluded.date_modified;
+            """)
+            defer { sqlite3_finalize(stmt) }
+            Self.bindText(stmt, 1, playlist.id.uuidString)
+            Self.bindText(stmt, 2, playlist.name)
+            Self.bindOptionalText(stmt, 3, playlist.folderID?.uuidString)
+            Self.bindText(stmt, 4, json)
+            sqlite3_bind_double(stmt, 5, playlist.dateCreated.timeIntervalSince1970)
+            sqlite3_bind_double(stmt, 6, playlist.dateModified.timeIntervalSince1970)
 
-        guard sqlite3_step(stmt) == SQLITE_DONE else {
-            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+            guard sqlite3_step(stmt) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(Self.errorMessage(handle))
+            }
+            try Self.insertChangeLogRow(
+                handle: handle,
+                entityType: .smartPlaylist,
+                entityID: playlist.id.uuidString,
+                op: .playlistMutation,
+                payloadJSON: "{}",
+                originDeviceID: originDeviceID,
+                updatedAt: playlist.dateModified
+            )
         }
-        try Self.insertChangeLogRow(
-            handle: handle,
-            entityType: .smartPlaylist,
-            entityID: playlist.id.uuidString,
-            op: .playlistMutation,
-            payloadJSON: "{}",
-            originDeviceID: originDeviceID,
-            updatedAt: playlist.dateModified
-        )
     }
 
     private func playlistFolderExists(_ id: UUID) throws -> Bool {
