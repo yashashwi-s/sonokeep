@@ -332,23 +332,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 if !columnBrowserSelections.isEmpty {
                     columnBrowserSelections.removeAll()
                 }
-                switch (oldValue, destination) {
-                case (_, .manualPlaylist):
-                    if case .manualPlaylist = oldValue {
-                        // Staying between manual playlists: reset to playlist order
-                    } else {
-                        previousNonPlaylistSortSpec = sortSpec
-                    }
-                    if sortSpec != TrackSortSpec(field: "trackNumber", ascending: true) {
-                        sortSpec = TrackSortSpec(field: "trackNumber", ascending: true)
-                    }
-                case (.manualPlaylist, _):
-                    if sortSpec.field == "trackNumber", let saved = previousNonPlaylistSortSpec {
-                        sortSpec = saved
-                    }
-                default:
-                    break
-                }
+                takeSortOrder(from: oldValue)
             }
             syncActiveTab()
             if destination != oldValue, !isSwitchingTabs, !isRestoringSessionState,
@@ -364,6 +348,28 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
         }
     }
+
+    /// A playlist opens in its own order, and the page after it in the order the lists had before.
+    private func takeSortOrder(from oldPage: SidebarDestination) {
+        switch (oldPage, destination) {
+        case (_, .manualPlaylist):
+            if case .manualPlaylist = oldPage {
+                // Staying between manual playlists: reset to playlist order
+            } else {
+                previousNonPlaylistSortSpec = sortSpec
+            }
+            if sortSpec != TrackSortSpec(field: "trackNumber", ascending: true) {
+                sortSpec = TrackSortSpec(field: "trackNumber", ascending: true)
+            }
+        case (.manualPlaylist, _):
+            if sortSpec.field == "trackNumber", let saved = previousNonPlaylistSortSpec {
+                sortSpec = saved
+            }
+        default:
+            break
+        }
+    }
+
     @Published public var pendingAlbumSelection: PendingAlbumSelection? = nil
     @Published public var pendingArtistName: String? = nil
     /// The song's own artist, for when the artist its album is filed under has no page.
@@ -371,6 +377,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published public var pendingFolderPath: String? = nil
     @Published public var activeAutoDJSeed: AutoDJSeed? = nil
     var previousNonPlaylistSortSpec: TrackSortSpec? = nil
+    /// The order of the playlist in each tab when the tab was left.
+    private var playlistSortsOfTabs: [UUID: (page: SidebarDestination, sort: TrackSortSpec)] = [:]
     @Published public var searchQuery: String = "" {
         didSet {
             syncActiveTab()
@@ -7792,9 +7800,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     public func selectTab(id: UUID) {
         guard let tab = tabs.first(where: { $0.id == id }) else { return }
+        let pageBefore = destination
+        if case .manualPlaylist = pageBefore, tabs.contains(where: { $0.id == activeTabID }) {
+            playlistSortsOfTabs[activeTabID] = (pageBefore, sortSpec)
+        }
         isSwitchingTabs = true
         activeTabID = tab.id
         destination = tab.destination
+        if destination != pageBefore {
+            takeSortOrder(from: pageBefore)
+            if let left = playlistSortsOfTabs[tab.id], left.page == destination, left.sort != sortSpec { sortSpec = left.sort }
+        }
         searchQuery = tab.searchQuery
         focusFilter = tab.focusFilter
         columnBrowserSelections = tab.columnBrowserSelections
@@ -7830,6 +7846,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public func closeTab(id: UUID) {
         guard tabs.count > 1, let idx = tabs.firstIndex(where: { $0.id == id }) else { return }
         customTitledTabIDs.remove(id)
+        playlistSortsOfTabs[id] = nil
         tabs.remove(at: idx)
         if activeTabID == id {
             let nextIdx = min(idx, tabs.count - 1)
