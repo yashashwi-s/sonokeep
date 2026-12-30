@@ -243,7 +243,8 @@ extension AppState {
             showSongIsGone(track)
             return (writtenURL, false)
         }
-        if !cleanSynced.isEmpty { updated.lyricsSyncedLRC = cleanSynced }
+        // Timed lyrics that were erased in the editor, or replaced by text without times, are gone too.
+        if !cleanSynced.isEmpty || replacingPlainText { updated.lyricsSyncedLRC = cleanSynced.isEmpty ? nil : cleanSynced }
         updated.lyricsPlain = cleanPlain.isEmpty ? LyricsManager.stripTimestamps(from: cleanSynced) : cleanPlain
         updated.hasLyricsFlag = true
         let isSaved = await saveLyricsInLibrary(of: updated, operationName: String(localized: "Lyrics Sidecar Saved"))
