@@ -216,15 +216,25 @@ extension LibraryDatabase {
     }
 
     /// One page of it. The index says between which two albums it lies, and only the songs of these and between them are put in order.
-    private func albumOrderPage(offset: Int, limit: Int) throws -> [Int64] {
+    /// Nil when that is too many: thousands of songs without an album are one album here.
+    private func albumOrderPage(offset: Int, limit: Int) throws -> [Int64]? {
         let page = try rowNumbers("SELECT t.rowid FROM tracks t ORDER BY \(Self.indexedAlbumOrder) LIMIT ? + 0 OFFSET ?;") { stmt in
             sqlite3_bind_int64(stmt, 1, Int64(limit))
             sqlite3_bind_int64(stmt, 2, Int64(offset))
         }
         guard let first = page.first, let last = page.last else { return [] }
         func album(_ row: Int64) -> String { "(SELECT effective_sort_album FROM tracks WHERE rowid = \(row))" }
-        let column = "t.effective_sort_album COLLATE MAC_LOCALIZED"
-        let before = try rowNumbers("SELECT t.rowid FROM tracks t WHERE \(column) = \(album(first)) ORDER BY \(Self.indexedAlbumOrder);").firstIndex(of: first) ?? 0
+        func isThere(_ condition: String) throws -> Bool { try rowNumbers("SELECT EXISTS(SELECT 1 FROM tracks t WHERE \(condition));") == [1] }
+        let column = "t.effective_sort_album COLLATE MAC_LOCALIZED", many = 5_000
+        let songs = try rowNumbers("SELECT t.rowid FROM tracks t WHERE \(column) = \(album(first)) ORDER BY \(Self.indexedAlbumOrder) LIMIT \(many);")
+        let others = try rowNumbers("SELECT t.rowid FROM tracks t WHERE \(column) = \(album(last)) LIMIT \(many);")
+        guard songs.count < many, others.count < many, let before = songs.firstIndex(of: first) else {
+            // The index is right as long as they are all of one kind.
+            let isOneAlbum = try isThere("t.rowid = \(last) AND \(column) = \(album(first))")
+            let hasBothKinds = try isThere("\(column) = \(album(first)) AND t.disc_number IS NULL")
+                && isThere("\(column) = \(album(first)) AND t.disc_number > -1000000")
+            return isOneAlbum && !hasBothKinds ? page : nil
+        }
         return try rowNumbers("""
         SELECT t.rowid FROM tracks t WHERE \(column) >= \(album(first)) AND \(column) <= \(album(last))
         ORDER BY \(Self.upwardAlbumOrder) LIMIT ? + 0 OFFSET ?;
@@ -339,7 +349,7 @@ extension LibraryDatabase {
                 sqlite3_bind_int64(stmt, 1, Int64(limit))
                 sqlite3_bind_int64(stmt, 2, Int64(start))
             }
-            return (try rowSummaries(page), nil)
+            if let page { return (try rowSummaries(page), nil) }
         }
         let rows = try orderedRows(request)
         guard start < rows.count else { return ([], rows.count) }
