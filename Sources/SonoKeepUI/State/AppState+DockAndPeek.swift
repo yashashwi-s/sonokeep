@@ -11,7 +11,8 @@ public extension AppState {
     func updateDockProgressBadgeIfNeeded() {
         DockTileProgressController.shared.update(
             enabled: preferences.dockProgressBadgeEnabled,
-            status: playbackStatus,
+            // The song that was paused for the radio is not what is heard.
+            status: isRadioPlayingInMenuBar ? .stopped : playbackStatus,
             elapsedSeconds: playbackProgress.currentTimeSeconds,
             durationSeconds: playbackProgress.durationSeconds,
             accent: preferences.accentColor

@@ -164,6 +164,27 @@ final class PlayerOutputChangeTests: XCTestCase {
         XCTAssertGreaterThan(report.seconds, 0.5)
     }
 
+    /// The playing song was put into another folder. With the next change of the output the music stopped.
+    func testASongWhoseFileWasMovedGoesOnOnANewOutput() async throws {
+        let songs = try songs([120_000])
+        let player = OfflinePlayer(songs: songs, speed: 1)
+        defer { player.close() }
+        let report = Report()
+        player.engine.onRestartFailed = { track, _, _ in report.song = track.id }
+        await player.play(songs)
+        await player.listen(30_000)
+        var moved = songs[0].track
+        moved.filePath = folder.appendingPathComponent("Moved.wav").path
+        try FileManager.default.moveItem(atPath: songs[0].track.filePath, toPath: moved.filePath)
+        player.engine.songFileDidMove(moved)
+        reopen(player.engine)
+        await player.settle()
+        await player.listen(20_000)
+        XCTAssertNil(report.song)
+        XCTAssertEqual(player.engine.status, .playing)
+        XCTAssertGreaterThan(player.runs().last?.lastFrame ?? 0, 35_000)
+    }
+
     /// A USB device that resets itself comes back under another number before anyone has looked.
     func testAnOutputThatComesBackUnderAnotherNumberIsNotLeftSilent() async throws {
         let songs = try songs([120_000])
@@ -252,6 +273,24 @@ final class PlayerOutputChangeTests: XCTestCase {
         player.engine.resume()
         await eventually { player.engine.status == .playing }
         XCTAssertTrue(player.engine.isRenderEventTimerRunning)
+    }
+
+    /// Pulled out while they played, headphones left their own correction and crossfeed on the speakers.
+    func testTheSettingsOfTheHeadphonesDoNotStayOnTheNextOutput() {
+        let engine = AudioPlaybackEngine()
+        let correction = HeadphoneProfile(id: "own-correction", name: "Mine", manufacturer: "", preampDb: -3, bands: [])
+        engine.registerHeadphoneProfile(correction)
+        engine.configureProtectedOutputForTesting(
+            device: output("Test Headphones", number: 900_003), bitPerfectEnabled: false, isExclusiveModeActive: false, isDoPActive: false
+        )
+        engine.updateDeviceSettings(PerDeviceAudioSettings(
+            deviceUID: "Test Headphones", preferredHeadphoneProfileID: correction.id, crossfeedOverride: .default
+        ))
+        XCTAssertEqual(engine.equalizer.headphoneProfile?.id, correction.id)
+        XCTAssertEqual(engine.crossfeedPreset, .default)
+        engine.handleActiveDeviceLost()
+        XCTAssertNil(engine.equalizer.headphoneProfile)
+        XCTAssertEqual(engine.crossfeedPreset, .off)
     }
 
     /// The menu shows the Mac's default output as chosen then, but the music stayed on the old one.
@@ -347,6 +386,29 @@ final class PlayerOutputChangeTests: XCTestCase {
         XCTAssertFalse(player.right[chosen...].contains { $0 > 0.032 }, "the next album was heard")
         XCTAssertEqual(player.runs().filter { $0.song == 1 }.last?.lastFrame, 89_999)
         XCTAssertTrue(player.engine.didStopForSleepTimer)
+    }
+
+    /// The first disc is not the whole album. The timer stopped the music there.
+    func testSleepAtTheEndOfTheAlbumPlaysTheSecondDiscToo() async throws {
+        let songs = [
+            try CountedSong(number: 1, frames: 60_000, album: "One (Disc 1)", in: folder),
+            try CountedSong(number: 2, frames: 60_000, album: "One (Disc 2)", in: folder),
+            try CountedSong(number: 3, frames: 60_000, album: "Two (Disc 1)", in: folder)
+        ]
+        let player = OfflinePlayer(songs: songs)
+        defer { player.close() }
+        var ended: [String] = []
+        await player.play(songs)
+        player.engine.setSleepTimerEndOfAlbum()
+        let goesOn = player.engine.onTrackFinished
+        player.engine.onTrackFinished = { track in
+            ended.append(track.album)
+            if ended.count < 2 { goesOn?(track) } // The app starts nothing after the sleep timer.
+        }
+        await player.listen(250_000)
+        XCTAssertEqual(ended, ["One (Disc 1)", "One (Disc 2)"])
+        XCTAssertTrue(player.engine.didStopForSleepTimer)
+        XCTAssertEqual(player.runs().map(\.song), [1, 2])
     }
 
     /// The timer can run out between two songs, while the next one is being chosen. It must not start then.

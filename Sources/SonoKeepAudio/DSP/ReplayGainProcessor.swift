@@ -239,17 +239,16 @@ public final class ReplayGainProcessor: @unchecked Sendable {
         to next: Track,
         settings: ReplayGainSettings,
         isSequentialAlbumPlayback: Bool,
+        nextPlaysInAlbum: Bool? = nil,
         channels: (from: Int, to: Int) = (2, 2)
     ) -> Float {
-        func gain(_ track: Track, _ channels: Int) -> Float {
-            let result = compute(
-                track: track, settings: settings, isSequentialAlbumPlayback: isSequentialAlbumPlayback, channels: channels
-            )
+        func gain(_ track: Track, _ channels: Int, _ playsInAlbum: Bool) -> Float {
+            let result = compute(track: track, settings: settings, isSequentialAlbumPlayback: playsInAlbum, channels: channels)
             return result.isActive ? result.linearGain : 1.0
         }
-        let outgoing = gain(current, channels.from)
+        let outgoing = gain(current, channels.from, isSequentialAlbumPlayback)
         guard outgoing > 1e-6 else { return 1.0 }
-        let ratio = gain(next, channels.to) / outgoing
+        let ratio = gain(next, channels.to, nextPlaysInAlbum ?? isSequentialAlbumPlayback) / outgoing
         return ratio.isFinite ? max(0.05, min(20.0, ratio)) : 1.0
     }
 

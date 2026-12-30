@@ -40,7 +40,7 @@ public struct LyricsSyncStudioSheet: View {
 
     private var currentPlaybackSeconds: Double {
         if appState.currentTrack?.id == track.id {
-            return appState.playbackProgress.currentTimeSeconds
+            return appState.placeHeardNow
         }
         return 0
     }

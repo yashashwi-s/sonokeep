@@ -96,6 +96,83 @@ final class PlaceInRecordingTests: XCTestCase {
         XCTAssertEqual(place, 30, accuracy: 3)
     }
 
+    /// Asleep in the middle of a long recording: the next day it began again at 0:00.
+    func testTheSleepTimerKeepsThePlaceAndPlayGoesOnThere() async throws {
+        let songs = try await playRecording()
+        state.playbackEngine.startSleepTimer(minutes: 0.05, fadeOutSeconds: 0.5)
+        await eventually(within: 20) { self.state.playbackEngine.status == .stopped && self.state.playbackStatus == .stopped }
+        XCTAssertEqual(state.playbackStatus, .stopped)
+        try await eventually { try await self.savedPlace(of: songs[0]) > 0 }
+        let place = try await savedPlace(of: songs[0])
+        XCTAssertGreaterThan(place, 27)
+        XCTAssertLessThan(place, 70)
+        state.togglePlayPause()
+        await assertGoesOn(in: songs[0])
+    }
+
+    /// Tags were written and the file was put into its folder while it played. The player must know where it is now.
+    func testThePlayerHearsOfTheNewPlaceOfTheFile() async throws {
+        var song = try await playRecording()[0]
+        let place = folder.appendingPathComponent("Moved.wav")
+        try FileManager.default.moveItem(atPath: song.filePath, toPath: place.path)
+        song.filePath = place.path
+        state.applyUpsertedTracks([song])
+        XCTAssertEqual(state.currentTrack?.filePath, place.path)
+        XCTAssertEqual(state.playbackEngine.currentTrack?.filePath, place.path)
+        XCTAssertEqual(state.playbackEngine.status, .playing)
+    }
+
+    /// The samples start elsewhere. A song clicked while they play must not make that the place of the recording.
+    func testASongClickedDuringTheNeedleDropKeepsThePlace() async throws {
+        let songs = try await playRecording()
+        state.stopPlayback()
+        try await eventually { try await self.savedPlace(of: songs[0]) > 0 }
+        await eventually { self.state.playbackStatus == .stopped }
+        await state.startNeedleDrop(secondsPerTrack: 60, startFraction: 0.1)
+        await eventually { self.state.playbackEngine.status == .playing && self.state.playbackEngine.liveCurrentTimeSeconds >= 7 }
+        await state.playTracks([songs[1]])
+        XCTAssertFalse(state.isNeedleDropActive)
+        try await Task.sleep(for: .milliseconds(200))
+        let place = try await savedPlace(of: songs[0])
+        XCTAssertEqual(place, 30, accuracy: 3)
+    }
+
+    /// The only output is gone, for example because the sound service of macOS starts again. Play began at 0:00.
+    func testPlayGoesOnWhereTheLastOutputWasLost() async throws {
+        let songs = try await playRecording()
+        await eventually { self.state.lastObservedPlaybackTime >= 30 }
+        state.playbackEngine.onOutputDeviceLostStop?("DAC")
+        XCTAssertEqual(state.currentTimeSeconds, 30, accuracy: 3)
+        try await eventually { try await self.savedPlace(of: songs[0]) > 0 }
+        await eventually { self.state.playbackStatus == .stopped }
+        XCTAssertEqual(state.currentTimeSeconds, 30, accuracy: 3)
+        state.togglePlayPause()
+        await assertGoesOn(in: songs[0])
+    }
+
+    /// Compare A/B and the blind test use the same engine, which forgot the recording.
+    func testListeningToAComparisonKeepsThePlace() async throws {
+        let songs = try await playRecording()
+        await state.auditionABXTrack(songs[1])
+        XCTAssertTrue(state.playbackEngine.isPrivateABXAuditionActive)
+        state.endABXBlindSession()
+        await eventually { self.state.playbackStatus == .stopped }
+        try await eventually { try await self.savedPlace(of: songs[0]) > 0 }
+        let place = try await savedPlace(of: songs[0])
+        XCTAssertEqual(place, 30, accuracy: 3)
+        state.togglePlayPause()
+        await assertGoesOn(in: songs[0])
+    }
+
+    /// Paused with a media key, the place was only saved at Quit, and lost when the Mac went down before that.
+    func testPauseWithAMediaKeySavesThePlace() async throws {
+        let songs = try await playRecording()
+        await state.handlePause()
+        try await eventually { try await self.savedPlace(of: songs[0]) > 0 }
+        let place = try await savedPlace(of: songs[0])
+        XCTAssertEqual(place, 30, accuracy: 3)
+    }
+
     func testNextAfterStopKeepsThePlace() async throws {
         let songs = try await playRecording()
         await state.handleStop()

@@ -30,7 +30,7 @@ struct CountedSong {
     static let scale = Float(1 << 23)
 
     let number: Int
-    let track: Track
+    var track: Track
     let left: [Float]
     var frames: Int { left.count }
 
@@ -112,6 +112,8 @@ final class OfflinePlayer {
     /// Set false for a device that plays silence when the reader is late, as real ones do.
     var waitsForTheReader = true
     var preloadsNext = true
+    /// What the app says about songs beside others of their album.
+    var playsInAlbum: [Int: Bool] = [:]
     var speed: Double
     private var device: Task<Void, Never>?
     private var starvedSince: ContinuousClock.Instant?
@@ -244,7 +246,7 @@ final class OfflinePlayer {
     func playCurrent(at seconds: Double = 0) async {
         guard let id = queue.currentTrackID, let song = songsByID[id] else { return }
         do {
-            try await engine.play(track: song.track, startAt: seconds)
+            try await engine.play(track: song.track, startAt: seconds, playsInAlbum: playsInAlbum[song.number])
             preload()
         } catch {
             problem("song \(song.number) does not play: \(error)")
@@ -264,7 +266,7 @@ final class OfflinePlayer {
             engine.preloadNext(track: nil)
             return
         }
-        engine.preloadNext(track: song.track)
+        engine.preloadNext(track: song.track, playsInAlbum: playsInAlbum[song.number])
     }
 
     private func songEnded(_ track: Track) async {

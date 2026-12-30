@@ -1102,6 +1102,14 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate, NSPopo
 private final class ConstrainedMiniPlayerPanel: NSPanel {
     var lockedContentMinSize: NSSize?
     var lockedContentMaxSize: NSSize?
+    var onSpace: (() -> Void)?
+
+    /// Only keys that nothing in the panel has used come here, such as Space without a button chosen with the keyboard.
+    override func keyDown(with event: NSEvent) {
+        guard event.keyCode == 49, let onSpace,
+              event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]) else { return super.keyDown(with: event) }
+        if !event.isARepeat { onSpace() }
+    }
 
     override var minSize: NSSize {
         get {
@@ -1449,6 +1457,7 @@ public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
             newPanel.titlebarAppearsTransparent = true
             newPanel.standardWindowButton(.zoomButton)?.isEnabled = false
             newPanel.delegate = self
+            newPanel.onSpace = { [weak self] in self?.appState.togglePlayPause() }
 
             attachContent(to: newPanel)
 

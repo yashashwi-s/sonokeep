@@ -242,7 +242,8 @@ public enum SKKeyboardNavigation {
 public extension AppState {
     /// Seeks playback relative to the current time by `deltaSeconds`, clamped to `[0, duration]`.
     func seekRelative(by deltaSeconds: Double) {
-        guard let track = currentTrack else { return }
+        // A shortcut would move the song that was paused for the radio, and nobody would notice.
+        guard let track = currentTrack, !internetRadioPlayer.isOn else { return }
         let duration = max(durationSeconds, track.effectiveDurationSeconds)
         let target = SKKeyboardNavigation.clampedSeekTarget(
             currentSeconds: currentTimeSeconds,

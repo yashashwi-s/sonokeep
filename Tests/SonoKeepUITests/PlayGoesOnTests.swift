@@ -1,3 +1,4 @@
+import AppKit
 import Darwin
 import XCTest
 import SonoKeepTestSupport
@@ -219,6 +220,122 @@ final class PlayGoesOnTests: XCTestCase {
         XCTAssertGreaterThan(state.queueManager.queue.count, 2)
         let goesOn = await eventually(within: 3) { (self.state.queueManager.currentIndex ?? 0) > 1 }
         XCTAssertTrue(goesOn)
+    }
+
+    /// Auto-DJ only added songs when one had ended. With Next, or a click on the last row, the music ran out.
+    func testAutoDJAddsSongsWhenGoingOnWithNext() async throws {
+        try await addSilentRows(40)
+        state.updateAutoDJRules {
+            $0.refillBatchSize = 5
+            $0.refillThreshold = 3
+            $0.minRating = 0
+            $0.recentlyPlayedHours = 0
+            $0.artistSeparation = 0
+        }
+        state.queueManager.replaceQueue([songs[0].id, songs[1].id], startAt: 0)
+        state.syncQueueSnapshot()
+        state.currentTrack = songs[0]
+        state.playbackStatus = .playing
+        await state.startContinuousAutoDJ(seed: .neverPlayed)
+        XCTAssertEqual(state.autoDJRunState, .running)
+        let before = state.queueManager.queue.count
+        XCTAssertEqual(before, 7)
+        for _ in 0..<4 { await state.nextTrack() }
+        let hasMore = await eventually(within: 5) { self.state.queueManager.queue.count > before }
+        XCTAssertTrue(hasMore)
+
+        let filled = state.queueManager.queue.count
+        await state.jumpToQueueIndex(filled - 1)
+        let hasMoreAgain = await eventually(within: 5) { self.state.queueManager.queue.count > filled }
+        XCTAssertTrue(hasMoreAgain)
+    }
+
+    /// The rows after the playing song were taken out one by one. At its end the music stopped, and then the new songs came.
+    func testAutoDJIsWaitedForAtTheEndOfTheQueue() async throws {
+        try await addSilentRows(40)
+        state.updateAutoDJRules {
+            $0.refillBatchSize = 5
+            $0.minRating = 0
+            $0.recentlyPlayedHours = 0
+            $0.artistSeparation = 0
+        }
+        state.queueManager.replaceQueue([songs[0].id, songs[1].id], startAt: 0)
+        state.syncQueueSnapshot()
+        state.currentTrack = songs[0]
+        state.playbackStatus = .playing
+        await state.startContinuousAutoDJ(seed: .neverPlayed)
+        while state.queueManager.queue.count > 1 { state.removeQueueItem(at: 1) }
+        XCTAssertEqual(state.autoDJRunState, .running)
+        await state.handleTrackDidFinish(songs[0])
+        XCTAssertGreaterThan(state.queueManager.currentIndex ?? 0, 0)
+        state.playbackStatus = .stopped
+    }
+
+    /// A hotkey or a remote control for Previous put the song that was paused for the radio back to its beginning.
+    func testPreviousWhileTheRadioIsHeardLeavesThePausedSong() async throws {
+        songs = MacRobot.songs(2)
+        for index in songs.indices { songs[index].durationSeconds = 200 }
+        try await state.database.upsertTracks(songs)
+        let session = SavedQueue(name: "Evening", trackIDs: songs.map(\.id), currentIndex: 1, currentPositionSeconds: 50)
+        try await state.database.upsertSavedQueue(session)
+        await state.restoreListeningSession(id: session.id, autoPlay: false)
+        state.playInternetRadioStation(InternetRadioStation(name: "Nowhere", streamURL: "https://radio.invalid/stream"))
+        XCTAssertTrue(state.internetRadioPlayer.isOn)
+        await state.previousTrack()
+        state.seekRelative(by: 30)
+        XCTAssertEqual(state.currentTimeSeconds, 50, accuracy: 0.1)
+        XCTAssertEqual(state.queueManager.currentIndex, 1)
+        state.internetRadioPlayer.stop()
+        await state.previousTrack()
+        XCTAssertEqual(state.currentTimeSeconds, 0, accuracy: 0.1)
+    }
+
+    /// Playback Follows Cursor: the song after this one in the queue stayed ready to join, so with a crossfade it was mixed in
+    /// before the song that was selected meanwhile.
+    func testASongSelectedMeanwhileTakesThePlaceOfTheOneMadeReady() async throws {
+        try await addSilentRows(4)
+        defer { state.setPlaybackFollowsCursor(false) }
+        state.setPlaybackFollowsCursor(true)
+        state.queueManager.replaceQueue([songs[0].id, songs[1].id], startAt: 0)
+        state.syncQueueSnapshot()
+        state.currentTrack = songs[0]
+        state.playbackStatus = .playing
+        state.selectedTrackIDs = [songs[0].id]
+        XCTAssertEqual(state.playbackEngine.nextTrack?.id, songs[1].id)
+        state.selectedTrackIDs = [songs[3].id]
+        XCTAssertNil(state.playbackEngine.nextTrack)
+        state.selectedTrackIDs = [songs[1].id]
+        XCTAssertEqual(state.playbackEngine.nextTrack?.id, songs[1].id)
+        state.playbackStatus = .stopped
+    }
+
+    /// A drive went away after its songs were queued. The music stopped at the third of them, and Next at the first, although
+    /// a song on another drive came after them.
+    func testSongsOfADriveThatIsAwayArePassedOver() async throws {
+        try await addSilentRows(6, offline: [1, 2, 3, 4])
+        state.queueManager.replaceQueue(songs.map(\.id), startAt: 0)
+        state.syncQueueSnapshot()
+        state.currentTrack = songs[0]
+        await state.handleTrackDidFinish(songs[0])
+        XCTAssertEqual(state.queueManager.currentIndex, 5)
+
+        state.queueManager.replaceQueue(songs.map(\.id), startAt: 0)
+        state.syncQueueSnapshot()
+        await state.nextTrack()
+        XCTAssertEqual(state.queueManager.currentIndex, 5)
+
+        // Nothing else follows: that is said.
+        state.queueManager.replaceQueue(songs.prefix(5).map(\.id), startAt: 0)
+        state.syncQueueSnapshot()
+        state.toast = nil
+        await state.nextTrack()
+        XCTAssertEqual(state.toast?.isError, true)
+        XCTAssertEqual(state.playbackEngine.status, .stopped)
+        XCTAssertEqual(state.queueManager.currentIndex, 0)
+        state.toast = nil
+        await state.handleTrackDidFinish(songs[0])
+        XCTAssertEqual(state.queueManager.currentIndex, 0)
+        XCTAssertEqual(state.toast?.isError, true)
     }
 
     /// The song played, was taken out of the queue and stopped. Play then began the song before it.
@@ -812,6 +929,59 @@ final class PlayGoesOnTests: XCTestCase {
         XCTAssertEqual(state.playbackEngine.currentTrack?.id, songs[2].id, "The queue and the music must agree")
     }
 
+    /// The next sample began by itself a few seconds after Pause.
+    func testPauseHoldsTheNeedleDrop() async throws {
+        try await addRealSongs(seconds: [40, 40, 40])
+        await state.playTracks(songs)
+        await eventually { self.state.playbackStatus == .playing }
+        await state.startNeedleDrop(secondsPerTrack: 1)
+        await eventually { self.state.currentTrack?.id == self.songs[1].id && self.state.playbackEngine.status == .playing }
+        state.togglePlayPause()
+        XCTAssertEqual(state.playbackEngine.status, .paused)
+        let song = state.currentTrack?.id
+        await pause(2.5)
+        XCTAssertEqual(state.playbackEngine.status, .paused)
+        XCTAssertEqual(state.currentTrack?.id, song)
+        XCTAssertTrue(state.isNeedleDropActive)
+        state.stopPlayback()
+        XCTAssertFalse(state.isNeedleDropActive)
+        // After Stop it begins at once, in the middle of the song.
+        await state.startNeedleDrop(secondsPerTrack: 60)
+        XCTAssertEqual(state.playbackEngine.status, .playing)
+        await eventually { self.state.playbackEngine.liveCurrentTimeSeconds >= 9 }
+        XCTAssertEqual(state.playbackEngine.liveCurrentTimeSeconds, 10, accuracy: 4)
+        state.stopNeedleDrop()
+    }
+
+    /// A few seconds later the next sample took the place of the station, or of the song that was clicked.
+    func testAStationOrASongThatIsClickedEndsTheNeedleDrop() async throws {
+        try await addSilentRows(4)
+        state.queueManager.replaceQueue(songs.map(\.id), startAt: 0)
+        state.syncQueueSnapshot()
+        state.currentTrack = songs[0]
+        await state.startNeedleDrop(secondsPerTrack: 60)
+        XCTAssertTrue(state.isNeedleDropActive)
+        state.playInternetRadioStation(InternetRadioStation(name: "Nowhere", streamURL: "https://radio.invalid/stream"))
+        XCTAssertFalse(state.isNeedleDropActive)
+        state.internetRadioPlayer.stop()
+
+        await state.startNeedleDrop(secondsPerTrack: 60)
+        XCTAssertTrue(state.isNeedleDropActive)
+        await state.playTracks([songs[3]])
+        XCTAssertFalse(state.isNeedleDropActive)
+
+        await state.startNeedleDrop(secondsPerTrack: 60)
+        XCTAssertTrue(state.isNeedleDropActive)
+        await state.jumpToQueueIndex(0)
+        XCTAssertFalse(state.isNeedleDropActive)
+
+        await state.startNeedleDrop(secondsPerTrack: 60)
+        XCTAssertTrue(state.isNeedleDropActive)
+        state.startABXBlindSession()
+        XCTAssertFalse(state.isNeedleDropActive, "The next sample would end the blind test")
+        state.endABXBlindSession()
+    }
+
     /// A station clicked while a song is still opening is the last thing that was asked for.
     func testAStationClickedWhileASongOpensStaysOn() async throws {
         try await addRealSongs(seconds: [20])
@@ -826,6 +996,99 @@ final class PlayGoesOnTests: XCTestCase {
         // This station cannot be reached and may have given up by itself. Switched off by the song, it says no error.
         let radio = state.internetRadioPlayer
         XCTAssertTrue(radio.activeStation != nil || radio.lastError != nil)
+    }
+
+    /// ReplayGain in the mode Auto was the same as Album on the Mac: nothing told the player which songs stand alone.
+    func testSongsBesideOthersOfTheirAlbumKeepItsLevelAndOthersTheirOwn() async throws {
+        songs = MacRobot.songs(5)
+        for (index, album) in ["One", "One", "Two", "Three", "Three"].enumerated() { songs[index].album = album }
+        try await state.database.upsertTracks(songs)
+        await state.reloadTracksFromDatabase()
+        state.queueManager.replaceQueue(songs.map(\.id), startAt: 0)
+        state.syncQueueSnapshot()
+        XCTAssertEqual((0..<5).map { state.playsInAlbum(at: $0) }, [true, true, false, true, true])
+
+        // The player is told, for the song that starts and for the one after it.
+        try await addRealSongs(seconds: [3, 20])
+        await state.playTracks(songs)
+        XCTAssertFalse(state.playbackEngine.isSequentialAlbumPlayback)
+        songs[1].album = songs[0].album
+        try await state.database.upsertTracks(songs)
+        await state.reloadTracksFromDatabase()
+        await state.playTracks(songs)
+        XCTAssertTrue(state.playbackEngine.isSequentialAlbumPlayback)
+        await eventually { self.state.currentTrack?.id == self.songs[1].id }
+        XCTAssertTrue(state.playbackEngine.isSequentialAlbumPlayback)
+    }
+
+    /// The Listening Flight and the excerpts of the music pages were heard together with the station.
+    func testTheRadioAndAnExcerptAreNotHeardTogether() async throws {
+        let station = InternetRadioStation(name: "Nowhere", streamURL: "https://radio.invalid/stream")
+        state.playInternetRadioStation(station)
+        XCTAssertTrue(state.internetRadioPlayer.isOn)
+        var hasEnded = false
+        let token = try await state.privateListen.acquire(state, owner: UUID()) { hasEnded = true }
+        XCTAssertNil(state.internetRadioPlayer.activeStation)
+        await pause(0.2)
+        XCTAssertFalse(hasEnded)
+        // The station cannot be reached and may give up before anybody looks.
+        for _ in 0..<10 where !hasEnded {
+            state.playInternetRadioStation(station)
+            await eventually(within: 1) { hasEnded || !self.state.internetRadioPlayer.isOn }
+        }
+        XCTAssertTrue(hasEnded, "The station takes over")
+        state.privateListen.finish(token)
+    }
+
+    /// After a click on the mini player Space only beeped.
+    func testSpaceInTheMiniPlayer() throws {
+        let mini = FloatingMiniPlayerController(appState: state)
+        mini.show()
+        defer { mini.close() }
+        let panel = try XCTUnwrap(mini.panelForTesting)
+        state.playInternetRadioStation(InternetRadioStation(name: "Nowhere", streamURL: "https://radio.invalid/stream"))
+        XCTAssertNotNil(state.internetRadioPlayer.activeStation)
+        let space = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber, context: nil,
+            characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49
+        ))
+        panel.keyDown(with: space)
+        XCTAssertNil(state.internetRadioPlayer.activeStation, "Space ends the radio, as in the window")
+    }
+
+    /// The message only stood on the page of the stations. Elsewhere the music stopped without a word.
+    func testAStationThatIsGoneSaysSoOnEveryPage() async throws {
+        state.destination = .allTracks
+        state.playInternetRadioStation(InternetRadioStation(name: "Nowhere", streamURL: "https://radio.invalid/stream"))
+        state.internetRadioPlayer.handleStreamFailure("Gone")
+        await eventually(within: 3) { self.state.toast?.isError == true }
+        XCTAssertEqual(state.toast?.detail?.contains("Gone"), true)
+        state.toast = nil
+        state.destination = .radio
+        state.radioWorkspaceMode = .liveRadio
+        state.playInternetRadioStation(InternetRadioStation(name: "Nowhere", streamURL: "https://radio.invalid/stream"))
+        state.internetRadioPlayer.handleStreamFailure("Gone again")
+        await pause(0.3)
+        XCTAssertNil(state.toast, "The page says it itself")
+    }
+
+    /// Only the bookmarks of the song that was paused for the radio did nothing: it moved unheard behind the station.
+    func testABookmarkOfTheSongPausedForTheRadioIsHeard() async throws {
+        try await addRealSongs(seconds: [40])
+        await state.playTracks(songs)
+        await eventually { self.state.playbackStatus == .playing }
+        state.playInternetRadioStation(InternetRadioStation(name: "Nowhere", streamURL: "https://radio.invalid/stream"))
+        await eventually { self.state.playbackStatus == .paused }
+        XCTAssertEqual(state.playbackStatus, .paused)
+        // The station cannot be reached and may have given up by itself.
+        if !state.internetRadioPlayer.isOn {
+            state.playInternetRadioStation(InternetRadioStation(name: "Nowhere", streamURL: "https://radio.invalid/stream"))
+        }
+        await state.jumpToBookmark(TrackBookmark(trackID: songs[0].id, trackPath: songs[0].filePath, positionSeconds: 20, name: "Solo"))
+        XCTAssertFalse(state.internetRadioPlayer.isOn)
+        await eventually { self.state.playbackEngine.status == .playing }
+        XCTAssertEqual(state.playbackEngine.status, .playing)
+        XCTAssertEqual(state.playbackEngine.liveCurrentTimeSeconds, 20, accuracy: 4)
     }
 
     /// The rows of the lists come without their lyrics. The lyrics page of the theater, the gatefold and the remote control

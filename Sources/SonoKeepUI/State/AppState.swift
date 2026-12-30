@@ -592,6 +592,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     private(set) var stoppedBecauseSongEnded = false
     /// Where Play goes on in the song on the player, after a queue or session came back without playing.
     private var placeToStart: (trackID: UUID, seconds: Double)?
+    /// The song of the last sample, until another one is started.
+    private var sampledTrackID: UUID?
     /// Where recordings were left, or nil for "at the beginning", since the app was started. Pages of a large library hold
     /// their own copies of songs, and those still have the place from before.
     var placesInRecordings: [UUID: Double?] = [:]
@@ -928,6 +930,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     cachedSelectedTracksValue = []
                 }
                 refreshResolvedSelectedTracksIfNeeded()
+                // The song chosen now comes next. The one from the queue was ready to join and could be heard before it.
+                if playbackFollowsCursor, !isSecondaryWindow, playbackStatus == .playing || playbackStatus == .paused {
+                    preloadNextInEngine()
+                }
             }
         }
     }
@@ -1927,6 +1933,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 || oldValue?.cueStartSeconds != currentTrack?.cueStartSeconds
                 || oldValue?.cueEndSeconds != currentTrack?.cueEndSeconds {
                 scheduleUnifiedWaveformLoad(for: currentTrack)
+            }
+            if !isSecondaryWindow, let song = currentTrack, let playing = playbackEngine.currentTrack, playing.id == song.id,
+               playing.filePath != song.filePath {
+                playbackEngine.songFileDidMove(song)
             }
             if oldValue?.artworkHash != currentTrack?.artworkHash {
                 refreshStudioArtwork()
@@ -3596,7 +3606,26 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             .combineLatest(internetRadioPlayer.$pausedStation, internetRadioPlayer.$liveTitle, internetRadioPlayer.$isPlaying)
             .dropFirst()
             .debounce(for: .milliseconds(50), scheduler: DispatchQueue.main)
-            .sink { [weak self] _ in self?.updateExternalNowPlaying() }
+            .sink { [weak self] _ in
+                self?.updateExternalNowPlaying()
+                self?.updateDockProgressBadgeIfNeeded()
+            }
+            .store(in: &cancellables)
+
+        // A station that is gone for good says so on its own page. On any other page the music just stopped.
+        internetRadioPlayer.$lastError
+            .compactMap { $0 }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] message in
+                guard let self else { return }
+                let window = self.windowInFront
+                guard window.destination != .radio || window.radioWorkspaceMode != .liveRadio
+                        || window.isInNowPlaying || window.theaterPresented else { return }
+                let station = self.internetRadioPlayer.pausedStation?.name
+                self.showToast(
+                    String(localized: "Playback Error"), detail: station.map { "\($0): \(message)" } ?? message, isError: true
+                )
+            }
             .store(in: &cancellables)
 
         // Mirror AudioPlaybackEngine published properties cleanly. `RunLoop.main` would hold these back while a menu is
@@ -3614,6 +3643,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.updateIdleSleepAssertionForCurrentPlaybackState()
                 self.handleHearingDoseStatusChanged(status)
                 guard !self.isABXBlindSessionActive && !self.playbackEngine.isPrivateABXAuditionActive else { return }
+                // The button in the window saves the place itself. Media keys, unplugged headphones and the radio pause too.
+                if status == .paused, let track = self.currentTrack { self.saveListeningState(of: track) }
                 self.handleAlbumSessionPlaybackStatusChanged(status)
                 self.updateExternalNowPlaying()
                 self.updateDockProgressBadgeIfNeeded()
@@ -3821,10 +3852,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
 
         playbackEngine.onSleepTimerExpired = { [weak self] in
+            // At once and not in the task: by then the stopped engine has reported 0:00.
+            self?.savePlaceOfStoppedEngine()
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 // With only the radio on, the engine reports the end as early as the fade-out has to begin.
                 self.internetRadioPlayer.fadeOut(over: self.playbackEngine.sleepTimer.fadeOutSeconds, stopping: true)
+                self.stopNeedleDrop()
                 self.endAlbumSessionOnInterrupt()
             }
         }
@@ -3847,6 +3881,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
 
         playbackEngine.onOutputDeviceLostStop = { [weak self] disconnectedName in
+            // At once, before the time of the stopped engine arrives. Play goes on in the same song from where it stopped.
+            if let self, !self.isABXBlindSessionActive {
+                self.savePlaceOfStoppedEngine()
+                let place = self.lastObservedPlaybackTime
+                if place > 0, self.placeToStart == nil, let shown = self.currentTrack, self.queueManager.currentTrackID == shown.id {
+                    self.wait(in: shown, at: place)
+                }
+            }
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.endAlbumSessionOnInterrupt()
@@ -5314,7 +5356,16 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     func newPlayWish() -> UInt64 {
         let player = primaryState ?? self
         player.playWishCount &+= 1
+        player.endNeedleDropForChoice()
         return player.playWishCount
+    }
+
+    /// A song, a station or a comparison was chosen. The needle drop would leave it after a few seconds.
+    func endNeedleDropForChoice() {
+        guard isNeedleDropActive else { return }
+        // Where the sample is does not count as the place in that song.
+        sampledTrackID = currentTrack?.id
+        stopNeedleDrop()
     }
 
     /// `place` tells which of the songs in `contextTracks` it is. Without it, a song that a playlist holds twice plays from
@@ -6008,8 +6059,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         if queueManager.jumpTo(index: index) != nil {
+            endNeedleDropForChoice()
             syncQueueSnapshot()
             await startPlaybackOfCurrentQueueTrack()
+            scheduleAutoDJTopUpIfNeeded()
         }
     }
 
@@ -6261,9 +6314,23 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             savingOutgoing = saveListeningState(of: outgoing)
         }
         cancelFadeOutAndStop(restoreVolume: true)
-        if queueManager.nextTrack(manual: true) != nil {
+        // Songs of a drive that is away are passed over. With nothing behind them the queue stays where it is.
+        let before = queueManager.snapshot()
+        var nextID = queueManager.nextTrack(manual: true)
+        var away: [Track] = []
+        while away.count < queueManager.queue.count, let song = nextID.flatMap({ queuedTrack(for: $0) }), song.isOffline {
+            away.append(song)
+            nextID = queueManager.nextTrack(manual: true)
+        }
+        if nextID == nil, !away.isEmpty {
+            queueManager.restore(from: before)
+            saySongsAreOffline(away)
+        }
+        if nextID != nil {
             syncQueueSnapshot()
             await startPlaybackOfCurrentQueueTrack()
+            // Going on with Next, one would come to the end of the queue before a song has ended and called for more.
+            scheduleAutoDJTopUpIfNeeded()
         } else {
             playbackCommandCount &+= 1
             stoppedBecauseSongEnded = true
@@ -6287,7 +6354,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// stopped, the time belongs to another song or is 0:00, and saving that would lose the place.
     private func placeNow(in track: Track) -> Double? {
         guard playbackEngine.status == .playing || playbackEngine.status == .paused,
-              playbackEngine.currentTrack?.id == track.id,
+              playbackEngine.currentTrack?.id == track.id, track.id != sampledTrackID,
               !playbackEngine.isPrivateABXAuditionActive, !isNeedleDropActive else { return nil }
         return playbackEngine.liveCurrentTimeSeconds
     }
@@ -6323,6 +6390,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         if blockedByBlindTest() { return }
+        // The song paused for the radio would silently go back to its beginning. The buttons in the windows are off then.
+        if internetRadioPlayer.isOn { return }
         cancelFadeOutAndStop(restoreVolume: true)
         if placeToStart != nil, playbackEngine.status == .stopped, currentTimeSeconds > 3.0 {
             seek(to: 0)
@@ -6407,6 +6476,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             // Not awaited: the new track must not wait for the database.
             saveListeningState(of: previousTrack)
         }
+        sampledTrackID = nil
         guard let tid = queueManager.currentTrackID,
               var track = await resolveFullTrack(id: tid),
               // In a large library a song may come from the database. Next was pressed again meanwhile, and that song has started.
@@ -6437,7 +6507,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         playbackProgress.durationSeconds = track.effectiveDurationSeconds
 
         do {
-            try await playbackEngine.play(track: track, startAt: start)
+            try await playbackEngine.play(track: track, startAt: start, playsInAlbum: playsInAlbum(at: queueManager.currentIndex))
             guard playbackCommandCount == commandCount, playbackEngine.status != .stopped else { return .overtaken }
             if start > 0 { self.lastObservedPlaybackTime = start }
             if place == nil, shouldResume, let pos = savedResume {
@@ -6608,6 +6678,26 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         return data
     }
 
+    /// Whether the song at `index` of the queue stands beside another one of its album. With ReplayGain in the mode Auto it
+    /// then keeps the level it has on the album, and alone or among songs of others its own, as on the iPhone.
+    func playsInAlbum(at index: Int?) -> Bool {
+        let queue = queueManager.queue
+        guard let index, queue.indices.contains(index), let song = queuedTrack(for: queue[index]) else { return true }
+        let album = AlbumGrouper.canonicalAlbumKey(for: song)
+        let beside = [index - 1, index + 1].filter(queue.indices.contains)
+        let known = beside.compactMap { queuedTrack(for: queue[$0]) }
+        // In a large library a song beside it may still be read. Then it stays with the level of the album.
+        return known.contains { AlbumGrouper.canonicalAlbumKey(for: $0) == album } || known.count < beside.count
+    }
+
+    /// The same for the song that `trackIDWhenSongEnds` names.
+    private var nextPlaysInAlbum: Bool {
+        let queue = queueManager.queue
+        guard let index = queueManager.currentIndex, queue.indices.contains(index) else { return playsInAlbum(at: 0) }
+        if queueManager.trackIDWhenSongEnds == queue[index], queueManager.repeatMode == .one { return playsInAlbum(at: index) }
+        return playsInAlbum(at: index + 1 < queue.count ? index + 1 : 0)
+    }
+
     internal func preloadNextInEngine() {
         if shouldSuppressNextTrackPreloadForWaveN() {
             playbackEngine.preloadNext(track: nil)
@@ -6616,7 +6706,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if let nextID = queueManager.trackIDWhenSongEnds {
             if let nextTrack = tracksByID[nextID] ?? resolvedTrackCache[nextID] {
                 if !nextTrack.isOffline {
-                    playbackEngine.preloadNext(track: nextTrack)
+                    playbackEngine.preloadNext(track: nextTrack, playsInAlbum: nextPlaysInAlbum)
                 } else {
                     playbackEngine.preloadNext(track: nil)
                 }
@@ -6626,7 +6716,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     // The queue may have been changed while the song was read, and another one is ready by now.
                     guard !resolved.isOffline, !self.stopAfterCurrent, !self.shouldSuppressNextTrackPreloadForWaveN(),
                           self.queueManager.trackIDWhenSongEnds == nextID else { return }
-                    self.playbackEngine.preloadNext(track: resolved)
+                    self.playbackEngine.preloadNext(track: resolved, playsInAlbum: self.nextPlaysInAlbum)
                 }
             }
         } else {
@@ -6798,6 +6888,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
 
+        // Auto-DJ is still choosing what follows, for example after the last songs were taken out of the queue.
+        if autoDJRunState.isRunning, queueManager.trackIDWhenSongEnds == nil, let choosing = autoDJTopUpTask {
+            await choosing.value
+            guard playbackCommandCount == commandCount else { return }
+        }
         await advanceToNextPlayableTrack()
         // Nothing came after the song that broke off, so Play goes on in it.
         if brokeOff, playbackCommandCount == commandCount, playbackEngine.status == .stopped,
@@ -6811,12 +6906,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     private func advanceToNextPlayableTrack() async {
         var skippedAttempts = 0
         var failures = 0
+        var passedOver: Track?
+        var before = queueManager.snapshot()
+        let commandCount = playbackCommandCount
         let maxSkipAttempts = max(1, queueTrackIDs.count)
         while failures < 3, let nextID = queueManager.nextTrack(manual: false) {
+            // Songs of a drive that is away are no failures: those behind them can be on another one.
             if let candidate = await resolveFullTrack(id: nextID),
-               shouldAutoSkipInShuffle(candidate),
+               shouldAutoSkipInShuffle(candidate) || candidate.isOffline,
                skippedAttempts < maxSkipAttempts {
                 skippedAttempts += 1
+                if candidate.isOffline, passedOver == nil { passedOver = candidate }
+                // Another song was chosen while this one was looked up in a large library.
+                guard failures > 0 || playbackCommandCount == commandCount else { return }
                 continue
             }
             syncQueueSnapshot()
@@ -6832,6 +6934,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             // Not a failure when the user picked something else in the meantime.
             guard playbackEngine.status == .stopped, queueManager.currentTrackID == nextID else { return }
             failures += 1
+        }
+        if let passedOver, failures == 0, queueManager.queue == before.queue {
+            // Nothing else followed. When the drive is back, Play goes on with its songs.
+            before.stopAfterCurrent = false
+            queueManager.restore(from: before)
+            saySongsAreOffline([passedOver])
         }
         playbackEngine.stop()
         if activeAlbumSessionTracker != nil {
@@ -6889,6 +6997,23 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             guard let self else { return }
             _ = await self.scrobbleManager.handleTrackPlayback(track: track, listenedSeconds: listened, playedAt: playStartedAt)
             self.scrobbleQueue = (try? await self.database.fetchScrobbleQueue()) ?? self.scrobbleQueue
+        }
+    }
+
+    /// The sleep timer and an output that is lost stop the engine by themselves, so nothing else saves how far a long
+    /// recording got and how long it was heard. A song that ended with the timer is past the part that counts as its end, and
+    /// that clears its place.
+    private func savePlaceOfStoppedEngine() {
+        guard let track = currentTrack, placeToStart == nil, !isNeedleDropActive, track.id != sampledTrackID,
+              lastObservedPlaybackTime > 0 else { return }
+        let resume = rememberResumePosition(
+            for: track, elapsedSeconds: lastObservedPlaybackTime, durationSeconds: track.effectiveDurationSeconds
+        )
+        let recordedAt = hasRecordedCurrentPlayEvent ? currentPlayEventRecordedAt : nil
+        let listened = accumulatedListenSeconds
+        Task { [weak self, database] in
+            if let resume { try? await database.updateResumePosition(trackID: resume.trackID, seconds: resume.seconds) }
+            if let recordedAt, listened > 0 { await self?.savePlayDuration(trackID: track.id, recordedAt: recordedAt, seconds: listened) }
         }
     }
 
@@ -8198,12 +8323,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         try TagActionRunner.run(group: group, on: tracks)
     }
 
+    /// Where the song is at the moment of a key press. The clock on screen moves five times a second and is up to 0.2 s behind.
+    var placeHeardNow: Double {
+        playbackEngine.status == .playing ? playbackEngine.liveCurrentTimeSeconds : playbackProgress.currentTimeSeconds
+    }
+
     public func setLoopPointA(_ seconds: Double? = nil) {
         if let primary = primaryState {
             primary.setLoopPointA(seconds)
             return
         }
-        let pos = seconds ?? playbackProgress.currentTimeSeconds
+        let pos = seconds ?? placeHeardNow
         playbackEngine.setLoopPointA(pos)
         abLoop = playbackEngine.abLoop
         showToast(String(localized: "Loop A Set"), detail: SonoKeepFormatters.duration(pos))
@@ -8214,7 +8344,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             primary.setLoopPointB(seconds)
             return
         }
-        let pos = seconds ?? playbackProgress.currentTimeSeconds
+        let pos = seconds ?? placeHeardNow
         playbackEngine.setLoopPointB(pos)
         abLoop = playbackEngine.abLoop
         showToast(String(localized: "Loop B Set"), detail: SonoKeepFormatters.duration(pos))

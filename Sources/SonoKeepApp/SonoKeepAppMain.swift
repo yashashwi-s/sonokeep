@@ -651,7 +651,8 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
                 case .swallowRepeat:
                     return true
                 case .togglePlayPause:
-                    appState.togglePlayPause()
+                    // After Stop it plays the song selected in this window, as the button and the menu do.
+                    (self.state(for: keyWindow) ?? appState).togglePlayPause()
                     return true
                 case .volumeUp:
                     if appState.isMuted { appState.isMuted = false }
