@@ -84,4 +84,38 @@ final class DriveJourneyTests: XCTestCase {
         XCTAssertEqual(back.map(\.rating), [80])
         XCTAssertEqual(back.map(\.isOffline), [false])
     }
+
+    /// The new drive was added as a folder of its own, and then the old one was removed with its songs.
+    func testRemovingAnOldDriveLeavesItsStarsToTheCopies() async throws {
+        var sources: [LibrarySource] = []
+        let time = Date(timeIntervalSince1970: 1_600_000_000)
+        for name in ["Old", "New"] {
+            let folder = root.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let song = folder.appendingPathComponent("a.wav")
+            try TestFixtures.writeTaggedWAV(to: song, title: "A", durationSeconds: 0.1)
+            try FileManager.default.setAttributes([.modificationDate: time], ofItemAtPath: song.path)
+            let source = LibrarySource(name: name, rootPath: folder.path, watchEnabled: false, lastScanDate: Date())
+            try await state.database.upsertSource(source)
+            state.sources = try await state.database.fetchSources()
+            await state.scanSource(source)
+            sources.append(source)
+            if name == "Old" {
+                let rows = try await state.database.fetchAllTracks()
+                let row = try XCTUnwrap(rows.first)
+                await state.setTrackRating(trackID: row.id, rating: 80)
+                try await state.database.upsertManualPlaylist(ManualPlaylist(name: "Party", trackIDs: [row.id]))
+                try FileManager.default.removeItem(at: folder)
+                await state.scanSource(source)
+                XCTAssertEqual(state.sources.map(\.isOnline), [false])
+            }
+        }
+        let old = try XCTUnwrap(state.sources.first { $0.id == sources[0].id })
+        await state.removeSource(old, deleteTracks: true)
+        let left = try await state.database.fetchAllTracks()
+        XCTAssertEqual(left.map(\.filePath), [root.appendingPathComponent("New/a.wav").path])
+        XCTAssertEqual(left.map(\.rating), [80])
+        let playlists = try await state.database.fetchManualPlaylists()
+        XCTAssertEqual(playlists.first { $0.name == "Party" }?.trackIDs, left.map(\.id))
+    }
 }

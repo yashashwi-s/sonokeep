@@ -8645,6 +8645,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         } else if deleteTracks {
             removedTrackIDs = allTracks.filter { $0.sourceID == source.id }.map(\.id)
         }
+        // The music was copied to a new drive that was added as a folder of its own. Without this the stars, plays and
+        // playlists would go with the drive that is no longer there.
+        if deleteTracks, !source.isOnline, sources.count > 1 {
+            let generation = activeLibraryGeneration, library = database
+            await handOver(
+                (try? await library.fetchTracks(ids: removedTrackIDs)) ?? [], toFreshCopiesIn: library, addedSince: .distantPast,
+                isStillBoundLibrary: { !self.isSwitchingLibrary && self.activeLibraryGeneration == generation && self.database === library }
+            )
+        }
         do {
             try await database.deleteSource(id: source.id, deleteTracks: deleteTracks)
         } catch {
@@ -10866,18 +10875,20 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// To another drive a song is moved by copying it and deleting the first file. The copy came into the library as a new song
     /// and now takes over the rating, the plays and the places in playlists.
     private func handOver(
-        _ gone: [Track], toFreshCopiesIn db: LibraryDatabase, isStillBoundLibrary: @MainActor () -> Bool
+        _ gone: [Track], toFreshCopiesIn db: LibraryDatabase, addedSince date: Date = Date().addingTimeInterval(-86_400),
+        isStillBoundLibrary: @MainActor () -> Bool
     ) async {
         let songs = gone.filter { $0.cueSheetPath == nil && $0.fileSize > 0 && $0.id != currentTrack?.id }
         guard !songs.isEmpty,
               let copies = try? await db.fetchUntouchedTracks(
-                addedSince: Date().addingTimeInterval(-86_400), fileSizes: Set(songs.map(\.fileSize))
+                addedSince: date, fileSizes: Set(songs.map(\.fileSize))
               ), !copies.isEmpty else { return }
         let replacements = await Task.detached(priority: .utility) { () -> [UUID: UUID] in
             var taken = Set<UUID>(), result: [UUID: UUID] = [:]
+            let copiesBySize = Dictionary(grouping: copies, by: \.fileSize)
             for song in songs where Self.isGone(song.filePath) {
-                let matches = copies.filter {
-                    $0.id != song.id && !taken.contains($0.id) && $0.fileSize == song.fileSize && $0.dateAdded >= song.dateAdded
+                let matches = (copiesBySize[song.fileSize] ?? []).filter {
+                    $0.id != song.id && !taken.contains($0.id) && $0.dateAdded >= song.dateAdded
                         && abs($0.dateModified.timeIntervalSince(song.dateModified)) < 1 && $0.cueSheetPath == nil
                         && FileManager.default.fileExists(atPath: $0.filePath)
                 }
