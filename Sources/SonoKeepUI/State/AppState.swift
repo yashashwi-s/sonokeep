@@ -10433,10 +10433,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     ct.dateModified = parsedCue.latestDiskMod
                     let ctKey = CanonicalPath.key(ct.filePath)
                     let existingCueTracks = existingByKey[ctKey] ?? []
-                    let existing = existingCueTracks.first(where: {
+                    var existing = existingCueTracks.first(where: {
                         $0.cueTrackNumber == ct.cueTrackNumber &&
                         ($0.cueSheetPath == ct.cueSheetPath || $0.cueStartSeconds == ct.cueStartSeconds)
                     })
+                    if existing == nil {
+                        // The album was renamed or moved by another computer, which only shows as new files.
+                        existing = await rowOfSongMovedTo(
+                            URL(fileURLWithPath: ct.filePath), song: ct, size: parsedCue.sizeByKey[ctKey],
+                            modified: parsedCue.latestDiskMod, database: db
+                        )
+                    }
                     if let existing {
                         Self.preserveDBMetadata(from: existing, into: &ct, readOnlyMode: readOnlyMode)
                     }
@@ -10938,7 +10945,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         guard let size, let modified, let rows = try? await db.fetchTracks(fileSize: size, modified: modified), !rows.isEmpty else { return nil }
         let folders = sources
         return await Task.detached(priority: .utility) {
-            let gone = rows.filter { $0.cueSheetPath == nil && Self.isGone($0.filePath) }
+            let gone = rows.filter {
+                ($0.cueSheetPath == nil) == (song.cueSheetPath == nil) && $0.cueTrackNumber == song.cueTrackNumber && Self.isGone($0.filePath)
+            }
             guard !gone.isEmpty else { return nil }
             let reachable = Self.reachableSources(folders.filter { folder in gone.contains { $0.sourceID == folder.id } })
             return Self.rowOfMovedSong(song, nowAt: url, among: gone.filter {

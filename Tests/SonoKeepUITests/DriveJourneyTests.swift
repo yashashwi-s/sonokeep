@@ -179,4 +179,42 @@ final class DriveJourneyTests: XCTestCase {
             XCTAssertEqual(state.folderWatcher.isNetworkPollingActive(for: source.id), isWatched)
         }
     }
+
+    /// On a server the new name of a folder only shows as files that are gone and files that are new.
+    func testAnAlbumWithACueSheetRenamedByAnotherComputerKeepsItsStars() async throws {
+        let share = root.appendingPathComponent("Share"), old = share.appendingPathComponent("Old")
+        try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
+        try TestFixtures.writeTaggedWAV(to: old.appendingPathComponent("album.wav"), title: "Album", durationSeconds: 2)
+        let sheet = """
+        PERFORMER "Band"
+        TITLE "Album"
+        FILE "album.wav" WAVE
+          TRACK 01 AUDIO
+            TITLE "One"
+            INDEX 01 00:00:00
+          TRACK 02 AUDIO
+            TITLE "Two"
+            INDEX 01 00:01:00
+        """
+        try sheet.write(to: old.appendingPathComponent("album.cue"), atomically: true, encoding: .utf8)
+        let source = LibrarySource(name: "Share", rootPath: share.path, watchEnabled: false, lastScanDate: Date())
+        try await state.database.upsertSource(source)
+        state.sources = try await state.database.fetchSources()
+        await state.scanSource(source)
+        let scanned = try await state.database.fetchAllTracks()
+        XCTAssertEqual(Set(scanned.map(\.title)), ["One", "Two"])
+        for row in scanned { await state.setTrackRating(trackID: row.id, rating: 80) }
+
+        let before = FolderWatcher.snapshotSource(source)
+        try FileManager.default.moveItem(at: old, to: share.appendingPathComponent("New"))
+        let after = FolderWatcher.snapshotSource(source)
+        for event in FolderWatcher.diffSnapshots(previous: before, current: after, sourceID: source.id) {
+            await state.handleFileWatchEvent(event)
+        }
+        let songs = try await state.database.fetchAllTracks()
+        XCTAssertEqual(Set(songs.map(\.id)), Set(scanned.map(\.id)))
+        XCTAssertEqual(songs.map(\.rating), [80, 80])
+        XCTAssertEqual(songs.map(\.isOffline), [false, false])
+        XCTAssertTrue(songs.allSatisfy { $0.filePath.hasSuffix("/New/album.wav") })
+    }
 }
