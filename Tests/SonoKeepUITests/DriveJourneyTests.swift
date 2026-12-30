@@ -26,6 +26,17 @@ final class DriveJourneyTests: XCTestCase {
         try? FileManager.default.removeItem(at: root)
     }
 
+    /// The copy has the time of the original.
+    private func copyLikeFinder(_ old: URL, to new: URL) throws {
+        let fm = FileManager.default
+        try fm.copyItem(at: old, to: new)
+        for name in try fm.subpathsOfDirectory(atPath: root.path) where URL(fileURLWithPath: name, relativeTo: root).path.hasPrefix(new.path) {
+            let copy = root.appendingPathComponent(name).path, original = old.path + copy.dropFirst(new.path.count)
+            guard let time = try fm.attributesOfItem(atPath: original)[.modificationDate] else { continue }
+            try fm.setAttributes([.modificationDate: time], ofItemAtPath: copy)
+        }
+    }
+
     /// Finder gives a connected drive a new name without taking it away, so no mount message comes.
     func testADriveRenamedInFinderIsLookedFor() {
         let watcher = FolderWatcher()
@@ -234,7 +245,7 @@ final class DriveJourneyTests: XCTestCase {
         await state.scanSource(sources[0])
         let scanned = try await state.database.fetchAllTracks()
         for row in scanned { await state.setTrackRating(trackID: row.id, rating: 80) }
-        try FileManager.default.copyItem(at: old, to: new)
+        try copyLikeFinder(old, to: new)
         await state.scanSource(sources[1])
         try FileManager.default.removeItem(at: old)
         await state.scanSource(sources[0])
@@ -293,7 +304,7 @@ final class DriveJourneyTests: XCTestCase {
         await state.scanSource(sources[0])
         let scanned = try await state.database.fetchAllTracks()
         for row in scanned { await state.setTrackRating(trackID: row.id, rating: row.title == "One" ? 80 : 40) }
-        try FileManager.default.copyItem(at: old, to: new)
+        try copyLikeFinder(old, to: new)
         await state.scanSource(sources[1])
         try FileManager.default.removeItem(at: old)
         await state.handleFileWatchEvent(.directoryRemoved(url: old, sourceID: sources[0].id))
