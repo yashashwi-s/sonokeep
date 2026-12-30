@@ -6528,7 +6528,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             } else {
                 Task { [weak self] in
                     guard let self, let resolved = await self.resolveFullTrack(id: nextID) else { return }
-                    guard !resolved.isOffline, !self.stopAfterCurrent else { return }
+                    // The queue may have been changed while the song was read, and another one is ready by now.
+                    guard !resolved.isOffline, !self.stopAfterCurrent, !self.shouldSuppressNextTrackPreloadForWaveN(),
+                          self.queueManager.trackIDWhenSongEnds == nextID else { return }
                     self.playbackEngine.preloadNext(track: resolved)
                 }
             }
