@@ -6332,11 +6332,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         // Cleared in the library only: what still stands in the file or beside it must not come back. The iPhone does the same.
         if let row, row.userEditedFields.contains(TrackMetadataField.lyrics.rawValue), !row.hasLyrics { return LyricsData() }
         var hydrated = track
-        if let plain = row?.lyricsPlain, !plain.isEmpty {
-            hydrated.lyricsPlain = plain
-        }
-        if let synced = row?.lyricsSyncedLRC, !synced.isEmpty {
-            hydrated.lyricsSyncedLRC = synced
+        if let row, row.hasLyrics {
+            // Both from the library: a copy of the song can still hold a kind that was erased since.
+            hydrated.lyricsPlain = row.lyricsPlain?.isEmpty == false ? row.lyricsPlain : nil
+            hydrated.lyricsSyncedLRC = row.lyricsSyncedLRC?.isEmpty == false ? row.lyricsSyncedLRC : nil
         }
         let target = hydrated
         return await Task.detached(priority: .userInitiated) {

@@ -43,17 +43,19 @@ public enum LyricsManager {
         // Second pass: collect timestamped lyric lines with explicit insertion index for guaranteed stable sort
         var indexedLines: [(index: Int, line: SyncedLyricLine)] = []
         var timeBefore = 0.0
+        var isAboveFirstTime = true
         for rawLine in rawLines {
             let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
             guard !trimmed.isEmpty else { continue }
             let ns = trimmed as NSString
             let fullRange = NSRange(location: 0, length: ns.length)
             guard let tMatches = timeRegex?.matches(in: trimmed, range: fullRange), !tMatches.isEmpty else {
-                if keepsUntimed, !isHeader(trimmed) {
+                if keepsUntimed, !isHeader(trimmed, isAboveFirstTime: isAboveFirstTime) {
                     indexedLines.append((indexedLines.count, SyncedLyricLine(timestampSeconds: timeBefore, text: trimmed)))
                 }
                 continue
             }
+            isAboveFirstTime = false
             let lastMatch = tMatches.last!
             let lyricStart = lastMatch.range.location + lastMatch.range.length
             let lyricText = ns.substring(from: lyricStart).trimmingCharacters(in: .whitespaces)
@@ -155,6 +157,7 @@ public enum LyricsManager {
 
         var offsetSec: Double = 0.0
         let rawLines = lrcText.components(separatedBy: .newlines)
+        var isAboveFirstTime = true
 
         for rawLine in rawLines {
             let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
@@ -163,9 +166,10 @@ public enum LyricsManager {
             let fullRange = NSRange(location: 0, length: ns.length)
 
             if let tMatches = timeRegex?.matches(in: trimmed, range: fullRange), !tMatches.isEmpty {
+                isAboveFirstTime = false
                 continue
             }
-            if let m = metaRegex?.firstMatch(in: trimmed, range: fullRange) {
+            if isHeader(trimmed, isAboveFirstTime: isAboveFirstTime), let m = metaRegex?.firstMatch(in: trimmed, range: fullRange) {
                 let key = ns.substring(with: m.range(at: 1)).lowercased()
                 let val = ns.substring(with: m.range(at: 2)).trimmingCharacters(in: .whitespaces)
                 metadata[key] = val
@@ -177,6 +181,7 @@ public enum LyricsManager {
 
         var indexedLines: [(index: Int, timestampSeconds: Double, body: String, isTimed: Bool)] = []
         var timeBefore = 0.0
+        isAboveFirstTime = true
 
         for rawLine in rawLines {
             let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
@@ -184,11 +189,12 @@ public enum LyricsManager {
             let ns = trimmed as NSString
             let fullRange = NSRange(location: 0, length: ns.length)
             guard let tMatches = timeRegex?.matches(in: trimmed, range: fullRange), !tMatches.isEmpty else {
-                if metaRegex?.firstMatch(in: trimmed, range: fullRange) == nil {
+                if !isHeader(trimmed, isAboveFirstTime: isAboveFirstTime) {
                     indexedLines.append((indexedLines.count, timeBefore, trimmed, false))
                 }
                 continue
             }
+            isAboveFirstTime = false
             let lastMatch = tMatches.last!
             let lyricStart = lastMatch.range.location + lastMatch.range.length
             let lyricText = ns.substring(from: lyricStart).trimmingCharacters(in: .whitespaces)
@@ -270,9 +276,11 @@ public enum LyricsManager {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// "[ar:Artist]", but not "[Chorus: both]".
-    private static func isHeader(_ line: String) -> Bool {
-        line.range(of: #"^\[(ti|ar|al|au|by|re|ve|la|id|lr|tool|offset|length|encoding):.*\]$"#, options: [.regularExpression, .caseInsensitive]) != nil
+    /// "[ar:Artist]", but not "[Chorus: both]". Above the first line with a time also "[total:270000]" and the like, which many
+    /// downloaded files have.
+    private static func isHeader(_ line: String, isAboveFirstTime: Bool = false) -> Bool {
+        if isAboveFirstTime, line.range(of: #"^\[[a-zA-Z]+:.*\]$"#, options: .regularExpression) != nil { return true }
+        return line.range(of: #"^\[(ti|ar|al|au|by|re|ve|la|id|lr|tool|offset|length|encoding):.*\]$"#, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     /// Words without a single time that stand where the timed ones belong, as in an `.lrc` file that is only text, or text pasted

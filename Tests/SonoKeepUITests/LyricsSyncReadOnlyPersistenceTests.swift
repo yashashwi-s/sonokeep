@@ -192,6 +192,16 @@ final class LyricsSyncReadOnlyPersistenceTests: XCTestCase {
         XCTAssertEqual(shown.plainText, "Hello world")
         XCTAssertEqual(shown.syncedLRC, "[00:10.00]Hello world")
 
+        // Timed lyrics replaced by text without times: the old ones stayed in the library and were shown instead.
+        try FileManager.default.removeItem(at: saved.file)
+        let untimed = try await state.saveSidecarAndLibraryLyrics(
+            LyricsManager.untimedAsPlain(LyricsData(syncedLRC: "Other words")), for: song, replacingPlainText: true
+        )
+        XCTAssertEqual(untimed.file.pathExtension, "txt")
+        let replaced = await state.loadLyrics(for: song)
+        XCTAssertEqual(replaced.plainText, "Other words")
+        XCTAssertNil(replaced.syncedLRC)
+
         // A song that is gone meanwhile: the file is written, but nobody may say that the library has the text.
         let gone = Track(filePath: folder.appendingPathComponent("gone.wav").path, format: .wav, title: "gone")
         let notSaved = try await state.saveSidecarAndLibraryLyrics(corrected, for: gone, replacingPlainText: true)

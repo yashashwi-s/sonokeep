@@ -176,4 +176,21 @@ final class LyricsWordTimingTests: XCTestCase {
         let later = LyricsManager.parseLRC(LyricsManager.addingOffset(-0.1, to: "[00:10.00]One")).lines
         XCTAssertEqual(later.first?.timestampSeconds ?? 0, 10.1, accuracy: 0.001)
     }
+
+    /// The booklet page and "→ Plain" showed these lines of many downloaded files as words of the song.
+    func testUnknownHeadersOfAFileAreNoWords() {
+        let lrc = "[id:$00000000]\n[hash:4c9a]\n[total:270000]\n[artist:Someone]\n[00:10.00]One\n[Chorus: both]\n[00:20.00]Two"
+        XCTAssertEqual(LyricsManager.stripTimestamps(from: lrc), "One\n[Chorus: both]\nTwo")
+        XCTAssertEqual(LyricsManager.parseLRC(lrc).lines.map(\.text), ["One", "Two"])
+    }
+
+    /// "Shift +0.1s" kept only the last of them, in small letters at the very top.
+    func testAMarkInTheSongStaysWhereItIsWhenLyricsAreShifted() {
+        let lrc = "[total:270000]\n[00:10.00]One\n[Chorus: Both]\n[00:20.00]Two\n[00:30.00]Three\n[Chorus: Anna]\n[00:40.00]Two"
+        XCTAssertEqual(
+            LyricsManager.shiftLRC(lrc, offsetSeconds: 1),
+            "[total:270000]\n[00:11.00]One\n[Chorus: Both]\n[00:21.00]Two\n[00:31.00]Three\n[Chorus: Anna]\n[00:41.00]Two"
+        )
+        XCTAssertEqual(LyricsManager.shiftLRC("[00:10.00]One\n[offset:500]", offsetSeconds: 1), "[00:10.50]One")
+    }
 }
