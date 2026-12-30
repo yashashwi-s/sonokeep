@@ -657,6 +657,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
 
     public func handleHello(_ hello: SyncHelloMessage, fromPeerID: String) async throws -> SyncHelloMessage {
         let peerID = hello.peerID.isEmpty ? fromPeerID : hello.peerID
+        stoppedPeers.remove(peerID) // Every sync begins with this.
         return try await withTrackedSyncActivity(peerID: peerID) {
             let peer = try await database.updateSyncPeer(peerID: peerID) {
                 if !hello.displayName.isEmpty { $0.displayName = hello.displayName }
@@ -690,7 +691,6 @@ public actor MacCompanionSyncServer: SyncServerHandler {
 
     public func handleScopeGet(_ req: SyncScopeGetMessage, fromPeerID: String) async throws -> SyncScopeResponseMessage {
         let peerID = req.peerID.isEmpty ? fromPeerID : req.peerID
-        stoppedPeers.remove(peerID) // Every sync begins with this question.
         return try await withTrackedSyncActivity(peerID: peerID) {
             let peer = try await database.fetchSyncPeer(peerID: peerID)
             let scope = peer?.scope ?? defaultScopeForNewPeers
