@@ -210,4 +210,23 @@ final class LibraryFileRefusesTests: XCTestCase {
             XCTAssertFalse(undo.canUndo, change)
         }
     }
+
+    // MARK: - Reload Tags from File
+
+    func testReloadSaysWhichSongsItCouldNotRead() async throws {
+        let (state, songs, _) = try await library(songs: 3)
+        try FileManager.default.removeItem(atPath: songs[0].filePath)
+        await state.reloadTagsFromFiles(songs.map(\.id))
+        XCTAssertEqual(state.toast?.isError, false)
+        XCTAssertEqual(state.toast?.detail, "Synced 2 tracks from disk\nCould not be read: 1 track.")
+
+        await state.reloadTagsFromFiles([songs[1].id, songs[2].id])
+        XCTAssertEqual(state.toast?.detail, "Synced 2 tracks from disk")
+
+        for song in songs[1...] { try FileManager.default.removeItem(atPath: song.filePath) }
+        state.toast = nil
+        await state.reloadTagsFromFiles(songs.map(\.id))
+        XCTAssertEqual(state.toast?.isError, true, "It said nothing at all")
+        XCTAssertEqual(state.toast?.detail, "Could not be read: 3 tracks.")
+    }
 }
