@@ -576,7 +576,8 @@ public final class AlbumGridViewModel: ObservableObject {
 
     /// In a small library an album knows its songs. A search leaves only the found ones in it.
     private static func areSongs(_ tracks: [Track], of album: AlbumSummaryCardModel) -> Bool {
-        album.trackIDs.isEmpty || tracks.lazy.map(\.id).elementsEqual(album.trackIDs)
+        // In any order: the album can list its songs in another one than the database.
+        album.trackIDs.isEmpty || tracks.count == album.trackIDs.count && Set(tracks.lazy.map(\.id)) == Set(album.trackIDs)
     }
 
     /// Loads the tracks for a specific album on demand via indexed SQLite lookup (`fetchTracksForAlbum`)
