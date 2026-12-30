@@ -808,12 +808,15 @@ private struct PrimaryBrowserHostView: View {
 }
 
 private struct SecondaryBrowserWindowView: View {
+    @Environment(\.openWindow) private var openWindow
     @StateObject private var windowState: AppState
+    private let primaryState: AppState
     private let appDelegate: SonoKeepAppDelegate
     private let onAppearRegister: (AppState) -> Void
 
     init(primaryState: AppState, appDelegate: SonoKeepAppDelegate, onAppearRegister: @escaping (AppState) -> Void) {
         _windowState = StateObject(wrappedValue: primaryState.makeSecondaryBrowserState())
+        self.primaryState = primaryState
         self.appDelegate = appDelegate
         self.onAppearRegister = onAppearRegister
     }
@@ -824,6 +827,12 @@ private struct SecondaryBrowserWindowView: View {
             .environmentObject(windowState)
             .focusedSceneObject(windowState.menuBarModel)
             .onAppear {
+                // macOS opens again what was open: that can be a second window alone. Without this, Space, files from Finder,
+                // the menu bar player and saving at the end would wait for a first window that nobody opens.
+                if appDelegate.onOpenPrimaryBrowserWindow == nil {
+                    appDelegate.onOpenPrimaryBrowserWindow = { openWindow(id: "primary-browser") }
+                }
+                if appDelegate.appState == nil { appDelegate.attach(appState: primaryState) }
                 onAppearRegister(windowState)
             }
     }
