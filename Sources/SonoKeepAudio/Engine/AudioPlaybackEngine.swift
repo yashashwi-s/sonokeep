@@ -5487,7 +5487,9 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                 let freeSpace = ring.availableToWrite
                 if freeSpace < chunkSize * 4 {
                     session.rests.store(session.rests.load(ordering: .relaxed) &+ 1, ordering: .relaxed)
-                    _ = session.wakeSemaphore.wait(timeout: .now() + .milliseconds(rest.next(heardUpTo: ring.currentReadFrame)))
+                    // After a jump the buffer is full only until the output takes its next portion.
+                    let pause = ring.isFlushPending ? ReaderRest.shortest : rest.next(heardUpTo: ring.currentReadFrame)
+                    _ = session.wakeSemaphore.wait(timeout: .now() + .milliseconds(pause))
                     continue
                 }
 
@@ -6265,6 +6267,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                 needsOutputRebuildOnResume = true
                 stopPositionTimer()
                 setStatus(.paused)
+                // The next song of an album may have begun just now. The timer that would have noticed has stopped.
+                pollRenderEvents()
                 refreshBitPerfectAndSignalPath()
                 if pauseOnOutputDeviceDisconnect { onOutputDeviceDisconnectedPause?(lostDeviceName) }
             } else {
