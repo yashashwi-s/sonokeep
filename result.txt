@@ -1,0 +1,10 @@
+mac: build success, tests failure
+	 Executed 13 tests, with 1 failure (0 unexpected) in 43.597 (43.600) seconds
+	 Executed 21 tests, with 2 failures (0 unexpected) in 57.407 (57.415) seconds
+	 Executed 21 tests, with 2 failures (0 unexpected) in 57.407 (57.425) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 6.658 (6.660) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 1.078 (1.080) seconds
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepMetadataTests/SongFileBytesTests.swift:515: error: -[SonoKeepMetadataTests.SongFileBytesTests testAWholeSongDoesNotNeedItsDriveAnyMore] : XCTAssertFalse failed - The drive is still in use
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepUITests/LabTests.swift:17: error: -[SonoKeepUITests.LabTests testTheAppOnManySongs] : XCTAssertEqual failed: ("1") is not equal to ("0")
+lab: error: 01    0s Mac: 26.7.3, 3 cores, free 94 GB, version: new 1.1 (be4f9e47), Windows songs
+No crash report was written: the tests failed without a crash.
