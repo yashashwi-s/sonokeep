@@ -36,7 +36,11 @@ public final class PlaybackProgressState: ObservableObject {
 
     /// Waits for the currently active analysis worker (if any) to drain cleanly.
     func waitForActiveAnalysisForTesting() async {
-        await analysisTask?.value
+        // A song that is set once more gets a new worker, and the one before ends early.
+        while let running = analysisTask {
+            await running.value
+            if analysisTask == nil || analysisTask == running { return }
+        }
     }
 
     /// Single owned, cancellable waveform worker that drains any prior decoder before opening a new one,
