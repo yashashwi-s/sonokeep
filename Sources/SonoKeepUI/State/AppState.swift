@@ -8475,7 +8475,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     /// The scan of a folder does not end with the analysis, or the sample library, that ran beside it.
     func endAnalysisStatus() {
-        guard !isScanningFolders else { return }
+        guard !isScanningFolders else {
+            if let folder = sources.first(where: { scanningSourceIDs.contains($0.id) }) {
+                scanStatusText = String(localized: "Scanning \(folder.name)…")
+            }
+            return
+        }
         isScanning = false
         scanStatusText = ""
     }
