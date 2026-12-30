@@ -10,27 +10,36 @@ public enum FileReading {
     /// So many reads can wait at once. What comes after them waits for its turn without keeping a thread.
     static let threadCount = 32
 
-    public static func run<T: Sendable>(_ work: @Sendable () throws -> T) async rethrows -> T {
-        try await Reader().run(work)
+    /// - Parameter toPlay: Opens the song that somebody wants to hear now. It does not stand in line behind lyrics, covers and
+    ///   waveforms on a drive that does not answer.
+    public static func run<T: Sendable>(toPlay: Bool = false, _ work: @Sendable () throws -> T) async rethrows -> T {
+        try await Reader(threads: toPlay ? .toPlay : .shared).run(work)
     }
 
     /// One for each read, so that no read waits for another one.
     private actor Reader {
-        nonisolated var unownedExecutor: UnownedSerialExecutor { Threads.shared.asUnownedSerialExecutor() }
+        private let threads: Threads
+        init(threads: Threads) { self.threads = threads }
+        nonisolated var unownedExecutor: UnownedSerialExecutor { threads.asUnownedSerialExecutor() }
 
         func run<T: Sendable>(_ work: @Sendable () throws -> T) rethrows -> T { try work() }
     }
 
     private final class Threads: SerialExecutor, @unchecked Sendable {
-        static let shared = Threads()
+        static let shared = Threads(count: FileReading.threadCount)
+        /// One for each click, so there are only many when somebody clicks through songs that do not open.
+        static let toPlay = Threads(count: 128)
+        private let count: Int
         private let lock = NSLock()
         private var runningCount = 0
         private var waiting: [UnownedJob] = []
 
+        private init(count: Int) { self.count = count }
+
         func enqueue(_ job: consuming ExecutorJob) {
             let job = UnownedJob(job)
             let startsNow = lock.withLock {
-                guard runningCount < FileReading.threadCount else {
+                guard runningCount < count else {
                     waiting.append(job)
                     return false
                 }
