@@ -6193,8 +6193,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let elapsed = currentTimeSeconds
         let duration = durationSeconds
         // A song that came back with its queue only waits at its place, and one that is still opening has not begun. Passing
-        // it over is no skip in the middle.
-        let wasHeard = placeToStart == nil && playbackEngine.status != .loading
+        // it over is no skip in the middle. A song that was heard also opens again, on another output or after a seek.
+        let wasHeard = placeToStart == nil && (playbackEngine.status != .loading || accumulatedListenSeconds > 0)
         var savingOutgoing: Task<Void, Never>?
         if let outgoing {
             recordAlbumSessionSkip(trackID: outgoing.id)
