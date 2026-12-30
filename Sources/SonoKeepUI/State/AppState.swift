@@ -2503,6 +2503,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         initialActiveEntry = active
                     } else {
                         initialRecoveryErr = String(localized: "Previous library \"\(active.name)\" at \(active.abbreviatedPath) was unavailable on launch; reopened Main Library.")
+                        // Away with its drive, it is still the one that was open last.
+                        if SafeTagWriter.isOnMissingDrive(candidateDir) { libraryToTryAgain = active.id }
                     }
                 }
             }

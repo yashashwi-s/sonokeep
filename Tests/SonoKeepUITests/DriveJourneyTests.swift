@@ -118,4 +118,24 @@ final class DriveJourneyTests: XCTestCase {
         let playlists = try await state.database.fetchManualPlaylists()
         XCTAssertEqual(playlists.first { $0.name == "Party" }?.trackIDs, left.map(\.id))
     }
+
+    /// One start without the drive a library lies on opened the main library at every start from then on.
+    func testALibraryOnADriveThatIsAwayIsTriedAgain() async throws {
+        let app = root.appendingPathComponent("Other App", isDirectory: true)
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        let main = LibraryCatalogEntry(name: "Main Library", directoryPath: app.path)
+        let away = LibraryCatalogEntry(name: "Archive", directoryPath: "/Volumes/SonoKeep Test Drive That Is Away/Archive")
+        let catalog = app.appendingPathComponent("libraries.json")
+        try JSONEncoder().encode(LibraryCatalogDocument(version: 1, activeLibraryID: away.id, entries: [main, away])).write(to: catalog)
+
+        let other = AppState(appDataDirectory: app, inMemory: false, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await other.ensureBootstrapped()
+        XCTAssertEqual(other.activeLibraryEntry?.id, main.id)
+        XCTAssertNotNil(other.librarySwitchRecoveryError)
+        other.persistLibraryCatalog()
+        let saved = try JSONDecoder().decode(LibraryCatalogDocument.self, from: Data(contentsOf: catalog))
+        XCTAssertEqual(saved.activeLibraryID, away.id)
+        other.folderWatcher.stopAll()
+        await other.database.close()
+    }
 }
