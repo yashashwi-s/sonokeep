@@ -198,9 +198,9 @@ extension AppState {
     public var isFilterBarShown: Bool { showFocusBar || hasFiltersInTheBar }
 
     /// The bar only exists on some pages, and stays as long as it holds filters.
-    public var canToggleFilterBar: Bool { destination.supportsFilterBar && !isInNowPlaying && !hasFiltersInTheBar }
+    public var canToggleFilterBar: Bool { destination.supportsFilterBar && !isInNowPlaying && !theaterPresented && !hasFiltersInTheBar }
 
-    public var canToggleColumnBrowser: Bool { destination.supportsColumnBrowser && !isInNowPlaying }
+    public var canToggleColumnBrowser: Bool { destination.supportsColumnBrowser && !isInNowPlaying && !theaterPresented }
 
     public func canMoveActiveRightPanelTab(delta: Int) -> Bool {
         let slots = studioWorkspace.rightPanelSlots
@@ -347,6 +347,7 @@ extension AppState {
     }
 
     public func setStudioRightPanel(_ mode: RightPanelMode) {
+        leaveTheater()
         if mode == .none && studioDraft == nil && rightPanel == .none && !studioWorkspace.rightPanelSlots.isEmpty {
             rememberCurrentRightPanelIfNonEmpty(forDraft: false)
             editWorkspace { $0.rightPanelSlots = [] }
@@ -365,6 +366,7 @@ extension AppState {
     }
 
     public func toggleStudioRightPanel() {
+        leaveTheater()
         setStudioRightPanelVisible(studioWorkspace.rightPanelSlots.isEmpty)
     }
 
