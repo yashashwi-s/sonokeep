@@ -26,6 +26,8 @@ extension AppState {
             let noted = Dictionary(notes.map { ($0.albumKey, $0) }, uniquingKeysWith: { first, _ in first })
             let notedNames = Set(notes.map { AlbumGrouper.normalizeGroupingToken(baseName($0.albumTitle)) })
             var found: [String: (note: AlbumNoteRecord, to: GroupedAlbum)] = [:]
+            // Two albums that become one: the note of the second would replace that of the first. It stays where it is.
+            var taken = Set<String>()
             for (oldName, group) in Dictionary(grouping: songs, by: { baseName($0.old.album) }) {
                 guard notedNames.contains(AlbumGrouper.normalizeGroupingToken(oldName)) else { continue }
                 // The album as it was: the songs that were renamed with their old names, and those that still have it.
@@ -34,13 +36,18 @@ extension AppState {
                 let was = AlbumGrouper.group(tracks: group.map(\.old) + now.filter { !changedIDs.contains($0.id) })
                 let still = Set(AlbumGrouper.group(tracks: now).map(\.id))
                 for album in was {
-                    guard let note = noted[album.id], found[album.id] == nil, !still.contains(album.id),
-                          let song = group.first(where: { album.trackIDs.contains($0.old.id) }) else { continue }
-                    let named = await songsNow(song.new.album)
-                    guard let target = AlbumGrouper.group(tracks: named.isEmpty ? group.map(\.new) : named)
-                        .first(where: { $0.trackIDs.contains(song.new.id) }),
-                        target.id != album.id, noted[target.id] == nil else { continue }
-                    found[album.id] = (note, target)
+                    guard let note = noted[album.id], found[album.id] == nil, !still.contains(album.id) else { continue }
+                    // Usually one new name. After Undo the songs can be in several albums again, and one of them kept its note.
+                    var tried = Set<String>()
+                    for song in group where album.trackIDs.contains(song.old.id) {
+                        guard tried.insert("\(song.new.albumArtistDisplay)|\(song.new.album)").inserted else { continue }
+                        let named = await songsNow(song.new.album)
+                        guard let target = AlbumGrouper.group(tracks: named.isEmpty ? group.map(\.new) : named)
+                            .first(where: { $0.trackIDs.contains(song.new.id) }),
+                            target.id != album.id, noted[target.id] == nil, taken.insert(target.id).inserted else { continue }
+                        found[album.id] = (note, target)
+                        break
+                    }
                 }
             }
             return Array(found.values)

@@ -165,7 +165,7 @@ final class InboxFaultTests: XCTestCase {
             state?.database.closeSynchronously()
             // A file where the folder of the album was.
             try? FileManager.default.removeItem(at: source)
-            try? Data().write(to: source)
+            XCTAssertTrue(FileManager.default.createFile(atPath: source.path, contents: Data()))
         }
         do {
             try await store.file([album], to: folder.appendingPathComponent("Music"), pattern: pattern, appState: state, undoManager: undo)
