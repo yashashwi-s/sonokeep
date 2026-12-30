@@ -162,4 +162,33 @@ final class RandomStatisticsTests: XCTestCase {
         XCTAssertNil(HearingDoseMath.todaysRecord(record, now: evening.addingTimeInterval(120), calendar: calendar))
         XCTAssertNil(HearingDoseMath.todaysRecord(nil, now: evening, calendar: calendar))
     }
+
+    /// The picture of the year named the days with English letters in every language, and its rows begin with Monday.
+    func testTheRowsOfTheHeatmapAreNamedInTheLanguageOfTheMac() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = Locale(identifier: "ja_JP")
+        XCTAssertEqual(YearInReviewReport.weekdayLetters(calendar), ["月", "火", "水", "木", "金", "土", "日"])
+        calendar.locale = Locale(identifier: "de_DE")
+        XCTAssertEqual(YearInReviewReport.weekdayLetters(calendar), ["M", "D", "M", "D", "F", "S", "S"])
+    }
+
+    func testThePlaysAreComparedWithTheYearBefore() {
+        let song = Track(filePath: "/a.flac", title: "A")
+        func play(_ time: Double) -> PlayHistoryEntry {
+            PlayHistoryEntry(trackID: song.id, trackTitle: "A", artistDisplay: "", album: "", playedAt: Date(timeIntervalSince1970: time),
+                             durationPlayedSeconds: 100, completed: true)
+        }
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+        // The last second of 2026 and the first of 2027.
+        let turn = 1_798_761_600.0
+        let events = [play(turn - 1), play(turn), play(turn + 1), play(turn + 2)]
+        func report(_ year: Int) -> YearInReviewReport {
+            YearInReviewService().computeReport(year: year, playEvents: events, libraryTracks: [song], calendar: utc)
+        }
+        XCTAssertEqual(report(2026).totalPlayCount, 1)
+        XCTAssertNil(report(2026).playCountDeltaText)
+        XCTAssertEqual(report(2027).totalPlayCount, 3)
+        XCTAssertEqual(report(2027).playCountDeltaText, "+200% vs 2026")
+    }
 }

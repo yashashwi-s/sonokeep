@@ -66,6 +66,16 @@ public enum YearInReviewExportModule: String, CaseIterable, Identifiable, Sendab
 
     public var id: String { rawValue }
 
+    public var displayName: String {
+        switch self {
+        case .heroMetrics: return String(localized: "Hero Metrics")
+        case .topArtists: return String(localized: "Top Artists")
+        case .topAlbums: return String(localized: "Top Albums")
+        case .peakHeatmap: return String(localized: "Peak Listening")
+        case .audioPurity: return String(localized: "Audio Purity")
+        }
+    }
+
     public static let minimumSelectionCount = 3
     public static let maximumSelectionCount = 5
 }
@@ -409,13 +419,7 @@ public struct YearInReviewView: View {
     private func heroMetricsRow(_ report: YearInReviewReport) -> some View {
         let hoursStr = formatHoursHero(report.totalListeningHours)
         let playsStr = formatInteger(report.totalPlayCount)
-        let playsSub: String = {
-            if let delta = report.playCountDeltaPercent {
-                let sign = delta >= 0 ? "+" : ""
-                return String(format: "(%@%.0f%% vs %d)", sign, delta, report.year - 1)
-            }
-            return String(localized: "total plays")
-        }()
+        let playsSub = report.playCountDeltaText.map { "(\($0))" } ?? String(localized: "total plays")
         let albumsStr = formatInteger(report.newAlbumsAddedCount)
         let drStr = report.averageDR14.map { shownNumber("DR %.1f", $0) } ?? "-"
 
@@ -814,6 +818,28 @@ public struct YearInReviewView: View {
         return before.isUnlocked ? before : report
     }
 
+    private nonisolated static func verdicts(of tracks: [Track]) -> [UUID: SpectralVerdict] {
+        var verdicts: [UUID: SpectralVerdict] = [:]
+        verdicts.reserveCapacity(tracks.count)
+        for t in tracks {
+            if let raw = t.spectralVerdict, let v = SpectralVerdict(rawValue: raw) {
+                verdicts[t.id] = v
+            }
+        }
+        return verdicts
+    }
+
+    /// The report of `year` with everything heard until now, for a picture that is made without the page.
+    @MainActor static func reportNow(of year: Int, in appState: AppState) async -> YearInReviewReport? {
+        guard let events = try? await appState.database.fetchPlayHistory(limit: 500_000),
+              let tracks = try? await appState.wholeLibraryTracks() else { return nil }
+        return await Task.detached(priority: .userInitiated) {
+            YearInReviewService().computeReport(
+                year: year, playEvents: events, libraryTracks: tracks, verdictsByTrackID: Self.verdicts(of: tracks)
+            )
+        }.value
+    }
+
     private func loadReportAsync(for year: Int) async {
         isLoading = true
         // Cancelled for another year, this one says nothing about its loading.
@@ -832,13 +858,7 @@ public struct YearInReviewView: View {
             for ev in events {
                 yearsSet.insert(cal.component(.year, from: ev.playedAt))
             }
-            var verdicts: [UUID: SpectralVerdict] = [:]
-            verdicts.reserveCapacity(tracks.count)
-            for t in tracks {
-                if let raw = t.spectralVerdict, let v = SpectralVerdict(rawValue: raw) {
-                    verdicts[t.id] = v
-                }
-            }
+            let verdicts = Self.verdicts(of: tracks)
             let rep = Self.reportToOpen(year: year, mayLookBack: mayLookBack) {
                 srv.computeReport(
                     year: $0,
@@ -1081,9 +1101,7 @@ struct YearInReviewExportCardCanvas: View {
             ? "\(Int(report.totalListeningHours.rounded())) h"
             : shownNumber("%.1f h", report.totalListeningHours)
         let drStr = report.averageDR14.map { shownNumber("DR %.1f", $0) } ?? "-"
-        let playsSub = report.playCountDeltaPercent.map {
-            String(format: "%@%.0f%% vs %d", $0 >= 0 ? "+" : "", $0, report.year - 1)
-        } ?? String(localized: "total plays")
+        let playsSub = report.playCountDeltaText ?? String(localized: "total plays")
 
         return HStack(alignment: .top, spacing: 24) {
             exportMetric(value: hoursStr, label: String(localized: "listening time"), accent: true)
@@ -1208,7 +1226,7 @@ struct YearInReviewExportCardCanvas: View {
 
     private func exportHeatmap(cellHeight: CGFloat) -> some View {
         let maxVal = max(1, report.peakListeningHeatmap.flatMap { $0 }.max() ?? 1)
-        let days = ["M", "T", "W", "T", "F", "S", "S"]
+        let days = YearInReviewReport.weekdayLetters()
         return VStack(alignment: .leading, spacing: 10) {
             Text("PEAK LISTENING · \(report.peakSummary.uppercased())")
                 .font(.system(size: 13, weight: .semibold, design: .monospaced))
@@ -1421,7 +1439,7 @@ public struct YearInReviewExportSheet: View {
                         ForEach(YearInReviewExportModule.allCases) { mod in
                             let isOn = selectedModules.contains(mod)
                             let cannotDisable = isOn && selectedModules.count <= YearInReviewExportModule.minimumSelectionCount
-                            Toggle(mod.rawValue, isOn: Binding(
+                            Toggle(mod.displayName, isOn: Binding(
                                 get: { selectedModules.contains(mod) },
                                 set: { enabled in
                                     if enabled {

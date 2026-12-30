@@ -177,6 +177,19 @@ public struct YearInReviewReport: Codable, Sendable, Hashable {
     /// Wave L3: the album sessions heard in full during the year, oldest first.
     public var albumsHeardInFull: [AlbumSessionRecord] = []
 
+    /// The plays against the year before, e.g. `"+12% vs 2025"`. `nil` without plays then.
+    public var playCountDeltaText: String? {
+        playCountDeltaPercent.map {
+            String(localized: "\($0 >= 0 ? "+" : "")\(String(format: "%.0f", $0))% vs \(String(year - 1))")
+        }
+    }
+
+    /// One letter for each day, Monday first, as the rows of `peakListeningHeatmap`.
+    public static func weekdayLetters(_ calendar: Calendar = .gregorianHere) -> [String] {
+        let symbols = calendar.veryShortStandaloneWeekdaySymbols
+        return Array(symbols[1...] + symbols[..<1])
+    }
+
     public var isUnlocked: Bool {
         totalListeningHours >= Self.unlockThresholdHours
     }
@@ -1030,13 +1043,7 @@ public enum YearInReviewCardRenderer {
         let hoursValue = report.totalListeningHours >= 10
             ? String(format: "%.0f h", report.totalListeningHours)
             : shownNumber("%.1f h", report.totalListeningHours)
-        let playsSub: String = {
-            if let delta = report.playCountDeltaPercent {
-                let sign = delta >= 0 ? "+" : ""
-                return String(localized: "\(sign)\(String(format: "%.0f", delta))% vs \(String(report.year - 1))")
-            }
-            return String(localized: "total plays")
-        }()
+        let playsSub = report.playCountDeltaText ?? String(localized: "total plays")
         let drValue = report.averageDR14.map { shownNumber("DR %.1f", $0) } ?? "-"
         let streakValue = "\(report.longestStreakDays) d"
 
@@ -1199,7 +1206,7 @@ public enum YearInReviewCardRenderer {
             }
         }
 
-        let dayLabels = ["M", "T", "W", "T", "F", "S", "S"]
+        let dayLabels = YearInReviewReport.weekdayLetters()
         for r in 0..<rows {
             let cy = rect.minY + CGFloat(r) * (cellH + gap)
             drawText(ctx: ctx, text: dayLabels[r], x: rect.minX, y: cy + max(0, (cellH - 12) * 0.5), fontSize: 11, weight: .medium, color: palette.tertiaryInk, monospaced: true)

@@ -1139,13 +1139,13 @@ struct GatefoldBookletLeaf: View {
                     CoverFileImage(url: url)
                 }
                 HStack {
-                    Button("‹") { session.stepPrevious() }
+                    Button("‹") { session.stepPrevious() }.accessibilityLabel("Previous page")
                     Text(item.label).lineLimit(1)
-                    Button("›") { session.stepNext() }
+                    Button("›") { session.stepNext() }.accessibilityLabel("Next page")
                     Spacer()
-                    Button("−") { session.zoomOut() }
-                    Button("1:1") { session.resetFit() }
-                    Button("+") { session.zoomIn() }
+                    Button("−") { session.zoomOut() }.accessibilityLabel("Zoom out")
+                    Button("1:1") { session.resetFit() }.accessibilityLabel("Reset zoom to fit window")
+                    Button("+") { session.zoomIn() }.accessibilityLabel("Zoom in")
                     Button(musicText("deck.spread", "Spread")) {
                         session.pdfDisplayMode = session.pdfDisplayMode == .spread ? .single : .spread
                     }
