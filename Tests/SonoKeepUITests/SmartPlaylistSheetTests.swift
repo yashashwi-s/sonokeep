@@ -27,6 +27,51 @@ final class SmartPlaylistSheetTests: XCTestCase {
         XCTAssertNil(rule.withRatingRangeAsShown.secondaryValue)
     }
 
+    /// "30 days" in the field for the number of days found nothing and was saved without a word. A pattern for years was
+    /// refused although it works.
+    func testWhatIsTypedInARuleIsChecked() {
+        func problem(_ field: SmartRuleField, _ op: SmartRuleOperator, _ value: String) -> String? {
+            let rule = SmartRulePredicate(field: field, op: op, value: value)
+            return SmartPlaylistEditorSheet.validateGroup(SmartRuleGroup(matchMode: .all, children: [
+                .group(SmartRuleGroup(matchMode: .any, children: [.predicate(rule)]))
+            ]))
+        }
+        XCTAssertNotNil(problem(.lastPlayed, .inLastDays, "30 days"))
+        XCTAssertNotNil(problem(.dateAdded, .notInLastDays, "a week"))
+        XCTAssertNil(problem(.dateAdded, .inLastDays, "30"))
+        XCTAssertNil(problem(.dateAdded, .greaterThan, "2024-05-01"))
+        XCTAssertNil(problem(.year, .regexMatches, "19[89]"))
+        XCTAssertNotNil(problem(.year, .regexMatches, "19[89"))
+        XCTAssertNotNil(problem(.year, .equals, "19[89]"))
+        XCTAssertTrue(SmartPlaylistEvaluator().matches(
+            predicate: SmartRulePredicate(field: .year, op: .regexMatches, value: "19[89]"),
+            track: Track(filePath: "/a.flac", format: .flac, title: "A", year: 1985)
+        ))
+    }
+
+    /// "25 random songs" showed 25 others as soon as one of them got a heart, and Play in the sidebar took others again.
+    func testARandomSmartPlaylistKeepsItsSongsAfterAHeart() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepRandomList-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let state = AppState(appDataDirectory: folder, inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.ensureBootstrapped()
+        try await state.database.upsertTracks(MacRobot.songs(400))
+        await state.reloadTracksFromDatabase()
+        let random = SmartPlaylist(name: "Random", sortBy: .random, limit: SmartPlaylistLimit(amount: 25, unit: .tracks))
+        await state.upsertSmartPlaylist(random)
+        state.destination = .smartPlaylist(random.id)
+        await eventually { state.displayedTracks.count == 25 }
+        let before = Set(state.displayedTracks.map(\.id))
+        XCTAssertEqual(before.count, 25)
+        let loved = try XCTUnwrap(state.displayedTracks.first?.id)
+        await state.setTracksLoved(trackIDs: [loved], isLoved: true)
+        await eventually { state.displayedTracks.first { $0.id == loved }?.isLoved == true }
+        XCTAssertEqual(Set(state.displayedTracks.map(\.id)), before)
+        let played = await state.smartPlaylistTracks(random)
+        XCTAssertEqual(Set(played.map(\.id)), before)
+    }
+
     /// Two presses before the first one is stored.
     func testReturnPressedTwiceMakesOnePlaylist() async throws {
         let robot = try await MacRobot(tracks: MacRobot.songs(20)) { $0.destination = .allTracks }

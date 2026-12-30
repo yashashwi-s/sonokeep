@@ -134,10 +134,11 @@ public struct SmartPlaylistEditorSheet: View {
         if limitEnabled && limitAmount < 1 {
             return String(localized: "Limit amount must be at least 1.")
         }
-        return validateGroup(rootGroup)
+        return Self.validateGroup(rootGroup)
     }
 
-    private func validateGroup(_ group: SmartRuleGroup) -> String? {
+    /// What has to be corrected before the rules can be saved, nil when nothing.
+    static func validateGroup(_ group: SmartRuleGroup) -> String? {
         for child in group.children {
             switch child {
             case .group(let sub):
@@ -168,6 +169,8 @@ public struct SmartPlaylistEditorSheet: View {
                 switch pred.field {
                 case .year, .originalYear, .trackNumber, .discNumber, .bpm, .rating, .playCount, .skipCount,
                      .duration, .bitrate, .sampleRate, .bitDepth, .artworkWidth, .dynamicRange:
+                    // A pattern such as 19[89] is no number and still finds years.
+                    if pred.op == .regexMatches || pred.op == .regexNotMatches { break }
                     if !trimmed.isEmpty && Double(trimmed) == nil {
                         return String(localized: "Enter a valid number for \(pred.field.displayLabel).")
                     }
@@ -176,6 +179,10 @@ public struct SmartPlaylistEditorSheet: View {
                         if !sec.isEmpty && Double(sec) == nil {
                             return String(localized: "Enter a valid maximum number for \(pred.field.displayLabel).")
                         }
+                    }
+                case .lastPlayed, .dateAdded, .dateModified:
+                    if pred.op == .inLastDays || pred.op == .notInLastDays, !trimmed.isEmpty, Double(trimmed) == nil {
+                        return String(localized: "Enter a valid number for \(pred.field.displayLabel).")
                     }
                 default:
                     break
@@ -499,7 +506,7 @@ public struct SmartPlaylistEditorSheet: View {
                 tracks: tracks,
                 virtualTagDefinitions: vTags,
                 sourceNames: sourceNames,
-                randomSeed: 42,
+                randomSeed: AppState.randomOrderSeed,
                 manualPlaylists: manualPlaylists,
                 smartPlaylists: smartPlaylists
             )

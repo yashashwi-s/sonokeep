@@ -708,18 +708,11 @@ private struct RightPanelQueueView: View {
     private func moveUpcomingItems(from source: IndexSet, to destination: Int) {
         let upcoming = upcomingItems
         guard !upcoming.isEmpty else { return }
-        let baseQueueOffset = max(0, (appState.queueCurrentIndex ?? -1) + 1)
         var mappedSource = IndexSet()
         for idx in source where upcoming.indices.contains(idx) {
             mappedSource.insert(upcoming[idx].queueIndex)
         }
         guard !mappedSource.isEmpty else { return }
-        let targetQueueIndex: Int
-        if destination < upcoming.count {
-            targetQueueIndex = upcoming[destination].queueIndex
-        } else {
-            targetQueueIndex = min(appState.queueTrackIDs.count, baseQueueOffset + upcoming.count)
-        }
-        appState.moveQueueItems(from: mappedSource, to: targetQueueIndex)
+        appState.moveQueueItems(from: mappedSource, to: QueueRow.place(forRow: destination, among: upcoming.map(\.queueIndex)))
     }
 }

@@ -742,7 +742,8 @@ public final class MobileLibraryStore: ObservableObject {
     private let smartEvaluator = SmartPlaylistEvaluator()
     /// Smart playlists in random order are drawn once per start of the app. They are worked out anew after each heart,
     /// rating and play, and without this the page showed other songs each time.
-    private let randomOrderSeed = UInt64.random(in: UInt64.min...UInt64.max)
+    nonisolated static let randomOrderSeed = UInt64.random(in: UInt64.min...UInt64.max)
+    private let randomOrderSeed = MobileLibraryStore.randomOrderSeed
     private var notificationCancellable: AnyCancellable?
     private var trackDeltaCancellable: AnyCancellable?
     private var folderMoveCancellable: AnyCancellable?

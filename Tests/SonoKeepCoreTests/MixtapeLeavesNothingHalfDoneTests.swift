@@ -32,6 +32,17 @@ final class MixtapeLeavesNothingHalfDoneTests: XCTestCase {
         XCTAssertEqual(names.filter { $0.hasSuffix(".flac") }.count, 3)
     }
 
+    /// The name of the folder comes from the title or the playlist, and that can be in another script or in emoji too.
+    func testALongTitleInAnotherScriptMakesAFolder() throws {
+        let songs = try [song("1.flac", title: "One", artist: "Band")]
+        for title in [String(repeating: "夏の夜の音楽", count: 20), String(repeating: "👨‍👩‍👧‍👦", count: 20)] {
+            let out = folder.appendingPathComponent("Out")
+            let result = try DigitalMixtapeExporter.export(DigitalMixtapeRequest(title: title, tracks: songs), into: out)
+            XCTAssertEqual(result.copiedTrackCount, 1)
+            XCTAssertLessThanOrEqual(result.exportedFolderURL.lastPathComponent.utf8.count, 255)
+        }
+    }
+
     func testAMixtapeThatFailsLeavesNoFolder() throws {
         let songs = try [song("1.flac", title: "One", artist: "Band"), song("2.flac", title: "Two", artist: "Band")]
         let out = folder.appendingPathComponent("Out")
