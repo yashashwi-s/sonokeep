@@ -2372,12 +2372,12 @@ public extension AppState {
 
     public func openNightContourAndClipping() {
         eqConsoleTab = .dspLab
-        destination = .eqAndDSP
+        navigate(to: .eqAndDSP)
     }
 
     public func openToneConsoleAndEarMatch() {
         eqConsoleTab = .equalizer
-        destination = .eqAndDSP
+        navigate(to: .eqAndDSP)
     }
 
     public func openPressingForensics() {

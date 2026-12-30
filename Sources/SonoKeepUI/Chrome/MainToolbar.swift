@@ -123,6 +123,7 @@ public struct MainToolbarContent: CustomizableToolbarContent {
 
                 if appState.destination.supportsColumnBrowser {
                     Toggle("Show Column Browser", isOn: columnBrowserBinding)
+                        .disabled(!appState.canToggleColumnBrowser)
                     Button("Configure Columns…") {
                         appState.isColumnConfigSheetPresented = true
                     }
@@ -153,14 +154,14 @@ public struct MainToolbarContent: CustomizableToolbarContent {
                 Label("Column Browser", systemImage: "rectangle.split.3x1")
                     .symbolVariant(isOn ? .fill : .none)
                     .foregroundStyle(
-                        !appState.destination.supportsColumnBrowser
+                        !appState.canToggleColumnBrowser
                             ? palette.tertiaryInk
                             : (isOn ? palette.accentText : palette.secondaryInk)
                     )
             }
-            .disabled(!appState.destination.supportsColumnBrowser)
+            .disabled(!appState.canToggleColumnBrowser)
             .help(
-                appState.destination.supportsColumnBrowser
+                appState.canToggleColumnBrowser
                     ? "Toggle Column Browser (⇧⌘B)"
                     : "Column Browser is available in track list views"
             )

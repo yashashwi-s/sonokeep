@@ -352,11 +352,15 @@ public struct CommandPaletteView: View {
             let vtags = appState.virtualTags
             trackSearchTask = Task.detached(priority: .userInitiated) {
                 let matched = (try? await db.searchTracks(query: queryCopy, virtualTags: vtags, limit: 12)) ?? []
-                let trackMatches = matched.enumerated().map { (idx, t) in (track: t, score: max(1, 200 - idx)) }
+                // Scored as in a small library. With less, "creep" and Return made a backup: its letters are in "Create Database Backup".
+                let options = Self.compareOptions(for: queryCopy)
+                let trackMatches = matched.enumerated().map { (idx, t) in
+                    (track: t, score: max(Self.score(of: t, for: queryCopy, options: options), 460 - idx))
+                }
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
                     guard query.trimmingCharacters(in: .whitespacesAndNewlines) == queryCopy else { return }
-                    entries = mergeEntries(commands: baseCommands, trackMatches: trackMatches)
+                    showFoundTracks(mergeEntries(commands: baseCommands, trackMatches: trackMatches))
                 }
             }
             return
@@ -379,9 +383,16 @@ public struct CommandPaletteView: View {
             guard !Task.isCancelled else { return }
             await MainActor.run {
                 guard query.trimmingCharacters(in: .whitespacesAndNewlines) == queryCopy else { return }
-                entries = mergeEntries(commands: baseCommands, trackMatches: trackMatches)
+                showFoundTracks(mergeEntries(commands: baseCommands, trackMatches: trackMatches))
             }
         }
+    }
+
+    /// The songs of a large library come a moment after the commands. The row chosen with the arrow keys meanwhile stays chosen.
+    private func showFoundTracks(_ merged: [ResolvedEntry]) {
+        let chosen = selectedIndex > 0 && entries.indices.contains(selectedIndex) ? entries[selectedIndex].id : nil
+        entries = merged
+        if let chosen, let place = merged.firstIndex(where: { $0.id == chosen }) { selectedIndex = place }
     }
 
     private func mergeEntries(
@@ -416,14 +427,25 @@ public struct CommandPaletteView: View {
         return Array(combined.prefix(40))
     }
 
+    private nonisolated static func compareOptions(for query: String) -> String.CompareOptions {
+        query.allSatisfy(\.isASCII) ? [.caseInsensitive] : [.caseInsensitive, .diacriticInsensitive]
+    }
+
+    /// How well a song fits what was typed. 0 when it is neither in its title nor in its artist or album.
+    nonisolated static func score(of track: Track, for query: String, options: String.CompareOptions) -> Int {
+        let title = track.displayTitle, artist = track.artistDisplay, album = track.album
+        if let r = title.range(of: query, options: options) { return r.lowerBound == title.startIndex ? 1100 : 820 }
+        if let r = artist.range(of: query, options: options) { return r.lowerBound == artist.startIndex ? 920 : 680 }
+        if let r = album.range(of: query, options: options) { return r.lowerBound == album.startIndex ? 880 : 640 }
+        return 0
+    }
+
     private nonisolated static func fastSearchTracks(
         _ tracks: [Track],
         query: String,
         limit: Int
     ) -> [(track: Track, score: Int)] {
-        let compareOptions: String.CompareOptions = query.allSatisfy(\.isASCII)
-            ? [.caseInsensitive]
-            : [.caseInsensitive, .diacriticInsensitive]
+        let compareOptions = Self.compareOptions(for: query)
 
         var prefixMatches: [(track: Track, score: Int)] = []
         var substringMatches: [(track: Track, score: Int)] = []
@@ -433,18 +455,7 @@ public struct CommandPaletteView: View {
         for (idx, track) in tracks.enumerated() {
             if (idx & 2047) == 0 && Task.isCancelled { return [] }
 
-            let title = track.displayTitle
-            let artist = track.artistDisplay
-            let album = track.album
-
-            var bestScore = 0
-            if let r = title.range(of: query, options: compareOptions) {
-                bestScore = (r.lowerBound == title.startIndex) ? 1100 : 820
-            } else if let r = artist.range(of: query, options: compareOptions) {
-                bestScore = (r.lowerBound == artist.startIndex) ? 920 : 680
-            } else if let r = album.range(of: query, options: compareOptions) {
-                bestScore = (r.lowerBound == album.startIndex) ? 880 : 640
-            }
+            let bestScore = Self.score(of: track, for: query, options: compareOptions)
 
             if bestScore >= 900 {
                 prefixMatches.append((track, bestScore))

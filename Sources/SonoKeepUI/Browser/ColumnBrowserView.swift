@@ -113,18 +113,21 @@ public struct ColumnBrowserView: View {
         let sourceCount: Int
         let virtualTagCount: Int
         let browserPresentation: StudioBrowserPresentation
+        /// A large library does not keep its songs in memory, so nothing else here says that a scan or an edit changed them.
+        var songFactsRevision = 0
     }
 
-    private var cacheKey: CacheKey {
+    @MainActor static func cacheKey(for appState: AppState) -> CacheKey {
         CacheKey(
             tracksToken: TrackCollectionToken(tracks: appState.allTracks, revisionHint: appState.tagTransactions.count),
-            keys: keys,
+            keys: appState.studioWorkspace.browserFacetKeys,
             selections: appState.columnBrowserSelections,
             extraSelections: appState.extraFacetSelections,
             destination: appState.destination,
             sourceCount: appState.sources.count,
             virtualTagCount: appState.virtualTags.count,
-            browserPresentation: appState.studioWorkspace.browserPresentation
+            browserPresentation: appState.studioWorkspace.browserPresentation,
+            songFactsRevision: appState.songFactsRevision
         )
     }
 
@@ -136,6 +139,7 @@ public struct ColumnBrowserView: View {
             && old.destination == new.destination
             && old.sourceCount == new.sourceCount
             && old.virtualTagCount == new.virtualTagCount
+            && old.songFactsRevision == new.songFactsRevision
             && old.browserPresentation != new.browserPresentation
     }
 
@@ -169,7 +173,7 @@ public struct ColumnBrowserView: View {
             itemsAreStale = true
             recomputeCachedPanes()
         }
-        .onChange(of: cacheKey) { oldKey, newKey in
+        .onChange(of: Self.cacheKey(for: appState)) { oldKey, newKey in
             if Self.isPresentationOnlyChange(from: oldKey, to: newKey) {
                 if newKey.browserPresentation == .text, !itemsAreStale {
                     // Cancel any in-flight thumbnail load so it cannot flip presentation back to `.thumbnails`.
@@ -187,7 +191,7 @@ public struct ColumnBrowserView: View {
             } else {
                 itemsAreStale = true
             }
-            recomputeCachedPanes()
+            recomputeCachedPanes(afterAMoment: oldKey.songFactsRevision != newKey.songFactsRevision)
         }
         .onDisappear {
             computeTask?.cancel()
@@ -307,7 +311,8 @@ public struct ColumnBrowserView: View {
 
     // MARK: - Single-Pass Cascading Cache Computation
 
-    private func recomputeCachedPanes() {
+    /// `afterAMoment`: a scan reports new songs again and again, and a large library is read anew for each report.
+    private func recomputeCachedPanes(afterAMoment waits: Bool = false) {
         computeTask?.cancel()
         computeTask = nil
 
@@ -336,6 +341,10 @@ public struct ColumnBrowserView: View {
             let sourceID = appState.virtualizedActiveSourceID
             if !hasUpstreamSelections {
                 computeTask = Task.detached(priority: .userInitiated) {
+                    if waits {
+                        try? await Task.sleep(for: .milliseconds(400))
+                        guard !Task.isCancelled else { return }
+                    }
                     let computed = (try? await db.fetchDistinctBrowserFacets(
                         fields: currentPanes,
                         sourceID: sourceID,
@@ -1492,13 +1501,7 @@ private struct ExtraFacetPane: View {
     let onRemovePane: () -> Void
     @State private var items: [String] = []
     private var field: String { String(key.split(separator: ":", maxSplits: 1).last ?? "") }
-    private var displayName: String {
-        if key.hasPrefix("virtual:"),
-           let def = state.virtualTags.first(where: { $0.key == field }) {
-            return def.displayName
-        }
-        return field.isEmpty ? key : field
-    }
+    private var displayName: String { ActiveFilterRules.name(ofExtra: key, virtualTags: state.virtualTags) }
     private var selection: Set<String> { state.extraFacetSelections[key] ?? [] }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {

@@ -30,12 +30,18 @@ public struct MainWindowView: View {
     @State private var focusSearchWhenShown = false
     @FocusState private var isSearchFocused: Bool
 
-    private struct FocusFacetSignature: Equatable {
-        let isFilterBarVisible: Bool
-        let count: Int
-        let totalTracks: Int
-        let firstID: UUID?
-        let lastID: UUID?
+    /// When the genres and decades of the filter bar have to be read again: as soon as the bar can be seen, and after every
+    /// scan or edit.
+    struct FilterMenusKey: Equatable {
+        let isBarVisible: Bool
+        let library: UInt64
+        let songFacts: Int
+
+        @MainActor init(_ state: AppState) {
+            isBarVisible = state.isFilterBarShown && state.destination.supportsFilterBar
+            library = state.activeLibraryGeneration
+            songFacts = state.songFactsRevision
+        }
     }
 
     private var hasQuery: Bool {
@@ -48,16 +54,6 @@ public struct MainWindowView: View {
 
     private var isFilterBarVisible: Bool {
         appState.isFilterBarShown
-    }
-
-    private var focusFacetSignature: FocusFacetSignature {
-        FocusFacetSignature(
-            isFilterBarVisible: isFilterBarVisible,
-            count: appState.allTracks.count,
-            totalTracks: appState.libraryStats.totalTracks,
-            firstID: appState.allTracks.first?.id,
-            lastID: appState.allTracks.last?.id
-        )
     }
 
     public init() {}
@@ -705,8 +701,11 @@ public struct MainWindowView: View {
             PressingForensicsView()
                 .skThemedPresentation(appState: appState)
         }
-        .task(id: focusFacetSignature) {
+        .task(id: FilterMenusKey(appState)) {
             guard isFilterBarVisible && destinationSupportsFilterBar else { return }
+            // A scan reports new songs again and again.
+            if !availableGenres.isEmpty { try? await Task.sleep(for: .milliseconds(400)) }
+            guard !Task.isCancelled else { return }
             let snapshot = appState.allTracks
             if snapshot.isEmpty && appState.libraryStats.totalTracks > 0 {
                 let db = appState.database
@@ -949,10 +948,14 @@ public struct MainWindowView: View {
         return VStack(spacing: 0) {
             HStack(spacing: 0) {
                 if shouldScrollTabs {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 0) {
-                            workspaceTabItems(minWidth: 110)
+                    ScrollViewReader { strip in
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 0) {
+                                workspaceTabItems(minWidth: 110)
+                            }
                         }
+                        // A new tab stands at the end, where a small window does not reach.
+                        .onChange(of: appState.activeTabID, initial: true) { _, id in strip.scrollTo(id) }
                     }
                 } else {
                     workspaceTabItems(minWidth: nil)

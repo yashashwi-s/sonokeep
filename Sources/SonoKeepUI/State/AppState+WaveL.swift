@@ -505,7 +505,7 @@ public extension AppState {
         isEditionComparePresented = false
         EditionCompareWindowController.shared.close()
         eqConsoleTab = .abxComparator
-        destination = .eqAndDSP
+        navigate(to: .eqAndDSP)
     }
 
     /// Refreshes the SQL-aggregated Mastering Atlas summary.
