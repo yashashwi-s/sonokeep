@@ -84,6 +84,7 @@ final class MobileOfflineDayTests: XCTestCase {
             urlSession: URLSession(configuration: config), networkClassProvider: { .wifi }
         )
         store.prefetchRetryPause = .milliseconds(20)
+        store.prefetchCheckPause = .milliseconds(20)
         _ = try store.addOrUpdateProfile(
             name: "Stub", serverURL: "https://music.example.com", username: "listener", password: "secret"
         )
@@ -135,6 +136,63 @@ final class MobileOfflineDayTests: XCTestCase {
         let queued = await eventually { player.queue.count == 2 }
         XCTAssertTrue(queued)
         XCTAssertEqual(player.queue.map(\.title), ["first", "last"])
+    }
+
+    /// The song before the tunnel ended first. The music stayed silent afterwards, and Play began with the old song again.
+    func testTheAlbumGoesOnWithASongThatCameTooLate() async throws {
+        let store = try makeServer()
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        TunnelMusicServer.isOffline = true
+        await store.playSongs([try song("first"), try song("tunnel")], via: player)
+        let askedAgain = await eventually { TunnelMusicServer.failedRequests >= 2 }
+        XCTAssertTrue(askedAgain)
+        await player.handleStreamCompleted()
+        XCTAssertFalse(player.isPlaying)
+
+        TunnelMusicServer.isOffline = false
+        let goesOn = await eventually { player.currentTrack?.title == "tunnel" }
+        XCTAssertTrue(goesOn)
+        XCTAssertEqual(player.currentQueueIndex, 1)
+    }
+
+    /// Whoever stopped the music, or listens to the radio by now, is not interrupted by a song that comes late.
+    func testALateSongDoesNotStartWhatWasStopped() async throws {
+        let store = try makeServer()
+        let player = try makePlayer()
+        TunnelMusicServer.isOffline = true
+        await store.playSongs([try song("first"), try song("tunnel")], via: player)
+        let askedAgain = await eventually { TunnelMusicServer.failedRequests >= 2 }
+        XCTAssertTrue(askedAgain)
+        await player.handleStreamCompleted()
+        player.stopPlayback()
+
+        TunnelMusicServer.isOffline = false
+        let arrived = await eventually { player.queue.count == 2 }
+        XCTAssertTrue(arrived)
+        XCTAssertEqual(player.currentQueueIndex, 0)
+        XCTAssertFalse(player.isPlaying)
+    }
+
+    /// The songs of a long album that were still to come filled the queue again right after "Clear Upcoming".
+    func testClearUpcomingAlsoEndsTheSongsStillToCome() async throws {
+        let store = try makeServer()
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        TunnelMusicServer.isOffline = true
+        await store.playSongs([try song("first"), try song("second"), try song("tunnel"), try song("last")], via: player)
+        player.pausePlayback()
+        let isWaiting = await eventually { player.queue.count == 2 && TunnelMusicServer.failedRequests >= 1 }
+        XCTAssertTrue(isWaiting)
+        player.clearUpcoming()
+        TunnelMusicServer.isOffline = false
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(player.queue.map(\.title), ["first"])
+
+        player.undoLastQueueMutation()
+        let complete = await eventually { player.queue.count == 4 }
+        XCTAssertTrue(complete)
+        XCTAssertEqual(player.queue.map(\.title), ["first", "second", "tunnel", "last"])
     }
 
     // MARK: - Local Network refused

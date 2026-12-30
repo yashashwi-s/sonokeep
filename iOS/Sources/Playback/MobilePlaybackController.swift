@@ -990,6 +990,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private var persistSavedQueueTask: Task<Void, Never>?
     private var savedQueueSwitchGeneration: Int = 0
     private var musicRequests = 0
+    /// When the queue was heard to its end, and on which output.
+    private var heardToTheEnd: (generation: Int, request: Int, at: Date, output: String)?
     private var currentWidgetArtworkPath: String?
     private let privateNowPlayingTrack = Track(filePath: "", title: "SonoKeep")
     private var lastWidgetReloadDate: Date = .distantPast
@@ -1936,6 +1938,22 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             refreshPreloadedNextTrack()
         }
         persistActiveSavedQueueSnapshotAsync()
+    }
+
+    /// The next song of an album that comes from a server. On a slow connection the one before can be over by then. The music
+    /// goes on with this song, and Play would otherwise begin with the old one again.
+    func enqueueArrived(_ track: Track) async {
+        let end = heardToTheEnd
+        let goesOn = end?.generation == playbackGeneration && end?.request == musicRequests
+            && playbackStatus == .stopped && currentTime == 0 && currentQueueIndex == queue.count - 1
+            && !hasPrivateAudition && !engine.isPrivateAuditionActive && activeEarMatchPreviewToken == nil && liveRadio?.isOn != true
+        enqueueLast([track])
+        guard goesOn, let end else { return }
+        currentQueueIndex += 1
+        // Nobody expects music after a long silence, or on the speaker once the headphones are gone. The song waits for Play.
+        let isExpected = Date().timeIntervalSince(end.at) < 120 && engine.currentRouteName == end.output
+            && !(enableSystemIntegration && AVAudioSession.sharedInstance().isOtherAudioPlaying)
+        await startPlayingCurrentQueueIndex(startAtSeconds: 0.0, startPaused: !isExpected)
     }
 
     /// The first song of an empty queue waits in the player. Without it nothing would show that there is a queue now.
@@ -5444,6 +5462,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         if albumSessionController.isSessionActive {
             _ = await albumSessionController.endSession(playback: self)
         }
+        if !brokeOff { heardToTheEnd = (generation, musicRequests, Date(), engine.currentRouteName) }
         persistActiveSavedQueueSnapshotAsync()
         updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
     }

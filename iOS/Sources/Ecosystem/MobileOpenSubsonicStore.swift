@@ -221,8 +221,13 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     private var observedNetworkClass: OpenSubsonicNetworkClass = .wifi
     private var prefetchTask: Task<Void, Never>?
     private var prefetchGeneration: UInt64 = 0
+    /// The songs of the album from the server that is playing, as far as they are in the queue, and the last one of them.
+    private var arrivedIDs: Set<UUID> = []
+    private var lastArrivedID: UUID?
     /// How long the next song of an album waits after the connection was lost. It doubles up to a minute.
     var prefetchRetryPause: Duration = .seconds(5)
+    /// How long it waits before it looks again whether the queue needs another song.
+    var prefetchCheckPause: Duration = .seconds(5)
     /// Its queue decides which downloaded songs may not be evicted yet.
     /// The player whose queue holds songs from here. It has to hear when one of their files moves.
     weak var queueOwner: MobilePlaybackController?
@@ -1177,6 +1182,9 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         let targetProfileID = activeProfile?.id
         let request = playback.beginMusicRequest()
         lastError = nil
+        // Whoever taps Play and locks the phone hears the music too, although the song is still on its way.
+        let time = MobileBackgroundTime("First song")
+        defer { time.end() }
         do {
             let firstTrack = try await downloadSongForOffline(songs[index])
             guard prefetchGeneration == generation, activeProfile?.id == targetProfileID else { return }
@@ -1190,22 +1198,37 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             if !remaining.isEmpty {
                 prefetchTask = Task { @MainActor [weak self] in
                     guard let self else { return }
-                    // Other music started by the user takes the first song out of the queue.
+                    self.arrivedIDs = [firstTrackID]
+                    self.lastArrivedID = firstTrackID
+                    // Other music started by the user takes these songs out of the queue.
                     @MainActor func stillWanted() -> Bool {
                         !Task.isCancelled && self.prefetchGeneration == generation && self.activeProfile?.id == targetProfileID
-                            && playback.queue.contains { $0.id == firstTrackID }
+                            && playback.queue.contains { self.arrivedIDs.contains($0.id) }
+                    }
+                    // "Clear Upcoming" means the songs that are still to come as well. Undo brings them back.
+                    @MainActor func isCleared() -> Bool {
+                        !playback.queue.contains { $0.id == self.lastArrivedID }
+                            && !playback.queue.dropFirst(playback.currentQueueIndex + 1).contains { self.arrivedIDs.contains($0.id) }
                     }
                     for (offset, song) in remaining.enumerated() {
                         // Twelve songs ahead of the one playing are enough, so a long playlist isn't downloaded at once.
-                        while stillWanted(), playback.queue.count - playback.currentQueueIndex > 12 {
-                            try? await Task.sleep(for: .seconds(5))
+                        while stillWanted(), playback.queue.count - playback.currentQueueIndex > 12 || isCleared() {
+                            try? await Task.sleep(for: self.prefetchCheckPause)
                         }
                         guard stillWanted() else { break }
                         let later = Array(remaining.dropFirst(offset + 1))
+                        // On a slow connection the song before can end first, and iOS would put the silent app to sleep.
+                        let time = MobileBackgroundTime("Next song")
+                        defer { time.end() }
                         do {
                             guard let track = try await self.nextSong(song, followedBy: later, while: stillWanted) else { continue }
+                            time.end()
+                            while stillWanted(), isCleared() { try? await Task.sleep(for: self.prefetchCheckPause) }
                             guard stillWanted() else { break }
-                            playback.enqueueLast([track])
+                            await playback.enqueueArrived(track)
+                            guard stillWanted() else { break }
+                            self.arrivedIDs.insert(track.id)
+                            self.lastArrivedID = track.id
                         } catch {
                             break
                         }
@@ -1273,7 +1296,10 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     nonisolated private static func isLostConnection(_ error: URLError) -> Bool {
         switch error.code {
         case .notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotFindHost, .cannotConnectToHost,
-             .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff:
+             .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff,
+             // The login page of a Wi-Fi network answers in place of the server.
+             .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasUnknownRoot,
+             .serverCertificateHasBadDate, .serverCertificateNotYetValid:
             return true
         default:
             return false
