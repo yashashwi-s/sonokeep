@@ -72,6 +72,24 @@ final class SmartPlaylistSheetTests: XCTestCase {
         XCTAssertEqual(Set(played.map(\.id)), before)
     }
 
+    /// A script was told the number of songs of another draw than the one on the page.
+    func testAScriptGetsTheNumberOfTheSongsShownInARandomPlaylist() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepRandomCount-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let state = AppState(appDataDirectory: folder, inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.ensureBootstrapped()
+        var songs = MacRobot.songs(400)
+        for index in songs.indices { songs[index].durationSeconds = index % 2 == 0 ? 60 : 900 }
+        try await state.database.upsertTracks(songs)
+        await state.reloadTracksFromDatabase()
+        for number in 0..<5 {
+            let hours = SmartPlaylist(name: "Hours \(number)", sortBy: .random, limit: SmartPlaylistLimit(amount: 600, unit: .minutes))
+            let shown = await state.smartPlaylistTracks(hours)
+            XCTAssertEqual(state.scriptCount(of: hours), shown.count)
+        }
+    }
+
     /// Two presses before the first one is stored.
     func testReturnPressedTwiceMakesOnePlaylist() async throws {
         let robot = try await MacRobot(tracks: MacRobot.songs(20)) { $0.destination = .allTracks }

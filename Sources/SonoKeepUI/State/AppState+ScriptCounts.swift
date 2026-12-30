@@ -40,7 +40,7 @@ extension AppState {
             for smart in smarts {
                 counts[smart.id] = evaluator.evaluate(
                     smart, tracks: songs, virtualTagDefinitions: definitions, sourceNames: sourceNames,
-                    manualPlaylists: manuals, smartPlaylists: smarts
+                    randomSeed: Self.randomOrderSeed, manualPlaylists: manuals, smartPlaylists: smarts
                 ).count
             }
             box.value = ScriptCounts(library: ObjectIdentifier(db), writes: writes, playlists: smarts, at: Date(), counts: counts)
