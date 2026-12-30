@@ -156,6 +156,14 @@ final class AlbumPageFaultTests: XCTestCase {
         XCTAssertEqual(works["Mozart"]?.flatMap(\.recordings).flatMap(\.summary.trackIDs), songs.map(\.id))
     }
 
+    /// "Weiss" and "Weiß" stand in the list as two names, but a click on the second one opened the first.
+    func testAChosenNameIsTheOneThatWasClicked() {
+        let names = ["Strassenmusik", "Straßenmusik", "Weiss", "Weiß"]
+        for name in names { XCTAssertEqual(listed(name, in: names, by: \.self), name) }
+        XCTAssertEqual(listed("WEISS", in: names, by: \.self), "Weiss", "Another spelling after the songs were sorted another way")
+        XCTAssertNil(listed("Schwarz", in: names, by: \.self))
+    }
+
     /// Two recordings of one work, tagged with other capital letters, were two works here and one in the count beside them.
     func testClassicalWorksAreCountedAsTheyAreShown() {
         func movement(_ number: Int, album: String, work: String?, composer: String = "J.S. Bach") -> Track {
