@@ -7174,7 +7174,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         isScanning = true
         scanStatusText = String(localized: "Generating playable Sample Library…")
         let work = runningWork.begin(scanStatusText, canStop: false)
-        defer { isScanning = false; scanStatusText = ""; runningWork.end(work) }
+        defer { endAnalysisStatus(); runningWork.end(work) }
         do {
             let targetDir = appDataDirectory
             // Loaded a second time: only one music folder can stand for a place, and its playlists and plays are here.
@@ -8402,6 +8402,16 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let place = "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_FilesAndFolders"
         if let url = URL(string: place) { NSWorkspace.shared.open(url) }
     }
+
+    /// The scan of a folder does not end with the analysis, or the sample library, that ran beside it.
+    func endAnalysisStatus() {
+        guard !isScanningFolders else { return }
+        isScanning = false
+        scanStatusText = ""
+    }
+
+    /// Unlike `isScanning` it is about the folders alone.
+    var isScanningFolders: Bool { !scanningSourceIDs.isEmpty }
 
     /// Clears the scan status unless another source is still being scanned.
     private func endScanStatus() {

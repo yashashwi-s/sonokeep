@@ -1219,7 +1219,7 @@ extension AppState {
         }
 
         var activeOps: [String] = []
-        if isScanning { activeOps.append(String(localized: "Folder scan in progress")) }
+        if isScanning || isScanningFolders { activeOps.append(String(localized: "Folder scan in progress")) }
         if isHealthScanning { activeOps.append(String(localized: "Library health check in progress")) }
         if isAnalyzingSonicLibrary { activeOps.append(String(localized: "Sonic analysis in progress")) }
         if activeWriteOperationCount > 0 { activeOps.append(String(localized: "Tag write operation in progress")) }
