@@ -34,14 +34,14 @@ final class WindowsTabsAndPlayerAgreeTests: XCTestCase {
             let song = songs[0]
             state.currentTrack = song
             let rating = Task { await state.setTrackRating(trackID: song.id, rating: 80) }
-            while state.currentTrack?.rating != 80 { await Task.yield() }
+            await yieldUntil { state.currentTrack?.rating == 80 }
             // A watched folder reports the file, read before the stars were saved.
             state.applyUpsertedTracks([song])
             await rating.value
             XCTAssertEqual(state.currentTrack?.rating, 80, "large library: \(largeLibrary)")
 
             let heart = Task { await state.setTrackLoved(trackID: song.id, isLoved: true) }
-            while state.currentTrack?.isLoved != true { await Task.yield() }
+            await yieldUntil { state.currentTrack?.isLoved == true }
             state.applyUpsertedTracks([song])
             await heart.value
             XCTAssertEqual(state.currentTrack?.isLoved, true, "large library: \(largeLibrary)")

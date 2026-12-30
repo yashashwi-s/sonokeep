@@ -425,7 +425,7 @@ final class PlayGoesOnTests: XCTestCase {
         state.queueManager.replaceQueue([songs[0].id], startAt: 0)
         let before = state.playbackCommandCount
         let starting = Task { await state.startPlaybackOfCurrentQueueTrack() }
-        while state.playbackCommandCount == before { await Task.yield() }
+        await yieldUntil { state.playbackCommandCount != before }
         state.stopPlayback()
         let started = await starting.value
         XCTAssertFalse(started)
@@ -489,7 +489,7 @@ final class PlayGoesOnTests: XCTestCase {
                     await player.playTrack(song, inContext: [])
                 }
             }
-            while player.playWishCount == before { await Task.yield() }
+            await yieldUntil { player.playWishCount != before }
             player.stopPlayback()
             await starting.value
             XCTAssertEqual(player.queueManager.queue, [], isTable ? "The table" : "Another list")

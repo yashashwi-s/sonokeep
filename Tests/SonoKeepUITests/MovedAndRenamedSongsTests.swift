@@ -300,7 +300,7 @@ final class MovedAndRenamedSongsTests: XCTestCase {
         let state = try XCTUnwrap(self.state)
         // The song is listed at once, and the scan still has its end before it.
         let removal = Task { @MainActor in
-            while state.allTracks.isEmpty { await Task.yield() }
+            await yieldUntil { !state.allTracks.isEmpty }
             await state.removeSource(music, deleteTracks: true)
         }
         await state.scanSource(music)

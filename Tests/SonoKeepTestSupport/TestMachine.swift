@@ -41,3 +41,11 @@ public func eventually(
         try? await Task.sleep(for: .milliseconds(10))
     }
 }
+
+/// Lets other work go on until `condition` holds, without a pause that would miss a short moment. It gives up after ten seconds:
+/// a loop without an end costs the whole run.
+@MainActor
+public func yieldUntil(_ condition: () -> Bool) async {
+    let end = Date().addingTimeInterval(10)
+    while !condition(), Date() < end { await Task.yield() }
+}
