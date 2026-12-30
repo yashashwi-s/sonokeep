@@ -2161,6 +2161,8 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
         }
         .status {
           flex-shrink: 0;
+          max-width: 65%;
+          overflow-wrap: anywhere;
           font-size: 13px;
           color: var(--muted);
           text-align: right;
@@ -2276,34 +2278,37 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
             folderInput.value = '';
           });
 
+          // On the whole page: beside the box, the browser would open the file in place of this page and end the transfer.
           ['dragenter', 'dragover'].forEach((ev) => {
-            dropzone.addEventListener(ev, (e) => {
+            document.addEventListener(ev, (e) => {
               e.preventDefault();
               dropzone.classList.add('active');
             });
           });
 
           ['dragleave', 'drop'].forEach((ev) => {
-            dropzone.addEventListener(ev, (e) => {
+            document.addEventListener(ev, (e) => {
               e.preventDefault();
               dropzone.classList.remove('active');
             });
           });
 
-          dropzone.addEventListener('drop', async (e) => {
-            const items = Array.from(e.dataTransfer.items || []);
+          document.addEventListener('drop', async (e) => {
+            // The browser empties the drop at the first await, so everything is taken out of it before.
+            const files = Array.from(e.dataTransfer.files || []);
+            const dropped = Array.from(e.dataTransfer.items || []).map((item) => (
+              (item.webkitGetAsEntry && item.webkitGetAsEntry()) || (item.getAsFile && item.getAsFile())
+            ));
             const collected = [];
-            for (const item of items) {
-              const entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
-              if (entry) {
+            for (const entry of dropped) {
+              if (entry instanceof File) {
+                collected.push(entry);
+              } else if (entry) {
                 await collectEntry(entry, collected);
-              } else {
-                const f = item.getAsFile && item.getAsFile();
-                if (f) collected.push(f);
               }
             }
-            if (collected.length === 0 && e.dataTransfer.files) {
-              enqueueFiles(Array.from(e.dataTransfer.files));
+            if (collected.length === 0) {
+              enqueueFiles(files);
             } else {
               enqueueFiles(collected);
             }
@@ -2381,7 +2386,8 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
               job.statusEl.textContent = '\(scriptText(String(localized: "Uploading")))';
               updateSummary();
               try {
-                const pin = (pinInput && pinInput.value ? pinInput.value.trim() : '');
+                // Japanese keyboards type full-width digits, which no request can carry.
+                const pin = (pinInput && pinInput.value ? pinInput.value.normalize('NFKC').replace(/[^0-9]/g, '') : '');
                 const query = '?filename=' + encodeURIComponent(job.file.name);
                 // Ask first, without the file: an answer in the middle of a large upload would only show as a lost connection.
                 let response = await fetch('/check' + query + '&size=' + job.file.size, {
