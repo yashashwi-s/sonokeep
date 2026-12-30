@@ -3127,7 +3127,8 @@ public final class MobileLibraryStore: ObservableObject {
             || old.playCount != new.playCount || old.artworkHash != new.artworkHash
             || old.title != new.title || old.album != new.album
             || old.artists != new.artists || old.albumArtists != new.albumArtists
-            || old.trackNumber != new.trackNumber || old.discNumber != new.discNumber
+            || old.genres != new.genres || old.composers != new.composers || old.isCompilation != new.isCompilation
+            || old.trackNumber != new.trackNumber || old.discNumber != new.discNumber || old.year != new.year
             || old.replayGainTrackDb != new.replayGainTrackDb || old.replayGainAlbumDb != new.replayGainAlbumDb
     }
 
