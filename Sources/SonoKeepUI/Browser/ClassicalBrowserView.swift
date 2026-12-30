@@ -740,6 +740,14 @@ public struct ClassicalBrowserView: View {
         }
     }
 
+    private nonisolated static func inAlbumOrder(_ songs: [Track]) -> [Track] {
+        songs.sorted { a, b in
+            let d1 = a.discNumber ?? 1, d2 = b.discNumber ?? 1
+            if d1 != d2 { return d1 < d2 }
+            return (a.trackNumber ?? Int.max) < (b.trackNumber ?? Int.max)
+        }
+    }
+
     nonisolated static func buildClassicalIndex(
         baseWorks: [ClassicalWorkSummary],
         displayedTracks: [Track],
@@ -759,11 +767,7 @@ public struct ClassicalBrowserView: View {
 
         let placeByID = Dictionary(summaries.indices.map { (summaries[$0].id, $0) }, uniquingKeysWith: { first, _ in first })
         for (_, group) in untitledByKey {
-            let ordered = group.sorted { a, b in
-                let d1 = a.discNumber ?? 1, d2 = b.discNumber ?? 1
-                if d1 != d2 { return d1 < d2 }
-                return (a.trackNumber ?? Int.max) < (b.trackNumber ?? Int.max)
-            }
+            let ordered = inAlbumOrder(group)
             guard let first = ordered.first else { continue }
             let recording = ClassicalWorkSummary(
                 composer: first.composerDisplay,
@@ -779,7 +783,12 @@ public struct ClassicalBrowserView: View {
             if let place = placeByID[recording.id] {
                 summaries[place].movementCount += recording.movementCount
                 summaries[place].totalDurationSeconds += recording.totalDurationSeconds
-                summaries[place].trackIDs += recording.trackIDs
+                let songs = (summaries[place].trackIDs + recording.trackIDs).compactMap { tracksByID[$0] }
+                if songs.count == summaries[place].movementCount {
+                    summaries[place].trackIDs = inAlbumOrder(songs).map(\.id)
+                } else {
+                    summaries[place].trackIDs += recording.trackIDs
+                }
             } else {
                 summaries.append(recording)
             }

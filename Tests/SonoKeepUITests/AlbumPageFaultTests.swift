@@ -141,6 +141,21 @@ final class AlbumPageFaultTests: XCTestCase {
         XCTAssertFalse(AppState.columnSelection(["ABBA"], of: .artist, matches: ["Abba"]))
     }
 
+    /// The songs of an album without the tag for the work joined their recording at its end: the Kyrie was played last.
+    func testSongsWithoutAWorkStandInTheirPlaceInTheRecording() {
+        let songs = (1...4).map { number in
+            var song = song(number, album: "Requiem", artist: "Choir")
+            song.composers = ["Mozart"]
+            song.work = number == 1 || number == 3 ? nil : "Requiem"
+            return song
+        }
+        let (_, works) = ClassicalBrowserView.buildClassicalIndex(
+            baseWorks: LibraryDatabase.buildClassicalWorks(from: songs), displayedTracks: songs,
+            tracksByID: Dictionary(uniqueKeysWithValues: songs.map { ($0.id, $0) })
+        )
+        XCTAssertEqual(works["Mozart"]?.flatMap(\.recordings).flatMap(\.summary.trackIDs), songs.map(\.id))
+    }
+
     /// Two recordings of one work, tagged with other capital letters, were two works here and one in the count beside them.
     func testClassicalWorksAreCountedAsTheyAreShown() {
         func movement(_ number: Int, album: String, work: String?, composer: String = "J.S. Bach") -> Track {
