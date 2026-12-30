@@ -342,7 +342,7 @@ final class RandomListChangesTests: XCTestCase {
             return number { places[key($0)].map(Double.init) }
         }
         let row: Order = { $0.row < $1.row ? .orderedAscending : $0.row > $1.row ? .orderedDescending : .orderedSame }
-        let disc = number { $0.discNumber.map(Double.init) }, place = number { $0.trackNumber.map(Double.init) }
+        let disc = number { Double($0.discNumber ?? 1) }, place = number { $0.trackNumber.map(Double.init) }
         let missing: Double = sort.ascending ? .infinity : -.infinity
         // First what the arrow turns around, then what always runs upwards.
         let turning: [Order], fixed: [Order]
