@@ -820,23 +820,37 @@ public final class InboxSessionStore: ObservableObject {
         isMovingFiles = true
         defer { isMovingFiles = false }
         let service = inboxService, library = appState.openLibraryKey, policy = appState.preferences.tagWritePolicy
-        try await appState.musicRoot.fileSongs {
-            try service.fileIntoLibrary(
-                groups: groups,
-                libraryRoot: destination,
-                organizePattern: pattern,
-                includeSidecars: true,
-                removeEmptySourceDirs: true,
-                fat32Safe: true,
-                policy: policy,
-                library: library,
-                onProgress: onProgress
-            ).flatMap(\.filedTracks)
+        let filingBefore = service.lastFiling(inLibrary: library)
+        do {
+            try await appState.musicRoot.fileSongs({
+                try service.fileIntoLibrary(
+                    groups: groups,
+                    libraryRoot: destination,
+                    organizePattern: pattern,
+                    includeSidecars: true,
+                    removeEmptySourceDirs: true,
+                    fat32Safe: true,
+                    policy: policy,
+                    library: library,
+                    onProgress: onProgress
+                ).flatMap(\.filedTracks)
+            }, moveBack: { _ = try service.undoLastFiling(policy: policy, library: library) })
+        } catch {
+            // Files that could not go back to the Inbox are still in the music folder, and Undo has to know them.
+            if let filing = service.lastFiling(inLibrary: library), filing != filingBefore {
+                registerUndo(of: filing, appState: appState, undoManager: undoManager)
+            }
+            throw error
         }
         guard appState.openLibraryKey == library, let filing = service.lastFiling(inLibrary: library) else { return true }
         lastFiledGroupsBackup = groups
         lastFiledGroupsFiling = filing
-        guard let undoManager else { return true }
+        registerUndo(of: filing, appState: appState, undoManager: undoManager)
+        return true
+    }
+
+    private func registerUndo(of filing: UUID, appState: AppState, undoManager: UndoManager?) {
+        guard let undoManager else { return }
         // Opening another library empties these.
         appState.musicRoot.trackRegisteredUndoManager(undoManager)
         let mark = FilingMark(filing)
@@ -849,7 +863,6 @@ public final class InboxSessionStore: ObservableObject {
             }
         }
         undoManager.setActionName(String(localized: "File Albums into Library"))
-        return true
     }
 
     public func saveBookmark(for url: URL) {

@@ -867,7 +867,9 @@ public extension AppState {
             guard let self else { return }
             defer {
                 self.runningWork.end(work)
-                if self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
+                // Whoever cancelled this run has set the status already, and another run may be going on by now.
+                if !Task.isCancelled,
+                   self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
                     self.isAnalyzingHarmonicLibrary = false
                     self.harmonicAnalysisProgress = nil
                 }
@@ -1742,33 +1744,39 @@ public extension AppState {
         physicalEditionLinksByEditionID = linkMap
     }
 
-    /// Saves or updates a `PhysicalEdition` and replaces its linked track IDs.
+    /// Saves or updates a `PhysicalEdition` and replaces its linked track IDs. Says why when that failed.
+    @discardableResult
     func savePhysicalEdition(
         _ edition: PhysicalEdition,
         linkedTrackIDs: [UUID] = [],
         role: PhysicalEditionLinkRole = .matchedRelease
-    ) async {
+    ) async -> Bool {
         if let primary = primaryState {
-            await primary.savePhysicalEdition(edition, linkedTrackIDs: linkedTrackIDs, role: role)
-            return
+            return await primary.savePhysicalEdition(edition, linkedTrackIDs: linkedTrackIDs, role: role)
         }
         let expectedGeneration = waveLLibraryGeneration
         let targetDB = database
         let expectedDBID = ObjectIdentifier(targetDB)
         guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
-            return
+            return false
         }
         var updated = edition
         updated.updatedAt = Date()
         let links = linkedTrackIDs.map {
             PhysicalEditionLink(editionID: updated.id, trackID: $0, role: role)
         }
-        try? await targetDB.savePhysicalEdition(updated, replaceLinks: true, links: links)
+        do {
+            try await targetDB.savePhysicalEdition(updated, replaceLinks: true, links: links)
+        } catch {
+            showToast(String(localized: "Save Failed"), detail: error.plainText, isError: true)
+            return false
+        }
         guard !Task.isCancelled,
               isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
-            return
+            return true
         }
         await refreshPhysicalEditions()
+        return true
     }
 
     /// Deletes a physical edition and its links.

@@ -195,7 +195,6 @@ extension AppState {
     public func cancelLibraryIntegrityScan() {
         if let primary = primaryState { return primary.cancelLibraryIntegrityScan() }
         integrityScanTask?.cancel()
-        integrityScanTask = nil
     }
 
     /// P0-6, P1-12 & §12.8: Scans unscanned tracks for spectral integrity in a cancellable background task,
@@ -205,11 +204,16 @@ extension AppState {
             await primary.scanLibraryIntegrity(tracks: targetTracks)
             return
         }
-        integrityScanTask?.cancel()
         if targetTracks == nil {
             // A large library may not have its tracks in memory yet.
             await ensureAllTracksHydratedIfNeeded()
         }
+        // The run before this one ends first. Its end would take the status and Stop away from this one.
+        while let running = integrityScanTask {
+            running.cancel()
+            await running.value
+        }
+        guard !isSwitchingLibrary else { return }
         let candidates = (targetTracks ?? allTracks).filter {
             !$0.isOffline && !$0.isCorrupt && ($0.spectralVerdict == nil || $0.spectralVerdict == SpectralVerdict.unscanned.rawValue)
         }

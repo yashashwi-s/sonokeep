@@ -450,8 +450,8 @@ public struct PhysicalEditionEditorSheet: View {
         )
         let linked = existingEdition.flatMap { appState.physicalEditionLinksByEditionID[$0.id]?.map(\.trackID) } ?? defaultLinkedTrackIDs
         Task {
-            await appState.savePhysicalEdition(edition, linkedTrackIDs: linked, role: linkRole)
-            dismiss()
+            // What was typed stays when it could not be saved.
+            if await appState.savePhysicalEdition(edition, linkedTrackIDs: linked, role: linkRole) { dismiss() }
         }
     }
 }

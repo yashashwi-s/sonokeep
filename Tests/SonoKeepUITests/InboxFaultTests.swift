@@ -139,4 +139,44 @@ final class InboxFaultTests: XCTestCase {
         XCTAssertTrue(isInInbox(first))
         XCTAssertTrue(isInInbox(second))
     }
+
+    /// The library file could not be written: the albums were moved, called filed, and were in no list.
+    func testAlbumsThatCannotBeSavedGoBackToTheInbox() async throws {
+        let state = try XCTUnwrap(self.state)
+        let store = InboxSessionStore(inboxService: NewMusicInboxService())
+        let album = try album("Unsaved"), undo = UndoManager()
+        state.onBeforeSavingTagsForTesting = { [weak state] in state?.database.closeSynchronously() }
+        do {
+            try await store.file([album], to: folder.appendingPathComponent("Music"), pattern: pattern, appState: state, undoManager: undo)
+            XCTFail("it was not saved")
+        } catch {}
+        XCTAssertTrue(isInInbox(album))
+        XCTAssertFalse(store.canUndoFiling(in: state), "everything is back already")
+        XCTAssertFalse(undo.canUndo)
+        XCTAssertEqual(state.activeWriteOperationCount, 0)
+    }
+
+    /// The same, and the way back is blocked too: then the files are still in the music folder, and Undo has to know them.
+    func testUndoKnowsTheFilesThatCouldNotGoBack() async throws {
+        let state = try XCTUnwrap(self.state)
+        let store = InboxSessionStore(inboxService: NewMusicInboxService())
+        let album = try album("Blocked"), undo = UndoManager(), source = album.sourceDirectory
+        state.onBeforeSavingTagsForTesting = { [weak state] in
+            state?.database.closeSynchronously()
+            // A file where the folder of the album was.
+            try? FileManager.default.removeItem(at: source)
+            XCTAssertTrue(FileManager.default.createFile(atPath: source.path, contents: Data()))
+        }
+        do {
+            try await store.file([album], to: folder.appendingPathComponent("Music"), pattern: pattern, appState: state, undoManager: undo)
+            XCTFail("it was not saved")
+        } catch {}
+        XCTAssertFalse(isInInbox(album))
+        XCTAssertTrue(store.canUndoFiling(in: state))
+        XCTAssertTrue(undo.canUndo)
+        try FileManager.default.removeItem(at: source)
+        let undone = await store.undoLastFiling(appState: state)
+        XCTAssertEqual(undone.undoneCount, 1)
+        XCTAssertTrue(isInInbox(album))
+    }
 }

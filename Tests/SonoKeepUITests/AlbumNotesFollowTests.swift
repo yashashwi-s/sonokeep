@@ -95,4 +95,29 @@ final class AlbumNotesFollowTests: XCTestCase {
         let old = await state.albumNotesStore.note(for: songs[0])
         XCTAssertEqual(old?.note, "Mono pressing", "nothing is thrown away")
     }
+
+    /// Two spellings of one album, each with a note: the note of one was replaced by the other and gone.
+    func testNoNoteIsLostWhenTwoAlbumsBecomeOne() async throws {
+        let (state, songs) = try await library()
+        let others = (4...5).map { number in
+            Track(filePath: "/Music/Other/\(number).flac", format: .flac, isLossless: true, title: "Song \(number)",
+                  artists: ["Miles Davis"], album: "KOB", albumArtists: ["Miles Davis"], trackNumber: number)
+        }
+        try await state.database.upsertTracks(others)
+        await state.reloadTracksFromDatabase()
+        _ = try await state.albumNotesStore.save(
+            albumKey: LocalAlbumNotesStore.albumKey(for: others[0]), albumTitle: "KOB", albumArtist: "Miles Davis", note: "From my aunt"
+        )
+        let done = await state.commitTagEdits(updatedTracks: renamed(songs + others, "Kind of Blue"), operationName: "Edit Album")
+        XCTAssertTrue(done)
+        let kept = await state.albumNotesStore.allNotes()
+        XCTAssertEqual(Set(kept.map(\.note)), ["Mono pressing", "From my aunt"])
+
+        let transaction = try XCTUnwrap(state.tagTransactions.first)
+        let undone = await state.restoreTagTransaction(transaction)
+        XCTAssertTrue(undone)
+        let first = await state.albumNotesStore.note(for: songs[0]), second = await state.albumNotesStore.note(for: others[0])
+        XCTAssertEqual(first?.note, "Mono pressing")
+        XCTAssertEqual(second?.note, "From my aunt")
+    }
 }

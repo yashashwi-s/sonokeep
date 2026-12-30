@@ -196,4 +196,44 @@ final class FolderFaultTests: XCTestCase {
             }
         }
     }
+
+    // MARK: - Songs that arrive during the first scan
+
+    /// The folder is watched only after its first scan. What was copied into it meanwhile was missing until the next scan.
+    func testSongsCopiedInDuringTheFirstScanAreThereAfterIt() async throws {
+        let (app, music) = try folders()
+        let state = await start(app)
+        var hasCopied = false
+        let watch = state.$allTracks.sink { songs in
+            guard !songs.isEmpty, !hasCopied else { return }
+            hasCopied = true
+            try? TestFixtures.writeTaggedWAV(to: music.appendingPathComponent("late.wav"), title: "Late")
+        }
+        await state.addSource(url: music)
+        watch.cancel()
+        XCTAssertTrue(hasCopied)
+        XCTAssertEqual(state.allTracks.count, 3)
+        XCTAssertEqual(Set(state.allTracks.map(\.filePath)).count, 3, "no song twice")
+    }
+
+    // MARK: - Integrity check
+
+    /// Started again while it ran, the end of the old run took Stop away from the new one.
+    func testAnIntegrityCheckStartedAgainWaitsForTheOneBefore() async throws {
+        let (app, music) = try folders(songs: 1)
+        let state = await start(app)
+        await state.addSource(url: music)
+        var hasEnded = false
+        state.integrityScanTask = Task { @MainActor [weak state] in
+            while !Task.isCancelled { await Task.yield() }
+            state?.integrityScanTask = nil
+            hasEnded = true
+        }
+        let elsewhere = LibraryCatalogEntry(name: "Other", directoryPath: app.path)
+        XCTAssertFalse(state.precheckLibrarySwitch(to: elsewhere).activeOperations.isEmpty, "no other library opens meanwhile")
+        await state.scanLibraryIntegrity(tracks: state.allTracks)
+        XCTAssertTrue(hasEnded)
+        XCTAssertNil(state.integrityScanTask)
+        XCTAssertFalse(state.isScanning)
+    }
 }

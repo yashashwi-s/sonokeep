@@ -1648,6 +1648,7 @@ extension AppState {
             }
             artworkCacheRevision &+= 1
         } catch {
+            showToast(String(localized: "Save Failed"), detail: error.plainText, isError: true)
             return false
         }
         if registersUndo { registerReloadUndo(from: existingTracks, to: refreshed) }
