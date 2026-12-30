@@ -281,7 +281,8 @@ internal enum TagParseHelpers {
     static func parsePair(_ raw: String) -> (Int?, Int?) {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return (nil, nil) }
-        let parts = trimmed.split(separator: "/", maxSplits: 1).map {
+        // "/12" is a total without a number.
+        let parts = trimmed.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false).map {
             $0.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         let first = parts.first.flatMap { Int($0) }

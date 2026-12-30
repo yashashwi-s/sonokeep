@@ -447,7 +447,7 @@ public enum ReplayGainScanner {
                 // Under its name only when it is complete: a copy that was cut off by a quit would pass for the backup.
                 let copy = SafeTagWriter.temporarySiblingURL(for: backupURL)
                 defer { try? fm.removeItem(at: copy) }
-                try fm.copyItem(at: url, to: copy)
+                try fm.copyItem(at: SafeTagWriter.realFile(url), to: copy)
                 try fm.moveItem(at: copy, to: backupURL)
             }
         }

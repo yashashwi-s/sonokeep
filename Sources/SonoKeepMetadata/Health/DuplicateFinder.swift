@@ -413,7 +413,7 @@ public enum DuplicateFinder {
             // Sub-cluster by duration tolerance so radio edits vs 12-minute live versions don't falsely merge
             var rest = bucket.sorted { $0.effectiveDurationSeconds < $1.effectiveDurationSeconds }.map { (track: $0, spot: spotOnAlbum($0)) }
             while rest.count > 1 {
-                let refDur = rest[0].track.effectiveDurationSeconds
+                var refDur = rest[0].track.effectiveDurationSeconds
                 var cluster: [Track] = []
                 var numberOnAlbum: [String: String] = [:]
                 var others = rest
@@ -425,6 +425,8 @@ public enum DuplicateFinder {
                     let isAnotherSong = spot.map { numberOnAlbum[$0.album] ?? $0.number != $0.number } ?? false
                     if durCompatible && !isAnotherSong {
                         cluster.append(track)
+                        // A song of unknown length fits any other, but the ones after it still have to fit each other.
+                        if refDur <= 0 { refDur = dur }
                         if let spot { numberOnAlbum[spot.album] = spot.number }
                     } else {
                         others.append(item)

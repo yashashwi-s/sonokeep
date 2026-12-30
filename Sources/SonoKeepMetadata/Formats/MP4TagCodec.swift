@@ -1367,7 +1367,9 @@ public enum MP4TagCodec {
         if track.skipCount > 0 { appendIfPresent(buildFreeformAtom(name: "SKIPCOUNT", values: ["\(track.skipCount)"])) }
         if track.isLoved { appendIfPresent(buildFreeformAtom(name: "LOVED", values: ["1"])) }
 
-        for key in track.customFields.keys.sorted() {
+        // From a FLAC, where "ARTISTS" is a field of its own. Here such a list would take the place of the artist.
+        let lists: Set<String> = ["ARTISTS", "ALBUMARTISTS", "GENRES", "COMPOSERS", "ARTWORK_KINDS"]
+        for key in track.customFields.keys.sorted() where !lists.contains(key.uppercased()) {
             if let vals = track.customFields[key] {
                 appendIfPresent(buildFreeformAtom(name: key, values: vals))
             }

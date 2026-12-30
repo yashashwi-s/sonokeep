@@ -452,6 +452,8 @@ public enum CueSheetEngine {
         var virtualTracks: [Track] = []
         virtualTracks.reserveCapacity(totalTracks)
         var missing: (file: URL, needed: Double, fileSeconds: Double)?
+        // Each side of a record can begin with number 1 again. With the same identity one song would replace the other.
+        let lastPlaceOfNumber = Dictionary(sheet.tracks.enumerated().map { ($1.number, $0) }, uniquingKeysWith: { _, last in last })
 
         for (idx, cueTrack) in sheet.tracks.enumerated() {
             let trackAudioURL = resolvedURLs[idx]
@@ -489,8 +491,10 @@ public enum CueSheetEngine {
             }
 
             var t = parentTrack
+            let isNumberUsedAgain = lastPlaceOfNumber[cueTrack.number] != idx
             t.id = Self.deterministicTrackID(
-                cueSheetPath: sheet.sheetPath,
+                cueSheetPath: isNumberUsedAgain
+                    ? sheet.sheetPath.map { "\($0)#\(trackAudioURL.path)" } : sheet.sheetPath,
                 audioFilePath: trackAudioURL.path,
                 cueTrackNumber: cueTrack.number
             )
