@@ -2574,7 +2574,7 @@ extension LibraryDatabase {
                     case .sampleRate: track.sampleRate = Self.columnInt(stmt, idx)
                     case .bitDepth: track.bitDepth = Self.columnInt(stmt, idx)
                     case .channels: track.channels = Self.columnInt(stmt, idx)
-                    case .fileSize: track.fileSize = Self.columnInt64(stmt, idx)
+                    case .fileSize: track.fileSize = Self.columnFileSize(stmt, idx)
                     case .isLossless: track.isLossless = Self.columnBool(stmt, idx)
                     case .isHiRes: track.isHiRes = Self.columnBool(stmt, idx)
                     case .isOffline: track.isOffline = Self.columnBool(stmt, idx)
@@ -3752,6 +3752,11 @@ extension LibraryDatabase {
     /// SQLite they are two, and an album that has both was counted twice or stayed in the count after its last song.
     private static func statsKey(_ name: String) -> String {
         name.utf8.allSatisfy { $0 < 0x80 } ? name : name.precomposedStringWithCanonicalMapping
+    }
+
+    /// A size nobody can believe, from a damaged library, would end the app where the sizes of many songs are added up.
+    internal static func columnFileSize(_ stmt: OpaquePointer, _ index: Int32) -> Int64 {
+        min(max(columnInt64(stmt, index), 0), 1 << 50)
     }
 
     /// Totals that are saved must count every song. Those only shown may leave out what can't be read.
@@ -4993,7 +4998,7 @@ extension LibraryDatabase {
             volumeUUID: columnOptionalString(stmt, 3),
             relativePath: columnOptionalString(stmt, 4),
             isOffline: columnBool(stmt, 5),
-            fileSize: columnInt64(stmt, 6),
+            fileSize: columnFileSize(stmt, 6),
             fileHash: columnOptionalString(stmt, 7),
             audioFingerprint: columnOptionalString(stmt, 8),
             dateAdded: columnDate(stmt, 9),
