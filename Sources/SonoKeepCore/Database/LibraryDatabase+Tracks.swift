@@ -4180,7 +4180,10 @@ extension LibraryDatabase {
         }
 
         let handle = try requireHandle()
-        let page = min(safeOffset ?? 0, Int.max / 2)..<(min(safeOffset ?? 0, Int.max / 2) + min(safeLimit ?? .max, Int.max / 2))
+        let wanted = min(safeOffset ?? 0, Int.max / 2)..<(min(safeOffset ?? 0, Int.max / 2) + min(safeLimit ?? .max, Int.max / 2))
+        // An album that is put together has more songs than its parts, so in these orders it belongs somewhere else than its first part.
+        let changesPlace = [.trackCount, .duration, .yearNewest, .dateAddedOldest].contains(sort)
+        let page = changesPlace ? 0..<(Int.max / 2) : wanted
         var rows: [AlbumSummaryRow] = []
         // SQLite knows the capitals of A to Z only, and an "é" of one sign is another text to it than one of two. The rows it makes
         // of such an album have the same `id`, so they are one album here, as in a library that is held in memory. That is also
@@ -4188,13 +4191,11 @@ extension LibraryDatabase {
         var albumCount = 0
         var places: [String: Int] = [:]
         var mayGrow = false
-        // An album that is put together has more songs than its parts, so in these orders it belongs somewhere else than its first part.
-        let changesPlace = [.trackCount, .duration, .yearNewest, .dateAddedOldest].contains(sort)
         var grown = Set<String>()
 
         while true {
             // A full page is done when no album on it can be written in another way further down.
-            if albumCount >= page.upperBound, !mayGrow, !changesPlace { break }
+            if albumCount >= page.upperBound, !mayGrow { break }
             let rc = sqlite3_step(stmt)
             if rc == SQLITE_ROW {
                 let mayBeThereAlready = Self.columnBool(stmt, 13)
@@ -4204,6 +4205,13 @@ extension LibraryDatabase {
                 }
                 let albumName = Self.columnString(stmt, 0)
                 let albumArtist = Self.columnString(stmt, 1)
+                let canonicalID = "\(albumArtist.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())|\(albumName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())"
+                let known = mayBeThereAlready ? places[canonicalID] : nil
+                if mayBeThereAlready, known == nil { places[canonicalID] = albumCount }
+                if !page.contains(known ?? albumCount) {
+                    if known == nil { albumCount += 1 }
+                    continue
+                }
                 let year = Self.columnOptionalInt(stmt, 2)
                 let trackCount = Self.columnInt(stmt, 3)
                 let totalDuration = Self.columnDouble(stmt, 4)
@@ -4215,7 +4223,6 @@ extension LibraryDatabase {
                 let maxSampleRate = Self.columnInt(stmt, 10)
                 let maxBitDepth = Self.columnInt(stmt, 11)
                 let repID = UUID(uuidString: Self.columnString(stmt, 12)) ?? UUID()
-                let canonicalID = "\(albumArtist.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())|\(albumName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())"
 
                 let row = AlbumSummaryRow(
                     id: canonicalID,
@@ -4233,16 +4240,13 @@ extension LibraryDatabase {
                     maxBitDepth: maxBitDepth,
                     representativeTrackID: repID
                 )
-                if mayBeThereAlready, let place = places[canonicalID] {
-                    if page.contains(place) { rows[place - page.lowerBound] = Self.joined(rows[place - page.lowerBound], row) }
+                if let known {
+                    rows[known - page.lowerBound] = Self.joined(rows[known - page.lowerBound], row)
                     grown.insert(canonicalID)
                     continue
                 }
-                if mayBeThereAlready { places[canonicalID] = albumCount }
-                if page.contains(albumCount) {
-                    rows.append(row)
-                    if mayBeThereAlready { mayGrow = true }
-                }
+                rows.append(row)
+                if mayBeThereAlready { mayGrow = true }
                 albumCount += 1
             } else if rc == SQLITE_DONE {
                 break
@@ -4250,10 +4254,7 @@ extension LibraryDatabase {
                 throw SonoKeepError.databaseError("fetchAlbumSummaries failed (code \(rc)): \(Self.errorMessage(handle))")
             }
         }
-        guard changesPlace, !grown.isEmpty else { return rows }
-        guard safeLimit == nil, safeOffset == nil else {
-            return Array(try fetchAlbumSummaries(filter: filter, sort: sort, search: search).dropFirst(page.lowerBound).prefix(page.count))
-        }
+        guard changesPlace else { return rows }
         func comesBefore(_ first: AlbumSummaryRow, _ other: AlbumSummaryRow) -> Bool {
             switch sort {
             case .trackCount: first.trackCount > other.trackCount
@@ -4262,10 +4263,20 @@ extension LibraryDatabase {
             default: first.dateAdded < other.dateAdded
             }
         }
-        let moving = rows.filter { grown.contains($0.id) }
-        rows.removeAll { grown.contains($0.id) }
-        for row in moving { rows.insert(row, at: rows.firstIndex { comesBefore(row, $0) } ?? rows.count) }
-        return rows
+        if !grown.isEmpty {
+            let moving = rows.filter { grown.contains($0.id) }.sorted(by: comesBefore)
+            var ordered: [AlbumSummaryRow] = [], next = 0
+            ordered.reserveCapacity(rows.count)
+            for row in rows where !grown.contains(row.id) {
+                while next < moving.count, comesBefore(moving[next], row) {
+                    ordered.append(moving[next])
+                    next += 1
+                }
+                ordered.append(row)
+            }
+            rows = ordered + moving[next...]
+        }
+        return Array(rows.dropFirst(wanted.lowerBound).prefix(wanted.count))
     }
 
     /// Whether a column holds more than plain letters, digits and signs. Only then can a name be written in two ways that SQLite
