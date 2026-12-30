@@ -320,7 +320,8 @@ final class MobileNeonInterruptionModelTests: XCTestCase {
     func testSeededRandomizedPlaybackInterruptionStateMachine() async throws {
         let seeds: [UInt64] = [0x504C_4159_0001, 0x504C_4159_0002, 0x504C_4159_0003]
         let stepsPerSeed = 80
-        let trackDuration = 10.0
+        // On a simulator that stood still for some seconds a song of ten ended by itself.
+        let trackDuration = 45.0
 
         // Create a shared 6-track WAV catalog on disk once for all seeds.
         var catalog: [Track] = []

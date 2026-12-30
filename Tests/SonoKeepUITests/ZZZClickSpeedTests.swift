@@ -237,7 +237,10 @@ final class ZZZClickSpeedTests: XCTestCase {
             await measure("panel off") { state.setStudioRightPanel(.none) }
             await measureTwice("column browser", back: { state.toggleStudioColumnBrowser() }) { state.toggleStudioColumnBrowser() }
             await measureTwice("column browser off", back: { state.toggleStudioColumnBrowser() }) { state.toggleStudioColumnBrowser() }
-            await measure("dark look") { state.preferences.studioAppearance = StudioAppearancePreferences(skin: .graphite, scheme: .dark) }
+            let lookBefore = state.preferences.studioAppearance
+            await measureTwice("dark look", back: { state.preferences.studioAppearance = lookBefore }) {
+                state.preferences.studioAppearance = StudioAppearancePreferences(skin: .graphite, scheme: .dark)
+            }
             await measure("large text") { state.setTextSize(.large) }
             await measureTwice("palette", back: { state.isCommandPalettePresented = false }) { state.isCommandPalettePresented = true }
             await measure("palette off") { state.isCommandPalettePresented = false }
