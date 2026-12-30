@@ -138,6 +138,15 @@ final class SettingsFaultTests: XCTestCase {
         }
     }
 
+    /// "*.flac, " was saved and written back as "*.flac" while somebody thought about the next pattern.
+    func testPatternsStayAsTypedWhileTheyAreSaved() {
+        let typed = "*.flac, "
+        XCTAssertEqual(SourcePatternField.patterns(in: typed), ["*.flac"])
+        XCTAssertEqual(SourcePatternField.text(for: ["*.flac"], typed: typed), typed)
+        XCTAssertEqual(SourcePatternField.text(for: ["*.mp3", "Live/*"], typed: typed), "*.mp3, Live/*")
+        XCTAssertEqual(SourcePatternField.text(for: [], typed: typed), "")
+    }
+
     /// These menu commands were missing from the list, so a recorded shortcut took their keys without a word.
     func testKeysOfMenuCommandsAreNotGivenAway() {
         let command = ShortcutKeyCombo.commandBit, option = ShortcutKeyCombo.optionBit

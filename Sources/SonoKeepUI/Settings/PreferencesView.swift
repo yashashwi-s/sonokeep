@@ -1188,6 +1188,20 @@ private struct WorkspaceSettingsPane: View {
 
 // MARK: - Pane 4: Sources
 
+/// The two fields with file patterns, separated by commas.
+enum SourcePatternField {
+    static func patterns(in text: String) -> [String] {
+        text.split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+
+    /// Saving happens while somebody still types. A comma at the end stays, or the next pattern would grow into this one.
+    static func text(for patterns: [String], typed: String) -> String {
+        self.patterns(in: typed) == patterns ? typed : patterns.joined(separator: ", ")
+    }
+}
+
 private struct SourcesSettingsPane: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.skPalette) private var palette
@@ -1685,8 +1699,8 @@ private struct SourcesSettingsPane: View {
             return
         }
         draftSource = src
-        includePatternsText = src.filter.includePatterns.joined(separator: ", ")
-        excludePatternsText = src.filter.excludePatterns.joined(separator: ", ")
+        includePatternsText = SourcePatternField.text(for: src.filter.includePatterns, typed: includePatternsText)
+        excludePatternsText = SourcePatternField.text(for: src.filter.excludePatterns, typed: excludePatternsText)
         if let allowed = src.filter.allowedFormats, !allowed.isEmpty {
             restrictFormats = true
             selectedFormats = allowed
@@ -1705,14 +1719,8 @@ private struct SourcesSettingsPane: View {
 
     private func snapshotCurrentDraft() -> LibrarySource? {
         guard var updated = draftSource else { return nil }
-        updated.filter.includePatterns = includePatternsText
-            .split(separator: ",")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-        updated.filter.excludePatterns = excludePatternsText
-            .split(separator: ",")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
+        updated.filter.includePatterns = SourcePatternField.patterns(in: includePatternsText)
+        updated.filter.excludePatterns = SourcePatternField.patterns(in: excludePatternsText)
         updated.filter.allowedFormats = restrictFormats && !selectedFormats.isEmpty ? selectedFormats : nil
         updated.filter.minBitrateKbps = minBitrateEnabled ? minBitrateKbps : nil
         return updated
