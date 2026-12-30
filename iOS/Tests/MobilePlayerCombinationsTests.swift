@@ -62,6 +62,23 @@ final class MobilePlayerCombinationsTests: XCTestCase {
 
     // MARK: - Stars that can't be saved
 
+    /// A double tap on the cover, the Lock Screen and Siri showed a heart for a song from a music server. It was kept nowhere.
+    func testAHeartForASongFromAServerSaysWhyItIsNotKept() async throws {
+        let database = try LibraryDatabase(inMemory: true)
+        let folder = "/private/var/mobile/OpenSubsonicCache/Pinned"
+        let track = Track(filePath: folder + "/song.flac", durationSeconds: 60, title: "Song", artists: ["Artist"], album: "Album")
+        let player = try makePlayer(database: database)
+        defer { player.stopPlayback() }
+        player.enqueueLast([track])
+        await player.toggleLoveCurrentTrack()
+        XCTAssertFalse(player.isCurrentTrackLoved)
+        XCTAssertEqual(player.queue.first?.isLoved, false)
+        XCTAssertEqual(player.lastPlaybackError, String(localized: "This song plays from a server and is not in your library."))
+        await player.setRatingForCurrentTrack(80)
+        XCTAssertEqual(player.currentTrack?.rating, 0)
+        XCTAssertEqual(player.lastPlaybackError, String(localized: "This song plays from a server and is not in your library."))
+    }
+
     /// They stayed on the page and were gone at the next start.
     func testStarsThatCannotBeSavedAreTakenBackAndSaySo() async throws {
         let database = try LibraryDatabase(inMemory: true)

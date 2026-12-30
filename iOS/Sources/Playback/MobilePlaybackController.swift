@@ -3953,6 +3953,14 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     // MARK: - Love, Rating & Repeat Mode
 
+    /// Hearts and stars belong to songs in the library. For one from a music server a double tap on the cover, the Lock Screen
+    /// or Siri showed a heart that was kept nowhere.
+    private static func requireLibrarySong(_ track: Track, in database: LibraryDatabase) async throws {
+        guard try await database.fetchTrack(id: track.id) == nil else { return }
+        throw SonoKeepError.databaseError(track.filePath.contains("/OpenSubsonicCache/")
+            ? String(localized: "This song plays from a server and is not in your library.") : "Track not found")
+    }
+
     public func toggleLoveCurrentTrack() async {
         guard var track = currentTrack else { return }
         let previousLoved = isCurrentTrackLoved
@@ -3965,6 +3973,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
         if let database {
             do {
+                try await Self.requireLibrarySong(track, in: database)
                 try await database.setLoved(trackID: track.id, isLoved: newLoved)
                 NotificationCenter.default.post(
                     name: .sonoKeepMobileTrackMetadataDidChange,
@@ -4006,6 +4015,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
         if let database {
             do {
+                try await Self.requireLibrarySong(track, in: database)
                 try await database.setRating(trackID: track.id, rating: clamped)
             } catch {
                 takeBackRating(clamped, previous: previousRating, of: track.id)
