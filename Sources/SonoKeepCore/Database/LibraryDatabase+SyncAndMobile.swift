@@ -242,6 +242,36 @@ extension LibraryDatabase {
         return entries
     }
 
+    /// The fields of a song that were edited on this device before its last edit, with their own dates, from the change log.
+    /// `nil` when there are none.
+    public func fetchEarlierTagEditDates(of song: Track, originDeviceID: String) throws -> [String: Date]? {
+        guard song.userEditedFields.count > 1, let last = song.tagsUpdatedAt else { return nil }
+        struct Edited: Decodable {
+            let userEditedFields: Set<String>
+        }
+        let stmt = try prepare("""
+        SELECT payload_json, updated_at FROM change_log
+        WHERE entity_type = 'track' AND entity_id = ? AND op = 'tagEdit' AND origin_device_id IN ('local', ?)
+        ORDER BY seq DESC;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, song.id.uuidString)
+        Self.bindText(stmt, 2, originDeviceID)
+        let decoder = JSONDecoder()
+        var open = song.userEditedFields, dates: [String: Date] = [:]
+        while !open.isEmpty, sqlite3_step(stmt) == SQLITE_ROW {
+            guard let edited = try? decoder.decode(Edited.self, from: Data(Self.columnString(stmt, 0).utf8)) else { continue }
+            let date = Self.columnDate(stmt, 1)
+            for raw in edited.userEditedFields {
+                for name in TrackMetadataField(rawValue: raw).map(SyncMergeEngine.fieldKeyVariants) ?? [raw]
+                where open.remove(name) != nil && date.addingTimeInterval(0.000_5) < last {
+                    dates[name] = date
+                }
+            }
+        }
+        return dates.isEmpty ? nil : dates
+    }
+
     /// Returns the highest sequence number currently stored in `change_log` (0 if empty).
     public func latestChangeLogSeq() throws -> Int64 {
         let stmt = try prepare("SELECT COALESCE(MAX(seq), 0) FROM change_log;")

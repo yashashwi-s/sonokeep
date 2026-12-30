@@ -2611,7 +2611,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                     artRemoved = true
                 }
             }
-            tagEdits.append(SyncTrackTagEdit(
+            var edit = SyncTrackTagEdit(
                 trackID: id,
                 userEditedFields: t.userEditedFields,
                 updatedAt: t.tagsUpdatedAt ?? t.dateModified,
@@ -2645,7 +2645,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 artworkMimeType: artMime,
                 artworkWidth: artWidth,
                 artworkHeight: artHeight
-            ))
+            )
+            edit.earlierFieldDates = try await database.fetchEarlierTagEditDates(of: t, originDeviceID: localPeerID)
+            tagEdits.append(edit)
         }
 
         var playlistSnapshots: [SyncPlaylistSnapshot] = []
@@ -2891,6 +2893,14 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         let backOnMac = Set(pendingDeletions.map(\.trackID))
             .union(allEntries.lazy.filter { $0.entityType == .track && $0.op == .delete }.compactMap { UUID(uuidString: $0.entityID) })
             .intersection(presentRemoteIDs)
+        // The Mac has taken all edits from here, so where it has a later one of the same field, that one counts. While a song
+        // was removed there, it took none.
+        var earlierFieldDates: [UUID: [String: Date]] = [:]
+        for local in localTracks where !local.userEditedFields.isEmpty {
+            guard !unsentTagEditIDs.contains(local.id), !backOnMac.contains(local.id),
+                  let mine = local.tagsUpdatedAt, let theirs = remoteTracksByID[local.id]?.tagsUpdatedAt, theirs < mine else { continue }
+            earlierFieldDates[local.id] = try await database.fetchEarlierTagEditDates(of: local, originDeviceID: localPeerID)
+        }
         if !presentRemoteIDs.isEmpty && pendingDeletions.contains(where: { presentRemoteIDs.contains($0.trackID) }) {
             pendingDeletions.removeAll { presentRemoteIDs.contains($0.trackID) }
             persistedState.pendingDeletions = pendingDeletions
@@ -2920,7 +2930,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             // A song that was played on the Mac but has no room here only gets in when the Mac chooses it.
             removedHere: removedHere.union(leftOutByLimit),
             preferAAC256: peer.scope.saveSpaceTranscodeAAC256, remoteOrigin: peer.peerID, localPeerID: localPeerID,
-            sharedTrackIDs: sharedTrackIDs, peerPlayBaselines: peerPlayBaselines, unsentTagEditIDs: unsentTagEditIDs
+            sharedTrackIDs: sharedTrackIDs, peerPlayBaselines: peerPlayBaselines, unsentTagEditIDs: unsentTagEditIDs,
+            earlierFieldDates: earlierFieldDates
         )
         let isMacPutBack = peer.lastInSeq == 0 && persistedState.peerMetadata[peer.peerID]?.lastChange != nil
         if isMacPutBack || !backOnMac.isEmpty {
@@ -3406,7 +3417,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     nonisolated private static func sortRemoteTracks(
         _ remoteTracks: [Track], localTracksByID: SongTable, removedHere: Set<UUID>,
         preferAAC256: Bool, remoteOrigin: String, localPeerID: String,
-        sharedTrackIDs: Set<UUID> = [], peerPlayBaselines: [UUID: Int] = [:], unsentTagEditIDs: Set<UUID> = []
+        sharedTrackIDs: Set<UUID> = [], peerPlayBaselines: [UUID: Int] = [:], unsentTagEditIDs: Set<UUID> = [],
+        earlierFieldDates: [UUID: [String: Date]] = [:]
     ) async -> (metadataOnly: [Track], needingTransfer: [Track], updatedPeerPlayBaselines: [UUID: Int]) {
         let fm = FileManager.default
         var metadataOnly: [Track] = []
@@ -3428,7 +3440,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 }
                 var merged = SyncMergeEngine.mergePulledTrack(
                     local: localForMerge, localPeerID: localPeerID, remote: remoteTrack, remoteOrigin: remoteOrigin,
-                    hasUnsentTagEdit: unsentTagEditIDs.contains(local.id)
+                    hasUnsentTagEdit: unsentTagEditIDs.contains(local.id), earlierFieldDates: earlierFieldDates[local.id] ?? [:]
                 )
                 if isShared {
                     updatedPeerPlayBaselines[local.id] = max(peerBase, merged.playCountSyncedBaseline)
