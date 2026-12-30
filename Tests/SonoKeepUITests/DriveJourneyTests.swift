@@ -164,4 +164,19 @@ final class DriveJourneyTests: XCTestCase {
         XCTAssertEqual(known.map(\.rating), [80])
         XCTAssertEqual(state.sources.map(\.isOnline), [true])
     }
+
+    func testAFolderThatIsNotWatchedStaysSoWhenItsServerIsBack() async throws {
+        for isWatched in [true, false] {
+            let folder = root.appendingPathComponent("Server \(isWatched)")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let source = LibrarySource(
+                name: "Server", rootPath: folder.path, isNetwork: true, isOnline: false, watchEnabled: isWatched, lastScanDate: Date()
+            )
+            try await state.database.upsertSource(source)
+            state.sources = try await state.database.fetchSources()
+            await state.handleFileWatchEvent(.volumeMounted(volumeUUID: "SERVER", mountPath: folder.path))
+            XCTAssertEqual(state.sources.first { $0.id == source.id }?.isOnline, true)
+            XCTAssertEqual(state.folderWatcher.isNetworkPollingActive(for: source.id), isWatched)
+        }
+    }
 }

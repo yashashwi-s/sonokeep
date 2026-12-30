@@ -8809,7 +8809,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             runningWork.end(work)
         }
         // A sleeping drive answers only after some seconds, so the window does not wait for it.
-        guard await Task.detached(priority: .userInitiated, operation: { FolderWatcher.isSourceOnline(source) }).value else {
+        guard await Self.isOnline(source) else {
             // The folder or its drive may only have another name since.
             let library = database
             if await resolveSecurityScopedBookmarksForSources(only: [source.id]) { await reloadTracksFromDatabase() }
@@ -9487,6 +9487,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 return (importedCount, skippedUnchangedCount, markedOfflineCount, !sourceStillOnline, Set(replacedRows.keys).union(mergedRows.keys), movedFiles, filesRead, stopped)
             }.value
 
+            // H2: Re-check source reachability BEFORE saving `isOnline = true` or reporting "Scan Complete".
+            // A server that broke off can take a minute to say so, and the window must not wait for it.
+            let isStillThere = scanSummary.disconnectedMidScan ? false : await Self.isOnline(source)
             if !scanSummary.replacedTrackIDs.isEmpty {
                 let stats = try? await db.fetchLibraryStats()
                 applyDeletedTrackIDs(scanSummary.replacedTrackIDs, refreshedStats: stats)
@@ -9504,8 +9507,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 return
             }
 
-            // H2: Re-check source reachability BEFORE saving `isOnline = true` or reporting "Scan Complete".
-            if scanSummary.disconnectedMidScan || !FolderWatcher.isSourceOnline(source) {
+            if !isStillThere {
                 // With another place by now, it is only gone from the old one.
                 let songsAreOffline = !updatedSource.isOnline
                 updatedSource.isOnline = updatedSource.rootPath != source.rootPath
@@ -9607,6 +9609,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             showToast(String(localized: "Scan Stopped"), detail: String(localized: "Nothing in your library was changed."))
         } catch {
             // As above: a folder that was removed meanwhile must not come back, and one with another place stays there.
+            let isStillThere = await Self.isOnline(source)
             let known = (try? await database.fetchSources()) ?? sources
             guard var current = known.first(where: { $0.id == source.id }) else {
                 self.sources = known
@@ -9614,7 +9617,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 await reloadTracksFromDatabase()
                 return
             }
-            if !FolderWatcher.isSourceOnline(source) {
+            if !isStillThere {
                 current.isOnline = current.rootPath != source.rootPath
                 try? await database.upsertSource(current)
                 self.sources = (try? await database.fetchSources()) ?? self.sources
@@ -9960,6 +9963,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     nonisolated static func isGone(_ path: String) -> Bool {
         var info = stat()
         return lstat(path, &info) != 0 && (errno == ENOENT || errno == ENOTDIR)
+    }
+
+    /// Whether a music folder is there. A sleeping drive or a server that is gone answers after seconds, so never on the main thread.
+    nonisolated static func isOnline(_ source: LibrarySource) async -> Bool {
+        await Task.detached(priority: .userInitiated) { FolderWatcher.isSourceOnline(source) }.value
     }
 
     /// The music folders whose files can be looked for right now.
@@ -10582,8 +10590,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             applyUpsertedTracks([t], refreshedStats: stats)
 
         case .removed(let url, let sourceID):
-            if let source = sources.first(where: { $0.id == sourceID }), FolderWatcher.isSourceOnline(source) {
-                guard beginWriteOperation() else { return }
+            if let source = sources.first(where: { $0.id == sourceID }), await Self.isOnline(source) {
+                guard isStillBoundLibrary(), beginWriteOperation() else { return }
                 defer { endWriteOperation() }
                 let existingTracks = await rowsOfMissingFile(at: url.path, in: db)
                 guard isStillBoundLibrary(), !existingTracks.isEmpty else { return }
@@ -10773,8 +10781,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 await scanSource(source)
                 return
             }
-            if let source = sources.first(where: { $0.id == sourceID }), FolderWatcher.isSourceOnline(source) {
-                guard beginWriteOperation() else { return }
+            if let source = sources.first(where: { $0.id == sourceID }), await Self.isOnline(source) {
+                guard isStillBoundLibrary(), beginWriteOperation() else { return }
                 defer { endWriteOperation() }
                 let markedCount = (try? await db.markDirectoryOffline(
                     sourceID: sourceID,
@@ -10853,13 +10861,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             for s in sources.filter({ affectedIDs.contains($0.id) }) {
                 guard isStillBoundLibrary() else { return }
                 // Another drive of the same name can be at the same place.
-                let isThere = await Task.detached(priority: .userInitiated, operation: { FolderWatcher.isSourceOnline(s) }).value
+                let isThere = await Self.isOnline(s)
                 guard isStillBoundLibrary() else { return }
                 try? await db.markSourceOffline(sourceID: s.id, isOffline: !isThere)
                 guard isThere else { continue }
                 guard isStillBoundLibrary() else { return }
                 backIDs.append(s.id)
-                try? folderWatcher.startWatching(source: s)
+                if s.watchEnabled { try? folderWatcher.startWatching(source: s) }
             }
             guard isStillBoundLibrary() else { return }
             self.sources = (try? await db.fetchSources()) ?? self.sources
