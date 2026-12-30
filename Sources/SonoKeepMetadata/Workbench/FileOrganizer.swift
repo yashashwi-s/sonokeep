@@ -54,6 +54,8 @@ public enum FileOrganizer {
 
     /// Sanitizes a single path component (folder or filename stem) to be safe on macOS APFS/HFS+ and optionally FAT32/exFAT/SMB.
     public static func sanitizePathComponent(_ raw: String, fat32Safe: Bool = true) -> String {
+        // Only 230 bytes of it are used in the end. A damaged tag can hold megabytes, which held up the scan.
+        let raw = raw.utf8.count > 8_000 ? String(String.UnicodeScalarView(raw.unicodeScalars.prefix(2_000))) : raw
         var result = ""
         let macUnsafe: Set<Character> = ["/", ":", "\0"]
         let fatUnsafe: Set<Character> = ["\\", "*", "?", "\"", "<", ">", "|"]
@@ -62,7 +64,9 @@ public enum FileOrganizer {
             if let scalar = ch.unicodeScalars.first, scalar.value < 0x20 {
                 continue
             }
-            if macUnsafe.contains(ch) || (fat32Safe && fatUnsafe.contains(ch)) {
+            // With an accent on it a slash is another character, but the system still takes it for the end of a folder's name.
+            let base = ch.unicodeScalars.first.map(Character.init) ?? ch
+            if macUnsafe.contains(base) || (fat32Safe && fatUnsafe.contains(base)) {
                 result.append("_")
             } else {
                 result.append(ch)

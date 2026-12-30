@@ -140,6 +140,44 @@ final class PlayWhileScanningAndStartingViewPickerTests: XCTestCase {
         XCTAssertTrue(state.preferences.hasCompletedOnboarding)
     }
 
+    /// One song the library refused ended the scan: the others of its part were missing, and so were all that came after.
+    /// Here in a folder that is put in order by pattern, so every file is moved as well.
+    func testASongTheLibraryRefusesDoesNotEndTheScan() async throws {
+        let musicDir = tempDir.appendingPathComponent("Managed", isDirectory: true)
+        try populateMusicFolder(at: musicDir, trackCount: 55)
+        let state = AppState(appDataDirectory: tempDir.appendingPathComponent("DataRefused"), inMemory: true)
+        await state.bootstrap()
+        state.preferences.hasChosenStartingView = true
+        state.preferences.tagWritePolicy = .canWriteTags
+        var source = LibrarySource(name: "Managed", rootPath: musicDir.path, isOnline: true)
+        source.managementMode = .managed
+        source.managedPattern = "%artist%/%album%/%title%"
+        try await state.database.upsertSource(source)
+        state.sources = [source]
+        let gone = Track(sourceID: source.id, filePath: musicDir.appendingPathComponent("gone.wav").path, format: .wav, title: "Gone")
+        try await state.database.upsertTracks([gone])
+        try await state.database.execute("""
+        CREATE TRIGGER refuse BEFORE INSERT ON tracks WHEN NEW.title = 'Stream Track 7' BEGIN SELECT RAISE(ABORT, 'no such song'); END;
+        """)
+        let config = ScanStreamingConfiguration(firstBatchSize: 20, subsequentBatchSize: 20, uiRefreshThrottleSeconds: 0.0)
+        await state.scanSource(source, isMacAppStore: false, streamingConfig: config)
+
+        let songs = try await state.database.fetchAllTracks()
+        let scanned = songs.filter { $0.id != gone.id }
+        XCTAssertEqual(Set(scanned.map(\.title)), Set((1...55).filter { $0 != 7 }.map { "Stream Track \($0)" }))
+        for song in scanned {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: song.filePath), song.filePath)
+            XCTAssertEqual(URL(fileURLWithPath: song.filePath).lastPathComponent, "\(song.title).wav")
+        }
+        // The scan went on to its end.
+        XCTAssertEqual(songs.first { $0.id == gone.id }?.isOffline, true)
+        XCTAssertNotNil(state.sources.first?.lastScanDate)
+        XCTAssertFalse(state.isScanning)
+        // No file is lost.
+        let files = FileManager.default.enumerator(atPath: musicDir.path)?.compactMap { $0 as? String }.filter { $0.hasSuffix(".wav") }
+        XCTAssertEqual(files?.count, 55)
+    }
+
     /// The scan saves songs that it read before they were rated. The list on screen has to show the rating all the same.
     func testRatingsGivenDuringAScanStayOnScreen() async throws {
         let musicDir = tempDir.appendingPathComponent("RatedMusic", isDirectory: true)

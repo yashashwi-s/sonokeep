@@ -36,6 +36,49 @@ final class LibrarySafetyRegressionTests: XCTestCase {
         XCTAssertEqual(untouched?.filePath, neighbour.filePath)
     }
 
+    /// One song the library refused kept the other 499 of its part out and ended the scan, at every scan again.
+    func testASongThatCannotBeSavedKeepsNoOtherSongOut() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let source = LibrarySource(name: "Music", rootPath: "/music")
+        try await db.upsertSource(source)
+        try await db.execute("""
+        CREATE TRIGGER refuse BEFORE INSERT ON tracks WHEN NEW.title = 'Refused' BEGIN SELECT RAISE(ABORT, 'no such song'); END;
+        """)
+        let songs = (0..<500).map { number in
+            Track(sourceID: source.id, filePath: "/music/\(number).flac", title: [7, 499].contains(number) ? "Refused" : "Song \(number)", artists: ["Band"])
+        }
+        let saved = try await db.upsertScannedTracks(songs, leavingOutRefused: true)
+        XCTAssertEqual(saved.count, 498)
+        let stats = try await db.fetchLibraryStats(), found = try await db.searchTracks(query: "Song")
+        XCTAssertEqual(stats.totalTracks, 498)
+        XCTAssertEqual(stats.totalArtists, 1)
+        XCTAssertEqual(found.count, 498)
+        // The last part of a scan can be one song.
+        let alone = try await db.upsertScannedTracks([songs[7]], leavingOutRefused: true)
+        XCTAssertEqual(alone, [])
+        // Everybody else has to hear of it.
+        do {
+            _ = try await db.upsertScannedTracks([songs[7]])
+            XCTFail("nobody heard that the song was not saved")
+        } catch {}
+
+        // What concerns all songs still ends the scan: a folder that was removed, a full drive.
+        let gone = Track(sourceID: UUID(), filePath: "/gone/1.flac", title: "Song")
+        do {
+            _ = try await db.upsertScannedTracks([gone], leavingOutRefused: true)
+            XCTFail("a removed folder went on being scanned")
+        } catch {}
+        try await db.execute("""
+        CREATE TRIGGER full BEFORE INSERT ON tracks WHEN NEW.title = 'Big' BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END;
+        """)
+        do {
+            _ = try await db.upsertScannedTracks([Track(sourceID: source.id, filePath: "/music/big.flac", title: "Big")], leavingOutRefused: true)
+            XCTFail("a full drive went unnoticed")
+        } catch {}
+        let after = try await db.fetchTrackCount()
+        XCTAssertEqual(after, 498)
+    }
+
     /// A scan reads many files and saves them together. The song may be played, rated or edited in between.
     func testAScanKeepsWhatHappenedToASongWhileItsFileWasRead() async throws {
         let db = try LibraryDatabase.inMemory()
