@@ -6,7 +6,11 @@ import Foundation
 public enum LoudnessChannelWeights {
     public static let surround = 1.4125375446227544
 
-    /// `channel` is the position in WAVE/FLAC order (L R C LFE Ls Rs …).
+    /// `channel` is the position in SonoKeep's standard SMPTE/ITU order
+    /// (5.1: L R C LFE Ls Rs; 6.1: adds Cs; 7.1: adds Lrs Rrs).
+    /// Per ITU-R BS.1770-4 / BS.1770-5 Table 3 & Report BS.2217, only side surrounds
+    /// (azimuth 60°..120°, elevation < 30°) carry +1.5 dB; fronts, rear center (Cs),
+    /// rear surrounds (Lrs/Rrs), and height channels all carry unity weight (1.0).
     public static func weight(channel: Int, of channels: Int) -> Double {
         switch channels {
         case 1: return 2
@@ -15,7 +19,7 @@ public enum LoudnessChannelWeights {
         case 5: return channel < 3 ? 1 : surround // L R C Ls Rs
         default:
             if channel == 3 { return 0 }
-            return channel < 3 ? 1 : surround
+            return (channel == 4 || channel == 5) ? surround : 1
         }
     }
 }
