@@ -102,6 +102,31 @@ final class MobileRound9StartTests: XCTestCase {
         XCTAssertNotNil(importer.latestReceipt) // "Latest Import" on Add Music has its date and stays
     }
 
+    /// Everything was removed to get the room back, and the covers stayed on the phone for good.
+    @MainActor
+    func testCoversGoWithTheLastSong() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let (_, importer) = makeRoom(db)
+        await importer.importSampleMusic()
+        let songs = try await db.fetchAllTracks()
+        let cover = try XCTUnwrap(songs.compactMap(\.artworkHash).first)
+
+        await importer.giveBackRoomOfEmptyLibrary()
+        let isThereWithItsSong = try await db.hasArtwork(hash: cover)
+        XCTAssertTrue(isThereWithItsSong)
+
+        try await db.deleteTracks(ids: songs.map(\.id))
+        importer.isSyncing = { true } // the covers of songs on their way from the Mac are there already
+        await importer.giveBackRoomOfEmptyLibrary()
+        let isThereDuringASync = try await db.hasArtwork(hash: cover)
+        XCTAssertTrue(isThereDuringASync)
+
+        importer.isSyncing = { false }
+        await importer.giveBackRoomOfEmptyLibrary()
+        let isStillThere = try await db.hasArtwork(hash: cover)
+        XCTAssertFalse(isStillThere)
+    }
+
     /// A second of a quiet square wave.
     private func writeSong(_ name: String, in directory: URL) throws {
         let frames = 8_000

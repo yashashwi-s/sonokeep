@@ -72,6 +72,18 @@ extension LibraryDatabase {
         return failed
     }
 
+    /// The covers of removed songs stay in the library, because other songs, an undo or a sync may still need them. When not
+    /// a single song is left, nothing does. The file of the library also keeps its size until it is written anew.
+    /// Returns false, and changes nothing, while there are songs.
+    @discardableResult
+    public func giveBackRoomOfEmptyLibrary() throws -> Bool {
+        guard try fetchTrackCount() == 0 else { return false }
+        try pruneOrphanedArtwork()
+        try vacuum()
+        try checkpointWAL()
+        return true
+    }
+
     /// The words beside a song that is gone. The next song with this file name would show them as its own.
     private static func removeLyricsFile(of song: URL) {
         let stem = song.deletingPathExtension()
