@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-30T12:18:11Z",
-  "now": "The update from the version in the store was tried with both real apps on a real Mac. One rare kind of library did not open; that is repaired in the thirty-seventh version, which is being tested. The thirty-sixth passed all tests.",
+  "updated": "2026-12-30T14:12:25Z",
+  "now": "The thirty-eighth version is being tested on the real Mac and the iPhone: a smoother window during the first scan, and libraries that open even when something in them is damaged. The thirty-sixth passed all tests; the thirty-seventh passed all but one test of a list position, which is repaired.",
   "limits": {
-    "at": "2026-12-30T12:18:10Z",
-    "window": 9,
+    "at": "2026-12-30T14:12:21Z",
+    "window": 16,
     "reset": "2026-12-30T15:30:00Z",
-    "week": 61
+    "week": 62
   },
   "cards": [
     {
@@ -28,6 +28,38 @@
         "cmy9n3ow71qg5"
       ],
       "updated": "2026-12-30T08:38:30Z"
+    },
+    {
+      "id": "ALL-78",
+      "title": "THE FIRST SCAN IS SMOOTHER: THE WINDOW STANDS STILL FAR LESS",
+      "type": "polish",
+      "status": "testing",
+      "note": "While 12,000 songs were scanned on a slow real Mac, the window stood still for 37 seconds in all with the song list open; now it is 7. On the other pages it is between a third and a half of before, and the scan itself ends a little sooner. The songs come in larger steps, at most four seconds apart. Every song is there at the end, in the same order. Single pauses of about a quarter of a second remain.",
+      "commits": [
+        "07b74d6c",
+        "9b0ab904",
+        "7885b4d0",
+        "4fc47107"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T14:12:25Z"
+    },
+    {
+      "id": "ALL-79",
+      "title": "NOTHING THE APP COUNTS OR MAKES ITSELF CAN KEEP A LIBRARY CLOSED",
+      "type": "bug",
+      "status": "testing",
+      "note": "Thousands of odd and slightly damaged libraries were opened with the new version. Damaged helper data (the search, the totals, the sort lists, half-written layouts) could keep a library closed or end the app at every start, though every song was still readable. Now the library opens without them and makes them anew, and if the file itself is faulty all songs, playlists, plays and notes move into a fresh file while the old one stays beside it. If a library really cannot be opened, the copy made before the update is offered too.",
+      "commits": [
+        "a0f4a1ba",
+        "afd0f2be",
+        "036653d2",
+        "83230d45"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T14:12:25Z"
     },
     {
       "id": "ALL-77",
