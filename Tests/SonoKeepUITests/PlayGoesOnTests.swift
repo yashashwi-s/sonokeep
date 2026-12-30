@@ -68,6 +68,26 @@ final class PlayGoesOnTests: XCTestCase {
         XCTAssertEqual(state.queueManager.currentIndex, 1)
     }
 
+    /// The phone pauses when the Mac takes its music over. When no song starts here, it has to go on.
+    func testMusicFromThePhoneThatCannotStartHereIsNotTakenOver() async throws {
+        try await addSilentRows(2)
+        let answer = await state.applyStudioLinkHandoff(StudioLinkHandoffPayload(
+            originDeviceName: "iPhone", queueTrackIDs: songs.map(\.id), currentIndex: 0, positionSeconds: 0, isPlaying: true
+        ))
+        XCTAssertEqual(answer.controlAck?.accepted, false)
+    }
+
+    /// The song at 0:40 is only on the phone.
+    func testThePlaceInASongOfThePhoneIsNotUsedForAnotherSong() async throws {
+        try await addSilentRows(2)
+        let answer = await state.applyStudioLinkHandoff(StudioLinkHandoffPayload(
+            originDeviceName: "iPhone", queueTrackIDs: [UUID()] + songs.map(\.id), currentIndex: 0, positionSeconds: 40, isPlaying: false
+        ))
+        XCTAssertEqual(answer.controlAck?.accepted, true)
+        XCTAssertEqual(state.currentTrack?.id, songs[0].id)
+        XCTAssertEqual(state.currentTimeSeconds, 0, accuracy: 0.1)
+    }
+
     func testASessionComesBackAtItsSongAlthoughOneBeforeItIsGone() async throws {
         try await addSilentRows(4, offline: [0])
         let session = SavedQueue(name: "Evening", trackIDs: songs.map(\.id), currentIndex: 2, currentPositionSeconds: 0)

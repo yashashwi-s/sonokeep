@@ -2219,7 +2219,13 @@ public extension AppState {
             )
         }
 
-        if incoming.positionSeconds > 0.5 {
+        // The song could not be started here, for example because its drive is gone. The phone then goes on playing.
+        if incoming.isPlaying, playbackEngine.status == .stopped {
+            return StudioLinkHandoffPayload(originDeviceName: hostName, controlAck: StudioLinkControlAck(accepted: false))
+        }
+
+        // The place belongs to the song of the phone. When this Mac does not have it, another one starts, from its beginning.
+        if incoming.positionSeconds > 0.5, resolvedActiveTrackID == requestedActiveID {
             seek(to: incoming.positionSeconds)
         }
         if !incoming.isPlaying && playbackStatus == .playing {
