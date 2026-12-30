@@ -273,7 +273,7 @@ public struct MobileDraggableTrackPreview: View {
         HStack(spacing: MobileDesignTokens.space12) {
             MobileArtworkImage(
                 artworkHash: artworkTrack?.artworkHash,
-                trackFilePath: artworkTrack?.filePath,
+                trackFilePath: artworkTrack?.artworkFallbackFilePath,
                 size: 44, cornerRadius: MobileDesignTokens.artworkCompactRadius, showsBorder: true
             )
             .frame(width: 44, height: 44)

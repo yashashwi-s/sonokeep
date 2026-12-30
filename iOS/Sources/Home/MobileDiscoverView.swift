@@ -295,7 +295,7 @@ public struct MobileDiscoverView: View {
                     } label: {
                         HStack(spacing: 10) {
                             Text("\(index + 1)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                            MobileArtworkImage(artworkHash: item.track.artworkHash, trackFilePath: item.track.filePath,
+                            MobileArtworkImage(artworkHash: item.track.artworkHash, trackFilePath: item.track.artworkFallbackFilePath,
                                                size: 44, cache: store.artworkCache)
                                 .frame(width: 44, height: 44)
                             VStack(alignment: .leading, spacing: 3) {

@@ -400,7 +400,7 @@ public struct MobileInsightsAndYearInReviewView: View {
     private func ranking(_ title: String, subtitle: String?, artwork: String?,
                          count: Int, hours: Double, songs: [Track]) -> some View {
         let playable = songs.filter { !$0.isOffline && !$0.isCorrupt }
-        let coverPath = playable.first(where: { $0.artworkHash == artwork })?.filePath
+        let coverPath = playable.first(where: { $0.artworkHash == artwork })?.artworkFallbackFilePath
         return Menu {
             Button("Play", systemImage: "play.fill") { store.play(tracks: playable) }
             Button("Play Next", systemImage: "text.insert") { store.playNext(playable) }

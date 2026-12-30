@@ -6095,6 +6095,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     private func loadArtworkAndLyricsAsync(for track: Track) {
         let inBackground = isAppInBackground
+        // Nil for a cover that was removed: the file still has it, and it must not come back from there.
+        let coverPath = track.artworkFallbackFilePath
         let sameTrack = (lastLoadedLyricsTrackID == track.id)
         if !sameTrack {
             currentLyrics = LyricsData()
@@ -6108,7 +6110,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             } else {
                 // A cover that a list or the mini player already drew stands in until the full-size one is ready.
                 currentArtworkImage = [600, 300, 160, 96].lazy.compactMap {
-                    MobileArtworkCache.shared.cachedImage(forHash: track.artworkHash, trackFilePath: track.filePath, maxPixelSize: $0)
+                    MobileArtworkCache.shared.cachedImage(forHash: track.artworkHash, trackFilePath: coverPath, maxPixelSize: $0)
                 }.first
             }
             // Coming back to the app only brings back the picture. Its colours are still right and must not flicker.
@@ -6155,7 +6157,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             // and tint fallback without retaining the large UI image on the controller.
             let uiImage = await artworkCache.loadImage(
                 artworkHash: artworkHash,
-                trackFilePath: fileURL.path,
+                trackFilePath: coverPath,
                 maxPixelSize: 600
             )
             guard !Task.isCancelled else { return }
@@ -6168,7 +6170,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
             let rawArtData = await artworkCache.loadOriginalData(
                 artworkHash: artworkHash,
-                trackFilePath: fileURL.path
+                trackFilePath: coverPath
             )
 
             var extracted: ArtworkColorSeed?
@@ -6183,7 +6185,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
             let dominantUIColor = await artworkCache.dominantTint(
                 artworkHash: artworkHash,
-                trackFilePath: fileURL.path
+                trackFilePath: coverPath
             )
             let tintColor: Color? = dominantUIColor.map { Color(uiColor: $0) }
                 ?? uiImage.flatMap { Self.extractSubtleTintColor(from: $0) }
@@ -6204,7 +6206,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 ? nil
                 : artworkCache.ensureWidgetThumbnailPath(
                     artworkHash: artworkHash,
-                    trackFilePath: fileURL.path,
+                    trackFilePath: coverPath,
                     maxPixelSize: 300
                 )
 

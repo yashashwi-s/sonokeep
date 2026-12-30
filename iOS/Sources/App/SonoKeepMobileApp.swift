@@ -883,7 +883,7 @@ private struct SonoKeepMainSceneRoot: View {
             miniArtwork: { track in
                 MobileArtworkImage(
                     artworkHash: track?.artworkHash,
-                    trackFilePath: track?.filePath,
+                    trackFilePath: track?.artworkFallbackFilePath,
                     size: 44,
                     cornerRadius: MobileDesignTokens.artworkCompactRadius,
                     showsBorder: false
@@ -1403,7 +1403,7 @@ private struct MobileDeepLinkDestinationView: View {
                         HStack(spacing: 12) {
                             MobileArtworkImage(
                                 artworkHash: album.artworkHash,
-                                trackFilePath: album.tracks.first?.filePath,
+                                trackFilePath: album.artworkFallbackFilePath,
                                 size: 48,
                                 cornerRadius: 6,
                                 cache: store.artworkCache
@@ -1691,7 +1691,7 @@ private struct IPadNowPlayingSheetHost: View {
             artwork: { track in
                 MobileArtworkImage(
                     artworkHash: track?.artworkHash,
-                    trackFilePath: track?.filePath,
+                    trackFilePath: track?.artworkFallbackFilePath,
                     size: 440,
                     cornerRadius: 0,
                     showsBorder: false,
@@ -1766,7 +1766,7 @@ private struct SonoKeepNowPlayingSceneRoot: View {
             artwork: { track in
                 MobileArtworkImage(
                     artworkHash: track?.artworkHash,
-                    trackFilePath: track?.filePath,
+                    trackFilePath: track?.artworkFallbackFilePath,
                     size: 440,
                     cornerRadius: 0,
                     showsBorder: false,

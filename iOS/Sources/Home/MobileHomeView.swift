@@ -551,7 +551,7 @@ public struct MobileHomeView: View {
             VStack(alignment: .leading, spacing: 6) {
                 MobileArtworkImage(
                     artworkHash: track.artworkHash,
-                    trackFilePath: track.filePath,
+                    trackFilePath: track.artworkFallbackFilePath,
                     size: width,
                     cornerRadius: 8,
                     cache: store.artworkCache
@@ -1123,7 +1123,7 @@ public struct MobileHomeView: View {
             HStack(spacing: 12) {
                 MobileArtworkImage(
                     artworkHash: album.artworkHash,
-                    trackFilePath: album.tracks.first?.filePath,
+                    trackFilePath: album.artworkFallbackFilePath,
                     size: 44,
                     cornerRadius: 6,
                     cache: store.artworkCache
@@ -1160,7 +1160,7 @@ public struct MobileHomeView: View {
             VStack(alignment: .leading, spacing: 6) {
                 MobileArtworkImage(
                     artworkHash: album.artworkHash,
-                    trackFilePath: album.tracks.first?.filePath,
+                    trackFilePath: album.artworkFallbackFilePath,
                     size: albumCardWidth,
                     cornerRadius: 8,
                     cache: store.artworkCache
@@ -1201,7 +1201,7 @@ public struct MobileHomeView: View {
                     ZStack {
                         MobileArtworkImage(
                             artworkHash: track.artworkHash,
-                            trackFilePath: track.filePath,
+                            trackFilePath: track.artworkFallbackFilePath,
                             size: 46,
                             cornerRadius: 6,
                             cache: store.artworkCache
