@@ -230,11 +230,21 @@ extension AppState {
         let matchByID = Dictionary(matches.map { ($0.trackID, $0) }, uniquingKeysWith: { first, _ in first })
         // The list of matches may be older than the library. A song that is back where it was stays there, and so does
         // one whose match is gone again.
-        let rows = try await database.fetchTracks(ids: matches.map(\.trackID), includeBlobs: true).filter { row in
-            guard let match = matchByID[row.id] else { return false }
-            return !FileManager.default.fileExists(atPath: row.filePath)
-                && FileManager.default.fileExists(atPath: match.candidatePath)
-        }
+        let known = try await database.fetchTracks(ids: matches.map(\.trackID), includeBlobs: true)
+        // Asking a server for thousands of files takes many seconds, so the window does not wait for it.
+        let (rows, volumes) = await Task.detached(priority: .userInitiated) { () -> ([Track], [UUID: String]) in
+            let rows = known.filter { row in
+                guard let match = matchByID[row.id] else { return false }
+                return !FileManager.default.fileExists(atPath: row.filePath)
+                    && FileManager.default.fileExists(atPath: match.candidatePath)
+            }
+            var volumes: [UUID: String] = [:]
+            for row in rows {
+                guard let match = matchByID[row.id] else { continue }
+                volumes[row.id] = try? URL(fileURLWithPath: match.candidatePath).resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString
+            }
+            return (rows, volumes)
+        }.value
         let operationName = String(localized: "Relink Moved Files (\(rows.count))")
         var transaction = TagEditTransaction(operationName: operationName, modifiedFilesOnDisk: false)
         var updated: [UUID: Track] = [:]
@@ -245,7 +255,7 @@ extension AppState {
             track.filePath = match.candidatePath
             track.cueSheetPath = match.cueSheetPath ?? track.cueSheetPath
             track.sourceID = Self.resolveMatchingSourceID(forFilePath: track.filePath, sources: sources)
-            track.volumeUUID = try? URL(fileURLWithPath: track.filePath).resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString
+            track.volumeUUID = volumes[row.id]
             track.relativePath = nil
             track.isOffline = false
             for twin in try await database.fetchTracks(canonicalFilePath: track.filePath)
