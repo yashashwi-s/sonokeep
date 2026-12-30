@@ -3629,6 +3629,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.updateIdleSleepAssertionForCurrentPlaybackState()
                 self.handleHearingDoseStatusChanged(status)
                 guard !self.isABXBlindSessionActive && !self.playbackEngine.isPrivateABXAuditionActive else { return }
+                // The button in the window saves the place itself. Media keys, unplugged headphones and the radio pause too.
+                if status == .paused, let track = self.currentTrack { self.saveListeningState(of: track) }
                 self.handleAlbumSessionPlaybackStatusChanged(status)
                 self.updateExternalNowPlaying()
                 self.updateDockProgressBadgeIfNeeded()

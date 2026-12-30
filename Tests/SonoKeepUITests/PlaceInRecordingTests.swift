@@ -152,6 +152,15 @@ final class PlaceInRecordingTests: XCTestCase {
         await assertGoesOn(in: songs[0])
     }
 
+    /// Paused with a media key, the place was only saved at Quit, and lost when the Mac went down before that.
+    func testPauseWithAMediaKeySavesThePlace() async throws {
+        let songs = try await playRecording()
+        await state.handlePause()
+        try await eventually { try await self.savedPlace(of: songs[0]) > 0 }
+        let place = try await savedPlace(of: songs[0])
+        XCTAssertEqual(place, 30, accuracy: 3)
+    }
+
     func testNextAfterStopKeepsThePlace() async throws {
         let songs = try await playRecording()
         await state.handleStop()
