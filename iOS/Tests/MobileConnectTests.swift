@@ -132,7 +132,8 @@ final class MobileConnectTests: XCTestCase {
     private var stagingFolder: URL { folder.appendingPathComponent("Staging", isDirectory: true) }
 
     private func makeManager(
-        database: LibraryDatabase, autoSyncCooldownSeconds: TimeInterval = 15
+        database: LibraryDatabase, autoSyncCooldownSeconds: TimeInterval = 15,
+        availableBytes: Int64 = 10 * 1024 * 1024 * 1024
     ) -> MobileSyncManager {
         let scheduler = MobileSyncScheduler(
             database: database,
@@ -142,7 +143,7 @@ final class MobileConnectTests: XCTestCase {
             transportMode: .tcpPool(lanes: 1),
             chunkSize: 32 * 1024,
             safetyReserveBytes: 0,
-            availableBytesProvider: { 10 * 1024 * 1024 * 1024 },
+            availableBytesProvider: { availableBytes },
             notificationCenter: NotificationCenter()
         )
         return MobileSyncManager(
@@ -295,6 +296,33 @@ final class MobileConnectTests: XCTestCase {
         manager.handleDiscoveredMacsUpdate([announced("2")])
         let hasArrived = await eventually { ((try? await database.fetchTrack(id: song.id)) ?? nil) != nil }
         XCTAssertTrue(hasArrived)
+    }
+
+    /// "Free 23 MB to continue", and after that the same again for the next of 9,000 songs.
+    func testAFullDeviceSaysHowMuchAllTheOtherSongsNeed() async throws {
+        let mac = FakeMac()
+        for index in 0..<3 {
+            let data = Data((0..<100_000).map { UInt8(($0 + index) % 251) })
+            let url = folder.appendingPathComponent("Song \(index).flac")
+            try data.write(to: url)
+            await mac.add(Track(
+                filePath: "/mac/Song \(index).flac", fileSize: Int64(data.count), format: .flac, durationSeconds: 60,
+                isLossless: true, title: "Song \(index)", contentSHA256: SyncSHA256.hashData(data)
+            ), file: url)
+        }
+        let server = SyncServerListener(handler: mac, pskStore: InMemorySyncPSKStore())
+        defer { Task { await server.stopAll() } }
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (code, pairingPort) = try await server.startPairingWindow()
+        let manager = makeManager(database: try LibraryDatabase.inMemory(), availableBytes: 50_000)
+        try await manager.pair(with: discovered(mac, port: pairingPort), sixDigitCode: code.code)
+        let port = await server.syncPort
+        manager.setDirectEndpoint(try loopback(try XCTUnwrap(port)), forPeerID: mac.serverPeerID)
+
+        await manager.syncNow()
+        XCTAssertEqual(manager.phase, .storageFull(neededBytes: 250_000, availableBytes: 50_000))
+        let large = MobileSyncPhase.storageFull(neededBytes: 110_000_000_000, availableBytes: 0).statusLine
+        XCTAssertTrue(large.contains(fileSizeText(110_000_000_000)), large)
     }
 
     /// The end of a running sync wrote the old choice of music back over the one the user had just made.

@@ -788,6 +788,21 @@ public final class MobileSyncScheduler: Sendable {
                 await saveCheckpoint(
                     completed: completedBefore, activeSHA: item.contentSHA256, offset: latestOffset, stopping: true
                 )
+                if case SyncTransferError.storageFull(let required, let available, let shortfall) = error {
+                    // Room for this one song would only bring the same message again with the next one.
+                    let rest = plan.tracks.dropFirst(index + 1).lazy.filter(\.requiresAudioDownload).reduce(Int64(0)) {
+                        $0 + MobileSyncManager.estimateScopedTransferBytes(
+                            for: $1.track, saveSpaceAAC256: scope.saveSpaceTranscodeAAC256
+                        )
+                    }
+                    guard rest > 0 else { throw error }
+                    try? await session.sendStorageFull(SyncStorageFullMessage(
+                        requiredBytes: required + rest, availableBytes: available, pausedContentSHA256: item.contentSHA256
+                    ))
+                    throw SyncTransferError.storageFull(
+                        requiredBytes: required + rest, availableBytes: available, shortfallBytes: shortfall + rest
+                    )
+                }
                 throw error
             }
         }
