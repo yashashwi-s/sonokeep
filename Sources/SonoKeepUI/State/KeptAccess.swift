@@ -9,6 +9,9 @@ actor KeptAccess {
     private var bookmarks: [String: Data]?
     private var opened: [String: URL] = [:]
 
+    /// macOS gives an app only so many of these at a time, and beyond that not even a music folder opens any more.
+    static let mostOpened = 1_000
+
     init(file: URL) { self.file = file }
 
     var openedPaths: Set<String> { Set(opened.keys) }
@@ -32,7 +35,11 @@ actor KeptAccess {
 
     /// Opens what is not open yet. Called again when a drive was connected.
     func open() {
-        for (path, bookmark) in saved() where opened[path] == nil {
+        // A folder stands for many songs, so folders come first. Nearly every song has an ending in its name.
+        let waiting = saved().filter { opened[$0.key] == nil }
+            .sorted { ($0.key as NSString).pathExtension.isEmpty && !($1.key as NSString).pathExtension.isEmpty }
+        for (path, bookmark) in waiting {
+            guard opened.count < Self.mostOpened else { return }
             var isStale = false
             // A drive that is away must not be asked for with a window.
             guard let url = try? URL(
