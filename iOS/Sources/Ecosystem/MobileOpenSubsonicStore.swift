@@ -299,6 +299,9 @@ public final class MobileOpenSubsonicStore: ObservableObject {
 
     /// The same for the server screen: a big catalog is read away from the main thread.
     func loadSavedCatalog() async {
+        // iOS tells the kind of connection a moment after it was asked. Asked only with the first song, that one came in the
+        // Wi-Fi quality over mobile data.
+        _ = currentNetworkClass()
         guard !isSavedCatalogLoaded else { return }
         isSavedCatalogLoaded = true
         guard let profileID = activeProfile?.id else { return }
