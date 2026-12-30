@@ -23,6 +23,46 @@ final class PlayWhileScanningAndStartingViewPickerTests: XCTestCase {
         }
     }
 
+    /// Marks count a moment longer while a folder is scanned. Undo in that moment was shown, and then the scan showed the
+    /// stars again that the library did not have any more.
+    func testUndoOfStarsAndAHeartStaysWhileAScanShowsItsSongs() async throws {
+        let state = AppState(
+            appDataDirectory: tempDir.appendingPathComponent("App", isDirectory: true), inMemory: true,
+            launchOverrides: LaunchOverrides(suppressOnboarding: true)
+        )
+        await state.ensureBootstrapped()
+        let song = Track(filePath: tempDir.appendingPathComponent("song.wav").path, format: .wav, title: "Song")
+        try await state.database.upsertTracks([song])
+        await state.reloadTracksFromDatabase()
+        let undo = UndoManager()
+        state.undoManager = undo
+        state.scanningSourceIDs = [UUID()]
+
+        for mark in ["stars", "heart"] {
+            func isMarked(_ track: Track?) -> Bool { mark == "stars" ? track?.rating == 80 : track?.isLoved == true }
+            if mark == "stars" {
+                await state.setTrackRating(trackID: song.id, rating: 80)
+            } else {
+                await state.setTrackLoved(trackID: song.id, isLoved: true)
+            }
+            XCTAssertTrue(isMarked(state.tracksByID[song.id]), mark)
+            // Each in an event of its own, as by hand.
+            try await Task.sleep(for: .milliseconds(50))
+            undo.undo()
+            var row: Track?
+            for _ in 0..<200 {
+                row = try await state.database.fetchTrack(id: song.id)
+                if !isMarked(row), !isMarked(state.tracksByID[song.id]) { break }
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            let saved = try XCTUnwrap(row)
+            XCTAssertFalse(isMarked(saved), mark)
+            state.publishIncrementalScanBatch([saved], refreshedStats: nil, isFirstPlayableBatch: false)
+            XCTAssertFalse(isMarked(state.tracksByID[song.id]), mark)
+        }
+        state.scanningSourceIDs = []
+    }
+
     private func writeMinimalWAV(
         to url: URL,
         title: String,

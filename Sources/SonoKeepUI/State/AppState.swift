@@ -897,7 +897,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// Optional test hook, called away from the main thread before it is asked whether the drive of a source is there.
     internal var onDriveAskedForTesting: (@Sendable (UUID) -> Void)? = nil
     /// Sources being scanned now. Two scans of one folder would each add the files neither has saved yet.
-    private var scanningSourceIDs: Set<UUID> = []
+    var scanningSourceIDs: Set<UUID> = []
     /// Sources asked for again while their scan was running.
     private var sourceIDsToRescan: Set<UUID> = []
     /// Sources that are there, but whose folder macOS did not let SonoKeep read at the last scan.
@@ -7184,13 +7184,20 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     func applyIndividualRatings(_ pairs: [(UUID, Int)], expectedLibraryGen: UInt64) async {
         guard self.activeLibraryGeneration == expectedLibraryGen, beginWriteOperation() else { return }
-        defer { endWriteOperation() }
+        let ratingByID = Dictionary(pairs, uniquingKeysWith: { first, _ in first })
+        // A scan would otherwise show the rating again that is taken back here.
+        ratingsBeingSaved.merge(ratingByID) { _, new in new }
+        defer {
+            endWriteOperation()
+            forgetMarks(areSaved: true) { state in
+                for (id, rating) in ratingByID where state.ratingsBeingSaved[id] == rating { state.ratingsBeingSaved[id] = nil }
+            }
+        }
         // One transaction per rating value instead of one per track.
         for (value, members) in Dictionary(grouping: pairs, by: { $0.1 }) {
             try? await database.setTracksRating(trackIDs: members.map { $0.0 }, rating: value)
             guard self.activeLibraryGeneration == expectedLibraryGen else { return }
         }
-        let ratingByID = Dictionary(pairs, uniquingKeysWith: { first, _ in first })
         let resolved = await resolveFullTracks(ids: pairs.map { $0.0 })
         guard self.activeLibraryGeneration == expectedLibraryGen, !resolved.isEmpty else { return }
         let restored = updateTracksInMemory(resolved, refresh: .listeningMarks(saved: true)) { track in
@@ -7265,14 +7272,21 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             Task { @MainActor in
                 guard target.activeLibraryGeneration == expectedLibraryGen, target.beginWriteOperation() else { return }
-                defer { target.endWriteOperation() }
+                let lovedByID = Dictionary(previous, uniquingKeysWith: { first, _ in first })
+                // As in `applyIndividualRatings`.
+                target.heartsBeingSaved.merge(lovedByID) { _, new in new }
+                defer {
+                    target.endWriteOperation()
+                    target.forgetMarks(areSaved: true) { state in
+                        for (id, isLoved) in lovedByID where state.heartsBeingSaved[id] == isLoved { state.heartsBeingSaved[id] = nil }
+                    }
+                }
                 for value in [true, false] {
                     let ids = previous.filter { $0.1 == value }.map { $0.0 }
                     guard !ids.isEmpty else { continue }
                     try? await target.database.setTracksLoved(trackIDs: ids, isLoved: value)
                     guard target.activeLibraryGeneration == expectedLibraryGen else { return }
                 }
-                let lovedByID = Dictionary(previous, uniquingKeysWith: { first, _ in first })
                 let resolved = await target.resolveFullTracks(ids: previous.map { $0.0 })
                 guard target.activeLibraryGeneration == expectedLibraryGen, !resolved.isEmpty else { return }
                 target.updateTracksInMemory(resolved, refresh: .listeningMarks(saved: true)) { track in
