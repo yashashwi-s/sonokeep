@@ -225,8 +225,7 @@ extension AppState {
         let task = Task { [weak self] in
             guard let self else { return }
             defer {
-                self.isScanning = false
-                self.scanStatusText = ""
+                self.endAnalysisStatus()
                 self.integrityScanTask = nil
                 self.runningWork.end(work)
             }
@@ -339,8 +338,7 @@ extension AppState {
                 guard let self else { return }
                 self.sonicAnalyzedTrackCount = finalVecs
                 self.isAnalyzingSonicLibrary = false
-                self.isScanning = false
-                self.scanStatusText = ""
+                self.endAnalysisStatus()
                 self.sonicAnalysisTask = nil
                 self.showMeasuredToast(failed: tracksToScan.count - finalVecs, total: tracksToScan.count)
             }
@@ -352,8 +350,7 @@ extension AppState {
         sonicAnalysisTask?.cancel()
         sonicAnalysisTask = nil
         isAnalyzingSonicLibrary = false
-        isScanning = false
-        scanStatusText = ""
+        endAnalysisStatus()
     }
 
     public func persistResumePositionIfNeeded(

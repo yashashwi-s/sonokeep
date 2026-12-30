@@ -129,6 +129,41 @@ final class FolderFaultTests: XCTestCase {
         XCTAssertFalse(state.isReadingMusicFolders)
     }
 
+    func testSongsOfADriveThatIsBackCanBePlayedAfterAScan() async throws {
+        let (app, music) = try folders()
+        let state = await start(app)
+        let source = LibrarySource(name: "Music", rootPath: music.path, watchEnabled: false)
+        try await state.database.upsertSource(source)
+        state.sources = [source]
+        await state.scanSource(source)
+        XCTAssertEqual(state.allTracks.map(\.isOffline), [false, false])
+        let away = music.deletingLastPathComponent().appendingPathComponent("Away", isDirectory: true)
+        try FileManager.default.moveItem(at: music, to: away)
+        await state.scanSource(source)
+        XCTAssertEqual(state.allTracks.map(\.isOffline), [true, true])
+        try FileManager.default.moveItem(at: away, to: music)
+        await state.scanSource(source)
+        XCTAssertEqual(state.allTracks.map(\.isOffline), [false, false])
+    }
+
+    func testAnAnalysisThatEndsDoesNotEndTheScanBesideIt() async throws {
+        let (app, music) = try folders()
+        let state = await start(app)
+        var isStillScanning: Bool?, waiting: [String] = []
+        let entry = try XCTUnwrap(state.activeLibraryEntry)
+        let watch = state.$allTracks.sink { songs in
+            guard !songs.isEmpty, isStillScanning == nil, state.isReadingMusicFolders else { return }
+            state.cancelSonicLibraryAnalysis()
+            isStillScanning = state.isScanning
+            waiting = state.precheckLibrarySwitch(to: entry).activeOperations
+        }
+        await state.addSource(url: music)
+        watch.cancel()
+        XCTAssertEqual(isStillScanning, true)
+        XCTAssertFalse(waiting.isEmpty, "another library could be opened in the middle of the scan")
+        XCTAssertFalse(state.isScanning)
+    }
+
     // MARK: - R-59
 
     func testNoWindowKeepsTheFiltersOfTheLibraryBefore() async throws {
