@@ -16,6 +16,22 @@ public struct SyncDiscoveredMac: Sendable, Hashable, Identifiable {
     /// Another one each time "Sync Now" is pressed on the Mac.
     public var wish: String? { txtRecords["wish"] }
 
+    /// Everybody on the network can read the announcement, so the device is only named in a way that itself recognises.
+    static func makeWish(forPeer peerID: String) -> String {
+        let number = String(UUID().uuidString.prefix(8))
+        return "\(number).\(mark(ofPeer: peerID, number: number))"
+    }
+
+    private static func mark(ofPeer peerID: String, number: some StringProtocol) -> String {
+        String(SyncSHA256.hashData(Data("\(number)|\(peerID)".utf8)).prefix(8))
+    }
+
+    /// Whether "Sync Now" was pressed beside this device and not beside another one.
+    public func isWish(forPeer peerID: String) -> Bool {
+        guard let parts = wish?.split(separator: ".", maxSplits: 1), let number = parts.first else { return false }
+        return parts.count == 1 || parts[1] == Self.mark(ofPeer: peerID, number: number)
+    }
+
     public init(
         peerID: String,
         displayName: String,
@@ -326,9 +342,9 @@ public actor SyncServerListener {
     /// If no peers are paired yet, binds a placeholder random credential so the port is open and ready
     /// to reload automatically as soon as pairing succeeds.
     @discardableResult
-    public func startSyncListener(advertiseBonjour: Bool = true, asksForSync: Bool = false) async throws -> UInt16 {
+    public func startSyncListener(advertiseBonjour: Bool = true, asksPeer: String? = nil) async throws -> UInt16 {
         self.advertiseBonjour = advertiseBonjour
-        if asksForSync { wish = String(UUID().uuidString.prefix(8)) }
+        if let asksPeer { wish = SyncDiscoveredMac.makeWish(forPeer: asksPeer) }
         syncListener?.cancel()
         syncListener = nil
         syncPort = nil

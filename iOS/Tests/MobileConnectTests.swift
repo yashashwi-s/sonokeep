@@ -298,6 +298,44 @@ final class MobileConnectTests: XCTestCase {
         XCTAssertTrue(hasArrived)
     }
 
+    /// Sync Now was pressed on the Mac while the phone synced already, then Stop on the phone. The next news from the network
+    /// started it again, and so did Sync Now for another device.
+    func testStopCountsMoreThanAnEarlierSyncNowOrOneForAnotherDevice() async throws {
+        let mac = FakeMac()
+        _ = try await addSong(to: mac)
+        let server = SyncServerListener(handler: mac, pskStore: InMemorySyncPSKStore())
+        defer { Task { await server.stopAll() } }
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (code, pairingPort) = try await server.startPairingWindow()
+        let manager = makeManager(database: try LibraryDatabase.inMemory())
+        try await manager.pair(with: discovered(mac, port: pairingPort), sixDigitCode: code.code)
+        let syncPort = await server.syncPort
+        let endpoint = try loopback(try XCTUnwrap(syncPort))
+        func announced(_ wish: String) -> SyncDiscoveredMac {
+            SyncDiscoveredMac(
+                peerID: mac.serverPeerID, displayName: mac.serverDisplayName, endpoint: endpoint,
+                txtRecords: ["pair": "0", "wish": wish]
+            )
+        }
+        manager.setDirectEndpoint(endpoint, forPeerID: mac.serverPeerID)
+        await mac.holdSongs()
+        let first = Task { await manager.syncNow() }
+        _ = await eventually { await mac.chunkRequests > 0 }
+        manager.handleDiscoveredMacsUpdate([announced("1")])
+        manager.cancelSync()
+        await mac.letSongsGo()
+        await first.value
+        let requestsAtStop = await mac.chunkRequests
+
+        for wish in ["1", "2.for the iPad"] {
+            manager.handleDiscoveredMacsUpdate([announced(wish)])
+            try await Task.sleep(for: .seconds(0.4))
+            XCTAssertEqual(manager.phase, .idle)
+        }
+        let requestsLater = await mac.chunkRequests
+        XCTAssertEqual(requestsLater, requestsAtStop)
+    }
+
     /// "Free 23 MB to continue", and after that the same again for the next of 9,000 songs.
     func testAFullDeviceSaysHowMuchAllTheOtherSongsNeed() async throws {
         let mac = FakeMac()

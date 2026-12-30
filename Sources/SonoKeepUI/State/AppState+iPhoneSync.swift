@@ -721,7 +721,7 @@ public final class MacIPhoneSyncController: ObservableObject {
         guard isActiveForBoundLibrary else { return }
         statusError = nil
         do {
-            let port = try await server.start(advertiseBonjour: advertiseBonjourDefault, asksForSync: true)
+            let port = try await server.start(advertiseBonjour: advertiseBonjourDefault, asksPeer: peerID)
             guard isActiveForBoundLibrary, !isTornDown else {
                 await server.stop()
                 self.isServerRunning = false

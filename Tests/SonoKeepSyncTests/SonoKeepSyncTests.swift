@@ -680,6 +680,31 @@ final class SonoKeepSyncTests: XCTestCase {
         }
     }
 
+    /// A phone of the first version does not say who asks for a song.
+    func testASongRequestWithoutANameIsStillUnderstood() throws {
+        let old = Data(#"{"contentSHA256":"ab","byteOffset":4,"maxLength":100,"preferAAC256":false}"#.utf8)
+        let request = try JSONDecoder().decode(SyncFileChunkRequestMessage.self, from: old)
+        XCTAssertEqual(request.byteOffset, 4)
+        XCTAssertNil(request.peerID)
+        let new = SyncFileChunkRequestMessage(contentSHA256: "ab", byteOffset: 0, peerID: "phone")
+        XCTAssertEqual(try JSONDecoder().decode(SyncFileChunkRequestMessage.self, from: JSONEncoder().encode(new)).peerID, "phone")
+    }
+
+    func testSyncNowNamesOneDevice() {
+        func mac(_ wish: String?) -> SyncDiscoveredMac {
+            SyncDiscoveredMac(
+                peerID: "mac", displayName: "Mac", endpoint: .hostPort(host: .ipv4(.loopback), port: 9),
+                txtRecords: wish.map { ["wish": $0] } ?? [:]
+            )
+        }
+        let wish = SyncDiscoveredMac.makeWish(forPeer: "iPad-1")
+        XCTAssertTrue(mac(wish).isWish(forPeer: "iPad-1"))
+        XCTAssertFalse(mac(wish).isWish(forPeer: "iPhone-1"))
+        XCTAssertFalse(wish.contains("iPad"), "Everybody on the network can read it")
+        XCTAssertNotEqual(wish, SyncDiscoveredMac.makeWish(forPeer: "iPad-1"))
+        XCTAssertFalse(mac(nil).isWish(forPeer: "iPad-1"))
+    }
+
     func testBonjourTXTRecordAndDiscoveredMacPairingEndpointResolution() {
         let openTXT = SyncServerListener.makeBonjourTXTRecord(
             serverPeerID: "mac-peer-1",

@@ -1094,11 +1094,17 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         )
     }
 
+    /// Stop came after every wish that is announced now, so none of them starts the sync again.
+    private func noteStop() {
+        stoppedByUser = true
+        for mac in discoveredMacs { answeredWishes[mac.peerID] = mac.wish ?? "" }
+    }
+
     public func cancelSync() {
         autoSyncDebounceTask?.cancel()
         autoSyncDebounceTask = nil
         isBackgroundExpirationActive = false
-        if isActivelySyncing { stoppedByUser = true }
+        if isActivelySyncing { noteStop() }
         activeSyncTask?.cancel()
         if let session = activeSession {
             activeSession = nil
@@ -1460,7 +1466,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         } catch SyncTransferError.remoteError(let message) where message.code == .stopped {
             // Cancel on the Mac is the same as Stop here.
             savePersistedState()
-            stoppedByUser = true
+            noteStop()
             backgroundTasks.finishContinuedTask(success: false)
             phase = .idle
             throw CancellationError()
@@ -4242,7 +4248,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
     /// "Sync Now" was pressed on this Mac since the last sync with it.
     private func isAskedFor(by mac: SyncDiscoveredMac) -> Bool {
-        guard let wish = mac.wish, let answered = answeredWishes[mac.peerID] else { return false }
+        guard let wish = mac.wish, mac.isWish(forPeer: localPeerID), let answered = answeredWishes[mac.peerID] else { return false }
         return wish != answered
     }
 

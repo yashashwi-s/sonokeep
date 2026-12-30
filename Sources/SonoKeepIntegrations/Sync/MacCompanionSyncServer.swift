@@ -426,13 +426,13 @@ public actor MacCompanionSyncServer: SyncServerHandler {
     // MARK: - Lifecycle & Pairing Controls
 
     /// Starts (or reloads) the authenticated TLS 1.2 PSK sync server advertising `_sonokeep-sync._tcp`.
-    /// - Parameter asksForSync: "Sync Now" was pressed. A phone nearby answers at once.
+    /// - Parameter asksPeer: "Sync Now" was pressed beside this device. When it is nearby, it answers at once.
     @discardableResult
-    public func start(advertiseBonjour: Bool = true, asksForSync: Bool = false) async throws -> UInt16 {
+    public func start(advertiseBonjour: Bool = true, asksPeer: String? = nil) async throws -> UInt16 {
         self.isShuttingDown = false
         self.advertiseBonjourEnabled = advertiseBonjour
         let activeListener = ensureListener()
-        let port = try await activeListener.startSyncListener(advertiseBonjour: advertiseBonjour, asksForSync: asksForSync)
+        let port = try await activeListener.startSyncListener(advertiseBonjour: advertiseBonjour, asksPeer: asksPeer)
         self.syncPort = port
         self.isRunning = true
         return port
