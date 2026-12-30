@@ -1548,4 +1548,26 @@ final class WaveNWorkspaceTests: XCTestCase {
         await Task.yield()
         XCTAssertTrue(appState.isEarMatchPreviewActive, "Probe #1 completion must never clobber newly started Probe #2")
     }
+
+    /// A phone with the meters open asks 30 times a second. The Mac read all its outputs anew each time, on the main thread.
+    func testMetersForAPhoneReadTheOutputsOnceASecond() {
+        func output(_ number: UInt32) -> AudioDeviceInfo {
+            AudioDeviceInfo(
+                deviceID: number, uid: "\(number)", name: "\(number)", manufacturer: "", transportType: .usb,
+                nominalSampleRate: 44_100, supportedSampleRates: [44_100], outputChannels: 2, supportsHogMode: false, isDefault: true
+            )
+        }
+        var recent = RecentOutputs()
+        var reads: UInt32 = 0
+        func list(at now: TimeInterval, fresh: Bool = false) -> [String] {
+            recent.list(fresh: fresh, now: now) { reads += 1; return [output(reads)] }.map(\.uid)
+        }
+        for tick in 0..<30 { XCTAssertEqual(list(at: 100 + Double(tick) / 30), ["1"]) }
+        XCTAssertEqual(reads, 1)
+        // A new output is on the phone a second later, and at once after a press there.
+        XCTAssertEqual(list(at: 101), ["2"])
+        XCTAssertEqual(list(at: 101.1, fresh: true), ["3"])
+        XCTAssertEqual(list(at: 101.2), ["3"])
+        XCTAssertEqual(reads, 3)
+    }
 }
