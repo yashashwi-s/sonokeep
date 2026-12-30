@@ -36,7 +36,7 @@ public struct RemoteControlSettingsCard: View {
                             .foregroundStyle(coordinator.isRunning ? palette.ink : palette.secondaryInk)
                     }
                     .accessibilityElement(children: .combine)
-                    .accessibilityLabel("SonoKeep Remote Server status: \(coordinator.isRunning ? "Running on port \(coordinator.activePort)" : "Off")")
+                    .accessibilityLabel("SonoKeep Remote Server status: \(coordinator.isRunning ? String(localized: "Running") : String(localized: "Off"))")
 
                     if coordinator.isRunning {
                         Button("Stop") {

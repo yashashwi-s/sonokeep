@@ -68,6 +68,7 @@ struct OpenSubsonicBridgeSettingsCard: View {
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 64)
                         .disabled(bridge.isServerRunning)
+                        .accessibilityLabel("Port")
                     TextField("Username", text: $serverUsername)
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 134)
@@ -151,6 +152,7 @@ struct OpenSubsonicBridgeSettingsCard: View {
         .onAppear {
             if bridge.isServerRunning && bridge.activeServerPort > 0 {
                 serverPortText = "\(bridge.activeServerPort)"
+                serverUsername = bridge.activeUsername
             }
         }
         .onChange(of: bridge.activeServerPort) { _, newPort in

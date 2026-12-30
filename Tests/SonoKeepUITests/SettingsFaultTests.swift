@@ -147,6 +147,14 @@ final class SettingsFaultTests: XCTestCase {
         XCTAssertEqual(SourcePatternField.text(for: [], typed: typed), "")
     }
 
+    /// Settings showed the first name again after it was opened anew, though the server wanted another one.
+    func testTheNetworkServerRemembersItsUserName() async throws {
+        let bridge = OpenSubsonicBridgeCoordinator.shared
+        await state.startOpenSubsonicLANServer(port: 0, username: "anna", password: "secret")
+        XCTAssertTrue(bridge.isServerRunning)
+        XCTAssertEqual(bridge.activeUsername, "anna")
+    }
+
     /// These menu commands were missing from the list, so a recorded shortcut took their keys without a word.
     func testKeysOfMenuCommandsAreNotGivenAway() {
         let command = ShortcutKeyCombo.commandBit, option = ShortcutKeyCombo.optionBit
