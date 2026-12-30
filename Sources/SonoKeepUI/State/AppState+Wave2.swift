@@ -1428,7 +1428,8 @@ extension AppState {
         if let current = currentTrack,
            current.id == bookmark.trackID,
            playbackEngine.currentTrack?.id == current.id,
-           playbackStatus != .stopped {
+           // Paused for the radio, it would move unheard. As with any other song, the bookmark ends the radio then.
+           playbackStatus != .stopped, !internetRadioPlayer.isOn {
             guard !current.isOffline else {
                 showToast(String(localized: "Track Offline"), detail: String(localized: "Reconnect the drive containing \(current.displayTitle)."), isError: true)
                 return

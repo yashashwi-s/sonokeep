@@ -894,6 +894,25 @@ final class PlayGoesOnTests: XCTestCase {
         XCTAssertTrue(radio.activeStation != nil || radio.lastError != nil)
     }
 
+    /// Only the bookmarks of the song that was paused for the radio did nothing: it moved unheard behind the station.
+    func testABookmarkOfTheSongPausedForTheRadioIsHeard() async throws {
+        try await addRealSongs(seconds: [40])
+        await state.playTracks(songs)
+        await eventually { self.state.playbackStatus == .playing }
+        state.playInternetRadioStation(InternetRadioStation(name: "Nowhere", streamURL: "https://radio.invalid/stream"))
+        await eventually { self.state.playbackStatus == .paused }
+        XCTAssertEqual(state.playbackStatus, .paused)
+        // The station cannot be reached and may have given up by itself.
+        if !state.internetRadioPlayer.isOn {
+            state.playInternetRadioStation(InternetRadioStation(name: "Nowhere", streamURL: "https://radio.invalid/stream"))
+        }
+        await state.jumpToBookmark(TrackBookmark(trackID: songs[0].id, trackPath: songs[0].filePath, positionSeconds: 20, name: "Solo"))
+        XCTAssertFalse(state.internetRadioPlayer.isOn)
+        await eventually { self.state.playbackEngine.status == .playing }
+        XCTAssertEqual(state.playbackEngine.status, .playing)
+        XCTAssertEqual(state.playbackEngine.liveCurrentTimeSeconds, 20, accuracy: 4)
+    }
+
     /// The rows of the lists come without their lyrics. The lyrics page of the theater, the gatefold and the remote control
     /// said that a song has none.
     func testLyricsOfAPlayingSongFromAListAreShown() async throws {
