@@ -479,6 +479,36 @@ final class DataSafetyRegressionTests: XCTestCase {
         XCTAssertEqual(state.manualPlaylists.map(\.trackIDs), [[row.id]])
     }
 
+    /// The folder was chosen first, and the import comes while its songs are still being read.
+    func testAnImportDuringAScanDoublesNoSong() async throws {
+        for place in [musicDir.path, "/Users/somebody-else/Music"] {
+            let folder = place == musicDir.path ? "Same" : "Moved"
+            try FileManager.default.createDirectory(at: musicDir.appendingPathComponent(folder), withIntermediateDirectories: true)
+            var theirs: [Track] = []
+            for number in 1...30 {
+                let file = try writeSong("\(folder)/\(number).wav", title: "\(folder) \(number)")
+                let seconds = try MetadataIO.readTrack(at: file, sourceID: nil).0.durationSeconds
+                theirs.append(Track(
+                    filePath: "\(place)/\(folder)/\(number).wav", fileSize: Int64(try Data(contentsOf: file).count), durationSeconds: seconds,
+                    title: "\(folder) \(number)", artists: ["Artist"], rating: 80
+                ))
+            }
+            let library = ITunesImportResult(tracks: theirs)
+            let scan = Task { [self] in
+                await state.scanSource(source, isMacAppStore: false, streamingConfig: ScanStreamingConfiguration(
+                    firstBatchSize: 2, subsequentBatchSize: 7, uiRefreshThrottleSeconds: 0
+                ))
+            }
+            await eventually { [self] in state.allTracks.contains { $0.title.hasPrefix(folder) } }
+            try await state.importLibrary(library)
+            await scan.value
+            let rows = try await allRows().filter { $0.title.hasPrefix(folder) }
+            XCTAssertEqual(rows.count, 30, folder)
+            XCTAssertEqual(rows.filter { $0.rating == 80 && $0.sourceID == source.id && $0.fileSize > 0 }.count, 30, folder)
+            XCTAssertTrue(rows.allSatisfy { $0.filePath.hasPrefix(musicDir.path) }, folder)
+        }
+    }
+
     /// The first scan was stopped, or SonoKeep quit, before it came to this song. iTunes knows its size and date.
     func testASongImportedBeforeItsFileWasReadIsReadByTheNextScan() async throws {
         let file = try writeSong("1.wav", title: "One")

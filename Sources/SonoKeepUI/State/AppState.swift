@@ -8930,6 +8930,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 var rowsElsewhere: [String: [TrackScanFingerprint]]?
                 // Songs another player told about whose files are not where it had them, and how many songs had no music folder then.
                 var neverRead: (count: Int, rows: [Track], songs: MovedSongs)?
+                let knownWithoutFolder = Set(try await db.fetchScanManifestOfNoSource().values.joined().map(\.id))
                 var adoptedRowIDs = Set<UUID>()
                 // Tracks of a CUE sheet that no longer lists them, or that was deleted.
                 var unlistedCueRowIDs = Set<UUID>()
@@ -9373,6 +9374,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
 
                 try await flushBatch(forceUIPublish: true)
+                // An import that came while this scan ran did not find the songs that were read and not saved yet.
+                if try await db.countTracksOfNoSource() > 0 {
+                    let ids = try await db.fetchScanManifestOfNoSource().values.joined()
+                        .filter { $0.cueTrackNumber == nil && !knownWithoutFolder.contains($0.id) && MovedSongs.isGone($0.filePath) }.map(\.id)
+                    if !ids.isEmpty {
+                        let read = try await db.fetchTracks(ids: db.fetchScanManifest(sourceID: source.id).values.joined().map(\.id))
+                        let songs = MovedSongs(read)
+                        var taken = Set<Int>()
+                        for row in try await db.fetchTracks(ids: ids) {
+                            if let index = songs.index(of: row), taken.insert(index).inserted { mergedRows[row.id] = read[index].id }
+                        }
+                    }
+                }
                 // A row stays, with its rating and playlists, when the library refused the song that was to stand for it.
                 replacedRows = replacedRows.filter { !refusedRowIDs.contains($0.value) }
                 if !replacedRows.isEmpty {
@@ -9802,6 +9816,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             smartPlaylists: diff.newSmartPlaylists + diff.updatedSmartPlaylists.map(\.resultingPlaylist),
             ifWriteCountIs: writes
         ) else { return false }
+        // A scan that runs has read songs that were not in the library for this comparison, so now they are there twice. The
+        // next one makes one song of each.
+        sourceIDsToRescan.formUnion(scanningSourceIDs.intersection(changed.prefix(result.addedTracks.count).compactMap(\.sourceID)))
 
         // Everything is saved. A list that cannot be read again does not make it a failed import.
         playlistFolders = (try? await database.fetchPlaylistFolders()) ?? playlistFolders
