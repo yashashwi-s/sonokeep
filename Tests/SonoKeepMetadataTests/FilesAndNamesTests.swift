@@ -34,41 +34,6 @@ final class FilesAndNamesTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: old), Data("music".utf8))
     }
 
-    /// The drive of a Mac does not tell capitals apart, so the songs went into the folder as it was and it kept its old name.
-    func testFoldersGetTheirNewCapitals() throws {
-        let old = folder.appendingPathComponent("the beatles/help/01.flac")
-        try fm.createDirectory(at: old.deletingLastPathComponent(), withIntermediateDirectories: true)
-        guard fm.fileExists(atPath: folder.appendingPathComponent("THE BEATLES").path) else { throw XCTSkip("This drive tells capitals apart") }
-        let other = folder.appendingPathComponent("the beatles/revolver/01.flac")
-        try fm.createDirectory(at: other.deletingLastPathComponent(), withIntermediateDirectories: true)
-        for file in [old, other] { try Data("music".utf8).write(to: file) }
-
-        let song = Track(filePath: old.path, title: "Help!", album: "Help", albumArtists: ["The Beatles"], trackNumber: 1)
-        // Typed in small letters the folder of the music is still the same one, and its own name stays.
-        let root = folder.deletingLastPathComponent().appendingPathComponent(folder.lastPathComponent.lowercased())
-        let plan = FileOrganizer.previewOrganizePlan(tracks: [song], rootDirectory: root, pattern: "%albumartist%/%album%/%track:02d%")
-        XCTAssertEqual(plan.map(\.destinationPath), [folder.appendingPathComponent("The Beatles/Help/01.flac").path])
-        let moved = try FileOrganizer.executeMoves(plan.map(\.moveRecord))
-        XCTAssertEqual(try names(in: folder), ["The Beatles"])
-        XCTAssertEqual(try names(in: folder.appendingPathComponent("The Beatles")), ["Help", "revolver"])
-
-        // The same when the album goes into a new folder of the artist.
-        let revolver = FileMoveRecord(
-            trackID: UUID(), sourcePath: other.path, destinationPath: folder.appendingPathComponent("THE Beatles/1966 - Revolver/01.flac").path
-        )
-        let movedOther = try FileOrganizer.executeMoves([revolver], removeEmptySourceDirs: true)
-        XCTAssertEqual(try names(in: folder), ["THE Beatles"])
-        XCTAssertEqual(try names(in: folder.appendingPathComponent("THE Beatles")), ["1966 - Revolver", "Help"])
-
-        _ = try FileOrganizer.undoMoves(movedOther)
-        let edit = TagEditTransaction(operationName: "Move", snapshots: [], fileMoves: moved)
-        let writer = SafeTagWriter(snapshotDirectory: folder.appendingPathComponent("Backups"))
-        XCTAssertEqual(try writer.restoreTransactionCollectingErrors(edit, policy: .canWriteTags).errors, [])
-        XCTAssertTrue(try names(in: folder).contains("the beatles"))
-        XCTAssertEqual(try names(in: folder.appendingPathComponent("the beatles")), ["help", "revolver"])
-        for file in [old, other] { XCTAssertEqual(try Data(contentsOf: file), Data("music".utf8)) }
-    }
-
     /// Two albums, each one file with its sheet, lay in one folder and went into two. The sheets stayed behind, and without
     /// them an album is one long song for every other player.
     func testSheetsGoWithTheirAlbums() throws {

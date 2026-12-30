@@ -542,7 +542,8 @@ extension AppState {
                 folderWatcher.suppressPath(track.filePath, duration: 5.0)
             }
             for move in fileMoves {
-                folderWatcher.suppressMove(move, duration: 5.0)
+                folderWatcher.suppressPath(move.sourcePath, duration: 5.0)
+                folderWatcher.suppressPath(move.destinationPath, duration: 5.0)
             }
 
             // Pre-batch undo persistence: persist the transaction record BEFORE the batch write loop starts
@@ -1127,7 +1128,8 @@ extension AppState {
                     }
                     let suppressSeconds = max(5.0, Double(movesToReplay.count) * 0.5)
                     for move in movesToReplay {
-                        target.folderWatcher.suppressMove(move, duration: suppressSeconds)
+                        target.folderWatcher.suppressPath(move.sourcePath, duration: suppressSeconds)
+                        target.folderWatcher.suppressPath(move.destinationPath, duration: suppressSeconds)
                     }
                     let orderedMoves = Self.orderedMovesForRedo(movesToReplay)
                     do {
@@ -1416,7 +1418,8 @@ extension AppState {
                     folderWatcher.suppressPath(snap.filePath, duration: 5.0)
                 }
                 for move in transaction.fileMoves {
-                    folderWatcher.suppressMove(move, duration: 5.0)
+                    folderWatcher.suppressPath(move.sourcePath, duration: 5.0)
+                    folderWatcher.suppressPath(move.destinationPath, duration: 5.0)
                 }
                 let writer = safeTagWriter
                 let policy = preferences.tagWritePolicy

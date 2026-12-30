@@ -654,16 +654,6 @@ public final class FolderWatcher: @unchecked Sendable {
         lock.unlock()
     }
 
-    /// The same for a song that SonoKeep moves, and for its folders when only their capitals change.
-    public func suppressMove(_ move: FileMoveRecord, duration: TimeInterval) {
-        suppressPath(move.sourcePath, duration: duration)
-        suppressPath(move.destinationPath, duration: duration)
-        let source = URL(fileURLWithPath: move.sourcePath), destination = URL(fileURLWithPath: move.destinationPath)
-        let folders = FileOrganizer.foldersWithNewCapitals(from: source, to: destination)
-            + FileOrganizer.foldersWithNewCapitals(from: destination, to: source) // For Undo.
-        for path in Set(folders.flatMap { [$0.now, $0.new] }) { suppressPath(path, duration: duration) }
-    }
-
     private func isPathSuppressed(_ path: String, now: Date = Date()) -> Bool {
         let stdPath = URL(fileURLWithPath: path).standardizedFileURL.path
         lock.lock()
@@ -1173,7 +1163,6 @@ public final class FolderWatcher: @unchecked Sendable {
 
             if (item.flags & dirFlag) != 0 {
                 let cleanPath = itemURL.path
-                if isPathSuppressed(cleanPath, now: now) { continue }
                 if var existing = mergedDirsByPath[cleanPath] {
                     existing.flags |= item.flags
                     if existing.fileID == nil || existing.fileID == 0 {

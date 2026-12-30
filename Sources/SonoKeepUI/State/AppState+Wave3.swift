@@ -1742,7 +1742,8 @@ extension AppState {
         // The watcher must not add a moved file as a new track before its row has the new path.
         let suppressSeconds = max(5.0, Double(moves.count) * 0.5)
         for move in moves {
-            folderWatcher.suppressMove(move, duration: suppressSeconds)
+            folderWatcher.suppressPath(move.sourcePath, duration: suppressSeconds)
+            folderWatcher.suppressPath(move.destinationPath, duration: suppressSeconds)
         }
 
         let policy = preferences.tagWritePolicy
@@ -1783,11 +1784,7 @@ extension AppState {
             let updatedTracks = await Task.detached(priority: .userInitiated) {
                 currentRows.map { row -> Track in
                     var moved = Self.movedTrack(row, to: destinations)
-                    if moved.filePath != row.filePath {
-                        // A scan that was running can have found nothing at the old place.
-                        moved.isOffline = false
-                        moved.sourceID = Self.sourceAfterMove(of: moved, among: musicFolders)
-                    }
+                    if moved.filePath != row.filePath { moved.sourceID = Self.sourceAfterMove(of: moved, among: musicFolders) }
                     return moved
                 }
             }.value

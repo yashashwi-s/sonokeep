@@ -7929,7 +7929,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }.value
             moves = planned
             for move in moves {
-                folderWatcher.suppressMove(move, duration: 5.0)
+                folderWatcher.suppressPath(move.sourcePath, duration: 5.0)
+                folderWatcher.suppressPath(move.destinationPath, duration: 5.0)
             }
 
             if !moves.isEmpty {
@@ -9133,7 +9134,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         func isKnownFile() -> Bool {
                             guard let attrs = Self.fileAttributes(at: stdURL) else { return false }
                             return existingFPs.contains {
-                                guard $0.filePath == stdURL.path, $0.fileSize == attrs.fileSize else { return false }
+                                guard $0.fileSize == attrs.fileSize, Self.isSameFile($0.filePath, as: stdURL) else { return false }
                                 // Version 1.0 knew separate files with a sheet beside them only as songs of that sheet, with its date.
                                 return $0.cueSheetPath == nil ? abs($0.dateModified.timeIntervalSince(attrs.dateModified)) < 1.0
                                     : separateTrackFileKeys.contains(pathKey)
@@ -9151,7 +9152,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                                 pattern: source.managedPattern
                             )
                             if let move = moves.first {
-                                watcher.suppressMove(move, duration: 5.0)
+                                watcher.suppressPath(move.sourcePath, duration: 5.0)
+                                watcher.suppressPath(move.destinationPath, duration: 5.0)
                                 if let executed = try? FileOrganizer.executeMoves(
                                     [move],
                                     createDirectories: true,
