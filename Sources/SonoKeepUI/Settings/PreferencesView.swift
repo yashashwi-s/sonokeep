@@ -1227,7 +1227,7 @@ private struct SourcesSettingsPane: View {
     @State private var hasPendingDraftChanges: Bool = false
     @State private var sourceSaveTask: Task<Void, Never>? = nil
 
-    private static let allSelectableFormats: [AudioFormat] = AudioFormat.allCases.filter { $0 != .unknown }
+    private static let allSelectableFormats: [AudioFormat] = AudioFormat.selectable()
     private var selectableFormats: [AudioFormat] { Self.allSelectableFormats }
 
     init(initialSource: LibrarySource? = nil) {

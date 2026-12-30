@@ -27,4 +27,11 @@ final class AudioFormatSyncEligibilityTests: XCTestCase {
         XCTAssertFalse(AudioFormat.dsf.isEligibleForAAC256SyncTranscode)
         XCTAssertFalse(AudioFormat.dff.isEligibleForAAC256SyncTranscode)
     }
+
+    /// Settings offered a WMA box for the scan of a folder also in the App Store, where those files are always left out.
+    func testOnlyFormatsThatCanBeScannedAreOffered() {
+        let everywhere = Set(AudioFormat.allCases).subtracting([.unknown, .wma])
+        XCTAssertEqual(Set(AudioFormat.selectable(isMacAppStore: true)), everywhere)
+        XCTAssertEqual(Set(AudioFormat.selectable(isMacAppStore: false)), everywhere.union([.wma]))
+    }
 }

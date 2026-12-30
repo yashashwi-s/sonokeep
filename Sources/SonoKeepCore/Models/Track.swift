@@ -132,6 +132,13 @@ public enum AudioFormat: String, Codable, CaseIterable, Sendable, Hashable {
         supportedExtensions(isMacAppStore: isMacAppStore).contains(ext.lowercased())
     }
 
+    /// The formats this build can play, for lists to choose from. WMA has no box in the App Store, where it could never be scanned.
+    public static func selectable(isMacAppStore: Bool = AppDistribution.isMacAppStore) -> [AudioFormat] {
+        allCases.filter {
+            $0 != .unknown && isSupportedInCurrentBuild(fileExtension: $0.defaultFileExtension, isMacAppStore: isMacAppStore)
+        }
+    }
+
     public static func isUnsupportedInMacAppStore(
         fileExtension ext: String,
         isMacAppStore: Bool = AppDistribution.isMacAppStore
