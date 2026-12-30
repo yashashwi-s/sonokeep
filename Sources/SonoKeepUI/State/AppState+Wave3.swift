@@ -1144,7 +1144,7 @@ extension AppState {
     private func saveIsolatedLibrarySession(to directory: URL) {
         let snap = PerLibrarySessionSnapshot(
             queueTrackIDs: queueTrackIDs,
-            queueCurrentIndex: queueCurrentIndex,
+            queueCurrentIndex: queuePlaceToKeep.index,
             selectedTrackIDs: Array(selectedTrackIDs),
             searchQuery: searchQuery
         )
