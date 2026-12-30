@@ -430,6 +430,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private var isStartingSync = false
     /// Stop means stop: automatic sync waits until the app was closed and opened again, or the choice of music changes.
     private var stoppedByUser = false
+    /// Tells the player that a song has another file now. `false` while it still uses the old one.
+    var playerTakesFile: ((Track) -> Bool)?
     /// Pages that show nearby Macs. The search goes on while one of them is open.
     private var discoveryViewers: Set<UUID> = []
     private var sidecarSyncTailTask: Task<Void, Never>?
@@ -1294,6 +1296,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                     return await MainActor.run {
                         manager.persistedState.peerMetadata[peerID]?.removedOnDeviceTrackIDs.contains(trackID) == true
                     }
+                },
+                playerTakesFile: { [weak self] song in
+                    guard let manager = self else { return true }
+                    return await MainActor.run { manager.playerTakesFile?(song) ?? true }
                 },
                 onProgress: { [weak self] progress in
                     guard let manager = self else { return }

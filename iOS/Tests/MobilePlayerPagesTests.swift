@@ -73,6 +73,28 @@ final class MobilePlayerPagesTests: XCTestCase {
         return busy
     }
 
+    // MARK: - A sync brings another file
+
+    /// The old file is deleted after this. The queue still had its place, and the song could not be played.
+    @MainActor
+    func testTheQueueKnowsTheNewFileBeforeTheOldOneGoes() async throws {
+        let tracks = try await songs("One", "Two", "Three")
+        let player = makePlayer()
+        defer { player.stopPlayback() }
+        await player.play(tracks: tracks, startingAt: 0)
+        player.pausePlayback()
+        func newFile(_ index: Int) -> Track {
+            var song = tracks[index]
+            song.filePath = folder.appendingPathComponent("New \(index).wav").path
+            return song
+        }
+        XCTAssertTrue(player.takeNewFile(of: newFile(2)))
+        XCTAssertEqual(player.queue[2].filePath, newFile(2).filePath)
+        XCTAssertFalse(player.takeNewFile(of: newFile(0)), "It is still played from the old file")
+        XCTAssertFalse(player.takeNewFile(of: newFile(1)), "It is ready to follow")
+        XCTAssertEqual(player.queue.map(\.filePath), (0..<3).map { newFile($0).filePath })
+    }
+
     // MARK: - Undo in the queue
 
     /// A song was added, the music went on to the next one. Undo takes the added song out and nothing else.

@@ -507,6 +507,7 @@ public final class MobileSyncScheduler: Sendable {
         peerID: String,
         scope: SyncScopeConfiguration,
         wasDeletedHere: (@Sendable (UUID) async -> Bool)? = nil,
+        playerTakesFile: (@Sendable (Track) async -> Bool)? = nil,
         onProgress: (@Sendable (MobileSyncTransferProgress) async -> Void)? = nil,
         onTrackCommitted: (@Sendable (Track, Int, Int) async -> Void)? = nil,
         onCheckpoint: (@Sendable (MobileSyncCheckpoint) async -> Void)? = nil
@@ -576,8 +577,11 @@ public final class MobileSyncScheduler: Sendable {
 
         /// Clean up the file a sync brought earlier, once its song has moved to another one and no other row uses it. Nothing
         /// else would ever delete it. A file that has not come from a sync has another name.
-        func removeSupersededFile(of previous: Track?, replacedBy path: String) async {
-            guard let previous, previous.filePath != path, let hash = previous.contentSHA256, !hash.isEmpty else { return }
+        func removeSupersededFile(of previous: Track?, replacedBy song: Track) async {
+            guard let previous, previous.filePath != song.filePath else { return }
+            // The player and its queue learn the new file first. While it still uses the old one, that stays.
+            if await playerTakesFile?(song) == false { return }
+            guard let hash = previous.contentSHA256, !hash.isEmpty else { return }
             let priorPath = previous.filePath, priorFile = URL(fileURLWithPath: priorPath)
             let isSmallerCopy = priorPath.hasSuffix("-aac256.m4a")
             guard isSmallerCopy || (priorFile.deletingPathExtension().lastPathComponent == Self.sanitizeHashToken(hash)
@@ -588,7 +592,7 @@ public final class MobileSyncScheduler: Sendable {
                 // Two Macs can have different files for one song, and each brings its own again.
                 if !isSmallerCopy, try await database.fetchSyncPeers().count > 1 { return }
             } catch { return }
-            // The queue learns the new place when the library is read again, which waits until the app is in front.
+            // The lists learn the new place when the library is read again, which waits until the app is in front.
             if !isSmallerCopy, await MainActor.run(body: { MobileBackgroundWork.isInBackground() }) { return }
             let oldSize = (try? FileManager.default.attributesOfItem(atPath: priorPath)[.size] as? NSNumber)?.int64Value ?? 0
             if (try? FileManager.default.removeItem(atPath: priorPath)) != nil, hasSpaceLimit {
@@ -626,7 +630,7 @@ public final class MobileSyncScheduler: Sendable {
                 }
                 guard let committedTrack = saved else { continue }
                 // Songs with the same audio share the copy, so it goes with the last one.
-                await removeSupersededFile(of: existingLocalTrack, replacedBy: existingPath)
+                await removeSupersededFile(of: existingLocalTrack, replacedBy: committedTrack)
                 committedIDs.append(committedTrack.id)
                 deduplicatedAudioCount += 1
 
@@ -759,7 +763,7 @@ public final class MobileSyncScheduler: Sendable {
                     continue
                 }
 
-                await removeSupersededFile(of: existingLocalTrack, replacedBy: committedURL.path)
+                await removeSupersededFile(of: existingLocalTrack, replacedBy: committedTrack)
 
                 committedIDs.append(committedTrack.id)
                 downloadedAudioCount += 1
