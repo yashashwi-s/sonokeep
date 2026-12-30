@@ -1,0 +1,16 @@
+mac: build success, tests failure
+hang: error: 00 -[PlayGoesOnTests testNextWhileAHeardSongOpensAgainIsASkip] did not end after 600 seconds
+hang: error: 01 -- where it is
+hang: error: 02 1144 +[XCTWaiter waitForExpectations:timeout:enforceOrder:]  (in XCTestCore) + 76  [0x1051c74c4]
+hang: error: 03 1144 -[XCTWaiter waitForExpectations:timeout:enforceOrder:]  (in XCTestCore) + 136  [0x1051c70bc]
+hang: error: 04 1144 -[XCTWaiter _waitForExpectations:timeout:enforceOrder:synchronously:completionHandler:]  (in XCTestCore) + 556  [0x1051c7338]
+hang: error: 05 1144 -[XCTWaiter _performWait:manager:completionHandler:]  (in XCTestCore) + 892  [0x1051c96ac]
+hang: error: 06 1144 +[XCTWaiter _synchronouslyWaitForTimeInterval:]  (in XCTestCore) + 248  [0x1051c8ef4]
+hang: error: 07 1144 _CFRunLoopRunSpecificWithOptions  (in CoreFoundation) + 532  [0x182803508]
+hang: error: 08 1144 __CFRunLoopRun  (in CoreFoundation) + 1188  [0x182730a44]
+hang: error: 09 1144 __CFRunLoopServiceMachPort  (in CoreFoundation) + 160  [0x182732158]
+hang: error: 10 1144 mach_msg  (in libsystem_kernel.dylib) + 24  [0x182630fc0]
+hang: error: 11 1144 mach_msg_overwrite  (in libsystem_kernel.dylib) + 480  [0x1826399c0]
+hang: error: 12 1144 mach_msg2_internal  (in libsystem_kernel.dylib) + 76  [0x1826435a4]
+hang: error: 13 1144 mach_msg2_trap  (in libsystem_kernel.dylib) + 8  [0x182630c34]
+No crash report was written: the tests failed without a crash.
