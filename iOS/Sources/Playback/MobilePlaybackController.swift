@@ -1162,9 +1162,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
         // The app ended during an Album Session, which had switched these off.
         if let before = Self.loadCodable(AlbumSessionPlaybackState.self, from: userDefaults, key: DefaultsKey.settingsBeforeAlbumSession) {
-            self.crossfadeEnabled = before.crossfadeEnabled
-            self.transitionSettings.skipSilenceEnabled = before.skipSilenceEnabled
-            userDefaults.set(before.crossfadeEnabled, forKey: DefaultsKey.crossfadeEnabled)
+            // One that is on again was turned on in Settings during the session.
+            if before.crossfadeEnabled { self.crossfadeEnabled = true }
+            if before.skipSilenceEnabled { self.transitionSettings.skipSilenceEnabled = true }
+            userDefaults.set(self.crossfadeEnabled, forKey: DefaultsKey.crossfadeEnabled)
             persistCodable(self.transitionSettings, forKey: DefaultsKey.transitionIntelligence)
             userDefaults.removeObject(forKey: DefaultsKey.settingsBeforeAlbumSession)
         }
@@ -2078,9 +2079,12 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             shuffleMode = .off
             originalPositions = nil
         }
-        crossfadeEnabled = state.crossfadeEnabled
-        if transitionSettings.skipSilenceEnabled != state.skipSilenceEnabled {
-            transitionSettings.skipSilenceEnabled = state.skipSilenceEnabled
+        // The session switched both off. One that is on again at its end was turned on in Settings meanwhile, and stays.
+        let hasEnded = !albumSessionController.isSessionActive
+        crossfadeEnabled = state.crossfadeEnabled || (hasEnded && crossfadeEnabled)
+        let skipSilence = state.skipSilenceEnabled || (hasEnded && transitionSettings.skipSilenceEnabled)
+        if transitionSettings.skipSilenceEnabled != skipSilence {
+            transitionSettings.skipSilenceEnabled = skipSilence
         }
         repeatMode = RepeatMode(rawValue: state.repeatMode) ?? .off
         if !albumSessionController.isSessionActive {

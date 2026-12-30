@@ -414,6 +414,37 @@ final class MobilePlayerSecondReaderTests: XCTestCase {
         XCTAssertFalse(try start().crossfadeEnabled)
     }
 
+    /// Crossfade and Skip Silence turned on in Settings during an Album Session went off again without a word when the
+    /// session ended, and also when the app was started anew.
+    func testCrossfadeTurnedOnDuringAnAlbumSessionStaysOn() async throws {
+        let defaults = try newDefaults()
+        func start() throws -> MobilePlaybackController {
+            MobilePlaybackController(
+                database: try LibraryDatabase(inMemory: true), engine: MobileAudioEngine(enableAudioSession: false),
+                musicDirectoryURL: folder, userDefaults: defaults, enableSystemIntegration: false
+            )
+        }
+        let songs = [try writeSong("One"), try writeSong("Two")]
+        let first = try start()
+        await first.albumSessionController.startSession(
+            albumKey: "artist|album", albumTitle: "Album", albumArtist: "Artist", tracks: songs, playback: first
+        )
+        first.crossfadeEnabled = true
+        await first.albumSessionController.endSession(playback: first)
+        XCTAssertTrue(first.crossfadeEnabled)
+        XCTAssertFalse(first.transitionSettings.skipSilenceEnabled)
+        first.crossfadeEnabled = false
+
+        await first.albumSessionController.startSession(
+            albumKey: "artist|album", albumTitle: "Album", albumArtist: "Artist", tracks: songs, playback: first
+        )
+        first.transitionSettings.skipSilenceEnabled = true
+        first.engine.stop() // Nothing else runs any more: the app is gone.
+        let second = try start()
+        XCTAssertTrue(second.transitionSettings.skipSilenceEnabled)
+        XCTAssertFalse(second.crossfadeEnabled)
+    }
+
     /// Pause on the Lock Screen ends the time iOS gives the app. What Pause writes needs time of its own: iOS ends an app
     /// that is suspended while it writes to the library, which lies in the folder shared with the widgets.
     func testPausingWithTheScreenOffHasTimeToSaveThePlace() async throws {
