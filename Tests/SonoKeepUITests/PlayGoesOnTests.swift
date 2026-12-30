@@ -445,6 +445,7 @@ final class PlayGoesOnTests: XCTestCase {
         })
         for _ in 0..<40 where !(slept.next && read.next) { await rest(0.05) }
         let hasSlept = slept.next, hasRead = read.next
+        XCTAssertTrue(FileManager.default.fileExists(atPath: paths[0]), "The pipes were opened before the answers came")
         for song in songs { letOpen(song) }
         for click in clicks { await click.value }
         try XCTSkipIf(!isOpening, "Opening the pipe did not wait")
