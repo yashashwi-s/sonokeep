@@ -236,4 +236,25 @@ final class FolderFaultTests: XCTestCase {
         XCTAssertNil(state.integrityScanTask)
         XCTAssertFalse(state.isScanning)
     }
+
+    /// Finder gives a copy the date of its original once it is complete: a song read before that kept the size of a part of it.
+    func testACopyThatEndsWithAnOldDateDuringTheFirstScanIsReadAgain() async throws {
+        let (app, music) = try folders(songs: 1)
+        let state = await start(app)
+        let file = music.appendingPathComponent("song0.wav")
+        var hasEnded = false
+        let watch = state.$allTracks.sink { songs in
+            guard !songs.isEmpty, !hasEnded else { return }
+            hasEnded = true
+            guard var data = try? Data(contentsOf: file) else { return }
+            data.append(Data(count: 5000))
+            try? data.write(to: file)
+            try? FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000_000)], ofItemAtPath: file.path)
+        }
+        await state.addSource(url: music)
+        watch.cancel()
+        XCTAssertTrue(hasEnded)
+        let size = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)
+        XCTAssertEqual(state.allTracks.map(\.fileSize), [size.int64Value])
+    }
 }

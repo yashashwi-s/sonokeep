@@ -905,7 +905,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// Sources scanned since SonoKeep was started, whether to the end or not.
     private var sourceIDsScannedSinceStart: Set<UUID> = []
     /// What the last scan of a folder found, only while that folder is being added.
-    private var filesListedByScan: [UUID: Set<String>] = [:]
+    private var filesListedByScan: [UUID: (paths: Set<String>, at: Date)] = [:]
     /// Sources whose last scan somebody stopped.
     private var stoppedSourceIDs: Set<UUID> = []
     #if os(macOS)
@@ -7526,7 +7526,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         self.sources = (try? await database.fetchSources()) ?? self.sources
         let library = database
-        filesListedByScan[source.id] = []
+        filesListedByScan[source.id] = (paths: [], at: Date())
         await scanSource(source)
         // The first scan of a large folder takes long, and nobody watches the folder yet. What was copied into it meanwhile is
         // read before the watcher starts: both at the same time could add a song twice.
@@ -7546,8 +7546,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
               let rows = try? await database.fetchScanManifest(sourceID: source.id) else { return false }
         return await Task.detached(priority: .userInitiated) {
             FolderWatcher.snapshotSource(source).contains { path, modified in
-                guard let songs = rows[path] else { return !listed.contains(path) }
-                return songs.contains { $0.cueSheetPath == nil && modified.timeIntervalSince($0.dateModified) > 1 }
+                // Without a song: it could not be read then, and may be complete by now.
+                guard let songs = rows[path] else { return !listed.paths.contains(path) || modified > listed.at }
+                // Also older: Finder gives a copy the date of its original once it is complete.
+                return songs.contains { $0.cueSheetPath == nil && abs(modified.timeIntervalSince($0.dateModified)) > 1 }
             }
         }.value
     }
@@ -8587,7 +8589,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
             )
             let urls = discovery.supportedURLs
-            if filesListedByScan[source.id] != nil { filesListedByScan[source.id] = Set(urls.map(\.path)) }
+            if filesListedByScan[source.id] != nil { filesListedByScan[source.id] = (paths: Set(urls.map(\.path)), at: Date()) }
             work.set(done: 0, total: urls.count)
             let skippedWMACount = discovery.skippedWMACount
             let unreadableKeys = Set(discovery.unreadableFolders.map { CanonicalPath.key($0.path) })
