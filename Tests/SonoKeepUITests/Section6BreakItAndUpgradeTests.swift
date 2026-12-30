@@ -1171,6 +1171,7 @@ final class Section6BreakItAndUpgradeTests: XCTestCase {
         let fixture = try createFullBuild4Database(at: dbURL)
 
         // Install a deterministic fault trigger that aborts right when v5 schema_version is stamped inside the migration transaction
+        // It speaks of a full disk: after any other error the rows would go into a new file, and the library would open.
         try rawSQLiteExec(
             at: dbURL,
             sql: """
@@ -1178,7 +1179,7 @@ final class Section6BreakItAndUpgradeTests: XCTestCase {
             BEFORE INSERT ON schema_version
             WHEN NEW.version = 5
             BEGIN
-                SELECT RAISE(ABORT, 'Simulated power loss during v5 migration');
+                SELECT RAISE(ABORT, 'Simulated power loss during v5 migration: database or disk is full');
             END;
             """
         )
