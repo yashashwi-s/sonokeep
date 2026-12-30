@@ -199,6 +199,21 @@ final class MobileOfflineDayTests: XCTestCase {
         XCTAssertEqual(player.queue.map(\.title), ["old"])
     }
 
+    func testUndoAfterAnAlbumWasStartedAgainHasEverySongOnce() async throws {
+        let store = try makeServer()
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        let album = [try song("first"), try song("second"), try song("last")]
+        for start in [0, 1] {
+            await store.playSongs(album, startingAt: start, via: player)
+            player.pausePlayback()
+            let complete = await eventually { player.queue.count == 3 - start }
+            XCTAssertTrue(complete)
+        }
+        player.undoLastQueueMutation()
+        XCTAssertEqual(player.queue.map(\.title), ["first", "second", "last"])
+    }
+
     /// A new name for the server, saved while an album from it played, ended the album after the songs that were there.
     func testAnAlbumGoesOnAfterItsServerWasRenamed() async throws {
         let store = try makeServer()

@@ -1955,6 +1955,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             && playbackStatus == .stopped && currentTime == 0 && currentQueueIndex == queue.count - 1
             && !hasPrivateAudition && !engine.isPrivateAuditionActive && activeEarMatchPreviewToken == nil && liveRadio?.isOn != true
         func add(to step: inout QueueUndoSnapshot) {
+            // The queue before can be the same album, started at another song.
+            guard !step.trackIDs.contains(track.id) else { return }
             step.trackIDs.append(track.id)
             if let end = step.originalPositions?.max() { step.originalPositions?.append(end + 1) }
         }
