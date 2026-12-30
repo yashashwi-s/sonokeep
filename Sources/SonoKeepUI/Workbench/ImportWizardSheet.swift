@@ -44,7 +44,7 @@ public enum ImportSourceKind: String, CaseIterable, Sendable, Hashable, Identifi
 
     public var subtitle: String {
         switch self {
-        case .appleMusic: return String(localized: "Library.xml with playlists. Later imports show only what changed")
+        case .appleMusic: return String(localized: "Library.xml with incremental diff and playlists")
         case .musicBee: return String(localized: "MusicBee XML library and .m3u8/.xspf playlists")
         case .foobar2000: return String(localized: "Binary .fpl playlists and foo_playcount XML stats")
         case .swinsian: return String(localized: "Read-only Swinsian 3 Library.sqlite database")

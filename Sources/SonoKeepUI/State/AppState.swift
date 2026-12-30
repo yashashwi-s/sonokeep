@@ -181,6 +181,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public internal(set) var safeTagWriter: SafeTagWriter
     public let autoDJEngine: AutoDJEngine
     public let smartPlaylistEvaluator: SmartPlaylistEvaluator
+    /// Smart playlists in random order are drawn once per start of the app, the same in every window. Their page is worked
+    /// out anew after each heart, rating and play, and without this it showed other songs each time.
+    nonisolated static let randomOrderSeed = UInt64.random(in: .min ... .max)
     public let musicBrainzClient: MusicBrainzClient
     public let discogsClient: DiscogsClient
     public let coverArtClient: CoverArtArchiveClient
@@ -4717,6 +4720,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 tracks: allTracks,
                 virtualTagDefinitions: virtualTags,
                 sourceNames: sourceNames,
+                randomSeed: randomOrderSeed,
                 manualPlaylists: manualPlaylists,
                 smartPlaylists: smartPlaylists
             ).count
@@ -4772,6 +4776,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     tracks: allTracks,
                     virtualTagDefinitions: virtualTags,
                     sourceNames: sourceNames,
+                    randomSeed: randomOrderSeed,
                     manualPlaylists: manualPlaylists,
                     smartPlaylists: smartPlaylists
                 )

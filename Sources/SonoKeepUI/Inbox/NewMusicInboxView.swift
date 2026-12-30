@@ -781,13 +781,9 @@ public final class InboxSessionStore: ObservableObject {
         return found
     }
 
-    /// What an album in the Inbox is known by. The folder alone is not enough: a download folder can hold songs of several albums.
-    nonisolated static func key(_ group: InboxAlbumGroup) -> String {
-        "\(group.sourceDirectory.standardizedFileURL.path)\n\(group.album)"
-    }
-
     /// Albums found again keep their ids, so what is selected, opened or in focus stays that way.
     static func recognized(_ found: [InboxAlbumGroup], from known: [InboxAlbumGroup]) -> [InboxAlbumGroup] {
+        func key(_ group: InboxAlbumGroup) -> String { "\(group.sourceDirectory.standardizedFileURL.path)\n\(group.album)" }
         var ids = Dictionary(known.map { (key($0), $0.id) }, uniquingKeysWith: { first, _ in first })
         var used = Set<UUID>()
         return found.map { group in
@@ -1005,8 +1001,7 @@ public struct NewMusicInboxView: View {
 
     @State private var albumGroups: [InboxAlbumGroup] = []
     @State private var pendingArchives: [PendingInboxZipArchive] = []
-    /// By `InboxSessionStore.key`.
-    @State private var dismissedGroups: Set<String> = []
+    @State private var dismissedGroupPaths: Set<String> = []
     @State private var selectedGroupIDs: Set<UUID> = []
     @State private var focusedGroupID: UUID?
     @State private var hoveredGroupID: UUID?
@@ -1068,7 +1063,7 @@ public struct NewMusicInboxView: View {
     }
 
     private var visibleAlbumGroups: [InboxAlbumGroup] {
-        albumGroups.filter { !dismissedGroups.contains(InboxSessionStore.key($0)) }
+        albumGroups.filter { !dismissedGroupPaths.contains($0.sourceDirectory.standardizedFileURL.path) }
     }
 
     private var selectedGroups: [InboxAlbumGroup] {
@@ -1455,8 +1450,7 @@ public struct NewMusicInboxView: View {
     // MARK: - Horizontal 112pt Album Card (Opus Spec §3)
 
     private func inboxAlbumCard(_ group: InboxAlbumGroup) -> some View {
-        // The same albums as in `selectedGroups`: what is marked is what the button files.
-        let isSelected = selectedGroupIDs.isEmpty ? focusedGroupID == group.id : selectedGroupIDs.contains(group.id)
+        let isSelected = selectedGroupIDs.contains(group.id) || focusedGroupID == group.id
         let isHovered = hoveredGroupID == group.id
         let isExpanded = expandedGroupIDs.contains(group.id)
         let worstVerdict = worstVerdictForGroup(group)
@@ -2110,8 +2104,6 @@ public struct NewMusicInboxView: View {
             albumGroups = InboxSessionStore.recognized(result.albumGroups, from: albumGroups)
                 .map { fixedGroupIDs.contains($0.id) ? Self.withSuggestedFixes($0) : $0 }
             appState.musicRoot.inboxWatchAlbumCount = visibleAlbumGroups.count + pendingArchives.count
-            // An album that is gone must not count as the choice any more.
-            selectedGroupIDs.formIntersection(visibleAlbumGroups.map(\.id))
             if focusedGroupID == nil || !visibleAlbumGroups.contains(where: { $0.id == focusedGroupID }) {
                 focusedGroupID = visibleAlbumGroups.first?.id
             }
@@ -2328,8 +2320,6 @@ public struct NewMusicInboxView: View {
     private func moveFocus(delta: Int) {
         let list = visibleAlbumGroups
         guard !list.isEmpty else { return }
-        // Otherwise Command-Return files the album that was clicked before, and not the one the arrow keys went to.
-        selectedGroupIDs = []
         if let current = focusedGroupID, let idx = list.firstIndex(where: { $0.id == current }) {
             let nextIdx = max(0, min(list.count - 1, idx + delta))
             focusedGroupID = list[nextIdx].id
@@ -2342,7 +2332,6 @@ public struct NewMusicInboxView: View {
         focusedGroupID = id
         if selectedGroupIDs.contains(id) {
             selectedGroupIDs.remove(id)
-            if !selectedGroupIDs.isEmpty { focusedGroupID = visibleAlbumGroups.first { selectedGroupIDs.contains($0.id) }?.id }
         } else {
             selectedGroupIDs.insert(id)
         }
@@ -2377,7 +2366,7 @@ public struct NewMusicInboxView: View {
     }
 
     private func dismissGroup(_ group: InboxAlbumGroup) {
-        dismissedGroups.insert(InboxSessionStore.key(group))
+        dismissedGroupPaths.insert(group.sourceDirectory.standardizedFileURL.path)
         selectedGroupIDs.remove(group.id)
         if focusedGroupID == group.id {
             focusedGroupID = visibleAlbumGroups.first?.id

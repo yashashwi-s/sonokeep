@@ -266,10 +266,8 @@ struct ChromaticArchiveView: View {
             ArchiveOrder.sorted(albums, by: signatures)
         }.value
         guard !Task.isCancelled else { return }
-        let hasMoved = !initial.albums.lazy.map(\.id).elementsEqual(order.albums.lazy.map(\.id))
         order = initial
-        // A heart or a play leaves every sleeve in its place, and the page where somebody scrolled to.
-        if hasMoved { orderRevision &+= 1 }
+        orderRevision &+= 1
         if let selectedID, initial.indices[selectedID] == nil { self.selectedID = nil }
         let missing = jobs.filter { signatures[$0.0] == nil }
         guard !missing.isEmpty else { return }

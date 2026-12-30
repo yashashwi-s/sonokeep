@@ -753,12 +753,10 @@ public struct ArtistsView: View {
                 rawNames = combined.isEmpty ? ["(Unknown Artist)"] : combined
             }
 
-            var seenForTrack = Set<String>()
             for raw in rawNames {
                 let clean = raw.trimmingCharacters(in: .whitespacesAndNewlines)
                 let display = clean.isEmpty ? "(Unknown Artist)" : clean
                 let key = display.lowercased()
-                guard seenForTrack.insert(key).inserted else { continue }
                 if canonicalName[key] == nil {
                     canonicalName[key] = display
                 }
@@ -770,11 +768,13 @@ public struct ArtistsView: View {
         var entries: [ArtistEntry] = []
         entries.reserveCapacity(bucket.count)
         for (name, artistTracks) in bucket {
+            var uniqueAlbums = Set<String>()
             var duration: Double = 0
             var hiRes = 0
             var artHash: String?
             var samplePath: String?
             for t in artistTracks {
+                if !t.album.isEmpty { uniqueAlbums.insert(t.album.lowercased()) }
                 duration += t.effectiveDurationSeconds
                 if t.computedIsHiRes { hiRes += 1 }
                 if artHash == nil, let h = t.artworkHash, !h.isEmpty {
@@ -787,7 +787,7 @@ public struct ArtistsView: View {
             entries.append(ArtistEntry(
                 name: name,
                 trackCount: artistTracks.count,
-                albumCount: LibraryDatabase.albumCount(in: artistTracks),
+                albumCount: uniqueAlbums.count,
                 totalDuration: duration,
                 hiResCount: hiRes,
                 artworkHash: artHash,
@@ -900,8 +900,7 @@ public struct ArtistsView: View {
                 }
             }
             activeArtistCollaborators = collabCounts
-                // By name when they are equal, or they would change places with every rating and play.
-                .sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+                .sorted { $0.value > $1.value }
                 .prefix(12)
                 .compactMap { collabDisplay[$0.key] }
 
@@ -1420,16 +1419,18 @@ public struct GenresView: View {
         var entries: [GenreEntry] = []
         entries.reserveCapacity(bucket.count)
         for (name, genreTracks) in bucket {
+            var albums = Set<String>()
             var artists = Set<String>()
             var duration: Double = 0
             for t in genreTracks {
+                if !t.album.isEmpty { albums.insert(t.album.lowercased()) }
                 for a in t.artists where !a.isEmpty { artists.insert(a.lowercased()) }
                 duration += t.effectiveDurationSeconds
             }
             entries.append(GenreEntry(
                 name: name,
                 trackCount: genreTracks.count,
-                albumCount: LibraryDatabase.albumCount(in: genreTracks),
+                albumCount: albums.count,
                 artistCount: artists.count,
                 totalDuration: duration
             ))
@@ -1456,8 +1457,7 @@ public struct GenresView: View {
         albumsTask = nil
 
         let resolved: GenreEntry?
-        // "Rock" and "rock" are one genre, named after its first song. Another order of the songs can change the name.
-        if let sel = selectedGenre, let match = filteredEntries.first(where: { $0.name.caseInsensitiveCompare(sel) == .orderedSame }) {
+        if let sel = selectedGenre, let match = filteredEntries.first(where: { $0.name == sel }) {
             resolved = match
         } else {
             resolved = filteredEntries.first

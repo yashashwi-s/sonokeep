@@ -48,15 +48,15 @@ public enum HelpTopic: String, CaseIterable, Identifiable, Codable, Hashable, Se
         case .gettingStarted:
             return String(localized: "Add your local music folders, browse by columns or albums, and play lossless audio without modifying files.")
         case .sourcesAndInbox:
-            return String(localized: "Add internal, external, and network drives, and an optional Inbox folder for new music.")
+            return String(localized: "Index internal, external, and network drives with security-scoped bookmarks and an optional Inbox staging folder.")
         case .playlists:
             return String(localized: "Build manual playlists, nested folders, and live rule-based Smart Playlists.")
         case .searchSyntax:
-            return String(localized: "Search large libraries with fields, number ranges, regular expressions, and AND, OR and NOT.")
+            return String(localized: "Filter 200,000+ tracks instantaneously with scoped fields, numeric ranges, regexes, and boolean logic.")
         case .shortcuts:
-            return String(localized: "The main keyboard shortcuts as they are set at first. Many can be changed in Settings ▸ Shortcuts.")
+            return String(localized: "Complete keyboard shortcut reference synchronized with SonoKeep's menu bar.")
         case .tagWritePolicy:
-            return String(localized: "How SonoKeep leaves your files alone by default and saves a snapshot before every tag change you allow.")
+            return String(localized: "How SonoKeep keeps files read-only by default and protects every opt-in tag edit with rollback snapshots.")
         case .cueSheets:
             return String(localized: "Single-file and multi-file CUE sheet playback, safe library-only editing, and lossless splitting.")
         case .audioAndDAC:
@@ -108,7 +108,7 @@ public enum ShortcutCatalog {
         ShortcutEntry(category: String(localized: "View"), action: String(localized: "Get Info (Tags Inspector)"), keys: "⌘I"),
         ShortcutEntry(category: String(localized: "View"), action: String(localized: "Show or Hide Right Panel"), keys: "⌥⌘I"),
         ShortcutEntry(category: String(localized: "View"), action: String(localized: "Bigger Text / Smaller Text"), keys: "⌘= / ⌘-"),
-        ShortcutEntry(category: String(localized: "View"), action: String(localized: "Workspace Layouts"), keys: "⌃⌘1 .. ⌃⌘4", note: BuiltInLayoutKind.allCases.map(\.displayName).joined(separator: " · ")),
+        ShortcutEntry(category: String(localized: "View"), action: String(localized: "Workspace Layouts"), keys: "⌃⌘1 .. ⌃⌘4", note: String(localized: "Songs, Gallery, Focus, and saved layouts")),
         ShortcutEntry(category: String(localized: "View"), action: String(localized: "Next / Previous Workspace Tab"), keys: "⇧⌘] / ⇧⌘["),
         ShortcutEntry(category: String(localized: "View"), action: String(localized: "Go to Current Track"), keys: "⌘L"),
         ShortcutEntry(category: String(localized: "View"), action: String(localized: "Go To Library Views"), keys: "⌥⌘1 .. ⌥⌘6", note: String(localized: "All Tracks, Recent, Albums, Artists, Genres, Classical")),
@@ -299,17 +299,17 @@ public struct SonoKeepHelpView: View {
         switch topic {
         case .gettingStarted:
             helpSection(String(localized: "1. Add your music folders"), body: String(localized: "Click the + button at the bottom of the sidebar or choose File ▸ Add Music Folder… (⇧⌘O). SonoKeep reads the tags into its own library and never moves or changes your files by default."))
-            helpSection(String(localized: "2. Browse fast"), body: String(localized: "Use the multi-pane Column Browser (⇧⌘B) to filter by Genre, Album Artist, and Album simultaneously, switch to Albums in the toolbar, or jump anywhere with Command Palette (⌘K)."))
+            helpSection(String(localized: "2. Browse fast"), body: String(localized: "Use the multi-pane Column Browser (⇧⌘B) to filter by Genre, Album Artist, and Album simultaneously, switch to Album Grid in the toolbar, or jump anywhere with Command Palette (⌘K)."))
             helpSection(String(localized: "3. Play and inspect"), body: String(localized: "Press Return or double-click any track to start playback. Press Space to play or pause, and press ⌘I to open the Tags, Artwork, Lyrics, and Details Inspector."))
 
         case .sourcesAndInbox:
-            helpSection(String(localized: "Multiple Sources & External Drives"), body: String(localized: "Each folder you add becomes a Source. When an external or network drive disconnects, its tracks stay in the list, dimmed as Offline, until the drive returns."))
+            helpSection(String(localized: "Multiple Sources & External Drives"), body: String(localized: "Each folder you add is tracked as a Source with a security-scoped bookmark. When an external or network drive disconnects, its tracks stay browsable and dimmed as Offline until the drive returns."))
             helpSection(String(localized: "Reconnect Folder"), body: String(localized: "If macOS revokes folder access after a drive rename or move, right-click the source in the sidebar or open Settings ▸ Sources and click Reconnect Folder."))
             helpSection(String(localized: "Inbox Staging Workflow"), body: String(localized: "Mark a download or ripping folder as an Inbox source to tag and audit new albums before promoting them into your main library folder."))
 
         case .playlists:
-            helpSection(String(localized: "Manual Playlists & Folders"), body: String(localized: "Create playlists and folders with the + button at the bottom of the sidebar or by right-clicking the Playlists heading. ⌘N creates a playlist too. Drag tracks from the table or audio files directly from Finder onto a playlist."))
-            helpSection(String(localized: "Smart Playlists"), body: String(localized: "Smart Playlists update by themselves. Combine rules and groups of rules (all / any / none) for standard tags, dynamic range, sample rate, ReplayGain, and Virtual Tags. Press ⌥⌘N to create one."))
+            helpSection(String(localized: "Manual Playlists & Folders"), body: String(localized: "Create playlists and folders from the + button at the bottom of the sidebar, the File menu (⌘N), or right-clicking the Playlists heading. Drag tracks from the table or audio files directly from Finder onto any playlist."))
+            helpSection(String(localized: "Smart Playlists"), body: String(localized: "Smart Playlists evaluate live nested boolean rules (Match All / Match Any) across standard tags, dynamic range, sample rate, ReplayGain, and Virtual Tags. Press ⌥⌘N to create one."))
             helpSection(String(localized: "Keyboard Actions"), body: String(localized: "Select a playlist or folder in the sidebar and press Return to open it, or press Delete to remove it with confirmation. To rename it, right-click it."))
 
         case .searchSyntax:
@@ -380,13 +380,13 @@ public struct SonoKeepHelpView: View {
 
         case .tagWritePolicy:
             helpSection(String(localized: "Library Only (Default)"), body: String(localized: "By default, SonoKeep never writes to your audio files. Tag edits, ratings, loved status, and artwork previews are kept only in SonoKeep’s own library on this Mac."))
-            helpSection(String(localized: "Safe Tag Writing (Opt-In)"), body: String(localized: "Turn on Safe Tag Writing in Settings ▸ General when you want tag changes written to FLAC, MP3, MP4/M4A, Ogg, Opus, WavPack, APE, WAV, AIFF, or DSF files. SonoKeep saves a snapshot before every change, so you can take it back."))
-            helpSection(String(localized: "Undo & Snapshots"), body: String(localized: "Press ⌘Z to undo recent tag edits, ratings, or playlist changes. Review and restore older tag changes in Tag Workbench ▸ Snapshots & Undo."))
+            helpSection(String(localized: "Safe Tag Writing (Opt-In)"), body: String(localized: "Enable Safe Tag Writing in Settings ▸ General when you want tag changes written back to FLAC, MP3, MP4/M4A, Ogg, Opus, WavPack, APE, WAV, AIFF, or DSF files. Every write is atomic and captures a compact rollback snapshot before touching the file."))
+            helpSection(String(localized: "Undo & Snapshots"), body: String(localized: "Press ⌘Z to undo recent tag edits, ratings, or playlist changes. Review and restore older tag transactions at any time in Tag Workbench ▸ Snapshots."))
 
         case .cueSheets:
             helpSection(String(localized: "Single-File & Multi-File CUE Playback"), body: String(localized: "SonoKeep indexes both single-file album images and multi-file CUE sheets as individual virtual tracks with accurate index bounds."))
             helpSection(String(localized: "Library-Only Edits for CUE Sub-Tracks"), body: String(localized: "Because CUE sub-tracks share one backing audio file on disk, editing a CUE sub-track's tags always stays library-only so the shared audio file is never overwritten."))
-            helpSection(String(localized: "Lossless Splitting"), body: String(localized: "Use Workbench ▸ CUE & Convert to split a single-file album image into individual ALAC, WAV, or AIFF tracks while preserving metadata."))
+            helpSection(String(localized: "Lossless Splitting"), body: String(localized: "Use Workbench ▸ CUE & Convert to split a single-file album image into individual FLAC, ALAC, WAV, or AIFF tracks while preserving metadata."))
 
         case .audioAndDAC:
             helpSection(String(localized: "Direct CoreAudio HAL & Exclusive Mode"), body: String(localized: "Click the Output Device button in the transport bar to select a USB DAC, enable Exclusive Mode, and turn on automatic sample-rate switching. The sample rate is then converted only if the DAC does not support the one of the file."))
@@ -395,7 +395,7 @@ public struct SonoKeepHelpView: View {
 
         case .troubleshooting:
             helpSection(String(localized: "Database Integrity & Backups"), body: String(localized: "SonoKeep backs up your library by itself. In Settings ▸ Library & Backups you can make a backup now, open an earlier one as its own library, check the library file or tidy it up."))
-            helpSection(String(localized: "Missing or Offline Files"), body: String(localized: "If files were moved or renamed, open Workbench ▸ Library Health and choose Moved-File Relinker. It looks for them by size, length, title and sound, and you confirm what it finds."))
+            helpSection(String(localized: "Missing or Offline Files"), body: String(localized: "Use Workbench ▸ Library Health to scan for moved files and relink them automatically by filename, duration, and fingerprint."))
             helpSection(String(localized: "Web Resources & Support"), body: String(localized: "Visit sonokeep.com/faq for detailed answers or sonokeep.com/support to report an issue or view troubleshooting guides."))
             HStack(spacing: 10) {
                 Button("Report a Bug…") {

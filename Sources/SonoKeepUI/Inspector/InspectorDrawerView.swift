@@ -797,7 +797,7 @@ public struct InspectorDrawerView: View {
                     .buttonStyle(.plain)
                     .font(.caption.weight(.medium))
                     .foregroundStyle(palette.accentText)
-                    .help("Switch to Safe Tag Writing (saves a snapshot before every file change)")
+                    .help("Switch to Safe Tag Writing (saves a compact rollback backup before every file edit)")
                 }
                 .alert("Enable Safe Tag Writing?", isPresented: $showEnableTagWriteConfirm) {
                     Button("Enable Safe Tag Writing") {
@@ -806,7 +806,7 @@ public struct InspectorDrawerView: View {
                     }
                     Button("Keep Library Only", role: .cancel) {}
                 } message: {
-                    Text("SonoKeep will write tag and artwork edits to your audio files and save a snapshot before every change. You can switch back to Library Only anytime in Settings.")
+                    Text("SonoKeep will write tag and artwork edits to your audio files and automatically save an atomic rollback backup before every change. You can switch back to Library Only anytime in Settings.")
                 }
             }
 

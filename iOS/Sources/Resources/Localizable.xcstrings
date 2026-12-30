@@ -81934,7 +81934,7 @@
         }
       }
     },
-    "Shares your notes as Markdown or JSON, so that you can read them in other apps.": {
+    "Generates plain Markdown or structured JSON on demand when shared so your listening notes stay portable and never lock you in.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -81946,7 +81946,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shares your notes as Markdown or JSON, so that you can read them in other apps."
+            "value": "Generates plain Markdown or structured JSON on demand when shared so your listening notes stay portable and never lock you in."
           }
         },
         "es": {
@@ -84314,7 +84314,7 @@
         }
       }
     },
-    "The pins sit at their exact place in the song. Tap one to jump straight there without starting over.": {
+    "Hairline pins sit at exact track timestamps. Tap any pin to jump directly to that moment without restarting from 0:00.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -84326,7 +84326,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The pins sit at their exact place in the song. Tap one to jump straight there without starting over."
+            "value": "Hairline pins sit at exact track timestamps. Tap any pin to jump directly to that moment without restarting from 0:00."
           }
         },
         "es": {
@@ -87971,7 +87971,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Éditeur de sections d’accueil, Teinte légère et poste de travail iPad à 3 colonnes"
+            "value": "Éditeur de sections d’accueil, Teinte subtile et poste de travail iPad à 3 colonnes"
           }
         },
         "ja": {
@@ -88519,7 +88519,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "If storage is full, free up space in iOS Settings and tap Try Opening Library Again. Your existing library file at %@ has not been modified."
+            "value": "If storage is full, free up space in iOS Settings and tap Try Again. Your existing library file at %@ has not been modified."
           }
         },
         "es": {
@@ -92034,49 +92034,49 @@
         }
       }
     },
-    "Enter the artist all tracks of an album share, guests aside, or “Various Artists” if they differ.": {
+    "Infer consensus Album Artist per album or assign 'Various Artists' for multi-artist albums.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Den Künstler eintragen, den alle Titel eines Albums gemeinsam haben (Gäste zählen nicht), sonst „Various Artists“."
+            "value": "Den Künstler eintragen, den die meisten Titel eines Albums gemeinsam haben, oder „Various Artists“ bei Alben mit mehreren Künstlern."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enter the artist all tracks of an album share, guests aside, or “Various Artists” if they differ."
+            "value": "Infer consensus Album Artist per album or assign 'Various Artists' for multi-artist albums."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rellena el artista que comparten todas las pistas del álbum (sin contar invitados) o, si no lo hay, «Various Artists»."
+            "value": "Rellena el artista que comparten la mayoría de las pistas del álbum, o «Various Artists» en los álbumes con varios artistas."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Indiquer l’artiste commun à toutes les pistes d’un album (hors invités), sinon « Various Artists »."
+            "value": "Indiquer l’artiste commun à la plupart des pistes d’un album, ou « Various Artists » pour les albums à plusieurs artistes."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アルバムの全曲に共通するアーティスト（ゲストを除く）を入力します。共通でなければ「Various Artists」を入力します。"
+            "value": "アルバムのほとんどの曲に共通するアーティストを入力するか、複数アーティストのアルバムには「Various Artists」を入力します。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "앨범의 모든 트랙에 공통된 아티스트(게스트 제외)를 입력하고, 서로 다르면 ‘Various Artists’를 입력합니다."
+            "value": "앨범별로 공통 앨범 아티스트를 추정하거나, 여러 아티스트의 앨범에는 ‘Various Artists’를 지정합니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "填入专辑所有曲目共同的艺人（不计客串艺人）；若不相同，则填入“Various Artists”。"
+            "value": "推断每张专辑共同的专辑艺人，或为多艺人专辑指定“Various Artists”。"
           }
         }
       }
@@ -159087,7 +159087,7 @@
         }
       }
     },
-    "Open Moved-File Relinker to find them by content, sound or tags.": {
+    "Run File Relinker to locate moved files by SHA-256 hash, acoustic fingerprint, or metadata.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -159099,7 +159099,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Moved-File Relinker to find them by content, sound or tags."
+            "value": "Run File Relinker to locate moved files by SHA-256 hash, acoustic fingerprint, or metadata."
           }
         },
         "es": {
@@ -159129,7 +159129,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用“重新关联已移动的文件”，通过内容、声音或标签查找它们。"
+            "value": "使用“重新关联”，通过内容、声音或标签查找已移动的文件。"
           }
         }
       }

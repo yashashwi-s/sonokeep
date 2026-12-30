@@ -2308,7 +2308,7 @@ private struct YourIPhoneSyncPageView: View {
                         Text(
                             appState.preferences.tagWritePolicy == .neverModifyFiles
                                 ? "Library Only is active: tag edits from your iPhone or iPad update SonoKeep only and never modify audio files on disk."
-                                : "Safe Tag Writing is on: tag edits from your iPhone or iPad are written to the audio files. A snapshot is saved first, so you can undo them."
+                                : "Safe Tag Writing is active: tag edits from your iPhone or iPad write atomically with undo snapshots."
                         )
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)

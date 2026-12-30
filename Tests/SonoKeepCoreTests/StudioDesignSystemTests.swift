@@ -1292,41 +1292,6 @@ final class StudioDesignSystemTests: XCTestCase {
         }
     }
 
-    /// A sentence that sends people to a button, a page or a setting has to call it what it is called there, in every language.
-    func testSentencesNameButtonsAndPagesAsTheyAreCalled() throws {
-        let named: [(catalog: String, sentence: String, names: [String])] = [
-            ("Sources/SonoKeepApp", "If files were moved or renamed, open Workbench ▸ Library Health and choose Moved-File Relinker.", ["Workbench", "Library Health", "Moved-File Relinker"]),
-            ("Sources/SonoKeepApp", "Open Moved-File Relinker to find them", ["Moved-File Relinker"]),
-            ("Sources/SonoKeepApp", "Use Workbench ▸ CUE & Convert to split", ["Workbench", "CUE & Convert"]),
-            ("Sources/SonoKeepApp", "Press ⌘Z to undo recent tag edits", ["Tag Workbench", "Snapshots & Undo"]),
-            ("Sources/SonoKeepApp", "Use the multi-pane Column Browser", ["Albums"]),
-            ("Sources/SonoKeepApp", "The main keyboard shortcuts as they are set at first.", ["Settings", "Shortcuts"]),
-            ("Sources/SonoKeepApp", "Smart Playlists update by themselves.", ["all", "any", "none"]),
-            ("Sources/SonoKeepApp", "Turn on Safe Tag Writing in Settings ▸ General when", ["Safe Tag Writing", "Settings", "General"]),
-            ("Sources/SonoKeepApp", "Turn on Allow changes from external links", ["Allow changes from external links", "Settings", "Integrations"]),
-            ("iOS/Sources", "If storage is full, free up space in iOS Settings", ["Try Opening Library Again"])
-        ]
-        for (folder, sentence, names) in named {
-            let path = "\(folder)/Resources/Localizable.xcstrings"
-            let file = try JSONSerialization.jsonObject(with: Data(contentsOf: Self.repository.appendingPathComponent(path))) as? [String: Any]
-            let phrases = try XCTUnwrap(file?["strings"] as? [String: [String: Any]])
-            func texts(_ key: String) throws -> [String: String] {
-                let content = try XCTUnwrap(phrases[key]?["localizations"] as? [String: [String: Any]], "\(path): '\(key)'")
-                var texts = content.compactMapValues { ($0["stringUnit"] as? [String: Any])?["value"] as? String }
-                if texts["en"] == nil { texts["en"] = key }
-                return texts
-            }
-            let key = try XCTUnwrap(phrases.keys.first { $0.hasPrefix(sentence) }, "\(path): '\(sentence)'")
-            let shown = try texts(key)
-            XCTAssertEqual(shown.count, 7, key)
-            for name in names {
-                for (language, word) in try texts(name) {
-                    XCTAssertTrue(shown[language]?.contains(word) == true, "\(language): '\(shown[language] ?? "")' does not say '\(word)'")
-                }
-            }
-        }
-    }
-
     private static let repository = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 

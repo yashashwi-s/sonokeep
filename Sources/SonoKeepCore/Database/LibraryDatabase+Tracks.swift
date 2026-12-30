@@ -3931,31 +3931,13 @@ extension LibraryDatabase {
         return Self.buildAlbums(from: sourceTracks)
     }
 
-    /// The album of `buildAlbums` a song is on, or nil for a song without an album.
-    private nonisolated static func albumKey(of track: Track) -> String? {
-        let albumName = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !albumName.isEmpty else { return nil }
-        let artistName = track.albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
-        return "\(artistName.lowercased())|\(albumName.lowercased())"
-    }
-
-    /// How many albums `buildAlbums` makes of these songs, without making them.
-    public nonisolated static func albumCount(in tracks: [Track]) -> Int {
-        var keys = Set<String>()
-        var last: (album: String, artists: [String])?
-        for track in tracks {
-            // Songs of one album mostly follow each other.
-            if let last, last.album == track.album, last.artists == track.albumArtists { continue }
-            last = track.albumArtists.isEmpty ? nil : (track.album, track.albumArtists)
-            if let key = albumKey(of: track) { keys.insert(key) }
-        }
-        return keys.count
-    }
-
     public nonisolated static func buildAlbums(from tracks: [Track]) -> [AlbumSummary] {
         var buckets: [String: [Track]] = [:]
         for track in tracks {
-            guard let key = albumKey(of: track) else { continue }
+            let albumName = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !albumName.isEmpty else { continue }
+            let artistName = track.albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
+            let key = "\(artistName.lowercased())|\(albumName.lowercased())"
             buckets[key, default: []].append(track)
         }
 
@@ -4002,13 +3984,8 @@ extension LibraryDatabase {
         return summaries.sorted { lhs, rhs in
             let artistCmp = lhs.albumArtist.localizedStandardCompare(rhs.albumArtist)
             if artistCmp != .orderedSame { return artistCmp == .orderedAscending }
-            // Albums without a year come last, as in a large library.
-            let y1 = lhs.year ?? Int.max, y2 = rhs.year ?? Int.max
-            if y1 != y2 { return y1 < y2 }
-            let albumCmp = lhs.album.localizedStandardCompare(rhs.album)
-            if albumCmp != .orderedSame { return albumCmp == .orderedAscending }
-            // The buckets come in any order, and the albums must not change places with every new build.
-            return lhs.id < rhs.id
+            if let y1 = lhs.year, let y2 = rhs.year, y1 != y2 { return y1 < y2 }
+            return lhs.album.localizedStandardCompare(rhs.album) == .orderedAscending
         }
     }
 
@@ -4285,11 +4262,7 @@ extension LibraryDatabase {
         summaries.reserveCapacity(buckets.count)
 
         for (_, movements) in buckets {
-            // Without a number of its own for every movement, the discs come one after another: the numbers of the tracks
-            // begin again on each of them.
-            let isNumberedThrough = Set(movements.compactMap(\.movementNumber)).count == movements.count
             let ordered = movements.sorted { a, b in
-                if !isNumberedThrough, a.discNumber ?? 1 != b.discNumber ?? 1 { return a.discNumber ?? 1 < b.discNumber ?? 1 }
                 let m1 = a.movementNumber ?? a.trackNumber ?? Int.max
                 let m2 = b.movementNumber ?? b.trackNumber ?? Int.max
                 if m1 != m2 { return m1 < m2 }
@@ -4313,19 +4286,13 @@ extension LibraryDatabase {
             ))
         }
 
-        return summaries.sorted(by: isClassicalWorkInOrder)
-    }
-
-    public nonisolated static func isClassicalWorkInOrder(_ lhs: ClassicalWorkSummary, _ rhs: ClassicalWorkSummary) -> Bool {
-        let compCmp = lhs.composer.localizedStandardCompare(rhs.composer)
-        if compCmp != .orderedSame { return compCmp == .orderedAscending }
-        let workCmp = lhs.work.localizedStandardCompare(rhs.work)
-        if workCmp != .orderedSame { return workCmp == .orderedAscending }
-        let conductorCmp = lhs.conductor.localizedStandardCompare(rhs.conductor)
-        if conductorCmp != .orderedSame { return conductorCmp == .orderedAscending }
-        // Piano recordings have none. They must not change places with every new build.
-        let albumCmp = lhs.album.localizedStandardCompare(rhs.album)
-        return albumCmp != .orderedSame ? albumCmp == .orderedAscending : lhs.id < rhs.id
+        return summaries.sorted { lhs, rhs in
+            let compCmp = lhs.composer.localizedStandardCompare(rhs.composer)
+            if compCmp != .orderedSame { return compCmp == .orderedAscending }
+            let workCmp = lhs.work.localizedStandardCompare(rhs.work)
+            if workCmp != .orderedSame { return workCmp == .orderedAscending }
+            return lhs.conductor.localizedStandardCompare(rhs.conductor) == .orderedAscending
+        }
     }
 
     public func buildFolderTree(

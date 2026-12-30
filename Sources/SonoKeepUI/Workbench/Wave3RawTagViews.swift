@@ -963,7 +963,7 @@ public struct RawTagReviewChangesSheet: View {
                 Text("Review Raw Tag Changes")
                     .font(.headline)
                     .foregroundStyle(palette.ink)
-                Text("Check your changes before they are written to the file. All other tags, the artwork, and the sound itself stay exactly as they are.")
+                Text("Confirm raw frame edits before writing to disk. Untouched blocks, artwork, and audio payload are preserved byte-for-byte.")
                     .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(palette.secondaryInk)
             }
@@ -993,7 +993,7 @@ public struct RawTagReviewChangesSheet: View {
                     case .checking:
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.mini)
-                            Text("Checking the file and preparing a snapshot…")
+                            Text("Validating file permissions and rollback snapshot readiness…")
                                 .font(SKTokens.captionFont(textSize))
                                 .foregroundStyle(palette.secondaryInk)
                         }
@@ -1004,7 +1004,7 @@ public struct RawTagReviewChangesSheet: View {
                         HStack(spacing: 8) {
                             Image(systemName: "checkmark.shield.fill")
                                 .foregroundStyle(palette.accentText)
-                            Text("Ready to write. A snapshot is saved and checked first, so you can undo the changes.")
+                            Text("Rollback snapshot precheck passed. Snapshot will be written and verified before modifying bytes, with full Undo support.")
                                 .font(SKTokens.captionFont(textSize))
                                 .foregroundStyle(palette.ink)
                         }

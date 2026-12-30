@@ -506,7 +506,7 @@ public struct SmartPlaylistEditorSheet: View {
                 tracks: tracks,
                 virtualTagDefinitions: vTags,
                 sourceNames: sourceNames,
-                randomSeed: 42,
+                randomSeed: AppState.randomOrderSeed,
                 manualPlaylists: manualPlaylists,
                 smartPlaylists: smartPlaylists
             )
