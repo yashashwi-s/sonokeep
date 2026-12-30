@@ -188,6 +188,18 @@ public struct SonicRadioView: View {
         .onChange(of: appState.radioWorkspaceMode) { _, mode in
             if mode == .seed, queueItems.isEmpty { refreshModeAndQueue() }
         }
+        // "Start Radio from Selection" while this page is open.
+        .onReceive(appState.$activeRadioSeedTrack.dropFirst()) { seed in
+            if let seed { seedTrack = seed }
+        }
+        // The song and the analysis are those of the library before.
+        .onChange(of: appState.activeLibraryGeneration) { _, _ in
+            appState.activeRadioSeedTrack = nil
+            seedTrack = nil
+            isSeedCleared = false
+            hasLoadedAnalysis = false
+            refreshModeAndQueue()
+        }
         .onChange(of: appState.isAnalyzingSonicLibrary) { _, isAnalyzing in
             guard !isAnalyzing else { return }
             hasLoadedAnalysis = false
