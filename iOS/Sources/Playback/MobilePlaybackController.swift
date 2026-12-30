@@ -2335,8 +2335,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             syncEngineDSPStagesToTelemetry()
         }
         engine.stop()
-        keepSongsForUndo(notIn: snapshot.queue)
-        queue = snapshot.queue
+        // The same songs can have new hearts, plays or tags, given while the preview was open. Those of the snapshot are older.
+        if queue.map(\.id) != snapshot.queue.map(\.id) {
+            keepSongsForUndo(notIn: snapshot.queue)
+            queue = snapshot.queue
+        }
         queueSourceLabel = snapshot.queueSourceLabel
         activeSavedQueueID = snapshot.activeSavedQueueID
         isShuffleEnabled = snapshot.isShuffleEnabled
@@ -2361,7 +2364,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         let limit = restoredTrack.effectiveDurationSeconds
         let restoredPosition = max(0.0, limit > 0 ? min(limit, snapshot.positionSeconds) : snapshot.positionSeconds)
 
-        let resolution = resolvePlayableTrack(snapshot.queue[safeIndex], queueIndex: safeIndex)
+        let resolution = resolvePlayableTrack(queue[safeIndex], queueIndex: safeIndex)
         if resolution.existsOnDisk {
             let heard = (id: playSessionTrackID, seconds: playSessionAccumulatedSeconds, isCounted: playSessionHasRecordedPlay,
                          countedAt: playSessionRecordedAt, isSent: hasScrobbledCurrentPlay, unsent: scrobbleBaseline)
