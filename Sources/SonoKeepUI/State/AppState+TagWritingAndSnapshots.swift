@@ -670,6 +670,7 @@ extension AppState {
         do {
             var attempt = 0
             var finished: TagEditRows.Result
+            var transaction: TagEditTransaction
             while true {
                 var rowsNow: [Track]?
                 if modifiedDisk || attempt > 0 {
@@ -691,23 +692,20 @@ extension AppState {
                 guard self.activeLibraryGeneration == startLibraryGen else {
                     return (false, "", String(localized: "Library changed before tag write could be recorded."), nil, [])
                 }
-                guard let writes else {
-                    try await database.upsertTracks(finished.tracks)
-                    break
-                }
-                if try await database.upsertTracks(finished.tracks, ifWriteCountIs: writes) { break }
+                transaction = TagEditTransaction(
+                    id: txID,
+                    operationName: operationName,
+                    snapshots: finished.snapshots,
+                    fileMoves: fileMoves,
+                    writePolicyAtCommit: policy,
+                    modifiedFilesOnDisk: modifiedDisk
+                )
+                if try await database.saveTagEdit(
+                    finished.tracks, as: transaction, updatedTracksByID: finished.tracksByID, ifWriteCountIs: writes
+                ) { break }
                 attempt += 1
             }
             let finalTracks = finished.tracks
-            let transaction = TagEditTransaction(
-                id: txID,
-                operationName: operationName,
-                snapshots: finished.snapshots,
-                fileMoves: fileMoves,
-                writePolicyAtCommit: policy,
-                modifiedFilesOnDisk: modifiedDisk
-            )
-            try await database.saveTagTransaction(transaction, updatedTracksByID: finished.tracksByID)
             if modifiedDisk {
                 try? safeTagWriter.persistTransactionManifest(transaction)
             }
@@ -727,7 +725,7 @@ extension AppState {
                 artworkCacheRevision &+= 1
             }
             await moveAlbumNotes(before: Array(previousTracksByID.values), after: finalTracks)
-            self.tagTransactions = try await database.fetchTagTransactions(limit: 100)
+            self.tagTransactions = (try? await database.fetchTagTransactions(limit: 100)) ?? tagTransactions
             if finalTracks.count <= 500 {
                 let stats = try? await database.fetchLibraryStats()
                 applyUpsertedTracks(finalTracks, refreshedStats: stats)
