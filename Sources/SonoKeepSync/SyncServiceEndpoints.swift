@@ -356,7 +356,7 @@ public actor SyncServerListener {
             )
         }
 
-        listener.serviceRegistrationUpdateHandler = { [weak self] change in
+        listener.serviceRegistrationUpdateHandler = { @Sendable [weak self] change in
             guard case .add(let endpoint) = change, case .service(let name, _, _, _) = endpoint else { return }
             Task { await self?.syncServiceWasRegistered(as: name) }
         }
