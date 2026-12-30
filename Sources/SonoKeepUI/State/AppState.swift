@@ -3595,7 +3595,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             .combineLatest(internetRadioPlayer.$pausedStation, internetRadioPlayer.$liveTitle, internetRadioPlayer.$isPlaying)
             .dropFirst()
             .debounce(for: .milliseconds(50), scheduler: DispatchQueue.main)
-            .sink { [weak self] _ in self?.updateExternalNowPlaying() }
+            .sink { [weak self] _ in
+                self?.updateExternalNowPlaying()
+                self?.updateDockProgressBadgeIfNeeded()
+            }
             .store(in: &cancellables)
 
         // A station that is gone for good says so on its own page. On any other page the music just stopped.
