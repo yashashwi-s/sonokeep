@@ -678,7 +678,8 @@ public actor LibraryDatabase {
         } catch {
             // The indexes by name are still there: `inTransaction` does it all once more without them.
             if saysMalformed(error), loadSchemaCatalog(handle).hasIndex("idx_tracks_sort_title") { throw error }
-            // A full disk ends the whole transaction, and this fails too.
+            // On a full disk all of the update waits for the next start. A step left out now would never be made up for.
+            if case SonoKeepError.databaseError = error, concernsWholeFile(error) { throw error }
             try executeRaw(handle, sql: "ROLLBACK TO optional_step; RELEASE optional_step;")
             logOpening(error, without: name)
         }
