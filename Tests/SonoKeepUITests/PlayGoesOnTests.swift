@@ -1,3 +1,4 @@
+import AppKit
 import Darwin
 import XCTest
 import SonoKeepTestSupport
@@ -1016,6 +1017,22 @@ final class PlayGoesOnTests: XCTestCase {
         }
         XCTAssertTrue(hasEnded, "The station takes over")
         state.privateListen.finish(token)
+    }
+
+    /// After a click on the mini player Space only beeped.
+    func testSpaceInTheMiniPlayer() throws {
+        let mini = FloatingMiniPlayerController(appState: state)
+        mini.show()
+        defer { mini.close() }
+        let panel = try XCTUnwrap(mini.panelForTesting)
+        state.playInternetRadioStation(InternetRadioStation(name: "Nowhere", streamURL: "https://radio.invalid/stream"))
+        XCTAssertNotNil(state.internetRadioPlayer.activeStation)
+        let space = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber, context: nil,
+            characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49
+        ))
+        panel.keyDown(with: space)
+        XCTAssertNil(state.internetRadioPlayer.activeStation, "Space ends the radio, as in the window")
     }
 
     /// The message only stood on the page of the stations. Elsewhere the music stopped without a word.
