@@ -44,6 +44,26 @@ final class FolderFaultTests: XCTestCase {
         XCTAssertTrue(isRead, "\(after.allTracks.count) songs, \(after.sources.count) folders")
     }
 
+    /// Quit while the first folder is read must not forget the others, so all are in the library before that.
+    func testFoldersChosenOrDroppedTogetherAreAllKnownBeforeTheFirstOneIsRead() async throws {
+        for areDropped in [false, true] {
+            let (app, music) = try folders(songs: 0)
+            let urls = ["One", "Two", "Three"].map { music.appendingPathComponent($0, isDirectory: true) }
+            for url in urls { try TestFixtures.writeTaggedWAV(to: url.appendingPathComponent("song.wav"), title: url.lastPathComponent) }
+            let state = await start(app)
+            var known: [Int] = []
+            let watch = state.$scanStatusText.sink { [weak state] text in
+                if let state, !text.isEmpty { known.append(state.sources.count) }
+            }
+            if areDropped { await state.importDroppedURLs(urls) } else { await state.addSources(urls: urls + [urls[0]]) }
+            watch.cancel()
+            XCTAssertEqual(known.first, 3, "dropped: \(areDropped)")
+            XCTAssertEqual(Set(state.sources.map(\.name)), ["One", "Two", "Three"])
+            XCTAssertTrue(state.sources.allSatisfy { $0.lastScanDate != nil })
+            XCTAssertEqual(state.allTracks.count, 3)
+        }
+    }
+
     func testChoosingAFolderAgainScansTheOneThatIsThere() async throws {
         let (app, music) = try folders()
         let state = await start(app)

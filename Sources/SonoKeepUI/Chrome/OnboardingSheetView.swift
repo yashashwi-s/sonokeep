@@ -462,9 +462,7 @@ public struct OnboardingSheetView: View {
             guard panel.runModal() == .OK, !panel.urls.isEmpty else {
                 return
             }
-            for grantedURL in panel.urls {
-                await appState.addSource(url: grantedURL)
-            }
+            await appState.addSources(urls: panel.urls)
         }
 
         do {
@@ -510,9 +508,7 @@ public struct OnboardingSheetView: View {
         let urls = panel.urls
         isAddingFolders = true
         Task {
-            for url in urls {
-                await appState.addSource(url: url)
-            }
+            await appState.addSources(urls: urls)
             appState.preferences.hasCompletedOnboarding = true
             appState.savePreferences()
             isAddingFolders = false

@@ -7558,6 +7558,34 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             await primary.addSource(url: url, name: name, mode: mode, filter: filter, isInbox: isInbox)
             return
         }
+        guard let source = await saveSource(url: url, name: name, mode: mode, filter: filter, isInbox: isInbox) else { return }
+        await readAddedSource(source)
+    }
+
+    /// Adds folders that were chosen together. All of them are in the library before the first one is read: that can take
+    /// an hour, and Quit meanwhile would forget the others without a word. The next start goes on with them.
+    public func addSources(urls: [URL]) async {
+        if let primary = primaryState { return await primary.addSources(urls: urls) }
+        var added: [UUID] = []
+        for url in urls {
+            guard let source = await saveSource(url: url), !added.contains(source.id) else { continue }
+            added.append(source.id)
+        }
+        await readAddedSources(added)
+    }
+
+    /// One after the other. One that was removed while the folder before it was read is left out.
+    func readAddedSources(_ ids: [UUID]) async {
+        for id in ids {
+            guard let source = sources.first(where: { $0.id == id }) else { continue }
+            await readAddedSource(source)
+        }
+    }
+
+    /// Makes a folder a music folder, with access to it after the next start too. Whoever calls this reads it next.
+    func saveSource(
+        url: URL, name: String? = nil, mode: SourceManagementMode = .nonDestructive, filter: SourceFilter = SourceFilter(), isInbox: Bool = false
+    ) async -> LibrarySource? {
         let stdURL = url.standardizedFileURL
         let bookmarkData = try? stdURL.bookmarkData(
             options: [.withSecurityScope],
@@ -7605,9 +7633,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             try await database.upsertSource(source)
         } catch {
             showToast(String(localized: "Save Failed"), detail: error.plainText, isError: true)
-            return
+            return nil
         }
+        // Its turn comes. Starting the watchers after the folder before it must not begin with it as well.
+        sourceIDsScannedSinceStart.insert(source.id)
         self.sources = (try? await database.fetchSources()) ?? self.sources
+        return source
+    }
+
+    private func readAddedSource(_ source: LibrarySource) async {
         let library = database
         filesListedByScan[source.id] = (paths: [], at: Date())
         await scanSource(source)
