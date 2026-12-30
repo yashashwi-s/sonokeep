@@ -1710,7 +1710,8 @@ extension AppState {
         guard preferences.tagWritePolicy != .neverModifyFiles else {
             throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Library Only mode is on. Turn on Safe Tag Writing in Settings ▸ General."))
         }
-        guard !moves.isEmpty else { return 0 }
+        let asked = moves
+        guard !asked.isEmpty else { return 0 }
         // H7: Acquire write token BEFORE the first suspension and hold through completion or rollback!
         guard beginWriteOperation() else {
             throw SonoKeepError.tagWriteFailure(String(localized: "Cannot organize files while a library switch is in progress."))
@@ -1720,8 +1721,8 @@ extension AppState {
         let targetDB = self.database
         let startLibraryGen = self.activeLibraryGeneration
         let txID = UUID()
-        let namedRows = await resolveFullTracks(ids: moves.map(\.trackID), includeBlobs: true)
-        guard Set(namedRows.map(\.id)).isSuperset(of: moves.map(\.trackID)) else {
+        let namedRows = await resolveFullTracks(ids: asked.map(\.trackID), includeBlobs: true)
+        guard Set(namedRows.map(\.id)).isSuperset(of: asked.map(\.trackID)) else {
             throw SonoKeepError.databaseError(String(localized: "Some of these tracks are no longer in the library. Nothing was moved."))
         }
         let affectedRows = try await rowsSharingFiles(with: namedRows)
@@ -1734,6 +1735,9 @@ extension AppState {
                 previousTrack: prev
             )
         }
+
+        let sheets = Set(affectedRows.compactMap(\.cueSheetPath))
+        let moves = await Task.detached(priority: .userInitiated) { FileOrganizer.withSheets(asked, sheets: sheets) }.value
 
         // The watcher must not add a moved file as a new track before its row has the new path.
         let suppressSeconds = max(5.0, Double(moves.count) * 0.5)

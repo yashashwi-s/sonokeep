@@ -7920,7 +7920,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     fat32Safe: true
                 )
             }.value
-            let planned = plan.filter(\.willChange).map(\.moveRecord)
+            let sheets = Set(affectedRows.compactMap(\.cueSheetPath))
+            let planned = await Task.detached(priority: .userInitiated) {
+                FileOrganizer.withSheets(plan.filter(\.willChange).map(\.moveRecord), sheets: sheets)
+            }.value
             moves = planned
             for move in moves {
                 folderWatcher.suppressMove(move, duration: 5.0)

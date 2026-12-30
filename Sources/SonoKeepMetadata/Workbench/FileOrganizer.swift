@@ -352,6 +352,31 @@ public enum FileOrganizer {
         return moves + moves.flatMap { lyricsMoves(with: $0, leaving: leaving) }
     }
 
+    /// `moves` and those of the CUE sheets in `sheets` whose album goes to another folder. A sheet finds its audio beside it, so
+    /// it goes along when all its files go to one place, also from a folder where other albums stay or go elsewhere.
+    public static func withSheets(_ moves: [FileMoveRecord], sheets: Set<String>) -> [FileMoveRecord] {
+        let destinations = Dictionary(moves.map { (CanonicalPath.key($0.sourcePath), $0.destinationPath) }, uniquingKeysWith: { first, _ in first })
+        var claimed: Set<String> = []
+        let sheetMoves = sheets.sorted().compactMap { path -> FileMoveRecord? in
+            let sheetURL = URL(fileURLWithPath: path).standardizedFileURL
+            guard destinations[CanonicalPath.key(path)] == nil, let sheet = try? CueSheetEngine.parse(url: sheetURL) else { return nil }
+            let folder = sheetURL.deletingLastPathComponent()
+            var target: URL?
+            for audio in CueSheetEngine.existingAudioFiles(in: sheet, sheetURL: sheetURL) {
+                guard CanonicalPath.key(audio.deletingLastPathComponent().path) == CanonicalPath.key(folder.path),
+                      let place = destinations[CanonicalPath.key(audio.path)].map({ URL(fileURLWithPath: $0) }),
+                      place.lastPathComponent == audio.lastPathComponent,
+                      target == nil || target == place.deletingLastPathComponent() else { return nil }
+                target = place.deletingLastPathComponent()
+            }
+            guard let destination = target?.appendingPathComponent(sheetURL.lastPathComponent, isDirectory: false),
+                  !FileManager.default.fileExists(atPath: destination.path),
+                  claimed.insert(destination.path.lowercased()).inserted else { return nil }
+            return FileMoveRecord(trackID: UUID(), sourcePath: sheetURL.path, destinationPath: destination.path)
+        }
+        return moves + sheetMoves
+    }
+
     /// Lyrics are found by the name of their song (`Song.flac`, `Song.lrc`), so they are renamed and moved with it.
     /// They stay when another file of that name, like an MP3 copy, still needs them.
     private static func lyricsMoves(with move: FileMoveRecord, leaving movingSources: Set<String> = []) -> [FileMoveRecord] {

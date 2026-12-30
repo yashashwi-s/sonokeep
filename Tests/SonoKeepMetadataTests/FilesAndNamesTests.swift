@@ -69,6 +69,36 @@ final class FilesAndNamesTests: XCTestCase {
         for file in [old, other] { XCTAssertEqual(try Data(contentsOf: file), Data("music".utf8)) }
     }
 
+    /// Two albums, each one file with its sheet, lay in one folder and went into two. The sheets stayed behind, and without
+    /// them an album is one long song for every other player.
+    func testSheetsGoWithTheirAlbums() throws {
+        var moves: [FileMoveRecord] = []
+        for name in ["First", "Second"] {
+            try Data(name.utf8).write(to: folder.appendingPathComponent("\(name).flac"))
+            try "TITLE \"\(name)\"\nFILE \"\(name).flac\" WAVE\n  TRACK 01 AUDIO\n    TITLE \"One\"\n    INDEX 01 00:00:00\n"
+                .write(to: folder.appendingPathComponent("\(name).cue"), atomically: true, encoding: .utf8)
+            moves.append(FileMoveRecord(
+                trackID: UUID(), sourcePath: folder.appendingPathComponent("\(name).flac").path,
+                destinationPath: folder.appendingPathComponent("Artist/\(name)/\(name).flac").path
+            ))
+        }
+        // This sheet lists a song that stays, so it stays too.
+        try Data().write(to: folder.appendingPathComponent("Third.flac"))
+        try "FILE \"First.flac\" WAVE\n  TRACK 01 AUDIO\n    INDEX 01 00:00:00\nFILE \"Third.flac\" WAVE\n  TRACK 02 AUDIO\n    INDEX 01 00:00:00\n"
+            .write(to: folder.appendingPathComponent("Both.cue"), atomically: true, encoding: .utf8)
+        let sheets = Set(["First.cue", "Second.cue", "Both.cue"].map { folder.appendingPathComponent($0).path })
+
+        let moved = try FileOrganizer.executeMoves(FileOrganizer.withSheets(moves, sheets: sheets))
+        XCTAssertEqual(moved.count, 4)
+        XCTAssertEqual(try names(in: folder), ["Artist", "Both.cue", "Third.flac"])
+        for name in ["First", "Second"] {
+            XCTAssertEqual(try names(in: folder.appendingPathComponent("Artist/\(name)")), ["\(name).cue", "\(name).flac"])
+        }
+        _ = try FileOrganizer.undoMoves(moved)
+        XCTAssertTrue(try names(in: folder).contains("First.cue"))
+        XCTAssertTrue(try names(in: folder).contains("Second.cue"))
+    }
+
     /// When the app ends in the middle of such a step, the song gets a name back that still opens in a player.
     func testLongNameOfAStepIsFoundAgain() throws {
         for name in [String(repeating: "曲", count: 80) + ".flac", "Short.mp3"] {
