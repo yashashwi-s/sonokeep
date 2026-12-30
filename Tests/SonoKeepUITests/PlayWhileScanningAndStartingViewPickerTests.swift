@@ -178,6 +178,41 @@ final class PlayWhileScanningAndStartingViewPickerTests: XCTestCase {
         XCTAssertEqual(files?.count, 55)
     }
 
+    /// The first scan after the update from version 1.0 reads every song once more. In a folder that is put in order by pattern it
+    /// moved them all, also those that had been left in their places for months.
+    func testTheFirstScanAfterTheUpdateMovesNoKnownSongs() async throws {
+        let musicDir = tempDir.appendingPathComponent("LeftAsIs", isDirectory: true)
+        try populateMusicFolder(at: musicDir, trackCount: 6)
+        let state = AppState(appDataDirectory: tempDir.appendingPathComponent("DataUpdated"), inMemory: true)
+        await state.bootstrap()
+        state.preferences.hasChosenStartingView = true
+        state.preferences.tagWritePolicy = .canWriteTags
+        var source = LibrarySource(name: "LeftAsIs", rootPath: musicDir.path, isOnline: true)
+        try await state.database.upsertSource(source)
+        state.sources = [source]
+        await state.scanSource(source, isMacAppStore: false)
+        let before = Set(try await state.database.fetchAllTracks().map(\.filePath))
+        XCTAssertEqual(before.count, 6)
+
+        // As the update leaves them.
+        try await state.database.execute("UPDATE tracks SET legacy_metadata_guard = 1;")
+        source.managementMode = .managed
+        source.managedPattern = "%artist%/%album%/%title%"
+        try await state.database.upsertSource(source)
+        state.sources = [source]
+        try writeMinimalWAV(
+            to: musicDir.appendingPathComponent("new.wav"), title: "New", artist: "A", album: "B", trackNumber: 1, year: 2020
+        )
+        await state.scanSource(source, isMacAppStore: false)
+
+        let songs = try await state.database.fetchAllTracks()
+        XCTAssertFalse(songs.contains(where: \.hasLegacyMetadataGuard))
+        XCTAssertEqual(Set(songs.filter { $0.title != "New" }.map(\.filePath)), before)
+        for path in before { XCTAssertTrue(FileManager.default.fileExists(atPath: path), path) }
+        // A new song still goes to its place.
+        XCTAssertEqual(songs.first { $0.title == "New" }.map { URL(fileURLWithPath: $0.filePath).pathComponents.suffix(3) }, ["A", "B", "New.wav"])
+    }
+
     /// The scan saves songs that it read before they were rated. The list on screen has to show the rating all the same.
     func testRatingsGivenDuringAScanStayOnScreen() async throws {
         let musicDir = tempDir.appendingPathComponent("RatedMusic", isDirectory: true)
