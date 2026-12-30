@@ -1379,7 +1379,7 @@ extension AppState {
               !isSwitchingLibrary,
               activeLibraryGeneration == expectedGen,
               ObjectIdentifier(database) == expectedDBID else { return }
-        try? await targetDB.deleteBookmark(id: id)
+        guard await isSaved({ try await targetDB.deleteBookmark(id: id) }) else { return }
         guard !Task.isCancelled,
               !isSwitchingLibrary,
               activeLibraryGeneration == expectedGen,

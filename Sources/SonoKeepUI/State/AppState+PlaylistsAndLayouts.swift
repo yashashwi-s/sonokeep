@@ -591,24 +591,33 @@ extension AppState {
         undoManager.setActionName(String(localized: "Move to Folder"))
     }
 
-    public func upsertVirtualTag(_ def: VirtualTagDefinition) async {
-        if let primary = primaryState {
-            await primary.upsertVirtualTag(def)
-            return
+    /// Makes one change in the library file. False when that failed: the reason was shown then, and nothing else may happen.
+    func isSaved(_ change: @MainActor () async throws -> Void) async -> Bool {
+        do {
+            try await change()
+            return true
+        } catch {
+            showToast(String(localized: "Save Failed"), detail: error.plainText, isError: true)
+            return false
         }
-        try? await database.upsertVirtualTag(def)
-        self.virtualTags = (try? await database.fetchVirtualTags()) ?? self.virtualTags
-        recomputeDisplayedTracks()
     }
 
-    public func deleteVirtualTag(id: UUID) async {
-        if let primary = primaryState {
-            await primary.deleteVirtualTag(id: id)
-            return
-        }
-        try? await database.deleteVirtualTag(id: id)
+    @discardableResult
+    public func upsertVirtualTag(_ def: VirtualTagDefinition) async -> Bool {
+        if let primary = primaryState { return await primary.upsertVirtualTag(def) }
+        guard await isSaved({ try await database.upsertVirtualTag(def) }) else { return false }
         self.virtualTags = (try? await database.fetchVirtualTags()) ?? self.virtualTags
         recomputeDisplayedTracks()
+        return true
+    }
+
+    @discardableResult
+    public func deleteVirtualTag(id: UUID) async -> Bool {
+        if let primary = primaryState { return await primary.deleteVirtualTag(id: id) }
+        guard await isSaved({ try await database.deleteVirtualTag(id: id) }) else { return false }
+        self.virtualTags = (try? await database.fetchVirtualTags()) ?? self.virtualTags
+        recomputeDisplayedTracks()
+        return true
     }
 
     // MARK: - Unified Workspace Layouts & Customisation
@@ -839,9 +848,11 @@ extension AppState {
         }
     }
 
-    private func writeLayout(_ layout: WorkspaceLayout) async {
-        try? await database.upsertSavedLayout(layout)
+    @discardableResult
+    private func writeLayout(_ layout: WorkspaceLayout) async -> Bool {
+        guard await isSaved({ try await database.upsertSavedLayout(layout) }) else { return false }
         publishSavedLayouts((try? await database.fetchSavedLayouts()) ?? savedLayouts)
+        return true
     }
 
     func buildSnapshotLayout(named name: String, id: UUID = UUID(), sortOrder: Int = 100) -> WorkspaceLayout {
@@ -882,7 +893,7 @@ extension AppState {
         guard !trimmed.isEmpty else { return nil }
         let prevActive = activeLayout
         let layout = buildSnapshotLayout(named: trimmed)
-        await writeLayout(layout)
+        guard await writeLayout(layout) else { return nil }
         self.isInNowPlayingMode = false
         self.nowPlayingReturnSnapshot = nil
         self.activeLayout = layout
@@ -907,7 +918,7 @@ extension AppState {
     public func updateLayout(id: UUID, recordUndo: Bool = true) async {
         guard let existing = savedLayouts.first(where: { $0.id == id }), !existing.isBuiltIn else { return }
         let updated = buildSnapshotLayout(named: existing.name, id: existing.id, sortOrder: existing.sortOrder)
-        await writeLayout(updated)
+        guard await writeLayout(updated) else { return }
         if activeLayout.id == updated.id {
             self.activeLayout = updated
         }
@@ -937,7 +948,7 @@ extension AppState {
         guard trimmed != previousName else { return }
         var updated = existing
         updated.name = trimmed
-        await writeLayout(updated)
+        guard await writeLayout(updated) else { return }
         for window in [self] + otherWindows where window.activeLayout.id == updated.id {
             window.activeLayout.name = trimmed
         }
@@ -967,7 +978,7 @@ extension AppState {
             copy.presentationMode = .standard
             copy.showSidebar = true
         }
-        await writeLayout(copy)
+        guard await writeLayout(copy) else { return nil }
         if recordUndo {
             let added = copy
             registerLibraryUndo(String(localized: "Duplicate Layout"), undo: { target in
@@ -989,7 +1000,7 @@ extension AppState {
         let wasActive = (activeLayout.id == id)
         // A change still being written would bring the layout back.
         for window in [self] + otherWindows { await window.activeLayoutPersistTask?.value }
-        try? await database.deleteSavedLayout(id: id)
+        guard await isSaved({ try await database.deleteSavedLayout(id: id) }) else { return false }
         publishSavedLayouts((try? await database.fetchSavedLayouts()) ?? savedLayouts)
         if wasActive {
             applyBuiltInLayout(.songs, persist: !isSecondaryWindow, recordUndo: false)
@@ -1022,7 +1033,7 @@ extension AppState {
             return
         }
         let canonical = WorkspaceLayout.canonicalBuiltIn(for: kind)
-        await writeLayout(canonical)
+        guard await writeLayout(canonical) else { return }
         // A window that keeps the old version would write it back with the next change.
         showLayoutInItsWindows(canonical)
         if activeLayout.id != canonical.id, kind == .nowPlaying, isInNowPlaying {

@@ -1803,7 +1803,7 @@ public extension AppState {
               isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
             return
         }
-        try? await targetDB.deletePhysicalEdition(id: id)
+        guard await isSaved({ try await targetDB.deletePhysicalEdition(id: id) }) else { return }
         guard !Task.isCancelled,
               !isSwitchingLibrary,
               isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {

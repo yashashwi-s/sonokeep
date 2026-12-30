@@ -5789,7 +5789,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let targetDB = database
         let expectedGen = activeLibraryGeneration
         let expectedDBID = ObjectIdentifier(targetDB)
-        try? await targetDB.deleteSavedQueue(id: id)
+        guard await isSaved({ try await targetDB.deleteSavedQueue(id: id) }) else { return }
         guard !Task.isCancelled,
               !isSwitchingLibrary,
               activeLibraryGeneration == expectedGen,
@@ -8329,7 +8329,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
               ObjectIdentifier(database) == expectedDBID else {
             return
         }
-        try? await targetDB.deletePracticeLoop(id: id)
+        guard await isSaved({ try await targetDB.deletePracticeLoop(id: id) }) else { return }
         guard !Task.isCancelled,
               !isSwitchingLibrary,
               activeLibraryGeneration == expectedGen,

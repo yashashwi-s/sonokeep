@@ -138,4 +138,76 @@ final class LibraryFileRefusesTests: XCTestCase {
         let title = try await titleInLibrary(songs[0], state)
         XCTAssertEqual(title, "Old 0")
     }
+
+    // MARK: - Things only the library has
+
+    func testABookmarkThatCouldNotBeDeletedStaysAndSaysSo() async throws {
+        let (state, songs, undo) = try await library(songs: 1)
+        let bookmark = TrackBookmark(trackID: songs[0].id, trackPath: songs[0].filePath, positionSeconds: 1, name: "Solo")
+        try await state.database.upsertBookmark(bookmark)
+        await state.reloadBookmarksCaches()
+        try await refuse("track_bookmarks", in: state)
+        await state.deleteBookmark(id: bookmark.id)
+        XCTAssertEqual(state.toast?.isError, true)
+        XCTAssertFalse(undo.canUndo, "Nothing was deleted")
+        XCTAssertEqual(state.allBookmarks.map(\.id), [bookmark.id])
+        let deletions = try await state.database.fetchSidecarTombstones()
+        XCTAssertTrue(deletions.isEmpty, "The next sync would delete it on the iPhone")
+    }
+
+    func testARecordThatCouldNotBeDeletedStaysAndSaysSo() async throws {
+        let (state, _, undo) = try await library()
+        let record = PhysicalEdition(artist: "Miles Davis", title: "Kind of Blue", format: .lp12)
+        let isSaved = await state.savePhysicalEdition(record, linkedTrackIDs: [])
+        XCTAssertTrue(isSaved)
+        try await refuse("physical_editions", in: state)
+        await state.deletePhysicalEdition(id: record.id)
+        XCTAssertEqual(state.toast?.isError, true)
+        XCTAssertFalse(undo.canUndo)
+        XCTAssertEqual(state.physicalEditions.map(\.id), [record.id])
+        let deletions = try await state.database.fetchSidecarTombstones()
+        XCTAssertTrue(deletions.isEmpty)
+    }
+
+    func testVirtualTagsAndLayoutsThatWereNotSavedDoNotLookSaved() async throws {
+        let (state, _, _) = try await library()
+        let tag = VirtualTagDefinition(id: UUID(), key: "mine", displayName: "Mine", expression: "title", isBuiltIn: false)
+        await state.upsertVirtualTag(tag)
+        let kept = await state.saveCurrentAsLayout(name: "Kept")
+        let layout = try XCTUnwrap(kept)
+        let undo = UndoManager()
+        state.undoManager = undo
+        try await refuse("virtual_tags", in: state)
+        try await refuse("saved_layouts", in: state)
+
+        var changed = tag
+        changed.expression = "album"
+        for change in ["save", "delete"] {
+            state.toast = nil
+            let isDone = change == "save" ? await state.upsertVirtualTag(changed) : await state.deleteVirtualTag(id: tag.id)
+            XCTAssertFalse(isDone, change)
+            XCTAssertEqual(state.toast?.isError, true, change)
+            XCTAssertEqual(state.virtualTags.first { $0.id == tag.id }?.expression, "title", change)
+        }
+        for change in ["save", "update", "rename", "duplicate", "delete"] {
+            state.toast = nil
+            switch change {
+            case "save":
+                let made = await state.saveCurrentAsLayout(name: "Lost")
+                XCTAssertNil(made)
+            case "update": await state.updateLayout(id: layout.id)
+            case "rename": await state.renameLayout(id: layout.id, to: "Other")
+            case "duplicate":
+                let copy = await state.duplicateLayout(id: layout.id)
+                XCTAssertNil(copy)
+            default:
+                let isDeleted = await state.deleteLayout(id: layout.id)
+                XCTAssertFalse(isDeleted)
+            }
+            XCTAssertEqual(state.toast?.isError, true, change)
+            XCTAssertEqual(state.savedLayouts.filter { !$0.isBuiltIn }.map(\.name), ["Kept"], change)
+            XCTAssertEqual(state.activeLayout.id, layout.id, change)
+            XCTAssertFalse(undo.canUndo, change)
+        }
+    }
 }
