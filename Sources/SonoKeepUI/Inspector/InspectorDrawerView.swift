@@ -2478,7 +2478,7 @@ private struct InspectorArtworkTab: View {
             }
             let exists = await Task.detached(priority: .utility) {
                 let dir = URL(fileURLWithPath: path).deletingLastPathComponent()
-                return DigitalBookletItemLoader.hasBookletContent(in: dir)
+                return await FileReading.run { DigitalBookletItemLoader.hasBookletContent(in: dir) }
             }.value
             guard !Task.isCancelled else { return }
             hasBookletForAlbum = exists
@@ -2533,7 +2533,7 @@ private struct InspectorArtworkTab: View {
         if !isOffline {
             extracted = await Task.detached(priority: .userInitiated) {
                 let url = URL(fileURLWithPath: path)
-                let raw = (try? MetadataIO.extractArtworks(from: url)) ?? []
+                let raw = await FileReading.run { (try? MetadataIO.extractArtworks(from: url)) ?? [] }
                 return raw.map { art in
                     var enriched = art
                     if enriched.width == 0 || enriched.height == 0, let info = ArtworkManager.inspectImage(art.data) {

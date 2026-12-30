@@ -121,7 +121,8 @@ extension AppState {
         guard !bookletProbeInFlightPaths.contains(cacheKey) else { return }
         bookletProbeInFlightPaths.insert(cacheKey)
         Task.detached(priority: .utility) { [weak self] in
-            let found = DigitalBookletItemLoader.hasBookletContent(in: dirURL)
+            // The menu asks this for every song that is clicked, also on a drive that does not answer.
+            let found = await FileReading.run { DigitalBookletItemLoader.hasBookletContent(in: dirURL) }
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.bookletProbeInFlightPaths.remove(cacheKey)
@@ -151,7 +152,7 @@ extension AppState {
         Task { @MainActor [weak self] in
             // The folder can be on a slow network drive.
             let found = await Task.detached(priority: .userInitiated) {
-                DigitalBookletItemLoader.hasBookletContent(in: dirURL)
+                await FileReading.run { DigitalBookletItemLoader.hasBookletContent(in: dirURL) }
             }.value
             guard let self else { return }
             guard found else {

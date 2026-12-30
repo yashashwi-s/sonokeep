@@ -256,7 +256,7 @@ public final class MacRemoteControlCoordinator: ObservableObject {
 
                 let filePath = target.filePath
                 let extracted = await Task.detached(priority: .utility) {
-                    try? MetadataIO.extractArtworks(from: URL(fileURLWithPath: filePath)).first
+                    await FileReading.run { try? MetadataIO.extractArtworks(from: URL(fileURLWithPath: filePath)).first }
                 }.value
                 if let embedded = extracted, !embedded.data.isEmpty {
                     await MainActor.run { target.cache.store(hash: target.hash, data: embedded.data) }
