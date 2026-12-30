@@ -224,6 +224,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     /// The songs of the album from the server that is playing, as far as they are in the queue, and the last one of them.
     private var arrivedIDs: Set<UUID> = []
     private var lastArrivedID: UUID?
+    /// The songs of that album that are not in the queue yet.
+    private var songsToCome: [OpenSubsonicSong] = []
     /// How long the next song of an album waits after the connection was lost. It doubles up to a minute.
     var prefetchRetryPause: Duration = .seconds(5)
     /// How long it waits before it looks again whether the queue needs another song.
@@ -1210,7 +1212,9 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         via playback: MobilePlaybackController
     ) async {
         guard songs.indices.contains(index) else { return }
+        let before = songsToCome
         cancelPrefetch()
+        songsToCome = before
         queueOwner = playback
         let generation = prefetchGeneration
         let targetProfileID = activeProfile?.id
@@ -1225,58 +1229,68 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             // The song took a while, and the listener started other music meanwhile.
             guard playback.isNewest(request) else { return }
             await playback.play(tracks: [firstTrack], startingAt: 0)
-
-            // Prefetch remaining songs sequentially in background so multi-track albums stay gapless & low-CPU.
-            let remaining = Array(songs.dropFirst(index + 1))
-            let firstTrackID = firstTrack.id
-            if !remaining.isEmpty {
-                prefetchTask = Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    self.arrivedIDs = [firstTrackID]
-                    self.lastArrivedID = firstTrackID
-                    // Other music started by the user takes these songs out of the queue.
-                    @MainActor func stillWanted() -> Bool {
-                        !Task.isCancelled && self.prefetchGeneration == generation && self.activeProfile?.id == targetProfileID
-                            && playback.queue.contains { self.arrivedIDs.contains($0.id) }
-                    }
-                    // "Clear Upcoming" means the songs that are still to come as well. Undo brings them back.
-                    @MainActor func isCleared() -> Bool {
-                        !playback.queue.contains { $0.id == self.lastArrivedID }
-                            && !playback.queue.dropFirst(playback.currentQueueIndex + 1).contains { self.arrivedIDs.contains($0.id) }
-                    }
-                    for (offset, song) in remaining.enumerated() {
-                        // Twelve songs ahead of the one playing are enough, so a long playlist isn't downloaded at once.
-                        while stillWanted(), playback.queue.count - playback.currentQueueIndex > 12 || isCleared() {
-                            try? await Task.sleep(for: self.prefetchCheckPause)
-                        }
-                        guard stillWanted() else { break }
-                        let later = Array(remaining.dropFirst(offset + 1))
-                        // On a slow connection the song before can end first, and iOS would put the silent app to sleep.
-                        let time = MobileBackgroundTime("Next song")
-                        defer { time.end() }
-                        do {
-                            guard let track = try await self.nextSong(song, followedBy: later, while: stillWanted) else { continue }
-                            time.end()
-                            while stillWanted(), isCleared() { try? await Task.sleep(for: self.prefetchCheckPause) }
-                            guard stillWanted() else { break }
-                            await playback.enqueueArrived(track)
-                            guard stillWanted() else { break }
-                            self.arrivedIDs.insert(track.id)
-                            self.lastArrivedID = track.id
-                        } catch {
-                            break
-                        }
-                    }
-                    if self.prefetchGeneration == generation {
-                        self.prefetchTask = nil
-                    }
-                }
-            }
+            guard prefetchGeneration == generation else { return }
+            arrivedIDs = [firstTrack.id]
+            lastArrivedID = firstTrack.id
+            fetchAhead(Array(songs.dropFirst(index + 1)), via: playback)
         } catch is CancellationError {
             return
         } catch {
             if prefetchGeneration == generation {
                 lastError = Self.plainMessage(error, fallback: String(localized: "Couldn't stream song from server."))
+                // The album that plays goes on, with the songs that had not arrived when this one was tapped.
+                fetchAhead(before, via: playback)
+            }
+        }
+    }
+
+    /// Fetches the remaining songs one after the other in the background, so albums stay gapless and quiet for the processor.
+    private func fetchAhead(_ remaining: [OpenSubsonicSong], via playback: MobilePlaybackController) {
+        songsToCome = remaining
+        guard !remaining.isEmpty else { return }
+        let generation = prefetchGeneration
+        let targetProfileID = activeProfile?.id
+        prefetchTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            // Other music started by the user takes these songs out of the queue.
+            @MainActor func stillWanted() -> Bool {
+                !Task.isCancelled && self.prefetchGeneration == generation && self.activeProfile?.id == targetProfileID
+                    && playback.queue.contains { self.arrivedIDs.contains($0.id) }
+            }
+            // "Clear Upcoming" means the songs that are still to come as well. Undo brings them back.
+            @MainActor func isCleared() -> Bool {
+                !playback.queue.contains { $0.id == self.lastArrivedID }
+                    && !playback.queue.dropFirst(playback.currentQueueIndex + 1).contains { self.arrivedIDs.contains($0.id) }
+            }
+            for (offset, song) in remaining.enumerated() {
+                // Twelve songs ahead of the one playing are enough, so a long playlist isn't downloaded at once.
+                while stillWanted(), playback.queue.count - playback.currentQueueIndex > 12 || isCleared() {
+                    try? await Task.sleep(for: self.prefetchCheckPause)
+                }
+                guard stillWanted() else { break }
+                let later = Array(remaining.dropFirst(offset + 1))
+                // On a slow connection the song before can end first, and iOS would put the silent app to sleep.
+                let time = MobileBackgroundTime("Next song")
+                defer { time.end() }
+                do {
+                    guard let track = try await self.nextSong(song, followedBy: later, while: stillWanted) else {
+                        if stillWanted() { self.songsToCome = later }
+                        continue
+                    }
+                    time.end()
+                    while stillWanted(), isCleared() { try? await Task.sleep(for: self.prefetchCheckPause) }
+                    guard stillWanted() else { break }
+                    self.arrivedIDs.insert(track.id)
+                    self.lastArrivedID = track.id
+                    self.songsToCome = later
+                    await playback.enqueueArrived(track)
+                } catch {
+                    break
+                }
+            }
+            if self.prefetchGeneration == generation {
+                self.prefetchTask = nil
+                self.songsToCome = []
             }
         }
     }
@@ -1344,6 +1358,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         prefetchGeneration &+= 1
         prefetchTask?.cancel()
         prefetchTask = nil
+        songsToCome = []
     }
 
     /// Clears rolling LRU cache for the active profile while preserving permanent pinned songs unless `includePinned` is true.

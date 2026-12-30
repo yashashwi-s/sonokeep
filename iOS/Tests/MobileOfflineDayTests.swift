@@ -156,6 +156,26 @@ final class MobileOfflineDayTests: XCTestCase {
         XCTAssertEqual(player.currentQueueIndex, 1)
     }
 
+    /// Another album was tapped in the tunnel and could not be played. The one that played went on, but ended soon after:
+    /// its songs that were still to come had been given up.
+    func testAnAlbumThatCannotPlayDoesNotCutTheOneThatPlays() async throws {
+        let store = try makeServer()
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        TunnelMusicServer.isOffline = true
+        await store.playSongs([try song("first"), try song("tunnel"), try song("last")], via: player)
+        player.pausePlayback()
+        await store.playSongs([try song("tunnel-other"), try song("other")], via: player)
+        await store.playSongs([try song("tunnel-third")], via: player)
+        XCTAssertNotNil(store.lastError)
+        XCTAssertEqual(player.queue.map(\.title), ["first"])
+
+        TunnelMusicServer.isOffline = false
+        let complete = await eventually { player.queue.count == 3 }
+        XCTAssertTrue(complete)
+        XCTAssertEqual(player.queue.map(\.title), ["first", "tunnel", "last"])
+    }
+
     /// Whoever stopped the music, or listens to the radio by now, is not interrupted by a song that comes late.
     func testALateSongDoesNotStartWhatWasStopped() async throws {
         let store = try makeServer()
