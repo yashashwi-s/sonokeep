@@ -7090,6 +7090,16 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     private var ratingsBeingSaved: [UUID: Int] = [:]
     private var heartsBeingSaved: [UUID: Bool] = [:]
 
+    /// A scan reads its songs from the database just before it shows them. A mark that was saved in between comes back first
+    /// sometimes, and the older songs would then take it off the screen. So it counts a moment longer while folders are scanned.
+    private func forgetMarks(areSaved: Bool, _ forget: @escaping @MainActor (AppState) -> Void) {
+        guard areSaved, isScanningFolders else { return forget(self) }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            if let self { forget(self) }
+        }
+    }
+
     /// Shows ratings or hearts once more after they were saved. A large library reads its rows from the database. In a
     /// smaller one it is only needed when the search was answered before they were saved, or when songs read from the
     /// database meanwhile brought the old ones back. A newer rating or heart stays.
@@ -7122,9 +7132,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         // Stars change at once; the database can be busy for seconds during a scan.
         let patched = updateTracksInMemory(resolved, refresh: .listeningMarks(saved: false)) { $0.rating = clamped }
         for id in resolvedIDs { ratingsBeingSaved[id] = clamped }
-        defer { for id in resolvedIDs where ratingsBeingSaved[id] == clamped { ratingsBeingSaved[id] = nil } }
+        var isSaved = false
+        defer {
+            forgetMarks(areSaved: isSaved) { state in
+                for id in resolvedIDs where state.ratingsBeingSaved[id] == clamped { state.ratingsBeingSaved[id] = nil }
+            }
+        }
         do {
             try await database.setTracksRating(trackIDs: resolvedIDs, rating: clamped)
+            isSaved = true
         } catch {
             if self.activeLibraryGeneration == startLibraryGen {
                 let previousByID = Dictionary(previousRatings, uniquingKeysWith: { first, _ in first })
@@ -7210,9 +7226,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         // Same order as `setTracksRatingInternal`: show the change, save it, take it back if saving fails.
         updateTracksInMemory(resolved, refresh: .listeningMarks(saved: false)) { $0.isLoved = isLoved }
         for id in resolvedIDs { heartsBeingSaved[id] = isLoved }
-        defer { for id in resolvedIDs where heartsBeingSaved[id] == isLoved { heartsBeingSaved[id] = nil } }
+        var isSaved = false
+        defer {
+            forgetMarks(areSaved: isSaved) { state in
+                for id in resolvedIDs where state.heartsBeingSaved[id] == isLoved { state.heartsBeingSaved[id] = nil }
+            }
+        }
         do {
             try await database.setTracksLoved(trackIDs: resolvedIDs, isLoved: isLoved)
+            isSaved = true
         } catch {
             if self.activeLibraryGeneration == startLibraryGen {
                 let previousByID = Dictionary(previousLoved, uniquingKeysWith: { first, _ in first })
