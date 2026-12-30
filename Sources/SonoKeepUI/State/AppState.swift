@@ -579,7 +579,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// What was selected when the music last stopped; see `selectionChangedSinceStop`.
     private var selectionWhenStopped: Set<UUID> = []
     /// True when the current queue entry was played to its end, so Play goes on with the one after it.
-    private var stoppedBecauseSongEnded = false
+    private(set) var stoppedBecauseSongEnded = false
     /// Where Play goes on in the song on the player, after a queue or session came back without playing.
     private var placeToStart: (trackID: UUID, seconds: Double)?
     /// Where recordings were left, or nil for "at the beginning", since the app was started. Pages of a large library hold
@@ -5399,7 +5399,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         invalidateAlbumShuffleMetaFetch()
         queueManager.restore(from: queue)
         syncQueueSnapshot()
-        if let currentID = queueManager.currentTrackID,
+        // The song that played then may not have been in its queue any more. The time belongs to it, not to the song before it.
+        if queue.currentLeftQueue == true {
+            if saved.wasPlaying, queueManager.nextTrack(manual: true) != nil {
+                syncQueueSnapshot()
+                await startPlaybackOfCurrentQueueTrack()
+            }
+        } else if let currentID = queueManager.currentTrackID,
            let track = await resolveFullTrack(id: currentID) {
             if saved.wasPlaying {
                 await startPlaybackOfCurrentQueueTrack(startAt: saved.playbackTimeSeconds)
@@ -5480,8 +5486,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             let savedIsPlaying = saved.currentIndex.map {
                 saved.queue.indices.contains($0) && saved.queue[$0] == playingID
             } ?? false
-            if !savedIsPlaying, let position = saved.queue.firstIndex(of: playingID) {
+            if savedIsPlaying {
+                restored.currentLeftQueue = nil
+            } else if let position = saved.queue.firstIndex(of: playingID) {
                 restored.currentIndex = position
+                restored.currentLeftQueue = nil
+            } else {
+                // Only the edit had put it into the queue. The songs heard before it do not come again.
+                let place = live.currentIndex.flatMap { live.queue.indices.contains($0) ? $0 : nil }
+                if let place { restored.currentIndex = Self.placeBefore(place, in: live.queue, after: saved.queue) }
+                let isOpening = live.currentLeftQueue != true && place.map { saved.queue.contains(live.queue[$0]) } ?? false
+                restored.currentLeftQueue = isOpening ? nil : true
             }
         }
         queueManager.restore(from: restored)
@@ -5532,7 +5547,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 let kept = Set(merged), known = Set(now.originalOrder)
                 restored.originalOrder = now.originalOrder.filter(kept.contains) + merged.filter { !known.contains($0) }
             }
-            restored.currentIndex = now.currentIndex.flatMap { Self.place(of: $0, in: now.queue, after: merged) }
+            let leaves = now.currentIndex.map { now.queue.indices.contains($0) && !merged.contains(now.queue[$0]) } ?? false
+            if now.currentLeftQueue == true, let playing = currentTrack?.id, !now.queue.contains(playing),
+               let back = merged.firstIndex(of: playing) {
+                restored.currentIndex = back
+                restored.currentLeftQueue = nil
+            } else if leaves || now.currentLeftQueue == true {
+                restored.currentIndex = now.currentIndex.flatMap { Self.placeBefore($0, in: now.queue, after: merged) }
+                restored.currentLeftQueue = true
+            } else {
+                restored.currentIndex = now.currentIndex.flatMap { Self.place(of: $0, in: now.queue, after: merged) }
+            }
             queueManager.restore(from: restored)
         }
         syncQueueSnapshot()
@@ -5556,6 +5581,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let copy = old[...kept].filter { $0 == old[kept] }.count
         let places = new.indices.filter { new[$0] == old[kept] }
         return places.indices.contains(copy - 1) ? places[copy - 1] : places.last
+    }
+
+    /// Where the queue stands when the playing song is not in `new`: on the nearest song before it. Nil when there is none,
+    /// then the first song comes next.
+    nonisolated static func placeBefore(_ index: Int, in old: [UUID], after new: [UUID]) -> Int? {
+        let present = Set(new)
+        guard old.indices.contains(index), let kept = old[...index].lastIndex(where: present.contains) else { return nil }
+        return place(of: kept, in: old, after: new)
     }
 
     /// Takes edits that can't be undone or repeated any more out of Edit > Undo, where they would do nothing.
@@ -5608,11 +5641,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !queueTrackIDs.isEmpty else { return nil }
+        let place = queuePlaceToKeep
         let session = SavedQueue(
             name: trimmed,
             trackIDs: queueTrackIDs,
-            currentIndex: queueCurrentIndex ?? 0,
-            currentPositionSeconds: playbackProgress.currentTimeSeconds,
+            currentIndex: place.index,
+            currentPositionSeconds: place.seconds,
             updatedAt: Date()
         )
         do {
@@ -5966,7 +6000,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             Task { await advanceToNextPlayableTrack() }
             return true
         }
-        if stoppedBecauseSongEnded {
+        // The stopped song was taken out of the queue: the one after it is next, not the one before it.
+        let songLeftQueue = queueManager.playingIndex == nil && !queueManager.upcomingTrackIDs.isEmpty
+        if stoppedBecauseSongEnded || songLeftQueue {
             guard queueManager.repeatMode == .one || queueManager.repeatMode == .all
                     || queueManager.upcomingTrackIDs.first != nil else { return false }
             stoppedBecauseSongEnded = false
@@ -6876,6 +6912,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// The queue row of the playing song; nil when that song was taken out of the queue while it plays.
     var queuePlayingIndex: Int? {
         (primaryState ?? self).queueManager.playingIndex == nil ? nil : queueCurrentIndex
+    }
+
+    /// Where a saved queue goes on. The time belongs to the playing song: when that is not in the queue any more, the song
+    /// after it begins at 0:00.
+    var queuePlaceToKeep: (index: Int, seconds: Double) {
+        let queue = queueManager.snapshot()
+        guard queue.currentLeftQueue == true else { return (index: queue.currentIndex ?? 0, seconds: playbackProgress.currentTimeSeconds) }
+        let next = queue.currentIndex.map { $0 + 1 } ?? 0
+        return (index: max(0, min(next, queue.queue.count - 1)), seconds: 0)
     }
 
     internal func syncQueueSnapshot() {

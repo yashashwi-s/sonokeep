@@ -186,6 +186,95 @@ final class PlayGoesOnTests: XCTestCase {
         state.playbackStatus = .stopped
     }
 
+    /// The queue had been played to its end. Auto-DJ and Play Mix played its last song once more before the new ones.
+    func testAutoDJAfterTheEndOfTheQueueGoesOnWithNewSongs() async throws {
+        try await addSilentRows(12)
+        state.queueManager.replaceQueue([songs[0].id, songs[1].id], startAt: 1)
+        state.syncQueueSnapshot()
+        state.currentTrack = songs[1]
+        await state.handleTrackDidFinish(songs[1])
+        XCTAssertEqual(state.queueManager.currentIndex, 1)
+        await state.startContinuousAutoDJ(seed: .neverPlayed)
+        XCTAssertGreaterThan(state.queueManager.queue.count, 2)
+        let goesOn = await eventually(within: 3) { (self.state.queueManager.currentIndex ?? 0) > 1 }
+        XCTAssertTrue(goesOn)
+    }
+
+    /// The song played, was taken out of the queue and stopped. Play then began the song before it.
+    func testPlayAfterStopGoesOnBehindASongTakenOut() async throws {
+        try await addSilentRows(3)
+        state.queueManager.replaceQueue(songs.map(\.id), startAt: 1)
+        state.currentTrack = songs[1]
+        state.removeQueueItem(at: 1)
+        XCTAssertTrue(state.continueStoppedQueue())
+        let goesOn = await eventually(within: 3) { self.state.queueManager.currentTrackID == self.songs[2].id }
+        XCTAssertTrue(goesOn)
+    }
+
+    /// Undo while the added song plays. It went back to the song that had played when it was added, and that and the ones
+    /// after it came a second time.
+    func testUndoOfAddToQueueWhileTheAddedSongPlays() async throws {
+        try await addSilentRows(4)
+        state.queueManager.replaceQueue(songs.prefix(3).map(\.id), startAt: 0)
+        state.currentTrack = songs[0]
+        state.appendToQueue([songs[3]])
+        state.queueManager.jumpTo(index: 3)
+        state.currentTrack = songs[3]
+        await state.undoQueueMutation()
+        XCTAssertEqual(state.queueManager.queue, songs.prefix(3).map(\.id))
+        XCTAssertNil(state.queueManager.playingIndex, "No other song is marked as playing")
+        XCTAssertNil(state.queueManager.trackIDWhenSongEnds)
+        await state.redoQueueMutation()
+        XCTAssertEqual(state.queueManager.queue, songs.map(\.id))
+        XCTAssertEqual(state.queueManager.playingIndex, 3)
+    }
+
+    /// The same when Auto-DJ or another window has changed the queue since.
+    func testUndoAfterAnotherChangeWhileTheSongPlays() async throws {
+        try await addSilentRows(4)
+        let ids = songs.map(\.id)
+        // The added song is the only one before the new ones. The first of those was skipped.
+        state.appendToQueue([songs[0]])
+        state.queueManager.jumpTo(index: 0)
+        state.currentTrack = songs[0]
+        state.queueManager.append([ids[1], ids[2]])
+        await state.undoQueueMutation()
+        XCTAssertEqual(state.queueManager.queue, [ids[1], ids[2]])
+        XCTAssertNil(state.queueManager.playingIndex)
+        XCTAssertEqual(state.queueManager.trackIDWhenSongEnds, ids[1])
+
+        // The playing song was taken out and comes back. It played a second time.
+        state.queueManager.replaceQueue([ids[0], ids[1], ids[2]], startAt: 1)
+        state.currentTrack = songs[1]
+        state.removeQueueItem(at: 1)
+        state.queueManager.append([ids[3]])
+        await state.undoQueueMutation()
+        XCTAssertEqual(state.queueManager.queue, ids)
+        XCTAssertEqual(state.queueManager.playingIndex, 1)
+        XCTAssertEqual(state.queueManager.trackIDWhenSongEnds, ids[2])
+    }
+
+    /// The time belongs to the playing song. Taken out of the queue, it gave its time to the song before it.
+    func testASongTakenOutOfTheQueueLeavesNoPlaceToAnother() async throws {
+        try await addSilentRows(4)
+        state.queueManager.replaceQueue(songs.prefix(3).map(\.id), startAt: 1)
+        state.currentTrack = songs[1]
+        state.playbackProgress.currentTimeSeconds = 90
+        state.removeQueueItem(at: 1)
+        let made = await state.saveCurrentQueueAsSession(name: "Evening")
+        let session = try XCTUnwrap(made)
+        XCTAssertEqual(session.trackIDs[session.currentIndex], songs[2].id)
+        XCTAssertEqual(session.currentPositionSeconds, 0)
+
+        state.playbackStatus = .playing
+        await state.playTracks([songs[3], songs[0]])
+        let isBack = await state.undoLastQueueReplacement()
+        XCTAssertTrue(isBack)
+        XCTAssertEqual(state.queueManager.queue, [songs[0].id, songs[2].id])
+        XCTAssertEqual(state.queueManager.currentTrackID, songs[2].id, "The song after the one that was taken out")
+        state.playbackStatus = .stopped
+    }
+
     /// Headphones and Shortcuts send Play instead of the button's Play/Pause. The songs of a large library are not in memory.
     func testPlayFromOutsideStartsASongInALargeLibrary() async throws {
         state.virtualizationThreshold = 1

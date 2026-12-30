@@ -9,6 +9,8 @@ public struct PlayQueueSnapshot: Codable, Sendable, Hashable {
     public var shuffleMode: ShuffleMode
     public var stopAfterCurrent: Bool
     public var history: [PlayHistoryEntry]
+    /// True when the playing song is not in the queue any more: `currentIndex` is then the song before it. Nil otherwise.
+    public var currentLeftQueue: Bool?
 
     public init(
         queue: [UUID] = [],
@@ -570,7 +572,10 @@ public final class PlayQueueManager: @unchecked Sendable {
         if _albumMeta.count > Self.maxRetainedAlbumMetaCount {
             _albumMeta.removeAll()
         }
+        // The song plays on. What is added now comes after it, also when shuffle is switched on.
+        let currentLeaves = _currentLeftQueue || _currentIndex != nil
         _currentIndex = nil
+        _currentLeftQueue = currentLeaves
         _anchorOriginalIndex = nil
         _stopAfterCurrent = false
     }
@@ -847,7 +852,7 @@ public final class PlayQueueManager: @unchecked Sendable {
     public func snapshot() -> PlayQueueSnapshot {
         lock.lock()
         defer { lock.unlock() }
-        return PlayQueueSnapshot(
+        var snapshot = PlayQueueSnapshot(
             queue: _queue,
             originalOrder: _originalOrder,
             currentIndex: _currentIndex,
@@ -856,6 +861,8 @@ public final class PlayQueueManager: @unchecked Sendable {
             stopAfterCurrent: _stopAfterCurrent,
             history: _history
         )
+        if _currentLeftQueue { snapshot.currentLeftQueue = true }
+        return snapshot
     }
 
     public func restore(from snapshot: PlayQueueSnapshot) {
@@ -870,6 +877,7 @@ public final class PlayQueueManager: @unchecked Sendable {
         } else {
             _currentIndex = nil
         }
+        _currentLeftQueue = snapshot.currentLeftQueue ?? false
         _repeatMode = snapshot.repeatMode
         _shuffleMode = snapshot.shuffleMode
         _stopAfterCurrent = snapshot.stopAfterCurrent

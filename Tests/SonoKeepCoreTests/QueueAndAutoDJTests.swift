@@ -52,6 +52,37 @@ final class QueueAndAutoDJTests: XCTestCase {
         XCTAssertEqual(other.nextTrack(), b)
     }
 
+    /// The queue was cleared while a song played, songs were added and shuffle was switched on. The first of them counted as
+    /// the playing one and never came.
+    func testNothingIsSkippedWhenAClearedQueueIsFilledAndShuffled() {
+        for mode in [ShuffleMode.tracks, .albums] {
+            let added = (0..<5).map { _ in UUID() }
+            let queue = PlayQueueManager(queue: [UUID(), UUID()], currentIndex: 0)
+            queue.clear()
+            queue.append(added)
+            queue.setShuffleMode(mode, seed: 7)
+            XCTAssertNil(queue.playingIndex)
+            var heard: [UUID] = []
+            while let next = queue.nextTrack() { heard.append(next) }
+            XCTAssertEqual(Set(heard), Set(added), "\(mode)")
+            XCTAssertEqual(heard.count, added.count)
+        }
+    }
+
+    /// Undo and the sessions keep the queue as a snapshot. It has to know that the playing song is not in it any more.
+    func testASnapshotKnowsThatThePlayingSongWasTakenOut() throws {
+        let (a, b, c) = (UUID(), UUID(), UUID())
+        let queue = PlayQueueManager(queue: [a, b, c], currentIndex: 1, repeatMode: .one)
+        XCTAssertNil(queue.snapshot().currentLeftQueue)
+        queue.remove(at: 1)
+        let stored = try JSONEncoder().encode(queue.snapshot())
+        queue.replaceQueue([b], startAt: 0)
+        XCTAssertEqual(queue.playingIndex, 0)
+        queue.restore(from: try JSONDecoder().decode(PlayQueueSnapshot.self, from: stored))
+        XCTAssertNil(queue.playingIndex)
+        XCTAssertEqual(queue.nextTrack(), c)
+    }
+
     func testPlayNextReorderRemoveRepeatAndStopAfterCurrent() {
         let manager = PlayQueueManager()
         let a = UUID(), b = UUID(), c = UUID(), d = UUID(), x = UUID()
