@@ -4188,10 +4188,13 @@ extension LibraryDatabase {
         var albumCount = 0
         var places: [String: Int] = [:]
         var mayGrow = false
+        // An album that is put together has more songs than its parts, so in these orders it belongs somewhere else than its first part.
+        let changesPlace = [.trackCount, .duration, .yearNewest, .dateAddedOldest].contains(sort)
+        var grown = Set<String>()
 
         while true {
             // A full page is done when no album on it can be written in another way further down.
-            if albumCount >= page.upperBound, !mayGrow { break }
+            if albumCount >= page.upperBound, !mayGrow, !changesPlace { break }
             let rc = sqlite3_step(stmt)
             if rc == SQLITE_ROW {
                 let mayBeThereAlready = Self.columnBool(stmt, 13)
@@ -4232,6 +4235,7 @@ extension LibraryDatabase {
                 )
                 if mayBeThereAlready, let place = places[canonicalID] {
                     if page.contains(place) { rows[place - page.lowerBound] = Self.joined(rows[place - page.lowerBound], row) }
+                    grown.insert(canonicalID)
                     continue
                 }
                 if mayBeThereAlready { places[canonicalID] = albumCount }
@@ -4246,6 +4250,21 @@ extension LibraryDatabase {
                 throw SonoKeepError.databaseError("fetchAlbumSummaries failed (code \(rc)): \(Self.errorMessage(handle))")
             }
         }
+        guard changesPlace, !grown.isEmpty else { return rows }
+        guard safeLimit == nil, safeOffset == nil else {
+            return Array(try fetchAlbumSummaries(filter: filter, sort: sort, search: search).dropFirst(page.lowerBound).prefix(page.count))
+        }
+        func comesBefore(_ first: AlbumSummaryRow, _ other: AlbumSummaryRow) -> Bool {
+            switch sort {
+            case .trackCount: first.trackCount > other.trackCount
+            case .duration: first.totalDuration > other.totalDuration
+            case .yearNewest: (first.year ?? 0) > (other.year ?? 0)
+            default: first.dateAdded < other.dateAdded
+            }
+        }
+        let moving = rows.filter { grown.contains($0.id) }
+        rows.removeAll { grown.contains($0.id) }
+        for row in moving { rows.insert(row, at: rows.firstIndex { comesBefore(row, $0) } ?? rows.count) }
         return rows
     }
 
