@@ -165,6 +165,22 @@ final class AlbumPageFaultTests: XCTestCase {
         XCTAssertNil(listed("Schwarz", in: names, by: \.self))
     }
 
+    /// On This Day and Go to Album opened the album of the same name by somebody else, while a filter hid the right one.
+    func testAHiddenAlbumIsNotTakenForItsNamesake() {
+        let queen = AlbumSummaryCardModel(album: "Greatest Hits", albumArtist: "Queen")
+        let abba = AlbumSummaryCardModel(album: "Greatest Hits", albumArtist: "ABBA")
+        let wanted = PendingAlbumSelection(album: "greatest hits", albumArtist: "ABBA")
+        XCTAssertNil(AlbumGridView.album(for: wanted, shown: [queen], all: [queen], isWholeLibrary: false))
+        XCTAssertEqual(AlbumGridView.album(for: wanted, shown: [queen, abba], all: [queen, abba], isWholeLibrary: true)?.id, abba.id)
+        // An edition that is folded into another one is in the second list only.
+        XCTAssertEqual(AlbumGridView.album(for: wanted, shown: [queen], all: [queen, abba], isWholeLibrary: false)?.id, abba.id)
+        // With all albums there the name alone still finds one, as for an artist written in another way.
+        XCTAssertEqual(AlbumGridView.album(for: wanted, shown: [queen], all: [queen], isWholeLibrary: true)?.id, queen.id)
+        let disc = AlbumSummaryCardModel(album: "The Wall (Disc 1)", albumArtist: "Pink Floyd")
+        let wall = PendingAlbumSelection(album: "The Wall", albumArtist: "Pink Floyd")
+        XCTAssertEqual(AlbumGridView.album(for: wall, shown: [disc], all: [disc], isWholeLibrary: true)?.id, disc.id)
+    }
+
     /// A cover that cannot be read is looked for after every heart. The wall was laid anew each time and left the place
     /// somebody had scrolled to.
     func testTheSleeveWallStandsStillWhenACoverCannotBeRead() {
