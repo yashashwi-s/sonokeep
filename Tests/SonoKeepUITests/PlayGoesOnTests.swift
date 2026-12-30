@@ -211,6 +211,36 @@ final class PlayGoesOnTests: XCTestCase {
         XCTAssertTrue(goesOn)
     }
 
+    /// The same with the last song and Repeat All: the first one comes next. Play began the song before it.
+    func testPlayAfterStopGoesOnAtTheTopWithRepeatAll() async throws {
+        try await addSilentRows(3)
+        state.repeatMode = .all
+        state.queueManager.replaceQueue(songs.map(\.id), startAt: 2)
+        XCTAssertEqual(state.queueManager.repeatMode, .all)
+        state.currentTrack = songs[2]
+        state.removeQueueItem(at: 2)
+        XCTAssertTrue(state.continueStoppedQueue())
+        let goesOn = await eventually(within: 3) { self.state.queueManager.currentTrackID == self.songs[0].id }
+        XCTAssertTrue(goesOn)
+    }
+
+    /// The music was paused and its song taken out of the queue. Then another list was started by mistake. After Undo that
+    /// one played on, although the queue it had replaced was silent.
+    func testUndoOfAReplacedQueueThatWasPausedIsSilent() async throws {
+        try await addSilentRows(5)
+        state.queueManager.replaceQueue(songs.prefix(3).map(\.id), startAt: 1)
+        state.currentTrack = songs[1]
+        state.removeQueueItem(at: 1)
+        await state.playTracks([songs[3], songs[4]])
+        state.currentTrack = songs[3]
+        let isBack = await state.undoLastQueueReplacement()
+        XCTAssertTrue(isBack)
+        XCTAssertEqual(state.queueManager.queue, [songs[0].id, songs[2].id])
+        XCTAssertEqual(state.queueManager.playingIndex, 1)
+        XCTAssertEqual(state.currentTrack?.id, songs[2].id, "The song after the one that was taken out waits")
+        XCTAssertEqual(state.playbackEngine.status, .stopped)
+    }
+
     /// Undo while the added song plays. It went back to the song that had played when it was added, and that and the ones
     /// after it came a second time.
     func testUndoOfAddToQueueWhileTheAddedSongPlays() async throws {

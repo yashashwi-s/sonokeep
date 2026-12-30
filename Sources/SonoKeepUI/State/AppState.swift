@@ -5413,9 +5413,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         syncQueueSnapshot()
         // The song that played then may not have been in its queue any more. The time belongs to it, not to the song before it.
         if queue.currentLeftQueue == true {
-            if saved.wasPlaying, queueManager.nextTrack(manual: true) != nil {
+            if let nextID = queueManager.nextTrack(manual: true) {
                 syncQueueSnapshot()
-                await startPlaybackOfCurrentQueueTrack()
+                if saved.wasPlaying {
+                    await startPlaybackOfCurrentQueueTrack()
+                } else if let next = await resolveFullTrack(id: nextID) {
+                    // It was silent then. What took the queue's place must not play on.
+                    wait(in: next, at: 0)
+                }
             }
         } else if let currentID = queueManager.currentTrackID,
            let track = await resolveFullTrack(id: currentID) {
@@ -6013,7 +6018,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return true
         }
         // The stopped song was taken out of the queue: the one after it is next, not the one before it.
-        let songLeftQueue = queueManager.playingIndex == nil && !queueManager.upcomingTrackIDs.isEmpty
+        // With Repeat All the first song comes after the last one.
+        let songLeftQueue = queueManager.playingIndex == nil && queueManager.trackIDWhenSongEnds != nil
         if stoppedBecauseSongEnded || songLeftQueue {
             guard queueManager.repeatMode == .one || queueManager.repeatMode == .all
                     || queueManager.upcomingTrackIDs.first != nil else { return false }
