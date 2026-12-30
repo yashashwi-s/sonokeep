@@ -144,13 +144,28 @@ public enum FileOrganizer {
         var reservedDestinations = takenLowerPaths
         var plannedSources: Set<String> = []
         var plan: [OrganizePlanItem] = []
+        let root = rootDirectory.standardizedFileURL
+        var rootBySpelling: [String: URL] = [:]
+
+        /// A root typed as "/users/me/music" is the folder the songs are in all the same, and keeps its name.
+        func rootAsSpelled(by song: URL) -> URL {
+            let own = song.pathComponents.prefix(root.pathComponents.count)
+            guard own.count < song.pathComponents.count, !own.elementsEqual(root.pathComponents),
+                  zip(own, root.pathComponents).allSatisfy({ $0.lowercased() == $1.lowercased() }) else { return root }
+            let path = NSString.path(withComponents: Array(own))
+            if let known = rootBySpelling[path] { return known }
+            let folder = URL(fileURLWithPath: path, isDirectory: true)
+            let result = SafeTagWriter.isSameFilesystemItem(folder, root) ? folder : root
+            rootBySpelling[path] = result
+            return result
+        }
 
         for track in tracks {
             let srcURL = URL(fileURLWithPath: track.filePath).standardizedFileURL
             guard plannedSources.insert(srcURL.path).inserted else { continue }
             let ext = srcURL.pathExtension
 
-            var destURL = rootDirectory.standardizedFileURL
+            var destURL = rootAsSpelled(by: srcURL)
             for (idx, compPattern) in patternComponents.enumerated() {
                 var formatted = TagWorkbench.formatTemplate(compPattern, for: track, evaluateConditionalBlocks: true)
                 // Clean dangling separators when optional fields (like year or disc) are missing: e.g. " - Album" -> "Album"
@@ -409,6 +424,7 @@ public enum FileOrganizer {
                     throw SonoKeepError.fileNotFound(srcURL.path)
                 }
 
+                spellFolders(of: srcURL, like: dstURL)
                 if createDirectories {
                     newDirs += missingDirectories(upTo: dstURL.deletingLastPathComponent(), fileManager: fm)
                     try fm.createDirectory(at: dstURL.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -517,6 +533,22 @@ public enum FileOrganizer {
         return completed
     }
 
+    /// "the beatles" becomes "The Beatles" where only the capitals of a folder change. A drive that does not tell them
+    /// apart would put the songs into the folder as it is, and its name would never change.
+    static func spellFolders(of source: URL, like destination: URL) {
+        let old = source.deletingLastPathComponent().pathComponents
+        let new = destination.deletingLastPathComponent().pathComponents
+        var folder = "/"
+        for (from, to) in zip(old, new).dropFirst() {
+            guard from.lowercased() == to.lowercased() else { return }
+            let now = (folder as NSString).appendingPathComponent(from)
+            folder = (folder as NSString).appendingPathComponent(to)
+            guard from != to else { continue }
+            guard SafeTagWriter.isSameFilesystemItem(URL(fileURLWithPath: now), URL(fileURLWithPath: folder)),
+                  rename(now, folder) == 0 else { return }
+        }
+    }
+
     /// The folders of `dir` that do not exist yet, the outermost first.
     static func missingDirectories(upTo dir: URL, fileManager fm: FileManager = .default) -> [URL] {
         var missing: [URL] = []
@@ -556,6 +588,7 @@ public enum FileOrganizer {
                 } else {
                     try Self.moveItemSafely(from: currentURL, to: originalURL, fileManager: fm)
                 }
+                spellFolders(of: currentURL, like: originalURL)
                 pruneEmptyDirectory(currentURL.deletingLastPathComponent())
             } catch {
                 failures.append(String(localized: "Failed to restore '\(currentURL.path)' to '\(originalURL.path)': \(error.localizedDescription)"))
@@ -674,6 +707,7 @@ public enum FileOrganizer {
                 sourcePath: move.destinationPath,
                 destinationPath: move.sourcePath
             ))
+            spellFolders(of: currentURL, like: originalURL)
             pruneEmptyDirectory(currentURL.deletingLastPathComponent())
         }
 
