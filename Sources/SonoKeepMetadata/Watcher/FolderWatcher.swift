@@ -288,7 +288,7 @@ public final class FolderWatcher: @unchecked Sendable {
                         hadDisconnectError = true
                         return false
                     }
-                    unreadable.append(url)
+                    unreadable.append(rootAlias.asListed(url))
                     return true
                 }
             ) else {
@@ -335,7 +335,10 @@ public final class FolderWatcher: @unchecked Sendable {
             }
         }
 
-        try enumerateDirectory(rootURL)
+        // The system does not look into a link it is given, so a music folder that is one, for example to another drive, would be
+        // empty. The songs keep the path the folder was added with.
+        let isLink = (try? fm.destinationOfSymbolicLink(atPath: rootURL.path)) != nil
+        try enumerateDirectory(isLink ? rootURL.resolvingSymlinksInPath() : rootURL)
         if hadDisconnectError || !Self.isSourceOnline(source) {
             throw SonoKeepError.fileNotFound(source.rootPath)
         }

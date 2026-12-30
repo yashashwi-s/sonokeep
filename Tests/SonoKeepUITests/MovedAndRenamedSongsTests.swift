@@ -381,6 +381,19 @@ final class MovedAndRenamedSongsTests: XCTestCase {
         XCTAssertEqual(songs.map(\.filePath), [place("Music/a.wav").path])
     }
 
+    /// Music on another drive, with a link to it where the music used to be. The folder was empty.
+    func testAFolderThatIsALinkHasItsSongs() async throws {
+        try write("Drive/Album/a.wav", "A")
+        try FileManager.default.createSymbolicLink(at: place("Link"), withDestinationURL: place("Drive"))
+        await state.addSource(url: place("Link"))
+        let first = try await rows()
+        XCTAssertEqual(first.map(\.filePath), [place("Link/Album/a.wav").path])
+        await state.scanSource(try XCTUnwrap(state.sources.first))
+        let again = try await rows()
+        XCTAssertEqual(again.map(\.id), first.map(\.id))
+        XCTAssertEqual(again.map(\.isOffline), [false])
+    }
+
     /// Songs came from another player first, and their folder is chosen after that. The disk has "ö" as two signs, the library
     /// of the other player as one. Every such song was there twice, and the new one had no plays and no heart.
     func testAFolderAddedAfterAnImportFindsTheImportedSongs() async throws {
