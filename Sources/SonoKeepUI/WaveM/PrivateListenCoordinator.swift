@@ -20,6 +20,8 @@ final class PrivateListenCoordinator {
               !state.editionCompareState.isAuditioning, token == nil else {
             throw MusicWorkspaceError.busy
         }
+        // Otherwise both would be heard.
+        if state.internetRadioPlayer.activeStation != nil { state.internetRadioPlayer.stop() }
         let id = UUID()
         token = id
         self.owner = owner
@@ -31,7 +33,7 @@ final class PrivateListenCoordinator {
             state?.musicLibraryID == library && state?.isSwitchingLibrary == false &&
             engine.activeOutputDevice?.uid == uid && engine.currentTrack?.id == track &&
             !engine.isPrivateABXAuditionActive && !engine.isProtectedOutputBypassingDSP &&
-            engine.status != .playing
+            engine.status != .playing && state?.internetRadioPlayer.isOn == false
         }
         cleanup = { resume in
             onEnd()

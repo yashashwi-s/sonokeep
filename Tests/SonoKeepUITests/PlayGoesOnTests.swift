@@ -970,6 +970,25 @@ final class PlayGoesOnTests: XCTestCase {
         XCTAssertTrue(state.playbackEngine.isSequentialAlbumPlayback)
     }
 
+    /// The Listening Flight and the excerpts of the music pages were heard together with the station.
+    func testTheRadioAndAnExcerptAreNotHeardTogether() async throws {
+        let station = InternetRadioStation(name: "Nowhere", streamURL: "https://radio.invalid/stream")
+        state.playInternetRadioStation(station)
+        XCTAssertTrue(state.internetRadioPlayer.isOn)
+        var hasEnded = false
+        let token = try await state.privateListen.acquire(state, owner: UUID()) { hasEnded = true }
+        XCTAssertNil(state.internetRadioPlayer.activeStation)
+        await pause(0.2)
+        XCTAssertFalse(hasEnded)
+        // The station cannot be reached and may give up before anybody looks.
+        for _ in 0..<10 where !hasEnded {
+            state.playInternetRadioStation(station)
+            await eventually(within: 1) { hasEnded || !self.state.internetRadioPlayer.isOn }
+        }
+        XCTAssertTrue(hasEnded, "The station takes over")
+        state.privateListen.finish(token)
+    }
+
     /// The message only stood on the page of the stations. Elsewhere the music stopped without a word.
     func testAStationThatIsGoneSaysSoOnEveryPage() async throws {
         state.destination = .allTracks
