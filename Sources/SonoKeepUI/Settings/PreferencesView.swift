@@ -2447,9 +2447,9 @@ private struct IntegrationsSettingsPane: View {
             SettingsSectionCard(title: String(localized: "URL Scheme, Shortcuts & AppleScript")) {
                 SettingsRow(
                     label: String(localized: "Allow changes from external links"),
-                    subtitle: String(localized: "Links from other apps can then rate tracks and control playback.")
+                    subtitle: String(localized: "Links from other apps can then also rate tracks. They can always control playback.")
                 ) {
-                    Toggle("Allow external links to change playback and ratings", isOn: Binding(
+                    Toggle("Allow changes from external links", isOn: Binding(
                         get: { appState.preferences.allowExternalURLMutations },
                         set: { val in
                             appState.preferences.allowExternalURLMutations = val
