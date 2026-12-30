@@ -153,8 +153,11 @@ public enum FileOrganizer {
                 formatted = cleanEmptyTemplateSeparators(formatted)
                 let sanitized = sanitizePathComponent(formatted, fat32Safe: fat32Safe)
                 if idx == patternComponents.count - 1 {
-                    // A CUE sheet finds its audio by file name, so an album image only changes folder.
-                    let filename = track.cueSheetPath != nil || albumImages.contains(srcURL.path.lowercased())
+                    // A CUE sheet finds its audio by file name, so an album image only changes folder. A song without a
+                    // title also does: its file name is all that says what it is, and it would become "Unknown".
+                    let isUntitled = compPattern.lowercased().contains("%title")
+                        && track.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    let filename = track.cueSheetPath != nil || isUntitled || albumImages.contains(srcURL.path.lowercased())
                         ? srcURL.lastPathComponent
                         : (ext.isEmpty ? sanitized : "\(sanitized).\(ext)")
                     destURL.appendPathComponent(filename, isDirectory: false)
@@ -404,8 +407,7 @@ public enum FileOrganizer {
                 // Case-only rename on APFS requires a two-step temporary rename.
                 // Move back to srcURL if the second rename fails so the file is never left hidden.
                 if srcURL.path.lowercased() == dstURL.path.lowercased() {
-                    let intermediate = srcURL.deletingLastPathComponent()
-                        .appendingPathComponent(".\(srcURL.lastPathComponent).mb-case-\(UUID().uuidString)")
+                    let intermediate = SafeTagWriter.renameStepURL(for: srcURL, marker: "mb-case")
                     try fm.moveItem(at: srcURL, to: intermediate)
                     do {
                         try fm.moveItem(at: intermediate, to: dstURL)
@@ -533,8 +535,7 @@ public enum FileOrganizer {
                 }
                 try fm.createDirectory(at: originalURL.deletingLastPathComponent(), withIntermediateDirectories: true)
                 if currentURL.path.lowercased() == originalURL.path.lowercased() {
-                    let intermediate = currentURL.deletingLastPathComponent()
-                        .appendingPathComponent(".\(currentURL.lastPathComponent).mb-undo-\(UUID().uuidString)")
+                    let intermediate = SafeTagWriter.renameStepURL(for: currentURL, marker: "mb-undo")
                     try fm.moveItem(at: currentURL, to: intermediate)
                     do {
                         try fm.moveItem(at: intermediate, to: originalURL)
@@ -642,8 +643,7 @@ public enum FileOrganizer {
                 try fm.createDirectory(at: originalURL.deletingLastPathComponent(), withIntermediateDirectories: true)
 
                 if currentURL.path.lowercased() == originalURL.path.lowercased() {
-                    let intermediate = currentURL.deletingLastPathComponent()
-                        .appendingPathComponent(".\(currentURL.lastPathComponent).mb-undo-\(UUID().uuidString)")
+                    let intermediate = SafeTagWriter.renameStepURL(for: currentURL, marker: "mb-undo")
                     try fm.moveItem(at: currentURL, to: intermediate)
                     do {
                         try fm.moveItem(at: intermediate, to: originalURL)
@@ -684,8 +684,7 @@ public enum FileOrganizer {
             try fm.moveItem(at: srcURL, to: dstURL)
             return
         }
-        let tmpSibling = dstURL.deletingLastPathComponent()
-            .appendingPathComponent(".sktmp.\(UUID().uuidString).\(dstURL.pathExtension)")
+        let tmpSibling = SafeTagWriter.temporarySiblingURL(for: dstURL)
         var movedToDestination = false
         do {
             try fm.copyItem(at: srcURL, to: tmpSibling)
@@ -694,6 +693,8 @@ public enum FileOrganizer {
             DriveFlush.waitUntilStored(dstURL)
             try fm.removeItem(at: srcURL)
         } catch {
+            // The copy of a song that is locked in the Finder is locked too.
+            SafeTagWriter.unlock(tmpSibling)
             try? fm.removeItem(at: tmpSibling)
             // P2-5: If deleting the source failed after placing dstURL, remove the orphaned copy before rethrowing.
             if movedToDestination {

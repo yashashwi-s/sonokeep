@@ -938,6 +938,7 @@ public enum FLACVorbisCodec {
         defaultPaddingBytes: Int = 4096,
         ifStill stamp: SafeTagWriter.FileStamp?
     ) throws -> Bool {
+        let url = SafeTagWriter.realFile(url)
         let stamp = stamp ?? SafeTagWriter.FileStamp(of: url)
         let parsed = try parseFLACStructure(SongFileBytes.load(url))
         let vendor = parsed.existingVendor ?? VorbisCommentCodec.defaultVendor

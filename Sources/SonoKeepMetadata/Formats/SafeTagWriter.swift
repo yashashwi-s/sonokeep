@@ -187,7 +187,7 @@ public final class SafeTagWriter: Sendable {
             try fm.createDirectory(at: txDir, withIntermediateDirectories: true)
             let ext = url.pathExtension.isEmpty ? "bak" : url.pathExtension
             let backupURL = txDir.appendingPathComponent("\(snapshotID.uuidString).\(ext)")
-            try fm.copyItem(at: url, to: backupURL)
+            try fm.copyItem(at: Self.realFile(url), to: backupURL)
             backupPath = backupURL.path
         case .tagRegionOnly:
             let txDir = snapshotDirectory.appendingPathComponent(transactionID.uuidString, isDirectory: true)
@@ -204,7 +204,7 @@ public final class SafeTagWriter: Sendable {
             } else {
                 let ext = url.pathExtension.isEmpty ? "bak" : url.pathExtension
                 let backupURL = txDir.appendingPathComponent("\(snapshotID.uuidString).\(ext)")
-                try fm.copyItem(at: url, to: backupURL)
+                try fm.copyItem(at: Self.realFile(url), to: backupURL)
                 backupPath = backupURL.path
             }
         case .none:
@@ -220,7 +220,7 @@ public final class SafeTagWriter: Sendable {
             } else {
                 let ext = url.pathExtension.isEmpty ? "bak" : url.pathExtension
                 let backupURL = txDir.appendingPathComponent("\(snapshotID.uuidString).\(ext)")
-                try fm.copyItem(at: url, to: backupURL)
+                try fm.copyItem(at: Self.realFile(url), to: backupURL)
                 backupPath = backupURL.path
             }
         }
@@ -355,7 +355,7 @@ public final class SafeTagWriter: Sendable {
             try fm.createDirectory(at: txDir, withIntermediateDirectories: true)
             let ext = url.pathExtension.isEmpty ? "bak" : url.pathExtension
             let backupURL = txDir.appendingPathComponent("\(snapshotID.uuidString).\(ext)")
-            try fm.copyItem(at: url, to: backupURL)
+            try fm.copyItem(at: Self.realFile(url), to: backupURL)
             if let updatedData { try? Self.writeNote(on: updatedData, of: url, besideCopy: backupURL) }
             backupPath = backupURL.path
         case .tagRegionOnly:
@@ -376,7 +376,7 @@ public final class SafeTagWriter: Sendable {
                 // Rare container layout (e.g., Ogg sharing header+audio page or multi-mdat MP4): fall back to exact copy
                 let ext = url.pathExtension.isEmpty ? "bak" : url.pathExtension
                 let backupURL = txDir.appendingPathComponent("\(snapshotID.uuidString).\(ext)")
-                try fm.copyItem(at: url, to: backupURL)
+                try fm.copyItem(at: Self.realFile(url), to: backupURL)
                 if let updatedData { try? Self.writeNote(on: updatedData, of: url, besideCopy: backupURL) }
                 backupPath = backupURL.path
             }
@@ -693,8 +693,7 @@ public final class SafeTagWriter: Sendable {
                     try fm.createDirectory(at: originalURL.deletingLastPathComponent(), withIntermediateDirectories: true)
                     if Self.isSameFilesystemItem(currentURL, originalURL) {
                         // #2: NEVER use .sktmp or a sweeper-matched name for the only live copy of a song during case-only rename.
-                        let intermediate = currentURL.deletingLastPathComponent()
-                            .appendingPathComponent(".\(currentURL.lastPathComponent).sk-case-swap-\(UUID().uuidString)")
+                        let intermediate = Self.renameStepURL(for: currentURL, marker: "sk-case-swap")
                         try fm.moveItem(at: currentURL, to: intermediate)
                         do {
                             try fm.moveItem(at: intermediate, to: originalURL)
@@ -1141,6 +1140,7 @@ public final class SafeTagWriter: Sendable {
     }
 
     private static func restoreTagRegionBackup(_ payload: TagRegionBackupPayload, into targetURL: URL) throws {
+        let targetURL = realFile(targetURL)
         let stamp = FileStamp(of: targetURL)
         // Of a FLAC only the header is looked at, the music is copied in pieces.
         let currentData = try payload.kind == .flacHeader ? SongFileBytes.load(targetURL) : SongFileBytes.whole(targetURL)
@@ -1552,6 +1552,28 @@ public final class SafeTagWriter: Sendable {
             .appendingPathComponent(".\(name).\(marker)-\(UUID().uuidString).sktmp")
     }
 
+    /// The song itself where the library has a link to it. A copy of a link is only another link, no backup, and a new file
+    /// in place of the link would leave the song as it was.
+    static func realFile(_ url: URL) -> URL {
+        var info = stat()
+        guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFLNK else { return url }
+        return url.resolvingSymlinksInPath()
+    }
+
+    /// The name a file has for a moment while only the capitals of its name change. Long names are shortened, but keep their
+    /// ending: after a crash in that moment the file gets this name back, without the dot and the marker.
+    static func renameStepURL(for url: URL, marker: String) -> URL {
+        let tail = ".\(marker)-\(UUID().uuidString)"
+        var name = url.lastPathComponent
+        if name.utf8.count + tail.utf8.count + 1 > 255 {
+            let ending = url.pathExtension.isEmpty ? "" : "." + url.pathExtension
+            var stem = url.deletingPathExtension().lastPathComponent
+            while !stem.isEmpty, (stem + ending).utf8.count + tail.utf8.count + 1 > 255 { stem.removeLast() }
+            name = stem + ending
+        }
+        return url.deletingLastPathComponent().appendingPathComponent(".\(name)\(tail)")
+    }
+
     /// The copy of a song that is locked in the Finder is locked too, and could not even be deleted again. The song itself
     /// keeps its lock, so it is not replaced.
     static func unlock(_ copy: URL) {
@@ -1602,6 +1624,7 @@ public final class SafeTagWriter: Sendable {
 
     static func atomicReplace(at targetURL: URL, with data: Data, ifStill stamp: FileStamp?) throws {
         let fm = FileManager.default
+        let targetURL = realFile(targetURL)
         let tempURL = temporarySiblingURL(for: targetURL)
         do {
             try data.write(to: tempURL, options: [.atomic])
