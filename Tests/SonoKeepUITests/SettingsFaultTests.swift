@@ -103,6 +103,41 @@ final class SettingsFaultTests: XCTestCase {
         XCTAssertEqual(equalizer.graphicGainsDb, gains)
     }
 
+    /// The layouts of the library before stayed on screen. The next change wrote one of them into the other library, and
+    /// that library's own layouts were only there after the next start.
+    func testEveryLibraryShowsItsOwnLayouts() async throws {
+        let state = try XCTUnwrap(self.state)
+        let first = try XCTUnwrap(state.activeLibraryEntry)
+        state.editWorkspace { $0.showStatusBar = true }
+        _ = await state.saveCurrentAsLayout(name: "Mine")
+        await state.waitForPendingSavesForTesting()
+        let window = state.makeSecondaryBrowserState()
+        XCTAssertEqual(window.activeLayout.name, "Mine")
+
+        let other = try state.createNewLibrary(name: "Other")
+        let opened = await state.switchLibrary(to: other)
+        XCTAssertTrue(opened.succeeded, opened.errorMessage ?? "")
+        for shown in [state, window] {
+            XCTAssertFalse(shown.savedLayouts.contains { $0.name == "Mine" })
+            XCTAssertEqual(shown.activeLayout.id, WorkspaceLayout.songsID)
+            XCTAssertFalse(shown.studioWorkspace.showStatusBar)
+            XCTAssertFalse(shown.canUndoStudio)
+        }
+        window.editWorkspace { $0.showAlphabetIndex = true }
+        await window.waitForPendingSavesForTesting()
+        await state.waitForPendingSavesForTesting()
+        let written = try await state.database.fetchSavedLayouts()
+        XCTAssertFalse(written.contains { $0.name == "Mine" }, "Written into the other library")
+
+        let back = await state.switchLibrary(to: first)
+        XCTAssertTrue(back.succeeded, back.errorMessage ?? "")
+        for shown in [state, window] {
+            XCTAssertEqual(shown.activeLayout.name, "Mine")
+            XCTAssertTrue(shown.studioWorkspace.showStatusBar)
+            XCTAssertFalse(shown.studioWorkspace.showAlphabetIndex)
+        }
+    }
+
     /// These menu commands were missing from the list, so a recorded shortcut took their keys without a word.
     func testKeysOfMenuCommandsAreNotGivenAway() {
         let command = ShortcutKeyCombo.commandBit, option = ShortcutKeyCombo.optionBit

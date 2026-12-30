@@ -1354,6 +1354,7 @@ extension AppState {
             let destSmartPlaylists = try await newDB.fetchSmartPlaylists()
             let destVTags = try await newDB.fetchVirtualTags()
             let destActionGroups = try await newDB.fetchTagActionGroups()
+            let destLayouts = try await newDB.fetchSavedLayouts()
             let destTagTxs = try await newDB.fetchTagTransactions(limit: 100)
             let destHistory = try await newDB.fetchPlayHistory(limit: 200)
             let destScrobble = try await newDB.fetchScrobbleQueue()
@@ -1535,6 +1536,7 @@ extension AppState {
             integrityScanTask?.cancel()
             self.libraryDataRevision &+= 1
             persistLibraryCatalog()
+            showLayouts(destLayouts, from: destPrefs)
 
             // Post-commit async hydration & services (all guarded by the already-committed new generation & DB!)
             if await resolveSecurityScopedBookmarksForSources() {
@@ -1590,6 +1592,24 @@ extension AppState {
                 rolledBackToPrevious: true,
                 errorMessage: message
             )
+        }
+    }
+
+    /// Every library keeps layouts of its own. A window that stayed with the one of the library before would write it into
+    /// this library with its next change, and the list of layouts would only be right after the next start.
+    private func showLayouts(_ layouts: [WorkspaceLayout], from prefs: AppPreferences) {
+        savedLayouts = layouts.isEmpty ? WorkspaceLayout.builtIns : layouts
+        let layout = savedLayouts.first { $0.id == prefs.activeLayoutID && $0.builtInKind != .nowPlaying }
+            ?? savedLayouts.first { $0.id == WorkspaceLayout.songsID }
+            ?? WorkspaceLayout.canonicalBuiltIn(for: .songs)
+        for window in [self] + secondaryWindowStates.allObjects {
+            window.lastNonEmptyRightPanelByLayout = [:]
+            window.isRestoringSessionState = true
+            window.updateTabsAfterListsChanged()
+            window.applyLayout(layout, persist: false, recordUndo: false)
+            window.isRestoringSessionState = false
+            // Undo in Customize would bring the other library's layout here.
+            window.studioCommittedUndoStack = []
         }
     }
 
@@ -1788,6 +1808,8 @@ extension AppState {
     ) -> AppPreferences {
         var merged = appWide
         // Retain destination library's strictly library-scoped session, automation, inbox & playlist-referencing state
+        merged.activeLayoutID = destinationLibraryPrefs.activeLayoutID
+        merged.activeLayoutPreset = destinationLibraryPrefs.activeLayoutPreset
         merged.lastDestinationKey = destinationLibraryPrefs.lastDestinationKey
         merged.lastShowColumnBrowser = destinationLibraryPrefs.lastShowColumnBrowser
         merged.lastShowInspector = destinationLibraryPrefs.lastShowInspector
