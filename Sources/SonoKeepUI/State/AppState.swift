@@ -3621,10 +3621,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 let window = self.windowInFront
                 guard window.destination != .radio || window.radioWorkspaceMode != .liveRadio
                         || window.isInNowPlaying || window.theaterPresented else { return }
-                let station = self.internetRadioPlayer.pausedStation?.name
-                self.showToast(
-                    String(localized: "Playback Error"), detail: station.map { "\($0): \(message)" } ?? message, isError: true
-                )
+                self.showToast(String(localized: "Playback Error"), detail: message, isError: true)
             }
             .store(in: &cancellables)
 
@@ -6870,8 +6867,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
         // Auto-DJ is still choosing what follows, for example after the last songs were taken out of the queue.
         if autoDJRunState.isRunning, queueManager.trackIDWhenSongEnds == nil, let choosing = autoDJTopUpTask {
+            let wish = playWishCount
             await choosing.value
-            guard playbackCommandCount == commandCount else { return }
+            // A station was clicked meanwhile, or the sleep timer ran out.
+            guard playbackCommandCount == commandCount, playWishCount == wish, !playbackEngine.didStopForSleepTimer else { return }
         }
         await advanceToNextPlayableTrack()
         // Nothing came after the song that broke off, so Play goes on in it.
