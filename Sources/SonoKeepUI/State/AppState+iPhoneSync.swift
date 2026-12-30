@@ -145,6 +145,7 @@ public final class MacIPhoneSyncController: ObservableObject {
     private var scopeError: String?
     private var hasBootstrapped = false
     private var restartTask: Task<Void, Never>?
+    private var startInProgress: Task<Void, Never>?
     private var lastRestart: Date?
     private var advertisesBonjour: Bool?
 
@@ -453,7 +454,20 @@ public final class MacIPhoneSyncController: ObservableObject {
 
     /// Starts the local TLS-PSK Wi-Fi Sync server if not already running.
     public func startServerIfNeeded(advertiseBonjour: Bool? = nil) async {
+        // At launch and when the page is opened it is asked for twice. The later of two starts at once said "running" of a
+        // service that had stopped since.
+        while let startInProgress { await startInProgress.value }
         guard !isServerRunning, isActiveForBoundLibrary else { return }
+        let start = Task {
+            await startServer(advertiseBonjour: advertiseBonjour)
+            // Here and not below: whoever waits above may go on first, and would find a start that has ended for ever.
+            startInProgress = nil
+        }
+        startInProgress = start
+        await start.value
+    }
+
+    private func startServer(advertiseBonjour: Bool?) async {
         isTornDown = false
         let advertises = advertiseBonjour ?? advertiseBonjourDefault
         advertisesBonjour = advertises
