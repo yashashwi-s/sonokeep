@@ -34,6 +34,7 @@ public struct MobileSearchView: View {
         var indexVersion: Int
         var filter: MobileSearchFilter
         var lovedVersion: Int
+        var statsVersion: Int
         var smartMembershipVersion: Int
         var playlistMutationVersion: Int
     }
@@ -56,12 +57,15 @@ public struct MobileSearchView: View {
     }
 
     private var request: SearchRequest {
-        SearchRequest(
+        // "rating:5" and "is:loved" ask for what the menu of a found song changes.
+        let asksForValues = MobileLibraryStore.isStructuredPowerQuery(trimmedQuery)
+        return SearchRequest(
             criteria: SearchCriteria(
                 query: trimmedQuery,
                 indexVersion: store.searchIndexVersion,
                 filter: filter,
-                lovedVersion: filter == .loved ? store.lovedVersion : 0,
+                lovedVersion: filter == .loved || asksForValues ? store.lovedVersion : 0,
+                statsVersion: asksForValues ? store.trackStatsVersion : 0,
                 smartMembershipVersion: filter == .all ? 0 : store.smartMembershipVersion,
                 playlistMutationVersion: store.playlistMutationVersion
             ),
