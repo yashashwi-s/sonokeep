@@ -2317,7 +2317,11 @@ private struct IntegrationsSettingsPane: View {
                             Task { await flushScrobbles() }
                         }
                         .controlSize(.small)
-                        .disabled(isFlushingScrobbles || appState.scrobbleQueue.isEmpty)
+                        // With both services off nothing is sent, and the answer was a cheerful "Submitted 0".
+                        .disabled(
+                            isFlushingScrobbles || appState.scrobbleQueue.isEmpty
+                                || !(appState.preferences.lastFMEnabled || appState.preferences.listenBrainzEnabled)
+                        )
                     }
                 }
             }
