@@ -800,6 +800,31 @@ final class MacSyncServerTests: XCTestCase {
         await server.stop()
     }
 
+    /// Cancel on the Mac only broke the connection, and the phone came back after a few seconds.
+    func testACancelledSyncIsRefusedUntilTheNextOneBegins() async throws {
+        let track = makeLibraryTrack(title: "One")
+        try await database.upsertTracks([track])
+        let server = makeServer(peerID: "mac-cancel-01")
+        defer { Task { await server.stop() } }
+        let (session, _) = try await pairAndConnect(server: server, clientPeerID: "iphone-cancel-01")
+        _ = try await session.updateScope(SyncScopeConfiguration(syncEntireLibrary: true))
+        _ = try await session.getScope()
+
+        await server.cancelSync(ofPeer: "iphone-cancel-01")
+        do {
+            _ = try await session.fetchChangeLog(afterSeq: 0)
+            XCTFail("The sync goes on")
+        } catch SyncTransferError.remoteError(let message) {
+            XCTAssertEqual(message.code, .stopped)
+        }
+        _ = try await session.getScope()
+        let next = try await session.fetchChangeLog(afterSeq: 0)
+        XCTAssertEqual(next.tracks.map(\.id), [track.id])
+
+        await session.disconnect()
+        await server.stop()
+    }
+
     func testFullSnapshotAfterAScopeChangeIncludesMusicThatDidNotChange() async throws {
         let first = makeLibraryTrack(title: "One", artist: "First Artist")
         let second = makeLibraryTrack(title: "Two", artist: "Second Artist")

@@ -698,10 +698,10 @@ final class SonoKeepSyncTests: XCTestCase {
         )
         XCTAssertEqual(closedTXT.dictionary["pair"], "0")
         XCTAssertNil(closedTXT.dictionary["pairPort"])
-        let offered = SyncServerListener.makeBonjourTXTRecord(
-            serverPeerID: "mac-peer-1", serverDisplayName: "Studio Mac", pairingOpen: false, offer: "7"
+        let asking = SyncServerListener.makeBonjourTXTRecord(
+            serverPeerID: "mac-peer-1", serverDisplayName: "Studio Mac", pairingOpen: false, wish: "7"
         )
-        XCTAssertEqual(offered.dictionary["offer"], "7")
+        XCTAssertEqual(asking.dictionary["wish"], "7")
 
         // Bonjour service endpoint redirects `_sonokeep-sync._tcp` -> `_sonokeep-pair._tcp`
         let serviceMac = SyncDiscoveredMac(

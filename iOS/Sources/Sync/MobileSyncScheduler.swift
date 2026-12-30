@@ -819,7 +819,7 @@ public final class MobileSyncScheduler: Sendable {
             case .fileNotFound, .artworkNotFound, .checksumMismatch, .unsupportedFormat, .internalError:
                 return true
             case .protocolViolation, .unauthorized, .pairingExpired, .pairingInvalidCode, .pairingLockedOut,
-                 .pairingAlreadyUsed, .storageFull:
+                 .pairingAlreadyUsed, .storageFull, .stopped:
                 return false
             }
         case .storageFull, .connectionClosed, .connectionFailed, .unexpectedResponse:

@@ -19,6 +19,7 @@ private actor FakeMac: SyncServerHandler {
     private var isHoldingSongs = false
     private var held: [CheckedContinuation<Void, Never>] = []
     private(set) var chunkRequests = 0
+    private var isStopped = false
 
     func add(_ track: Track, file: URL) {
         tracks.append(track)
@@ -26,6 +27,7 @@ private actor FakeMac: SyncServerHandler {
     }
 
     func holdSongs() { isHoldingSongs = true }
+    func setStopped(_ value: Bool) { isStopped = value }
 
     func letSongsGo() {
         isHoldingSongs = false
@@ -63,6 +65,7 @@ private actor FakeMac: SyncServerHandler {
 
     func handleFileChunk(_ req: SyncFileChunkRequestMessage, fromPeerID: String) async throws -> SyncFileChunkResponseMessage {
         chunkRequests += 1
+        if isStopped { throw SyncErrorMessage(code: .stopped, message: "Stopped") }
         if isHoldingSongs {
             await withCheckedContinuation { (waiter: CheckedContinuation<Void, Never>) in held.append(waiter) }
         }
@@ -263,21 +266,32 @@ final class MobileConnectTests: XCTestCase {
         try await manager.pair(with: discovered(mac, port: pairingPort), sixDigitCode: code.code)
         let syncPort = await server.syncPort
         let endpoint = try loopback(try XCTUnwrap(syncPort))
-        func announced(_ offer: String) -> SyncDiscoveredMac {
+        func announced(_ wish: String?) -> SyncDiscoveredMac {
             SyncDiscoveredMac(
                 peerID: mac.serverPeerID, displayName: mac.serverDisplayName, endpoint: endpoint,
-                txtRecords: ["pair": "0", "offer": offer]
+                txtRecords: wish.map { ["pair": "0", "wish": $0] } ?? ["pair": "0"]
             )
         }
-        manager.handleDiscoveredMacsUpdate([announced("1")])
+        manager.handleDiscoveredMacsUpdate([announced(nil)])
         await manager.syncNow()
         XCTAssertEqual(manager.phase, .idle)
 
         let song = try await addSong(to: mac)
-        manager.handleDiscoveredMacsUpdate([announced("1")])
+        manager.handleDiscoveredMacsUpdate([announced(nil)])
         try await Task.sleep(for: .seconds(0.4))
         let tooEarly = try await database.fetchTrack(id: song.id)
         XCTAssertNil(tooEarly, "Seen again is not asked for")
+        // Cancel on the Mac is a Stop. The sync came back by itself after a few seconds.
+        await mac.setStopped(true)
+        manager.handleDiscoveredMacsUpdate([announced("1")])
+        let wasStopped = await eventually { await mac.chunkRequests == 1 && manager.phase == .idle }
+        XCTAssertTrue(wasStopped)
+        await mac.setStopped(false)
+        manager.handleDiscoveredMacsUpdate([announced("1")])
+        try await Task.sleep(for: .seconds(0.4))
+        let later = await mac.chunkRequests
+        XCTAssertEqual(later, 1)
+
         manager.handleDiscoveredMacsUpdate([announced("2")])
         let hasArrived = await eventually { ((try? await database.fetchTrack(id: song.id)) ?? nil) != nil }
         XCTAssertTrue(hasArrived)

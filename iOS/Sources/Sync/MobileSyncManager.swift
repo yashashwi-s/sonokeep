@@ -449,8 +449,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     var lastAutoSyncCompletedAtByPeer: [String: Date] = [:]
     /// When automatic sync last tried each Mac, whatever came of it.
     var lastAutoSyncStartedAtByPeer: [String: Date] = [:]
-    /// What each Mac announced when it was last synced with. "Sync Now" there announces something new.
-    private var answeredOffers: [String: String] = [:]
+    /// The wish each Mac announced when it was last synced with, empty for none. "Sync Now" there announces a new one.
+    private var answeredWishes: [String: String] = [:]
     /// The newest choice of music per Mac. A running sync still holds the choice it started with.
     private var chosenScopes: [String: SyncScopeConfiguration] = [:]
     private var lifecycleTokens: [NSObjectProtocol] = []
@@ -788,6 +788,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             )]) { _, new in new }
         }
         chosenScopes.removeValue(forKey: peerIDString)
+        answeredWishes.removeValue(forKey: peerIDString)
         lastAutoSyncCompletedAtByPeer.removeValue(forKey: peerIDString)
         lastAutoSyncStartedAtByPeer.removeValue(forKey: peerIDString)
         await reconcilePeerStatsAfterUnpair()
@@ -1026,7 +1027,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             return nil
         }
 
-        answeredOffers[peer.peerID] = discoveredMacs.first { $0.peerID == peer.peerID }?.offer
+        answeredWishes[peer.peerID] = discoveredMacs.first { $0.peerID == peer.peerID }?.wish ?? ""
         phase = .syncing(completed: 0, total: 0, bytesPerSecond: 0, currentTrackTitle: nil)
         let task = Task { @MainActor [weak self] in
             guard let self else { return }
@@ -1456,6 +1457,13 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 availableBytes: available,
                 shortfallBytes: needed
             )
+        } catch SyncTransferError.remoteError(let message) where message.code == .stopped {
+            // Cancel on the Mac is the same as Stop here.
+            savePersistedState()
+            stoppedByUser = true
+            backgroundTasks.finishContinuedTask(success: false)
+            phase = .idle
+            throw CancellationError()
         } catch where error is CancellationError || Task.isCancelled {
             // Stop closes the connection, so the transfer often ends with a connection error first.
             savePersistedState()
@@ -4233,15 +4241,21 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
     /// "Sync Now" was pressed on this Mac since the last sync with it.
     private func isAskedFor(by mac: SyncDiscoveredMac) -> Bool {
-        guard let offer = mac.offer, let answered = answeredOffers[mac.peerID] else { return false }
-        return offer != answered
+        guard let wish = mac.wish, let answered = answeredWishes[mac.peerID] else { return false }
+        return wish != answered
     }
 
     private func scheduleAutoSyncIfEligible(for macs: [SyncDiscoveredMac]) {
-        guard autoSyncEnabled, isAppInForeground, !stoppedByUser else { return }
+        guard autoSyncEnabled, isAppInForeground else { return }
         guard !isActivelySyncing, !isStartingSync else { return }
         if case .pairing = phase { return }
-        if case .storageFull = phase, !macs.contains(where: { isAskedFor(by: $0) }) { return }
+        if macs.contains(where: { isAskedFor(by: $0) }) {
+            stoppedByUser = false
+        } else if stoppedByUser {
+            return
+        } else if case .storageFull = phase {
+            return
+        }
 
         guard let targetPeerID = nextMacForAutoSync(among: macs) else { return }
 

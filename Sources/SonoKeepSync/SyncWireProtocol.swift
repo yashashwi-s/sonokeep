@@ -922,6 +922,8 @@ public enum SyncErrorCode: String, Codable, Sendable, Hashable {
     case storageFull
     case unsupportedFormat
     case internalError
+    /// Somebody pressed Cancel on the Mac.
+    case stopped
 }
 
 public struct SyncErrorMessage: Codable, Sendable, Hashable, Error, LocalizedError {

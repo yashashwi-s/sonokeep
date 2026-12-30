@@ -13,8 +13,8 @@ public struct SyncDiscoveredMac: Sendable, Hashable, Identifiable {
     public let protocolVersion: Int
     public let isPairingOpen: Bool
     public let pairingPort: UInt16?
-    /// Another one each time the Mac offers its service anew, for example for "Sync Now".
-    public var offer: String? { txtRecords["offer"] }
+    /// Another one each time "Sync Now" is pressed on the Mac.
+    public var wish: String? { txtRecords["wish"] }
 
     public init(
         peerID: String,
@@ -163,7 +163,7 @@ public final class SyncPeerBrowser: @unchecked Sendable {
         for result in results {
             var txtMap: [String: String] = [:]
             if case .bonjour(let txt) = result.metadata {
-                for key in ["ver", "id", "name", "pair", "pairPort", "caps", "offer"] {
+                for key in ["ver", "id", "name", "pair", "pairPort", "caps", "wish"] {
                     if let val = txt.dictionary[key] {
                         txtMap[key] = val
                     }
@@ -271,8 +271,8 @@ public actor SyncServerListener {
     private var syncListener: NWListener?
     private var pairingListener: NWListener?
     private var advertiseBonjour: Bool = true
-    /// Without a change in what is announced, a phone nearby is not told that the service was started again.
-    private var offer = ""
+    /// Announced for "Sync Now", so that a phone nearby can tell it from other changes.
+    private var wish: String?
     /// The name the network gave the sync service: "Mac (2)" when another Mac there has the same name.
     private var registeredName: String?
     private var activeConnections: [UUID: SyncFramedConnection] = [:]
@@ -307,7 +307,7 @@ public actor SyncServerListener {
         serverDisplayName: String,
         pairingOpen: Bool,
         pairingPort: UInt16? = nil,
-        offer: String? = nil
+        wish: String? = nil
     ) -> NWTXTRecord {
         var txt = NWTXTRecord()
         txt["ver"] = String(SyncWireConstants.protocolVersion)
@@ -318,7 +318,7 @@ public actor SyncServerListener {
             txt["pairPort"] = String(pairingPort)
         }
         txt["caps"] = "tcp-pool,quic,aac256"
-        if let offer { txt["offer"] = offer }
+        if let wish { txt["wish"] = wish }
         return txt
     }
 
@@ -326,8 +326,9 @@ public actor SyncServerListener {
     /// If no peers are paired yet, binds a placeholder random credential so the port is open and ready
     /// to reload automatically as soon as pairing succeeds.
     @discardableResult
-    public func startSyncListener(advertiseBonjour: Bool = true) async throws -> UInt16 {
+    public func startSyncListener(advertiseBonjour: Bool = true, asksForSync: Bool = false) async throws -> UInt16 {
         self.advertiseBonjour = advertiseBonjour
+        if asksForSync { wish = String(UUID().uuidString.prefix(8)) }
         syncListener?.cancel()
         syncListener = nil
         syncPort = nil
@@ -340,7 +341,6 @@ public actor SyncServerListener {
 
         let params = SyncTLSConfiguration.makeServerTCPParameters(credentials: credentials, includeFramer: true)
         let listener = try NWListener(using: params)
-        offer = String(UUID().uuidString.prefix(8))
         if advertiseBonjour {
             let pairingOpen = pairingManager.activeSessionSnapshot() != nil
             listener.service = NWListener.Service(
@@ -351,7 +351,7 @@ public actor SyncServerListener {
                     serverDisplayName: handler.serverDisplayName,
                     pairingOpen: pairingOpen,
                     pairingPort: pairingOpen ? self.pairingPort : nil,
-                    offer: offer
+                    wish: wish
                 )
             )
         }
@@ -495,7 +495,7 @@ public actor SyncServerListener {
                     serverDisplayName: handler.serverDisplayName,
                     pairingOpen: true,
                     pairingPort: port.rawValue,
-                    offer: offer
+                    wish: wish
                 )
             )
         }
@@ -517,7 +517,7 @@ public actor SyncServerListener {
                     serverPeerID: handler.serverPeerID,
                     serverDisplayName: handler.serverDisplayName,
                     pairingOpen: false,
-                    offer: offer
+                    wish: wish
                 )
             )
         }
