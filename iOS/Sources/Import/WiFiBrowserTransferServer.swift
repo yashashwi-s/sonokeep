@@ -2161,6 +2161,8 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
         }
         .status {
           flex-shrink: 0;
+          max-width: 65%;
+          overflow-wrap: anywhere;
           font-size: 13px;
           color: var(--muted);
           text-align: right;
