@@ -350,7 +350,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     /// A playlist opens in its own order, and the page after it in the order the lists had before.
-    private func takeSortOrder(from oldPage: SidebarDestination) {
+    /// An order chosen in the playlist goes on to the next page of the same tab, but not to another tab.
+    private func takeSortOrder(from oldPage: SidebarDestination, inAnotherTab: Bool = false) {
         switch (oldPage, destination) {
         case (_, .manualPlaylist):
             if case .manualPlaylist = oldPage {
@@ -362,7 +363,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 sortSpec = TrackSortSpec(field: "trackNumber", ascending: true)
             }
         case (.manualPlaylist, _):
-            if sortSpec.field == "trackNumber", let saved = previousNonPlaylistSortSpec {
+            if inAnotherTab || sortSpec.field == "trackNumber", let saved = previousNonPlaylistSortSpec {
                 sortSpec = saved
             }
         default:
@@ -7885,7 +7886,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         activeTabID = tab.id
         destination = tab.destination
         if destination != pageBefore {
-            takeSortOrder(from: pageBefore)
+            takeSortOrder(from: pageBefore, inAnotherTab: true)
             if let left = playlistSortsOfTabs[tab.id], left.page == destination, left.sort != sortSpec { sortSpec = left.sort }
         }
         searchQuery = tab.searchQuery
