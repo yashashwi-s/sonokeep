@@ -110,6 +110,21 @@ final class PlaceInRecordingTests: XCTestCase {
         await assertGoesOn(in: songs[0])
     }
 
+    /// The samples start elsewhere. A song clicked while they play must not make that the place of the recording.
+    func testASongClickedDuringTheNeedleDropKeepsThePlace() async throws {
+        let songs = try await playRecording()
+        state.stopPlayback()
+        try await eventually { try await self.savedPlace(of: songs[0]) > 0 }
+        await eventually { self.state.playbackStatus == .stopped }
+        await state.startNeedleDrop(secondsPerTrack: 60, startFraction: 0.1)
+        await eventually { self.state.playbackEngine.status == .playing && self.state.playbackEngine.liveCurrentTimeSeconds >= 7 }
+        await state.playTracks([songs[1]])
+        XCTAssertFalse(state.isNeedleDropActive)
+        try await Task.sleep(for: .milliseconds(200))
+        let place = try await savedPlace(of: songs[0])
+        XCTAssertEqual(place, 30, accuracy: 3)
+    }
+
     /// The only output is gone, for example because the sound service of macOS starts again. Play began at 0:00.
     func testPlayGoesOnWhereTheLastOutputWasLost() async throws {
         let songs = try await playRecording()

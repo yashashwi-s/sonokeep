@@ -878,6 +878,53 @@ final class PlayGoesOnTests: XCTestCase {
         XCTAssertEqual(state.playbackEngine.currentTrack?.id, songs[2].id, "The queue and the music must agree")
     }
 
+    /// The next sample began by itself a few seconds after Pause.
+    func testPauseHoldsTheNeedleDrop() async throws {
+        try await addRealSongs(seconds: [40, 40, 40])
+        await state.playTracks(songs)
+        await eventually { self.state.playbackStatus == .playing }
+        await state.startNeedleDrop(secondsPerTrack: 1)
+        await eventually { self.state.currentTrack?.id == self.songs[1].id && self.state.playbackEngine.status == .playing }
+        state.togglePlayPause()
+        XCTAssertEqual(state.playbackEngine.status, .paused)
+        let song = state.currentTrack?.id
+        await pause(2.5)
+        XCTAssertEqual(state.playbackEngine.status, .paused)
+        XCTAssertEqual(state.currentTrack?.id, song)
+        XCTAssertTrue(state.isNeedleDropActive)
+        state.stopPlayback()
+        XCTAssertFalse(state.isNeedleDropActive)
+        // After Stop it begins at once, in the middle of the song.
+        await state.startNeedleDrop(secondsPerTrack: 60)
+        XCTAssertEqual(state.playbackEngine.status, .playing)
+        await eventually { self.state.playbackEngine.liveCurrentTimeSeconds >= 9 }
+        XCTAssertEqual(state.playbackEngine.liveCurrentTimeSeconds, 10, accuracy: 4)
+        state.stopNeedleDrop()
+    }
+
+    /// A few seconds later the next sample took the place of the station, or of the song that was clicked.
+    func testAStationOrASongThatIsClickedEndsTheNeedleDrop() async throws {
+        try await addSilentRows(4)
+        state.queueManager.replaceQueue(songs.map(\.id), startAt: 0)
+        state.syncQueueSnapshot()
+        state.currentTrack = songs[0]
+        await state.startNeedleDrop(secondsPerTrack: 60)
+        XCTAssertTrue(state.isNeedleDropActive)
+        state.playInternetRadioStation(InternetRadioStation(name: "Nowhere", streamURL: "https://radio.invalid/stream"))
+        XCTAssertFalse(state.isNeedleDropActive)
+        state.internetRadioPlayer.stop()
+
+        await state.startNeedleDrop(secondsPerTrack: 60)
+        XCTAssertTrue(state.isNeedleDropActive)
+        await state.playTracks([songs[3]])
+        XCTAssertFalse(state.isNeedleDropActive)
+
+        await state.startNeedleDrop(secondsPerTrack: 60)
+        XCTAssertTrue(state.isNeedleDropActive)
+        await state.jumpToQueueIndex(0)
+        XCTAssertFalse(state.isNeedleDropActive)
+    }
+
     /// A station clicked while a song is still opening is the last thing that was asked for.
     func testAStationClickedWhileASongOpensStaysOn() async throws {
         try await addRealSongs(seconds: [20])

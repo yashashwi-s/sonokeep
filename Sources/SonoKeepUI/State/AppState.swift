@@ -592,6 +592,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     private(set) var stoppedBecauseSongEnded = false
     /// Where Play goes on in the song on the player, after a queue or session came back without playing.
     private var placeToStart: (trackID: UUID, seconds: Double)?
+    /// The song of the last sample, until another one is started.
+    private var sampledTrackID: UUID?
     /// Where recordings were left, or nil for "at the beginning", since the app was started. Pages of a large library hold
     /// their own copies of songs, and those still have the place from before.
     var placesInRecordings: [UUID: Double?] = [:]
@@ -3824,6 +3826,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 guard let self else { return }
                 // With only the radio on, the engine reports the end as early as the fade-out has to begin.
                 self.internetRadioPlayer.fadeOut(over: self.playbackEngine.sleepTimer.fadeOutSeconds, stopping: true)
+                self.stopNeedleDrop()
                 self.endAlbumSessionOnInterrupt()
             }
         }
@@ -5321,7 +5324,16 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     func newPlayWish() -> UInt64 {
         let player = primaryState ?? self
         player.playWishCount &+= 1
+        player.endNeedleDropForChoice()
         return player.playWishCount
+    }
+
+    /// A song or a station was chosen. The needle drop would leave it after a few seconds.
+    private func endNeedleDropForChoice() {
+        guard isNeedleDropActive else { return }
+        // Where the sample is does not count as the place in that song.
+        sampledTrackID = currentTrack?.id
+        stopNeedleDrop()
     }
 
     /// `place` tells which of the songs in `contextTracks` it is. Without it, a song that a playlist holds twice plays from
@@ -6015,6 +6027,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         if queueManager.jumpTo(index: index) != nil {
+            endNeedleDropForChoice()
             syncQueueSnapshot()
             await startPlaybackOfCurrentQueueTrack()
             scheduleAutoDJTopUpIfNeeded()
@@ -6297,7 +6310,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// stopped, the time belongs to another song or is 0:00, and saving that would lose the place.
     private func placeNow(in track: Track) -> Double? {
         guard playbackEngine.status == .playing || playbackEngine.status == .paused,
-              playbackEngine.currentTrack?.id == track.id,
+              playbackEngine.currentTrack?.id == track.id, track.id != sampledTrackID,
               !playbackEngine.isPrivateABXAuditionActive, !isNeedleDropActive else { return nil }
         return playbackEngine.liveCurrentTimeSeconds
     }
@@ -6419,6 +6432,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             // Not awaited: the new track must not wait for the database.
             saveListeningState(of: previousTrack)
         }
+        sampledTrackID = nil
         guard let tid = queueManager.currentTrackID,
               var track = await resolveFullTrack(id: tid),
               // In a large library a song may come from the database. Next was pressed again meanwhile, and that song has started.
@@ -6908,7 +6922,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// recording got and how long it was heard. A song that ended with the timer is past the part that counts as its end, and
     /// that clears its place.
     private func savePlaceOfStoppedEngine() {
-        guard let track = currentTrack, placeToStart == nil, !isNeedleDropActive, lastObservedPlaybackTime > 0 else { return }
+        guard let track = currentTrack, placeToStart == nil, !isNeedleDropActive, track.id != sampledTrackID,
+              lastObservedPlaybackTime > 0 else { return }
         let resume = rememberResumePosition(
             for: track, elapsedSeconds: lastObservedPlaybackTime, durationSeconds: track.effectiveDurationSeconds
         )

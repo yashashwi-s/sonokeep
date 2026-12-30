@@ -290,6 +290,9 @@ public extension AppState {
             }
         } else if playbackStatus == .paused {
             playbackEngine.resume()
+        } else if playbackEngine.status == .stopped {
+            // After Stop the first sample was silent.
+            await startPlaybackOfCurrentQueueTrack(ignoreSavedResume: true)
         }
 
         guard !Task.isCancelled,
@@ -332,6 +335,8 @@ public extension AppState {
                       self.isNeedleDropActive,
                       self.needleDropSessionID == expectedSessionID,
                       self.waveNLibraryGeneration == expectedGen else { return }
+                // Pause means pause. It goes on from here with Play.
+                if self.playbackEngine.status == .paused { continue }
                 let advanced = await self.performNeedleDropAdvanceStep(
                     expectedSessionID: expectedSessionID,
                     expectedGen: expectedGen
@@ -437,7 +442,8 @@ public extension AppState {
         }
         lastObservedPlaybackTime = seconds
         playbackProgress.currentTimeSeconds = seconds
-        try? await playbackEngine.seek(to: seconds)
+        // A song that did not open leaves the engine stopped. It would open the one before again, paused.
+        if playbackEngine.status != .stopped { try? await playbackEngine.seek(to: seconds) }
         guard !Task.isCancelled,
               isNeedleDropActive,
               needleDropSessionID == expectedSessionID,
