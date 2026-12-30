@@ -8,6 +8,7 @@ extension LibraryDatabase {
         guard case SonoKeepError.databaseError(let message) = error, message != madeByNewerVersion else { return true }
         return [
             SQLITE_FULL, SQLITE_IOERR, SQLITE_BUSY, SQLITE_LOCKED, SQLITE_READONLY, SQLITE_CANTOPEN, SQLITE_NOMEM, SQLITE_NOTADB,
+            SQLITE_PROTOCOL, SQLITE_PERM, SQLITE_AUTH,
         ].contains { message.contains(String(cString: sqlite3_errstr($0))) }
     }
 

@@ -3754,7 +3754,8 @@ extension LibraryDatabase {
         name.utf8.allSatisfy { $0 < 0x80 } ? name : name.precomposedStringWithCanonicalMapping
     }
 
-    private static func countAllSongs(_ handle: OpaquePointer) throws -> LibraryStatsDelta {
+    /// Totals that are saved must count every song. Those only shown may leave out what can't be read.
+    private static func countAllSongs(_ handle: OpaquePointer, orFail: Bool) throws -> LibraryStatsDelta {
         var scanStmt: OpaquePointer?
         let scanSQL = """
         SELECT duration_seconds, cue_start_seconds, cue_end_seconds, file_size,
@@ -3769,9 +3770,12 @@ extension LibraryDatabase {
         defer { sqlite3_finalize(stmt) }
 
         var delta = LibraryStatsDelta()
-        while sqlite3_step(stmt) == SQLITE_ROW {
+        var result = sqlite3_step(stmt)
+        while result == SQLITE_ROW {
             delta.recordSQLRow(stmt, startCol: 0, sign: 1)
+            result = sqlite3_step(stmt)
         }
+        if orFail, result != SQLITE_DONE { throw SonoKeepError.databaseError(errorMessage(handle)) }
         return delta
     }
 
@@ -3781,7 +3785,7 @@ extension LibraryDatabase {
         do {
             try executeRaw(handle, sql: "DELETE FROM library_stats_distinct;")
 
-            let delta = try countAllSongs(handle)
+            let delta = try countAllSongs(handle, orFail: true)
 
             // Two names that are one to SQLite are counted together. A count must never keep a library from opening.
             var insDistStmt: OpaquePointer?
@@ -4019,7 +4023,7 @@ extension LibraryDatabase {
 
         do { return try rebuildLibraryStats() } catch {
             // The totals can't be saved. That is no reason to show an empty library: they are counted for now.
-            let songs = try Self.countAllSongs(try requireHandle())
+            let songs = try Self.countAllSongs(try requireHandle(), orFail: false)
             return LibraryStats(
                 totalTracks: songs.tracks, totalAlbums: songs.albumRefs.count, totalArtists: songs.artistRefs.count,
                 totalGenres: songs.genreRefs.count, totalDurationSeconds: songs.durationSeconds, totalBytes: songs.bytes,
