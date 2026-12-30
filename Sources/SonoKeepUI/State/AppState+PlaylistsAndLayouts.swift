@@ -550,17 +550,28 @@ extension AppState {
     }
 
     private func moveManualPlaylist(id: UUID, toFolder folderID: UUID?, undoManager: UndoManager?) async {
-        guard var playlist = manualPlaylists.first(where: { $0.id == id }), playlist.folderID != folderID else { return }
-        let previous = playlist.folderID
+        guard let index = manualPlaylists.firstIndex(where: { $0.id == id }), manualPlaylists[index].folderID != folderID else { return }
+        let previous = manualPlaylists[index].folderID
+        var playlist = manualPlaylists[index]
         playlist.folderID = folderID
         playlist.dateModified = Date()
+        // Shown at once: songs added while a scan keeps the database busy would otherwise put it back into its old folder.
+        manualPlaylists[index] = playlist
+        playlistWritesUnderway += 1
         do {
             try await database.upsertManualPlaylist(playlist)
         } catch {
+            playlistWritesUnderway -= 1
+            if let index = manualPlaylists.firstIndex(where: { $0.id == id }), manualPlaylists[index].folderID == folderID {
+                manualPlaylists[index].folderID = previous
+            }
             showToast(String(localized: "Playlist Update Failed"), detail: error.plainText, isError: true)
             return
         }
-        self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
+        playlistWritesUnderway -= 1
+        if playlistWritesUnderway == 0, let saved = try? await database.fetchManualPlaylists(), playlistWritesUnderway == 0 {
+            manualPlaylists = saved
+        }
         if let undoManager { registerFolderUndo(playlistID: id, previous: previous, next: folderID, on: undoManager) }
     }
 
@@ -570,7 +581,11 @@ extension AppState {
             if let undoManager {
                 target.registerFolderUndo(playlistID: playlistID, previous: next, next: previous, on: undoManager)
             }
-            Task { @MainActor in await target.moveManualPlaylist(id: playlistID, toFolder: previous, undoManager: nil) }
+            Task { @MainActor in
+                // Another window may have deleted the folder since.
+                let folder = previous.flatMap { id in target.playlistFolders.contains { $0.id == id } ? id : nil }
+                await target.moveManualPlaylist(id: playlistID, toFolder: folder, undoManager: nil)
+            }
         }
         undoManager.setActionName(String(localized: "Move to Folder"))
     }
