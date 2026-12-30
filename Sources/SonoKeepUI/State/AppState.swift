@@ -9520,13 +9520,16 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// Saves the outcome of an import, all of it or nothing. An error reaches the caller, so an incomplete import is never
     /// reported as done. False when something else was saved since `writes`; then nothing is.
     private func saveLibraryImport(_ result: IncrementalImportApplyResult, ifWriteCountIs writes: Int?) async throws -> Bool {
-        let changed = (result.addedTracks + result.updatedTracks).map { track in
-            var track = track
-            if track.sourceID == nil {
-                track.sourceID = Self.resolveMatchingSourceID(forFilePath: track.filePath, sources: sources)
+        let sources = self.sources
+        let changed = await Task.detached(priority: .userInitiated) {
+            (result.addedTracks + result.updatedTracks).map { track in
+                var track = track
+                if track.sourceID == nil {
+                    track.sourceID = Self.resolveMatchingSourceID(forFilePath: track.filePath, sources: sources)
+                }
+                return track
             }
-            return track
-        }
+        }.value
         let diff = result.diff
         guard try await database.saveImport(
             tracks: changed,
@@ -9552,7 +9555,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let result = try await importLibrary(imported)
         return AppleMusicImportMergeSummary(
             addedNewCount: result.addedTracks.count,
-            mergedExistingCount: imported.tracks.count - result.addedTracks.count,
+            // Songs of a PC are neither added nor merged.
+            mergedExistingCount: imported.tracks.filter { ImporterPathRemapper.isMacPath($0.filePath) }.count - result.addedTracks.count,
             manualPlaylistCount: imported.manualPlaylists.count,
             folderCount: imported.folders.count,
             smartPlaylistCount: imported.smartPlaylists.count

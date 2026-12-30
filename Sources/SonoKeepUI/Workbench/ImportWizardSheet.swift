@@ -4,6 +4,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import SonoKeepCore
 import SonoKeepMetadata
+import SonoKeepIntegrations
 
 // MARK: - Import Wizard Models & Pure Dry-Run Engine (Opus Spec §9.3)
 
@@ -90,6 +91,10 @@ public struct ImportDryRunSummary: Sendable, Hashable {
     public let protectedArtworkCount: Int
     public let skippedConflictCount: Int
     public let fieldDiffs: [ImportFieldDiff]
+    /// The changes of the first 40 songs, and how many songs have any. Found once: sorting those of a large library at
+    /// every redraw holds up the window.
+    public let shownDiffs: [[ImportFieldDiff]]
+    public let songsWithDiffsCount: Int
     public let warnings: [String]
     public let incomingTracks: [Track]
     public let incomingManualPlaylists: [ManualPlaylist]
@@ -140,6 +145,9 @@ public struct ImportDryRunSummary: Sendable, Hashable {
         self.protectedArtworkCount = protectedArtworkCount
         self.skippedConflictCount = skippedConflictCount
         self.fieldDiffs = fieldDiffs
+        let bySong = Dictionary(grouping: fieldDiffs, by: \.filePath)
+        self.shownDiffs = bySong.keys.sorted().prefix(40).compactMap { bySong[$0] }
+        self.songsWithDiffsCount = bySong.count
         self.warnings = warnings
         self.incomingTracks = incomingTracks
         self.incomingManualPlaylists = incomingManualPlaylists
@@ -280,6 +288,16 @@ public enum ImportWizardEngine {
         )
     }
 
+    /// Whether imported songs cannot be read. The app may only open folders that were chosen in it, and a library file of
+    /// another player opens none. Without a word all songs would be there and none would play. A song in one of the
+    /// library's own folders is only on a drive that is away.
+    public static func needsFolderAccess(_ tracks: [Track], sources: [LibrarySource]) -> Bool {
+        (tracks.prefix(25) + tracks.suffix(1)).contains {
+            AppState.resolveMatchingSourceID(forFilePath: $0.filePath, sources: sources) == nil
+                && !FileManager.default.isReadableFile(atPath: $0.filePath)
+        }
+    }
+
     private static func readLibrary(
         source: ImportSourceKind,
         primaryURL: URL,
@@ -395,6 +413,8 @@ public struct ImportWizardSheet: View {
     @State private var isApplyingImport: Bool = false
     @State private var applyCompletedMessage: String?
     @State private var errorMessage: String?
+    /// Where the songs just imported lie, while SonoKeep may not read them.
+    @State private var folderWithoutAccess: URL?
     @State private var expandedFieldDiffPaths: Set<String> = []
 
     public init(
@@ -638,22 +658,22 @@ public struct ImportWizardSheet: View {
 
                 // Expandable per-field diffs grouped by track
                 if summary.fieldDiffs.isEmpty {
-                    Text(summary.addedTrackCount > 0
-                        ? "\(summary.addedTrackCount) new tracks ready to add with no conflicting field edits."
-                        : "No track metadata or play-stat differences detected.")
-                        .font(SKTokens.captionFont(textSize))
-                        .foregroundStyle(palette.secondaryInk)
+                    // Changes of other fields, such as a comment, are only counted above.
+                    if summary.addedTrackCount > 0 || summary.changedTrackCount == 0 {
+                        Text(summary.addedTrackCount > 0
+                            ? "\(summary.addedTrackCount) new tracks ready to add with no conflicting field edits."
+                            : "No track metadata or play-stat differences detected.")
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
+                    }
                 } else {
-                    let grouped = Dictionary(grouping: summary.fieldDiffs, by: \.filePath)
-                    let sortedPaths = grouped.keys.sorted()
-
                     VStack(alignment: .leading, spacing: SKTokens.space8) {
                         Text("PER-FIELD DIFFS (\(summary.fieldDiffs.count))")
                             .font(SKTokens.captionFont(textSize, weight: .semibold))
                             .foregroundStyle(palette.secondaryInk)
 
-                        ForEach(sortedPaths.prefix(40), id: \.self) { path in
-                            let diffs = grouped[path] ?? []
+                        ForEach(summary.shownDiffs, id: \.first?.filePath) { diffs in
+                            let path = diffs.first?.filePath ?? ""
                             let isExpanded = expandedFieldDiffPaths.contains(path)
                             let title = diffs.first?.trackTitle ?? URL(fileURLWithPath: path).lastPathComponent
 
@@ -708,8 +728,8 @@ public struct ImportWizardSheet: View {
                             }
                         }
 
-                        if sortedPaths.count > 40 {
-                            Text("Showing first 40 of \(sortedPaths.count) tracks.")
+                        if summary.songsWithDiffsCount > 40 {
+                            Text("Showing first 40 of \(summary.songsWithDiffsCount) tracks.")
                                 .font(SKTokens.captionFont(textSize))
                                 .foregroundStyle(palette.tertiaryInk)
                                 .padding(.top, 2)
@@ -723,13 +743,14 @@ public struct ImportWizardSheet: View {
                         Text("WARNINGS (\(summary.warnings.count))")
                             .font(SKTokens.captionFont(textSize, weight: .semibold))
                             .foregroundStyle(palette.cautionTextColor)
-                        ForEach(summary.warnings.prefix(5), id: \.self) { warning in
+                        // Each smart playlist that loses rules is named, and there can be many.
+                        ForEach(summary.warnings.prefix(100), id: \.self) { warning in
                             Text(warning)
                                 .font(SKTokens.captionFont(textSize))
                                 .foregroundStyle(palette.secondaryInk)
                         }
-                        if summary.warnings.count > 5 {
-                            Text("Showing first 5 of \(summary.warnings.count) warnings.")
+                        if summary.warnings.count > 100 {
+                            Text("+ \(countText(summary.warnings.count - 100, "more warning"))")
                                 .font(SKTokens.captionFont(textSize))
                                 .foregroundStyle(palette.tertiaryInk)
                         }
@@ -839,6 +860,15 @@ public struct ImportWizardSheet: View {
                     Text(applyCompletedMessage)
                         .font(SKTokens.bodyFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
+                    if folderWithoutAccess != nil {
+                        Text("Choose one or more music folders so SonoKeep can read and play your local audio files.")
+                            .font(SKTokens.bodyFont(textSize))
+                            .foregroundStyle(palette.cautionTextColor)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button("Grant Access") { chooseMusicFolders() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                    }
                 }
                 .skCard(padding: SKTokens.space16)
             }
@@ -942,6 +972,24 @@ public struct ImportWizardSheet: View {
         }
     }
 
+    private func chooseMusicFolders() {
+        let panel = NSOpenPanel()
+        panel.title = String(localized: "Grant Music Folder Access")
+        panel.message = String(localized: "Choose one or more music folders so SonoKeep can read and play your local audio files.")
+        panel.prompt = String(localized: "Grant Access")
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = true
+        panel.directoryURL = folderWithoutAccess
+        guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
+        folderWithoutAccess = nil
+        let urls = panel.urls
+        let appState = self.appState // The page may be closed long before the folders are read.
+        Task {
+            for url in urls { await appState.addSource(url: url) }
+        }
+    }
+
     private func pickAuxiliaryFiles() {
         let exts = state.source == .musicBee ? ["m3u8", "m3u", "xspf"] : ["xml"]
         let urls = NativeFilePanels.chooseMultipleFiles(
@@ -1001,6 +1049,8 @@ public struct ImportWizardSheet: View {
         } catch where run != dryRunCount {
             return
         } catch {
+            // The preview from before belongs to other files or options and must not be imported now.
+            state.dryRunSummary = nil
             errorMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not compute import preview."))
         }
     }
@@ -1009,6 +1059,7 @@ public struct ImportWizardSheet: View {
         guard let url = state.primaryFileURL, let summary = state.dryRunSummary, !isApplyingImport else { return }
         errorMessage = nil
         applyCompletedMessage = nil
+        folderWithoutAccess = nil
         // Matched against this library, so it must not be saved into another one.
         guard appState.beginWriteOperation() else {
             errorMessage = String(localized: "Library switch in progress.")
@@ -1035,6 +1086,14 @@ public struct ImportWizardSheet: View {
             let playlistCount = diff.newPlaylists.count + diff.updatedPlaylists.count
                 + diff.newSmartPlaylists.count + diff.updatedSmartPlaylists.count
             applyCompletedMessage = String(localized: "Added \(countText(result.addedTracks.count, "track")), updated \(countText(result.updatedTracks.count, "track")) and \(countText(playlistCount, "playlist")).")
+            // On its own: a drive that does not answer must not keep the import from being finished.
+            let songs = result.addedTracks + result.updatedTracks, sources = appState.sources
+            Task {
+                folderWithoutAccess = await Task.detached(priority: .userInitiated) { () -> URL? in
+                    guard ImportWizardEngine.needsFolderAccess(songs, sources: sources) else { return nil }
+                    return AppleMusicDirectLibraryImporter.computeCommonParentFolder(for: songs.map(\.filePath)) ?? URL(fileURLWithPath: "/")
+                }.value
+            }
         } catch {
             errorMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not complete the library import."))
         }

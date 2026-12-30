@@ -420,7 +420,7 @@ public enum PlaylistFileIO {
         parser.shouldResolveExternalEntities = false
         parser.delegate = delegate
         guard parser.parse() else {
-            throw SonoKeepError.tagParseFailure(String(localized: "Failed to parse XSPF XML: \(parser.parserError?.localizedDescription ?? String(localized: "Unknown error"))"))
+            throw PlaylistFileError(String(localized: "The file couldn't be read because its data appears damaged."))
         }
         return ImportedPlaylist(
             name: delegate.playlistTitle ?? defaultName,
@@ -568,8 +568,9 @@ public enum PlaylistFileIO {
         lazy var byFilename = Dictionary(grouping: library) { ($0.filePath as NSString).lastPathComponent.lowercased() }
         return entries.map { entry -> UUID? in
             let path = entry.filePath.lowercased()
-            let candidates = byPath[path] ?? byFilename[(path as NSString).lastPathComponent] ?? []
-            guard candidates.count > 1 else { return candidates.first?.id }
+            let samePath = byPath[path]
+            let candidates = samePath ?? byFilename[(path as NSString).lastPathComponent] ?? []
+            guard candidates.count > 1 || (samePath == nil && !candidates.isEmpty) else { return candidates.first?.id }
             let wanted = path.split(separator: "/").reversed()
             let title = entry.title?.lowercased()
             // An artist with " - " in the name was cut at the wrong place when the file was read.
@@ -587,6 +588,12 @@ public enum PlaylistFileIO {
             for candidate in candidates.dropFirst() {
                 let candidateScore = score(candidate)
                 if candidateScore > bestScore { (best, bestScore) = (candidate, candidateScore) }
+            }
+            // "01 Track.mp3" of another album: other folders, another title and another length.
+            if samePath == nil, bestScore == (1, 0, 0), let title, let seconds = entry.durationSeconds, seconds > 0,
+               best.effectiveDurationSeconds > 0, abs(seconds - best.effectiveDurationSeconds) > 5,
+               title != ((path as NSString).lastPathComponent as NSString).deletingPathExtension {
+                return nil
             }
             return best.id
         }

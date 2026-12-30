@@ -43,22 +43,21 @@ public enum SwinsianImporter {
         var db: OpaquePointer?
         let openRC = sqlite3_open_v2(sqliteURL.path, &db, SQLITE_OPEN_READONLY, nil)
         guard openRC == SQLITE_OK, let db else {
-            let msg = db.flatMap { String(cString: sqlite3_errmsg($0)) } ?? "code \(openRC)"
             if let db { sqlite3_close(db) }
-            throw SonoKeepError.tagParseFailure("Unable to open Swinsian Library.sqlite read-only: \(msg)")
+            throw PlaylistFileError(String(localized: "Could not read Swinsian library."))
         }
         defer { sqlite3_close(db) }
 
         let tables = fetchTableNames(db: db)
         guard let trackTable = findTable(named: ["track", "tracks"], in: tables) else {
-            throw SonoKeepError.tagParseFailure("Swinsian Library.sqlite does not contain a 'track' table")
+            throw PlaylistFileError(String(localized: "Could not read Swinsian library."))
         }
 
         let trackCols = fetchColumnNames(db: db, table: trackTable)
         let idCol = firstColumn(["track_id", "id", "rowid"], in: trackCols) ?? "rowid"
         let pathCol = firstColumn(["path", "filepath", "location"], in: trackCols)
         guard let pathCol else {
-            throw SonoKeepError.tagParseFailure("Swinsian '\(trackTable)' table is missing a path column")
+            throw PlaylistFileError(String(localized: "Could not read Swinsian library."))
         }
 
         let titleCol = firstColumn(["title", "name"], in: trackCols)
@@ -119,8 +118,7 @@ public enum SwinsianImporter {
         let trackSQL = "SELECT \(selectCols.joined(separator: ", ")) FROM \(trackTable) ORDER BY \(idCol) ASC"
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, trackSQL, -1, &stmt, nil) == SQLITE_OK, let trackStmt = stmt else {
-            let msg = String(cString: sqlite3_errmsg(db))
-            throw SonoKeepError.tagParseFailure("Failed to query Swinsian tracks: \(msg)")
+            throw PlaylistFileError(String(localized: "Could not read Swinsian library."))
         }
         defer { sqlite3_finalize(trackStmt) }
 
@@ -205,7 +203,7 @@ public enum SwinsianImporter {
         }
         // Half a library must not pass for a whole one.
         guard step == SQLITE_DONE else {
-            throw SonoKeepError.tagParseFailure("Failed to query Swinsian tracks: \(String(cString: sqlite3_errmsg(db)))")
+            throw PlaylistFileError(String(localized: "Could not read Swinsian library."))
         }
 
         // Read manual playlists & playlist tracks if present

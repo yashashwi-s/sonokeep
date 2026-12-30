@@ -307,13 +307,13 @@ public struct ImportExportView: View {
 
                     if !parsed.warnings.isEmpty {
                         VStack(alignment: .leading, spacing: 2) {
-                            ForEach(Array(parsed.warnings.prefix(5).enumerated()), id: \.offset) { _, w in
+                            ForEach(Array(parsed.warnings.prefix(100).enumerated()), id: \.offset) { _, w in
                                 Text("Warning: \(w)")
                                     .font(.caption2)
                                     .foregroundStyle(palette.secondaryInk)
                             }
-                            if parsed.warnings.count > 5 {
-                                let remaining = parsed.warnings.count - 5
+                            if parsed.warnings.count > 100 {
+                                let remaining = parsed.warnings.count - 100
                                 Text("+ \(countText(remaining, "more warning"))")
                                     .font(.caption2)
                                     .foregroundStyle(palette.tertiaryInk)
@@ -436,13 +436,13 @@ public struct ImportExportView: View {
 
                     if !parsed.warnings.isEmpty {
                         VStack(alignment: .leading, spacing: 2) {
-                            ForEach(Array(parsed.warnings.prefix(5).enumerated()), id: \.offset) { _, w in
+                            ForEach(Array(parsed.warnings.prefix(100).enumerated()), id: \.offset) { _, w in
                                 Text("Warning: \(w)")
                                     .font(.caption2)
                                     .foregroundStyle(palette.secondaryInk)
                             }
-                            if parsed.warnings.count > 5 {
-                                let remaining = parsed.warnings.count - 5
+                            if parsed.warnings.count > 100 {
+                                let remaining = parsed.warnings.count - 100
                                 Text("+ \(countText(remaining, "more warning"))")
                                     .font(.caption2)
                                     .foregroundStyle(palette.tertiaryInk)
@@ -1088,19 +1088,36 @@ public struct ImportExportView: View {
         var library = library
         if !remapFrom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             let rules = [PathRemappingRule(from: remapFrom, to: remapTo)]
-            for index in library.tracks.indices {
-                library.tracks[index].filePath = ImporterPathRemapper.remap(library.tracks[index].filePath, rules: rules).path
-            }
+            let tracks = library.tracks
+            library.tracks = await Task.detached(priority: .userInitiated) {
+                tracks.map { track in
+                    var track = track
+                    track.filePath = ImporterPathRemapper.remap(track.filePath, rules: rules).path
+                    return track
+                }
+            }.value
         }
         return try await appState.importLibrary(library)
     }
 
     /// What changed in this library, not how much the file holds: imported a second time, nothing does.
-    private func importSummary(_ result: IncrementalImportApplyResult) -> String {
+    /// What was left out only now, such as songs of a PC, is said as well.
+    private func importSummary(_ result: IncrementalImportApplyResult, warningsBefore: [String]) -> String {
         let diff = result.diff
         let playlistCount = diff.newPlaylists.count + diff.updatedPlaylists.count
             + diff.newSmartPlaylists.count + diff.updatedSmartPlaylists.count
-        return String(localized: "Added \(countText(result.addedTracks.count, "track")), updated \(countText(result.updatedTracks.count, "track")) and \(countText(playlistCount, "playlist")).")
+        let summary = String(localized: "Added \(countText(result.addedTracks.count, "track")), updated \(countText(result.updatedTracks.count, "track")) and \(countText(playlistCount, "playlist")).")
+        return ([summary] + diff.warnings.filter { !warningsBefore.contains($0) }.prefix(3)).joined(separator: " ")
+    }
+
+    /// Imported songs that SonoKeep may not read need their folder in SonoKeep. The banner says so once that is known.
+    private func sayWhetherAFolderIsMissing(for result: IncrementalImportApplyResult, after summary: String) {
+        let songs = result.addedTracks + result.updatedTracks, sources = appState.sources
+        Task {
+            let isMissing = await Task.detached(priority: .userInitiated) { ImportWizardEngine.needsFolderAccess(songs, sources: sources) }.value
+            guard isMissing, statusBanner == summary else { return }
+            statusBanner = summary + " " + String(localized: "Choose one or more music folders so SonoKeep can read and play your local audio files.")
+        }
     }
 
     private func pickAndParseITunesXML() {
@@ -1136,8 +1153,10 @@ public struct ImportExportView: View {
         defer { appState.musicRoot.runningWork.end(work) }
 
         do {
-            let summary = importSummary(try await importLibrary(parsed, remapFrom: itunesRemapFrom, remapTo: itunesRemapTo))
+            let result = try await importLibrary(parsed, remapFrom: itunesRemapFrom, remapTo: itunesRemapTo)
+            let summary = importSummary(result, warningsBefore: parsed.warnings)
             statusBanner = summary
+            sayWhetherAFolderIsMissing(for: result, after: summary)
             appState.showToast(String(localized: "Apple Music Import Complete"), detail: summary)
             itunesPreview = nil
         } catch {
@@ -1183,8 +1202,10 @@ public struct ImportExportView: View {
 
         do {
             let library = ITunesImportResult(tracks: parsed.tracks, manualPlaylists: parsed.manualPlaylists, warnings: parsed.warnings)
-            let summary = importSummary(try await importLibrary(library, remapFrom: swinsianRemapFrom, remapTo: swinsianRemapTo))
+            let result = try await importLibrary(library, remapFrom: swinsianRemapFrom, remapTo: swinsianRemapTo)
+            let summary = importSummary(result, warningsBefore: parsed.warnings)
             statusBanner = summary
+            sayWhetherAFolderIsMissing(for: result, after: summary)
             appState.showToast(String(localized: "Swinsian Import Complete"), detail: summary)
             swinsianPreview = nil
         } catch {

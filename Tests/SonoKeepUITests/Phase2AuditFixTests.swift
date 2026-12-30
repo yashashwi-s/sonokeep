@@ -147,6 +147,8 @@ final class Phase2AuditFixTests: XCTestCase {
             artists: ["Miles Davis"],
             album: "New Album"
         )
+        // 4) A song of a PC: no path on a Mac, so it is neither added nor called merged
+        let incomingFromPC = Track(filePath: "C:/Users/someone/Music/03 PC.mp3", format: .mp3, title: "PC")
         let incomingUnmatchedNew = Track(
             filePath: "/Users/someone/OtherFolder/02 Standalone.mp3",
             format: .mp3,
@@ -161,7 +163,7 @@ final class Phase2AuditFixTests: XCTestCase {
         )
         let preview = AppleMusicDirectImportResult(
             importResult: ITunesImportResult(
-                tracks: [incomingMerged, incomingMatchedNew, incomingUnmatchedNew],
+                tracks: [incomingMerged, incomingMatchedNew, incomingUnmatchedNew, incomingFromPC],
                 manualPlaylists: [importedPlaylist],
                 smartPlaylists: [],
                 folders: []

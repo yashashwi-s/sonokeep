@@ -889,6 +889,36 @@ final class EverydayUseRegressionTests: XCTestCase {
         XCTAssertEqual(summary.totalChangeCount, 6)
     }
 
+    /// The import preview grouped and sorted every change again at each redraw. Now it keeps the first 40 songs.
+    func testTheImportPreviewKeepsTheSongsItShows() {
+        let diffs = (0..<100).reversed().flatMap { number in
+            ["Rating", "Loved"].map { field in
+                ImportFieldDiff(trackTitle: "\(number)", filePath: String(format: "/Music/%03d.mp3", number), fieldName: field, oldValue: "a", newValue: "b")
+            }
+        }
+        let summary = ImportDryRunSummary(
+            source: .appleMusic, sourceURL: URL(fileURLWithPath: "/Library.xml"), addedTrackCount: 0, changedTrackCount: 100,
+            removedTrackCount: 0, addedPlaylistCount: 0, updatedPlaylistCount: 0, protectedArtworkCount: 0,
+            skippedConflictCount: 0, fieldDiffs: diffs, warnings: []
+        )
+        XCTAssertEqual(summary.songsWithDiffsCount, 100)
+        XCTAssertEqual(summary.shownDiffs.map { $0.map(\.trackTitle) }, (0..<40).map { ["\($0)", "\($0)"] })
+    }
+
+    /// MusicBee and the others open no folder, so all songs were imported and none could be played, without a word.
+    func testAnImportAsksForTheMusicFolderWhenItsSongsCannotBeRead() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("Readable-\(UUID().uuidString).mp3")
+        try Data("song".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let here = Track(filePath: file.path, title: "Here"), closed = Track(filePath: "/Volumes/Closed/a.mp3", title: "Closed")
+        XCTAssertFalse(ImportWizardEngine.needsFolderAccess([], sources: []))
+        XCTAssertFalse(ImportWizardEngine.needsFolderAccess([here, here], sources: []))
+        XCTAssertTrue(ImportWizardEngine.needsFolderAccess([here, closed], sources: []))
+        // Its folder is in SonoKeep, and only the drive is away.
+        let folder = LibrarySource(name: "Closed", rootPath: "/Volumes/Closed")
+        XCTAssertFalse(ImportWizardEngine.needsFolderAccess([here, closed], sources: [folder]))
+    }
+
     func testTheCueSheetsOfALibraryAreListedOnce() {
         var songs = MacRobot.songs(6)
         songs[1].cueSheetPath = "/Records/b.cue"
