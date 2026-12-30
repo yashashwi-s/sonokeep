@@ -250,6 +250,27 @@ final class PlayGoesOnTests: XCTestCase {
         XCTAssertTrue(hasMoreAgain)
     }
 
+    /// The rows after the playing song were taken out one by one. At its end the music stopped, and then the new songs came.
+    func testAutoDJIsWaitedForAtTheEndOfTheQueue() async throws {
+        try await addSilentRows(40)
+        state.updateAutoDJRules {
+            $0.refillBatchSize = 5
+            $0.minRating = 0
+            $0.recentlyPlayedHours = 0
+            $0.artistSeparation = 0
+        }
+        state.queueManager.replaceQueue([songs[0].id, songs[1].id], startAt: 0)
+        state.syncQueueSnapshot()
+        state.currentTrack = songs[0]
+        state.playbackStatus = .playing
+        await state.startContinuousAutoDJ(seed: .neverPlayed)
+        while state.queueManager.queue.count > 1 { state.removeQueueItem(at: 1) }
+        XCTAssertEqual(state.autoDJRunState, .running)
+        await state.handleTrackDidFinish(songs[0])
+        XCTAssertGreaterThan(state.queueManager.currentIndex ?? 0, 0)
+        state.playbackStatus = .stopped
+    }
+
     /// A hotkey or a remote control for Previous put the song that was paused for the radio back to its beginning.
     func testPreviousWhileTheRadioIsHeardLeavesThePausedSong() async throws {
         songs = MacRobot.songs(2)

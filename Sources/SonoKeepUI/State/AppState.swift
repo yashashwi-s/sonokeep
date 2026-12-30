@@ -6877,6 +6877,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
 
+        // Auto-DJ is still choosing what follows, for example after the last songs were taken out of the queue.
+        if autoDJRunState.isRunning, queueManager.trackIDWhenSongEnds == nil, let choosing = autoDJTopUpTask {
+            await choosing.value
+            guard playbackCommandCount == commandCount else { return }
+        }
         await advanceToNextPlayableTrack()
         // Nothing came after the song that broke off, so Play goes on in it.
         if brokeOff, playbackCommandCount == commandCount, playbackEngine.status == .stopped,
