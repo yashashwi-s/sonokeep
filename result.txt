@@ -1,0 +1,82 @@
+mac: build success, tests failure
+lab: error: 02 asian | 7 zh_Hans_CN raw: circles 0 equals 0 unsymmetric 0, 2.17 us 
+lab: error: 02 asian | 8 de_DE folded 1: circles 0 equals 0 unsymmetric 0, 6.60 us 
+lab: error: 02 asian | 8 es_ES folded 1: circles 0 equals 0 unsymmetric 0, 6.36 us 
+lab: error: 02 asian | 8 fr_FR folded 1: circles 0 equals 0 unsymmetric 0, 6.30 us 
+lab: error: 02 asian | 8 ja_JP folded 1: circles 0 equals 0 unsymmetric 0, 6.93 us 
+lab: error: 02 asian | 8 ko_KR folded 1: circles 0 equals 0 unsymmetric 0, 6.02 us 
+lab: error: 02 asian | 8 sv_SE folded 1: circles 0 equals 0 unsymmetric 0, 5.96 us 
+lab: error: 02 asian | 8 zh_Hans_CN folded 1: circles 0 equals 0 unsymmetric 0, 6.33 us 
+lab: error: 02 german | 0 as now: circles 79 equals 0 unsymmetric 504, 0.48 us U "Größe" "Groß Weiß" 1 1 ; C "Grosser b Spass" "Groß der Weiss" "Große Füße Groß" -1 1 ; U "Größe Straßen" "Große" 1 1
+lab: error: 02 german | 1 sharp s: circles 0 equals 0 unsymmetric 0, 2.97 us 
+lab: error: 02 german | 2 compat: circles 0 equals 0 unsymmetric 0, 3.82 us 
+lab: error: 02 german | 3 ae oe: circles 0 equals 0 unsymmetric 0, 8.58 us 
+lab: error: 02 german | 4 no forced: circles 79 equals 0 unsymmetric 504, 2.63 us U "Größe" "Groß Weiß" 1 1 ; C "Grosser b Spass" "Groß der Weiss" "Große Füße Groß" -1 1 ; U "Größe Straßen" "Große" 1 1
+lab: error: 02 german | 5 no numeric: circles 79 equals 0 unsymmetric 504, 2.31 us U "Größe" "Groß Weiß" 1 1 ; C "Grosser b Spass" "Groß der Weiss" "Große Füße Groß" -1 1 ; U "Größe Straßen" "Große" 1 1
+lab: error: 02 german | 6 localizedCompare: circles 0 equals 0 unsymmetric 0, 0.45 us 
+lab: error: 02 german | 7 de_DE raw: circles 79 equals 0 unsymmetric 504, 1.78 us U "Größe" "Groß Weiß" 1 1 ; C "Grosser b Spass" "Groß der Weiss" "Große Füße Groß" -1 1 ; U "Größe Straßen" "Große" 1 1
+lab: error: 02 german | 7 es_ES raw: circles 79 equals 0 unsymmetric 504, 1.86 us U "Größe" "Groß Weiß" 1 1 ; C "Grosser b Spass" "Groß der Weiss" "Große Füße Groß" -1 1 ; U "Größe Straßen" "Große" 1 1
+lab: error: 02 german | 7 fr_FR raw: circles 79 equals 0 unsymmetric 504, 1.79 us U "Größe" "Groß Weiß" 1 1 ; C "Grosser b Spass" "Groß der Weiss" "Große Füße Groß" -1 1 ; U "Größe Straßen" "Große" 1 1
+lab: error: 02 german | 7 ja_JP raw: circles 79 equals 0 unsymmetric 504, 1.82 us U "Größe" "Groß Weiß" 1 1 ; C "Grosser b Spass" "Groß der Weiss" "Große Füße Groß" -1 1 ; U "Größe Straßen" "Große" 1 1
+lab: error: 02 german | 7 ko_KR raw: circles 79 equals 0 unsymmetric 504, 1.86 us U "Größe" "Groß Weiß" 1 1 ; C "Grosser b Spass" "Groß der Weiss" "Große Füße Groß" -1 1 ; U "Größe Straßen" "Große" 1 1
+lab: error: 02 german | 7 sv_SE raw: circles 39 equals 0 unsymmetric 0, 1.74 us C "Grosser b Spass" "Groß der Weiss" "Große Füße Groß" -1 1 ; C "Groß Straße Straße" "Große Spaß" "Grosser Straße" -1 1 ; C "Gross in" "Groß 2" "Grosser b" 1 -1
+lab: error: 02 german | 7 zh_Hans_CN raw: circles 79 equals 0 unsymmetric 504, 1.95 us U "Größe" "Groß Weiß" 1 1 ; C "Grosser b Spass" "Groß der Weiss" "Große Füße Groß" -1 1 ; U "Größe Straßen" "Große" 1 1
+lab: error: 02 german | 8 de_DE folded 1: circles 0 equals 0 unsymmetric 0, 4.78 us 
+lab: error: 02 german | 8 es_ES folded 1: circles 0 equals 0 unsymmetric 0, 4.74 us 
+lab: error: 02 german | 8 fr_FR folded 1: circles 0 equals 0 unsymmetric 0, 4.62 us 
+lab: error: 02 german | 8 ja_JP folded 1: circles 0 equals 0 unsymmetric 0, 4.49 us 
+lab: error: 02 german | 8 ko_KR folded 1: circles 0 equals 0 unsymmetric 0, 5.92 us 
+lab: error: 02 german | 8 sv_SE folded 1: circles 0 equals 0 unsymmetric 0, 4.83 us 
+lab: error: 02 german | 8 zh_Hans_CN folded 1: circles 0 equals 0 unsymmetric 0, 4.64 us 
+lab: error: 02 latin | 0 as now: circles 0 equals 0 unsymmetric 6, 0.57 us U "eÆnima" "è(Live)ﬁn" -1 -1 ; U "CafeÆnima\'n\'" "Café é" -1 -1 ; U "AÆnimaé" "åDvorakOeuvre" 1 1
+lab: error: 02 latin | 1 sharp s: circles 0 equals 0 unsymmetric 6, 2.87 us U "eÆnima" "è(Live)ﬁn" -1 -1 ; U "CafeÆnima\'n\'" "Café é" -1 -1 ; U "AÆnimaé" "åDvorakOeuvre" 1 1
+lab: error: 02 latin | 2 compat: circles 0 equals 0 unsymmetric 5, 4.12 us U "eÆnima" "è(Live)ﬁn" -1 -1 ; U "CafeÆnima\'n\'" "Café é" -1 -1 ; U "AÆnimaé" "åDvorakOeuvre" 1 1
+lab: error: 02 latin | 3 ae oe: circles 0 equals 0 unsymmetric 0, 8.98 us 
+lab: error: 02 latin | 4 no forced: circles 0 equals 0 unsymmetric 8, 3.24 us U "eÆnima" "è(Live)ﬁn" -1 -1 ; U "CafeÆnima\'n\'" "Café é" -1 -1 ; U "CafeÆnimaŁódź" "CAFÉ ﬁn Bjork" -1 -1
+lab: error: 02 latin | 5 no numeric: circles 0 equals 0 unsymmetric 6, 2.83 us U "eÆnima" "è(Live)ﬁn" -1 -1 ; U "CafeÆnima\'n\'" "Café é" -1 -1 ; U "AÆnimaé" "åDvorakOeuvre" 1 1
+lab: error: 02 latin | 6 localizedCompare: circles 0 equals 0 unsymmetric 0, 0.60 us 
+lab: error: 02 latin | 7 de_DE raw: circles 0 equals 0 unsymmetric 6, 2.10 us U "eÆnima" "è(Live)ﬁn" -1 -1 ; U "CafeÆnima\'n\'" "Café é" -1 -1 ; U "AÆnimaé" "åDvorakOeuvre" 1 1
+lab: error: 02 latin | 7 es_ES raw: circles 0 equals 0 unsymmetric 6, 2.02 us U "eÆnima" "è(Live)ﬁn" -1 -1 ; U "CafeÆnima\'n\'" "Café é" -1 -1 ; U "AÆnimaé" "åDvorakOeuvre" 1 1
+lab: error: 02 latin | 7 fr_FR raw: circles 0 equals 0 unsymmetric 6, 1.87 us U "eÆnima" "è(Live)ﬁn" -1 -1 ; U "CafeÆnima\'n\'" "Café é" -1 -1 ; U "AÆnimaé" "åDvorakOeuvre" 1 1
+lab: error: 02 latin | 7 ja_JP raw: circles 0 equals 0 unsymmetric 6, 1.76 us U "eÆnima" "è(Live)ﬁn" -1 -1 ; U "CafeÆnima\'n\'" "Café é" -1 -1 ; U "AÆnimaé" "åDvorakOeuvre" 1 1
+lab: error: 02 latin | 7 ko_KR raw: circles 0 equals 0 unsymmetric 6, 1.96 us U "eÆnima" "è(Live)ﬁn" -1 -1 ; U "CafeÆnima\'n\'" "Café é" -1 -1 ; U "AÆnimaé" "åDvorakOeuvre" 1 1
+lab: error: 02 latin | 7 sv_SE raw: circles 3 equals 0 unsymmetric 10, 1.85 us U "Aŉ" "å" 1 1 ; C "Aŉ" "å" "Cafe fin Ⅳ" 1 -1 ; U "åOeuvreñu" "AÆnima" 1 1
+lab: error: 02 latin | 7 zh_Hans_CN raw: circles 2 equals 0 unsymmetric 6, 1.97 us U "eÆnima" "è(Live)ﬁn" -1 -1 ; C "CAFÉ" "Cafe" "Café" -1 1 ; C "Café" "Cafe" "CAFÉ" 1 -1
+lab: error: 02 latin | 8 de_DE folded 1: circles 0 equals 0 unsymmetric 6, 4.32 us U "eÆnima" "è(Live)ﬁn" -1 -1 ; U "CafeÆnima\'n\'" "Café é" -1 -1 ; U "AÆnimaé" "åDvorakOeuvre" 1 1
+lab: error: 02 latin | 8 es_ES folded 1: circles 0 equals 0 unsymmetric 6, 4.49 us U "eÆnima" "è(Live)ﬁn" -1 -1 ; U "CafeÆnima\'n\'" "Café é" -1 -1 ; U "AÆnimaé" "åDvorakOeuvre" 1 1
+lab: error: 02 latin | 8 fr_FR folded 1: circles 0 equals 0 unsymmetric 6, 4.77 us U "eÆnima" "è(Live)ﬁn" -1 -1 ; U "CafeÆnima\'n\'" "Café é" -1 -1 ; U "AÆnimaé" "åDvorakOeuvre" 1 1
+lab: error: 02 latin | 8 ja_JP folded 1: circles 0 equals 0 unsymmetric 6, 4.37 us U "eÆnima" "è(Live)ﬁn" -1 -1 ; U "CafeÆnima\'n\'" "Café é" -1 -1 ; U "AÆnimaé" "åDvorakOeuvre" 1 1
+lab: error: 02 latin | 8 ko_KR folded 1: circles 0 equals 0 unsymmetric 6, 4.49 us U "eÆnima" "è(Live)ﬁn" -1 -1 ; U "CafeÆnima\'n\'" "Café é" -1 -1 ; U "AÆnimaé" "åDvorakOeuvre" 1 1
+lab: error: 02 latin | 8 sv_SE folded 1: circles 3 equals 0 unsymmetric 10, 4.47 us U "Aŉ" "å" 1 1 ; C "Aŉ" "å" "Cafe fin Ⅳ" 1 -1 ; U "åOeuvreñu" "AÆnima" 1 1
+lab: error: 02 latin | 8 zh_Hans_CN folded 1: circles 2 equals 0 unsymmetric 6, 4.43 us U "eÆnima" "è(Live)ﬁn" -1 -1 ; C "CAFÉ" "Cafe" "Café" -1 1 ; C "Café" "Cafe" "CAFÉ" 1 -1
+lab: error: 02 odd | 0 as now: circles 1 equals 0 unsymmetric 24, 0.86 us U "Große" "Größe“" 1 1 ; U "Größe the Vol. 10" "Große" 1 1 ; U "Größe*™" "Große" 1 1
+lab: error: 02 odd | 1 sharp s: circles 0 equals 0 unsymmetric 1, 4.28 us U "n４" "ñ a" -1 -1
+lab: error: 02 odd | 2 compat: circles 0 equals 0 unsymmetric 0, 5.05 us 
+lab: error: 02 odd | 3 ae oe: circles 0 equals 0 unsymmetric 0, 9.16 us 
+lab: error: 02 odd | 4 no forced: circles 1 equals 0 unsymmetric 34, 2.46 us U "Große" "Größe“" 1 1 ; U "Größe the Vol. 10" "Große" 1 1 ; U "Größe*™" "Große" 1 1
+lab: error: 02 odd | 5 no numeric: circles 1 equals 0 unsymmetric 24, 2.27 us U "Große" "Größe“" 1 1 ; U "Größe the Vol. 10" "Große" 1 1 ; U "Größe*™" "Große" 1 1
+lab: error: 02 odd | 6 localizedCompare: circles 0 equals 0 unsymmetric 0, 0.49 us 
+lab: error: 02 odd | 7 de_DE raw: circles 1 equals 0 unsymmetric 24, 1.71 us U "Große" "Größe“" 1 1 ; U "Größe the Vol. 10" "Große" 1 1 ; U "Größe*™" "Große" 1 1
+lab: error: 02 odd | 7 es_ES raw: circles 1 equals 0 unsymmetric 23, 1.98 us U "Große" "Größe“" 1 1 ; U "Größe the Vol. 10" "Große" 1 1 ; U "Größe*™" "Große" 1 1
+lab: error: 02 odd | 7 fr_FR raw: circles 1 equals 0 unsymmetric 24, 1.71 us U "Große" "Größe“" 1 1 ; U "Größe the Vol. 10" "Große" 1 1 ; U "Größe*™" "Große" 1 1
+lab: error: 02 odd | 7 ja_JP raw: circles 1 equals 0 unsymmetric 24, 1.76 us U "Große" "Größe“" 1 1 ; U "Größe the Vol. 10" "Große" 1 1 ; U "Größe*™" "Große" 1 1
+lab: error: 02 odd | 7 ko_KR raw: circles 1 equals 0 unsymmetric 23, 1.72 us U "Große" "Größe“" 1 1 ; U "Größe the Vol. 10" "Große" 1 1 ; U "Größe*™" "Große" 1 1
+lab: error: 02 odd | 7 sv_SE raw: circles 0 equals 0 unsymmetric 5, 1.87 us U "n４" "ñ a" -1 -1 ; U "Größe ñ 1/2" "GroßStraße한국" 1 1 ; U "Å" "Aがく" 1 1
+lab: error: 02 odd | 7 zh_Hans_CN raw: circles 1 equals 0 unsymmetric 24, 1.72 us U "Große" "Größe“" 1 1 ; U "Größe the Vol. 10" "Große" 1 1 ; U "Größe*™" "Große" 1 1
+lab: error: 02 odd | 8 de_DE folded 1: circles 0 equals 0 unsymmetric 1, 4.00 us U "n４" "ñ a" -1 -1
+lab: error: 02 odd | 8 es_ES folded 1: circles 0 equals 0 unsymmetric 0, 5.37 us 
+lab: error: 02 odd | 8 fr_FR folded 1: circles 0 equals 0 unsymmetric 1, 4.01 us U "n４" "ñ a" -1 -1
+lab: error: 02 odd | 8 ja_JP folded 1: circles 0 equals 0 unsymmetric 1, 4.01 us U "n４" "ñ a" -1 -1
+lab: error: 02 odd | 8 ko_KR folded 1: circles 0 equals 0 unsymmetric 1, 4.10 us U "n４" "ñ a" -1 -1
+lab: error: 02 odd | 8 sv_SE folded 1: circles 0 equals 0 unsymmetric 2, 4.17 us U "n４" "ñ a" -1 -1 ; U "Å" "Aがく" 1 1
+lab: error: 02 odd | 8 zh_Hans_CN folded 1: circles 0 equals 0 unsymmetric 1, 4.61 us U "n４" "ñ a" -1 -1
+lab: error: 03 "サ" "さ": 1 0
+lab: error: 03 "①" "1": 1 1
+lab: error: 03 "A" "a": 1 0
+lab: error: 03 "Ａ" "A": 1 0
+lab: error: 03 "a​" "a": 1 1
+lab: error: 03 "æ" "ae": 1 1
+lab: error: 03 "é" "é": -1 0
+lab: error: 03 "é" "e": 1 1
+lab: error: 03 "Groß" "Gross": 1 0
+No crash report was written: the tests failed without a crash.
