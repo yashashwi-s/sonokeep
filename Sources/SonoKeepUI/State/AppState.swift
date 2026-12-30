@@ -10966,6 +10966,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     $0.id != song.id && !taken.contains($0.id) && $0.dateAdded >= song.dateAdded
                         && abs($0.dateModified.timeIntervalSince(song.dateModified)) < 1
                         && ($0.cueSheetPath == nil) == (song.cueSheetPath == nil)
+                        // Two WAV files written in one second can have the same size and length and be two songs.
+                        && (($0.filePath as NSString).lastPathComponent == (song.filePath as NSString).lastPathComponent
+                            || (!song.title.isEmpty && $0.title == song.title && $0.artistDisplay == song.artistDisplay))
                         && FileManager.default.fileExists(atPath: $0.filePath)
                 }
                 if let copy = Self.rowOfMovedSong(song, nowAt: URL(fileURLWithPath: song.filePath), among: matches) {
