@@ -44,6 +44,42 @@ final class FolderFaultTests: XCTestCase {
         XCTAssertTrue(isRead, "\(after.allTracks.count) songs, \(after.sources.count) folders")
     }
 
+    /// The watcher only tells about what happens while SonoKeep runs.
+    func testWhatWasCopiedAndDeletedWhileSonoKeepWasClosedIsFoundAtTheNextStart() async throws {
+        let (app, music) = try folders()
+        // From long ago, so its own date says nothing about when it came into the folder.
+        let old = music.deletingLastPathComponent().appendingPathComponent("Downloads/Album", isDirectory: true)
+        try TestFixtures.writeTaggedWAV(to: old.appendingPathComponent("old.wav"), title: "Old")
+        let before = await start(app)
+        await before.addSource(url: music)
+        XCTAssertEqual(before.allTracks.count, 2)
+        let firstScan = try XCTUnwrap(before.sources.first?.lastScanDate)
+        await before.waitForPendingSavesForTesting()
+        before.folderWatcher.stopAll()
+        before.database.closeSynchronously()
+
+        func startAgain() async -> AppState {
+            let state = AppState(appDataDirectory: app, inMemory: false, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+            state.pauseBeforeLookingForChanges = .zero
+            await state.ensureBootstrapped()
+            let database = state.database
+            addTeardownBlock { database.closeSynchronously() }
+            return state
+        }
+        let unchanged = await startAgain()
+        try await Task.sleep(for: .milliseconds(800))
+        XCTAssertEqual(try XCTUnwrap(unchanged.sources.first?.lastScanDate).timeIntervalSince(firstScan), 0, accuracy: 0.01, "nothing to scan")
+        unchanged.folderWatcher.stopAll()
+        unchanged.database.closeSynchronously()
+
+        try FileManager.default.moveItem(at: old, to: music.appendingPathComponent("Album", isDirectory: true))
+        try FileManager.default.removeItem(at: music.appendingPathComponent("song0.wav"))
+        let after = await startAgain()
+        let isFound = await eventually { Set(after.allTracks.filter { !$0.isOffline }.map(\.title)) == ["Song 1", "Old"] }
+        XCTAssertTrue(isFound, "\(after.allTracks.map { ($0.title, $0.isOffline) })")
+        XCTAssertEqual(after.allTracks.count, 3, "the deleted song keeps its row")
+    }
+
     /// Quit while the first folder is read must not forget the others, so all are in the library before that.
     func testFoldersChosenOrDroppedTogetherAreAllKnownBeforeTheFirstOneIsRead() async throws {
         for areDropped in [false, true] {

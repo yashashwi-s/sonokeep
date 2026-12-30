@@ -905,6 +905,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     private var sourceIDsToRescan: Set<UUID> = []
     /// Sources that are there, but whose folder macOS did not let SonoKeep read at the last scan.
     @Published internal var unreadableSourceIDs: Set<UUID> = []
+    /// After the start the window, its covers and the first songs come first.
+    var pauseBeforeLookingForChanges: Duration = .seconds(5)
     /// Sources scanned since SonoKeep was started, whether to the end or not.
     private var sourceIDsScannedSinceStart: Set<UUID> = []
     /// `fileSongs` that move files into the library now.
@@ -3548,7 +3550,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             let hasMoved = await foldersFound.value
             if activeLibraryGeneration == launchGeneration {
                 if hasMoved { await reloadTracksFromDatabase() }
-                startFolderWatchers()
+                startFolderWatchers(isLaunch: true)
                 // Audit #5: Run temp-file sweep & case-swap recovery at background priority with a 1-hour minimum age
                 // so startup never blocks walking a NAS or large spinning drive.
                 let startupManagedDirs = self.sources.compactMap { source -> URL? in
@@ -10008,7 +10010,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         return rootPath == normalizedMount || rootPath.hasPrefix(normalizedMount + "/")
     }
 
-    internal func startFolderWatchers() {
+    internal func startFolderWatchers(isLaunch: Bool = false) {
         folderWatcher.stopAll()
         let watchGeneration = self.activeLibraryGeneration
         let watchDB = self.database
@@ -10058,6 +10060,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 guard let current = self.sources.first(where: { $0.id == source.id }) else { continue }
                 await self.scanSource(current)
             }
+            if isLaunch { await self.scanFoldersChangedWhileClosed(known.map(\.id), generation: watchGeneration, database: watchDB) }
         }
         watcherTask?.cancel()
         let stream = folderWatcher.eventStream()
@@ -10069,6 +10072,57 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                       self.database === watchDB else { break }
                 await self.handleFileWatchEvent(event, expectedGeneration: watchGeneration, targetDatabase: watchDB)
             }
+        }
+    }
+
+    /// The watcher only tells about what happens from now on. What was copied into a folder, changed or deleted there while
+    /// SonoKeep was closed is looked for once after the start. Only a folder with such files is scanned.
+    private func scanFoldersChangedWhileClosed(_ ids: [UUID], generation: UInt64, database db: LibraryDatabase) async {
+        try? await Task.sleep(for: pauseBeforeLookingForChanges)
+        for id in ids {
+            guard !isSwitchingLibrary, activeLibraryGeneration == generation, database === db else { return }
+            guard let source = sources.first(where: { $0.id == id }), source.isOnline, source.watchEnabled,
+                  let lastScan = source.lastScanDate, !sourceIDsScannedSinceStart.contains(id),
+                  !isSampleLibrarySource(source) else { continue }
+            let files = await Task.detached(priority: .utility) { FolderWatcher.snapshotSource(source) }.value
+            guard let rows = try? await db.fetchScanManifest(sourceID: id) else { continue }
+            let hasChanged = await Task.detached(priority: .utility) {
+                Self.hasChanged(source, since: lastScan, files: files, rows: rows)
+            }.value
+            guard hasChanged, !isSwitchingLibrary, activeLibraryGeneration == generation, database === db,
+                  !sourceIDsScannedSinceStart.contains(id),
+                  let current = sources.first(where: { $0.id == id }), current.isOnline, current.watchEnabled else { continue }
+            await scanSource(current)
+        }
+    }
+
+    /// Whether a scan would find something new. `files` are those in the folder now with their dates, `rows` the songs of it.
+    /// A file the library does not have counts only when it came after the last scan, which could not read it otherwise.
+    nonisolated static func hasChanged(
+        _ source: LibrarySource, since lastScan: Date, files: [String: Date], rows: [String: [TrackScanFingerprint]]
+    ) -> Bool {
+        var known: [String: Bool] = [:]
+        // The date of the last change on the disk itself. A song from years ago gets a new one when it is copied, and the
+        // folder around it when that is moved here.
+        func isNew(_ path: String) -> Bool {
+            guard path.count > source.rootPath.count else { return false }
+            if let answer = known[path] { return answer }
+            var info = stat()
+            guard lstat(path, &info) == 0 else { return false }
+            let changed = TimeInterval(info.st_ctimespec.tv_sec) + TimeInterval(info.st_ctimespec.tv_nsec) / 1_000_000_000
+            let answer = changed > lastScan.timeIntervalSince1970 || isNew((path as NSString).deletingLastPathComponent)
+            known[path] = answer
+            return answer
+        }
+        for (path, modified) in files {
+            let isAsSaved = rows[path]?.allSatisfy {
+                !$0.isOffline && ($0.cueSheetPath != nil || abs(modified.timeIntervalSince($0.dateModified)) <= 1)
+            } ?? false
+            if !isAsSaved, isNew(path) { return true }
+        }
+        // Not when the drive was pulled meanwhile. Then nothing is deleted.
+        return FolderWatcher.isSourceOnline(source) && rows.contains { path, songs in
+            files[path] == nil && songs.contains { !$0.isOffline } && isGone(path)
         }
     }
 
