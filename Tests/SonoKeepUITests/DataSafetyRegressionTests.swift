@@ -627,6 +627,41 @@ final class DataSafetyRegressionTests: XCTestCase {
         XCTAssertEqual(stored?.trackIDs, [first.id])
     }
 
+    /// Both sides of a record begin with number 1. A library from before has only the songs of the last side: they keep what the
+    /// user gave them, the others are added, and the next scan changes nothing.
+    func testALibraryThatHadOnlyOneSideOfARecordGetsTheOtherOne() async throws {
+        try writeSong("A.wav", title: "", seconds: 4)
+        try writeSong("B.wav", title: "", seconds: 4)
+        let sheet = musicDir.appendingPathComponent("Record.cue")
+        try ["A", "B"].map { side in
+            "FILE \"\(side).wav\" WAVE\n  TRACK 01 AUDIO\n    TITLE \"\(side)1\"\n    INDEX 01 00:00:00\n"
+                + "  TRACK 02 AUDIO\n    TITLE \"\(side)2\"\n    INDEX 01 00:02:00\n"
+        }.joined().write(to: sheet, atomically: true, encoding: .utf8)
+        let songs = try CueSheetEngine.expandToVirtualTracks(CueSheetEngine.parse(url: sheet), audioURL: musicDir, sourceID: source.id)
+        var known = Array(songs.suffix(2))
+        known[0].rating = 80
+        known[0].playCount = 7
+        known[0].isLoved = true
+        try await state.database.upsertTracks(known)
+        let playlist = ManualPlaylist(name: "Mix", trackIDs: known.map(\.id))
+        try await state.database.upsertManualPlaylist(playlist)
+
+        var ids: [UUID]?
+        for _ in 0..<2 {
+            await state.scanSource(source)
+            let rows = try await allRows()
+            XCTAssertEqual(rows.map(\.title), ["A1", "A2", "B1", "B2"])
+            if let ids { XCTAssertEqual(rows.map(\.id), ids) }
+            ids = rows.map(\.id)
+            let first = try XCTUnwrap(rows.first { $0.id == known[0].id })
+            XCTAssertEqual(first.rating, 80)
+            XCTAssertEqual(first.playCount, 7)
+            XCTAssertTrue(first.isLoved)
+            let stored = try await state.database.fetchManualPlaylist(id: playlist.id)
+            XCTAssertEqual(stored?.trackIDs, known.map(\.id))
+        }
+    }
+
     func testSheetWithAMissingFileDoesNotHideTheOthers() async throws {
         try writeSong("1.wav", title: "", artist: "", album: "")
         try writeSheet("Album.cue", files: [("1.wav", ["One"]), ("missing.wav", ["Two"])])

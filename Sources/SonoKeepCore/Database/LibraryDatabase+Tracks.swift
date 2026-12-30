@@ -696,6 +696,8 @@ extension LibraryDatabase {
             while let next = replacements[last], next != gone, steps < 100 { (last, steps) = (next, steps + 1) }
             replacements[gone] = last
         }
+        // Rows that go into each other in a circle would all be deleted. They stay.
+        replacements = replacements.filter { replacements[$0.value] == nil }
         try withTransaction {
             var kept: [UUID: Track] = [:]
             for (goneID, keptID) in replacements {

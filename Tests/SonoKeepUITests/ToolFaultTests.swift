@@ -187,6 +187,27 @@ final class ToolFaultTests: XCTestCase {
         XCTAssertEqual(cut.first { $0.id == one.id }?.rating, 80)
     }
 
+    /// Both sides of a record begin with number 1. Sorted by number, the sides were mixed: A1, B1, A2, B2.
+    func testTheSidesOfARecordArePlayedOneAfterTheOther() async throws {
+        let state = AppState(inMemory: true)
+        await state.ensureBootstrapped()
+        for secondOfB in ["02", "01"] { // With the same times on both sides the songs come from the library the second time.
+            let folder = try makeFolder()
+            for side in ["A", "B"] {
+                try TestFixtures.writeTaggedWAV(to: folder.appendingPathComponent("Side \(side).wav"), title: "", durationSeconds: 4)
+            }
+            let cue = folder.appendingPathComponent("Record.cue")
+            try [("A", "02"), ("B", secondOfB)].map { side, second in
+                "FILE \"Side \(side).wav\" WAVE\n  TRACK 01 AUDIO\n    TITLE \"\(side)1\"\n    INDEX 01 00:00:00\n"
+                    + "  TRACK 02 AUDIO\n    TITLE \"\(side)2\"\n    INDEX 01 00:\(second):00\n"
+            }.joined().write(to: cue, atomically: true, encoding: .utf8)
+            for _ in 0..<2 {
+                await state.openCueSheet(at: cue)
+                XCTAssertEqual(state.queueTrackIDs.compactMap { state.tracksByID[$0]?.title }, ["A1", "A2", "B1", "B2"])
+            }
+        }
+    }
+
     /// Rippers write a sheet beside finished songs, one file for each. A scan knows that. Dropped on the window or opened in
     /// Finder, every song was in the library twice, the second time without its heart.
     func testASheetBesideFinishedSongsAddsNoSecondOnes() async throws {

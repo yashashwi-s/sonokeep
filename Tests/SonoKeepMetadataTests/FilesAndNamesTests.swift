@@ -72,6 +72,45 @@ final class FilesAndNamesTests: XCTestCase {
         XCTAssertTrue(plan([titled])[0].hasSuffix("/1-07 Song.mp3"))
     }
 
+    /// A pattern for classical music can name a song by its movement. The missing title is no reason to leave that out.
+    func testAMovementWithoutATitleIsNoSongWithoutAName() throws {
+        var song = Track(filePath: folder.appendingPathComponent("New/cd1x.flac").path, title: "", trackNumber: 1)
+        song.work = "Symphony No. 5"
+        song.movement = "Allegro"
+        func name(_ pattern: String) throws -> String {
+            let plan = FileOrganizer.previewOrganizePlan(tracks: [song], rootDirectory: folder, pattern: pattern)
+            return (try XCTUnwrap(plan.first).destinationPath as NSString).lastPathComponent
+        }
+        XCTAssertEqual(try name("%track:02d% [%work% - %movement%][%title%]"), "01 Symphony No. 5 - Allegro.flac")
+        XCTAssertEqual(try name("%track:02d% %title%"), "cd1x.flac")
+        song.movement = " "
+        XCTAssertEqual(try name("%track:02d% [%work% - %movement%][%title%]"), "cd1x.flac")
+    }
+
+    /// Two songs without a title and with the same file name are put into one folder. The next time each stays where it is,
+    /// in whatever order they come.
+    func testTwoSongsWithoutATitleAndWithOneNameStayApart() throws {
+        var songs = try (1...3).map { number in
+            let file = folder.appendingPathComponent("New \(number)/Track 01.mp3")
+            try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("\(number)".utf8).write(to: file)
+            return Track(filePath: file.path, title: "")
+        }
+        func plan() -> [OrganizePlanItem] {
+            FileOrganizer.previewOrganizePlan(tracks: songs, rootDirectory: folder, pattern: "%artist%/%track:02d% %title%")
+        }
+        let first = plan()
+        let moved = try FileOrganizer.executeMoves(first.map(\.moveRecord))
+        for (index, item) in first.enumerated() { songs[index].filePath = item.destinationPath }
+        XCTAssertEqual(Set(songs.map { ($0.filePath as NSString).lastPathComponent }), ["Track 01.mp3", "Track 01 (2).mp3", "Track 01 (3).mp3"])
+        songs.reverse()
+        XCTAssertFalse(plan().contains(where: \.willChange))
+        _ = try FileOrganizer.undoMoves(moved)
+        for number in 1...3 {
+            XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent("New \(number)/Track 01.mp3")), Data("\(number)".utf8))
+        }
+    }
+
     // MARK: - To another drive
 
     private final class NoteTaker: FileManager, @unchecked Sendable {

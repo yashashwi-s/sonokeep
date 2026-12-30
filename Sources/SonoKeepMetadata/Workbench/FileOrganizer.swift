@@ -154,9 +154,13 @@ public enum FileOrganizer {
                 let sanitized = sanitizePathComponent(formatted, fat32Safe: fat32Safe)
                 if idx == patternComponents.count - 1 {
                     // A CUE sheet finds its audio by file name, so an album image only changes folder. A song without a
-                    // title keeps its name too: that is all that says what it is, and it would become "Unknown".
-                    let isUntitled = compPattern.lowercased().contains("%title")
+                    // title keeps its name too: that is all that says what it is, and it would become "Unknown". Classical
+                    // music can have a movement instead of a title.
+                    let asked = compPattern.lowercased()
+                    let isUntitled = asked.contains("%title")
                         && track.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        && !(asked.contains("%movement%")
+                            && track.movement?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
                     let stem = isUntitled
                         ? sanitizePathComponent(srcURL.deletingPathExtension().lastPathComponent, fat32Safe: fat32Safe) : sanitized
                     let filename = track.cueSheetPath != nil || albumImages.contains(srcURL.path.lowercased())
