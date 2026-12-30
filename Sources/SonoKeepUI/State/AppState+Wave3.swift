@@ -1645,6 +1645,14 @@ extension AppState {
         return moved
     }
 
+    /// The music folder a moved song is in now. It stays with its own as long as it is inside. Otherwise it would be marked as
+    /// away with the drive it came from, and leave the library together with a folder that it is no longer in.
+    nonisolated static func sourceAfterMove(of track: Track, among sources: [LibrarySource]) -> UUID? {
+        let own = sources.filter { $0.id == track.sourceID }
+        return resolveMatchingSourceID(forFilePath: track.filePath, sources: own)
+            ?? resolveMatchingSourceID(forFilePath: track.filePath, sources: sources)
+    }
+
     nonisolated static func destinationsBySource(_ moves: [FileMoveRecord]) -> [String: String] {
         Dictionary(
             moves.map { (CanonicalPath.spelling($0.sourcePath), $0.destinationPath) },
@@ -1761,8 +1769,15 @@ extension AppState {
 
             // Plays and ratings can change while the files move, so take the rows as they are now.
             let destinations = Self.destinationsBySource(completed)
-            let updatedTracks = try await targetDB.fetchTracks(ids: affectedRows.map(\.id), includeBlobs: true)
-                .map { Self.movedTrack($0, to: destinations) }
+            let currentRows = try await targetDB.fetchTracks(ids: affectedRows.map(\.id), includeBlobs: true)
+            let musicFolders = self.sources
+            let updatedTracks = await Task.detached(priority: .userInitiated) {
+                currentRows.map { row -> Track in
+                    var moved = Self.movedTrack(row, to: destinations)
+                    if moved.filePath != row.filePath { moved.sourceID = Self.sourceAfterMove(of: moved, among: musicFolders) }
+                    return moved
+                }
+            }.value
 
             let finalTx = TagEditTransaction(
                 id: txID,
