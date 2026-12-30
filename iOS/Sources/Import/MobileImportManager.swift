@@ -295,6 +295,20 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         lastRefusalMessage = nil
     }
 
+    /// Says whether music is arriving from the Mac. The covers come first, before any song that has them.
+    var isSyncing: () -> Bool = { false }
+
+    /// After the last song was removed. An import that still runs has saved covers of songs that are not in the library
+    /// yet, so this waits for its end.
+    func giveBackRoomOfEmptyLibrary() async {
+        await runSerializedImport { await giveBackRoomIfEmpty() }
+    }
+
+    private func giveBackRoomIfEmpty() async {
+        guard let database, !isSyncing() else { return }
+        _ = try? await database.giveBackRoomOfEmptyLibrary()
+    }
+
     private func showProgress(_ text: String, _ step: Int, of total: Int) {
         guard !stopRequested else { return }
         importProgressText = text
@@ -1048,7 +1062,10 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             linkedFolders = linkedFoldersStore.allRecords()
             RemovedLinkedSongs.handOver(from: id, to: linkedFolders)
             if removeTracks, let database {
-                if (try? await database.fetchTrackCount()) == 0 { forgetLastResult() }
+                if (try? await database.fetchTrackCount()) == 0 {
+                    forgetLastResult()
+                    await giveBackRoomIfEmpty()
+                }
                 NotificationCenter.default.post(name: .sonoKeepMobileLibraryDidChange, object: nil)
             }
         }

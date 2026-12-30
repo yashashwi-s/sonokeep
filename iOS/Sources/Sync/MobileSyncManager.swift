@@ -1820,7 +1820,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
     // MARK: - Private Two-Way Sync Helpers
 
-    private var isActivelySyncing: Bool {
+    var isActivelySyncing: Bool {
         if case .syncing = phase { return true }
         return false
     }

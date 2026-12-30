@@ -153,6 +153,35 @@ final class MobileOutsideLibraryTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: next.originalDiskURL(forHash: MobileArtworkCache.sha256Hex(old)).path))
     }
 
+    /// The sync was cut before the new cover came and went on a minute later. The song kept its old cover, or none, until the
+    /// app was started again.
+    func testACoverThatArrivesLateIsShownWithoutANewStart() async throws {
+        func picture(_ size: Int) -> Data {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            return UIGraphicsImageRenderer(size: CGSize(width: size, height: size), format: format).pngData { context in
+                UIColor.orange.setFill()
+                context.fill(CGRect(x: 0, y: 0, width: size, height: size))
+            }
+        }
+        let new = picture(32), hash = MobileArtworkCache.sha256Hex(new)
+        let file = folder.appendingPathComponent("song.mp3")
+        try writeMP3(to: file, cover: picture(64))
+        let withOld = MobileArtworkCache(cacheDirectory: folder.appendingPathComponent("A", isDirectory: true), database: database)
+        let withNone = MobileArtworkCache(cacheDirectory: folder.appendingPathComponent("B", isDirectory: true), database: database)
+        let old = await withOld.loadImage(artworkHash: hash, trackFilePath: file.path, maxPixelSize: 300)
+        XCTAssertEqual(old?.cgImage?.width, 64)
+        let none = await withNone.loadImage(artworkHash: hash, maxPixelSize: 300)
+        XCTAssertNil(none)
+
+        try await database.saveArtwork(hash: hash, mimeType: "image/png", width: 32, height: 32, data: new)
+        NotificationCenter.default.post(name: .sonoKeepMobileCoverDidArrive, object: nil, userInfo: ["hash": hash])
+        let insteadOfOld = await withOld.loadImage(artworkHash: hash, trackFilePath: file.path, maxPixelSize: 300)
+        XCTAssertEqual(insteadOfOld?.cgImage?.width, 32)
+        let insteadOfNone = await withNone.loadImage(artworkHash: hash, maxPixelSize: 300)
+        XCTAssertEqual(insteadOfNone?.cgImage?.width, 32)
+    }
+
     /// Siri, Control Center and CarPlay look the songs up themselves.
     func testASmartPlaylistOfOneFolderHasItsSongsOutsideTheAppToo() async throws {
         let drive = LibrarySource(name: "Drive", rootPath: "/Drive")

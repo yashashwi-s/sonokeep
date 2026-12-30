@@ -208,10 +208,12 @@ final class MobileAppContainer: ObservableObject {
             self.syncManager = sync
 
             library.attachPlaybackController(playback)
+            importer.isSyncing = { [weak sync] in sync?.isActivelySyncing ?? false }
             library.beforeTracksDeleted = { [weak sync] ids in await sync?.settlePlaylists(beforeRemoving: ids) }
             library.onTracksDeleted = { [weak playback, weak sync, weak library, weak importer] deletedIDs in
                 if let library, library.tracks.allSatisfy({ deletedIDs.contains($0.id) }) {
                     importer?.forgetLastResult()
+                    Task { await importer?.giveBackRoomOfEmptyLibrary() }
                 }
                 playback?.removeTracks(withIDs: deletedIDs)
                 sync?.noteTracksRemovedOnDevice(deletedIDs)
@@ -324,10 +326,12 @@ final class MobileAppContainer: ObservableObject {
 
             radioStore.attach(playback: playback)
             library.attachPlaybackController(playback)
+            importer.isSyncing = { [weak sync] in sync?.isActivelySyncing ?? false }
             library.beforeTracksDeleted = { [weak sync] ids in await sync?.settlePlaylists(beforeRemoving: ids) }
             library.onTracksDeleted = { [weak playback, weak sync, weak library, weak importer] deletedIDs in
                 if let library, library.tracks.allSatisfy({ deletedIDs.contains($0.id) }) {
                     importer?.forgetLastResult()
+                    Task { await importer?.giveBackRoomOfEmptyLibrary() }
                 }
                 playback?.removeTracks(withIDs: deletedIDs)
                 sync?.noteTracksRemovedOnDevice(deletedIDs)
