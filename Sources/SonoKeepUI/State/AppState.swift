@@ -6281,7 +6281,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             if playsFirstSongOfLargeList() { return }
         }
-        if playbackStatus == .playing, let track = currentTrack {
+        if playbackStatus == .playing, let track = currentTrack, !isNeedleDropActive, track.id != sampledTrackID {
             let elapsed = currentTimeSeconds
             let duration = max(durationSeconds, track.effectiveDurationSeconds)
             Task { await persistResumePositionIfNeeded(for: track, elapsedSeconds: elapsed, durationSeconds: duration) }
@@ -7695,7 +7695,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// One after the other. One that was removed while the folder before it was read is left out.
     func readAddedSources(_ ids: [UUID]) async {
         for id in ids {
-            guard let source = sources.first(where: { $0.id == id }) else { continue }
+            guard let source = sources.first(where: { $0.id == id }) else {
+                filesListedByScan[id] = nil
+                continue
+            }
             await readAddedSource(source)
         }
     }
@@ -7755,6 +7758,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         // Its turn comes. Starting the watchers after the folder before it must not begin with it as well.
         sourceIDsScannedSinceStart.insert(source.id)
+        filesListedByScan[source.id] = (paths: [], at: Date())
         self.sources = (try? await database.fetchSources()) ?? self.sources
         return source
     }
@@ -10185,7 +10189,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 if isOnline != source.isOnline, source.isOnline == before.isOnline {
                     changed.append((id: source.id, online: isOnline))
                 }
-                if isOnline && source.watchEnabled {
+                // One that waits for its first scan is watched after that, see `readAddedSource`.
+                if isOnline && source.watchEnabled && self.filesListedByScan[source.id] == nil {
                     try? self.folderWatcher.startWatching(source: source)
                 }
             }
