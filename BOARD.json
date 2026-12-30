@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-30T09:01:52Z",
-  "now": "The thirty-fifth version passed all tests on the Mac and the iPhone and is the new safe one. It holds everything of the last night and this morning. YOUR COMMENT ABOUT THE CRASH DURING A SCAN IS ANSWERED: see the first ticket.",
+  "updated": "2026-12-30T10:14:09Z",
+  "now": "The thirty-sixth version is being tested: what the crash during a scan led to. The thirty-fifth passed all tests and is the safe one. YOUR COMMENT ABOUT THE CRASH IS ANSWERED: see the first ticket.",
   "limits": {
-    "at": "2026-12-30T08:08:06Z",
-    "window": 45,
+    "at": "2026-12-30T10:14:07Z",
+    "window": 55,
     "reset": "2026-12-30T10:30:00Z",
-    "week": 59
+    "week": 60
   },
   "cards": [
     {
@@ -1101,6 +1101,23 @@
       "media": [],
       "comments": [],
       "updated": "2026-12-30T09:01:52Z"
+    },
+    {
+      "id": "ALL-76",
+      "title": "The first hour of a new user: more found around importing and scanning",
+      "type": "bug",
+      "status": "testing",
+      "note": "After an import from another player, adding the music folder listed every song with an accent in its path twice; now the imported song is found, with its plays, heart and playlists. A music folder that is only a link to another drive stayed empty. An album keeps its rating when its CUE sheet holds a song that cannot be saved. A scan that finds nothing new is quick again after a large import.",
+      "commits": [
+        "a91078ef",
+        "8cf335c7",
+        "ce5f0d5a",
+        "114e8882",
+        "10cccc0c"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T10:14:09Z"
     }
   ],
   "replies": [
