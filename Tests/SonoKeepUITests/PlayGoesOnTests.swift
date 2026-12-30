@@ -1,3 +1,4 @@
+import Darwin
 import XCTest
 import SonoKeepTestSupport
 @testable import SonoKeepAudio
@@ -386,6 +387,14 @@ final class PlayGoesOnTests: XCTestCase {
         for index in songs.indices {
             songs[index].filePath = folder.appendingPathComponent("\(index).flac").path
             XCTAssertEqual(mkfifo(songs[index].filePath, 0o600), 0)
+        }
+        // Whoever still waits at a pipe afterwards, such as the waveform of a song on the player, keeps a thread. Three of them
+        // on a small machine, and the tests that follow wait for ever.
+        let pipes = songs.map(\.filePath)
+        addTeardownBlock {
+            let open = pipes.filter { FileManager.default.fileExists(atPath: $0) }.map { Darwin.open($0, O_RDWR) }
+            try? await Task.sleep(for: .milliseconds(200))
+            for pipe in open { close(pipe) }
         }
         try await state.database.upsertTracks(songs)
         await state.reloadTracksFromDatabase()
