@@ -529,6 +529,18 @@ public struct PortableSyncPlan: Sendable {
     public var skipCount: Int { items.filter { $0.action == .skipUnchanged }.count }
     public var removeCount: Int { items.filter { $0.action == .removeOrphan }.count }
 
+    /// What the songs synced so far take on the drive, those of other targets too. A file two targets share counts once.
+    public var syncedBytesOnDrive: Int64 {
+        guard let existingManifest else { return 0 }
+        var sizes: [String: Int64] = [:]
+        for entries in [existingManifest.entries] + (existingManifest.otherProfiles ?? [:]).values.map(\.entries) {
+            for record in entries.values {
+                sizes[record.relativePath.precomposedStringWithCanonicalMapping.lowercased()] = max(0, record.syncedByteSize)
+            }
+        }
+        return sizes.values.reduce(0) { $0.addingReportingOverflow($1).overflow ? .max : $0 + $1 }
+    }
+
     public var exceedsCapacity: Bool {
         guard let avail = availableVolumeBytes else { return false }
         return (estimatedBytesToWrite - estimatedBytesToFree) > avail

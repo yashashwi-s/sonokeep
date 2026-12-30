@@ -230,4 +230,20 @@ final class SharedDriveTests: XCTestCase {
         try await sync(mine, [one], list: "B")
         XCTAssertNotNil(engine.planSync(profile: mine, tracks: [one], playlists: [], destinationURL: drive).lastOwnSync)
     }
+
+    /// The bar of the drive showed what the next sync writes as "Music", so it said 0 when every song was there.
+    func testTheDriveKnowsWhatItsSongsTake() async throws {
+        let one = try song("One", number: 1, content: "1234567890"), two = try song("Two", number: 2, content: "12345")
+        let mine = profile()
+        func taken(_ tracks: [Track]) -> Int64 {
+            engine.planSync(profile: mine, tracks: tracks, playlists: [], destinationURL: drive).syncedBytesOnDrive
+        }
+        XCTAssertEqual(taken([one, two]), 0)
+        try await sync(mine, [one, two], list: "A")
+        XCTAssertEqual(taken([one, two]), 15)
+        XCTAssertEqual(taken([one]), 15, "Not chosen any more, but still there")
+        // Another target shares one of the files.
+        try await sync(profile(), [one], list: "B")
+        XCTAssertEqual(taken([one, two]), 15)
+    }
 }

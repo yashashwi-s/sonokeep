@@ -119,6 +119,8 @@ public final class MacIPhoneSyncController: ObservableObject {
     @Published public private(set) var activePairingSession: MacPairingSessionInfo?
     @Published public private(set) var pairingSecondsRemaining: Int = 0
     @Published public private(set) var telemetry: MacSyncTelemetry = MacSyncTelemetry()
+    /// Devices heard from in the last two minutes. The server never forgets one that left.
+    @Published public private(set) var peersInRange: Set<String> = []
     @Published public private(set) var scopeSummaryByPeerID: [String: SyncScopeResponseMessage] = [:]
     @Published public private(set) var isEstimatingScope: Bool = false
     @Published public private(set) var transcodeCacheBytes: Int64 = 0
@@ -136,6 +138,11 @@ public final class MacIPhoneSyncController: ObservableObject {
     private var pairingCountdownTask: Task<Void, Never>?
     private var scopeDebounceTask: Task<Void, Never>?
     private var mutationRefreshTask: Task<Void, Never>?
+    private var afterSyncTask: Task<Void, Never>?
+    /// Choices that are not in the database yet. Answers for older ones must not replace them.
+    private var unsavedScopes: [String: SyncScopeConfiguration] = [:]
+    /// The part of `statusError` that a successful estimate takes back.
+    private var scopeError: String?
     private var hasBootstrapped = false
     private var restartTask: Task<Void, Never>?
     private var lastRestart: Date?
@@ -238,7 +245,7 @@ public final class MacIPhoneSyncController: ObservableObject {
                           !state.isSwitchingLibrary else {
                         return
                     }
-                    weakController.value?.telemetry = snapshot
+                    weakController.value?.telemetryDidChange(to: snapshot)
                     state.setCompanionSyncActive(snapshot.isSyncing)
                 }
             },
@@ -398,6 +405,7 @@ public final class MacIPhoneSyncController: ObservableObject {
         pairingCountdownTask?.cancel()
         scopeDebounceTask?.cancel()
         mutationRefreshTask?.cancel()
+        afterSyncTask?.cancel()
         restartTask?.cancel()
     }
 
@@ -428,6 +436,8 @@ public final class MacIPhoneSyncController: ObservableObject {
     public func activateForYourIPhoneScreen() async {
         guard isActiveForBoundLibrary else { return }
         hasBootstrapped = true
+        // What went wrong before is in the activity list. While sync is off, the reason stays.
+        if isServerRunning { statusError = nil }
         await refreshPeers()
         guard isActiveForBoundLibrary else { return }
         if !pairedPeers.isEmpty {
@@ -458,6 +468,7 @@ public final class MacIPhoneSyncController: ObservableObject {
             self.syncPort = port
             self.isServerRunning = true
             self.statusError = nil
+            if !unsavedScopes.isEmpty { saveScopesSoon() }
         } catch {
             self.statusError = error.plainText
             recordActivity(title: String(localized: "Wi-Fi Sync server failed to start"), detail: error.plainText, isError: true)
@@ -511,6 +522,8 @@ public final class MacIPhoneSyncController: ObservableObject {
         scopeDebounceTask = nil
         mutationRefreshTask?.cancel()
         mutationRefreshTask = nil
+        afterSyncTask?.cancel()
+        afterSyncTask = nil
         activePairingSession = nil
         pairingSecondsRemaining = 0
         appState?.releaseStudioLinkTelemetrySubscription()
@@ -601,7 +614,11 @@ public final class MacIPhoneSyncController: ObservableObject {
         do {
             let peers = try await server.listPairedPeers()
             guard isActiveForBoundLibrary else { return }
-            self.pairedPeers = peers
+            self.pairedPeers = peers.map { peer in
+                var peer = peer
+                if let chosen = unsavedScopes[peer.peerID] { peer.scope = chosen }
+                return peer
+            }
             if selectedPeerID == nil || !peers.contains(where: { $0.peerID == selectedPeerID }) {
                 selectedPeerID = peers.first?.peerID
             }
@@ -617,11 +634,24 @@ public final class MacIPhoneSyncController: ObservableObject {
         do {
             let summary = try await server.computeScopeResponse(for: peer.scope)
             guard isActiveForBoundLibrary else { return }
+            // The choice was changed meanwhile.
+            if let now = pairedPeers.first(where: { $0.peerID == peer.peerID }), now.scope != peer.scope { return }
             scopeSummaryByPeerID[peer.peerID] = summary
-            statusError = nil
+            clearScopeError()
         } catch {
-            statusError = error.plainText
+            showScopeError(error)
         }
+    }
+
+    /// Only its own message. "Wi-Fi Sync did not start" was wiped away by the estimate that follows it.
+    private func clearScopeError() {
+        if let scopeError, statusError == scopeError { statusError = nil }
+        scopeError = nil
+    }
+
+    private func showScopeError(_ error: Error) {
+        scopeError = error.plainText
+        statusError = scopeError
     }
 
     /// Updates a peer's `SyncScopeConfiguration`, persists it to SQLite, and debounces size recalculation.
@@ -630,11 +660,20 @@ public final class MacIPhoneSyncController: ObservableObject {
         if let idx = pairedPeers.firstIndex(where: { $0.peerID == peerID }) {
             pairedPeers[idx].scope = scope
         }
+        unsavedScopes[peerID] = scope
+        saveScopesSoon()
+    }
+
+    /// All of them, because a change for one device cancels the wait of another.
+    private func saveScopesSoon() {
         scopeDebounceTask?.cancel()
         scopeDebounceTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 150_000_000)
-            guard !Task.isCancelled, let self, self.isActiveForBoundLibrary else { return }
-            await self.commitScopeUpdate(scope, forPeerID: peerID)
+            guard !Task.isCancelled, let self else { return }
+            for (peerID, scope) in self.unsavedScopes {
+                guard !Task.isCancelled, self.isActiveForBoundLibrary else { return }
+                await self.commitScopeUpdate(scope, forPeerID: peerID)
+            }
         }
     }
 
@@ -645,13 +684,19 @@ public final class MacIPhoneSyncController: ObservableObject {
         do {
             let response = try await server.updatePeerScope(peerID: peerID, scope: scope)
             guard isActiveForBoundLibrary else { return }
+            // Something else was ticked during the save. It is saved next, and must not disappear until then.
+            if let newer = unsavedScopes[peerID], newer != scope { return }
+            unsavedScopes[peerID] = nil
             scopeSummaryByPeerID[peerID] = response
             if let idx = pairedPeers.firstIndex(where: { $0.peerID == peerID }) {
                 pairedPeers[idx].scope = response.scope
             }
-            statusError = nil
+            clearScopeError()
+        } catch is CancellationError {
+            return
         } catch {
-            statusError = error.plainText
+            if unsavedScopes[peerID] == scope { unsavedScopes[peerID] = nil }
+            showScopeError(error)
         }
     }
 
@@ -692,6 +737,7 @@ public final class MacIPhoneSyncController: ObservableObject {
             try await server.unpairPeer(peerID: peerID)
             guard isActiveForBoundLibrary else { return }
             scopeSummaryByPeerID.removeValue(forKey: peerID)
+            unsavedScopes[peerID] = nil
             await refreshPeers()
             recordActivity(
                 title: String(localized: "Unpaired \(peerName)"),
@@ -721,6 +767,34 @@ public final class MacIPhoneSyncController: ObservableObject {
     }
 
     // MARK: - Server Callbacks
+
+    private func telemetryDidChange(to snapshot: MacSyncTelemetry) {
+        let wasSyncing = telemetry.isSyncing
+        telemetry = snapshot
+        if snapshot.isSyncing {
+            afterSyncTask?.cancel()
+            if let peerID = snapshot.activePeerID, !peersInRange.contains(peerID) { peersInRange.insert(peerID) }
+        } else if wasSyncing {
+            afterSyncTask?.cancel()
+            afterSyncTask = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard !Task.isCancelled else { return }
+                await self?.syncDidEnd()
+                try? await Task.sleep(nanoseconds: 120_000_000_000)
+                guard !Task.isCancelled else { return }
+                self?.peersInRange = []
+            }
+        }
+        if snapshot.connectedPeerIDs.isEmpty, !peersInRange.isEmpty { peersInRange = [] }
+    }
+
+    /// "Last sync" and a choice made on the phone are only in the database.
+    private func syncDidEnd() async {
+        let before = selectedPeer
+        await refreshPeers()
+        guard isActiveForBoundLibrary, let peer = selectedPeer, peer.peerID == before?.peerID, peer.scope != before?.scope else { return }
+        await refreshScopeSummary(for: peer)
+    }
 
     private func handlePeerPaired(_ peer: SyncPeerRecord) {
         pairingCountdownTask?.cancel()
