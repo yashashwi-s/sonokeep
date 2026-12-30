@@ -698,6 +698,13 @@ public struct InspectorDrawerView: View {
             // M4: Do NOT clear hasUnsavedChanges before the user answers the first-edit prompt;
             // if they cancel, keep edits intact and reopen the inspector so no input is lost.
             if let draft {
+                if let field = draft.fieldWithoutValidNumber {
+                    appState.showToast(
+                        String(localized: "Save Failed"), detail: String(localized: "Enter a valid number for \(field)."), isError: true
+                    )
+                    appState.showInspector = true
+                    return
+                }
                 Task {
                     guard let payload = await appState.commitPayload(of: draft) else {
                         appState.showSongIsGone(draft.heldTracks.first)
@@ -3620,7 +3627,7 @@ internal struct LyricsSyncOffsetNudgeBar: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.mini)
-            .accessibilityLabel("Shift synced lyrics earlier by 100 milliseconds")
+            .accessibilityLabel("Shift synced lyrics later by 100 milliseconds")
 
             Text(offsetMs == 0 ? "0 ms" : String(format: "%+d ms", offsetMs))
                 .font(SKTokens.monoCaption(textSize))
@@ -3633,7 +3640,7 @@ internal struct LyricsSyncOffsetNudgeBar: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.mini)
-            .accessibilityLabel("Shift synced lyrics later by 100 milliseconds")
+            .accessibilityLabel("Shift synced lyrics earlier by 100 milliseconds")
 
             if offsetMs != 0 {
                 Button("Reset") {
