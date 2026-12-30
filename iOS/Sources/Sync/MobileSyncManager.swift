@@ -449,6 +449,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     var lastAutoSyncCompletedAtByPeer: [String: Date] = [:]
     /// When automatic sync last tried each Mac, whatever came of it.
     var lastAutoSyncStartedAtByPeer: [String: Date] = [:]
+    /// What each Mac announced when it was last synced with. "Sync Now" there announces something new.
+    private var answeredOffers: [String: String] = [:]
     /// The newest choice of music per Mac. A running sync still holds the choice it started with.
     private var chosenScopes: [String: SyncScopeConfiguration] = [:]
     private var lifecycleTokens: [NSObjectProtocol] = []
@@ -1024,6 +1026,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             return nil
         }
 
+        answeredOffers[peer.peerID] = discoveredMacs.first { $0.peerID == peer.peerID }?.offer
         phase = .syncing(completed: 0, total: 0, bytesPerSecond: 0, currentTrackTitle: nil)
         let task = Task { @MainActor [weak self] in
             guard let self else { return }
@@ -4228,11 +4231,17 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         return (effectiveIDs, didPerformFullPull ? now : previousRetryAt)
     }
 
+    /// "Sync Now" was pressed on this Mac since the last sync with it.
+    private func isAskedFor(by mac: SyncDiscoveredMac) -> Bool {
+        guard let offer = mac.offer, let answered = answeredOffers[mac.peerID] else { return false }
+        return offer != answered
+    }
+
     private func scheduleAutoSyncIfEligible(for macs: [SyncDiscoveredMac]) {
         guard autoSyncEnabled, isAppInForeground, !stoppedByUser else { return }
         guard !isActivelySyncing, !isStartingSync else { return }
         if case .pairing = phase { return }
-        if case .storageFull = phase { return }
+        if case .storageFull = phase, !macs.contains(where: { isAskedFor(by: $0) }) { return }
 
         guard let targetPeerID = nextMacForAutoSync(among: macs) else { return }
 
@@ -4257,13 +4266,15 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     /// other one waiting for ever.
     func nextMacForAutoSync(among macs: [SyncDiscoveredMac], now: Date = Date()) -> String? {
         let ready = pairedPeers.map(\.peerID).filter { peerID in
-            guard macs.contains(where: { $0.peerID == peerID }) else { return false }
+            guard let mac = macs.first(where: { $0.peerID == peerID }) else { return false }
+            if isAskedFor(by: mac) { return true }
             if let lastAuto = lastAutoSyncCompletedAtByPeer[peerID],
                now.timeIntervalSince(lastAuto) < autoSyncCooldownSeconds {
                 return hasPendingScopeChange(forPeerID: peerID) || activeCheckpoint?.peerID == peerID
             }
             return true
         }
+        if let asking = macs.first(where: { isAskedFor(by: $0) && ready.contains($0.peerID) }) { return asking.peerID }
         if let interrupted = activeCheckpoint?.peerID, ready.contains(interrupted),
            now.timeIntervalSince(lastAutoSyncStartedAtByPeer[interrupted] ?? .distantPast) >= autoSyncCooldownSeconds {
             return interrupted

@@ -13,6 +13,8 @@ public struct SyncDiscoveredMac: Sendable, Hashable, Identifiable {
     public let protocolVersion: Int
     public let isPairingOpen: Bool
     public let pairingPort: UInt16?
+    /// Another one each time the Mac offers its service anew, for example for "Sync Now".
+    public var offer: String? { txtRecords["offer"] }
 
     public init(
         peerID: String,
@@ -161,7 +163,7 @@ public final class SyncPeerBrowser: @unchecked Sendable {
         for result in results {
             var txtMap: [String: String] = [:]
             if case .bonjour(let txt) = result.metadata {
-                for key in ["ver", "id", "name", "pair", "pairPort", "caps"] {
+                for key in ["ver", "id", "name", "pair", "pairPort", "caps", "offer"] {
                     if let val = txt.dictionary[key] {
                         txtMap[key] = val
                     }
@@ -269,6 +271,8 @@ public actor SyncServerListener {
     private var syncListener: NWListener?
     private var pairingListener: NWListener?
     private var advertiseBonjour: Bool = true
+    /// Without a change in what is announced, a phone nearby is not told that the service was started again.
+    private var offer = ""
     /// The name the network gave the sync service: "Mac (2)" when another Mac there has the same name.
     private var registeredName: String?
     private var activeConnections: [UUID: SyncFramedConnection] = [:]
@@ -302,7 +306,8 @@ public actor SyncServerListener {
         serverPeerID: String,
         serverDisplayName: String,
         pairingOpen: Bool,
-        pairingPort: UInt16? = nil
+        pairingPort: UInt16? = nil,
+        offer: String? = nil
     ) -> NWTXTRecord {
         var txt = NWTXTRecord()
         txt["ver"] = String(SyncWireConstants.protocolVersion)
@@ -313,6 +318,7 @@ public actor SyncServerListener {
             txt["pairPort"] = String(pairingPort)
         }
         txt["caps"] = "tcp-pool,quic,aac256"
+        if let offer { txt["offer"] = offer }
         return txt
     }
 
@@ -334,6 +340,7 @@ public actor SyncServerListener {
 
         let params = SyncTLSConfiguration.makeServerTCPParameters(credentials: credentials, includeFramer: true)
         let listener = try NWListener(using: params)
+        offer = String(UUID().uuidString.prefix(8))
         if advertiseBonjour {
             let pairingOpen = pairingManager.activeSessionSnapshot() != nil
             listener.service = NWListener.Service(
@@ -343,7 +350,8 @@ public actor SyncServerListener {
                     serverPeerID: handler.serverPeerID,
                     serverDisplayName: handler.serverDisplayName,
                     pairingOpen: pairingOpen,
-                    pairingPort: pairingOpen ? self.pairingPort : nil
+                    pairingPort: pairingOpen ? self.pairingPort : nil,
+                    offer: offer
                 )
             )
         }
@@ -486,7 +494,8 @@ public actor SyncServerListener {
                     serverPeerID: handler.serverPeerID,
                     serverDisplayName: handler.serverDisplayName,
                     pairingOpen: true,
-                    pairingPort: port.rawValue
+                    pairingPort: port.rawValue,
+                    offer: offer
                 )
             )
         }
@@ -507,7 +516,8 @@ public actor SyncServerListener {
                 txtRecord: Self.makeBonjourTXTRecord(
                     serverPeerID: handler.serverPeerID,
                     serverDisplayName: handler.serverDisplayName,
-                    pairingOpen: false
+                    pairingOpen: false,
+                    offer: offer
                 )
             )
         }

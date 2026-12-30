@@ -251,6 +251,38 @@ final class MobileConnectTests: XCTestCase {
         XCTAssertTrue(hasArrived)
     }
 
+    /// "Sync Now" on the Mac right after pairing and choosing music did nothing: the phone had synced a moment before.
+    func testSyncNowOnTheMacIsAnsweredAtOnce() async throws {
+        let mac = FakeMac()
+        let server = SyncServerListener(handler: mac, pskStore: InMemorySyncPSKStore())
+        defer { Task { await server.stopAll() } }
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (code, pairingPort) = try await server.startPairingWindow()
+        let database = try LibraryDatabase.inMemory()
+        let manager = makeManager(database: database)
+        try await manager.pair(with: discovered(mac, port: pairingPort), sixDigitCode: code.code)
+        let syncPort = await server.syncPort
+        let endpoint = try loopback(try XCTUnwrap(syncPort))
+        func announced(_ offer: String) -> SyncDiscoveredMac {
+            SyncDiscoveredMac(
+                peerID: mac.serverPeerID, displayName: mac.serverDisplayName, endpoint: endpoint,
+                txtRecords: ["pair": "0", "offer": offer]
+            )
+        }
+        manager.handleDiscoveredMacsUpdate([announced("1")])
+        await manager.syncNow()
+        XCTAssertEqual(manager.phase, .idle)
+
+        let song = try await addSong(to: mac)
+        manager.handleDiscoveredMacsUpdate([announced("1")])
+        try await Task.sleep(for: .seconds(0.4))
+        let tooEarly = try await database.fetchTrack(id: song.id)
+        XCTAssertNil(tooEarly, "Seen again is not asked for")
+        manager.handleDiscoveredMacsUpdate([announced("2")])
+        let hasArrived = await eventually { ((try? await database.fetchTrack(id: song.id)) ?? nil) != nil }
+        XCTAssertTrue(hasArrived)
+    }
+
     /// The end of a running sync wrote the old choice of music back over the one the user had just made.
     func testMusicChosenDuringASyncIsNotLost() async throws {
         let mac = FakeMac()
