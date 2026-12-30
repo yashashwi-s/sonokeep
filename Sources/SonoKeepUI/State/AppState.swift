@@ -4791,7 +4791,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             for (field, selected) in columnSelections where !selected.isEmpty {
                 base = base.filter { track in
                     let values = Self.staticColumnValues(for: field, track: track, vEngine: vEngine, virtualTags: virtualTags, sourceNames: sourceNames)
-                    return values.contains { selected.contains($0) }
+                    return Self.columnSelection(selected, of: field, matches: values)
                 }
             }
         }
@@ -4830,6 +4830,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             base = Self.staticSortTracks(base, by: sortSpec, virtualTags: virtualTags)
         }
         return (base, unfilteredCount)
+    }
+
+    /// The column browser shows "indie rock" and "Indie Rock" as one genre, so choosing it chooses the songs of both.
+    nonisolated static func columnSelection(_ selected: Set<String>, of field: BrowserPaneField, matches values: [String]) -> Bool {
+        if values.contains(where: { selected.contains($0) }) { return true }
+        guard field == .genre else { return false }
+        return values.contains { value in selected.contains { $0.lowercased() == value.lowercased() } }
     }
 
     nonisolated static func staticColumnValues(
