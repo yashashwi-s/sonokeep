@@ -13,6 +13,8 @@ public struct SyncDiscoveredMac: Sendable, Hashable, Identifiable {
     public let protocolVersion: Int
     public let isPairingOpen: Bool
     public let pairingPort: UInt16?
+    /// Another one each time "Sync Now" is pressed on the Mac.
+    public var wish: String? { txtRecords["wish"] }
 
     public init(
         peerID: String,
@@ -161,7 +163,7 @@ public final class SyncPeerBrowser: @unchecked Sendable {
         for result in results {
             var txtMap: [String: String] = [:]
             if case .bonjour(let txt) = result.metadata {
-                for key in ["ver", "id", "name", "pair", "pairPort", "caps"] {
+                for key in ["ver", "id", "name", "pair", "pairPort", "caps", "wish"] {
                     if let val = txt.dictionary[key] {
                         txtMap[key] = val
                     }
@@ -269,6 +271,10 @@ public actor SyncServerListener {
     private var syncListener: NWListener?
     private var pairingListener: NWListener?
     private var advertiseBonjour: Bool = true
+    /// Announced for "Sync Now", so that a phone nearby can tell it from other changes.
+    private var wish: String?
+    /// The name the network gave the sync service: "Mac (2)" when another Mac there has the same name.
+    private var registeredName: String?
     private var activeConnections: [UUID: SyncFramedConnection] = [:]
     /// Which peer each connection belongs to, once known (pairing connections use the pairing identity).
     private var connectionPeerIDs: [UUID: String] = [:]
@@ -300,7 +306,8 @@ public actor SyncServerListener {
         serverPeerID: String,
         serverDisplayName: String,
         pairingOpen: Bool,
-        pairingPort: UInt16? = nil
+        pairingPort: UInt16? = nil,
+        wish: String? = nil
     ) -> NWTXTRecord {
         var txt = NWTXTRecord()
         txt["ver"] = String(SyncWireConstants.protocolVersion)
@@ -311,6 +318,7 @@ public actor SyncServerListener {
             txt["pairPort"] = String(pairingPort)
         }
         txt["caps"] = "tcp-pool,quic,aac256"
+        if let wish { txt["wish"] = wish }
         return txt
     }
 
@@ -318,8 +326,9 @@ public actor SyncServerListener {
     /// If no peers are paired yet, binds a placeholder random credential so the port is open and ready
     /// to reload automatically as soon as pairing succeeds.
     @discardableResult
-    public func startSyncListener(advertiseBonjour: Bool = true) async throws -> UInt16 {
+    public func startSyncListener(advertiseBonjour: Bool = true, asksForSync: Bool = false) async throws -> UInt16 {
         self.advertiseBonjour = advertiseBonjour
+        if asksForSync { wish = String(UUID().uuidString.prefix(8)) }
         syncListener?.cancel()
         syncListener = nil
         syncPort = nil
@@ -341,9 +350,15 @@ public actor SyncServerListener {
                     serverPeerID: handler.serverPeerID,
                     serverDisplayName: handler.serverDisplayName,
                     pairingOpen: pairingOpen,
-                    pairingPort: pairingOpen ? self.pairingPort : nil
+                    pairingPort: pairingOpen ? self.pairingPort : nil,
+                    wish: wish
                 )
             )
+        }
+
+        listener.serviceRegistrationUpdateHandler = { @Sendable [weak self] change in
+            guard case .add(let endpoint) = change, case .service(let name, _, _, _) = endpoint else { return }
+            Task { await self?.syncServiceWasRegistered(as: name) }
         }
 
         let revision = credentialRevision
@@ -368,6 +383,14 @@ public actor SyncServerListener {
         self.syncListener = listener
         self.syncPort = port.rawValue
         return port.rawValue
+    }
+
+    /// A phone looks for the pairing service under the name it sees. Under the Mac's own name it would find nothing, or the
+    /// other Mac.
+    func syncServiceWasRegistered(as name: String) {
+        registeredName = name
+        guard advertiseBonjour, let pairingListener, pairingListener.service?.name != name else { return }
+        pairingListener.service = NWListener.Service(name: name, type: SyncWireConstants.bonjourPairingServiceType)
     }
 
     /// Open connections stay: a transfer that still works may finish.
@@ -404,6 +427,8 @@ public actor SyncServerListener {
             }
         }
     }
+
+    var pairingServiceName: String? { pairingListener?.service?.name }
 
     /// `true` while a 6-digit pairing window is accepting connections.
     public var isPairingWindowOpen: Bool {
@@ -449,7 +474,7 @@ public actor SyncServerListener {
         let listener = try NWListener(using: params)
         if advertiseBonjour {
             listener.service = NWListener.Service(
-                name: handler.serverDisplayName,
+                name: registeredName ?? handler.serverDisplayName,
                 type: SyncWireConstants.bonjourPairingServiceType
             )
         }
@@ -458,6 +483,7 @@ public actor SyncServerListener {
         }
         self.pairingListener = listener
         self.pairingPort = port.rawValue
+        if let registeredName { syncServiceWasRegistered(as: registeredName) }
 
         // Refresh Bonjour TXT record to advertise `pair=1` and `pairPort=<port>`
         if advertiseBonjour, let activeSync = syncListener {
@@ -468,7 +494,8 @@ public actor SyncServerListener {
                     serverPeerID: handler.serverPeerID,
                     serverDisplayName: handler.serverDisplayName,
                     pairingOpen: true,
-                    pairingPort: port.rawValue
+                    pairingPort: port.rawValue,
+                    wish: wish
                 )
             )
         }
@@ -489,7 +516,8 @@ public actor SyncServerListener {
                 txtRecord: Self.makeBonjourTXTRecord(
                     serverPeerID: handler.serverPeerID,
                     serverDisplayName: handler.serverDisplayName,
-                    pairingOpen: false
+                    pairingOpen: false,
+                    wish: wish
                 )
             )
         }

@@ -438,6 +438,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private var isBackgroundExpirationActive = false
     /// A running sync is at the part in which it sends and takes over changes, before the songs arrive.
     private var isExchangingChanges = false
+    /// How often a sync that lost its connection was tried again since the last song arrived. `nil`: the Mac has not answered yet.
+    private var triesAfterBreak: Int?
     private var isAppInForeground = true
     private var isDiscoveryActive = false
     private var discoverySuspendedInBackground = false
@@ -447,6 +449,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     var lastAutoSyncCompletedAtByPeer: [String: Date] = [:]
     /// When automatic sync last tried each Mac, whatever came of it.
     var lastAutoSyncStartedAtByPeer: [String: Date] = [:]
+    /// The wish each Mac announced when it was last synced with, empty for none. "Sync Now" there announces a new one.
+    private var answeredWishes: [String: String] = [:]
     /// The newest choice of music per Mac. A running sync still holds the choice it started with.
     private var chosenScopes: [String: SyncScopeConfiguration] = [:]
     private var lifecycleTokens: [NSObjectProtocol] = []
@@ -784,6 +788,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             )]) { _, new in new }
         }
         chosenScopes.removeValue(forKey: peerIDString)
+        answeredWishes.removeValue(forKey: peerIDString)
         lastAutoSyncCompletedAtByPeer.removeValue(forKey: peerIDString)
         lastAutoSyncStartedAtByPeer.removeValue(forKey: peerIDString)
         await reconcilePeerStatsAfterUnpair()
@@ -1013,6 +1018,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             return nil
         }
 
+        if peer.peerID != lastTriedPeerID { triesAfterBreak = nil }
         lastTriedPeerID = peer.peerID
 
         guard let endpoint = resolveSyncEndpoint(forPeerID: peer.peerID) else {
@@ -1021,6 +1027,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             return nil
         }
 
+        answeredWishes[peer.peerID] = discoveredMacs.first { $0.peerID == peer.peerID }?.wish ?? ""
         phase = .syncing(completed: 0, total: 0, bytesPerSecond: 0, currentTrackTitle: nil)
         let task = Task { @MainActor [weak self] in
             guard let self else { return }
@@ -1040,11 +1047,33 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             } catch {
                 if !self.isBackgroundExpirationActive {
                     self.phase = .error(self.plainSyncError(error, peerName: peer.displayName))
+                    self.tryAgainAfterBreak(error, peerID: peer.peerID)
                 }
             }
         }
         activeSyncTask = task
         return task
+    }
+
+    /// The first sync of a large library takes hours. One short gap in the Wi-Fi must not end it until somebody looks at the
+    /// screen: the Mac did not go away, so the search does not find it anew. Without a new song it is tried three times.
+    private func tryAgainAfterBreak(_ error: any Error, peerID: String) {
+        guard autoSyncEnabled, isAppInForeground, !stoppedByUser, let tries = triesAfterBreak, tries < 3,
+              let transfer = error as? SyncTransferError, !transfer.isRefusedKey else { return }
+        switch transfer {
+        case .connectionClosed, .connectionFailed: break
+        default: return
+        }
+        triesAfterBreak = tries + 1
+        autoSyncDebounceTask?.cancel()
+        let pause = UInt64(max(0.05, autoSyncCooldownSeconds) * 1_000_000_000)
+        autoSyncDebounceTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: pause)
+            guard !Task.isCancelled, let self, self.autoSyncEnabled, self.isAppInForeground, !self.isActivelySyncing,
+                  !self.stoppedByUser, self.pairedPeers.contains(where: { $0.peerID == peerID }) else { return }
+            self.lastAutoSyncStartedAtByPeer[peerID] = Date()
+            await self.syncNow(preferredPeerIDString: peerID)
+        }
     }
 
     func plainSyncError(_ error: any Error, peerName: String) -> String {
@@ -1149,6 +1178,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 latestChangeSeq: localLatestSeq,
                 availableStorageBytes: availableBytes
             ))
+            if triesAfterBreak == nil { triesAfterBreak = 0 }
             let known = peer.lastInSeq
             peer.lastInSeq = Self.firstChangeToAskFor(known: known, latestOnMac: answer.latestChangeSeq)
             let latestBefore = persistedState.peerMetadata[peer.peerID]?.latestNumberOnMac ?? 0
@@ -1283,6 +1313,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                         // Changed in place: a copy of the whole set for every song is slow in a big library.
                         manager.persistedState.peerMetadata[peerID, default: MobilePeerSyncMetadata()]
                             .syncedTrackIDs.insert(track.id)
+                        manager.triesAfterBreak = 0
                     }
                 },
                 onCheckpoint: { [weak self] checkpoint in
@@ -1346,6 +1377,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             let allFailedTracks = execution.failedTracks + plan.missingHashTracks
             lastSyncDate = peer.lastSyncAt
             lastAutoSyncCompletedAtByPeer[peerID] = Date()
+            triesAfterBreak = nil
             if persistedState.peerMetadata[peerID]?.needsLosslessUpgrade == true {
                 persistedState.peerMetadata[peerID]?.needsLosslessUpgrade = false
             }
@@ -1425,6 +1457,13 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 availableBytes: available,
                 shortfallBytes: needed
             )
+        } catch SyncTransferError.remoteError(let message) where message.code == .stopped {
+            // Cancel on the Mac is the same as Stop here.
+            savePersistedState()
+            stoppedByUser = true
+            backgroundTasks.finishContinuedTask(success: false)
+            phase = .idle
+            throw CancellationError()
         } catch where error is CancellationError || Task.isCancelled {
             // Stop closes the connection, so the transfer often ends with a connection error first.
             savePersistedState()
@@ -1599,6 +1638,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     public func handleAppDidBecomeActive() {
         let wasInBackground = !isAppInForeground
         isAppInForeground = true
+        // Away from home, the Mac has to answer once before it is tried again.
+        triesAfterBreak = isActivelySyncing && triesAfterBreak != nil ? 0 : nil
         endLegacyBackgroundTaskIfNeeded()
         updateForegroundKeepAwake()
 
@@ -4199,11 +4240,23 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         return (effectiveIDs, didPerformFullPull ? now : previousRetryAt)
     }
 
+    /// "Sync Now" was pressed on this Mac since the last sync with it.
+    private func isAskedFor(by mac: SyncDiscoveredMac) -> Bool {
+        guard let wish = mac.wish, let answered = answeredWishes[mac.peerID] else { return false }
+        return wish != answered
+    }
+
     private func scheduleAutoSyncIfEligible(for macs: [SyncDiscoveredMac]) {
-        guard autoSyncEnabled, isAppInForeground, !stoppedByUser else { return }
+        guard autoSyncEnabled, isAppInForeground else { return }
         guard !isActivelySyncing, !isStartingSync else { return }
         if case .pairing = phase { return }
-        if case .storageFull = phase { return }
+        if macs.contains(where: { isAskedFor(by: $0) }) {
+            stoppedByUser = false
+        } else if stoppedByUser {
+            return
+        } else if case .storageFull = phase {
+            return
+        }
 
         guard let targetPeerID = nextMacForAutoSync(among: macs) else { return }
 
@@ -4228,13 +4281,15 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     /// other one waiting for ever.
     func nextMacForAutoSync(among macs: [SyncDiscoveredMac], now: Date = Date()) -> String? {
         let ready = pairedPeers.map(\.peerID).filter { peerID in
-            guard macs.contains(where: { $0.peerID == peerID }) else { return false }
+            guard let mac = macs.first(where: { $0.peerID == peerID }) else { return false }
+            if isAskedFor(by: mac) { return true }
             if let lastAuto = lastAutoSyncCompletedAtByPeer[peerID],
                now.timeIntervalSince(lastAuto) < autoSyncCooldownSeconds {
                 return hasPendingScopeChange(forPeerID: peerID) || activeCheckpoint?.peerID == peerID
             }
             return true
         }
+        if let asking = macs.first(where: { isAskedFor(by: $0) && ready.contains($0.peerID) }) { return asking.peerID }
         if let interrupted = activeCheckpoint?.peerID, ready.contains(interrupted),
            now.timeIntervalSince(lastAutoSyncStartedAtByPeer[interrupted] ?? .distantPast) >= autoSyncCooldownSeconds {
             return interrupted

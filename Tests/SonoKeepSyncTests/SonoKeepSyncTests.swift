@@ -661,6 +661,25 @@ final class SonoKeepSyncTests: XCTestCase {
         XCTAssertGreaterThan(baseline.throughputMBps, speedLimit(1))
     }
 
+    /// Two Macs with one name: the network calls the second "… (2)", and the phone looks for its pairing service under that name.
+    func testPairingIsOfferedUnderTheNameThePhoneSees() async throws {
+        let server = SyncServerListener(handler: MockMacSyncServerHandler(), pskStore: InMemorySyncPSKStore())
+        defer { Task { await server.stopAll() } }
+        _ = try await server.startSyncListener(advertiseBonjour: true)
+        for opensFirst in [true, false] {
+            let given = "Test Studio Mac (\(opensFirst ? 2 : 3))"
+            var offered: String?
+            // The real answer of the network can come in between.
+            for _ in 0..<20 where offered != given {
+                if opensFirst { _ = try await server.startPairingWindow() }
+                await server.syncServiceWasRegistered(as: given)
+                if !opensFirst { _ = try await server.startPairingWindow() }
+                offered = await server.pairingServiceName
+            }
+            XCTAssertEqual(offered, given)
+        }
+    }
+
     func testBonjourTXTRecordAndDiscoveredMacPairingEndpointResolution() {
         let openTXT = SyncServerListener.makeBonjourTXTRecord(
             serverPeerID: "mac-peer-1",
@@ -679,6 +698,10 @@ final class SonoKeepSyncTests: XCTestCase {
         )
         XCTAssertEqual(closedTXT.dictionary["pair"], "0")
         XCTAssertNil(closedTXT.dictionary["pairPort"])
+        let asking = SyncServerListener.makeBonjourTXTRecord(
+            serverPeerID: "mac-peer-1", serverDisplayName: "Studio Mac", pairingOpen: false, wish: "7"
+        )
+        XCTAssertEqual(asking.dictionary["wish"], "7")
 
         // Bonjour service endpoint redirects `_sonokeep-sync._tcp` -> `_sonokeep-pair._tcp`
         let serviceMac = SyncDiscoveredMac(

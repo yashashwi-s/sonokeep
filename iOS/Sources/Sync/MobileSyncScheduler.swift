@@ -574,10 +574,22 @@ public final class MobileSyncScheduler: Sendable {
             ))
         }
 
-        /// Clean up a superseded AAC-256 copy once its song has moved to another file and no other row uses it.
-        func removeSupersededAAC(of previous: Track?, replacedBy path: String) async {
-            guard let priorPath = previous?.filePath, priorPath != path, priorPath.hasSuffix("-aac256.m4a"),
-                  (try? await database.fetchTrack(filePath: priorPath)) == nil else { return }
+        /// Clean up the file a sync brought earlier, once its song has moved to another one and no other row uses it. Nothing
+        /// else would ever delete it. A file that has not come from a sync has another name.
+        func removeSupersededFile(of previous: Track?, replacedBy path: String) async {
+            guard let previous, previous.filePath != path, let hash = previous.contentSHA256, !hash.isEmpty else { return }
+            let priorPath = previous.filePath, priorFile = URL(fileURLWithPath: priorPath)
+            let isSmallerCopy = priorPath.hasSuffix("-aac256.m4a")
+            guard isSmallerCopy || (priorFile.deletingPathExtension().lastPathComponent == Self.sanitizeHashToken(hash)
+                    && priorFile.deletingLastPathComponent().standardizedFileURL.path == musicDirectoryURL.standardizedFileURL.path)
+            else { return }
+            do {
+                guard try await database.fetchTrack(filePath: priorPath) == nil else { return }
+                // Two Macs can have different files for one song, and each brings its own again.
+                if !isSmallerCopy, try await database.fetchSyncPeers().count > 1 { return }
+            } catch { return }
+            // The queue learns the new place when the library is read again, which waits until the app is in front.
+            if !isSmallerCopy, await MainActor.run(body: { MobileBackgroundWork.isInBackground() }) { return }
             let oldSize = (try? FileManager.default.attributesOfItem(atPath: priorPath)[.size] as? NSNumber)?.int64Value ?? 0
             if (try? FileManager.default.removeItem(atPath: priorPath)) != nil, hasSpaceLimit {
                 trackedUsedBytes = max(0, trackedUsedBytes - oldSize)
@@ -614,7 +626,7 @@ public final class MobileSyncScheduler: Sendable {
                 }
                 guard let committedTrack = saved else { continue }
                 // Songs with the same audio share the copy, so it goes with the last one.
-                await removeSupersededAAC(of: existingLocalTrack, replacedBy: existingPath)
+                await removeSupersededFile(of: existingLocalTrack, replacedBy: existingPath)
                 committedIDs.append(committedTrack.id)
                 deduplicatedAudioCount += 1
 
@@ -747,7 +759,7 @@ public final class MobileSyncScheduler: Sendable {
                     continue
                 }
 
-                await removeSupersededAAC(of: existingLocalTrack, replacedBy: committedURL.path)
+                await removeSupersededFile(of: existingLocalTrack, replacedBy: committedURL.path)
 
                 committedIDs.append(committedTrack.id)
                 downloadedAudioCount += 1
@@ -794,6 +806,21 @@ public final class MobileSyncScheduler: Sendable {
                 await saveCheckpoint(
                     completed: completedBefore, activeSHA: item.contentSHA256, offset: latestOffset, stopping: true
                 )
+                if case SyncTransferError.storageFull(let required, let available, let shortfall) = error {
+                    // Room for this one song would only bring the same message again with the next one.
+                    let rest = plan.tracks.dropFirst(index + 1).lazy.filter(\.requiresAudioDownload).reduce(Int64(0)) {
+                        $0 + MobileSyncManager.estimateScopedTransferBytes(
+                            for: $1.track, saveSpaceAAC256: scope.saveSpaceTranscodeAAC256
+                        )
+                    }
+                    guard rest > 0 else { throw error }
+                    try? await session.sendStorageFull(SyncStorageFullMessage(
+                        requiredBytes: required + rest, availableBytes: available, pausedContentSHA256: item.contentSHA256
+                    ))
+                    throw SyncTransferError.storageFull(
+                        requiredBytes: required + rest, availableBytes: available, shortfallBytes: shortfall + rest
+                    )
+                }
                 throw error
             }
         }
@@ -825,7 +852,7 @@ public final class MobileSyncScheduler: Sendable {
             case .fileNotFound, .artworkNotFound, .checksumMismatch, .unsupportedFormat, .internalError:
                 return true
             case .protocolViolation, .unauthorized, .pairingExpired, .pairingInvalidCode, .pairingLockedOut,
-                 .pairingAlreadyUsed, .storageFull:
+                 .pairingAlreadyUsed, .storageFull, .stopped:
                 return false
             }
         case .storageFull, .connectionClosed, .connectionFailed, .unexpectedResponse:

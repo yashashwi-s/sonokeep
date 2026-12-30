@@ -19,6 +19,7 @@ private actor FakeMac: SyncServerHandler {
     private var isHoldingSongs = false
     private var held: [CheckedContinuation<Void, Never>] = []
     private(set) var chunkRequests = 0
+    private var isStopped = false
 
     func add(_ track: Track, file: URL) {
         tracks.append(track)
@@ -26,6 +27,7 @@ private actor FakeMac: SyncServerHandler {
     }
 
     func holdSongs() { isHoldingSongs = true }
+    func setStopped(_ value: Bool) { isStopped = value }
 
     func letSongsGo() {
         isHoldingSongs = false
@@ -63,6 +65,7 @@ private actor FakeMac: SyncServerHandler {
 
     func handleFileChunk(_ req: SyncFileChunkRequestMessage, fromPeerID: String) async throws -> SyncFileChunkResponseMessage {
         chunkRequests += 1
+        if isStopped { throw SyncErrorMessage(code: .stopped, message: "Stopped") }
         if isHoldingSongs {
             await withCheckedContinuation { (waiter: CheckedContinuation<Void, Never>) in held.append(waiter) }
         }
@@ -128,7 +131,10 @@ final class MobileConnectTests: XCTestCase {
 
     private var stagingFolder: URL { folder.appendingPathComponent("Staging", isDirectory: true) }
 
-    private func makeManager(database: LibraryDatabase) -> MobileSyncManager {
+    private func makeManager(
+        database: LibraryDatabase, autoSyncCooldownSeconds: TimeInterval = 15,
+        availableBytes: Int64 = 10 * 1024 * 1024 * 1024
+    ) -> MobileSyncManager {
         let scheduler = MobileSyncScheduler(
             database: database,
             musicDirectoryURL: folder.appendingPathComponent("Music", isDirectory: true),
@@ -137,7 +143,7 @@ final class MobileConnectTests: XCTestCase {
             transportMode: .tcpPool(lanes: 1),
             chunkSize: 32 * 1024,
             safetyReserveBytes: 0,
-            availableBytesProvider: { 10 * 1024 * 1024 * 1024 },
+            availableBytesProvider: { availableBytes },
             notificationCenter: NotificationCenter()
         )
         return MobileSyncManager(
@@ -153,7 +159,8 @@ final class MobileConnectTests: XCTestCase {
             localDeviceModel: "iPhone17,1",
             notificationCenter: NotificationCenter(),
             observeAppLifecycle: false,
-            autoSyncDebounceSeconds: 0.05
+            autoSyncDebounceSeconds: 0.05,
+            autoSyncCooldownSeconds: autoSyncCooldownSeconds
         )
     }
 
@@ -218,6 +225,104 @@ final class MobileConnectTests: XCTestCase {
         let reopened = makeManager(database: database)
         XCTAssertEqual(reopened.lastSyncReceipt?.peerName, mac.serverDisplayName)
         XCTAssertEqual(reopened.lastSyncReceipt?.pulledAudioTracks, manager.lastSyncReceipt?.pulledAudioTracks)
+    }
+
+    /// One gap in the Wi-Fi ended the first sync of a large library until somebody looked at the screen.
+    func testASyncThatLostItsConnectionGoesOnByItself() async throws {
+        let mac = FakeMac()
+        let song = try await addSong(to: mac)
+        let server = SyncServerListener(handler: mac, pskStore: InMemorySyncPSKStore())
+        defer { Task { await server.stopAll() } }
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (code, pairingPort) = try await server.startPairingWindow()
+        let database = try LibraryDatabase.inMemory()
+        let manager = makeManager(database: database, autoSyncCooldownSeconds: 1)
+        try await manager.pair(with: discovered(mac, port: pairingPort), sixDigitCode: code.code)
+        let port = await server.syncPort
+        manager.setDirectEndpoint(try loopback(try XCTUnwrap(port)), forPeerID: mac.serverPeerID)
+
+        await mac.holdSongs()
+        let first = Task { await manager.syncNow() }
+        let transferring = await eventually { await mac.chunkRequests > 0 }
+        XCTAssertTrue(transferring)
+        // Ends the connections of the phone, whose key stays.
+        let newPort = try await server.revokePeer("iphone-connect", advertiseBonjour: false)
+        manager.setDirectEndpoint(try loopback(newPort), forPeerID: mac.serverPeerID)
+        await mac.letSongsGo()
+        await first.value
+
+        let hasArrived = await eventually { ((try? await database.fetchTrack(id: song.id)) ?? nil) != nil }
+        XCTAssertTrue(hasArrived)
+    }
+
+    /// "Sync Now" on the Mac right after pairing and choosing music did nothing: the phone had synced a moment before.
+    func testSyncNowOnTheMacIsAnsweredAtOnce() async throws {
+        let mac = FakeMac()
+        let server = SyncServerListener(handler: mac, pskStore: InMemorySyncPSKStore())
+        defer { Task { await server.stopAll() } }
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (code, pairingPort) = try await server.startPairingWindow()
+        let database = try LibraryDatabase.inMemory()
+        let manager = makeManager(database: database)
+        try await manager.pair(with: discovered(mac, port: pairingPort), sixDigitCode: code.code)
+        let syncPort = await server.syncPort
+        let endpoint = try loopback(try XCTUnwrap(syncPort))
+        func announced(_ wish: String?) -> SyncDiscoveredMac {
+            SyncDiscoveredMac(
+                peerID: mac.serverPeerID, displayName: mac.serverDisplayName, endpoint: endpoint,
+                txtRecords: wish.map { ["pair": "0", "wish": $0] } ?? ["pair": "0"]
+            )
+        }
+        manager.handleDiscoveredMacsUpdate([announced(nil)])
+        await manager.syncNow()
+        XCTAssertEqual(manager.phase, .idle)
+
+        let song = try await addSong(to: mac)
+        manager.handleDiscoveredMacsUpdate([announced(nil)])
+        try await Task.sleep(for: .seconds(0.4))
+        let tooEarly = try await database.fetchTrack(id: song.id)
+        XCTAssertNil(tooEarly, "Seen again is not asked for")
+        // Cancel on the Mac is a Stop. The sync came back by itself after a few seconds.
+        await mac.setStopped(true)
+        manager.handleDiscoveredMacsUpdate([announced("1")])
+        let wasStopped = await eventually { await mac.chunkRequests == 1 && manager.phase == .idle }
+        XCTAssertTrue(wasStopped)
+        await mac.setStopped(false)
+        manager.handleDiscoveredMacsUpdate([announced("1")])
+        try await Task.sleep(for: .seconds(0.4))
+        let later = await mac.chunkRequests
+        XCTAssertEqual(later, 1)
+
+        manager.handleDiscoveredMacsUpdate([announced("2")])
+        let hasArrived = await eventually { ((try? await database.fetchTrack(id: song.id)) ?? nil) != nil }
+        XCTAssertTrue(hasArrived)
+    }
+
+    /// "Free 23 MB to continue", and after that the same again for the next of 9,000 songs.
+    func testAFullDeviceSaysHowMuchAllTheOtherSongsNeed() async throws {
+        let mac = FakeMac()
+        for index in 0..<3 {
+            let data = Data((0..<100_000).map { UInt8(($0 + index) % 251) })
+            let url = folder.appendingPathComponent("Song \(index).flac")
+            try data.write(to: url)
+            await mac.add(Track(
+                filePath: "/mac/Song \(index).flac", fileSize: Int64(data.count), format: .flac, durationSeconds: 60,
+                isLossless: true, title: "Song \(index)", contentSHA256: SyncSHA256.hashData(data)
+            ), file: url)
+        }
+        let server = SyncServerListener(handler: mac, pskStore: InMemorySyncPSKStore())
+        defer { Task { await server.stopAll() } }
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (code, pairingPort) = try await server.startPairingWindow()
+        let manager = makeManager(database: try LibraryDatabase.inMemory(), availableBytes: 50_000)
+        try await manager.pair(with: discovered(mac, port: pairingPort), sixDigitCode: code.code)
+        let port = await server.syncPort
+        manager.setDirectEndpoint(try loopback(try XCTUnwrap(port)), forPeerID: mac.serverPeerID)
+
+        await manager.syncNow()
+        XCTAssertEqual(manager.phase, .storageFull(neededBytes: 250_000, availableBytes: 50_000))
+        let large = MobileSyncPhase.storageFull(neededBytes: 110_000_000_000, availableBytes: 0).statusLine
+        XCTAssertTrue(large.contains(fileSizeText(110_000_000_000)), large)
     }
 
     /// The end of a running sync wrote the old choice of music back over the one the user had just made.

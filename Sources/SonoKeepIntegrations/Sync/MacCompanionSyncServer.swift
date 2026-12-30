@@ -344,9 +344,15 @@ public actor MacCompanionSyncServer: SyncServerHandler {
     /// Held while a stored playlist and its snapshot are read or changed together. When one is older than the other,
     /// what a phone has just added looks like an edit on this Mac.
     private let playlistTurn = SyncTurn()
+    /// Devices whose running sync was cancelled on this Mac. Their next sync is welcome.
+    private var stoppedPeers: Set<String> = []
     private var completedTrackHashesInBurst: Set<String> = []
     private var throughputSamples: [(timestamp: TimeInterval, bytes: Int64)] = []
     private var idleResetTask: Task<Void, Never>?
+    /// The Mac is not to fall asleep while it sends music, see `stayAwake`.
+    private var awakeActivity: (any NSObjectProtocol)?
+    private var lastWorkForSync = Date.distantPast
+    internal var isKeepingMacAwake: Bool { awakeActivity != nil }
     private var wholeLibraryResponse: (latest: Int64, stats: LibraryStats, response: SyncScopeResponseMessage)?
 
     public init(
@@ -420,12 +426,13 @@ public actor MacCompanionSyncServer: SyncServerHandler {
     // MARK: - Lifecycle & Pairing Controls
 
     /// Starts (or reloads) the authenticated TLS 1.2 PSK sync server advertising `_sonokeep-sync._tcp`.
+    /// - Parameter asksForSync: "Sync Now" was pressed. A phone nearby answers at once.
     @discardableResult
-    public func start(advertiseBonjour: Bool = true) async throws -> UInt16 {
+    public func start(advertiseBonjour: Bool = true, asksForSync: Bool = false) async throws -> UInt16 {
         self.isShuttingDown = false
         self.advertiseBonjourEnabled = advertiseBonjour
         let activeListener = ensureListener()
-        let port = try await activeListener.startSyncListener(advertiseBonjour: advertiseBonjour)
+        let port = try await activeListener.startSyncListener(advertiseBonjour: advertiseBonjour, asksForSync: asksForSync)
         self.syncPort = port
         self.isRunning = true
         return port
@@ -451,6 +458,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         isShuttingDown = true
         idleResetTask?.cancel()
         idleResetTask = nil
+        endStayingAwake()
         if let activeListener = listener {
             await activeListener.stopAll()
         }
@@ -548,6 +556,43 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         await emitTelemetry()
     }
 
+    /// Ends the running sync of a device. It hears that with its next request and then does not start again by itself.
+    public func cancelSync(ofPeer peerID: String) {
+        stoppedPeers.insert(peerID)
+    }
+
+    /// The first sync of a large library takes hours, and nobody touches the Mac meanwhile. Called for songs and lists, not
+    /// for the remote control: an open page on the phone is no reason to stay awake. Ends five minutes after the last one.
+    private func stayAwake() {
+        lastWorkForSync = Date()
+        guard awakeActivity == nil, !isShuttingDown else { return }
+        awakeActivity = ProcessInfo.processInfo.beginActivity(
+            options: [.userInitiatedAllowingIdleSystemSleep, .idleSystemSleepDisabled],
+            reason: String(localized: "Device sync in progress")
+        )
+        Task { [weak self] in
+            repeat { try? await Task.sleep(nanoseconds: 30_000_000_000) } while await self?.isStillAtWork() == true
+        }
+    }
+
+    private func isStillAtWork() -> Bool {
+        guard awakeActivity != nil else { return false }
+        if abs(lastWorkForSync.timeIntervalSinceNow) < 300 { return true }
+        endStayingAwake()
+        return false
+    }
+
+    private func endStayingAwake() {
+        guard let activity = awakeActivity else { return }
+        awakeActivity = nil
+        ProcessInfo.processInfo.endActivity(activity)
+    }
+
+    private func refuseIfStopped(_ peerID: String) throws {
+        guard stoppedPeers.contains(peerID) else { return }
+        throw SyncErrorMessage(code: .stopped, message: String(localized: "Sync cancelled"))
+    }
+
     /// Updates a paired peer's sync scope from the Mac UI and returns its recalculated size summary.
     public func updatePeerScope(
         peerID: String,
@@ -612,6 +657,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
 
     public func handleHello(_ hello: SyncHelloMessage, fromPeerID: String) async throws -> SyncHelloMessage {
         let peerID = hello.peerID.isEmpty ? fromPeerID : hello.peerID
+        stoppedPeers.remove(peerID) // Every sync begins with this.
         return try await withTrackedSyncActivity(peerID: peerID) {
             let peer = try await database.updateSyncPeer(peerID: peerID) {
                 if !hello.displayName.isEmpty { $0.displayName = hello.displayName }
@@ -666,6 +712,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
     }
 
     private func handleChangeLogBody(_ req: SyncChangeLogRequestMessage, fromPeerID: String) async throws -> SyncChangeLogResponseMessage {
+        try refuseIfStopped(fromPeerID)
         let peer = try await database.fetchSyncPeer(peerID: fromPeerID)
         let scope = peer?.scope ?? defaultScopeForNewPeers
         let latestSeq = try await database.latestChangeLogSeq()
@@ -788,6 +835,8 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         // Tracks are hashed on first use, so prepare them in small batches and stop once the page is full.
         var index = 0
         while nextCursor == nil, index < trackItems.count {
+            try refuseIfStopped(peerID)
+            stayAwake()
             let batch = trackItems[index..<min(index + 100, trackItems.count)]
             var prepared = try await backfillContentHashesAndAlbumArtwork(for: batch.map { $0.track })
             // The library list leaves the lyrics out. Without them here, lyrics that are not in the file (the default)
@@ -1317,6 +1366,8 @@ public actor MacCompanionSyncServer: SyncServerHandler {
     }
 
     private func handleFileChunkBody(_ req: SyncFileChunkRequestMessage, fromPeerID: String) async throws -> SyncFileChunkResponseMessage {
+        try refuseIfStopped(fromPeerID)
+        stayAwake()
         let track = try await resolveTrack(forContentSHA256: req.contentSHA256)
 
         // If transcoding lossless -> AAC 256, check whether SQLite artwork_cache has a cover to preserve.
@@ -1385,6 +1436,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
     }
 
     private func handleArtworkBody(_ req: SyncArtworkRequestMessage, fromPeerID: String) async throws -> SyncArtworkResponseMessage {
+        try refuseIfStopped(fromPeerID)
         if let cached = try await database.fetchArtwork(hash: req.artworkSHA256) {
             let meta = SyncArtworkMeta(
                 artworkSHA256: cached.hash,

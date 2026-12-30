@@ -559,6 +559,8 @@ public enum MobileSyncPhase: Equatable, Sendable {
             return remaining > 0
                 ? String(localized: "Paused, open SonoKeep to finish (\(remaining) left)")
                 : String(localized: "Paused, open SonoKeep to finish")
+        case .storageFull(let needed, _) where needed >= 1_000_000_000:
+            return String(localized: "Not enough space. Free \(fileSizeText(needed)) to continue")
         case .storageFull(let needed, _):
             let mb = max(1, Int((Double(needed) / 1_000_000.0).rounded(.up)))
             return String(localized: "Not enough space. Free \(mb) MB to continue")

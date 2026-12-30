@@ -721,7 +721,7 @@ public final class MacIPhoneSyncController: ObservableObject {
         guard isActiveForBoundLibrary else { return }
         statusError = nil
         do {
-            let port = try await server.start(advertiseBonjour: advertiseBonjourDefault)
+            let port = try await server.start(advertiseBonjour: advertiseBonjourDefault, asksForSync: true)
             guard isActiveForBoundLibrary, !isTornDown else {
                 await server.stop()
                 self.isServerRunning = false
@@ -743,6 +743,10 @@ public final class MacIPhoneSyncController: ObservableObject {
             statusError = error.plainText
             recordActivity(title: String(localized: "Sync preparation failed"), detail: error.plainText, isError: true)
         }
+    }
+
+    public func cancelSync(ofPeerID peerID: String) async {
+        await server.cancelSync(ofPeer: peerID)
     }
 
     /// Unpairs a device (deletes Keychain PSK + SQLite peer record and reloads TLS listener).

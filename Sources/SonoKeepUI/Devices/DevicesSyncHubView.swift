@@ -2146,10 +2146,7 @@ private struct YourIPhoneSyncPageView: View {
 
                 if isSyncingThisPeer {
                     Button("Cancel") {
-                        Task {
-                            await controller.stopServer()
-                            await controller.startServerIfNeeded()
-                        }
+                        Task { await controller.cancelSync(ofPeerID: peer.peerID) }
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
