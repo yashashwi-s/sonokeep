@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Network
 import XCTest
@@ -17,6 +18,14 @@ final class LoginAndStationTests: XCTestCase {
         XCTAssertTrue(throttle.isLocked("a", now: start.addingTimeInterval(40)), "Each further failure doubles the wait")
         throttle.recordSuccess("a")
         XCTAssertFalse(throttle.isLocked("a", now: start.addingTimeInterval(40)))
+    }
+
+    func testTheAddressAStationSendsIsNotASong() {
+        let title = AVMutableMetadataItem(), address = AVMutableMetadataItem()
+        title.identifier = .icyMetadataStreamTitle
+        address.identifier = .icyMetadataStreamURL
+        XCTAssertTrue(InternetRadioPlayer.isAnnouncement(title))
+        XCTAssertFalse(InternetRadioPlayer.isAnnouncement(address))
     }
 
     func testOneIPv6NetworkCountsAsOneClient() throws {
