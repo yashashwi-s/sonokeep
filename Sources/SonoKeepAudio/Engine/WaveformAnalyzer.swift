@@ -201,7 +201,10 @@ public final class WaveformAnalyzer: Sendable {
     ) async throws -> UnifiedAnalysisResult {
         let targetBins = max(1, bins)
         let targetLegacy = max(1, legacyPeakBins)
-        let key = SpectralWaveformCache.CacheKey.forTrack(track, bucketCount: targetBins, legacyPeakCount: targetLegacy)
+        // Asks the drive for the size and the date of the song.
+        let key = await FileReading.run {
+            SpectralWaveformCache.CacheKey.forTrack(track, bucketCount: targetBins, legacyPeakCount: targetLegacy)
+        }
         if let cached = cache?.load(for: key),
            let exactLegacy = cached.legacyPeaks,
            exactLegacy.count == targetLegacy {
@@ -210,15 +213,17 @@ public final class WaveformAnalyzer: Sendable {
         let url = URL(fileURLWithPath: track.filePath)
         let fmt = track.format != .unknown ? track.format : AudioFormat.from(fileExtension: url.pathExtension)
         let work = Task.detached(priority: .utility) {
-            try Self.analyzeSyncUnified(
-                url: url,
-                format: fmt,
-                startSeconds: track.cueStartSeconds,
-                endSeconds: track.cueEndSeconds,
-                bins: targetBins,
-                includeSpectral: true,
-                legacyPeakBins: targetLegacy
-            )
+            try await FileReading.run {
+                try Self.analyzeSyncUnified(
+                    url: url,
+                    format: fmt,
+                    startSeconds: track.cueStartSeconds,
+                    endSeconds: track.cueEndSeconds,
+                    bins: targetBins,
+                    includeSpectral: true,
+                    legacyPeakBins: targetLegacy
+                )
+            }
         }
         let (envelope, legacyPeaks) = try await withTaskCancellationHandler {
             try await work.value

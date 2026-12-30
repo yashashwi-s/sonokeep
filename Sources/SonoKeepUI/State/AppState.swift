@@ -6473,7 +6473,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         let target = hydrated
         return await Task.detached(priority: .userInitiated) {
-            LyricsManager.loadLyrics(for: URL(fileURLWithPath: target.filePath), track: target)
+            await FileReading.run { LyricsManager.loadLyrics(for: URL(fileURLWithPath: target.filePath), track: target) }
         }.value
     }
 

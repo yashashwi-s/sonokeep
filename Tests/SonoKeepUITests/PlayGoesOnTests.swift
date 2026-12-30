@@ -409,6 +409,52 @@ final class PlayGoesOnTests: XCTestCase {
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { close(pipe) }
     }
 
+    /// Clicks on songs of a drive that does not answer, with the words of each one on the page. Every song kept one of the few
+    /// threads that everything awaited shares. On a Mac with three cores the second click held up the whole app.
+    func testClicksOnADriveThatDoesNotAnswerLeaveTheAppItsThreads() async throws {
+        try await addSongsThatOpenSlowly(max(5, ProcessInfo.processInfo.activeProcessorCount + 1))
+        let player = state!
+        // Whatever happens below, the pipes open in the end and nobody waits for ever.
+        let paths = songs.map(\.filePath)
+        DispatchQueue.global().asyncAfter(deadline: .now() + 30) {
+            let pipes = paths.map { open($0, O_RDWR) }
+            for path in paths { unlink(path) }
+            Thread.sleep(forTimeInterval: 0.5)
+            for pipe in pipes where pipe >= 0 { close(pipe) }
+        }
+        // `Task.sleep` needs one of those threads itself, so the test waits without it.
+        func rest(_ seconds: Double) async {
+            await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+                DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { done.resume() }
+            }
+        }
+        var clicks: [Task<Void, Never>] = []
+        for song in songs {
+            clicks.append(Task { await player.playTracks([song]) })
+            clicks.append(Task { _ = await player.loadLyrics(for: song) })
+            await rest(0.2)
+        }
+        let isOpening = player.playbackEngine.status == .loading
+        let slept = Done(), read = Done()
+        let first = songs[0].id
+        clicks.append(Task {
+            try? await Task.sleep(for: .milliseconds(20))
+            slept.next = true
+        })
+        clicks.append(Task.detached(priority: .userInitiated) {
+            let song = try? await player.database.fetchTrack(id: first)
+            await MainActor.run { read.next = song != nil }
+        })
+        for _ in 0..<40 where !(slept.next && read.next) { await rest(0.05) }
+        let hasSlept = slept.next, hasRead = read.next
+        XCTAssertTrue(FileManager.default.fileExists(atPath: paths[0]), "The pipes were opened before the answers came")
+        for song in songs { letOpen(song) }
+        for click in clicks { await click.value }
+        try XCTSkipIf(!isOpening, "Opening the pipe did not wait")
+        XCTAssertTrue(hasSlept, "Task.sleep did not come back")
+        XCTAssertTrue(hasRead, "The library did not answer")
+    }
+
     /// Stop was pressed while the next song was still opening. The player took that for a damaged song and went on with the one after it.
     func testStopWhileTheNextSongOpensStays() async throws {
         try await addSongsThatOpenSlowly(3)

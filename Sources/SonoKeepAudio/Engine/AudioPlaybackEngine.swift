@@ -4006,29 +4006,31 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                 && (track.cueSheetPath == nil || track.cueSheetPath?.isEmpty == true)
                 && (track.durationSeconds <= 0 || track.durationSeconds >= 15.0)
 
-            // Open decoder off the main thread
+            // Open decoder off the main thread, and off the few threads that everything awaited shares
             var (openedDecoder, effectiveStartSeconds): (any PCMStreamDecoder, Double) = try await Task.detached(priority: .userInitiated) {
-                let dec = try AudioDecoderFactory.open(
-                    track: track,
-                    preferDoP: wantDoP,
-                    decimationFactor: .factor16
-                )
-                var startPos = seconds
-                if shouldCheckLeadingSilence && !dec.format.isDoP {
-                    if let env = try? TransitionIntelligence.analyzeEnvelope(
-                        at: URL(fileURLWithPath: track.filePath),
-                        silenceThresholdDb: tiSettings.silenceThresholdDb
-                    ), env.leadingSilenceSeconds > 0.25 {
-                        let trim = max(0.0, env.leadingSilenceSeconds - 0.15)
-                        if trim > 0.05 && (dec.format.durationSeconds <= 0 || trim + 2.0 < dec.format.durationSeconds) {
-                            startPos = trim
+                try await FileReading.run {
+                    let dec = try AudioDecoderFactory.open(
+                        track: track,
+                        preferDoP: wantDoP,
+                        decimationFactor: .factor16
+                    )
+                    var startPos = seconds
+                    if shouldCheckLeadingSilence && !dec.format.isDoP {
+                        if let env = try? TransitionIntelligence.analyzeEnvelope(
+                            at: URL(fileURLWithPath: track.filePath),
+                            silenceThresholdDb: tiSettings.silenceThresholdDb
+                        ), env.leadingSilenceSeconds > 0.25 {
+                            let trim = max(0.0, env.leadingSilenceSeconds - 0.15)
+                            if trim > 0.05 && (dec.format.durationSeconds <= 0 || trim + 2.0 < dec.format.durationSeconds) {
+                                startPos = trim
+                            }
                         }
                     }
+                    if startPos > 0.001 {
+                        try dec.seek(toSeconds: startPos)
+                    }
+                    return (dec, startPos)
                 }
-                if startPos > 0.001 {
-                    try dec.seek(toSeconds: startPos)
-                }
-                return (dec, startPos)
             }.value
 
             guard generation == playbackGeneration else {
@@ -4268,15 +4270,17 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         generation: UInt64
     ) async throws -> (any PCMStreamDecoder)? {
         let pcmDecoder: any PCMStreamDecoder = try await Task.detached(priority: .userInitiated) {
-            let dec = try AudioDecoderFactory.open(
-                track: track,
-                preferDoP: false,
-                decimationFactor: .factor16
-            )
-            if seconds > 0.001 {
-                try dec.seek(toSeconds: seconds)
+            try await FileReading.run {
+                let dec = try AudioDecoderFactory.open(
+                    track: track,
+                    preferDoP: false,
+                    decimationFactor: .factor16
+                )
+                if seconds > 0.001 {
+                    try dec.seek(toSeconds: seconds)
+                }
+                return dec
             }
-            return dec
         }.value
 
         guard generation == playbackGeneration else {
@@ -4437,45 +4441,46 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
         Task.detached(priority: .utility) { [weak self] in
             do {
-                let nextDec = try AudioDecoderFactory.open(
-                    track: track,
-                    preferDoP: preferDoP,
-                    decimationFactor: .factor16
-                )
-                var computedPlan: SweetFadePlan? = nil
-                var nextStartFrame: Int64 = 0
-                if (tiSettings.sweetFadesEnabled || tiSettings.skipSilenceEnabled),
-                   !nextDec.format.isDoP,
-                   !protectedBypass,
-                   let fromTrack = capturedCurrentTrack,
-                   fromTrack.cueSheetPath == nil,
-                   track.cueSheetPath == nil {
-                    let fromEnv = try? TransitionIntelligence.analyzeEnvelope(
-                        at: URL(fileURLWithPath: fromTrack.filePath),
-                        silenceThresholdDb: tiSettings.silenceThresholdDb
+                let (nextDec, finalPlan, finalStartFrame): (any PCMStreamDecoder, SweetFadePlan?, Int64) = try await FileReading.run {
+                    let nextDec = try AudioDecoderFactory.open(
+                        track: track,
+                        preferDoP: preferDoP,
+                        decimationFactor: .factor16
                     )
-                    let toEnv = try? TransitionIntelligence.analyzeEnvelope(
-                        at: URL(fileURLWithPath: track.filePath),
-                        silenceThresholdDb: tiSettings.silenceThresholdDb
-                    )
-                    let plan = TransitionIntelligence.planTransition(
-                        fromTrack: fromTrack,
-                        toTrack: track,
-                        fromEnvelope: fromEnv,
-                        toEnvelope: toEnv,
-                        settings: tiSettings
-                    )
-                    computedPlan = plan
-                    if plan.trimIncomingLeadingSeconds > 0.05,
-                       (nextDec.format.durationSeconds <= 0 || plan.trimIncomingLeadingSeconds + 2.0 < nextDec.format.durationSeconds) {
-                        let targetFrame = max(0, Int64(clamped: (plan.trimIncomingLeadingSeconds * max(1.0, nextDec.format.sampleRate)).rounded()))
-                        if (try? nextDec.seek(toFrame: targetFrame)) != nil {
-                            nextStartFrame = targetFrame
+                    var computedPlan: SweetFadePlan? = nil
+                    var nextStartFrame: Int64 = 0
+                    if (tiSettings.sweetFadesEnabled || tiSettings.skipSilenceEnabled),
+                       !nextDec.format.isDoP,
+                       !protectedBypass,
+                       let fromTrack = capturedCurrentTrack,
+                       fromTrack.cueSheetPath == nil,
+                       track.cueSheetPath == nil {
+                        let fromEnv = try? TransitionIntelligence.analyzeEnvelope(
+                            at: URL(fileURLWithPath: fromTrack.filePath),
+                            silenceThresholdDb: tiSettings.silenceThresholdDb
+                        )
+                        let toEnv = try? TransitionIntelligence.analyzeEnvelope(
+                            at: URL(fileURLWithPath: track.filePath),
+                            silenceThresholdDb: tiSettings.silenceThresholdDb
+                        )
+                        let plan = TransitionIntelligence.planTransition(
+                            fromTrack: fromTrack,
+                            toTrack: track,
+                            fromEnvelope: fromEnv,
+                            toEnvelope: toEnv,
+                            settings: tiSettings
+                        )
+                        computedPlan = plan
+                        if plan.trimIncomingLeadingSeconds > 0.05,
+                           (nextDec.format.durationSeconds <= 0 || plan.trimIncomingLeadingSeconds + 2.0 < nextDec.format.durationSeconds) {
+                            let targetFrame = max(0, Int64(clamped: (plan.trimIncomingLeadingSeconds * max(1.0, nextDec.format.sampleRate)).rounded()))
+                            if (try? nextDec.seek(toFrame: targetFrame)) != nil {
+                                nextStartFrame = targetFrame
+                            }
                         }
                     }
+                    return (nextDec, computedPlan, nextStartFrame)
                 }
-                let finalPlan = computedPlan
-                let finalStartFrame = nextStartFrame
                 await MainActor.run { [weak self] in
                     guard let self,
                           self.playbackGeneration == generation,

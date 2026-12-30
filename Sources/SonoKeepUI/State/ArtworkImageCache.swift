@@ -332,7 +332,7 @@ public final class ArtworkImageCache {
                     } else if !Task.isCancelled,
                               let path = fallbackFilePath,
                               let embedded = await Task.detached(priority: .utility, operation: {
-                                  try? MetadataIO.extractArtworks(from: URL(fileURLWithPath: path)).first
+                                  await FileReading.run { try? MetadataIO.extractArtworks(from: URL(fileURLWithPath: path)).first }
                               }).value {
                         rawData = embedded.data
                         try? await database.saveArtwork(
