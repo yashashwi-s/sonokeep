@@ -928,6 +928,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     cachedSelectedTracksValue = []
                 }
                 refreshResolvedSelectedTracksIfNeeded()
+                // The song chosen now comes next. The one from the queue was ready to join and could be heard before it.
+                if playbackFollowsCursor, !isSecondaryWindow, playbackStatus == .playing || playbackStatus == .paused {
+                    preloadNextInEngine()
+                }
             }
         }
     }

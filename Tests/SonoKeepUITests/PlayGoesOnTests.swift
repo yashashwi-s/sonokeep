@@ -268,6 +268,25 @@ final class PlayGoesOnTests: XCTestCase {
         XCTAssertEqual(state.currentTimeSeconds, 0, accuracy: 0.1)
     }
 
+    /// Playback Follows Cursor: the song after this one in the queue stayed ready to join, so with a crossfade it was mixed in
+    /// before the song that was selected meanwhile.
+    func testASongSelectedMeanwhileTakesThePlaceOfTheOneMadeReady() async throws {
+        try await addSilentRows(4)
+        defer { state.setPlaybackFollowsCursor(false) }
+        state.setPlaybackFollowsCursor(true)
+        state.queueManager.replaceQueue([songs[0].id, songs[1].id], startAt: 0)
+        state.syncQueueSnapshot()
+        state.currentTrack = songs[0]
+        state.playbackStatus = .playing
+        state.selectedTrackIDs = [songs[0].id]
+        XCTAssertEqual(state.playbackEngine.nextTrack?.id, songs[1].id)
+        state.selectedTrackIDs = [songs[3].id]
+        XCTAssertNil(state.playbackEngine.nextTrack)
+        state.selectedTrackIDs = [songs[1].id]
+        XCTAssertEqual(state.playbackEngine.nextTrack?.id, songs[1].id)
+        state.playbackStatus = .stopped
+    }
+
     /// The song played, was taken out of the queue and stopped. Play then began the song before it.
     func testPlayAfterStopGoesOnBehindASongTakenOut() async throws {
         try await addSilentRows(3)
