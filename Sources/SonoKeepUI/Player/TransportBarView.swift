@@ -1490,6 +1490,8 @@ private struct TransportTimelineView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.displayScale) private var displayScale
     @GestureState private var dragX: CGFloat?
+    @State private var stripDrag = SeekDrag()
+    @GestureState private var isStripDragged = false
     @State private var bands: [Float] = []
     @State private var reason: String?
     private var style: StudioSeekbarStyle { state.studioWorkspace.seekbarStyle }
@@ -1629,13 +1631,20 @@ private struct TransportTimelineView: View {
                 GeometryReader { proxy in
                     Color.clear.contentShape(Rectangle())
                         .gesture(DragGesture(minimumDistance: 0)
+                            .updating($isStripDragged) { _, isDragged, _ in isDragged = true }
+                            .onChanged { _ in stripDrag.move(in: state.currentTrack?.id) }
                             .onEnded { value in
+                                defer { stripDrag.end() }
+                                guard stripDrag.isMeant(for: state.currentTrack?.id) else { return }
                                 guard effectiveDuration.isFinite, effectiveDuration > 0, proxy.size.width > 0 else { return }
                                 // Ignore drags aborted well outside the timeline strip vertically.
                                 guard abs(value.location.y - proxy.size.height * 0.5) <= 64 else { return }
                                 let fraction = min(1, max(0, value.location.x / proxy.size.width))
                                 onSeek(Double(fraction) * effectiveDuration)
                             })
+                        .onChange(of: isStripDragged) { _, isDragged in
+                            if !isDragged { stripDrag.end() }
+                        }
                 }
             }
             .opacity(isIdle ? 0.35 : 1.0)

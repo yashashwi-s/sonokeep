@@ -102,54 +102,31 @@ private struct JogDiscClock: View {
     @State private var length = 0.0
     @State private var lastCounterUpdate = -Double.infinity
     @State private var scrubPreviewSeconds: Double?
+    @State private var turn = SeekDrag()
 
     private var displayedDuration: Double {
         length > 0 ? length : (track?.effectiveDurationSeconds ?? 0)
     }
 
     var body: some View {
-        Group {
-            if let scrub = scrubPreviewSeconds {
-                JogDiscChassis(
-                    geometry: JogDiscGeometry(elapsedSeconds: scrub, durationSeconds: displayedDuration),
-                    track: track,
-                    shortTermLUFS: shortTermLUFS,
-                    isPlaying: playing,
-                    isScrubbing: true,
-                    freezePlatter: reduceMotion,
-                    onScrubDelta: handleScrubDelta,
-                    onScrubEnd: handleScrubEnd,
-                    onStepSeek: handleStepSeek
-                )
-            } else if playing && visible && !reduceMotion && displayedDuration > 0 {
-                TimelineView(.animation(minimumInterval: 1 / 30)) { frame in
-                    let delta = min(0.25, max(0, frame.date.timeIntervalSince(anchor)))
-                    let t = min(displayedDuration, seconds + delta * rate)
-                    JogDiscChassis(
-                        geometry: JogDiscGeometry(elapsedSeconds: t, durationSeconds: displayedDuration),
-                        track: track,
-                        shortTermLUFS: shortTermLUFS,
-                        isPlaying: playing,
-                        isScrubbing: false,
-                        freezePlatter: false,
-                        onScrubDelta: handleScrubDelta,
-                        onScrubEnd: handleScrubEnd,
-                        onStepSeek: handleStepSeek
-                    )
-                }
-            } else {
-                JogDiscChassis(
-                    geometry: JogDiscGeometry(elapsedSeconds: seconds, durationSeconds: displayedDuration),
-                    track: track,
-                    shortTermLUFS: shortTermLUFS,
-                    isPlaying: playing,
-                    isScrubbing: false,
-                    freezePlatter: reduceMotion,
-                    onScrubDelta: handleScrubDelta,
-                    onScrubEnd: handleScrubEnd,
-                    onStepSeek: handleStepSeek
-                )
-            }
+        let runs = scrubPreviewSeconds == nil && playing && visible && !reduceMotion && displayedDuration > 0
+        // One disc for all states: another one in its place would end the turn of the hand that is on it.
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !runs)) { frame in
+            let delta = min(0.25, max(0, frame.date.timeIntervalSince(anchor)))
+            JogDiscChassis(
+                geometry: JogDiscGeometry(
+                    elapsedSeconds: scrubPreviewSeconds ?? (runs ? min(displayedDuration, seconds + delta * rate) : seconds),
+                    durationSeconds: displayedDuration
+                ),
+                track: track,
+                shortTermLUFS: shortTermLUFS,
+                isPlaying: playing,
+                isScrubbing: scrubPreviewSeconds != nil,
+                freezePlatter: reduceMotion,
+                onScrubDelta: handleScrubDelta,
+                onScrubEnd: handleScrubEnd,
+                onStepSeek: handleStepSeek
+            )
         }
         .onReceive(progress.$currentTimeSeconds) { time in
             guard visible, scrubPreviewSeconds == nil else { return }
@@ -170,8 +147,10 @@ private struct JogDiscClock: View {
             length = progress.durationSeconds > 0 ? progress.durationSeconds : (track?.effectiveDurationSeconds ?? 0)
             anchor = Date()
         }
-        .onChange(of: track?.id) { _, _ in
+        .onChange(of: track?.id) { _, song in
             scrubPreviewSeconds = nil
+            // The radio takes the disc away in the middle of a turn, which then has no end.
+            if song == nil { turn.end() }
             lastCounterUpdate = -Double.infinity
             seconds = progress.currentTimeSeconds
             length = progress.durationSeconds > 0 ? progress.durationSeconds : (track?.effectiveDurationSeconds ?? 0)
@@ -181,7 +160,8 @@ private struct JogDiscClock: View {
 
     private func handleScrubDelta(_ angularDeltaRadians: Double) {
         let duration = displayedDuration
-        guard duration > 0 else { return }
+        turn.move(in: track?.id)
+        guard duration > 0, turn.isMeant(for: track?.id) else { return }
         let base = scrubPreviewSeconds ?? seconds
         let target = JogDiscGeometry.seekTarget(
             currentSeconds: base,
@@ -195,7 +175,8 @@ private struct JogDiscClock: View {
     }
 
     private func handleScrubEnd() {
-        if let finalSeconds = scrubPreviewSeconds {
+        defer { turn.end() }
+        if let finalSeconds = scrubPreviewSeconds, turn.isMeant(for: track?.id) {
             seconds = finalSeconds
             anchor = Date()
             onSeek?(finalSeconds)
