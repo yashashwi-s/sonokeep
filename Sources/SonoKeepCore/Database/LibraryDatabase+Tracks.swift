@@ -3777,15 +3777,25 @@ extension LibraryDatabase {
                 delta.recordSQLRow(stmt, startCol: 0, sign: 1)
             }
 
+            // Two names that are one to SQLite are counted together. A count must never keep a library from opening.
             var insDistStmt: OpaquePointer?
-            guard sqlite3_prepare_v2(handle, "INSERT INTO library_stats_distinct (kind, key, ref_count) VALUES (?, ?, ?);", -1, &insDistStmt, nil) == SQLITE_OK,
+            guard sqlite3_prepare_v2(handle, """
+            INSERT INTO library_stats_distinct (kind, key, ref_count) VALUES (?, ?, ?)
+            ON CONFLICT(kind, key) DO UPDATE SET ref_count = ref_count + excluded.ref_count;
+            """, -1, &insDistStmt, nil) == SQLITE_OK,
                   let insDist = insDistStmt else {
                 throw SonoKeepError.databaseError(errorMessage(handle))
             }
             defer { sqlite3_finalize(insDist) }
 
+            var countDistStmt: OpaquePointer?
+            guard sqlite3_prepare_v2(handle, "SELECT COUNT(*) FROM library_stats_distinct WHERE kind = ?;", -1, &countDistStmt, nil) == SQLITE_OK,
+                  let countDist = countDistStmt else {
+                throw SonoKeepError.databaseError(errorMessage(handle))
+            }
+            defer { sqlite3_finalize(countDist) }
+
             func insertDistinct(_ kind: String, refs: [String: Int]) throws -> Int {
-                var count = 0
                 for (key, refCount) in refs where refCount > 0 {
                     sqlite3_reset(insDist)
                     sqlite3_clear_bindings(insDist)
@@ -3795,9 +3805,12 @@ extension LibraryDatabase {
                     guard sqlite3_step(insDist) == SQLITE_DONE else {
                         throw SonoKeepError.databaseError(errorMessage(handle))
                     }
-                    count += 1
                 }
-                return count
+                sqlite3_reset(countDist)
+                bindText(countDist, 1, kind)
+                guard sqlite3_step(countDist) == SQLITE_ROW else { throw SonoKeepError.databaseError(errorMessage(handle)) }
+                defer { sqlite3_reset(countDist) }
+                return columnInt(countDist, 0)
             }
 
             let albumCount = try insertDistinct("album", refs: delta.albumRefs)
