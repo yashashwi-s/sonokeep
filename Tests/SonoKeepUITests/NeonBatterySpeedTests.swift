@@ -206,6 +206,18 @@ final class NeonBatterySpeedTests: XCTestCase {
         await state.database.close()
     }
 
+    /// The mini player stood in the corner of the screen again after the update from version 1.0, which had AppKit save its place.
+    func testTheMiniPlayerStaysWhereItWasInVersion1() throws {
+        let name = "SonoKeepMiniPlayerPlace-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        XCTAssertNil(FloatingMiniPlayerController.savedFloatingFrame(in: defaults))
+        defaults.set("120 340 280 264 0 0 1728 1079 ", forKey: "NSWindow Frame SonoKeepFloatingMiniPlayer")
+        XCTAssertEqual(FloatingMiniPlayerController.savedFloatingFrame(in: defaults), NSRect(x: 120, y: 340, width: 280, height: 264))
+        defaults.set(NSStringFromRect(NSRect(x: 5, y: 6, width: 280, height: 320)), forKey: "SonoKeepFloatingMiniPlayer.floatingFrame.v2")
+        XCTAssertEqual(FloatingMiniPlayerController.savedFloatingFrame(in: defaults), NSRect(x: 5, y: 6, width: 280, height: 320))
+    }
+
     func testFloatingMiniPlayerUpdatesWhileHiddenWithAttachedContentAndSkipsWhenClosed() async throws {
         let (state, dir) = try await makeTestAppState()
         defer { try? FileManager.default.removeItem(at: dir) }

@@ -287,6 +287,29 @@ final class UpdateFromVersion1Tests: XCTestCase {
         }
     }
 
+    /// Version 1.0 had one list of songs for Classic, Browser and Gallery. Whoever used Classic or Gallery last starts there again.
+    func testTheColumnsAreTheSameInEveryBuiltInLayout() async throws {
+        let sql = """
+        UPDATE app_preferences SET value_json = json_set(value_json, '$.activeLayoutPreset', 'classic', '$.activeLayoutID', '\(WorkspaceLayout.songsID.uuidString)');
+        UPDATE saved_layouts SET layout_json = json_set(layout_json, '$.columnBrowserPanes', json('["composer","album"]'), '$.groupByField', 'genre')
+            WHERE id = '\(WorkspaceLayout.songsID.uuidString)';
+        """
+        try run(sql, on: library)
+        let database = try LibraryDatabase(url: library)
+        let settings = try await database.fetchPreferences(), layouts = try await database.fetchSavedLayouts()
+        XCTAssertEqual(settings.activeLayoutID, WorkspaceLayout.classicID)
+        for id in [WorkspaceLayout.classicID, WorkspaceLayout.songsID, WorkspaceLayout.albumsID] {
+            let layout = try XCTUnwrap(layouts.first { $0.id == id })
+            XCTAssertEqual(layout.columns.map(\.width), [312, 91], layout.name)
+            XCTAssertEqual(layout.columnBrowserPanes, [.composer, .album], layout.name)
+            XCTAssertEqual(layout.groupByField, "genre", layout.name)
+            XCTAssertEqual(layout.sortColumnID, "year", layout.name)
+        }
+        // A layout with columns of its own keeps them.
+        XCTAssertEqual(layouts.first { $0.id == id(60) }?.columns.map(\.id), ["rating"])
+        await database.close()
+    }
+
     // MARK: - Opening whatever the rows hold
 
     /// An index, the search and the totals are made from the songs. Version 1.0 opened a library with damage in one of them every day, the

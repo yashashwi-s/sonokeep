@@ -9119,10 +9119,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         // Rows a sheet once made for this separate track file become the file's own row.
                         var existingTrack = previousRows.first(where: { $0.cueSheetPath == nil })
                             ?? (separateTrackFileKeys.contains(pathKey) ? previousRows.first : nil)
+                        // The first scan after the update from version 1.0 reads known songs once more. Only new and changed files
+                        // are put in order: these stay where the user left them.
+                        func isKnownFile() -> Bool {
+                            guard let attrs = Self.fileAttributes(at: stdURL) else { return false }
+                            return existingFPs.contains {
+                                $0.cueSheetPath == nil && $0.filePath == stdURL.path && $0.fileSize == attrs.fileSize
+                                    && abs($0.dateModified.timeIntervalSince(attrs.dateModified)) < 1.0
+                            }
+                        }
                         var executedMove: FileMoveRecord?
                         if source.managementMode == .managed &&
                            !source.managedPattern.isEmpty &&
-                           policy != .neverModifyFiles {
+                           policy != .neverModifyFiles, !isKnownFile() {
                             let moves = FileOrganizer.previewOrganize(
                                 tracks: [t],
                                 rootDirectory: URL(fileURLWithPath: source.rootPath),

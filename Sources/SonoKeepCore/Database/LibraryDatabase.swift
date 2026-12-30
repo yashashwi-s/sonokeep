@@ -1816,6 +1816,16 @@ public actor LibraryDatabase {
             }
         }
 
+        // Classic is new and Albums was rarely used under its old name, so both would come without the user's columns.
+        let songList = isUpgradingFromPreV5 ? survivingByID[WorkspaceLayout.songsID] : nil
+        if let songList, let albums = survivingByID[WorkspaceLayout.albumsID] {
+            let next = albums.takingSongList(of: songList)
+            if next != albums {
+                try persistUpdatedRow(next)
+                survivingByID[next.id] = next
+            }
+        }
+
         // Seed any missing canonical built-ins inside the same transaction
         var insStmt: OpaquePointer?
         let insSQL = """
@@ -1827,7 +1837,8 @@ public actor LibraryDatabase {
         }
         defer { sqlite3_finalize(isStmt) }
 
-        for builtIn in WorkspaceLayout.builtIns {
+        for canonical in WorkspaceLayout.builtIns {
+            let builtIn = canonical.builtInKind == .nowPlaying ? canonical : songList.map(canonical.takingSongList) ?? canonical
             let json = String(data: try encoder.encode(builtIn), encoding: .utf8) ?? "{}"
             sqlite3_reset(isStmt)
             sqlite3_clear_bindings(isStmt)
