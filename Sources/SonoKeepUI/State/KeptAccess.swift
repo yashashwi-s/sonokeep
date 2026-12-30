@@ -1,8 +1,9 @@
 import Foundation
+import SonoKeepCore
 
 /// From the App Store, SonoKeep may only read what somebody chose or dropped, and after the next start only what it has a
-/// bookmark of. A music folder keeps its own. These are the others: songs that were dropped one by one, and the folder of songs
-/// that stayed in the library when their music folder was removed.
+/// bookmark of. A music folder keeps its own. These are the others: songs that were dropped or opened one by one, and the
+/// folder of songs that stayed in the library when their music folder was removed.
 actor KeptAccess {
     private let file: URL
     private var bookmarks: [String: Data]?
@@ -56,5 +57,15 @@ actor KeptAccess {
         let encoder = PropertyListEncoder()
         encoder.outputFormat = .binary
         if let data = try? encoder.encode(all) { try? data.write(to: file, options: .atomic) }
+    }
+}
+
+extension AppState {
+    /// For songs that came into the library without a music folder.
+    func keepAccess(to files: [URL], isMacAppStore: Bool = AppDistribution.isMacAppStore) async {
+        guard isMacAppStore else { return }
+        let root = musicRoot
+        let folders = root.sources.map { URL(fileURLWithPath: $0.rootPath, isDirectory: true).standardizedFileURL.path }
+        await root.keptAccess.keep(files, outside: folders)
     }
 }

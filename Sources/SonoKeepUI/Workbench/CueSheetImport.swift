@@ -33,6 +33,7 @@ extension AppState {
         }
         try await root.database.upsertTracks(songs)
         await root.reloadTracksFromDatabase()
+        await root.keepAccess(to: Set(songs.map(\.filePath) + songs.compactMap(\.cueSheetPath)).map { URL(fileURLWithPath: $0) })
         return songs
     }
 
@@ -66,6 +67,7 @@ extension AppState {
             await playTracks(songs)
         }
         if read.unreadableCount + missing > 0 { sayOpenedFilesNotRead(read.unreadableCount + missing) }
+        await root.keepAccess(to: files)
     }
 
     /// Plays a CUE sheet that was opened in Finder, or says why it cannot be played.
