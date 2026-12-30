@@ -2257,7 +2257,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     internal static let maxBookletAvailabilityCacheEntries: Int = 256
 
     public internal(set) var displayedTracksRevision: Int = 0
-    @Published public internal(set) var libraryDataRevision: Int = 0
+    @Published public internal(set) var libraryDataRevision: Int = 0 {
+        didSet {
+            if !(primaryState ?? self).lastLibraryRefreshKind.changesOnlyMarks { songFactsRevision &+= 1 }
+        }
+    }
+    /// Rises with `libraryDataRevision`, but not for ratings, loved marks and play counts. Lists of genres or years follow this one.
+    private(set) var songFactsRevision = 0
     @Published public var missingTracksCache: [Track] = []
     @Published public var isHealthScanning: Bool = false
     var needsHealthScanAgain = false

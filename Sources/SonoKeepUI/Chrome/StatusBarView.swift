@@ -272,7 +272,7 @@ public struct StatusBarView: View {
         }
         for (key, values) in appState.extraFacetSelections where !values.isEmpty {
             let preview = values.sorted().prefix(2).map(ActiveFilterRules.shownValue).joined(separator: ", ")
-            bits.append("\(key) · \(preview)")
+            bits.append("\(ActiveFilterRules.name(ofExtra: key, virtualTags: appState.virtualTags)) · \(preview)")
         }
         if appState.focusFilter.isActive {
             bits.append(String(localized: "Filter bar active"))

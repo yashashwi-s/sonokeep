@@ -411,6 +411,13 @@ enum ActiveFilterRules {
         .group(SmartRuleGroup(matchMode: .all, children: nodes))
     }
 
+    /// What the list of an own field or a virtual tag is called, for a key such as "virtual:decade".
+    static func name(ofExtra key: String, virtualTags: [VirtualTagDefinition]) -> String {
+        let field = String(key.split(separator: ":", maxSplits: 1).last ?? "")
+        if key.hasPrefix("virtual:"), let tag = virtualTags.first(where: { $0.key == field }) { return tag.displayName }
+        return field.isEmpty ? key : field
+    }
+
     /// The word a list shows for a value. The app's own words, such as "(No Genre)" and "1970s", are translated.
     static func shownValue(_ value: String) -> String {
         if value.count == 5, value.hasSuffix("0s"), let decade = Int(value.dropLast()) { return decadeText(decade) }
