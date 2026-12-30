@@ -49,7 +49,7 @@ struct MobileLookbookSample: Equatable {
             } else {
                 loadedImg = await cache.loadImage(
                     artworkHash: track.artworkHash,
-                    trackFilePath: track.filePath,
+                    trackFilePath: track.artworkFallbackFilePath,
                     maxPixelSize: 360
                 )
             }
@@ -100,7 +100,7 @@ struct MobileLookbookSample: Equatable {
                 if Task.isCancelled { return .empty }
                 if let img = await cache.loadImage(
                     artworkHash: album.artworkHash,
-                    trackFilePath: album.tracks.first?.filePath,
+                    trackFilePath: album.artworkFallbackFilePath,
                     maxPixelSize: 360
                 ) {
                     let seed: ArtworkColorSeed?

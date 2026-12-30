@@ -357,10 +357,15 @@ final class MobileAppContainer: ObservableObject {
         }
     }
 
+    /// After a restart the library can't be read until the device was unlocked once, and iOS can start the app before
+    /// that. Whatever needs the library then, for example a file, a link or a button in a widget, tries again first.
+    func openLibraryIfNeeded() {
+        if databaseOpenError != nil { retryDurableDatabaseAccess() }
+    }
+
     func handleForegroundActive() {
         guard databaseOpenError == nil else {
-            // After a restart the library can't be read until the device was unlocked once.
-            retryDurableDatabaseAccess()
+            openLibraryIfNeeded()
             return
         }
         guard hasCompletedInitialStartup else { return }
@@ -412,6 +417,7 @@ final class MobileAppContainer: ObservableObject {
     }
 
     func handleIncomingURL(_ url: URL) {
+        openLibraryIfNeeded() // a link arrives before the window is active
         guard databaseOpenError == nil else { return }
         if url.scheme?.lowercased() == "sonokeep" {
             _ = MobileIntentRouter.shared.handleURL(url)
@@ -883,7 +889,7 @@ private struct SonoKeepMainSceneRoot: View {
             miniArtwork: { track in
                 MobileArtworkImage(
                     artworkHash: track?.artworkHash,
-                    trackFilePath: track?.filePath,
+                    trackFilePath: track?.artworkFallbackFilePath,
                     size: 44,
                     cornerRadius: MobileDesignTokens.artworkCompactRadius,
                     showsBorder: false
@@ -1403,7 +1409,7 @@ private struct MobileDeepLinkDestinationView: View {
                         HStack(spacing: 12) {
                             MobileArtworkImage(
                                 artworkHash: album.artworkHash,
-                                trackFilePath: album.tracks.first?.filePath,
+                                trackFilePath: album.artworkFallbackFilePath,
                                 size: 48,
                                 cornerRadius: 6,
                                 cache: store.artworkCache
@@ -1691,7 +1697,7 @@ private struct IPadNowPlayingSheetHost: View {
             artwork: { track in
                 MobileArtworkImage(
                     artworkHash: track?.artworkHash,
-                    trackFilePath: track?.filePath,
+                    trackFilePath: track?.artworkFallbackFilePath,
                     size: 440,
                     cornerRadius: 0,
                     showsBorder: false,
@@ -1766,7 +1772,7 @@ private struct SonoKeepNowPlayingSceneRoot: View {
             artwork: { track in
                 MobileArtworkImage(
                     artworkHash: track?.artworkHash,
-                    trackFilePath: track?.filePath,
+                    trackFilePath: track?.artworkFallbackFilePath,
                     size: 440,
                     cornerRadius: 0,
                     showsBorder: false,

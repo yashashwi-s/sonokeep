@@ -268,7 +268,7 @@ private struct EditionAlbumPicker: View {
                     else if selection.count < limit { selection.append(album.id) }
                 } label: {
                     HStack(spacing: 12) {
-                        MobileArtworkImage(artworkHash: album.artworkHash, trackFilePath: album.tracks.first?.filePath,
+                        MobileArtworkImage(artworkHash: album.artworkHash, trackFilePath: album.artworkFallbackFilePath,
                                            size: 48, cornerRadius: 0, cache: store.artworkCache, showsBorder: false)
                             .frame(width: 48, height: 48).clipped()
                         VStack(alignment: .leading) {
@@ -335,8 +335,8 @@ private actor MobileEditionRenderer {
                     continue
                 }
             }
-            let path = album.tracks.first(where: { $0.artworkHash == album.artworkHash })?.filePath
-                ?? album.tracks.first?.filePath
+            let path = album.tracks.first(where: { $0.artworkHash == album.artworkHash })?.artworkFallbackFilePath
+                ?? album.artworkFallbackFilePath
             if let bytes = await cache.loadOriginalData(artworkHash: album.artworkHash, trackFilePath: path) {
                 try Task.checkCancellation()
                 let url = directory.appendingPathComponent(key)

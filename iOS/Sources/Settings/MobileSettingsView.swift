@@ -250,12 +250,17 @@ public struct MobileSettingsView: View {
         Self.matches(normalizedSearchQuery, keywords)
     }
 
-    static func matches(_ q: String, _ keywords: [String]) -> Bool {
+    static func matches(_ q: String, _ keywords: [String], words: Bundle = .main) -> Bool {
         guard !q.isEmpty else { return true }
-        // English always works; the words also match as the app shows them in its own language.
+        // English always works; the words also match as the app shows them in its own language. A name of two words is
+        // written like "Sweet Fades" there.
+        func isShown(as english: String) -> Bool {
+            words.localizedString(forKey: english, value: nil, table: nil).lowercased().contains(q)
+        }
         return keywords.contains { word in
             word.lowercased().contains(q)
-                || NSLocalizedString(word.prefix(1).uppercased() + word.dropFirst(), comment: "").lowercased().contains(q)
+                || isShown(as: word.prefix(1).uppercased() + word.dropFirst())
+                || isShown(as: word.capitalized)
         }
     }
 

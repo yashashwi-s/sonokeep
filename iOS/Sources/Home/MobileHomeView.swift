@@ -16,6 +16,7 @@ public struct MobileHomeView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.iPadSelectSidebarDestination) private var selectSidebarDestination
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     @Environment(\.mobileStudio) private var studio
     @Environment(\.mobilePlaybackController) private var playback
@@ -253,7 +254,9 @@ public struct MobileHomeView: View {
                         .padding(.horizontal, horizontalMargin)
                     }
 
-                    let now = Date()
+                    // The phase is read here so that Home is drawn again when the app is opened in the evening. The
+                    // sections and the mix of the morning stayed, because nothing in the library had changed.
+                    let now = Self.moment(in: scenePhase)
                     let visible = store.homeConfig.visibleSections.filter { item in
                         store.presentation(forHomeSectionID: item.id).timeOfDayRule.matches(date: now)
                     }
@@ -551,7 +554,7 @@ public struct MobileHomeView: View {
             VStack(alignment: .leading, spacing: 6) {
                 MobileArtworkImage(
                     artworkHash: track.artworkHash,
-                    trackFilePath: track.filePath,
+                    trackFilePath: track.artworkFallbackFilePath,
                     size: width,
                     cornerRadius: 8,
                     cache: store.artworkCache
@@ -1123,7 +1126,7 @@ public struct MobileHomeView: View {
             HStack(spacing: 12) {
                 MobileArtworkImage(
                     artworkHash: album.artworkHash,
-                    trackFilePath: album.tracks.first?.filePath,
+                    trackFilePath: album.artworkFallbackFilePath,
                     size: 44,
                     cornerRadius: 6,
                     cache: store.artworkCache
@@ -1160,7 +1163,7 @@ public struct MobileHomeView: View {
             VStack(alignment: .leading, spacing: 6) {
                 MobileArtworkImage(
                     artworkHash: album.artworkHash,
-                    trackFilePath: album.tracks.first?.filePath,
+                    trackFilePath: album.artworkFallbackFilePath,
                     size: albumCardWidth,
                     cornerRadius: 8,
                     cache: store.artworkCache
@@ -1201,7 +1204,7 @@ public struct MobileHomeView: View {
                     ZStack {
                         MobileArtworkImage(
                             artworkHash: track.artworkHash,
-                            trackFilePath: track.filePath,
+                            trackFilePath: track.artworkFallbackFilePath,
                             size: 46,
                             cornerRadius: 6,
                             cache: store.artworkCache
@@ -1289,6 +1292,8 @@ public struct MobileHomeView: View {
             .foregroundStyle(.secondary)
             .padding(.horizontal, horizontalMargin)
     }
+
+    private static func moment(in phase: ScenePhase) -> Date { Date() }
 
     private var mobileTimeOfDayTitle: String {
         let hour = Calendar.current.component(.hour, from: Date())

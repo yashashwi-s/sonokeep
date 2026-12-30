@@ -748,6 +748,7 @@ public final class MobileLibraryStore: ObservableObject {
     private var trackDeltaCancellable: AnyCancellable?
     private var folderMoveCancellable: AnyCancellable?
     private var memoryWarningCancellable: AnyCancellable?
+    private var newDayCancellable: AnyCancellable?
     private var playRequests = 0
     private var activeReloadGeneration: UInt64 = 0
     private var libraryChangeReloadTask: Task<Void, Never>?
@@ -848,6 +849,19 @@ public final class MobileLibraryStore: ObservableObject {
                 self.cachedAlbumGridResult = nil
                 self.shownSmartPlaylist = nil
                 self.shownSmartPlaylistShared = nil
+            }
+
+        // "This Time Last Year" and rules such as "added in the last 7 days" are worked out while the library is read,
+        // and the app can stay open for weeks. iOS tells a sleeping app about the new day when it is opened again.
+        newDayCancellable = NotificationCenter.default
+            .publisher(for: UIApplication.significantTimeChangeNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                Task { [weak self] in
+                    await MobileBackgroundWork.waitUntilForeground()
+                    guard let self, self.hasCompletedInitialLoad else { return }
+                    self.reloadAfterLibraryChange()
+                }
             }
     }
 

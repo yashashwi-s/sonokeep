@@ -31,7 +31,7 @@ public struct TogglePlaybackWidgetIntent: AudioPlaybackIntent {
         )
         #else
         await MainActor.run {
-            _ = MobileAppContainer.shared
+            MobileAppContainer.shared.openLibraryIfNeeded()
         }
         await MobileIntentRouter.shared.togglePlayPause()
         WidgetCenter.shared.reloadAllTimelines()
@@ -59,7 +59,7 @@ public struct NextTrackWidgetIntent: AudioPlaybackIntent {
         WidgetCommandDispatcher.send(.nextTrack)
         #else
         await MainActor.run {
-            _ = MobileAppContainer.shared
+            MobileAppContainer.shared.openLibraryIfNeeded()
         }
         await MobileIntentRouter.shared.nextTrack()
         WidgetCenter.shared.reloadAllTimelines()
@@ -87,7 +87,7 @@ public struct PreviousTrackWidgetIntent: AudioPlaybackIntent {
         WidgetCommandDispatcher.send(.previousTrack)
         #else
         await MainActor.run {
-            _ = MobileAppContainer.shared
+            MobileAppContainer.shared.openLibraryIfNeeded()
         }
         await MobileIntentRouter.shared.previousTrack()
         WidgetCenter.shared.reloadAllTimelines()
@@ -130,7 +130,7 @@ public struct SetSonoKeepPlaybackControlIntent: SetValueIntent, AudioPlaybackInt
         )
         #else
         await MainActor.run {
-            _ = MobileAppContainer.shared
+            MobileAppContainer.shared.openLibraryIfNeeded()
         }
         await MobileIntentRouter.shared.setPlaying(value)
         WidgetCenter.shared.reloadAllTimelines()
@@ -159,7 +159,7 @@ public struct OpenSonoKeepControlIntent: AppIntent {
         WidgetCommandDispatcher.send(.openApp)
         #else
         await MainActor.run {
-            _ = MobileAppContainer.shared
+            MobileAppContainer.shared.openLibraryIfNeeded()
             MobileIntentRouter.shared.openDestination(.nowPlaying)
         }
         #endif
@@ -187,7 +187,7 @@ public struct LoveCurrentTrackWidgetIntent: AudioPlaybackIntent {
         )
         #else
         await MainActor.run {
-            _ = MobileAppContainer.shared
+            MobileAppContainer.shared.openLibraryIfNeeded()
         }
         _ = await MobileIntentRouter.shared.toggleLoveCurrentTrack()
         WidgetCenter.shared.reloadAllTimelines()
@@ -223,7 +223,7 @@ public struct ResumeSavedQueueWidgetIntent: AudioPlaybackIntent {
         WidgetCommandDispatcher.send(.resumeSavedQueue, targetSavedQueueID: targetSavedQueueID)
         #else
         await MainActor.run {
-            _ = MobileAppContainer.shared
+            MobileAppContainer.shared.openLibraryIfNeeded()
         }
         _ = await MobileIntentRouter.shared.resumeLastOrFirstSavedQueue(targetSavedQueueID: targetSavedQueueID)
         WidgetCenter.shared.reloadAllTimelines()
@@ -253,7 +253,7 @@ public struct BookmarkCurrentTrackWidgetIntent: AudioPlaybackIntent {
         WidgetCommandDispatcher.send(.bookmarkCurrentTrack)
         #else
         await MainActor.run {
-            _ = MobileAppContainer.shared
+            MobileAppContainer.shared.openLibraryIfNeeded()
         }
         _ = await MobileIntentRouter.shared.bookmarkCurrentTrack()
         WidgetCenter.shared.reloadAllTimelines()
@@ -296,7 +296,7 @@ public struct SetEQBypassControlIntent: SetValueIntent, AudioPlaybackIntent {
         )
         #else
         await MainActor.run {
-            _ = MobileAppContainer.shared
+            MobileAppContainer.shared.openLibraryIfNeeded()
             _ = MobileIntentRouter.shared.setEQBypass(value)
         }
         UserDefaults(suiteName: MobileAppGroup.identifier)?.set(
@@ -442,7 +442,7 @@ public struct PlayConfiguredTargetWidgetIntent: AudioPlaybackIntent {
         }
         #else
         await MainActor.run {
-            _ = MobileAppContainer.shared
+            MobileAppContainer.shared.openLibraryIfNeeded()
         }
         if let kind = targetKind,
            let identifier = targetIdentifier,
