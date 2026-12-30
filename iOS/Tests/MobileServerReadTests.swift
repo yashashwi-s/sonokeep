@@ -213,6 +213,19 @@ final class MobileServerReadTests: XCTestCase {
         XCTAssertNil(radio.timeToConnect)
     }
 
+    /// Paused on the Lock Screen and then deleted, a station played again with the next press of Play.
+    func testADeletedStationDoesNotComeBackWithPlay() throws {
+        let radio = MobileRadioStore(userDefaults: try XCTUnwrap(UserDefaults(suiteName: "MobileServerReadTests-\(UUID().uuidString)")))
+        XCTAssertTrue(radio.addCustomStation(name: "Night Radio", streamURL: "https://radio.invalid/live.mp3"))
+        let station = try XCTUnwrap(radio.stations.first)
+        radio.player.play(station: station)
+        XCTAssertTrue(radio.answer(.pause))
+        radio.deleteStation(station.id)
+        XCTAssertFalse(radio.answer(.play))
+        XCTAssertFalse(radio.isOn)
+        radio.stop()
+    }
+
     /// The Mac was paused by hand a moment ago, and Pause on the phone started the music again.
     func testTheRemoteAsksForWhatItsButtonShows() {
         XCTAssertEqual(MobileRemoteControlClient.playPauseAction(isPlaying: true), .pause)

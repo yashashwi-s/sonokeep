@@ -258,7 +258,8 @@ public final class MobileRadioStore: ObservableObject {
     }
 
     public func deleteStation(_ stationID: UUID) {
-        if activeStation?.id == stationID {
+        // Also one that is only paused: the next press of Play on the Lock Screen would start it.
+        if player.systemStation?.id == stationID {
             stop()
         }
         stations.removeAll { $0.id == stationID }
