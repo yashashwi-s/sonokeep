@@ -1172,9 +1172,19 @@ public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
     internal func syncPanelAppearanceForTesting() { syncPanelAppearance() }
     internal func resizePanelForTesting() { resizePanel() }
 
-    private func loadPersistedFloatingFrame() -> NSRect? {
-        guard let raw = UserDefaults.standard.string(forKey: Self.floatingFrameKey) else { return nil }
-        let rect = NSRectFromString(raw)
+    private func loadPersistedFloatingFrame() -> NSRect? { Self.savedFloatingFrame(in: .standard) }
+
+    /// Version 1.0 let AppKit save the place, as eight numbers: the window's frame and that of its screen.
+    internal static func savedFloatingFrame(in defaults: UserDefaults) -> NSRect? {
+        let rect: NSRect
+        if let raw = defaults.string(forKey: floatingFrameKey) {
+            rect = NSRectFromString(raw)
+        } else {
+            let numbers = (defaults.string(forKey: "NSWindow Frame SonoKeepFloatingMiniPlayer") ?? "")
+                .split(separator: " ").compactMap { Double($0) }
+            guard numbers.count >= 4 else { return nil }
+            rect = NSRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3])
+        }
         return (rect.width >= 240 && rect.height >= 48) ? rect : nil
     }
 
