@@ -7676,8 +7676,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     /// Runs `move`, which files songs away from the main thread, and saves them in the library that was open when it began.
-    /// Until then no other library can be opened, and Quit waits.
-    func fileSongs(_ move: @escaping @Sendable () throws -> [Track]) async throws {
+    /// Until then no other library can be opened, and Quit waits. When they cannot be saved, `moveBack` has to undo the move.
+    func fileSongs(_ move: @escaping @Sendable () throws -> [Track], moveBack: @escaping @Sendable () throws -> Void = {}) async throws {
         guard beginWriteOperation() else {
             throw SonoKeepError.tagWriteFailure(String(localized: "Cannot organize files while a library switch is in progress."))
         }
@@ -7686,7 +7686,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let songs = try await Task.detached(priority: .userInitiated) { try move() }.value
         await onBeforeSavingTagsForTesting?()
         guard !songs.isEmpty else { return }
-        try? await targetDB.upsertTracks(songs)
+        do {
+            try await targetDB.upsertTracks(songs)
+        } catch {
+            try? await Task.detached(priority: .userInitiated) { try moveBack() }.value
+            throw error
+        }
         if database === targetDB { await reloadTracksFromDatabase() }
     }
 
