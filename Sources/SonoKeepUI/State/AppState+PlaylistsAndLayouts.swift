@@ -234,11 +234,8 @@ extension AppState {
 
         var idsByPath: [String: [UUID]] = [:]
         var unreadableCount = 0, skippedWMACount = 0, wasStopped = false
-        for folder in dropped.folders {
-            if target.isLibrary {
-                await addDroppedFolder(folder, isMacAppStore: isMacAppStore)
-                continue
-            }
+        if target.isLibrary { await addDroppedFolders(dropped.folders, isMacAppStore: isMacAppStore) }
+        for folder in dropped.folders where !target.isLibrary {
             let read = await songsOfDroppedFolder(folder, isMacAppStore: isMacAppStore)
             idsByPath[folder.path] = read.songs.trackIDs
             skippedWMACount += read.songs.skippedWMACount
@@ -251,6 +248,7 @@ extension AppState {
             // With a folder in the drop, its message must not be replaced by "Already in Your Library".
             let saysSo = target.isLibrary || dropped.folders.isEmpty
             if let read = await addDroppedSongs(dropped, saysSo: saysSo, target: target) {
+                await keepAccess(to: dropped.audio + dropped.cueSheets, isMacAppStore: isMacAppStore)
                 idsByPath.merge(read.songs.idsByPath) { first, _ in first }
                 unreadableCount += read.songs.unreadableCount
                 wasStopped = read.wasStopped
@@ -315,6 +313,27 @@ extension AppState {
             await scanSource(existing, isMacAppStore: isMacAppStore)
         } else {
             await addSource(url: folder, mode: .nonDestructive)
+        }
+    }
+
+    /// The same for several, in the order of the drop. The new ones are all in the library before the first one is read; see
+    /// `addSources`.
+    private func addDroppedFolders(_ folders: [URL], isMacAppStore: Bool) async {
+        var toRead: [UUID] = [], new: Set<UUID> = []
+        for folder in folders {
+            var source = librarySource(holding: folder)
+            if source == nil {
+                source = await saveSource(url: folder)
+                if let source { new.insert(source.id) }
+            }
+            if let source, !toRead.contains(source.id) { toRead.append(source.id) }
+        }
+        for id in toRead {
+            if new.contains(id) {
+                await readAddedSources([id])
+            } else if let known = sources.first(where: { $0.id == id }) {
+                await scanSource(known, isMacAppStore: isMacAppStore)
+            }
         }
     }
 

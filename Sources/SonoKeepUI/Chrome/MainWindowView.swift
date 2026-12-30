@@ -2159,8 +2159,9 @@ private struct AddSourceSheet: View {
                     panel.canChooseFiles = false
                     panel.allowsMultipleSelection = false
                     if panel.runModal() == .OK, let url = panel.url {
+                        // The name of the folder chosen before is no name somebody typed.
+                        if name.isEmpty || name == folderURL?.lastPathComponent { name = url.lastPathComponent }
                         folderURL = url
-                        if name.isEmpty { name = url.lastPathComponent }
                     }
                 }
             }

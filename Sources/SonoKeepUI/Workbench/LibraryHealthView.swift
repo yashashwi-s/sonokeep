@@ -718,7 +718,7 @@ public struct LibraryHealthView: View {
                     Button("Add to Library") {
                         let folders = foldersToAdd
                         foldersToAdd = []
-                        Task { for folder in folders { await appState.addSource(url: folder) } }
+                        Task { await appState.addSources(urls: folders) }
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(palette.buttonTint)

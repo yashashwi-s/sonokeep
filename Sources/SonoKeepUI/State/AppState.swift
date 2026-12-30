@@ -630,6 +630,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     internal var musicLibraryID = UUID()
     internal let privateListen = PrivateListenCoordinator()
     internal lazy var musicWorkspace = MusicWorkspace(state: self)
+    internal lazy var keptAccess = KeptAccess(file: appDataDirectory.appendingPathComponent("kept-access.plist"))
     internal lazy var listeningFlight = MacListeningFlightCoordinator(state: self)
     public private(set) lazy var menuBarModel = MenuBarModel(state: self)
     @Published internal var showsMusicWorkspace = false
@@ -905,6 +906,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     private var sourceIDsToRescan: Set<UUID> = []
     /// Sources that are there, but whose folder macOS did not let SonoKeep read at the last scan.
     @Published internal var unreadableSourceIDs: Set<UUID> = []
+    /// Files a scan that nobody asked for leaves out: they were removed from the library and stayed on disk.
+    private var filesToPassOver: [UUID: Set<String>] = [:]
+    /// After the start the window, its covers and the first songs come first.
+    var pauseBeforeLookingForChanges: Duration = .seconds(5)
     /// Sources scanned since SonoKeep was started, whether to the end or not.
     private var sourceIDsScannedSinceStart: Set<UUID> = []
     /// `fileSongs` that move files into the library now.
@@ -3432,6 +3437,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             let foldersFound = Task { @MainActor [weak self] () -> Bool in
                 await self?.resolveSecurityScopedBookmarksForSources() ?? false
             }
+            let access = keptAccess
+            Task {
+                _ = await foldersFound.value
+                await access.open()
+            }
 
             #if !MAC_APP_STORE
             _ = ExternalFFmpegBookmarkStore.shared.restoreBookmarkIfPresent()
@@ -3488,7 +3498,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
             }
 
-            if !suppressOnboarding && !preferences.hasCompletedOnboarding && allTracks.isEmpty && libraryStats.totalTracks == 0 {
+            // With a folder there already, Quit came before its first songs were read. They come by themselves now.
+            if !suppressOnboarding && !preferences.hasCompletedOnboarding && allTracks.isEmpty && libraryStats.totalTracks == 0 && sources.isEmpty {
                 activeSheet = .onboarding
             } else if !allTracks.isEmpty || libraryStats.totalTracks > 0 {
                 _ = presentStartingViewPickerIfNeeded()
@@ -3548,7 +3559,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             let hasMoved = await foldersFound.value
             if activeLibraryGeneration == launchGeneration {
                 if hasMoved { await reloadTracksFromDatabase() }
-                startFolderWatchers()
+                startFolderWatchers(isLaunch: true)
                 // Audit #5: Run temp-file sweep & case-swap recovery at background priority with a 1-hour minimum age
                 // so startup never blocks walking a NAS or large spinning drive.
                 let startupManagedDirs = self.sources.compactMap { source -> URL? in
@@ -7558,6 +7569,34 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             await primary.addSource(url: url, name: name, mode: mode, filter: filter, isInbox: isInbox)
             return
         }
+        guard let source = await saveSource(url: url, name: name, mode: mode, filter: filter, isInbox: isInbox) else { return }
+        await readAddedSource(source)
+    }
+
+    /// Adds folders that were chosen together. All of them are in the library before the first one is read: that can take
+    /// an hour, and Quit meanwhile would forget the others without a word. The next start goes on with them.
+    public func addSources(urls: [URL]) async {
+        if let primary = primaryState { return await primary.addSources(urls: urls) }
+        var added: [UUID] = []
+        for url in urls {
+            guard let source = await saveSource(url: url), !added.contains(source.id) else { continue }
+            added.append(source.id)
+        }
+        await readAddedSources(added)
+    }
+
+    /// One after the other. One that was removed while the folder before it was read is left out.
+    func readAddedSources(_ ids: [UUID]) async {
+        for id in ids {
+            guard let source = sources.first(where: { $0.id == id }) else { continue }
+            await readAddedSource(source)
+        }
+    }
+
+    /// Makes a folder a music folder, with access to it after the next start too. Whoever calls this reads it next.
+    func saveSource(
+        url: URL, name: String? = nil, mode: SourceManagementMode = .nonDestructive, filter: SourceFilter = SourceFilter(), isInbox: Bool = false
+    ) async -> LibrarySource? {
         let stdURL = url.standardizedFileURL
         let bookmarkData = try? stdURL.bookmarkData(
             options: [.withSecurityScope],
@@ -7605,9 +7644,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             try await database.upsertSource(source)
         } catch {
             showToast(String(localized: "Save Failed"), detail: error.plainText, isError: true)
-            return
+            return nil
         }
+        // Its turn comes. Starting the watchers after the folder before it must not begin with it as well.
+        sourceIDsScannedSinceStart.insert(source.id)
         self.sources = (try? await database.fetchSources()) ?? self.sources
+        return source
+    }
+
+    private func readAddedSource(_ source: LibrarySource) async {
         let library = database
         filesListedByScan[source.id] = (paths: [], at: Date())
         await scanSource(source)
@@ -8486,6 +8531,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             showToast(String(localized: "Remove Failed"), detail: error.plainText, isError: true)
             return
         }
+        // The songs that stay are still to be played, also after the next start.
+        if !deleteTracks, let bookmark = source.bookmarkData, !bookmark.isEmpty {
+            await keptAccess.keepFolder(source.rootPath, bookmark: bookmark)
+        }
         activeSecurityScopedURLs.removeValue(forKey: source.id)?.stopAccessingSecurityScopedResource()
         // Songs that also lie in another music folder went over to that one.
         var handedOver: Set<UUID> = []
@@ -8647,6 +8696,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let pace = scanPace
         let readAttempts = Self.libraryReadAttempts
         let offlineChunkSize = 500
+        let passedOver = filesToPassOver[source.id] ?? []
 
         // A folder inside another one: both scans find the same files, and one row stands for each of them.
         let rootKey = CanonicalPath.key(source.rootPath)
@@ -8910,7 +8960,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     }
                     let cueDir = cueURL.deletingLastPathComponent()
                     let resolvedAudioURLs = CueSheetEngine.existingAudioFiles(in: sheet, sheetURL: cueURL)
-                    guard !resolvedAudioURLs.isEmpty else { continue }
+                    guard !resolvedAudioURLs.isEmpty, !resolvedAudioURLs.allSatisfy({ passedOver.contains($0.path) }) else { continue }
                     let audioKeys = resolvedAudioURLs.map { CanonicalPath.key($0.path) }
                     if CueSheetEngine.listsSeparateTrackFiles(sheet, audioFiles: resolvedAudioURLs) {
                         separateTrackFileKeys.formUnion(audioKeys)
@@ -9030,6 +9080,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     }
 
                     let existingFPs = manifestByKey[pathKey] ?? []
+                    if existingFPs.isEmpty, passedOver.contains(stdURL.path) { continue }
                     var hasCueRows = existingFPs.contains(where: { $0.cueSheetPath != nil })
                     if hasCueRows, !existingFPs.contains(where: { $0.cueSheetPath.map(fm.fileExists(atPath:)) == true }) {
                         // The sheet was deleted, so the file is one whole song again.
@@ -9974,7 +10025,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         return rootPath == normalizedMount || rootPath.hasPrefix(normalizedMount + "/")
     }
 
-    internal func startFolderWatchers() {
+    internal func startFolderWatchers(isLaunch: Bool = false) {
         folderWatcher.stopAll()
         let watchGeneration = self.activeLibraryGeneration
         let watchDB = self.database
@@ -10024,6 +10075,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 guard let current = self.sources.first(where: { $0.id == source.id }) else { continue }
                 await self.scanSource(current)
             }
+            if isLaunch { await self.scanFoldersChangedWhileClosed(known.map(\.id), generation: watchGeneration, database: watchDB) }
         }
         watcherTask?.cancel()
         let stream = folderWatcher.eventStream()
@@ -10036,6 +10088,75 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 await self.handleFileWatchEvent(event, expectedGeneration: watchGeneration, targetDatabase: watchDB)
             }
         }
+    }
+
+    /// The watcher only tells about what happens from now on. What was copied into a folder, changed or deleted there while
+    /// SonoKeep was closed is looked for once after the start. Only a folder with such files is scanned.
+    private func scanFoldersChangedWhileClosed(_ ids: [UUID], generation: UInt64, database db: LibraryDatabase) async {
+        try? await Task.sleep(for: pauseBeforeLookingForChanges)
+        for id in ids {
+            guard !isSwitchingLibrary, activeLibraryGeneration == generation, database === db else { return }
+            guard let source = sources.first(where: { $0.id == id }), source.isOnline, source.watchEnabled,
+                  let lastScan = source.lastScanDate, !sourceIDsScannedSinceStart.contains(id),
+                  !isSampleLibrarySource(source) else { continue }
+            let files = await Task.detached(priority: .utility) { FolderWatcher.snapshotSource(source) }.value
+            guard let rows = try? await db.fetchScanManifest(sourceID: id) else { continue }
+            let found = await Task.detached(priority: .utility) {
+                Self.changes(in: source, since: lastScan, files: files, rows: rows)
+            }.value
+            guard found.isAny, !isSwitchingLibrary, activeLibraryGeneration == generation, database === db,
+                  !sourceIDsScannedSinceStart.contains(id),
+                  let current = sources.first(where: { $0.id == id }), current.isOnline, current.watchEnabled else { continue }
+            filesToPassOver[id] = found.unwanted
+            await scanSource(current)
+            filesToPassOver[id] = nil
+        }
+    }
+
+    /// Whether a scan would find something new. `files` are those in the folder now with their dates, `rows` the songs of it.
+    /// `unwanted` are files that were there at the last scan already and are not in the library: somebody removed them from it,
+    /// or they could not be read.
+    nonisolated static func changes(
+        in source: LibrarySource, since lastScan: Date, files: [String: Date], rows: [String: [TrackScanFingerprint]]
+    ) -> (isAny: Bool, unwanted: Set<String>) {
+        /// When the disk last noted a change of the file or folder itself.
+        func changed(_ path: String) -> Date {
+            var info = stat()
+            guard lstat(path, &info) == 0 else { return .distantPast }
+            return Date(timeIntervalSince1970: TimeInterval(info.st_ctimespec.tv_sec) + TimeInterval(info.st_ctimespec.tv_nsec) / 1_000_000_000)
+        }
+        var known: [String: Bool] = [:]
+        // A song from years ago keeps its own date when it is copied or moved here, also with the folder around it.
+        func hasArrived(_ path: String) -> Bool {
+            guard path.count > source.rootPath.count else { return false }
+            if let answer = known[path] { return answer }
+            let values = try? URL(fileURLWithPath: path).resourceValues(forKeys: [.addedToDirectoryDateKey])
+            let answer = (values?.addedToDirectoryDate ?? changed(path)) > lastScan
+                || hasArrived((path as NSString).deletingLastPathComponent)
+            known[path] = answer
+            return answer
+        }
+        var isAny = false, unwanted: Set<String> = []
+        for (path, modified) in files {
+            guard let songs = rows[path] else {
+                if modified > lastScan || hasArrived(path) { isAny = true } else { unwanted.insert(path) }
+                continue
+            }
+            // The songs of a CUE sheet have the later date of the sheet and the audio file.
+            let isAsSaved = songs.allSatisfy {
+                let later = modified.timeIntervalSince($0.dateModified)
+                return !$0.isOffline && later <= 1 && ($0.cueSheetPath != nil || later >= -1)
+            }
+            if !isAsSaved, !isAny, changed(path) > lastScan || hasArrived(path) { isAny = true }
+        }
+        if !isAny {
+            // Not when the drive was pulled meanwhile. Then nothing is deleted.
+            func isDeleted(_ path: String) -> Bool { files[path] == nil && isGone(path) }
+            isAny = FolderWatcher.isSourceOnline(source) && rows.contains { path, songs in
+                songs.contains { !$0.isOffline && (isDeleted(path) || $0.cueSheetPath.map(isDeleted) == true) }
+            }
+        }
+        return (isAny, unwanted)
     }
 
     /// A drive was connected or taken away while SonoKeep was closed, so no mount event told about it.
@@ -10571,6 +10692,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             showToast(String(localized: "Drive Disconnected"), detail: String(localized: "\(URL(fileURLWithPath: mountPath).lastPathComponent) tracks marked offline (not deleted)"))
 
         case .volumeMounted(let volumeUUID, let mountPath):
+            // Songs on it that belong to no music folder.
+            let access = keptAccess
+            Task { await access.open() }
             let affected = sources.filter { $0.volumeUUID == volumeUUID || Self.path($0.rootPath, isWithinMount: mountPath) }
             guard !affected.isEmpty, beginWriteOperation() else { return }
             defer {

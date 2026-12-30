@@ -150,9 +150,12 @@ struct DroppedFiles: Sendable {
             let place = files.count > 1 ? cueURL.deletingLastPathComponent() : first
             if !existing.isEmpty {
                 songs.idsByPath[cueURL.path] = existing.map(\.id)
-            } else if let cueTracks = try? CueSheetEngine.expandToVirtualTracks(sheet, audioURL: place, sourceID: nil) {
+            } else if let cueTracks = try? CueSheetEngine.expandToVirtualTracks(sheet, audioURL: place, sourceID: nil), !cueTracks.isEmpty {
                 songs.newTracks.append(contentsOf: cueTracks)
                 songs.idsByPath[cueURL.path] = cueTracks.map(\.id)
+            } else {
+                // Its audio is damaged or, in the App Store version, was not dropped with it and may not be read.
+                songs.unreadableCount += 1
             }
         }
 

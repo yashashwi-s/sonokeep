@@ -985,9 +985,7 @@ public struct ImportWizardSheet: View {
         folderWithoutAccess = nil
         let urls = panel.urls
         let appState = self.appState // The page may be closed long before the folders are read.
-        Task {
-            for url in urls { await appState.addSource(url: url) }
-        }
+        Task { await appState.addSources(urls: urls) }
     }
 
     private func pickAuxiliaryFiles() {
