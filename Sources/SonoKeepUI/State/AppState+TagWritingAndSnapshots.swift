@@ -1395,6 +1395,7 @@ extension AppState {
                 // "Relink Moved Files" changes only where the song is.
                 if updated.filePath != snap.previousTrack.filePath, current.filePath == updated.filePath {
                     target.takeLocation(of: snap.previousTrack)
+                    target.sourceID = Self.knownSource(of: target, among: sources)
                     target.isOffline = !FileManager.default.fileExists(atPath: target.filePath)
                 }
                 return target
@@ -1457,6 +1458,7 @@ extension AppState {
                         merged = current
                         merged.filePath = diskTrack.filePath
                         merged.sourceID = previous.sourceID
+                        merged.sourceID = Self.knownSource(of: merged, among: sources)
                         merged.cueSheetPath = previous.cueSheetPath
                         return merged
                     }
@@ -1478,6 +1480,9 @@ extension AppState {
                     } ?? false
                     Self.copyArtworkFields(from: staysCover ? current : row, to: &merged)
                     merged.relativePath = row.relativePath
+                    // An edit of tags is not about the folder. That can be another one since.
+                    if transaction.fileMoves.isEmpty { merged.sourceID = current.sourceID }
+                    merged.sourceID = Self.knownSource(of: merged, among: sources)
                     merged.replayGainTrackDb = merged.replayGainTrackDb ?? row.replayGainTrackDb
                     merged.replayGainTrackPeak = merged.replayGainTrackPeak ?? row.replayGainTrackPeak
                     merged.replayGainAlbumDb = merged.replayGainAlbumDb ?? row.replayGainAlbumDb

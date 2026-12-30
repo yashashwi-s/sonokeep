@@ -807,6 +807,45 @@ final class DataSafetyRegressionTests: XCTestCase {
         XCTAssertEqual(row.filePath, moved.path)
     }
 
+    /// A music folder that is removed and added again is another one for the library. It refused the songs of the first: the
+    /// files went back and the library kept what they had after the edit.
+    func testUndoWorksAfterTheMusicFolderWasAddedAnew() async throws {
+        let audio = try writeSong("song.wav", title: "Before")
+        await state.scanSource(source)
+        state.preferences.tagWritePolicy = .canWriteTags
+        var row = try await onlyRow()
+        let edited = { (track: Track) -> Track in
+            var track = track
+            track.title = "After"
+            return track
+        }(row)
+        let isEdited = await state.commitTagEdits(updatedTracks: [edited], operationName: "Edit Title")
+        XCTAssertTrue(isEdited)
+        let edit = try XCTUnwrap(state.tagTransactions.first)
+        row = try await onlyRow()
+        let moved = musicDir.appendingPathComponent("Artist/song.wav")
+        let move = FileMoveRecord(trackID: row.id, sourcePath: row.filePath, destinationPath: moved.path)
+        _ = try await state.executeFileOrganization(moves: [move], removeEmptySourceDirs: false)
+        let organizing = try XCTUnwrap(state.tagTransactions.first { !$0.fileMoves.isEmpty })
+
+        await state.removeSource(source, deleteTracks: false)
+        let again = LibrarySource(name: "Music", rootPath: musicDir.path, watchEnabled: false)
+        try await state.database.upsertSource(again)
+        state.sources = [again]
+        await state.scanSource(again)
+
+        for transaction in [organizing, edit] {
+            let restored = await state.restoreTagTransaction(transaction)
+            XCTAssertTrue(restored, transaction.operationName)
+            row = try await onlyRow()
+            XCTAssertEqual(row.sourceID, again.id)
+        }
+        XCTAssertEqual(row.title, "Before")
+        XCTAssertEqual(URL(fileURLWithPath: row.filePath).lastPathComponent, "song.wav")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: audio.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: moved.path))
+    }
+
     func testNothingMovesWhenATrackIsNoLongerInTheLibrary() async throws {
         let url = try writeSong("song.wav", title: "Song")
         state.preferences.tagWritePolicy = .canWriteTags

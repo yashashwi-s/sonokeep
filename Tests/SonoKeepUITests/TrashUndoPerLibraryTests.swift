@@ -56,6 +56,24 @@ final class TrashUndoPerLibraryTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: pairs[0].originalURL.path))
     }
 
+    /// The library refuses a song of a music folder it does not have, so the files came back without their songs.
+    func testDuplicatesComeBackAfterTheirMusicFolderWasRemoved() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepTrash-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let state = AppState(appDataDirectory: folder, inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.ensureBootstrapped()
+        var song = MacRobot.songs(1)[0]
+        song.sourceID = UUID()
+        let store = DuplicateUndoSessionStore()
+        store.add(TrashedDuplicateUndoBatch(
+            restoredFilePairs: [], removedTracks: [song], previousKeptTracks: [], previousGroups: [], library: state.openLibraryKey
+        ), appState: state, undoManager: nil)
+        let result = await store.undoLastTrashBatch(appState: state)
+        XCTAssertNil(result.error)
+        XCTAssertEqual(state.allTracks.map(\.id), [song.id])
+        XCTAssertNil(state.allTracks.first?.sourceID)
+    }
+
     /// The files lie in the Trash of a drive that is not connected. The undo used to bring back the entries without files
     /// and was gone after that.
     func testUndoWaitsForTheDriveOfTheFiles() async throws {

@@ -1653,6 +1653,12 @@ extension AppState {
             ?? resolveMatchingSourceID(forFilePath: track.filePath, sources: sources)
     }
 
+    /// For Undo: the music folder that `track` names, or the one its file is in when that was removed or added anew since. The
+    /// library refuses a song of a folder that it does not have.
+    nonisolated static func knownSource(of track: Track, among sources: [LibrarySource]) -> UUID? {
+        sources.contains { $0.id == track.sourceID } ? track.sourceID : resolveMatchingSourceID(forFilePath: track.filePath, sources: sources)
+    }
+
     nonisolated static func destinationsBySource(_ moves: [FileMoveRecord]) -> [String: String] {
         Dictionary(
             moves.map { (CanonicalPath.spelling($0.sourcePath), $0.destinationPath) },
