@@ -457,13 +457,22 @@ public struct DevicesSyncHubView: View {
     @State private var isSyncingPortable: Bool = false
     @State private var portableProgressText: String?
     @State private var portablePlanTask: Task<Void, Never>?
-    @State private var pendingPruneSyncDevice: PairedDeviceDescriptor?
+    @State private var pendingPrune: PendingPrune?
+    /// What the synced songs take on the drive, for the bar.
+    @State private var syncedBytesOnDrive: Int64 = 0
     @State private var isHydratingDeviceProfile: Bool = false
     @State private var addTargetKind: PortableDeviceKind = .portablePlayer
     @State private var lastManifestSyncDate: Date?
     @State private var targetHasRockboxFolder: Bool = false
     @State private var targetFreeBytes: Int64?
     @State private var targetExistsOnDisk: Bool = false
+
+    /// The question before files leave a drive. The page can show another drive by the time it is answered.
+    private struct PendingPrune {
+        let device: PairedDeviceDescriptor
+        let removeCount: Int
+        let profile: PortableSyncProfile
+    }
 
     // Brimdrop Android state
     @State private var brimdropAvailability: BrimdropAvailability = BrimdropAvailability(
@@ -497,6 +506,13 @@ public struct DevicesSyncHubView: View {
             return match
         }
         return activeDevices.first
+    }
+
+    /// The same for an action that has just changed the list, or began a while ago: `externalPairedDevices` is still
+    /// the list from the last time the page was drawn then.
+    private var selectedDeviceNow: PairedDeviceDescriptor? {
+        let devices = pairedDevices.isEmpty ? activeDevices : pairedDevices
+        return devices.first(where: { $0.id == selectedDeviceID }) ?? devices.first
     }
 
     public var body: some View {
@@ -635,19 +651,18 @@ public struct DevicesSyncHubView: View {
                 .skThemedPresentation(appState: appState)
         }
         .alert("Remove Unselected Files from Drive?", isPresented: Binding(
-            get: { pendingPruneSyncDevice != nil },
-            set: { if !$0 { pendingPruneSyncDevice = nil } }
-        ), presenting: pendingPruneSyncDevice) { device in
+            get: { pendingPrune != nil },
+            set: { if !$0 { pendingPrune = nil } }
+        ), presenting: pendingPrune) { asked in
             Button("Cancel", role: .cancel) {
-                pendingPruneSyncDevice = nil
+                pendingPrune = nil
             }
             Button("Sync & Remove Files", role: .destructive) {
-                pendingPruneSyncDevice = nil
-                runPortableSyncNow(for: device, agreedRemovals: currentPortablePlan?.removeCount ?? 0)
+                pendingPrune = nil
+                runPortableSyncNow(for: asked.device, agreedRemovals: asked.removeCount, profile: asked.profile)
             }
-        } message: { device in
-            let removeCount = currentPortablePlan?.removeCount ?? 0
-            Text("This sync will remove \(countText(removeCount, "previously synced file")) from \"\(device.name)\" that are no longer selected. Files not synced by SonoKeep will not be touched.")
+        } message: { asked in
+            Text("This sync will remove \(countText(asked.removeCount, "previously synced file")) from \"\(asked.device.name)\" that are no longer selected. Files not synced by SonoKeep will not be touched.")
         }
         .onDisappear {
             releaseActiveScopedPortableURL()
@@ -868,7 +883,7 @@ public struct DevicesSyncHubView: View {
                 if let vol = matchedVolume {
                     let breakdown = IPodCapacityBreakdown(
                         totalBytes: vol.totalBytes,
-                        musicBytes: currentPortablePlan?.estimatedBytesToWrite ?? 0,
+                        musicBytes: syncedBytesOnDrive,
                         availableBytes: vol.availableBytes
                     )
                     IPodCapacityBarView(breakdown: breakdown)
@@ -893,6 +908,10 @@ public struct DevicesSyncHubView: View {
                 }
             }
         }
+        // At launch this page can be open before the songs are read. Its plan said "0 to copy" until something was clicked.
+        .onChange(of: appState.allTracks.count) { _, _ in songsChanged() }
+        .onChange(of: appState.manualPlaylists) { _, _ in songsChanged() }
+        .onChange(of: appState.isScanning) { _, _ in songsChanged() }
 
         // Section 2: Contents (Playlists + Dry-Run Sync Plan + Single Primary Sync Now button)
         syncSectionCard(title: String(localized: "Contents")) {
@@ -985,8 +1004,12 @@ public struct DevicesSyncHubView: View {
                     }
 
                     Button {
-                        if let plan = currentPortablePlan, plan.removeCount > 0 {
-                            pendingPruneSyncDevice = device
+                        if let plan = currentPortablePlan, plan.removeCount > 0, let targetURL {
+                            pendingPrune = PendingPrune(
+                                device: device,
+                                removeCount: plan.removeCount,
+                                profile: currentPortableProfile(for: targetURL, id: device.portableProfile?.id ?? device.id)
+                            )
                         } else {
                             runPortableSyncNow(for: device)
                         }
@@ -1123,8 +1146,17 @@ public struct DevicesSyncHubView: View {
         if !isSyncingPortable { schedulePortablePlanRecompute(immediate: true) }
     }
 
+    private func songsChanged() {
+        guard !isSyncingPortable, !appState.isScanning else { return }
+        schedulePortablePlanRecompute()
+    }
+
     private func ejectPortableVolume(_ vol: RemovableVolumeInfo) {
-        guard !isSyncingPortable else { return }
+        // Another window can have started the sync.
+        guard !isSyncingPortable, !appState.musicRoot.runningWork.isRunning(.portableSync) else {
+            appState.showToast(String(localized: "Sync is already in progress."))
+            return
+        }
         do {
             try portableSyncEngine.ejectVolume(at: vol.url)
             refreshRemovableVolumes()
@@ -1184,6 +1216,9 @@ public struct DevicesSyncHubView: View {
         isHydratingDeviceProfile = true
         defer { isHydratingDeviceProfile = false }
 
+        // The plan of the page before is for another drive.
+        currentPortablePlan = nil
+        syncedBytesOnDrive = 0
         releaseActiveScopedPortableURL()
         let resolved = device.resolveAccessibleURL()
         if let resolved, resolved.needsStopAccess {
@@ -1310,6 +1345,8 @@ public struct DevicesSyncHubView: View {
             )
             addDevice(newDevice)
             hydratePortableProfile(from: newDevice)
+            // Otherwise the sidebar still marks the page before, and a click on it does nothing.
+            appState.destination = .device(newDevice.id)
         }
         schedulePortablePlanRecompute(immediate: true)
     }
@@ -1337,12 +1374,12 @@ public struct DevicesSyncHubView: View {
         return profile
     }
 
-    private func selectedTracksAndPlaylistsForPortableSync() -> ([Track], [PortablePlaylistExportSpec]) {
-        let playlistsToExport: [ManualPlaylist] = portableSyncEntireLibrary
+    private func tracksAndPlaylists(for profile: PortableSyncProfile) -> ([Track], [PortablePlaylistExportSpec]) {
+        let playlistsToExport: [ManualPlaylist] = profile.syncEntireLibrary
             ? appState.manualPlaylists
-            : appState.manualPlaylists.filter { selectedPortablePlaylistIDs.contains($0.id) }
+            : appState.manualPlaylists.filter { profile.selectedPlaylistIDs.contains($0.id) }
         let specs = playlistsToExport.map { PortablePlaylistExportSpec(name: $0.name, trackIDs: $0.trackIDs) }
-        if portableSyncEntireLibrary {
+        if profile.syncEntireLibrary {
             return (appState.allTracks, specs)
         }
         let wantedIDs = Set(playlistsToExport.flatMap(\.trackIDs))
@@ -1353,7 +1390,7 @@ public struct DevicesSyncHubView: View {
     /// P1-17: Debounced off-main-thread incremental sync planner so 500k libraries never block the UI.
     private func schedulePortablePlanRecompute(immediate: Bool = false) {
         portablePlanTask?.cancel()
-        guard let device = selectedDevice else {
+        guard let device = selectedDeviceNow else {
             currentPortablePlan = nil
             isPlanningPortable = false
             return
@@ -1364,11 +1401,11 @@ public struct DevicesSyncHubView: View {
             isPlanningPortable = false
             return
         }
-        let (tracks, playlists) = selectedTracksAndPlaylistsForPortableSync()
         let profileSnapshot = currentPortableProfile(
             for: fallbackURL!,
             id: device.portableProfile?.id ?? device.id
         )
+        let (tracks, playlists) = tracksAndPlaylists(for: profileSnapshot)
         let engine = portableSyncEngine
         let otherTargets = otherPortableTargets(than: device)
         isPlanningPortable = true
@@ -1378,7 +1415,7 @@ public struct DevicesSyncHubView: View {
                 try? await Task.sleep(nanoseconds: 180_000_000)
                 guard !Task.isCancelled else { return }
             }
-            let result = await Task.detached(priority: .userInitiated) { () -> (PortableSyncPlan?, Bool, Bool, Int64?) in
+            let result = await Task.detached(priority: .userInitiated) { () -> (PortableSyncPlan?, Bool, Bool, Int64?, Int64) in
                 let resolved = device.resolveAccessibleURL()
                 let url = resolved?.url ?? fallbackURL!
                 defer {
@@ -1390,7 +1427,7 @@ public struct DevicesSyncHubView: View {
                 let exists = fm.fileExists(atPath: url.path)
                 let hasRockbox = fm.fileExists(atPath: url.appendingPathComponent(".rockbox").path)
                 let free: Int64? = (try? url.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity).map(Int64.init)
-                guard exists else { return (nil, false, hasRockbox, free) }
+                guard exists else { return (nil, false, hasRockbox, free, 0) }
                 let plan = engine.planSync(
                     profile: profileSnapshot,
                     tracks: tracks,
@@ -1398,7 +1435,7 @@ public struct DevicesSyncHubView: View {
                     destinationURL: url,
                     otherTargets: otherTargets
                 )
-                return (plan, true, hasRockbox, free)
+                return (plan, true, hasRockbox, free, plan.syncedBytesOnDrive)
             }.value
 
             guard !Task.isCancelled else { return }
@@ -1406,6 +1443,7 @@ public struct DevicesSyncHubView: View {
             self.targetExistsOnDisk = result.1
             self.targetHasRockboxFolder = result.2
             self.targetFreeBytes = result.3
+            self.syncedBytesOnDrive = result.4
             self.lastManifestSyncDate = result.0?.lastOwnSync
             self.isPlanningPortable = false
         }
@@ -1413,16 +1451,19 @@ public struct DevicesSyncHubView: View {
 
     /// The number on the page may be older than the choice of playlists, or still be worked out. Files leave the drive
     /// only when somebody agreed to that many.
-    private func runPortableSyncNow(for device: PairedDeviceDescriptor, agreedRemovals: Int = 0) {
-        guard let fallbackURL = portableDestinationURL ?? device.mountURL else { return }
+    private func runPortableSyncNow(
+        for device: PairedDeviceDescriptor, agreedRemovals: Int = 0, profile agreedProfile: PortableSyncProfile? = nil
+    ) {
+        guard let fallbackURL = agreedProfile.map({ URL(fileURLWithPath: $0.destinationPath) })
+            ?? portableDestinationURL ?? device.mountURL else { return }
         // While a large library reloads, the track list is empty for a moment. A plan made then would treat every
         // file on the device as removed.
         guard !appState.allTracks.isEmpty else {
             appState.showToast(String(localized: "Library Still Loading"), detail: String(localized: "Try the sync again in a moment."), isError: true)
             return
         }
-        let profile = currentPortableProfile(for: fallbackURL, id: device.portableProfile?.id ?? device.id)
-        let (tracks, playlists) = selectedTracksAndPlaylistsForPortableSync()
+        let profile = agreedProfile ?? currentPortableProfile(for: fallbackURL, id: device.portableProfile?.id ?? device.id)
+        let (tracks, playlists) = tracksAndPlaylists(for: profile)
         let running = appState.musicRoot.runningWork
         // The same drive must not be written twice at once, also not from another window.
         guard !running.isRunning(.portableSync) else {
@@ -1458,7 +1499,8 @@ public struct DevicesSyncHubView: View {
                     )
                 }.value
                 await MainActor.run {
-                    self.currentPortablePlan = plan
+                    // Only on the page of this drive.
+                    if self.selectedDeviceID == nil || self.selectedDeviceID == device.id { self.currentPortablePlan = plan }
                 }
                 guard !plan.exceedsCapacity else {
                     await MainActor.run {
@@ -1472,7 +1514,7 @@ public struct DevicesSyncHubView: View {
                     await MainActor.run {
                         self.isSyncingPortable = false
                         self.portableProgressText = nil
-                        self.pendingPruneSyncDevice = device
+                        self.pendingPrune = PendingPrune(device: device, removeCount: plan.removeCount, profile: profile)
                     }
                     return
                 }
@@ -1501,6 +1543,7 @@ public struct DevicesSyncHubView: View {
                         appendActivity(kind: .portableFolder, title: String(localized: "Synced \(url.lastPathComponent)"), detail: detail, isError: false)
                         appState.showToast(String(localized: "Portable Sync Complete"), detail: detail)
                     }
+                    refreshRemovableVolumes()
                     schedulePortablePlanRecompute(immediate: true)
                 }
             } catch {
@@ -1510,6 +1553,9 @@ public struct DevicesSyncHubView: View {
                     let formatted = UserFacingErrorFormatter.format(error, fallback: String(localized: "Portable sync failed."))
                     appendActivity(kind: .portableFolder, title: String(localized: "Sync failed"), detail: formatted, isError: true)
                     appState.showToast(String(localized: "Portable Sync Failed"), detail: formatted, isError: true)
+                    // A drive that was pulled out during the sync is still "Ready" here.
+                    refreshRemovableVolumes()
+                    schedulePortablePlanRecompute(immediate: true)
                 }
             }
         }
@@ -2050,8 +2096,10 @@ private struct YourIPhoneSyncPageView: View {
     private func pairedPeerRow(_ peer: SyncPeerRecord) -> some View {
         let isSelected = controller.selectedPeer?.peerID == peer.peerID
         let isSyncingThisPeer = controller.telemetry.isSyncing && controller.telemetry.activePeerID == peer.peerID
-        let isInRange = controller.telemetry.connectedPeerIDs.contains(peer.peerID)
-        let statusText: String = isSyncingThisPeer ? String(localized: "Syncing") : (isInRange ? String(localized: "In range") : String(localized: "Ready on Wi-Fi"))
+        let isInRange = controller.peersInRange.contains(peer.peerID)
+        let statusText: String = isSyncingThisPeer ? String(localized: "Syncing")
+            : !controller.isServerRunning ? String(localized: "Wi-Fi Sync offline")
+            : isInRange ? String(localized: "In range") : String(localized: "Ready on Wi-Fi")
         let lastSyncText: String = peer.lastSyncAt.map { String(localized: "Last sync \(SyncHubFormatters.relativeTimestamp($0))") } ?? String(localized: "Not synced yet")
         let symbol = peer.deviceModel.localizedCaseInsensitiveContains("ipad") ? "ipad" : "iphone"
 
@@ -2092,6 +2140,7 @@ private struct YourIPhoneSyncPageView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
 
                 Spacer(minLength: SKTokens.space8)
 
@@ -2357,9 +2406,12 @@ private struct YourIPhoneSyncPageView: View {
         case .artists:
             return scope.artistNames.isEmpty ? String(localized: "Artists") : String(localized: "Artists (\(scope.artistNames.count))")
         case .playlists:
-            return scope.manualPlaylistIDs.isEmpty ? String(localized: "Playlists") : String(localized: "Playlists (\(scope.manualPlaylistIDs.count))")
+            // Deleted ones stay in the choice, but they are not in the list below.
+            let count = appState.manualPlaylists.filter { scope.manualPlaylistIDs.contains($0.id) }.count
+            return count == 0 ? String(localized: "Playlists") : String(localized: "Playlists (\(count))")
         case .smartPlaylists:
-            return scope.smartPlaylistIDs.isEmpty ? String(localized: "Smart Playlists") : String(localized: "Smart Playlists (\(scope.smartPlaylistIDs.count))")
+            let count = appState.smartPlaylists.filter { scope.smartPlaylistIDs.contains($0.id) }.count
+            return count == 0 ? String(localized: "Smart Playlists") : String(localized: "Smart Playlists (\(count))")
         }
     }
 
