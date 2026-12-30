@@ -83,6 +83,28 @@ final class QueueAndAutoDJTests: XCTestCase {
         XCTAssertEqual(queue.nextTrack(), c)
     }
 
+    /// B plays and is not in the queue any more. A, heard before it, was dragged to the end to come again: C and D were
+    /// skipped. And with a heard song dragged to the top, the first one came a second time.
+    func testMovingAHeardSongSkipsNothingWhenThePlayingOneWasTakenOut() {
+        let (a, b, c, d) = (UUID(), UUID(), UUID(), UUID())
+        let queue = PlayQueueManager(queue: [a, b, c, d], currentIndex: 1)
+        queue.remove(at: 1)
+        queue.move(fromOffsets: IndexSet(integer: 0), toOffset: 3)
+        XCTAssertNil(queue.playingIndex)
+        XCTAssertEqual((0..<4).map { _ in queue.nextTrack() }, [c, d, a, nil])
+
+        let other = PlayQueueManager(queue: [a, c, b, d], currentIndex: 2)
+        other.remove(at: 2)
+        other.move(fromOffsets: IndexSet(integer: 1), toOffset: 0)
+        XCTAssertEqual(other.queue, [c, a, d])
+        XCTAssertEqual(other.trackIDWhenSongEnds, d)
+        // Put down where it was.
+        other.move(fromOffsets: IndexSet(integer: 1), toOffset: 2)
+        XCTAssertEqual(other.trackIDWhenSongEnds, d)
+        other.move(fromOffsets: IndexSet(integer: 2), toOffset: 0)
+        XCTAssertNil(other.trackIDWhenSongEnds, "It was put before the songs that were heard")
+    }
+
     func testPlayNextReorderRemoveRepeatAndStopAfterCurrent() {
         let manager = PlayQueueManager()
         let a = UUID(), b = UUID(), c = UUID(), d = UUID(), x = UUID()
