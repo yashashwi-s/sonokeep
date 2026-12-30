@@ -238,6 +238,8 @@ public struct IncrementalImportApplyResult: Codable, Sendable, Hashable {
     public var diff: IncrementalImportDiff
     public var artworkOverwritesPerformed: Int
     public var artworkProtectionsEnforced: Int
+    /// The songs of this library that the other player has too, also under another path.
+    public var matchedTrackIDs: Set<UUID>
 
     public init(
         mergedTracks: [Track] = [],
@@ -248,7 +250,8 @@ public struct IncrementalImportApplyResult: Codable, Sendable, Hashable {
         mergedFolders: [PlaylistFolder] = [],
         diff: IncrementalImportDiff = IncrementalImportDiff(),
         artworkOverwritesPerformed: Int = 0,
-        artworkProtectionsEnforced: Int = 0
+        artworkProtectionsEnforced: Int = 0,
+        matchedTrackIDs: Set<UUID> = []
     ) {
         self.mergedTracks = mergedTracks
         self.addedTracks = addedTracks
@@ -259,6 +262,7 @@ public struct IncrementalImportApplyResult: Codable, Sendable, Hashable {
         self.diff = diff
         self.artworkOverwritesPerformed = artworkOverwritesPerformed
         self.artworkProtectionsEnforced = artworkProtectionsEnforced
+        self.matchedTrackIDs = matchedTrackIDs
     }
 }
 
@@ -650,17 +654,20 @@ public enum AppleMusicIncrementalImporter {
         var artworkOverwritesPerformed = 0
         var artworkProtectionsEnforced = 0
         var elsewhereCount = 0
+        var matchedTrackIDs = Set<UUID>()
+        lazy var movedSongs = MovedSongs(existingTracks)
 
         for incoming in importedLibrary.tracks {
             let key = songKey(incoming)
             let artwork = artworkByPath[CanonicalPath.key(incoming.filePath)]
 
-            guard let index = indexByPath[key] else {
-                // One file that SonoKeep shows as the songs of its CUE sheet. Its counts belong to none of them.
-                if let row = firstCueRowByPath[key] {
-                    libraryIDByImportedID[incoming.id] = mergedTracks[row].id
-                    continue
-                }
+            // One file that SonoKeep shows as the songs of its CUE sheet. Its counts belong to none of them.
+            if indexByPath[key] == nil, let row = firstCueRowByPath[key] {
+                libraryIDByImportedID[incoming.id] = mergedTracks[row].id
+                matchedTrackIDs.insert(mergedTracks[row].id)
+                continue
+            }
+            guard let index = indexByPath[key] ?? movedSongs.index(of: incoming).flatMap({ MovedSongs.isGone(incoming.filePath) ? $0 : nil }) else {
                 // Of a PC, without the folder that stands for it here. Such a song could never be played.
                 guard ImporterPathRemapper.isMacPath(incoming.filePath) else {
                     elsewhereCount += 1
@@ -679,6 +686,7 @@ public enum AppleMusicIncrementalImporter {
             let original = mergedTracks[index]
             var merged = original
             libraryIDByImportedID[incoming.id] = original.id
+            if index < existingTracks.count { matchedTrackIDs.insert(original.id) }
 
             switch mergeArtwork(from: incoming, artwork: artwork, into: &merged, consent: options.overwriteArtworkConsent) {
             case .replaced:
@@ -921,7 +929,8 @@ public enum AppleMusicIncrementalImporter {
             mergedFolders: mergedFolders,
             diff: diff,
             artworkOverwritesPerformed: artworkOverwritesPerformed,
-            artworkProtectionsEnforced: artworkProtectionsEnforced
+            artworkProtectionsEnforced: artworkProtectionsEnforced,
+            matchedTrackIDs: matchedTrackIDs
         )
     }
 

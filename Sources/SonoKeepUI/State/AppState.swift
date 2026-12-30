@@ -7681,14 +7681,16 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     /// Adds folders that were chosen together. All of them are in the library before the first one is read: that can take
-    /// an hour, and Quit meanwhile would forget the others without a word. The next start goes on with them.
-    public func addSources(urls: [URL]) async {
-        if let primary = primaryState { return await primary.addSources(urls: urls) }
+    /// an hour, and Quit meanwhile would forget the others without a word. The next start goes on with them. `beforeReading` is
+    /// for what must not wait, and not be lost, that long either.
+    public func addSources(urls: [URL], beforeReading: @MainActor () async -> Void = {}) async {
+        if let primary = primaryState { return await primary.addSources(urls: urls, beforeReading: beforeReading) }
         var added: [UUID] = []
         for url in urls {
             guard let source = await saveSource(url: url), !added.contains(source.id) else { continue }
             added.append(source.id)
         }
+        await beforeReading()
         await readAddedSources(added)
     }
 
@@ -8926,6 +8928,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     }
                 }
                 var rowsElsewhere: [String: [TrackScanFingerprint]]?
+                // Songs another player told about whose files are not where it had them, and how many songs had no music folder then.
+                var neverRead: (count: Int, rows: [Track], songs: MovedSongs)?
+                let knownWithoutFolder = Set(try await db.fetchScanManifestOfNoSource().values.joined().map(\.id))
                 var adoptedRowIDs = Set<UUID>()
                 // Tracks of a CUE sheet that no longer lists them, or that was deleted.
                 var unlistedCueRowIDs = Set<UUID>()
@@ -8934,6 +8939,24 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
                 /// The library row of a song whose file is gone from its old place and now found at `url`.
                 func movedRow(to url: URL, song: Track, size: Int64?, modified: Date?) async -> Track? {
+                    if let row = await rowMovedInSonoKeep(to: url, song: song, size: size, modified: modified) { return row }
+                    // An import can bring some while this scan runs.
+                    guard let count = try? await db.countTracksOfNoSource(), count > 0 else { return nil }
+                    if neverRead == nil || count > neverRead!.count {
+                        let ids = ((try? await db.fetchScanManifestOfNoSource()) ?? [:]).values.joined()
+                            .filter { $0.cueTrackNumber == nil && MovedSongs.isGone($0.filePath) }.map(\.id)
+                        let rows = (try? await db.fetchTracks(ids: ids)) ?? []
+                        neverRead = (count, rows, MovedSongs(rows))
+                    }
+                    guard let found = neverRead, let index = found.songs.index(of: song), !adoptedRowIDs.contains(found.rows[index].id),
+                          // As it is now: it can have been rated or removed meanwhile.
+                          let row = try? await db.fetchTracks(ids: [found.rows[index].id], includeBlobs: true).first,
+                          row.filePath == found.rows[index].filePath else { return nil }
+                    adoptedRowIDs.insert(row.id)
+                    return row
+                }
+
+                func rowMovedInSonoKeep(to url: URL, song: Track, size: Int64?, modified: Date?) async -> Track? {
                     guard let size, let modified else { return nil }
                     let key = Self.sizeAndTimeKey(size, modified, cueTrack: song.cueTrackNumber)
                     func candidates(among rows: [String: [TrackScanFingerprint]]) -> [UUID] {
@@ -9351,6 +9374,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
 
                 try await flushBatch(forceUIPublish: true)
+                // An import that came while this scan ran did not find the songs that were read and not saved yet.
+                if try await db.countTracksOfNoSource() > 0 {
+                    let ids = try await db.fetchScanManifestOfNoSource().values.joined()
+                        .filter { $0.cueTrackNumber == nil && !knownWithoutFolder.contains($0.id) && MovedSongs.isGone($0.filePath) }.map(\.id)
+                    if !ids.isEmpty {
+                        let read = try await db.fetchTracks(ids: db.fetchScanManifest(sourceID: source.id).values.joined().map(\.id))
+                        let songs = MovedSongs(read)
+                        var taken = Set<Int>()
+                        for row in try await db.fetchTracks(ids: ids) {
+                            if let index = songs.index(of: row), taken.insert(index).inserted { mergedRows[row.id] = read[index].id }
+                        }
+                    }
+                }
                 // A row stays, with its rating and playlists, when the library refused the song that was to stand for it.
                 replacedRows = replacedRows.filter { !refusedRowIDs.contains($0.value) }
                 if !replacedRows.isEmpty {
@@ -9719,7 +9755,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         guard beginWriteOperation() else { throw SonoKeepError.databaseError(String(localized: "Library switch in progress.")) }
         defer { endWriteOperation() }
         return try await mergeAndSaveImport(library, options: options) { database in
-            Array(try await database.fetchTracksByCanonicalPaths(library.tracks.map(\.filePath)).values)
+            let known = Array(try await database.fetchTracksByCanonicalPaths(library.tracks.map(\.filePath)).values)
+            // Songs that are not where the other player has them can be anywhere in this library.
+            return known.count < library.tracks.count ? try await database.fetchAllTracks() : known
         }
     }
 
@@ -9763,6 +9801,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 var track = track
                 if track.sourceID == nil {
                     track.sourceID = Self.resolveMatchingSourceID(forFilePath: track.filePath, sources: sources)
+                    // The scan of this folder was stopped or still runs. With the size the other player knows, the file would
+                    // pass for read, and never get its cover, length and quality.
+                    if track.sourceID != nil, FileManager.default.fileExists(atPath: track.filePath) { track.fileSize = 0 }
                 }
                 return track
             }
@@ -9775,6 +9816,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             smartPlaylists: diff.newSmartPlaylists + diff.updatedSmartPlaylists.map(\.resultingPlaylist),
             ifWriteCountIs: writes
         ) else { return false }
+        // A scan that runs has read songs that were not in the library for this comparison, so now they are there twice. The
+        // next one makes one song of each.
+        sourceIDsToRescan.formUnion(scanningSourceIDs.intersection(changed.prefix(result.addedTracks.count).compactMap(\.sourceID)))
 
         // Everything is saved. A list that cannot be read again does not make it a failed import.
         playlistFolders = (try? await database.fetchPlaylistFolders()) ?? playlistFolders
@@ -9792,8 +9836,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let result = try await importLibrary(imported)
         return AppleMusicImportMergeSummary(
             addedNewCount: result.addedTracks.count,
-            // Songs of a PC are neither added nor merged.
-            mergedExistingCount: imported.tracks.filter { ImporterPathRemapper.isMacPath($0.filePath) }.count - result.addedTracks.count,
+            mergedExistingCount: result.matchedTrackIDs.count,
             manualPlaylistCount: imported.manualPlaylists.count,
             folderCount: imported.folders.count,
             smartPlaylistCount: imported.smartPlaylists.count

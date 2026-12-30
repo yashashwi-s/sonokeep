@@ -1111,11 +1111,11 @@ public struct ImportExportView: View {
     }
 
     /// Imported songs that SonoKeep may not read need their folder in SonoKeep. The banner says so once that is known.
-    private func sayWhetherAFolderIsMissing(for result: IncrementalImportApplyResult, after summary: String) {
+    private func sayWhetherAFolderIsMissing(for result: IncrementalImportApplyResult, of library: ITunesImportResult, after summary: String) {
         let songs = result.addedTracks + result.updatedTracks, sources = appState.sources
         Task {
             let isMissing = await Task.detached(priority: .userInitiated) { ImportWizardEngine.needsFolderAccess(songs, sources: sources) }.value
-            guard isMissing, statusBanner == summary else { return }
+            guard isMissing || ImportWizardEngine.leftOutSongsOfAPC(library, result), statusBanner == summary else { return }
             statusBanner = summary + " " + String(localized: "Choose one or more music folders so SonoKeep can read and play your local audio files.")
         }
     }
@@ -1156,7 +1156,7 @@ public struct ImportExportView: View {
             let result = try await importLibrary(parsed, remapFrom: itunesRemapFrom, remapTo: itunesRemapTo)
             let summary = importSummary(result, warningsBefore: parsed.warnings)
             statusBanner = summary
-            sayWhetherAFolderIsMissing(for: result, after: summary)
+            sayWhetherAFolderIsMissing(for: result, of: parsed, after: summary)
             appState.showToast(String(localized: "Apple Music Import Complete"), detail: summary)
             itunesPreview = nil
         } catch {
@@ -1205,7 +1205,7 @@ public struct ImportExportView: View {
             let result = try await importLibrary(library, remapFrom: swinsianRemapFrom, remapTo: swinsianRemapTo)
             let summary = importSummary(result, warningsBefore: parsed.warnings)
             statusBanner = summary
-            sayWhetherAFolderIsMissing(for: result, after: summary)
+            sayWhetherAFolderIsMissing(for: result, of: library, after: summary)
             appState.showToast(String(localized: "Swinsian Import Complete"), detail: summary)
             swinsianPreview = nil
         } catch {

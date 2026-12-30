@@ -1156,6 +1156,13 @@ extension LibraryDatabase {
         try fetchScanManifest(sourceID: nil, comparison: "IS")
     }
 
+    /// How many songs belong to no music folder.
+    public func countTracksOfNoSource() throws -> Int {
+        let stmt = try prepare("SELECT COUNT(*) FROM tracks WHERE source_id IS NULL;")
+        defer { sqlite3_finalize(stmt) }
+        return sqlite3_step(stmt) == SQLITE_ROW ? Int(sqlite3_column_int64(stmt, 0)) : 0
+    }
+
     private func fetchScanManifest(sourceID: UUID?, comparison: String) throws -> [String: [TrackScanFingerprint]] {
         let stmt = try prepare("""
         SELECT id, file_path, file_size, date_modified, cue_sheet_path, cue_track_number, is_offline, source_id, legacy_metadata_guard,

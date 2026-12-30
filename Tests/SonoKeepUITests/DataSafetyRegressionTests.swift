@@ -396,6 +396,135 @@ final class DataSafetyRegressionTests: XCTestCase {
         XCTAssertTrue(result.addedTracks.isEmpty, "A file already in the library must not be added again")
     }
 
+    /// The music was copied from a PC and scanned. Its iTunes library still has the old places.
+    func testTheLibraryOfAPCReachesTheSongsThatWereCopiedHere() async throws {
+        try FileManager.default.createDirectory(at: musicDir.appendingPathComponent("Discovery"), withIntermediateDirectories: true)
+        let song = try writeSong("Discovery/1.wav", title: "One")
+        try writeSong("2.wav", title: "Two")
+        await state.scanSource(source)
+        let row = try await allRows().first { $0.title == "One" }
+        let mine = try XCTUnwrap(row)
+        XCTAssertGreaterThan(mine.durationSeconds, 0)
+        let theirs = Track(
+            filePath: "D:/Musik/Discovery/1.wav", fileSize: mine.fileSize, durationSeconds: mine.durationSeconds, title: "One", rating: 80, playCount: 12
+        )
+        for large in [false, true] {
+            if large { try await enterLargeLibraryMode() }
+            let result = try await state.importLibrary(
+                ITunesImportResult(tracks: [theirs], manualPlaylists: [ManualPlaylist(name: "Party", trackIDs: [theirs.id])])
+            )
+            XCTAssertEqual(result.addedTracks, [])
+            let rows = try await allRows().filter { $0.title == "One" }
+            XCTAssertEqual(rows.map(\.filePath), [mine.filePath])
+            XCTAssertEqual(rows.first?.rating, 80)
+            XCTAssertEqual(rows.first?.playCount, 12)
+            let lists = try await state.database.fetchManualPlaylists()
+            XCTAssertEqual(lists.map(\.trackIDs), [[mine.id]], "large \(large)")
+        }
+        // One that is not here yet: the import page asks for its folder.
+        let other = ITunesImportResult(tracks: [theirs, Track(filePath: "D:/Musik/Other/9.wav", title: "Other")])
+        let leftOut = try await state.importLibrary(other)
+        XCTAssertEqual(leftOut.matchedTrackIDs, [mine.id])
+        XCTAssertTrue(ImportWizardEngine.leftOutSongsOfAPC(other, leftOut))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: song.path))
+    }
+
+    /// First the import, then "Grant Access", as the import page leads: the library of an old Mac with another user name. Its dates
+    /// have whole seconds and the disk has parts of them.
+    func testTheFolderAddedAfterAnImportTakesOverTheSongsOfTheOldMac() async throws {
+        for (step, date) in [Date(timeIntervalSince1970: 1_600_000_000), Date(timeIntervalSince1970: 1_500_000_000)].enumerated() {
+            let folder = musicDir.appendingPathComponent("Album \(step)")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let file = try writeSong("Album \(step)/1.wav", title: "One")
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_600_000_000.7)], ofItemAtPath: file.path)
+            let seconds = try MetadataIO.readTrack(at: file, sourceID: nil).0.durationSeconds
+            let theirs = Track(
+                filePath: "/Users/somebody-else/Music/Album \(step)/1.wav", fileSize: Int64(try Data(contentsOf: file).count), dateModified: date,
+                sampleRate: 96_000, durationSeconds: seconds, title: "One", rating: 80, playCount: 12
+            )
+            try await state.importLibrary(
+                ITunesImportResult(tracks: [theirs], manualPlaylists: [ManualPlaylist(name: "Party \(step)", trackIDs: [theirs.id])])
+            )
+            await state.scanSource(source)
+            let rows = try await allRows().filter { $0.filePath.contains("Album \(step)/") }
+            XCTAssertEqual(rows.map(\.filePath), [file.path])
+            XCTAssertEqual(rows.map(\.rating), [80])
+            XCTAssertEqual(rows.map(\.playCount), [12])
+            XCTAssertEqual(rows.map(\.sampleRate), [44_100])
+            XCTAssertEqual(rows.map(\.sourceID), [source.id])
+            let lists = try await state.database.fetchManualPlaylists()
+            XCTAssertEqual(lists.first { $0.name == "Party \(step)" }?.trackIDs, rows.map(\.id))
+        }
+    }
+
+    /// The first screen: a large folder takes long to read, and Quit meanwhile must not lose the stars and playlists.
+    func testAnImportIsSavedBeforeItsFolderIsRead() async throws {
+        let file = try writeSong("1.wav", title: "One")
+        let size = Int64(try Data(contentsOf: file).count)
+        let date = try XCTUnwrap(file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+        let theirs = Track(filePath: file.path, fileSize: size, dateModified: date, sampleRate: 96_000, durationSeconds: 300, title: "One", rating: 80)
+        var known: [String] = [], saved: [Int] = []
+        await state.addSources(urls: [musicDir]) { [self] in
+            known = state.sources.map(\.rootPath)
+            _ = try? await state.importLibrary(
+                ITunesImportResult(tracks: [theirs], manualPlaylists: [ManualPlaylist(name: "Party", trackIDs: [theirs.id])])
+            )
+            saved = ((try? await state.database.fetchAllTracks()) ?? []).map(\.rating)
+        }
+        XCTAssertEqual(known, [musicDir.path])
+        XCTAssertEqual(saved, [80])
+        let row = try await onlyRow()
+        XCTAssertEqual(row.rating, 80)
+        XCTAssertEqual(row.sampleRate, 44_100, "And read afterwards")
+        XCTAssertEqual(state.manualPlaylists.map(\.trackIDs), [[row.id]])
+    }
+
+    /// The folder was chosen first, and the import comes while its songs are still being read.
+    func testAnImportDuringAScanDoublesNoSong() async throws {
+        for place in [musicDir.path, "/Users/somebody-else/Music"] {
+            let folder = place == musicDir.path ? "Same" : "Moved"
+            try FileManager.default.createDirectory(at: musicDir.appendingPathComponent(folder), withIntermediateDirectories: true)
+            var theirs: [Track] = []
+            for number in 1...30 {
+                let file = try writeSong("\(folder)/\(number).wav", title: "\(folder) \(number)")
+                let seconds = try MetadataIO.readTrack(at: file, sourceID: nil).0.durationSeconds
+                theirs.append(Track(
+                    filePath: "\(place)/\(folder)/\(number).wav", fileSize: Int64(try Data(contentsOf: file).count), durationSeconds: seconds,
+                    title: "\(folder) \(number)", artists: ["Artist"], rating: 80
+                ))
+            }
+            let library = ITunesImportResult(tracks: theirs)
+            let scan = Task { [self] in
+                await state.scanSource(source, isMacAppStore: false, streamingConfig: ScanStreamingConfiguration(
+                    firstBatchSize: 2, subsequentBatchSize: 7, uiRefreshThrottleSeconds: 0
+                ))
+            }
+            await eventually { [self] in state.allTracks.contains { $0.title.hasPrefix(folder) } }
+            try await state.importLibrary(library)
+            await scan.value
+            let rows = try await allRows().filter { $0.title.hasPrefix(folder) }
+            XCTAssertEqual(rows.count, 30, folder)
+            XCTAssertEqual(rows.filter { $0.rating == 80 && $0.sourceID == source.id && $0.fileSize > 0 }.count, 30, folder)
+            XCTAssertTrue(rows.allSatisfy { $0.filePath.hasPrefix(musicDir.path) }, folder)
+        }
+    }
+
+    /// The first scan was stopped, or SonoKeep quit, before it came to this song. iTunes knows its size and date.
+    func testASongImportedBeforeItsFileWasReadIsReadByTheNextScan() async throws {
+        let file = try writeSong("1.wav", title: "One")
+        let values = try file.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+        try await state.importLibrary(ITunesImportResult(tracks: [Track(
+            filePath: file.path, fileSize: Int64(try XCTUnwrap(values.fileSize)), dateModified: try XCTUnwrap(values.contentModificationDate),
+            sampleRate: 96_000, durationSeconds: 300, title: "One", rating: 80
+        )]))
+        await state.scanSource(source)
+        let row = try await onlyRow()
+        XCTAssertEqual(row.sampleRate, 44_100)
+        XCTAssertLessThan(row.durationSeconds, 1)
+        XCTAssertEqual(row.rating, 80)
+        XCTAssertEqual(row.fileSize, Int64(try XCTUnwrap(values.fileSize)))
+    }
+
     /// All ways to bring in a library end here. Twice the same library has to give the same result as once.
     func testImportingALibraryTwiceKeepsEverythingAndAddsNothing() async throws {
         let known = try writeSong("1.wav", title: "One")

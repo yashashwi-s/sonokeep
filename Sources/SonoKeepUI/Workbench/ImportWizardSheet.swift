@@ -273,7 +273,7 @@ public enum ImportWizardEngine {
             sourceURL: primaryURL,
             addedTrackCount: result.addedTracks.count,
             changedTrackCount: result.updatedTracks.count,
-            removedTrackCount: countRemovedTracks(incoming: incoming.tracks, existing: existingTracks),
+            removedTrackCount: countRemovedTracks(existing: existingTracks, matched: result.matchedTrackIDs),
             addedPlaylistCount: diff.newPlaylists.count + diff.newSmartPlaylists.count,
             updatedPlaylistCount: diff.updatedPlaylists.count + diff.updatedSmartPlaylists.count,
             protectedArtworkCount: diff.protectedArtworkTrackIDs.count,
@@ -296,6 +296,12 @@ public enum ImportWizardEngine {
             AppState.resolveMatchingSourceID(forFilePath: $0.filePath, sources: sources) == nil
                 && !FileManager.default.isReadableFile(atPath: $0.filePath)
         }
+    }
+
+    /// Whether songs of a PC were left out because none of the library's songs is the same. Their folder may only not be here yet.
+    public static func leftOutSongsOfAPC(_ library: ITunesImportResult, _ result: IncrementalImportApplyResult) -> Bool {
+        result.addedTracks.count + result.matchedTrackIDs.count < library.tracks.count
+            && library.tracks.contains { !ImporterPathRemapper.isMacPath($0.filePath) }
     }
 
     private static func readLibrary(
@@ -387,13 +393,12 @@ public enum ImportWizardEngine {
         date.formatted(date: .abbreviated, time: .omitted)
     }
 
-    private static func countRemovedTracks(incoming: [Track], existing: [Track]) -> Int {
-        guard !incoming.isEmpty && !existing.isEmpty else { return 0 }
-        let incomingKeys = Set(incoming.map { CanonicalPath.key($0.filePath) })
-        // Only count tracks missing from source if at least one track overlapped (same source library)
-        let overlap = existing.contains { incomingKeys.contains(CanonicalPath.key($0.filePath)) }
-        guard overlap else { return 0 }
-        return existing.filter { !incomingKeys.contains(CanonicalPath.key($0.filePath)) }.count
+    private static func countRemovedTracks(existing: [Track], matched: Set<UUID>) -> Int {
+        // Only when some songs are in both. Otherwise it is another library altogether.
+        guard !matched.isEmpty else { return 0 }
+        // The songs of a CUE sheet are one file in the other player.
+        let files = Set(existing.lazy.filter { matched.contains($0.id) }.map(\.filePath))
+        return existing.count { !files.contains($0.filePath) }
     }
 }
 
@@ -415,6 +420,8 @@ public struct ImportWizardSheet: View {
     @State private var errorMessage: String?
     /// Where the songs just imported lie, while SonoKeep may not read them.
     @State private var folderWithoutAccess: URL?
+    /// Songs of a PC were left out. Once their folder is read here, they are found in it.
+    @State private var importsAgainWithFolder: Bool = false
     @State private var expandedFieldDiffPaths: Set<String> = []
 
     public init(
@@ -985,7 +992,21 @@ public struct ImportWizardSheet: View {
         folderWithoutAccess = nil
         let urls = panel.urls
         let appState = self.appState // The page may be closed long before the folders are read.
-        Task { await appState.addSources(urls: urls) }
+        let library = importsAgainWithFolder ? state.dryRunSummary?.incomingLibrary : nil, options = importOptions, database = appState.database
+        importsAgainWithFolder = false
+        Task {
+            await appState.addSources(urls: urls)
+            guard let library, appState.database === database, appState.beginWriteOperation() else { return }
+            defer { appState.endWriteOperation() }
+            do {
+                let result = try await appState.mergeAndSaveImport(library, options: options) { try await $0.fetchAllTracks() }
+                appState.showToast(String(localized: "Import complete"), detail: Self.summary(of: result))
+            } catch {
+                appState.showToast(
+                    String(localized: "Could not complete the library import."), detail: UserFacingErrorFormatter.format(error, fallback: ""), isError: true
+                )
+            }
+        }
     }
 
     private func pickAuxiliaryFiles() {
@@ -1012,6 +1033,13 @@ public struct ImportWizardSheet: View {
             options.lastImportTimestamp = AppleMusicImportBookmarkStore.shared.loadState()?.lastImportedAt
         }
         return options
+    }
+
+    private static func summary(of result: IncrementalImportApplyResult) -> String {
+        let diff = result.diff
+        let playlistCount = diff.newPlaylists.count + diff.updatedPlaylists.count
+            + diff.newSmartPlaylists.count + diff.updatedSmartPlaylists.count
+        return String(localized: "Added \(countText(result.addedTracks.count, "track")), updated \(countText(result.updatedTracks.count, "track")) and \(countText(playlistCount, "playlist")).")
     }
 
     private func executeDryRun() async {
@@ -1058,6 +1086,7 @@ public struct ImportWizardSheet: View {
         errorMessage = nil
         applyCompletedMessage = nil
         folderWithoutAccess = nil
+        importsAgainWithFolder = false
         // Matched against this library, so it must not be saved into another one.
         guard appState.beginWriteOperation() else {
             errorMessage = String(localized: "Library switch in progress.")
@@ -1080,10 +1109,12 @@ public struct ImportWizardSheet: View {
                     url: url, importedAt: result.diff.computedAt, trackCount: incoming.tracks.count
                 )
             }
-            let diff = result.diff
-            let playlistCount = diff.newPlaylists.count + diff.updatedPlaylists.count
-                + diff.newSmartPlaylists.count + diff.updatedSmartPlaylists.count
-            applyCompletedMessage = String(localized: "Added \(countText(result.addedTracks.count, "track")), updated \(countText(result.updatedTracks.count, "track")) and \(countText(playlistCount, "playlist")).")
+            applyCompletedMessage = Self.summary(of: result)
+            if ImportWizardEngine.leftOutSongsOfAPC(incoming, result) {
+                importsAgainWithFolder = true
+                folderWithoutAccess = URL(fileURLWithPath: "/")
+                return
+            }
             // On its own: a drive that does not answer must not keep the import from being finished.
             let songs = result.addedTracks + result.updatedTracks, sources = appState.sources
             Task {
