@@ -421,6 +421,11 @@ final class DataSafetyRegressionTests: XCTestCase {
             let lists = try await state.database.fetchManualPlaylists()
             XCTAssertEqual(lists.map(\.trackIDs), [[mine.id]], "large \(large)")
         }
+        // One that is not here yet: the import page asks for its folder.
+        let other = ITunesImportResult(tracks: [theirs, Track(filePath: "D:/Musik/Other/9.wav", title: "Other")])
+        let leftOut = try await state.importLibrary(other)
+        XCTAssertEqual(leftOut.matchedTrackIDs, [mine.id])
+        XCTAssertTrue(ImportWizardEngine.leftOutSongsOfAPC(other, leftOut))
         XCTAssertTrue(FileManager.default.fileExists(atPath: song.path))
     }
 

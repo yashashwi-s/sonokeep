@@ -298,6 +298,12 @@ public enum ImportWizardEngine {
         }
     }
 
+    /// Whether songs of a PC were left out because none of the library's songs is the same. Their folder may only not be here yet.
+    public static func leftOutSongsOfAPC(_ library: ITunesImportResult, _ result: IncrementalImportApplyResult) -> Bool {
+        result.addedTracks.count + result.matchedTrackIDs.count < library.tracks.count
+            && library.tracks.contains { !ImporterPathRemapper.isMacPath($0.filePath) }
+    }
+
     private static func readLibrary(
         source: ImportSourceKind,
         primaryURL: URL,
@@ -414,6 +420,8 @@ public struct ImportWizardSheet: View {
     @State private var errorMessage: String?
     /// Where the songs just imported lie, while SonoKeep may not read them.
     @State private var folderWithoutAccess: URL?
+    /// Songs of a PC were left out. Once their folder is read here, they are found in it.
+    @State private var importsAgainWithFolder: Bool = false
     @State private var expandedFieldDiffPaths: Set<String> = []
 
     public init(
@@ -984,7 +992,21 @@ public struct ImportWizardSheet: View {
         folderWithoutAccess = nil
         let urls = panel.urls
         let appState = self.appState // The page may be closed long before the folders are read.
-        Task { await appState.addSources(urls: urls) }
+        let library = importsAgainWithFolder ? state.dryRunSummary?.incomingLibrary : nil, options = importOptions, database = appState.database
+        importsAgainWithFolder = false
+        Task {
+            await appState.addSources(urls: urls)
+            guard let library, appState.database === database, appState.beginWriteOperation() else { return }
+            defer { appState.endWriteOperation() }
+            do {
+                let result = try await appState.mergeAndSaveImport(library, options: options) { try await $0.fetchAllTracks() }
+                appState.showToast(String(localized: "Import complete"), detail: Self.summary(of: result))
+            } catch {
+                appState.showToast(
+                    String(localized: "Could not complete the library import."), detail: UserFacingErrorFormatter.format(error, fallback: ""), isError: true
+                )
+            }
+        }
     }
 
     private func pickAuxiliaryFiles() {
@@ -1011,6 +1033,13 @@ public struct ImportWizardSheet: View {
             options.lastImportTimestamp = AppleMusicImportBookmarkStore.shared.loadState()?.lastImportedAt
         }
         return options
+    }
+
+    private static func summary(of result: IncrementalImportApplyResult) -> String {
+        let diff = result.diff
+        let playlistCount = diff.newPlaylists.count + diff.updatedPlaylists.count
+            + diff.newSmartPlaylists.count + diff.updatedSmartPlaylists.count
+        return String(localized: "Added \(countText(result.addedTracks.count, "track")), updated \(countText(result.updatedTracks.count, "track")) and \(countText(playlistCount, "playlist")).")
     }
 
     private func executeDryRun() async {
@@ -1057,6 +1086,7 @@ public struct ImportWizardSheet: View {
         errorMessage = nil
         applyCompletedMessage = nil
         folderWithoutAccess = nil
+        importsAgainWithFolder = false
         // Matched against this library, so it must not be saved into another one.
         guard appState.beginWriteOperation() else {
             errorMessage = String(localized: "Library switch in progress.")
@@ -1079,10 +1109,12 @@ public struct ImportWizardSheet: View {
                     url: url, importedAt: result.diff.computedAt, trackCount: incoming.tracks.count
                 )
             }
-            let diff = result.diff
-            let playlistCount = diff.newPlaylists.count + diff.updatedPlaylists.count
-                + diff.newSmartPlaylists.count + diff.updatedSmartPlaylists.count
-            applyCompletedMessage = String(localized: "Added \(countText(result.addedTracks.count, "track")), updated \(countText(result.updatedTracks.count, "track")) and \(countText(playlistCount, "playlist")).")
+            applyCompletedMessage = Self.summary(of: result)
+            if ImportWizardEngine.leftOutSongsOfAPC(incoming, result) {
+                importsAgainWithFolder = true
+                folderWithoutAccess = URL(fileURLWithPath: "/")
+                return
+            }
             // On its own: a drive that does not answer must not keep the import from being finished.
             let songs = result.addedTracks + result.updatedTracks, sources = appState.sources
             Task {
