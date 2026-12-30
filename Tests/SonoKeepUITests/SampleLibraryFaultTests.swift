@@ -41,6 +41,18 @@ final class SampleLibraryFaultTests: XCTestCase {
         XCTAssertEqual(playsNow, plays)
     }
 
+    /// The File menu offers it until the songs are there. The second click ended with "Sample Library Error" and a database message.
+    func testASecondClickWhileTheSongsAreMadeChangesNothing() async throws {
+        let state = try XCTUnwrap(self.state)
+        let clicks = (0..<2).map { _ in Task { await state.loadDemoLibrary() } }
+        for click in clicks { await click.value }
+        XCTAssertNotEqual(state.toast?.isError, true, state.toast?.detail ?? "")
+        XCTAssertEqual(state.sources.count, 1)
+        let places = state.allTracks.map { "\($0.filePath) \($0.cueTrackNumber ?? 0)" }
+        XCTAssertFalse(places.isEmpty)
+        XCTAssertEqual(Set(places).count, places.count, "Every song once")
+    }
+
     /// Its folder was deleted in the Finder: "Sample Library Ready", but every song stayed away.
     func testLoadingAgainBringsDeletedFilesBack() async throws {
         await state.loadDemoLibrary()

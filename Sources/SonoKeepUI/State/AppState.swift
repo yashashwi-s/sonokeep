@@ -7455,11 +7455,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     // MARK: - Sources, Live Watching & Sample Library
+    private var isLoadingSampleLibrary = false
+
     public func loadDemoLibrary() async {
         if let primary = primaryState {
             await primary.loadDemoLibrary()
             return
         }
+        // The File menu offers it until the songs are there. A second click meanwhile ended with a database error.
+        guard !isLoadingSampleLibrary else { return }
+        isLoadingSampleLibrary = true
+        defer { isLoadingSampleLibrary = false }
         isScanning = true
         scanStatusText = String(localized: "Generating playable Sample Library…")
         let work = runningWork.begin(scanStatusText, canStop: false)
