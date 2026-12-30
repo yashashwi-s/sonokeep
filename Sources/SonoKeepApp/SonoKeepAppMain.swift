@@ -77,6 +77,10 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             let isBrowser = self.isKeyWindowTrackedBrowser
             if self.keyWindowKind.isBrowser != isBrowser { self.keyWindowKind.isBrowser = isBrowser }
+            // Closing the last window put the player into the menu bar although Settings say no. With a window it is not needed there.
+            if isBrowser, let appState = self.appState, !appState.preferences.menuBarMiniPlayerEnabled {
+                self.miniPlayerController?.setEnabled(false)
+            }
             let hasSheet = self.browserWindowInFront?.attachedSheet != nil
             if self.keyWindowKind.hasSheet != hasSheet { self.keyWindowKind.hasSheet = hasSheet }
         }
