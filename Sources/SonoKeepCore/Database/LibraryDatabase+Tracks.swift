@@ -4347,7 +4347,7 @@ extension LibraryDatabase {
             if !list.contains(where: { $0.utf8.elementsEqual(name.utf8) }) { list.append(name) }
         }
         // The index on albums has all capitals of A to Z in one place. Another letter is looked for where each of its forms
-        // stands: reading the whole index took a fifth of a second for one album of a large library in Japanese or Russian.
+        // stands: reading the whole index took more than a tenth of a second for each album opened in a large Japanese or Russian library.
         let stmt = try prepare("""
         SELECT DISTINCT album COLLATE BINARY, album_artist_display COLLATE BINARY FROM tracks
         WHERE is_offline IN (0, 1) AND album COLLATE NOCASE \(isPlain(album) ? "= ?" : ">= ? AND album COLLATE NOCASE < ?");
