@@ -53,7 +53,7 @@ final class RandomPagesTests: XCTestCase {
             song.composers = (0..<random.below(2)).map { _ in name(&random) }
             song.work = maybe(name(&random), &random)
             song.movement = maybe(name(&random), &random)
-            song.conductors = (0..<random.below(3)).map { _ in name(&random) }
+            song.conductors = (0..<random.below(3)).map { _ in random.pick(["Abbado", "Böhm", "bohm", "von Karajan", "Émilie", "小澤"]) }
             song.year = maybe(1990 + random.below(9), &random)
             song.durationSeconds = Double(random.below(500)) / 3
             song.bitrateKbps = random.below(5) * 100

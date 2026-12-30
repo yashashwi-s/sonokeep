@@ -73,8 +73,7 @@ final class AlbumNotesInBackupTests: XCTestCase {
         try LibraryDatabase.copyLibraryFile(at: url, to: backup)
         let good = try Data(contentsOf: backup)
         try Data(repeating: 65, count: 300_000).write(to: folder.appendingPathComponent(LocalAlbumNotesStore.defaultFilename))
-        let room = [0, 40_000, 150_000, 290_000]
-        for extra in room {
+        for extra in [0, 40_000, 150_000, 290_000] {
             // No file may grow past the size of the library and a little more.
             let failed = Self.withFilesUpTo(good.count + extra) {
                 (try? LibraryDatabase.copyLibraryFile(at: url, to: backup)) == nil
@@ -82,9 +81,10 @@ final class AlbumNotesInBackupTests: XCTestCase {
             XCTAssertTrue(failed, "\(extra) bytes")
             XCTAssertEqual(try Data(contentsOf: backup), good, "The earlier backup stays, \(extra) bytes")
         }
-        try LibraryDatabase.copyLibraryFile(at: url, to: backup)
-        XCTAssertEqual(LibraryDatabase.takeAlbumNotes(outOf: backup)?.count, 300_000)
-        XCTAssertTrue(LibraryDatabase.isIntactLibrary(at: backup))
+        let last = folder.appendingPathComponent("last.sqlite")
+        try LibraryDatabase.copyLibraryFile(at: url, to: last)
+        XCTAssertTrue(LibraryDatabase.isIntactLibrary(at: last))
+        XCTAssertEqual(LibraryDatabase.takeAlbumNotes(outOf: last)?.count, 300_000)
         await db.close()
     }
 
