@@ -90,6 +90,10 @@ public struct ImportDryRunSummary: Sendable, Hashable {
     public let protectedArtworkCount: Int
     public let skippedConflictCount: Int
     public let fieldDiffs: [ImportFieldDiff]
+    /// The changes of the first 40 songs, and how many songs have any. Found once: sorting those of a large library at
+    /// every redraw holds up the window.
+    public let shownDiffs: [[ImportFieldDiff]]
+    public let songsWithDiffsCount: Int
     public let warnings: [String]
     public let incomingTracks: [Track]
     public let incomingManualPlaylists: [ManualPlaylist]
@@ -140,6 +144,9 @@ public struct ImportDryRunSummary: Sendable, Hashable {
         self.protectedArtworkCount = protectedArtworkCount
         self.skippedConflictCount = skippedConflictCount
         self.fieldDiffs = fieldDiffs
+        let bySong = Dictionary(grouping: fieldDiffs, by: \.filePath)
+        self.shownDiffs = bySong.keys.sorted().prefix(40).compactMap { bySong[$0] }
+        self.songsWithDiffsCount = bySong.count
         self.warnings = warnings
         self.incomingTracks = incomingTracks
         self.incomingManualPlaylists = incomingManualPlaylists
@@ -638,22 +645,22 @@ public struct ImportWizardSheet: View {
 
                 // Expandable per-field diffs grouped by track
                 if summary.fieldDiffs.isEmpty {
-                    Text(summary.addedTrackCount > 0
-                        ? "\(summary.addedTrackCount) new tracks ready to add with no conflicting field edits."
-                        : "No track metadata or play-stat differences detected.")
-                        .font(SKTokens.captionFont(textSize))
-                        .foregroundStyle(palette.secondaryInk)
+                    // Changes of other fields, such as a comment, are only counted above.
+                    if summary.addedTrackCount > 0 || summary.changedTrackCount == 0 {
+                        Text(summary.addedTrackCount > 0
+                            ? "\(summary.addedTrackCount) new tracks ready to add with no conflicting field edits."
+                            : "No track metadata or play-stat differences detected.")
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
+                    }
                 } else {
-                    let grouped = Dictionary(grouping: summary.fieldDiffs, by: \.filePath)
-                    let sortedPaths = grouped.keys.sorted()
-
                     VStack(alignment: .leading, spacing: SKTokens.space8) {
                         Text("PER-FIELD DIFFS (\(summary.fieldDiffs.count))")
                             .font(SKTokens.captionFont(textSize, weight: .semibold))
                             .foregroundStyle(palette.secondaryInk)
 
-                        ForEach(sortedPaths.prefix(40), id: \.self) { path in
-                            let diffs = grouped[path] ?? []
+                        ForEach(summary.shownDiffs, id: \.first?.filePath) { diffs in
+                            let path = diffs.first?.filePath ?? ""
                             let isExpanded = expandedFieldDiffPaths.contains(path)
                             let title = diffs.first?.trackTitle ?? URL(fileURLWithPath: path).lastPathComponent
 
@@ -708,8 +715,8 @@ public struct ImportWizardSheet: View {
                             }
                         }
 
-                        if sortedPaths.count > 40 {
-                            Text("Showing first 40 of \(sortedPaths.count) tracks.")
+                        if summary.songsWithDiffsCount > 40 {
+                            Text("Showing first 40 of \(summary.songsWithDiffsCount) tracks.")
                                 .font(SKTokens.captionFont(textSize))
                                 .foregroundStyle(palette.tertiaryInk)
                                 .padding(.top, 2)
@@ -723,13 +730,14 @@ public struct ImportWizardSheet: View {
                         Text("WARNINGS (\(summary.warnings.count))")
                             .font(SKTokens.captionFont(textSize, weight: .semibold))
                             .foregroundStyle(palette.cautionTextColor)
-                        ForEach(summary.warnings.prefix(5), id: \.self) { warning in
+                        // Each smart playlist that loses rules is named, and there can be many.
+                        ForEach(summary.warnings.prefix(100), id: \.self) { warning in
                             Text(warning)
                                 .font(SKTokens.captionFont(textSize))
                                 .foregroundStyle(palette.secondaryInk)
                         }
-                        if summary.warnings.count > 5 {
-                            Text("Showing first 5 of \(summary.warnings.count) warnings.")
+                        if summary.warnings.count > 100 {
+                            Text("+ \(countText(summary.warnings.count - 100, "more warning"))")
                                 .font(SKTokens.captionFont(textSize))
                                 .foregroundStyle(palette.tertiaryInk)
                         }
@@ -1001,6 +1009,8 @@ public struct ImportWizardSheet: View {
         } catch where run != dryRunCount {
             return
         } catch {
+            // The preview from before belongs to other files or options and must not be imported now.
+            state.dryRunSummary = nil
             errorMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not compute import preview."))
         }
     }

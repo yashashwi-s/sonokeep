@@ -889,6 +889,22 @@ final class EverydayUseRegressionTests: XCTestCase {
         XCTAssertEqual(summary.totalChangeCount, 6)
     }
 
+    /// The import preview grouped and sorted every change again at each redraw. Now it keeps the first 40 songs.
+    func testTheImportPreviewKeepsTheSongsItShows() {
+        let diffs = (0..<100).reversed().flatMap { number in
+            ["Rating", "Loved"].map { field in
+                ImportFieldDiff(trackTitle: "\(number)", filePath: String(format: "/Music/%03d.mp3", number), fieldName: field, oldValue: "a", newValue: "b")
+            }
+        }
+        let summary = ImportDryRunSummary(
+            source: .appleMusic, sourceURL: URL(fileURLWithPath: "/Library.xml"), addedTrackCount: 0, changedTrackCount: 100,
+            removedTrackCount: 0, addedPlaylistCount: 0, updatedPlaylistCount: 0, protectedArtworkCount: 0,
+            skippedConflictCount: 0, fieldDiffs: diffs, warnings: []
+        )
+        XCTAssertEqual(summary.songsWithDiffsCount, 100)
+        XCTAssertEqual(summary.shownDiffs.map { $0.map(\.trackTitle) }, (0..<40).map { ["\($0)", "\($0)"] })
+    }
+
     func testTheCueSheetsOfALibraryAreListedOnce() {
         var songs = MacRobot.songs(6)
         songs[1].cueSheetPath = "/Records/b.cue"
