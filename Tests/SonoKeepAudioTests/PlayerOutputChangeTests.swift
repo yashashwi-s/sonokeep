@@ -180,6 +180,30 @@ final class PlayerOutputChangeTests: XCTestCase {
         XCTAssertNotEqual(player.engine.status, .playing, "it says that it plays, to a device that is gone")
     }
 
+    /// Pause was pressed while the song was still opening, and then the headphones were pulled out. With "Pause when an output
+    /// is unplugged" off, the song started through the speakers.
+    func testPausePressedWhileASongOpensOutlivesALostOutput() async throws {
+        let songs = try songs([120_000])
+        for pauses in [true, false] {
+            let player = OfflinePlayer(songs: songs, speed: 1)
+            defer { player.close() }
+            player.engine.pauseOnOutputDeviceDisconnect = pauses
+            player.run { await player.play(songs) }
+            await eventually { player.engine.status != .stopped }
+            guard player.engine.status == .loading else { throw XCTSkip("The song was open too quickly") }
+            player.engine.pause()
+            player.engine.handleActiveDeviceLost()
+            guard player.engine.status != .stopped else { throw XCTSkip("Needs an audio output") }
+            try await Task.sleep(for: .milliseconds(600))
+            XCTAssertEqual(player.engine.status, .paused, "Pause when unplugged: \(pauses)")
+            XCTAssertTrue(player.left.allSatisfy { $0 == 0 }, "Pause when unplugged: \(pauses)")
+            player.engine.resume()
+            await eventually { player.engine.status == .playing }
+            XCTAssertEqual(player.engine.status, .playing)
+            XCTAssertEqual(player.shownSong, "song 1")
+        }
+    }
+
     /// The menu shows the Mac's default output as chosen then, but the music stayed on the old one.
     func testTheDefaultIsFollowedWhileTheChosenOutputIsAway() async throws {
         let engine = AudioPlaybackEngine()
