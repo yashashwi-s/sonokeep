@@ -905,6 +905,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published internal var unreadableSourceIDs: Set<UUID> = []
     /// Sources scanned since SonoKeep was started, whether to the end or not.
     private var sourceIDsScannedSinceStart: Set<UUID> = []
+    /// What the last scan of a folder found, only while that folder is being added.
+    private var filesListedByScan: [UUID: Set<String>] = [:]
     /// Sources whose last scan somebody stopped.
     private var stoppedSourceIDs: Set<UUID> = []
     #if os(macOS)
@@ -7522,8 +7524,31 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         self.sources = (try? await database.fetchSources()) ?? self.sources
+        let library = database
+        filesListedByScan[source.id] = []
         await scanSource(source)
+        // The first scan of a large folder takes long, and nobody watches the folder yet. What was copied into it meanwhile is
+        // read before the watcher starts: both at the same time could add a song twice.
+        var rounds = 0
+        while rounds < 3, await hasNewFiles(source), database === library, !isSwitchingLibrary,
+              let current = sources.first(where: { $0.id == source.id }) {
+            rounds += 1
+            await scanSource(current)
+        }
+        filesListedByScan[source.id] = nil
         startFolderWatchers()
+    }
+
+    /// Whether songs came into a folder, or were written to the end, after its scan had listed the files.
+    private func hasNewFiles(_ source: LibrarySource) async -> Bool {
+        guard let listed = filesListedByScan[source.id], !stoppedSourceIDs.contains(source.id), !scanningSourceIDs.contains(source.id),
+              let rows = try? await database.fetchScanManifest(sourceID: source.id) else { return false }
+        return await Task.detached(priority: .userInitiated) {
+            FolderWatcher.snapshotSource(source).contains { path, modified in
+                guard let songs = rows[path] else { return !listed.contains(path) }
+                return songs.contains { $0.cueSheetPath == nil && modified.timeIntervalSince($0.dateModified) > 1 }
+            }
+        }.value
     }
 
     /// Reconnects an existing source to a newly selected folder URL, persisting fresh security-scoped bookmark data.
@@ -8556,6 +8581,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
             )
             let urls = discovery.supportedURLs
+            if filesListedByScan[source.id] != nil { filesListedByScan[source.id] = Set(urls.map(\.path)) }
             work.set(done: 0, total: urls.count)
             let skippedWMACount = discovery.skippedWMACount
             let unreadableKeys = Set(discovery.unreadableFolders.map { CanonicalPath.key($0.path) })
