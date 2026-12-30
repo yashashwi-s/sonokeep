@@ -1852,6 +1852,15 @@ final class MobilePlaybackTests: XCTestCase {
         XCTAssertTrue(store.tracks(forSection: HomeSectionItem(kind: .continueListening)).isEmpty)
     }
 
+    /// After an audiobook went on from Continue Listening, the next one there began anew and its place was gone.
+    func testContinueListeningLeavesTheOtherLongRecordingsAlone() {
+        let tracks = [7_200.0, 200, 3_600, 240].map { Track(filePath: "/\($0).flac", durationSeconds: $0) }
+        let (songs, start) = MobileHomeView.goingOn(with: 2, of: tracks)
+        XCTAssertEqual(songs.map(\.id), [tracks[1].id, tracks[2].id, tracks[3].id])
+        XCTAssertEqual(start, 1)
+        XCTAssertEqual(MobileHomeView.goingOn(with: 0, of: tracks).songs.map(\.id), [tracks[0].id, tracks[1].id, tracks[3].id])
+    }
+
     func testNamedWidgetSnapshotPreservesQueueIdentityAlongsideName() throws {
         let id = UUID()
         let snapshot = WidgetNowPlayingSnapshot(activeSavedQueueName: "Reprises")
