@@ -1440,6 +1440,8 @@ public final class MobileLibraryStore: ObservableObject {
             self.applySurgicalTrackPatches(trackIDs: Array(newerSongs.keys)) { song in
                 if let newer = newerSongs[song.id] { song = newer }
             }
+            // The song in Now Playing was loved in its menu before the library was there, and still shows an empty heart.
+            self.tellPlayer(newerSongs.keys.compactMap { self.tracksByID[$0] })
             if readVersion != playlistVersion { self.refreshSmartPlaylistsAfterPlaylistMutation() }
             // Another way of grouping artists was chosen while the library was read.
             if self.rebuildArtistsGeneration != artistsGeneration { self.rebuildArtistGroupsInPlace() }
@@ -3098,7 +3100,8 @@ public final class MobileLibraryStore: ObservableObject {
         }
     }
 
-    /// The queue keeps the path each song had. After its folder or drive got another place, the player would not find it.
+    /// The queue keeps the copy of each song it was given. After its folder or drive got another place, the player would not
+    /// find it, and a heart, a play or a new title that a sync brought from the Mac was not in the queue until the next start.
     /// Songs that are no longer in the library leave the queue too: their files are deleted or can't be opened any more.
     private func tellPlayerAboutMovedSongs(before: SongTable, now songs: [Track]) {
         guard before.count > 0 else { return }
@@ -3107,7 +3110,7 @@ public final class MobileLibraryStore: ObservableObject {
                 var left = Set(before.ids)
                 let moved = songs.compactMap { song -> UUID? in
                     left.remove(song.id)
-                    guard let old = before.shared(song.id), old.song.filePath != song.filePath else { return nil }
+                    guard let old = before.shared(song.id), Self.concernsPlayer(old.song, song) else { return nil }
                     return song.id
                 }
                 return (moved, left)
@@ -3118,6 +3121,17 @@ public final class MobileLibraryStore: ObservableObject {
             guard !moved.isEmpty else { return }
             self.tellPlayer(moved.compactMap { self.tracksByID[$0] })
         }
+    }
+
+    /// Whether the player and the queue show or use anything that is different now.
+    nonisolated static func concernsPlayer(_ old: Track, _ new: Track) -> Bool {
+        old.filePath != new.filePath || old.isLoved != new.isLoved || old.rating != new.rating
+            || old.playCount != new.playCount || old.artworkHash != new.artworkHash
+            || old.title != new.title || old.album != new.album
+            || old.artists != new.artists || old.albumArtists != new.albumArtists
+            || old.genres != new.genres || old.composers != new.composers || old.isCompilation != new.isCompilation
+            || old.trackNumber != new.trackNumber || old.discNumber != new.discNumber || old.year != new.year
+            || old.replayGainTrackDb != new.replayGainTrackDb || old.replayGainAlbumDb != new.replayGainAlbumDb
     }
 
     public func setStarRating(_ stars: Int, for trackIDs: [UUID]) async {

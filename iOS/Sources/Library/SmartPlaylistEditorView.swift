@@ -37,6 +37,12 @@ public struct SmartPlaylistEditorView: View {
     }
 
     private var hasEdits: Bool { draft != initial }
+    /// What is counted and saved.
+    private var finished: SmartPlaylist {
+        var playlist = draft
+        playlist.rootGroup = SmartRuleRows.withoutTypedSpaces(draft.rootGroup, since: initial.rootGroup)
+        return playlist
+    }
     private var maxLimitAmount: Int { max(5000, initial.limit?.amount ?? 0) }
     private var rulesReadyForPreview: Bool { SmartRuleRows.canSave(draft.rootGroup) }
     private var isLimitValid: Bool {
@@ -64,7 +70,7 @@ public struct SmartPlaylistEditorView: View {
 
     private var previewRequest: PreviewRequest {
         PreviewRequest(
-            group: draft.rootGroup,
+            group: finished.rootGroup,
             limit: draft.limit,
             sortBy: draft.sortBy,
             ascending: draft.sortAscending,
@@ -107,7 +113,7 @@ public struct SmartPlaylistEditorView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         limitFieldFocused = false
-                        let playlist = draft
+                        let playlist = finished
                         change.perform(String(localized: "Couldn't save this smart playlist")) {
                             try await store.upsertSmartPlaylist(playlist)
                             dismiss()
@@ -134,7 +140,7 @@ public struct SmartPlaylistEditorView: View {
                 matchCount = nil
                 try? await Task.sleep(for: .milliseconds(180))
                 guard !Task.isCancelled else { return }
-                let count = await store.smartPlaylistPreviewCount(draft)
+                let count = await store.smartPlaylistPreviewCount(finished)
                 if !Task.isCancelled { matchCount = count }
             }
             .confirmationDialog("Discard your playlist changes?", isPresented: $confirmDiscard, titleVisibility: .visible) {
@@ -297,6 +303,37 @@ struct SmartRuleRows: View {
             }
         }
         return copy
+    }
+
+    /// The keyboard adds a space after a word it suggested, and "Artist contains Radiohead " finds nothing. Rules that
+    /// were there before stay as they are, and so does "starts with The ", where the space is meant.
+    static func withoutTypedSpaces(_ group: SmartRuleGroup, since old: SmartRuleGroup) -> SmartRuleGroup {
+        func predicates(_ group: SmartRuleGroup) -> [SmartRulePredicate] {
+            group.children.flatMap { child -> [SmartRulePredicate] in
+                switch child {
+                case .predicate(let rule): [rule]
+                case .group(let nested): predicates(nested)
+                }
+            }
+        }
+        let known = Set(predicates(old))
+        func cleaned(_ group: SmartRuleGroup) -> SmartRuleGroup {
+            var copy = group
+            copy.children = group.children.map { child in
+                switch child {
+                case .group(let nested):
+                    return .group(cleaned(nested))
+                case .predicate(var rule):
+                    let ops: [SmartRuleOperator] = [.contains, .notContains, .equals, .notEquals, .endsWith]
+                    if ops.contains(rule.op), !known.contains(rule) {
+                        while rule.value.last?.isWhitespace == true { rule.value.removeLast() }
+                    }
+                    return .predicate(rule)
+                }
+            }
+            return copy
+        }
+        return cleaned(group)
     }
 
     static func canSave(_ group: SmartRuleGroup) -> Bool {

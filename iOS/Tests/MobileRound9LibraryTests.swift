@@ -98,6 +98,29 @@ final class MobileRound9LibraryTests: XCTestCase {
         XCTAssertFalse(SmartRuleRows.canSave(SmartRuleGroup(children: [.predicate(SmartRuleRows.rule(year, asking: .bpm))])))
     }
 
+    /// The keyboard adds a space after a word it suggested. With it, "Artist contains Radiohead" found nothing.
+    func testASpaceFromTheKeyboardDoesNotEmptyASmartPlaylist() {
+        let tracks = [Track(filePath: "/m/1.flac", title: "One", artists: ["Radiohead"], genres: ["Jazz"]),
+                      Track(filePath: "/m/2.flac", title: "The Two", artists: ["Low"], genres: ["Pop"])]
+        func found(_ group: SmartRuleGroup) -> [String] {
+            SmartPlaylistEvaluator().evaluate(SmartPlaylist(name: "Mine", rootGroup: group), tracks: tracks).map(\.title)
+        }
+        let old = SmartRulePredicate(field: .title, op: .contains, value: "The ")
+        let typed = SmartRuleGroup(matchMode: .any, children: [
+            .predicate(old),
+            .predicate(SmartRulePredicate(field: .artist, op: .contains, value: "Radiohead ")),
+            .group(SmartRuleGroup(children: [.predicate(SmartRulePredicate(field: .genre, op: .equals, value: "Jazz "))]))
+        ])
+        XCTAssertEqual(found(typed), ["The Two"])
+        let saved = SmartRuleRows.withoutTypedSpaces(typed, since: SmartRuleGroup(children: [.predicate(old)]))
+        XCTAssertEqual(Set(found(saved)), ["One", "The Two"])
+        XCTAssertEqual(saved.children.map(\.id), typed.children.map(\.id))
+        XCTAssertEqual(saved.children.first, .predicate(old), "A rule that was there before stays as it is")
+
+        let start = SmartRuleGroup(children: [.predicate(SmartRulePredicate(field: .title, op: .startsWith, value: "The "))])
+        XCTAssertEqual(SmartRuleRows.withoutTypedSpaces(start, since: SmartRuleGroup()), start)
+    }
+
     /// "Unlink Local Tracks" on a new copy said it was unlinked, and Save linked it to the same album again.
     func testACopyThatWasUnlinkedIsNotLinkedAgain() {
         func looks(isNew: Bool = true, key: String? = nil, songs: [UUID] = [], chose: Bool = false) -> Bool {

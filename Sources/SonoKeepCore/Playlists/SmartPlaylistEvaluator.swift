@@ -1370,6 +1370,8 @@ public struct SmartPlaylistEvaluator: Sendable {
             for track in tracks {
                 let dur = track.effectiveDurationSeconds
                 if total + dur > maxSeconds {
+                    // As with whole albums: one that is too long on its own does not keep the others out.
+                    if result.isEmpty { continue }
                     break
                 }
                 result.append(track)
@@ -1382,6 +1384,7 @@ public struct SmartPlaylistEvaluator: Sendable {
             var result: [Track] = []
             for track in tracks {
                 if total + track.fileSize > maxBytes {
+                    if result.isEmpty { continue }
                     break
                 }
                 result.append(track)
@@ -1394,6 +1397,7 @@ public struct SmartPlaylistEvaluator: Sendable {
             var result: [Track] = []
             for track in tracks {
                 if total + track.fileSize > maxBytes {
+                    if result.isEmpty { continue }
                     break
                 }
                 result.append(track)

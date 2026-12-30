@@ -180,8 +180,8 @@ final class RandomSmartPlaylistTests: XCTestCase {
             for track in all {
                 if playlist.wholeAlbumsMode, let last = parts.last?.last, album(last) == album(track) { parts[parts.count - 1].append(track) } else { parts.append([track]) }
             }
-            // An album that is too long on its own does not keep the others out.
-            if playlist.wholeAlbumsMode { parts = Array(parts.drop { !fits($0) }) }
+            // An album or a song that is too long on its own does not keep the others out.
+            parts = Array(parts.drop { !fits($0) })
             var expected: [Track] = []
             // A limit of 0 lists nothing, not even a song without a length.
             for part in parts where limit.amount > 0 || playlist.wholeAlbumsMode {
