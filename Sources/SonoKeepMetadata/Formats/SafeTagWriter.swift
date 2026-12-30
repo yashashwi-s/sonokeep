@@ -701,6 +701,7 @@ public final class SafeTagWriter: Sendable {
                             try? fm.moveItem(at: intermediate, to: currentURL)
                             throw error
                         }
+                        FileOrganizer.spellFolders(of: currentURL, like: originalURL)
                         remappedPaths[currentURL.path] = originalURL.path
                     } else if fm.fileExists(atPath: originalURL.path) {
                         // Another file now occupies originalURL; restore to a non-colliding "(restored)" path.
@@ -711,6 +712,7 @@ public final class SafeTagWriter: Sendable {
                     } else {
                         // Back to another drive it is a copy, which must not stay there half done.
                         try FileOrganizer.moveItemSafely(from: currentURL, to: originalURL, fileManager: fm)
+                        FileOrganizer.spellFolders(of: currentURL, like: originalURL)
                         remappedPaths[currentURL.path] = originalURL.path
                     }
                 } else if fm.fileExists(atPath: originalURL.path) {
@@ -1380,7 +1382,7 @@ public final class SafeTagWriter: Sendable {
         return total
     }
 
-    private static func isSameFilesystemItem(_ lhs: URL, _ rhs: URL) -> Bool {
+    static func isSameFilesystemItem(_ lhs: URL, _ rhs: URL) -> Bool {
         if let lhsID = (try? lhs.resourceValues(forKeys: [.fileResourceIdentifierKey]))?.fileResourceIdentifier,
            let rhsID = (try? rhs.resourceValues(forKeys: [.fileResourceIdentifierKey]))?.fileResourceIdentifier {
             return lhsID.isEqual(rhsID)

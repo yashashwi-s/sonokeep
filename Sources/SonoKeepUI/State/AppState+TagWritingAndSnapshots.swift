@@ -542,8 +542,7 @@ extension AppState {
                 folderWatcher.suppressPath(track.filePath, duration: 5.0)
             }
             for move in fileMoves {
-                folderWatcher.suppressPath(move.sourcePath, duration: 5.0)
-                folderWatcher.suppressPath(move.destinationPath, duration: 5.0)
+                folderWatcher.suppressMove(move, duration: 5.0)
             }
 
             // Pre-batch undo persistence: persist the transaction record BEFORE the batch write loop starts
@@ -1128,8 +1127,7 @@ extension AppState {
                     }
                     let suppressSeconds = max(5.0, Double(movesToReplay.count) * 0.5)
                     for move in movesToReplay {
-                        target.folderWatcher.suppressPath(move.sourcePath, duration: suppressSeconds)
-                        target.folderWatcher.suppressPath(move.destinationPath, duration: suppressSeconds)
+                        target.folderWatcher.suppressMove(move, duration: suppressSeconds)
                     }
                     let orderedMoves = Self.orderedMovesForRedo(movesToReplay)
                     do {
@@ -1397,6 +1395,7 @@ extension AppState {
                 // "Relink Moved Files" changes only where the song is.
                 if updated.filePath != snap.previousTrack.filePath, current.filePath == updated.filePath {
                     target.takeLocation(of: snap.previousTrack)
+                    target.sourceID = Self.knownSource(of: target, among: sources)
                     target.isOffline = !FileManager.default.fileExists(atPath: target.filePath)
                 }
                 return target
@@ -1417,8 +1416,7 @@ extension AppState {
                     folderWatcher.suppressPath(snap.filePath, duration: 5.0)
                 }
                 for move in transaction.fileMoves {
-                    folderWatcher.suppressPath(move.sourcePath, duration: 5.0)
-                    folderWatcher.suppressPath(move.destinationPath, duration: 5.0)
+                    folderWatcher.suppressMove(move, duration: 5.0)
                 }
                 let writer = safeTagWriter
                 let policy = preferences.tagWritePolicy
@@ -1460,6 +1458,7 @@ extension AppState {
                         merged = current
                         merged.filePath = diskTrack.filePath
                         merged.sourceID = previous.sourceID
+                        merged.sourceID = Self.knownSource(of: merged, among: sources)
                         merged.cueSheetPath = previous.cueSheetPath
                         return merged
                     }
@@ -1481,6 +1480,9 @@ extension AppState {
                     } ?? false
                     Self.copyArtworkFields(from: staysCover ? current : row, to: &merged)
                     merged.relativePath = row.relativePath
+                    // An edit of tags is not about the folder. That can be another one since.
+                    if transaction.fileMoves.isEmpty { merged.sourceID = current.sourceID }
+                    merged.sourceID = Self.knownSource(of: merged, among: sources)
                     merged.replayGainTrackDb = merged.replayGainTrackDb ?? row.replayGainTrackDb
                     merged.replayGainTrackPeak = merged.replayGainTrackPeak ?? row.replayGainTrackPeak
                     merged.replayGainAlbumDb = merged.replayGainAlbumDb ?? row.replayGainAlbumDb

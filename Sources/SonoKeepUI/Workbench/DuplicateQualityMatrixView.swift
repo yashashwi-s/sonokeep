@@ -437,7 +437,12 @@ public final class DuplicateUndoSessionStore: ObservableObject {
             if kept.lastPlayed == merged.lastPlayed { kept.lastPlayed = previous.lastPlayed }
             return kept
         }
-        let toUpsert = batch.removedTracks + unmergedKept
+        let musicFolders = appState.musicRoot.sources
+        let toUpsert = (batch.removedTracks + unmergedKept).map { track -> Track in
+            var track = track
+            track.sourceID = AppState.knownSource(of: track, among: musicFolders)
+            return track
+        }
         if !toUpsert.isEmpty {
             do {
                 try await appState.database.upsertTracks(toUpsert)

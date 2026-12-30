@@ -144,13 +144,28 @@ public enum FileOrganizer {
         var reservedDestinations = takenLowerPaths
         var plannedSources: Set<String> = []
         var plan: [OrganizePlanItem] = []
+        let root = rootDirectory.standardizedFileURL
+        var rootBySpelling: [String: URL] = [:]
+
+        /// A root typed as "/users/me/music" is the folder the songs are in all the same, and keeps its name.
+        func rootAsSpelled(by song: URL) -> URL {
+            let own = song.pathComponents.prefix(root.pathComponents.count)
+            guard own.count < song.pathComponents.count, !own.elementsEqual(root.pathComponents),
+                  zip(own, root.pathComponents).allSatisfy({ $0.lowercased() == $1.lowercased() }) else { return root }
+            let path = NSString.path(withComponents: Array(own))
+            if let known = rootBySpelling[path] { return known }
+            let folder = URL(fileURLWithPath: path, isDirectory: true)
+            let result = SafeTagWriter.isSameFilesystemItem(folder, root) ? folder : root
+            rootBySpelling[path] = result
+            return result
+        }
 
         for track in tracks {
             let srcURL = URL(fileURLWithPath: track.filePath).standardizedFileURL
             guard plannedSources.insert(srcURL.path).inserted else { continue }
             let ext = srcURL.pathExtension
 
-            var destURL = rootDirectory.standardizedFileURL
+            var destURL = rootAsSpelled(by: srcURL)
             for (idx, compPattern) in patternComponents.enumerated() {
                 var formatted = TagWorkbench.formatTemplate(compPattern, for: track, evaluateConditionalBlocks: true)
                 // Clean dangling separators when optional fields (like year or disc) are missing: e.g. " - Album" -> "Album"
@@ -337,6 +352,31 @@ public enum FileOrganizer {
         return moves + moves.flatMap { lyricsMoves(with: $0, leaving: leaving) }
     }
 
+    /// `moves` and those of the CUE sheets in `sheets` whose album goes to another folder. A sheet finds its audio beside it, so
+    /// it goes along when all its files go to one place, also from a folder where other albums stay or go elsewhere.
+    public static func withSheets(_ moves: [FileMoveRecord], sheets: Set<String>) -> [FileMoveRecord] {
+        let destinations = Dictionary(moves.map { (CanonicalPath.key($0.sourcePath), $0.destinationPath) }, uniquingKeysWith: { first, _ in first })
+        var claimed: Set<String> = []
+        let sheetMoves = sheets.sorted().compactMap { path -> FileMoveRecord? in
+            let sheetURL = URL(fileURLWithPath: path).standardizedFileURL
+            guard destinations[CanonicalPath.key(path)] == nil, let sheet = try? CueSheetEngine.parse(url: sheetURL) else { return nil }
+            let folder = sheetURL.deletingLastPathComponent()
+            var target: URL?
+            for audio in CueSheetEngine.existingAudioFiles(in: sheet, sheetURL: sheetURL) {
+                guard CanonicalPath.key(audio.deletingLastPathComponent().path) == CanonicalPath.key(folder.path),
+                      let place = destinations[CanonicalPath.key(audio.path)].map({ URL(fileURLWithPath: $0) }),
+                      place.lastPathComponent == audio.lastPathComponent,
+                      target == nil || target == place.deletingLastPathComponent() else { return nil }
+                target = place.deletingLastPathComponent()
+            }
+            guard let destination = target?.appendingPathComponent(sheetURL.lastPathComponent, isDirectory: false),
+                  !FileManager.default.fileExists(atPath: destination.path),
+                  claimed.insert(destination.path.lowercased()).inserted else { return nil }
+            return FileMoveRecord(trackID: UUID(), sourcePath: sheetURL.path, destinationPath: destination.path)
+        }
+        return moves + sheetMoves
+    }
+
     /// Lyrics are found by the name of their song (`Song.flac`, `Song.lrc`), so they are renamed and moved with it.
     /// They stay when another file of that name, like an MP3 copy, still needs them.
     private static func lyricsMoves(with move: FileMoveRecord, leaving movingSources: Set<String> = []) -> [FileMoveRecord] {
@@ -409,6 +449,7 @@ public enum FileOrganizer {
                     throw SonoKeepError.fileNotFound(srcURL.path)
                 }
 
+                spellFolders(of: srcURL, like: dstURL)
                 if createDirectories {
                     newDirs += missingDirectories(upTo: dstURL.deletingLastPathComponent(), fileManager: fm)
                     try fm.createDirectory(at: dstURL.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -517,6 +558,30 @@ public enum FileOrganizer {
         return completed
     }
 
+    /// "the beatles" becomes "The Beatles" where only the capitals of a folder change. A drive that does not tell them
+    /// apart would put the songs into the folder as it is, and its name would never change.
+    static func spellFolders(of source: URL, like destination: URL) {
+        for (now, new) in foldersWithNewCapitals(from: source, to: destination) {
+            guard SafeTagWriter.isSameFilesystemItem(URL(fileURLWithPath: now), URL(fileURLWithPath: new)),
+                  rename(now, new) == 0 else { return }
+        }
+    }
+
+    /// The folders that a move changes only the capitals of, each under its name now and the new one, the outermost first.
+    static func foldersWithNewCapitals(from source: URL, to destination: URL) -> [(now: String, new: String)] {
+        let old = source.deletingLastPathComponent().pathComponents
+        let new = destination.deletingLastPathComponent().pathComponents
+        var folder = "/"
+        var result: [(now: String, new: String)] = []
+        for (from, to) in zip(old, new).dropFirst() {
+            guard from.lowercased() == to.lowercased() else { break }
+            let now = (folder as NSString).appendingPathComponent(from)
+            folder = (folder as NSString).appendingPathComponent(to)
+            if from != to { result.append((now: now, new: folder)) }
+        }
+        return result
+    }
+
     /// The folders of `dir` that do not exist yet, the outermost first.
     static func missingDirectories(upTo dir: URL, fileManager fm: FileManager = .default) -> [URL] {
         var missing: [URL] = []
@@ -556,6 +621,7 @@ public enum FileOrganizer {
                 } else {
                     try Self.moveItemSafely(from: currentURL, to: originalURL, fileManager: fm)
                 }
+                spellFolders(of: currentURL, like: originalURL)
                 pruneEmptyDirectory(currentURL.deletingLastPathComponent())
             } catch {
                 failures.append(String(localized: "Failed to restore '\(currentURL.path)' to '\(originalURL.path)': \(error.localizedDescription)"))
@@ -674,6 +740,7 @@ public enum FileOrganizer {
                 sourcePath: move.destinationPath,
                 destinationPath: move.sourcePath
             ))
+            spellFolders(of: currentURL, like: originalURL)
             pruneEmptyDirectory(currentURL.deletingLastPathComponent())
         }
 

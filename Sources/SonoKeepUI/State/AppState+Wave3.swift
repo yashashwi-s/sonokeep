@@ -1645,6 +1645,20 @@ extension AppState {
         return moved
     }
 
+    /// The music folder a moved song is in now. It stays with its own as long as it is inside. Otherwise it would be marked as
+    /// away with the drive it came from, and leave the library together with a folder that it is no longer in.
+    nonisolated static func sourceAfterMove(of track: Track, among sources: [LibrarySource]) -> UUID? {
+        let own = sources.filter { $0.id == track.sourceID }
+        return resolveMatchingSourceID(forFilePath: track.filePath, sources: own)
+            ?? resolveMatchingSourceID(forFilePath: track.filePath, sources: sources)
+    }
+
+    /// For Undo: the music folder that `track` names, or the one its file is in when that was removed or added anew since. The
+    /// library refuses a song of a folder that it does not have.
+    nonisolated static func knownSource(of track: Track, among sources: [LibrarySource]) -> UUID? {
+        sources.contains { $0.id == track.sourceID } ? track.sourceID : resolveMatchingSourceID(forFilePath: track.filePath, sources: sources)
+    }
+
     nonisolated static func destinationsBySource(_ moves: [FileMoveRecord]) -> [String: String] {
         Dictionary(
             moves.map { (CanonicalPath.spelling($0.sourcePath), $0.destinationPath) },
@@ -1696,7 +1710,8 @@ extension AppState {
         guard preferences.tagWritePolicy != .neverModifyFiles else {
             throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Library Only mode is on. Turn on Safe Tag Writing in Settings ▸ General."))
         }
-        guard !moves.isEmpty else { return 0 }
+        let asked = moves
+        guard !asked.isEmpty else { return 0 }
         // H7: Acquire write token BEFORE the first suspension and hold through completion or rollback!
         guard beginWriteOperation() else {
             throw SonoKeepError.tagWriteFailure(String(localized: "Cannot organize files while a library switch is in progress."))
@@ -1706,8 +1721,8 @@ extension AppState {
         let targetDB = self.database
         let startLibraryGen = self.activeLibraryGeneration
         let txID = UUID()
-        let namedRows = await resolveFullTracks(ids: moves.map(\.trackID), includeBlobs: true)
-        guard Set(namedRows.map(\.id)).isSuperset(of: moves.map(\.trackID)) else {
+        let namedRows = await resolveFullTracks(ids: asked.map(\.trackID), includeBlobs: true)
+        guard Set(namedRows.map(\.id)).isSuperset(of: asked.map(\.trackID)) else {
             throw SonoKeepError.databaseError(String(localized: "Some of these tracks are no longer in the library. Nothing was moved."))
         }
         let affectedRows = try await rowsSharingFiles(with: namedRows)
@@ -1721,11 +1736,13 @@ extension AppState {
             )
         }
 
+        let sheets = Set(affectedRows.compactMap(\.cueSheetPath))
+        let moves = await Task.detached(priority: .userInitiated) { FileOrganizer.withSheets(asked, sheets: sheets) }.value
+
         // The watcher must not add a moved file as a new track before its row has the new path.
         let suppressSeconds = max(5.0, Double(moves.count) * 0.5)
         for move in moves {
-            folderWatcher.suppressPath(move.sourcePath, duration: suppressSeconds)
-            folderWatcher.suppressPath(move.destinationPath, duration: suppressSeconds)
+            folderWatcher.suppressMove(move, duration: suppressSeconds)
         }
 
         let policy = preferences.tagWritePolicy
@@ -1761,8 +1778,19 @@ extension AppState {
 
             // Plays and ratings can change while the files move, so take the rows as they are now.
             let destinations = Self.destinationsBySource(completed)
-            let updatedTracks = try await targetDB.fetchTracks(ids: affectedRows.map(\.id), includeBlobs: true)
-                .map { Self.movedTrack($0, to: destinations) }
+            let currentRows = try await targetDB.fetchTracks(ids: affectedRows.map(\.id), includeBlobs: true)
+            let musicFolders = self.sources
+            let updatedTracks = await Task.detached(priority: .userInitiated) {
+                currentRows.map { row -> Track in
+                    var moved = Self.movedTrack(row, to: destinations)
+                    if moved.filePath != row.filePath {
+                        // A scan that was running can have found nothing at the old place.
+                        moved.isOffline = false
+                        moved.sourceID = Self.sourceAfterMove(of: moved, among: musicFolders)
+                    }
+                    return moved
+                }
+            }.value
 
             let finalTx = TagEditTransaction(
                 id: txID,

@@ -53,10 +53,7 @@ final class DriveCopyKeepsLibraryOnlyValuesTests: XCTestCase {
         try FileManager.default.createDirectory(at: drive, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let source = folder.appendingPathComponent("song.mp3")
-        let title = Data("TIT2".utf8) + Data([0, 0, 0, 5, 0, 0, 3]) + Data("Song".utf8)
-        var file = Data("ID3".utf8) + Data([4, 0, 0, 0, 0, 0, UInt8(title.count)]) + title
-        file += Data([0xFF, 0xFB, 0x90, 0x00]) + Data(count: 413)
-        try file.write(to: source)
+        try Self.shortSong.write(to: source)
 
         var track = Track(filePath: source.path, format: .mp3, title: "Song", artists: ["Artist"], album: "Album", albumArtists: ["Artist"])
         track.hasLyricsFlag = true
@@ -72,4 +69,40 @@ final class DriveCopyKeepsLibraryOnlyValuesTests: XCTestCase {
         let copy = drive.appendingPathComponent(try XCTUnwrap(plan.trackRelativePathsByID[track.id]))
         XCTAssertEqual(try MetadataIO.readTrack(at: copy).track.lyricsPlain, "My words")
     }
+
+    /// While files are not changed, a cover found for an album is in the library only. The player got the old one or none.
+    func testACoverChosenInTheLibraryReachesTheCopy() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sk_drive_own_cover_\(UUID().uuidString)")
+        let drive = folder.appendingPathComponent("Drive")
+        try FileManager.default.createDirectory(at: drive, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = folder.appendingPathComponent("song.mp3")
+        try Self.shortSong.write(to: source)
+        let bytes = try Data(contentsOf: source)
+        let picture = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR42mM4ISeHFTEMLQkAkL9BAc9woTwAAAAASUVORK5CYII="))
+
+        var track = Track(filePath: source.path, format: .mp3, title: "Song", artists: ["Artist"], album: "Album", albumArtists: ["Artist"])
+        track.artworkHash = "chosen"
+        track.userEditedFields = [TrackMetadataField.artwork.rawValue]
+        track.tagsUpdatedAt = Date()
+        let profile = PortableSyncProfile.defaultProfile(for: .usbDrive, destinationURL: drive)
+        let engine = PortableFolderSyncEngine()
+        let covers: @Sendable (String) async -> Data? = { $0 == "chosen" ? picture : nil }
+        let plan = engine.planSync(profile: profile, tracks: [track], playlists: [], destinationURL: drive)
+        let report = try await engine.executeSync(plan: plan, profile: profile, destinationURL: drive, cover: covers)
+        XCTAssertEqual(report.copiedCount, 1, report.warnings.joined(separator: "\n"))
+        let copy = drive.appendingPathComponent(try XCTUnwrap(plan.trackRelativePathsByID[track.id]))
+        XCTAssertEqual(try MetadataIO.extractArtworks(from: copy).map(\.data), [picture])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: copy.deletingLastPathComponent().appendingPathComponent("cover.jpg").path))
+        XCTAssertEqual(try Data(contentsOf: source), bytes, "The file itself stays as it is")
+        // Once it is there, there is nothing more to copy.
+        let again = engine.planSync(profile: profile, tracks: [track], playlists: [], destinationURL: drive)
+        XCTAssertEqual(again.items.map(\.action), [.skipUnchanged])
+    }
+
+    private static let shortSong: Data = {
+        let title = Data("TIT2".utf8) + Data([0, 0, 0, 5, 0, 0, 3]) + Data("Song".utf8)
+        let tag = Data("ID3".utf8) + Data([4, 0, 0, 0, 0, 0, UInt8(title.count)]) + title
+        return tag + Data([0xFF, 0xFB, 0x90, 0x00]) + Data(count: 413)
+    }()
 }

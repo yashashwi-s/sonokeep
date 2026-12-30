@@ -7916,11 +7916,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     fat32Safe: true
                 )
             }.value
-            let planned = plan.filter(\.willChange).map(\.moveRecord)
+            let sheets = Set(affectedRows.compactMap(\.cueSheetPath))
+            let planned = await Task.detached(priority: .userInitiated) {
+                FileOrganizer.withSheets(plan.filter(\.willChange).map(\.moveRecord), sheets: sheets)
+            }.value
             moves = planned
             for move in moves {
-                folderWatcher.suppressPath(move.sourcePath, duration: 5.0)
-                folderWatcher.suppressPath(move.destinationPath, duration: 5.0)
+                folderWatcher.suppressMove(move, duration: 5.0)
             }
 
             if !moves.isEmpty {
@@ -8883,7 +8885,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         let moves = pendingMoves
                         let transaction = TagEditTransaction(
                             id: moveTransactionID,
-                            operationName: String(localized: "Organize by Pattern (\(moves.count))"),
+                            operationName: String(localized: "Organize by Pattern (\(pendingMoveSnapshots.count))"),
                             snapshots: pendingMoveSnapshots,
                             fileMoves: moves,
                             writePolicyAtCommit: policy,
@@ -9131,6 +9133,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                             }
                         }
                         var executedMove: FileMoveRecord?
+                        // The lyrics file went along with its song, and goes back with it.
+                        var movedLyrics: [FileMoveRecord] = []
                         if source.managementMode == .managed &&
                            !source.managedPattern.isEmpty &&
                            policy != .neverModifyFiles, !isKnownFile() {
@@ -9140,8 +9144,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                                 pattern: source.managedPattern
                             )
                             if let move = moves.first {
-                                watcher.suppressPath(move.sourcePath, duration: 5.0)
-                                watcher.suppressPath(move.destinationPath, duration: 5.0)
+                                watcher.suppressMove(move, duration: 5.0)
                                 if let executed = try? FileOrganizer.executeMoves(
                                     [move],
                                     createDirectories: true,
@@ -9151,6 +9154,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                                 ),
                                    let done = executed.first {
                                     executedMove = done
+                                    movedLyrics = Array(executed.dropFirst())
                                     t.filePath = done.destinationPath
                                 }
                             }
@@ -9199,6 +9203,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                                 sourcePath: executedMove.sourcePath,
                                 destinationPath: executedMove.destinationPath
                             ))
+                            pendingMoves += movedLyrics
                         }
                         let shouldSaveDiskArtwork =
                             !t.userEditedFields.contains(TrackMetadataField.artwork.rawValue) &&

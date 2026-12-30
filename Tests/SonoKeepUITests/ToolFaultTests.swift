@@ -461,6 +461,38 @@ final class ToolFaultTests: XCTestCase {
         XCTAssertEqual(LibraryHealthView.songCount([finding([])]), 1)
     }
 
+    /// The converter took the rows of the list: without their lyrics, with the tags of the moment they were queued, and without
+    /// a cover that is only in the library. Whoever then deleted the originals had lost them.
+    func testAConvertedSongGetsWhatTheLibraryKnowsNow() async throws {
+        let folder = try makeFolder()
+        let file = folder.appendingPathComponent("song.wav")
+        _ = try TestFixtures.writeSilentWAV(to: file)
+        let database = try LibraryDatabase(url: folder.appendingPathComponent("library.sqlite"))
+        var song = Track(filePath: file.path, format: .wav, title: "Old", artists: ["Artist"])
+        song.lyricsPlain = "My words"
+        try await database.upsertTracks([song])
+        let rows = try await database.fetchAllTracks()
+        let queued = try XCTUnwrap(rows.first)
+        XCTAssertNil(queued.lyricsPlain, "A row of a list has no lyrics")
+
+        song.title = "New"
+        song.artworkHash = "chosen"
+        song.userEditedFields = [TrackMetadataField.artwork.rawValue]
+        try await database.saveArtwork(hash: "chosen", mimeType: "image/png", width: 1, height: 1, data: Data("picture".utf8))
+        try await database.upsertTracks([song])
+
+        let kept = await CueAndConverterView.asKeptInLibrary(queued, database: database)
+        XCTAssertEqual(kept.song.title, "New")
+        XCTAssertEqual(kept.song.lyricsPlain, "My words")
+        XCTAssertEqual(kept.pictures?.map(\.data), [Data("picture".utf8)])
+        // A file that was only added to the converter is not in the library.
+        let added = Track(filePath: "/Music/added.wav", title: "Added")
+        let same = await CueAndConverterView.asKeptInLibrary(added, database: database)
+        XCTAssertEqual(same.song, added)
+        XCTAssertNil(same.pictures)
+        await database.close()
+    }
+
     func testATypedHomeFolderIsTheHomeFolder() {
         XCTAssertEqual(folderURL(typed: " ~/Music/Converted ").path, NSHomeDirectory() + "/Music/Converted")
         XCTAssertEqual(folderURL(typed: "/Volumes/Music").path, "/Volumes/Music")

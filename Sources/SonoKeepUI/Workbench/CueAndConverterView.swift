@@ -1075,6 +1075,16 @@ public struct CueAndConverterView: View {
         running.whenStopped(work) { task.cancel() }
     }
 
+    /// The song as the library has it now: with its lyrics, which the rows of a list leave out, and with what was edited since
+    /// it was put into the queue. The pictures are nil unless the library has a cover that is not in the file.
+    nonisolated static func asKeptInLibrary(_ queued: Track, database: LibraryDatabase) async -> (song: Track, pictures: [EmbeddedArtwork]?) {
+        guard let song = try? await database.fetchTrack(id: queued.id) else { return (queued, nil) }
+        guard song.userEditedFields.contains(TrackMetadataField.artwork.rawValue), let hash = song.artworkHash, !hash.isEmpty,
+              let cover = try? await database.fetchArtwork(hash: hash) else { return (song, nil) }
+        let inFile = (try? MetadataIO.extractArtworks(from: URL(fileURLWithPath: song.filePath))) ?? []
+        return (song, MetadataIO.pictures(inFile, withFrontCover: cover.data))
+    }
+
     /// `state` is handed in, because the page may be closed long before this ends.
     private func runBatchConversion(_ queue: [Track], work: WorkCounter, state: AppState) async {
         conversionResults = []
@@ -1096,11 +1106,13 @@ public struct CueAndConverterView: View {
             if Task.isCancelled { break }
             work.set(done: index)
             do {
+                let (song, pictures) = await Self.asKeptInLibrary(track, database: state.database)
                 let batch = try await FormatConverter.convertBatch(
-                    tracks: [track],
+                    tracks: [song],
                     outputDirectory: outDir,
                     preset: preset,
-                    filenamePattern: pattern
+                    filenamePattern: pattern,
+                    artworksByTrackID: pictures.map { [song.id: $0] } ?? [:]
                 )
                 completedResults.append(contentsOf: batch)
                 conversionResults = completedResults
