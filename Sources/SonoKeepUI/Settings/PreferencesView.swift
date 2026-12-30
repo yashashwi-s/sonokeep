@@ -680,7 +680,7 @@ private struct GeneralSettingsPane: View {
                     HStack(spacing: 8) {
                         Button("Open Setup Assistant…") {
                             appState.bringFirstWindowToFront()
-                            appState.activeSheet = .onboarding
+                            appState.openSetupAssistant()
                         }
                         .controlSize(.small)
 

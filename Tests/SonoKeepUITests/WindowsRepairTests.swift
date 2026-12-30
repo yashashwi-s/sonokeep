@@ -59,6 +59,17 @@ final class WindowsRepairTests: XCTestCase {
         XCTAssertFalse(second.showLibraryManagerSheet)
     }
 
+    /// Settings stay open beside a sheet: "Open Setup Assistant…" replaced it, and the rules typed for a smart playlist were gone.
+    func testTheSetupAssistantDoesNotReplaceAnOpenSheet() async throws {
+        let state = try await makeState()
+        state.activeSheet = .smartPlaylistEditor(nil)
+        state.openSetupAssistant()
+        XCTAssertEqual(state.activeSheet, .smartPlaylistEditor(nil))
+        state.activeSheet = nil
+        state.openSetupAssistant()
+        XCTAssertEqual(state.activeSheet, .onboarding)
+    }
+
     /// Right after Select All in a large library the selected songs are still being read. A command must wait for them.
     func testCommandsWaitForTheSongsOfANewSelection() async throws {
         let state = try await makeState()

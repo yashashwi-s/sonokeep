@@ -4384,6 +4384,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
+    /// Settings stay open beside a sheet of the window. What was typed there, such as the rules of a new smart playlist, must not be lost.
+    func openSetupAssistant() {
+        if activeSheet == nil { activeSheet = .onboarding }
+    }
+
     /// For what opens in the library or its player bar. The theater covers both, and nothing there can be clicked meanwhile.
     func leaveTheater() {
         if theaterPresented { theaterPresented = false }
