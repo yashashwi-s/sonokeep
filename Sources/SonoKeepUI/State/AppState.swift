@@ -2207,13 +2207,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if isVirtualizedLibraryMode, allTracks.isEmpty { return sidebarFacts.hasClassicalTracks }
         if cachedClassicalCheckRevision != libraryDataRevision {
             cachedClassicalCheckRevision = libraryDataRevision
-            cachedHasClassicalTracksValue = allTracks.contains { track in
-                !track.composers.isEmpty
-                    || !(track.work?.isEmpty ?? true)
-                    || track.genres.contains(where: { $0.localizedCaseInsensitiveContains("classical") })
-            }
+            cachedHasClassicalTracksValue = allTracks.contains(where: Self.isClassical)
         }
         return cachedHasClassicalTracksValue
+    }
+
+    private nonisolated static func isClassical(_ track: Track) -> Bool {
+        !track.composers.isEmpty
+            || !(track.work?.isEmpty ?? true)
+            || track.genres.contains(where: { $0.localizedCaseInsensitiveContains("classical") })
     }
 
     // MARK: - Memoized Library Projections & Lazy Discovery State
@@ -4137,7 +4139,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if let refreshedStats {
             self.libraryStats = refreshedStats
         }
+        let hadNoClassical = cachedClassicalCheckRevision == libraryDataRevision && !cachedHasClassicalTracksValue
         publishLibraryDataRevision(after: refresh, marksAlreadyApplied: marksAlreadyApplied)
+        if hadNoClassical {
+            // Only the changed songs can be the first classical ones. A scan would else ask all of them each time.
+            cachedHasClassicalTracksValue = upsertedByID.values.contains(where: Self.isClassical)
+            cachedClassicalCheckRevision = libraryDataRevision
+        }
         if canUseVirtualizedMarksFastPath(for: refresh) {
             if !marksAlreadyApplied {
                 virtualizedMarksRevision &+= 1

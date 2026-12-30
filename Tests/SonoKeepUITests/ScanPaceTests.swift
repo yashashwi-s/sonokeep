@@ -109,4 +109,28 @@ final class ScanPaceTests: XCTestCase {
         XCTAssertEqual(state.displayedTracks.map(\.id), songs.map(\.id))
         XCTAssertEqual(others.map(\.id), songs.map(\.id))
     }
+
+    /// The sidebar asks after every batch whether there is classical music. Only the new songs are looked at.
+    func testTheClassicalPageComesWithTheFirstClassicalSongAndGoesWithTheLast() async {
+        let state = AppState(appDataDirectory: folder, inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.ensureBootstrapped()
+        XCTAssertFalse(state.hasClassicalTracks)
+        var songs = MacRobot.songs(6)
+        for index in songs.indices { songs[index].composers = []; songs[index].work = nil; songs[index].genres = ["Rock"] }
+        state.publishIncrementalScanBatch(Array(songs[..<3]), refreshedStats: nil, isFirstPlayableBatch: false)
+        XCTAssertFalse(state.hasClassicalTracks)
+        songs[4].genres = ["Neo-Classical"]
+        state.publishIncrementalScanBatch(Array(songs[3...]), refreshedStats: nil, isFirstPlayableBatch: false)
+        XCTAssertTrue(state.hasClassicalTracks)
+        state.publishIncrementalScanBatch([songs[0]], refreshedStats: nil, isFirstPlayableBatch: false)
+        XCTAssertTrue(state.hasClassicalTracks)
+        songs[4].genres = ["Rock"]
+        state.applyUpsertedTracks([songs[4]])
+        XCTAssertFalse(state.hasClassicalTracks)
+        songs[0].composers = ["Bach"]
+        state.applyUpsertedTracks([songs[0]])
+        XCTAssertTrue(state.hasClassicalTracks)
+        state.applyDeletedTrackIDs([songs[0].id])
+        XCTAssertFalse(state.hasClassicalTracks)
+    }
 }

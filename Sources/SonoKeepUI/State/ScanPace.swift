@@ -18,10 +18,10 @@ final class ScanPace: Sendable {
     /// Whether songs may be shown `seconds` after the last ones. `shortest` is the pause in a small library, 0 is none at all.
     func isDue(after seconds: TimeInterval, shortest: TimeInterval) -> Bool {
         guard shortest > 0 else { return true }
-        let showing = showing.withLock { $0 }
+        let last = showing.withLock { $0 }
         // The lists of a very large library may need longer. Beginning again before they are there would never show them.
-        if showing.isUnderway { return seconds >= Self.longestPause * 3 }
-        return seconds >= max(shortest, min(Self.longestPause, showing.lastWork * Self.pausePerSecondOfWork))
+        if last.isUnderway { return seconds >= Self.longestPause * 3 }
+        return seconds >= max(shortest, min(Self.longestPause, last.lastWork * Self.pausePerSecondOfWork))
     }
 
     /// Runs `change`, which shows new songs, and measures the work of the main thread until every window has drawn them.
