@@ -3498,7 +3498,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
             }
 
-            if !suppressOnboarding && !preferences.hasCompletedOnboarding && allTracks.isEmpty && libraryStats.totalTracks == 0 {
+            // With a folder there already, Quit came before its first songs were read. They come by themselves now.
+            if !suppressOnboarding && !preferences.hasCompletedOnboarding && allTracks.isEmpty && libraryStats.totalTracks == 0 && sources.isEmpty {
                 activeSheet = .onboarding
             } else if !allTracks.isEmpty || libraryStats.totalTracks > 0 {
                 _ = presentStartingViewPickerIfNeeded()

@@ -82,6 +82,21 @@ final class FolderFaultTests: XCTestCase {
         XCTAssertEqual(Set(after.allTracks.map(\.title)), ["Song 0", "Song 1", "Old"], "the deleted song keeps its row, the removed one stays away")
     }
 
+    func testQuitBeforeTheFirstSongsWereReadDoesNotAskForTheMusicAgain() async throws {
+        let (app, music) = try folders(songs: 0)
+        let before = await start(app)
+        try await before.database.upsertSource(LibrarySource(name: "Music", rootPath: music.path))
+        await before.waitForPendingSavesForTesting()
+        before.database.closeSynchronously()
+
+        let after = AppState(appDataDirectory: app, inMemory: false, launchOverrides: LaunchOverrides())
+        await after.ensureBootstrapped()
+        let database = after.database
+        addTeardownBlock { database.closeSynchronously() }
+        XCTAssertFalse(after.preferences.hasCompletedOnboarding)
+        XCTAssertNil(after.activeSheet)
+    }
+
     /// Quit while the first folder is read must not forget the others, so all are in the library before that.
     func testFoldersChosenOrDroppedTogetherAreAllKnownBeforeTheFirstOneIsRead() async throws {
         for areDropped in [false, true] {
