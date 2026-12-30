@@ -6089,6 +6089,25 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         return blockedByBlindTest() || player.continueStoppedQueue()
     }
 
+    /// The list of a large library is not in memory. The first song is the one on top of it in this window.
+    private func playsFirstSongOfLargeList() -> Bool {
+        guard supportsVirtualizedTableForCurrentDestination, virtualizedRowCount > 0 else { return false }
+        Task { [weak self] in
+            guard let self else { return }
+            let first = (try? await virtualizedTrackStore.orderedTrackIDs(
+                query: searchQuery,
+                sourceID: virtualizedActiveSourceID,
+                sort: virtualizedActiveSortSpec,
+                onlineOnly: true,
+                virtualTags: virtualTags,
+                limit: 1
+            )) ?? []
+            guard let id = first.first, let track = try? await database.fetchTrack(id: id) else { return }
+            await playTrack(track)
+        }
+        return true
+    }
+
     public func togglePlayPause() {
         if (primaryState ?? self).playbackStatus == .stopped, blockedByBlindTest() { return }
         if let primary = primaryState {
@@ -6105,6 +6124,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 Task { await self.playTrack(first) }
                 return
             }
+            if primary.playbackStatus == .stopped, playsFirstSongOfLargeList() { return }
             primary.togglePlayPause()
             return
         }
@@ -6121,24 +6141,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 Task { await playTrack(first) }
                 return
             }
-            if supportsVirtualizedTableForCurrentDestination && virtualizedRowCount > 0 {
-                Task { [weak self] in
-                    guard let self else { return }
-                    let firstIDs = (try? await self.virtualizedTrackStore.trackIDs(
-                        atRowIndexes: IndexSet(integer: 0),
-                        sort: self.sortSpec,
-                        query: self.searchQuery,
-                        sourceID: self.virtualizedActiveSourceID,
-                        virtualTags: self.virtualTags
-                    )) ?? []
-                    if let firstID = firstIDs.first,
-                       let track = try? await self.database.fetchTrack(id: firstID),
-                       !track.isOffline {
-                        await self.playTrack(track)
-                    }
-                }
-                return
-            }
+            if playsFirstSongOfLargeList() { return }
         }
         if playbackStatus == .playing, let track = currentTrack {
             let elapsed = currentTimeSeconds
