@@ -56,7 +56,8 @@ extension AppState {
                     self?.showToast(error.plainText, isError: true)
                 }
             }
-            guard self?.activeLibraryGeneration == generation else { return }
+            // Whoever cancelled this run has set the status already, and another run may be going on by now.
+            guard !Task.isCancelled, self?.activeLibraryGeneration == generation else { return }
             self?.isAnalyzingSonicLibrary = false
             self?.sonicAnalysisTask = nil
         }

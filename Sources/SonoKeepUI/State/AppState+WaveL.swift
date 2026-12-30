@@ -868,7 +868,9 @@ public extension AppState {
             guard let self else { return }
             defer {
                 self.runningWork.end(work)
-                if self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
+                // Whoever cancelled this run has set the status already, and another run may be going on by now.
+                if !Task.isCancelled,
+                   self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
                     self.isAnalyzingHarmonicLibrary = false
                     self.harmonicAnalysisProgress = nil
                 }
