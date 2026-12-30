@@ -1,0 +1,59 @@
+mac: build success, tests failure
+hang: error: 00 -[PlayGoesOnTests testNextWhileAHeardSongOpensAgainIsASkip] did not end after 90 seconds
+hang: error: 01 hang 1429 __CFRunLoopRun  (in CoreFoundation) + 1188  [0x18f588a44]
+hang: error: 02 hang 1429 __CFRunLoopServiceMachPort  (in CoreFoundation) + 160  [0x18f58a158]
+hang: error: 03 hang 1429 mach_msg  (in libsystem_kernel.dylib) + 24  [0x18f488fc0]
+hang: error: 04 hang 1429 mach_msg_overwrite  (in libsystem_kernel.dylib) + 480  [0x18f4919c0]
+hang: error: 05 hang 1429 mach_msg2_internal  (in libsystem_kernel.dylib) + 76  [0x18f49b5a4]
+hang: error: 06 hang 1429 mach_msg2_trap  (in libsystem_kernel.dylib) + 8  [0x18f488c34]
+hang: error: 07 hang 1429 Thread_31274: caulk.messenger.shared:17
+hang: error: 08 hang 1429 caulk::thread_proxy<std::tuple<caulk::thread::attributes, void (caulk::concurrent::details::worker_thread::*)(), std::tuple<caulk::concurrent::de
+hang: error: 09 hang 1429 caulk::concurrent::details::worker_thread::run()  (in caulk) + 32  [0x19be2dcac]
+hang: error: 10 hang 1429 caulk::semaphore::timed_wait(double)  (in caulk) + 224  [0x19be2de00]
+hang: error: 101 after try await addSongsThatOpenSlowly(2)
+hang: error: 102 after for index in songs.indices { songs[index].durationSeconds = 
+hang: error: 103 after try await state.database.upsertTracks(songs)
+hang: error: 104 after await state.reloadTracksFromDatabase()
+hang: error: 105 after state.queueManager.replaceQueue(songs.map(.id), startAt: 0)
+hang: error: 106 after state.syncQueueSnapshot()
+hang: error: 107 after a task
+hang: error: 108 after await eventually { self.state.playbackEngine.status == .load
+hang: error: 109 after state.accumulatedListenSeconds = 40
+hang: error: 11 hang 1429 semaphore_wait_trap  (in libsystem_kernel.dylib) + 8  [0x18f488bb0]
+hang: error: 110 after state.playbackProgress.currentTimeSeconds = 40
+hang: error: 111 after a task
+hang: error: 112 after await eventually { self.state.queueManager.currentIndex == 1
+hang: error: 12 hang 1429 Thread_31275: caulk.messenger.shared:high
+hang: error: 13 hang 1429 caulk::thread_proxy<std::tuple<caulk::thread::attributes, void (caulk::concurrent::details::worker_thread::*)(), std::tuple<caulk::concurrent::de
+hang: error: 14 hang 1429 caulk::concurrent::details::worker_thread::run()  (in caulk) + 32  [0x19be2dcac]
+hang: error: 15 hang 1429 caulk::semaphore::timed_wait(double)  (in caulk) + 224  [0x19be2de00]
+hang: error: 16 hang 1429 semaphore_wait_trap  (in libsystem_kernel.dylib) + 8  [0x18f488bb0]
+hang: error: 17 hang 1429 @nonobjc NSFileHandle.__allocating_init(forReadingFrom:)  (in SonoKeepPackageTests) + 164  [0x119073b34]  /<compiler-generated>:0
+hang: error: 18 hang 1429 +[NSFileHandle fileHandleForReadingFromURL:error:]  (in Foundation) + 48  [0x190e4a064]
+hang: error: 19 hang 1429 -[NSConcreteFileHandle initWithURL:flags:createMode:error:]  (in Foundation) + 108  [0x190e03b5c]
+hang: error: 20 hang 1429 _NSOpenFileDescriptor  (in Foundation) + 44  [0x190e03d88]
+hang: error: 21 hang 1429 open  (in libsystem_kernel.dylib) + 64  [0x18f4948f0]
+hang: error: 22 hang 1429 __open  (in libsystem_kernel.dylib) + 8  [0x18f489694]
+hang: error: 23 hang 1429 Thread_31310: caulk::deferred_logger
+hang: error: 24 hang 1429 caulk::thread_proxy<std::tuple<caulk::thread::attributes, void (caulk::concurrent::details::worker_thread::*)(), std::tuple<caulk::concurrent::de
+hang: error: 25 hang 1429 caulk::concurrent::details::worker_thread::run()  (in caulk) + 32  [0x19be2dcac]
+hang: error: 26 hang 1429 caulk::semaphore::timed_wait(double)  (in caulk) + 224  [0x19be2de00]
+hang: error: 27 hang 1429 semaphore_wait_trap  (in libsystem_kernel.dylib) + 8  [0x18f488bb0]
+hang: error: 28 hang 1429 Thread_31335: com.apple.audio.toolbox.AUScheduledParameterRefresher
+hang: error: 29 hang 1429 caulk::thread_proxy<std::tuple<caulk::thread::attributes, void (caulk::concurrent::details::worker_thread::*)(), std::tuple<caulk::concurrent::de
+hang: error: 30 hang 1429 caulk::concurrent::details::worker_thread::run()  (in caulk) + 32  [0x19be2dcac]
+hang: error: 31 hang 1429 caulk::semaphore::timed_wait(double)  (in caulk) + 224  [0x19be2de00]
+hang: error: 32 hang 1429 semaphore_wait_trap  (in libsystem_kernel.dylib) + 8  [0x18f488bb0]
+hang: error: 33 hang 1429 @nonobjc NSFileHandle.__allocating_init(forReadingFrom:)  (in SonoKeepPackageTests) + 164  [0x119073b34]  /<compiler-generated>:0
+hang: error: 34 hang 1429 +[NSFileHandle fileHandleForReadingFromURL:error:]  (in Foundation) + 48  [0x190e4a064]
+hang: error: 35 hang 1429 -[NSConcreteFileHandle initWithURL:flags:createMode:error:]  (in Foundation) + 108  [0x190e03b5c]
+hang: error: 36 hang 1429 _NSOpenFileDescriptor  (in Foundation) + 44  [0x190e03d88]
+hang: error: 37 hang 1429 open  (in libsystem_kernel.dylib) + 64  [0x18f4948f0]
+hang: error: 38 hang 1429 __open  (in libsystem_kernel.dylib) + 8  [0x18f489694]
+hang: error: 39 hang 1429 @nonobjc NSFileHandle.__allocating_init(forReadingFrom:)  (in SonoKeepPackageTests) + 164  [0x119073b34]  /<compiler-generated>:0
+hang: error: 40 hang 1429 +[NSFileHandle fileHandleForReadingFromURL:error:]  (in Foundation) + 48  [0x190e4a064]
+hang: error: 41 hang 1429 -[NSConcreteFileHandle initWithURL:flags:createMode:error:]  (in Foundation) + 108  [0x190e03b5c]
+hang: error: 42 hang 1429 _NSOpenFileDescriptor  (in Foundation) + 44  [0x190e03d88]
+hang: error: 43 hang 1429 open  (in libsystem_kernel.dylib) + 64  [0x18f4948f0]
+hang: error: 44 hang 1429 __open  (in libsystem_kernel.dylib) + 8  [0x18f489694]
+No crash report was written: the tests failed without a crash.
