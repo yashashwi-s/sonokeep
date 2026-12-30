@@ -1,0 +1,28 @@
+mac: build success, tests failure
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepUITests/NamesLabTests.swift:86: error: -[SonoKeepUITests.NamesLabTests testNames] : failed - lab: only for its numbers
+lab: error: 01 Version 26.7.3 (Build 25G342) en_US
+lab: error: 02 of 1500000: circles 7 equals 0 unsymmetric 239
+lab: error: 03.0 unsymmetric "Größe 1.2 “" "Groß að"
+lab: error: 03.1 unsymmetric "Größe I å" "Groß a"
+lab: error: 03.10 unsymmetric "Große" "Größe % ¿"
+lab: error: 03.11 unsymmetric "Große 1 ¡" "Größe–"
+lab: error: 03.12 circle "Große" "Grosser" "Groß…\'" -1 -1 1
+lab: error: 03.13 circle "Größe" "Grosser" "Groß  " -1 -1 1
+lab: error: 03.14 circle "Grosser“" "Gross Елка" "Groß ad" 1 1 -1
+lab: error: 03.15 circle "Groß a﻿" "Größe ACDC ²" "Große" 1 1 -1
+lab: error: 03.16 circle "Groß a Ubung" "GrößeGroß a" "GroßeÅ" 1 1 -1
+lab: error: 03.17 circle "Grosser d AEnima" "groß aVol. 10" "Groß : Å" 1 1 -1
+lab: error: 03.18 circle "Größe ™ ー" "Grosser" "Groß a Елка IV" -1 -1 1
+lab: error: 03.2 unsymmetric "Größe" "Groß 1e5"
+lab: error: 03.3 unsymmetric "Groß@" "Größe שָׁלוֹם"
+lab: error: 03.4 unsymmetric "Größe Œuvre" "Groß a"
+lab: error: 03.5 unsymmetric "Caféå€" "CafeⅣ"
+lab: error: 03.6 unsymmetric "Größe" "Groß aمرحبا"
+lab: error: 03.7 unsymmetric "Größe 桜" "Groß ｻｸﾗ"
+lab: error: 03.8 unsymmetric "Größe€サクラ" "Große"
+lab: error: 03.9 unsymmetric "GrößeđЁлка" "Große"
+lab: error: 04 german -1 -1 1
+lab: error: 05 german: refused [11: 7171] check ["row 5 missing from index i", "row 6 missing from index i", "row 10 missing from index i", "row 11 missing from index i", "row 17 missing from index i"]
+lab: error: 05 odd: refused [11: 2362] check ["row 5 missing from index i", "row 7 missing from index i", "row 8 missing from index i", "row 18 missing from index i", "row 21 missing from index i"]
+lab: error: 07 library: 6000 of 6000, refused 0, slowest edit 0.629101037979126 s, wrong titles 0
+No crash report was written: the tests failed without a crash.
