@@ -8639,6 +8639,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let subsequentBatchSize = streamingConfig.subsequentBatchSize
         let throttleSeconds = streamingConfig.uiRefreshThrottleSeconds
         let pace = scanPace
+        let readAttempts = Self.libraryReadAttempts
         let offlineChunkSize = 500
 
         // A folder inside another one: both scans find the same files, and one row stands for each of them.
@@ -8792,25 +8793,25 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     let now = CFAbsoluteTimeGetCurrent()
                     let isFirst = !hasPublishedFirstBatch
                     guard isFirst || force || pace.isDue(after: now - lastUIPublishTime, shortest: throttleSeconds) else { return }
-                    var uiBatch = pendingUIPublishTracks
+                    let batch = pendingUIPublishTracks
                     pendingUIPublishTracks.removeAll(keepingCapacity: true)
                     hasPublishedFirstBatch = true
                     lastUIPublishTime = now
-                    let stats = try? await db.fetchLibraryStats()
-                    // Saved a moment ago: a song may have been rated, played or edited since, and that must stay on screen.
-                    if let stored = try? await db.fetchTracks(ids: uiBatch.map(\.id)), !stored.isEmpty {
-                        uiBatch = stored
-                    }
-                    let shownBatch = uiBatch
-                    await MainActor.run { [weak self] in
-                        guard let self else { return }
-                        pace.show(in: self) {
-                            self.publishIncrementalScanBatch(
-                                shownBatch,
-                                refreshedStats: stats,
-                                isFirstPlayableBatch: isFirst
-                            )
+                    for attempt in 1...readAttempts {
+                        let revision = await MainActor.run { [weak self] in self?.libraryDataRevision }
+                        let stats = try? await db.fetchLibraryStats()
+                        // Saved a moment ago: a song may have been rated, played, edited or removed since, and that must stay
+                        // on screen. When it happens during this read, they are read once more.
+                        let songs = (try? await db.fetchTracks(ids: batch.map(\.id))) ?? batch
+                        let isShown = await MainActor.run { [weak self] () -> Bool in
+                            guard let self else { return true }
+                            guard attempt == readAttempts || self.libraryDataRevision == revision else { return false }
+                            pace.show(in: self) {
+                                self.publishIncrementalScanBatch(songs, refreshedStats: stats, isFirstPlayableBatch: isFirst)
+                            }
+                            return true
                         }
+                        if isShown { break }
                     }
                 }
 
