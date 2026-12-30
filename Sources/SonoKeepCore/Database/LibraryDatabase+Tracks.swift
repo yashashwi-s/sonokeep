@@ -471,7 +471,10 @@ extension LibraryDatabase {
         }
 
         if tracks.count >= 500 {
-            try execute("INSERT INTO tracks_fts(tracks_fts, rank) VALUES('merge', 1000);")
+            // The songs are saved by now, and this only tidies the search index. On a full disk it failed, and whoever called
+            // took the files back for songs that are in the library.
+            let tidy = "INSERT INTO tracks_fts(tracks_fts, rank) VALUES('merge', 1000);"
+            if sqlite3_get_autocommit(handle) == 0 { try execute(tidy) } else { try? execute(tidy) }
         }
     }
 

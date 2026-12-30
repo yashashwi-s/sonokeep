@@ -12,7 +12,8 @@ extension AppState {
         let notes = await store.allNotes()
         guard !notes.isEmpty else { return }
 
-        let moves = await Task.detached(priority: .userInitiated) { () -> [(note: AlbumNoteRecord, to: GroupedAlbum)] in
+        let origins = albumNoteOrigins
+        let moves = await Task.detached(priority: .userInitiated) { () -> [(note: AlbumNoteRecord, songs: Set<UUID>, to: GroupedAlbum)] in
             func baseName(_ album: String) -> String { AlbumGrouper.stripDiscSuffix(from: album).baseTitle }
             var siblings: [String: [Track]] = [:]
             func songsNow(_ album: String) async -> [Track] {
@@ -25,7 +26,7 @@ extension AppState {
             }
             let noted = Dictionary(notes.map { ($0.albumKey, $0) }, uniquingKeysWith: { first, _ in first })
             let notedNames = Set(notes.map { AlbumGrouper.normalizeGroupingToken(baseName($0.albumTitle)) })
-            var found: [String: (note: AlbumNoteRecord, to: GroupedAlbum)] = [:]
+            var found: [String: (note: AlbumNoteRecord, songs: Set<UUID>, to: GroupedAlbum)] = [:]
             // Two albums that become one: the note of the second would replace that of the first. It stays where it is.
             var taken = Set<String>()
             for (oldName, group) in Dictionary(grouping: songs, by: { baseName($0.old.album) }) {
@@ -36,18 +37,33 @@ extension AppState {
                 let was = AlbumGrouper.group(tracks: group.map(\.old) + now.filter { !changedIDs.contains($0.id) })
                 let still = Set(AlbumGrouper.group(tracks: now).map(\.id))
                 for album in was {
-                    guard let note = noted[album.id], found[album.id] == nil, !still.contains(album.id) else { continue }
-                    // Usually one new name. After Undo the songs can be in several albums again, and one of them kept its note.
+                    guard let note = noted[album.id], found[album.id] == nil else { continue }
+                    let isStill = still.contains(album.id)
+                    let origin = origins["\(generation)|\(album.id)"]
+                    // Its album joined one that is still there: only Undo takes the note away again, and only the same note.
+                    if isStill {
+                        guard let origin, origin.note.note == note.note, origin.note.acquiredNote == note.acquiredNote else { continue }
+                    }
+                    // Usually one new name. After Undo the songs can be in several albums again: the note goes to the one it
+                    // came from, and not to one that kept its own.
                     var tried = Set<String>()
+                    var place: GroupedAlbum?
                     for song in group where album.trackIDs.contains(song.old.id) {
                         guard tried.insert("\(song.new.albumArtistDisplay)|\(song.new.album)").inserted else { continue }
                         let named = await songsNow(song.new.album)
                         guard let target = AlbumGrouper.group(tracks: named.isEmpty ? group.map(\.new) : named)
                             .first(where: { $0.trackIDs.contains(song.new.id) }),
-                            target.id != album.id, noted[target.id] == nil, taken.insert(target.id).inserted else { continue }
-                        found[album.id] = (note, target)
-                        break
+                            target.id != album.id, noted[target.id] == nil, !taken.contains(target.id) else { continue }
+                        if let origin, origin.key == target.id, origin.songs.isSubset(of: target.trackIDs) {
+                            place = target
+                            break
+                        }
+                        if !isStill, place == nil { place = target }
+                        if origin == nil { break }
                     }
+                    guard let place else { continue }
+                    taken.insert(place.id)
+                    found[album.id] = (note, Set(album.trackIDs), place)
                 }
             }
             return Array(found.values)
@@ -62,6 +78,12 @@ extension AppState {
                 note: move.note.note, acquiredNote: move.note.acquiredNote, updatedAt: date
             )) != nil else { continue }
             try? await deleteAlbumNote(forKey: move.note.albumKey)
+            let from = "\(generation)|\(move.note.albumKey)", to = "\(generation)|\(move.to.id)"
+            if albumNoteOrigins[from]?.key == move.to.id {
+                albumNoteOrigins[from] = nil
+            } else {
+                albumNoteOrigins[to] = (move.note.albumKey, move.songs, move.note)
+            }
         }
     }
 
