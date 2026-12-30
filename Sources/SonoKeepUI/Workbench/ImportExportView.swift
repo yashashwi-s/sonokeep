@@ -1110,6 +1110,16 @@ public struct ImportExportView: View {
         return ([summary] + diff.warnings.filter { !warningsBefore.contains($0) }.prefix(3)).joined(separator: " ")
     }
 
+    /// Imported songs that SonoKeep may not read need their folder in SonoKeep. The banner says so once that is known.
+    private func sayWhetherAFolderIsMissing(for result: IncrementalImportApplyResult, after summary: String) {
+        let songs = result.addedTracks + result.updatedTracks, sources = appState.sources
+        Task {
+            let isMissing = await Task.detached(priority: .userInitiated) { ImportWizardEngine.needsFolderAccess(songs, sources: sources) }.value
+            guard isMissing, statusBanner == summary else { return }
+            statusBanner = summary + " " + String(localized: "Choose one or more music folders so SonoKeep can read and play your local audio files.")
+        }
+    }
+
     private func pickAndParseITunesXML() {
         errorBanner = nil
         statusBanner = nil
@@ -1143,8 +1153,10 @@ public struct ImportExportView: View {
         defer { appState.musicRoot.runningWork.end(work) }
 
         do {
-            let summary = importSummary(try await importLibrary(parsed, remapFrom: itunesRemapFrom, remapTo: itunesRemapTo), warningsBefore: parsed.warnings)
+            let result = try await importLibrary(parsed, remapFrom: itunesRemapFrom, remapTo: itunesRemapTo)
+            let summary = importSummary(result, warningsBefore: parsed.warnings)
             statusBanner = summary
+            sayWhetherAFolderIsMissing(for: result, after: summary)
             appState.showToast(String(localized: "Apple Music Import Complete"), detail: summary)
             itunesPreview = nil
         } catch {
@@ -1190,8 +1202,10 @@ public struct ImportExportView: View {
 
         do {
             let library = ITunesImportResult(tracks: parsed.tracks, manualPlaylists: parsed.manualPlaylists, warnings: parsed.warnings)
-            let summary = importSummary(try await importLibrary(library, remapFrom: swinsianRemapFrom, remapTo: swinsianRemapTo), warningsBefore: parsed.warnings)
+            let result = try await importLibrary(library, remapFrom: swinsianRemapFrom, remapTo: swinsianRemapTo)
+            let summary = importSummary(result, warningsBefore: parsed.warnings)
             statusBanner = summary
+            sayWhetherAFolderIsMissing(for: result, after: summary)
             appState.showToast(String(localized: "Swinsian Import Complete"), detail: summary)
             swinsianPreview = nil
         } catch {

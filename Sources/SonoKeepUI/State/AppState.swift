@@ -9507,7 +9507,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// Saves the outcome of an import, all of it or nothing. An error reaches the caller, so an incomplete import is never
     /// reported as done. False when something else was saved since `writes`; then nothing is.
     private func saveLibraryImport(_ result: IncrementalImportApplyResult, ifWriteCountIs writes: Int?) async throws -> Bool {
-        let sources = sources
+        let sources = self.sources
         let changed = await Task.detached(priority: .userInitiated) {
             (result.addedTracks + result.updatedTracks).map { track in
                 var track = track

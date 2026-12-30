@@ -4,6 +4,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import SonoKeepCore
 import SonoKeepMetadata
+import SonoKeepIntegrations
 
 // MARK: - Import Wizard Models & Pure Dry-Run Engine (Opus Spec §9.3)
 
@@ -287,6 +288,16 @@ public enum ImportWizardEngine {
         )
     }
 
+    /// Whether imported songs cannot be read. The app may only open folders that were chosen in it, and a library file of
+    /// another player opens none. Without a word all songs would be there and none would play. A song in one of the
+    /// library's own folders is only on a drive that is away.
+    public static func needsFolderAccess(_ tracks: [Track], sources: [LibrarySource]) -> Bool {
+        (tracks.prefix(25) + tracks.suffix(1)).contains {
+            AppState.resolveMatchingSourceID(forFilePath: $0.filePath, sources: sources) == nil
+                && !FileManager.default.isReadableFile(atPath: $0.filePath)
+        }
+    }
+
     private static func readLibrary(
         source: ImportSourceKind,
         primaryURL: URL,
@@ -402,6 +413,8 @@ public struct ImportWizardSheet: View {
     @State private var isApplyingImport: Bool = false
     @State private var applyCompletedMessage: String?
     @State private var errorMessage: String?
+    /// Where the songs just imported lie, while SonoKeep may not read them.
+    @State private var folderWithoutAccess: URL?
     @State private var expandedFieldDiffPaths: Set<String> = []
 
     public init(
@@ -847,6 +860,15 @@ public struct ImportWizardSheet: View {
                     Text(applyCompletedMessage)
                         .font(SKTokens.bodyFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
+                    if folderWithoutAccess != nil {
+                        Text("Choose one or more music folders so SonoKeep can read and play your local audio files.")
+                            .font(SKTokens.bodyFont(textSize))
+                            .foregroundStyle(palette.cautionTextColor)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button("Grant Access") { chooseMusicFolders() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                    }
                 }
                 .skCard(padding: SKTokens.space16)
             }
@@ -950,6 +972,24 @@ public struct ImportWizardSheet: View {
         }
     }
 
+    private func chooseMusicFolders() {
+        let panel = NSOpenPanel()
+        panel.title = String(localized: "Grant Music Folder Access")
+        panel.message = String(localized: "Choose one or more music folders so SonoKeep can read and play your local audio files.")
+        panel.prompt = String(localized: "Grant Access")
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = true
+        panel.directoryURL = folderWithoutAccess
+        guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
+        folderWithoutAccess = nil
+        let urls = panel.urls
+        let appState = self.appState // The page may be closed long before the folders are read.
+        Task {
+            for url in urls { await appState.addSource(url: url) }
+        }
+    }
+
     private func pickAuxiliaryFiles() {
         let exts = state.source == .musicBee ? ["m3u8", "m3u", "xspf"] : ["xml"]
         let urls = NativeFilePanels.chooseMultipleFiles(
@@ -1019,6 +1059,7 @@ public struct ImportWizardSheet: View {
         guard let url = state.primaryFileURL, let summary = state.dryRunSummary, !isApplyingImport else { return }
         errorMessage = nil
         applyCompletedMessage = nil
+        folderWithoutAccess = nil
         // Matched against this library, so it must not be saved into another one.
         guard appState.beginWriteOperation() else {
             errorMessage = String(localized: "Library switch in progress.")
@@ -1045,6 +1086,14 @@ public struct ImportWizardSheet: View {
             let playlistCount = diff.newPlaylists.count + diff.updatedPlaylists.count
                 + diff.newSmartPlaylists.count + diff.updatedSmartPlaylists.count
             applyCompletedMessage = String(localized: "Added \(countText(result.addedTracks.count, "track")), updated \(countText(result.updatedTracks.count, "track")) and \(countText(playlistCount, "playlist")).")
+            // On its own: a drive that does not answer must not keep the import from being finished.
+            let songs = result.addedTracks + result.updatedTracks, sources = appState.sources
+            Task {
+                folderWithoutAccess = await Task.detached(priority: .userInitiated) { () -> URL? in
+                    guard ImportWizardEngine.needsFolderAccess(songs, sources: sources) else { return nil }
+                    return AppleMusicDirectLibraryImporter.computeCommonParentFolder(for: songs.map(\.filePath)) ?? URL(fileURLWithPath: "/")
+                }.value
+            }
         } catch {
             errorMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not complete the library import."))
         }
