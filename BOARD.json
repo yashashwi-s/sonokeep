@@ -1,6 +1,6 @@
 {
   "area": "all",
-  "updated": "2026-12-30T07:22:52Z",
+  "updated": "2026-12-30T07:24:13Z",
   "now": "The iPhone passed all tests with the thirty-third version. On the Mac a test showed that a drive that does not answer could hold up the whole app; that is repaired in the thirty-fourth version, which is being tested. The thirty-first stays the safe one.",
   "limits": {
     "at": "2026-12-30T06:09:21Z",
@@ -14,13 +14,13 @@
       "title": "CRASH WHILE SCANNING A LARGE LIBRARY (A USER, AFTER ABOUT 1,500 OF 12,000 FILES)",
       "type": "bug",
       "status": "doing",
-      "note": "BEING WORKED ON BEFORE EVERYTHING ELSE. The scan of the store version and of the new version is run with thousands of real, unusual and damaged files to find what ends the app.",
+      "note": "BEING WORKED ON BEFORE EVERYTHING ELSE. First suspect: the version in the store reads each song in a way that lets macOS end the app when a file is cut, replaced or its drive drops out at that moment. The new version already reads songs differently since 25 December. Whether that is what happened is not proven yet: 12,000 real, unusual and damaged files are being scanned with both versions. WHAT WOULD HELP MOST AND ONLY YOU HAVE: Apple's crash reports, in Xcode under Window, Organizer, Crashes, for version 1.0 and 1.0.1. They show the exact place.",
       "commits": [],
       "media": [],
       "comments": [
         "cmy9n3ow71qg5"
       ],
-      "updated": "2026-12-30T07:22:52Z"
+      "updated": "2026-12-30T07:24:13Z"
     },
     {
       "id": "ALL-1",
