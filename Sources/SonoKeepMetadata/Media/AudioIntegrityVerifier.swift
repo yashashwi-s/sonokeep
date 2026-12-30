@@ -439,7 +439,10 @@ public enum AudioIntegrityVerifier {
             return String(localized: "Cannot open file for reading")
         }
         defer { try? handle.close() }
-        let header = handle.readData(ofLength: 16)
+        // `readData(ofLength:)` ends the app when the drive is gone or a folder has the name of the song.
+        guard let header = try? handle.readChunk(upToCount: 16) else {
+            return String(localized: "Cannot open file for reading")
+        }
         guard header.count >= 4 else { return String(localized: "File truncated (< 4 bytes)") }
         let magic4 = String(decoding: header.prefix(4), as: UTF8.self)
         switch expectedFormat {
