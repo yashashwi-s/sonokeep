@@ -55,10 +55,15 @@ final class MobileReloadChangesTests: XCTestCase {
     func testASongLovedBeforeTheLibraryIsThereIsLovedInTheLibrary() async throws {
         let store = try await makeStore()
         let song = songs[3]
+        var told: [Track] = []
+        store.onTrackUpdated = { told.append($0) }
+        store.onTracksUpdated = { told += $0 }
         await reload(store) {
             await store.setLoved(true, for: [song.id])
             XCTAssertNil(store.track(by: song.id))
         }
+        XCTAssertEqual(told.map(\.id), [song.id], "Now Playing shows the heart too")
+        XCTAssertEqual(told.last?.isLoved, true)
         XCTAssertEqual(store.track(by: song.id)?.isLoved, true)
         XCTAssertEqual(store.allLovedTracks.map(\.id), [song.id])
         XCTAssertEqual(store.lovedTracks(limit: 10).map(\.id), [song.id])

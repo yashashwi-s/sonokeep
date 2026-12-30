@@ -1440,6 +1440,8 @@ public final class MobileLibraryStore: ObservableObject {
             self.applySurgicalTrackPatches(trackIDs: Array(newerSongs.keys)) { song in
                 if let newer = newerSongs[song.id] { song = newer }
             }
+            // The song in Now Playing was loved in its menu before the library was there, and still shows an empty heart.
+            self.tellPlayer(newerSongs.keys.compactMap { self.tracksByID[$0] })
             if readVersion != playlistVersion { self.refreshSmartPlaylistsAfterPlaylistMutation() }
             // Another way of grouping artists was chosen while the library was read.
             if self.rebuildArtistsGeneration != artistsGeneration { self.rebuildArtistGroupsInPlace() }
