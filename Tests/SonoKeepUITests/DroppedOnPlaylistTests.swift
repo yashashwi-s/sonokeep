@@ -49,6 +49,18 @@ final class DroppedOnPlaylistTests: XCTestCase {
         await state.resolveFullTracks(ids: ids(playlist, in: state)).map(\.title)
     }
 
+    func testASheetWhoseAudioCannotBeReadIsNotPassedOverWithoutAWord() async throws {
+        let state = await makeState()
+        try Data("no music".utf8).write(to: folder.appendingPathComponent("side.wav"))
+        let sheet = folder.appendingPathComponent("side.cue")
+        try "FILE \"side.wav\" WAVE\n  TRACK 01 AUDIO\n    TITLE \"One\"\n    INDEX 01 00:00:00\n"
+            .write(to: sheet, atomically: true, encoding: .utf8)
+        await state.importDroppedURLs([sheet], isMacAppStore: true)
+        XCTAssertTrue(state.allTracks.isEmpty)
+        XCTAssertEqual(state.toast?.title, String(localized: "Files Not Added"))
+        XCTAssertEqual(state.toast?.isError, true)
+    }
+
     func testADroppedFolderLandsInThePlaylistInItsOrderAndCanBeUndone() async throws {
         let state = await makeState()
         let name = "Evening"
