@@ -85,8 +85,8 @@ final class LoudnessScanOnFullDeviceTests: XCTestCase {
         try await addTone()
         for number in 1...3 {
             try await database.upsertTrack(Track(
-                filePath: folder.appendingPathComponent("Gone \(number).wav").path, format: .wav, durationSeconds: 1,
-                title: "Gone \(number)", dateAdded: Date().addingTimeInterval(TimeInterval(number * 60))
+                filePath: folder.appendingPathComponent("Gone \(number).wav").path,
+                dateAdded: Date().addingTimeInterval(TimeInterval(number * 60)), format: .wav, durationSeconds: 1, title: "Gone \(number)"
             ))
         }
         let measured = await MobileLoudnessBackgroundScanner(database: database).scanMissingTracks(maxTracks: 2)
