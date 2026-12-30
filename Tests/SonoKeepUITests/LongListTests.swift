@@ -92,6 +92,8 @@ final class LongListTests: XCTestCase {
             XCTAssertTrue(isFilled, "\(page)")
             XCTAssertTrue(firstRow(of: robot).contains("Track 00000"), "\(page): \(firstRow(of: robot))")
 
+            // The page of genres can still be putting its songs together right after the start.
+            await robot.settle(0.5)
             robot.state.sortSpec = TrackSortSpec(field: "title", ascending: false)
             let isTurned = await eventually {
                 await robot.settle(0.05)
