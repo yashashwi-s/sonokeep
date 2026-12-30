@@ -125,8 +125,18 @@ final class MobileServerReadTests: XCTestCase {
         }
         XCTAssertTrue(store.isSongCachedOffline("one"))
 
-        // Back at home the original takes its place.
+        // The Wi-Fi of a plane or a hotel: connected, but nothing answers. The song waited half a minute for the original.
         SwitchedMusicServer.isOff = false
+        SwitchedMusicServer.isHolding = true
+        store.serverPatience = .milliseconds(100)
+        let start = Date()
+        let onThePlane = try await store.downloadSongForOffline(wanted)
+        XCTAssertEqual(onThePlane.filePath, download.filePath)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 10)
+        SwitchedMusicServer.isHolding = false
+        store.serverPatience = .seconds(10)
+
+        // Back at home the original takes its place.
         let original = try await store.downloadSongForOffline(wanted)
         XCTAssertTrue(original.filePath.hasSuffix(".flac"))
         XCTAssertTrue(store.isSongPinned("one"))

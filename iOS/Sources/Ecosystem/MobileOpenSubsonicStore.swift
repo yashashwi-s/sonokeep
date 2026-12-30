@@ -228,6 +228,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     var prefetchRetryPause: Duration = .seconds(5)
     /// How long it waits before it looks again whether the queue needs another song.
     var prefetchCheckPause: Duration = .seconds(5)
+    /// How long a song that is here in a smaller quality waits for a sign of the server.
+    var serverPatience: Duration = .seconds(3)
     /// Its queue decides which downloaded songs may not be evicted yet.
     /// The player whose queue holds songs from here. It has to hear when one of their files moves.
     weak var queueOwner: MobilePlaybackController?
@@ -503,6 +505,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         profiles.removeAll { $0.id == id }
         if activeProfileID == id {
             activeProfileID = profiles.first?.id
+            lastError = nil
+            listDownloadFailure = nil
             albums = []
             artists = []
             playlists = []
@@ -545,6 +549,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         searchResult = nil
         serverStatusMessage = nil
         lastError = nil
+        listDownloadFailure = nil
         cachedSongsByAlbumID = [:]
         cachedSongsByPlaylistID = [:]
         stemToSongIDManifest = [:]
@@ -944,10 +949,16 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     ) async throws -> Track {
         let shouldPin = pinned || pinnedSongIDs.contains(song.id)
         let transcode = effectiveTranscodeProfile(for: network)
-        let existing = cachedFileURL(forSongID: song.id)
+        var existing = cachedFileURL(forSongID: song.id)
         // A smaller copy made on the go gives way to the original once the original is wanted and the server is in reach.
-        let wantsOriginal = transcode == .originalLossless && (network ?? currentNetworkClass()) != .offline
+        var wantsOriginal = transcode == .originalLossless && (network ?? currentNetworkClass()) != .offline
             && existing.map { isReducedCopy($0, of: song) } == true
+        if wantsOriginal, !pinned {
+            let profileID = activeProfile?.id
+            wantsOriginal = await serverAnswers(within: serverPatience)
+            guard activeProfile?.id == profileID else { throw CancellationError() }
+            existing = cachedFileURL(forSongID: song.id)
+        }
         if let existing, !wantsOriginal {
             if shouldPin {
                 let promoted = promoteFileToPinnedIfNeeded(existingURL: existing, songID: song.id)
@@ -1127,6 +1138,29 @@ public final class MobileOpenSubsonicStore: ObservableObject {
                 await MobileBackgroundWork.waitUntilForeground()
                 try Task.checkCancellation()
             }
+        }
+    }
+
+    /// The Wi-Fi of a plane or a hotel is there, but nothing answers in it. Without this, every song that is on the device
+    /// already waited half a minute for the original before it played.
+    private func serverAnswers(within limit: Duration) async -> Bool {
+        guard let client = try? makeClient() else { return false }
+        return await withTaskGroup(of: Bool.self) { group in
+            group.addTask {
+                do {
+                    _ = try await client.ping()
+                    return true
+                } catch {
+                    return !(error is URLError)
+                }
+            }
+            group.addTask {
+                try? await Task.sleep(for: limit)
+                return false
+            }
+            let answers = await group.next() ?? false
+            group.cancelAll()
+            return answers
         }
     }
 
