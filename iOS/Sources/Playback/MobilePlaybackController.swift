@@ -6090,7 +6090,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 return LyricsData()
             }
         }
-        return LyricsManager.loadLyrics(for: file, track: song)
+        return await FileReading.run { [song] in LyricsManager.loadLyrics(for: file, track: song) }
     }
 
     private func loadArtworkAndLyricsAsync(for track: Track) {
