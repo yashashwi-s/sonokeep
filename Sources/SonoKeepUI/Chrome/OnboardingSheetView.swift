@@ -462,9 +462,20 @@ public struct OnboardingSheetView: View {
             guard panel.runModal() == .OK, !panel.urls.isEmpty else {
                 return
             }
-            await appState.addSources(urls: panel.urls)
+            // Songs of a PC are only found in a folder that was read. All others come first: reading takes long in a large
+            // library, and Quit meanwhile would forget the ratings and playlists.
+            if preview.importResult.tracks.contains(where: { !ImporterPathRemapper.isMacPath($0.filePath) }) {
+                await appState.addSources(urls: panel.urls)
+            } else {
+                await appState.addSources(urls: panel.urls) { await saveAppleMusicImport(preview) }
+                return
+            }
         }
+        await saveAppleMusicImport(preview)
+    }
 
+    private func saveAppleMusicImport(_ preview: AppleMusicDirectImportResult) async {
+        defer { isApplyingAppleMusicImport = false }
         do {
             let summary = try await appState.applyAppleMusicDirectImport(preview)
             let trackDetail = summary.mergedExistingCount > 0

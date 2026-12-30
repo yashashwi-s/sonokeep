@@ -457,6 +457,28 @@ final class DataSafetyRegressionTests: XCTestCase {
         }
     }
 
+    /// The first screen: a large folder takes long to read, and Quit meanwhile must not lose the stars and playlists.
+    func testAnImportIsSavedBeforeItsFolderIsRead() async throws {
+        let file = try writeSong("1.wav", title: "One")
+        let size = Int64(try Data(contentsOf: file).count)
+        let date = try XCTUnwrap(file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+        let theirs = Track(filePath: file.path, fileSize: size, dateModified: date, sampleRate: 96_000, durationSeconds: 300, title: "One", rating: 80)
+        var known: [String] = [], saved: [Int] = []
+        await state.addSources(urls: [musicDir]) { [self] in
+            known = state.sources.map(\.rootPath)
+            _ = try? await state.importLibrary(
+                ITunesImportResult(tracks: [theirs], manualPlaylists: [ManualPlaylist(name: "Party", trackIDs: [theirs.id])])
+            )
+            saved = ((try? await state.database.fetchAllTracks()) ?? []).map(\.rating)
+        }
+        XCTAssertEqual(known, [musicDir.path])
+        XCTAssertEqual(saved, [80])
+        let row = try await onlyRow()
+        XCTAssertEqual(row.rating, 80)
+        XCTAssertEqual(row.sampleRate, 44_100, "And read afterwards")
+        XCTAssertEqual(state.manualPlaylists.map(\.trackIDs), [[row.id]])
+    }
+
     /// The first scan was stopped, or SonoKeep quit, before it came to this song. iTunes knows its size and date.
     func testASongImportedBeforeItsFileWasReadIsReadByTheNextScan() async throws {
         let file = try writeSong("1.wav", title: "One")

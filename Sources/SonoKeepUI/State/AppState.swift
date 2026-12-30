@@ -7681,14 +7681,16 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     /// Adds folders that were chosen together. All of them are in the library before the first one is read: that can take
-    /// an hour, and Quit meanwhile would forget the others without a word. The next start goes on with them.
-    public func addSources(urls: [URL]) async {
-        if let primary = primaryState { return await primary.addSources(urls: urls) }
+    /// an hour, and Quit meanwhile would forget the others without a word. The next start goes on with them. `beforeReading` is
+    /// for what must not wait, and not be lost, that long either.
+    public func addSources(urls: [URL], beforeReading: @MainActor () async -> Void = {}) async {
+        if let primary = primaryState { return await primary.addSources(urls: urls, beforeReading: beforeReading) }
         var added: [UUID] = []
         for url in urls {
             guard let source = await saveSource(url: url), !added.contains(source.id) else { continue }
             added.append(source.id)
         }
+        await beforeReading()
         await readAddedSources(added)
     }
 
