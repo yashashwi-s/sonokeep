@@ -11196,10 +11196,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         return (failedLegacy, hasScrubbablePlaintext)
     }
 
+    /// `ofOpenLibrary` is false for the settings of a library that is about to be opened: Now Playing and its way back belong
+    /// to the one still on screen.
     internal func makeDiskSafePreferences(
         _ source: AppPreferences,
         scrubSecrets: Bool? = nil,
-        legacyFallbackOverride: [String: String]? = nil
+        legacyFallbackOverride: [String: String]? = nil,
+        ofOpenLibrary: Bool = true
     ) -> AppPreferences {
         var diskPrefs = source
         // A running Album Session turns crossfade and Skip Silence off for a while. Save the listener's own values,
@@ -11211,7 +11214,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         // M10 & v1.1: Never persist transient Now Playing (.focus / ...0206) as the relaunch layout
         // or overwrite the user's real prior destination/layout toggles when quitting inside Now Playing.
-        if isInNowPlaying || diskPrefs.activeLayoutPreset == .focus || diskPrefs.activeLayoutID == WorkspaceLayout.nowPlayingID {
+        if !ofOpenLibrary {
+            if diskPrefs.activeLayoutPreset == .focus || diskPrefs.activeLayoutID == WorkspaceLayout.nowPlayingID {
+                diskPrefs.activeLayoutID = WorkspaceLayout.songsID
+                diskPrefs.activeLayoutPreset = .browser
+            }
+        } else if isInNowPlaying || diskPrefs.activeLayoutPreset == .focus || diskPrefs.activeLayoutID == WorkspaceLayout.nowPlayingID {
             if let snapshot = nowPlayingReturnSnapshot {
                 let safeID = (snapshot.activeLayoutID == WorkspaceLayout.nowPlayingID)
                     ? WorkspaceLayout.songsID

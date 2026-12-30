@@ -1376,7 +1376,7 @@ extension AppState {
             // (preserving any raw destination legacy secrets untouched on disk until commit-ready Keychain migration!)
             var destPrefs = Self.applyingAppWidePreferences(from: appWideSnapshot, onto: rawDestPrefs)
             try await newDB.savePreferences(
-                makeDiskSafePreferences(destPrefs, scrubSecrets: true, legacyFallbackOverride: readOnlyDestLegacy)
+                makeDiskSafePreferences(destPrefs, scrubSecrets: true, legacyFallbackOverride: readOnlyDestLegacy, ofOpenLibrary: false)
             )
 
             let newSnapshotsDir = targetDir.appendingPathComponent("TagSnapshots", isDirectory: true)
@@ -1414,7 +1414,7 @@ extension AppState {
             if destCredentialMigration.hasScrubbablePlaintext {
                 do {
                     try await newDB.savePreferences(
-                        makeDiskSafePreferences(destPrefs, scrubSecrets: true, legacyFallbackOverride: destLegacyCredentials)
+                        makeDiskSafePreferences(destPrefs, scrubSecrets: true, legacyFallbackOverride: destLegacyCredentials, ofOpenLibrary: false)
                     )
                 } catch {
                     credentialScrubWarning = String(localized: "Switched to \"\(entry.name)\", but an old copy of the sign-in details could not be removed: \(error.plainText)")
