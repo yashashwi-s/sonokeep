@@ -5696,7 +5696,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             showToast(String(localized: "Session Saved"), detail: String(localized: "“\(trimmed)” (\(countText(session.trackIDs.count, "track")))"))
             return session
         } catch {
-            showToast(String(localized: "Could Not Save Session"), detail: error.plainText)
+            showToast(String(localized: "Could Not Save Session"), detail: error.plainText, isError: true)
             return nil
         }
     }
@@ -5718,7 +5718,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let kept = session.trackIDs.indices.filter { byID[session.trackIDs[$0]].map { !$0.isOffline } ?? false }
         let orderedTracks = kept.compactMap { byID[session.trackIDs[$0]] }
         guard !orderedTracks.isEmpty else {
-            showToast(String(localized: "Session Unavailable"), detail: String(localized: "Tracks in “\(session.name)” are currently offline or missing."))
+            showToast(String(localized: "Session Unavailable"), detail: String(localized: "Tracks in “\(session.name)” are currently offline or missing."), isError: true)
             return false
         }
         if activeAlbumSessionTracker != nil {
