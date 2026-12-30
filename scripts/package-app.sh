@@ -647,6 +647,8 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
     <false/>
     <key>NSAppTransportSecurity</key>
     <dict>
+        <key>NSAllowsLocalNetworking</key>
+        <true/>
         <key>NSExceptionDomains</key>
         <dict>
             <key>accuraterip.com</key>
