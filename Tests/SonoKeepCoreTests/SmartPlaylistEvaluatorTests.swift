@@ -195,6 +195,23 @@ final class SmartPlaylistEvaluatorTests: XCTestCase {
         XCTAssertEqual(evaluator.evaluate(plainLimit, tracks: all, referenceDate: refDate).count, 5)
     }
 
+    /// "60 minutes, newest first" was empty for as long as the newest song was a mix of two hours.
+    func testASongLongerThanTheLimitDoesNotKeepTheOthersOut() {
+        func song(_ name: String, minutes: Double, megabytes: Int64) -> Track {
+            Track(filePath: "/m/\(name).flac", fileSize: megabytes * 1_048_576, format: .flac, durationSeconds: minutes * 60, title: name)
+        }
+        let tracks = [song("A Mix", minutes: 120, megabytes: 1_500), song("B", minutes: 25, megabytes: 300),
+                      song("C", minutes: 30, megabytes: 400), song("D", minutes: 20, megabytes: 200)]
+        for (limit, titles) in [(SmartPlaylistLimit(amount: 60, unit: .minutes), ["B", "C"]),
+                                (SmartPlaylistLimit(amount: 800, unit: .megabytes), ["B", "C"]),
+                                (SmartPlaylistLimit(amount: 1, unit: .gigabytes), ["B", "C", "D"]),
+                                (SmartPlaylistLimit(amount: 10, unit: .minutes), [])] {
+            let playlist = SmartPlaylist(name: "An Hour", sortBy: .title, sortAscending: true, limit: limit)
+            let found = SmartPlaylistEvaluator().evaluate(playlist, tracks: tracks)
+            XCTAssertEqual(found.map(\.title), titles, "\(limit.amount) \(limit.unit)")
+        }
+    }
+
     /// The Mac draws from its whole library, the phone from the songs it has. Both have to find the same ones.
     func testARandomDrawIsTheSameAmongFewerSongs() {
         let tracks = (0..<60).map { Track(filePath: "/m/\($0).flac", format: .flac, title: "Song \($0)", album: "Album \($0 / 4)", albumArtists: ["A"]) }
