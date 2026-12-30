@@ -159,6 +159,11 @@ public struct MobileSyncCheckpoint: Codable, Sendable, Equatable {
     }
 }
 
+extension Notification.Name {
+    /// The cover with the "hash" in the user info came from the Mac. Songs can have been shown without it until now.
+    static let sonoKeepMobileCoverDidArrive = Notification.Name("audio.sonokeep.mobile.coverDidArrive")
+}
+
 // MARK: - Priority Play-As-It-Arrives Scheduler
 
 /// Orders missing audio files so the tracks the user is most likely to play arrive first,
@@ -527,6 +532,7 @@ public final class MobileSyncScheduler: Sendable {
                     data: artResp.imageData
                 )
                 downloadedArtworkCount += 1
+                notificationCenter.post(name: .sonoKeepMobileCoverDidArrive, object: nil, userInfo: ["hash": artSHA])
             } catch where Self.concernsOneFileOnly(error) && !Task.isCancelled {
                 // A missing or unreadable cover must not keep the music from arriving.
                 continue

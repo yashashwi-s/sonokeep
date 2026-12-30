@@ -225,6 +225,7 @@ public final class MobileArtworkCache: @unchecked Sendable {
     private var lastDiskPruneDate: Date = .distantPast
     private var isPruneScheduled: Bool = false
     private var memoryWarningObserver: NSObjectProtocol?
+    private var coverArrivalObserver: NSObjectProtocol?
 
     /// Optional resolver acquiring security-scoped access for a `trackFilePath` before reading/extracting
     /// embedded artwork (returns a release closure invoked via `defer`).
@@ -279,10 +280,18 @@ public final class MobileArtworkCache: @unchecked Sendable {
         ) { [weak self] _ in
             self?.clearMemoryCache()
         }
+        self.coverArrivalObserver = NotificationCenter.default.addObserver(
+            forName: .sonoKeepMobileCoverDidArrive,
+            object: nil,
+            queue: nil
+        ) { [weak self] note in
+            guard let hash = note.userInfo?["hash"] as? String, !hash.isEmpty else { return }
+            self?.forgetInMemory(Self.sanitizeHash(hash))
+        }
     }
 
     deinit {
-        if let observer = memoryWarningObserver {
+        for observer in [memoryWarningObserver, coverArrivalObserver].compactMap({ $0 }) {
             NotificationCenter.default.removeObserver(observer)
         }
     }
@@ -753,6 +762,23 @@ public final class MobileArtworkCache: @unchecked Sendable {
 
     public func invalidate(hash: String) {
         let sanitized = Self.sanitizeHash(hash)
+        forgetInMemory(sanitized)
+        let dir = cacheDirectory
+        diskWriteQueue.async {
+            let fm = FileManager.default
+            if let contents = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
+                for url in contents {
+                    let name = url.lastPathComponent
+                    if name == "\(sanitized).img" || name.hasPrefix("thumb_\(sanitized)_") || name == "widget-\(sanitized).jpg" {
+                        try? fm.removeItem(at: url)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Also for a cover that has just arrived from the Mac. Until then the song had none, or the old one of its file was shown.
+    private func forgetInMemory(_ sanitized: String) {
         tintCache.removeObject(forKey: sanitized as NSString)
         let prefix = "\(sanitized)@"
         let (keysToEvict, oldSampleKey, tasksToCancel): (Set<String>, String, [Task<UIImage?, Never>]) = stateQueue.sync {
@@ -789,18 +815,6 @@ public final class MobileArtworkCache: @unchecked Sendable {
         edgeSampleCache.removeObject(forKey: oldSampleKey as NSString)
         for key in keysToEvict {
             memoryCache.removeObject(forKey: key as NSString)
-        }
-        let dir = cacheDirectory
-        diskWriteQueue.async {
-            let fm = FileManager.default
-            if let contents = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
-                for url in contents {
-                    let name = url.lastPathComponent
-                    if name == "\(sanitized).img" || name.hasPrefix("thumb_\(sanitized)_") || name == "widget-\(sanitized).jpg" {
-                        try? fm.removeItem(at: url)
-                    }
-                }
-            }
         }
     }
 
