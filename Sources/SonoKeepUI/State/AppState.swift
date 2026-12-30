@@ -2269,6 +2269,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     internal var debouncedSavePreferencesTask: Task<Void, Never>?
     internal var pendingSharedNowPlayingSnapshot: SharedNowPlayingSnapshot? = nil
     internal var sharedNowPlayingWriteTask: Task<Void, Never>? = nil
+    private var coverAskedForControlCenter: String?
     internal var activeLayoutPersistTask: Task<Void, Never>?
     internal var savedLayoutsTask: Task<Void, Never>?
     internal var watcherTask: Task<Void, Never>?
@@ -6142,8 +6143,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let outgoing = currentTrack
         let elapsed = currentTimeSeconds
         let duration = durationSeconds
-        // A song that came back with its queue only waits at its place. Passing it over is no skip in the middle.
-        let wasHeard = placeToStart == nil
+        // A song that came back with its queue only waits at its place, and one that is still opening has not begun. Passing
+        // it over is no skip in the middle.
+        let wasHeard = placeToStart == nil && playbackEngine.status != .loading
         var savingOutgoing: Task<Void, Never>?
         if let outgoing {
             recordAlbumSessionSkip(trackID: outgoing.id)
@@ -6250,6 +6252,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         lastObservedPlaybackTime = seconds
+        // The engine keeps the wish until the song is open.
+        if playbackEngine.status == .loading { playbackProgress.currentTimeSeconds = max(0, seconds) }
         Task {
             try? await playbackEngine.seek(to: seconds)
             updateExternalNowPlaying()
@@ -6318,6 +6322,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             thresholdMinutes: preferences.resumeThresholdMinutes
         )
         let start = place ?? (shouldResume ? (savedResume ?? 0) : 0)
+        // Opening can take seconds on a sleeping drive. The place and length of the song before must not stand beside the
+        // new name until then, and a click on the seek bar must not be measured by them.
+        playbackProgress.currentTimeSeconds = start
+        playbackProgress.durationSeconds = track.effectiveDurationSeconds
 
         do {
             try await playbackEngine.play(track: track, startAt: start)
@@ -6865,7 +6873,40 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         )
     }
 
+    /// Place and length of the song for Control Center and the widget. The engine itself is asked: `playbackProgress` hears of
+    /// a change a moment later, and when a song joined the one before or was moved while paused, nothing corrected it after that.
+    var placeForControlCenter: (elapsed: Double, duration: Double) {
+        guard playbackEngine.status == .playing || playbackEngine.status == .paused,
+              !isABXBlindSessionActive, !playbackEngine.isPrivateABXAuditionActive,
+              let song = currentTrack, playbackEngine.currentTrack?.id == song.id else {
+            return (currentTimeSeconds, durationSeconds)
+        }
+        return (playbackEngine.currentTimeSeconds, playbackEngine.durationSeconds)
+    }
+
+    /// The lists only keep small pictures in memory, so the cover for Control Center is read once for each song that needs it.
+    private func loadCoverForControlCenter(of track: Track, hash: String) {
+        guard coverAskedForControlCenter != hash else { return }
+        coverAskedForControlCenter = hash
+        Task { [weak self, database, artworkCache] in
+            var data = try? await database.fetchArtwork(hash: hash)?.data
+            if data == nil {
+                // Reads the picture in the file and saves it in the library.
+                _ = await artworkCache.loadThumbnail(hash: hash, maxPixelSize: 512, database: database, fallbackFilePath: track.filePath)
+                data = try? await database.fetchArtwork(hash: hash)?.data
+            }
+            guard let self else { return }
+            guard let data, self.currentTrack?.artworkHash == hash else {
+                if self.coverAskedForControlCenter == hash { self.coverAskedForControlCenter = nil }
+                return
+            }
+            self.artworkCache.store(hash: hash, data: data)
+            self.updateExternalNowPlaying()
+        }
+    }
+
     func updateExternalNowPlaying() {
+        let place = placeForControlCenter
         if let station = internetRadioPlayer.systemStation {
             let song = internetRadioPlayer.announcedSong
             nowPlayingController.showLiveStation(
@@ -6873,11 +6914,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             )
         } else {
             let artData = currentTrack?.artworkHash.flatMap { artworkCache.cachedRawData(hash: $0) }
+            if artData == nil, let track = currentTrack, let hash = track.artworkHash, !hash.isEmpty {
+                loadCoverForControlCenter(of: track, hash: hash)
+            }
             nowPlayingController.updateNowPlaying(
                 track: currentTrack,
                 status: playbackStatus,
-                elapsedSeconds: currentTimeSeconds,
-                durationSeconds: durationSeconds,
+                elapsedSeconds: place.elapsed,
+                durationSeconds: place.duration,
                 artworkData: artData,
                 playbackRate: playbackEngine.effectiveMediaTimeRate
             )
@@ -6897,8 +6941,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             album: currentTrack?.album ?? "",
             formatSummary: formatSummary,
             isPlaying: playbackStatus == .playing,
-            elapsedSeconds: currentTimeSeconds,
-            durationSeconds: durationSeconds,
+            elapsedSeconds: place.elapsed,
+            durationSeconds: place.duration,
             artworkHash: currentTrack?.artworkHash
         )
         enqueueSharedNowPlayingSnapshotWrite(shared)
