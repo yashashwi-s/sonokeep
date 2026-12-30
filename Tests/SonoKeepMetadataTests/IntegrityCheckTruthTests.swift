@@ -35,6 +35,17 @@ final class IntegrityCheckTruthTests: XCTestCase {
         }
     }
 
+    /// The first bytes of a song that cannot be read, because its drive is gone or it is a folder now, ended the app.
+    func testASongThatCannotBeReadDoesNotEndTheApp() throws {
+        for (name, format) in [("song.flac", AudioFormat.flac), ("song.wav", .wav), ("song.ogg", .ogg), ("song.dsf", .dsf)] {
+            let url = folder.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+            try Data("x".utf8).write(to: url.appendingPathComponent("inside"))
+            let found = AudioIntegrityVerifier.verify(track: Track(filePath: url.path, format: format))
+            XCTAssertEqual(found.status, .corrupt, name)
+        }
+    }
+
     /// Healthy songs were called damaged because of what their file begins with.
     func testAnID3TagInFrontOrAnMP4AroundTheSoundIsNoDamage() throws {
         let tag = ID3TagCodec.buildID3v2(from: Track(filePath: "", title: "Title"), artworks: [])
