@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-30T01:10:13Z",
-  "now": "The thirty-first version passed all tests on the Mac and the iPhone and is the new safe one. The thirty-second gets the repairs of the last hours: playlists and queue, album pages, devices, settings, the iPhone's music server and radio. The cause of the endless loop of the main window is still being looked for.",
+  "updated": "2026-12-30T02:12:57Z",
+  "now": "The thirty-second version is being tested on the Mac and the iPhone. The endless loop that could end the app beside the right panel is found and repaired. The thirty-first version passed all tests and stays the safe one.",
   "limits": {
-    "at": "2026-12-30T01:10:11Z",
-    "window": 20,
+    "at": "2026-12-30T02:12:54Z",
+    "window": 32,
     "reset": "2026-12-30T05:30:00Z",
-    "week": 43
+    "week": 44
   },
   "cards": [
     {
@@ -664,14 +664,16 @@
     },
     {
       "id": "ALL-49",
-      "title": "The main window can get into an endless loop, which ends the app",
+      "title": "Opening the right panel beside Artists, Genres or Folders could end the app",
       "type": "bug",
-      "status": "doing",
-      "note": "Seen once, on the test Mac in the night to 30 December, with the buttons of the window's toolbar. The same kind of fault was repaired twice before Christmas. The cause is being looked for with many repetitions on the test Macs. It did not happen in the checks of the thirtieth and thirty-first version, but it is not repaired yet.",
-      "commits": [],
+      "status": "testing",
+      "note": "The endless loop is found. It was not the toolbar: the list and the songs on these three pages asked for another width in every pass when the right panel was open. On the test Macs it happened in 13 of 13 runs before the repair and in none of 11 after it, and a new test watches over it. In one longer test the loop was seen once and could not be made to happen again, so that one stays under watch.",
+      "commits": [
+        "99ab4b40"
+      ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-30T01:10:13Z"
+      "updated": "2026-12-30T02:12:57Z"
     },
     {
       "id": "ALL-50",
@@ -737,6 +739,187 @@
       "media": [],
       "comments": [],
       "updated": "2026-12-30T01:10:13Z"
+    },
+    {
+      "id": "ALL-54",
+      "title": "Playlists and the queue keep their place",
+      "type": "bug",
+      "status": "testing",
+      "note": "A smart playlist in random order keeps its songs until the app starts anew, and two of them no longer hold the same songs. When the playing song is taken out of the queue, Undo, Shuffle, Play and Auto-DJ go on with the right next song. The queue was tried 20,000 times with random steps against a simple model.",
+      "commits": [
+        "efb5af71",
+        "dbc953fe",
+        "6d12bddc",
+        "60b56b34",
+        "d7f8634b",
+        "898995a6"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T02:12:57Z"
+    },
+    {
+      "id": "ALL-55",
+      "title": "Album and artist pages read as one piece",
+      "type": "bug",
+      "status": "testing",
+      "note": "An opera on several discs plays disc by disc, a movement cut into several tracks plays in order, a click opens exactly the artist or genre that was clicked, and the shelves on Home and the sleeve wall no longer jump.",
+      "commits": [
+        "fb3f60e4",
+        "c40c4065",
+        "bee17ddc",
+        "c081d337",
+        "ba1745db",
+        "d9ff762a"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T02:12:57Z"
+    },
+    {
+      "id": "ALL-56",
+      "title": "Every sentence of Help was checked against the app",
+      "type": "bug",
+      "status": "testing",
+      "note": "Help, tips and explanations now say what the app really does and call buttons by their names, in all seven languages.",
+      "commits": [
+        "845786f7"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T02:12:57Z"
+    },
+    {
+      "id": "ALL-57",
+      "title": "Device and sync pages do what they show",
+      "type": "bug",
+      "status": "testing",
+      "note": "Albums ticked quickly for an iPhone were partly taken back. The question before files are removed from a drive now always belongs to that drive. A drive pulled out during a sync is no longer called ready. For you to look at on 2 January: choose another folder for a drive, and a sync that removes files.",
+      "commits": [
+        "4d2ec887",
+        "5b3f208c"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T02:12:57Z"
+    },
+    {
+      "id": "ALL-58",
+      "title": "Every setting does what it says",
+      "type": "bug",
+      "status": "testing",
+      "note": "Every library shows its own layouts at once when you switch. One unreadable setting no longer brings back shortcuts you had taken away, and choosing ReplayGain leaves the equalizer alone.",
+      "commits": [
+        "8d0f8ddf",
+        "cdba5301",
+        "5b564f35",
+        "3bc9ca0a",
+        "23a6b3a7"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T02:12:57Z"
+    },
+    {
+      "id": "ALL-59",
+      "title": "The iPhone's music server, radio and remote read as one piece",
+      "type": "bug",
+      "status": "testing",
+      "note": "Smaller downloads play when the server is out of reach. After a tunnel, Play brings back the station and not a song. Pause on the phone only pauses the Mac, before it could start the music.",
+      "commits": [
+        "afa75a4d",
+        "0b55519c"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T02:12:57Z"
+    },
+    {
+      "id": "ALL-60",
+      "title": "Control Center shows the right place and the cover",
+      "type": "bug",
+      "status": "testing",
+      "note": "Control Center could show the next song with the place of the one before, and mostly had no cover. Letting go of the seek bar no longer moves the next song. While the radio plays, every player shows the radio.",
+      "commits": [
+        "fdb949ac",
+        "973b3eab",
+        "faa82890"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T02:12:57Z"
+    },
+    {
+      "id": "ALL-61",
+      "title": "The centre of the Mac app read from the first line to the last",
+      "type": "bug",
+      "status": "testing",
+      "note": "Songs of a drive that came back stayed grey until the next start. Stars and hearts could jump back for a moment, the player kept the old heart after a sync, and Play in a large library could begin with another song than the top one.",
+      "commits": [
+        "1b9c73e9",
+        "5a1482fe",
+        "cbba9e19",
+        "b78efa7a",
+        "a31cba44",
+        "895e8330"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T02:12:57Z"
+    },
+    {
+      "id": "ALL-62",
+      "title": "Year in Review counts every song once",
+      "type": "bug",
+      "status": "testing",
+      "note": "After a folder was removed and added again, a song stood twice in the list of the year. On 1 January the iPhone opened on the empty new year, now it opens on the year that just ended, as the Mac does. The exported card always has the numbers of today. Deleted radio stations stay deleted.",
+      "commits": [
+        "34806e77",
+        "93f09e1b",
+        "3ea64f6e",
+        "a3b83256",
+        "9fb0fd2e"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T02:12:57Z"
+    },
+    {
+      "id": "ALL-63",
+      "title": "The iPhone's start, Home, Siri and widgets read as one piece",
+      "type": "bug",
+      "status": "testing",
+      "note": "A cover you removed came back on Home, in the player and in widgets. The first button or link after a restart of the phone did nothing. Smart playlists of one folder were empty for Siri. Lists such as the last 7 days stood still when the app stayed open for days.",
+      "commits": [
+        "dedb83b3",
+        "e6a09368",
+        "18530e1d",
+        "787300b8",
+        "3e86b449"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T02:12:57Z"
+    },
+    {
+      "id": "ALL-64",
+      "title": "What writes, moves and deletes files was read once more",
+      "type": "bug",
+      "status": "testing",
+      "note": "When albums from the Inbox cannot be saved in the library, the files now go back and you are told; before they were called filed and were in no list. Songs copied into a folder while it is being added are found. Of two album notes none is lost when two albums become one.",
+      "commits": [
+        "ac0d5e03",
+        "b47a0d9c",
+        "ae34de23",
+        "2e398eda",
+        "b98d0a85",
+        "65af962d",
+        "d09963d9",
+        "db557c9f"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T02:12:57Z"
     }
   ],
   "replies": []
