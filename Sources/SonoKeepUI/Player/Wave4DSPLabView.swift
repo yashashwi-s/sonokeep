@@ -535,7 +535,7 @@ public struct Wave4DSPLabView: View {
                 let maxTaps = ConvolutionEngine.maxImpulseFrames
                 let neededTaps = Double(loaded.frameCount) * loaded.targetSampleRate / max(1, loaded.originalSampleRate)
                 let isCut = neededTaps > Double(maxTaps)
-                Text("\(loaded.channelCount)ch · \(Int(loaded.originalSampleRate)) Hz · \(loaded.frameCount.formatted()) taps\(isCut ? " (end cut off)" : "") · \(shownNumber("%.1f ms", appState.playbackEngine.convolutionEngine.latencyMilliseconds)) latency")
+                Text("\(loaded.channelCount)ch · \(Int(loaded.originalSampleRate)) Hz · \(loaded.frameCount.formatted()) taps\(isCut ? String(localized: " (end cut off)") : "") · \(shownNumber("%.1f ms", appState.playbackEngine.convolutionEngine.latencyMilliseconds)) latency")
                     .font(SKTokens.monoCaption(textSize))
                     .foregroundStyle(palette.secondaryInk)
                     .help(isCut
