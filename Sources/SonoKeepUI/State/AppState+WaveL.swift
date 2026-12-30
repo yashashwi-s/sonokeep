@@ -151,7 +151,6 @@ public extension AppState {
         harmonicAnalysesByTrackID = [:]
         sonicEnergyByTrackID = [:]
         heardInFullSessions = []
-        heardInFullYear = nil
         physicalEditions = []
         physicalEditionLinksByEditionID = [:]
         isDiscogsImportSheetPresented = false
@@ -1638,11 +1637,10 @@ public extension AppState {
         return record
     }
 
-    /// Loads Heard in Full sessions for calendar `year` from SQLite.
-    /// Without a year it reads the one that is shown again, or this year.
-    func refreshHeardInFullSessions(year: Int? = nil) async {
+    /// Loads the sessions heard in full of all years. The windows share them, and each page picks the year it shows.
+    func refreshHeardInFullSessions() async {
         if let primary = primaryState {
-            await primary.refreshHeardInFullSessions(year: year)
+            await primary.refreshHeardInFullSessions()
             return
         }
         let expectedGeneration = waveLLibraryGeneration
@@ -1651,9 +1649,7 @@ public extension AppState {
         guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
             return
         }
-        if let year { heardInFullYear = year }
-        let targetYear = heardInFullYear ?? Calendar.gregorianHere.component(.year, from: Date())
-        if let fetched = try? await targetDB.fetchAlbumSessions(year: targetYear, heardInFullOnly: true) {
+        if let fetched = try? await targetDB.fetchSessionsHeardInFull() {
             guard !Task.isCancelled,
                   isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
                 return

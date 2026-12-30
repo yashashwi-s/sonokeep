@@ -651,6 +651,15 @@ final class WaveLFoundationTests: XCTestCase {
             try await db.insertAlbumSession(session)
             let heardCount = try await db.fetchHeardInFullCount(year: 2026, calendar: Calendar(identifier: .gregorian))
             XCTAssertEqual(heardCount, 1)
+            var older = session, unfinished = session
+            older.id = UUID()
+            older.startedAt = session.startedAt.addingTimeInterval(-400 * 86_400)
+            unfinished.id = UUID()
+            unfinished.heardInFull = false
+            try await db.insertAlbumSession(older)
+            try await db.insertAlbumSession(unfinished)
+            let ofAllYears = try await db.fetchSessionsHeardInFull()
+            XCTAssertEqual(ofAllYears.map(\.id), [older.id, session.id])
 
             let edition = PhysicalEdition(
                 albumKey: "miles davis||kind of blue",

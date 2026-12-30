@@ -320,6 +320,13 @@ extension LibraryDatabase {
         return Self.readAlbumSessions(stmt)
     }
 
+    /// The sessions heard in full of all years, oldest first.
+    public func fetchSessionsHeardInFull() throws -> [AlbumSessionRecord] {
+        let stmt = try prepare("SELECT \(Self.albumSessionColumns) FROM album_sessions WHERE heard_in_full = 1 ORDER BY started_at ASC, id ASC;")
+        defer { sqlite3_finalize(stmt) }
+        return Self.readAlbumSessions(stmt)
+    }
+
     /// Every session for one album, newest first.
     public func fetchAlbumSessions(albumKey: String) throws -> [AlbumSessionRecord] {
         let stmt = try prepare("""
