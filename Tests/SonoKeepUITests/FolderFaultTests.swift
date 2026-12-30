@@ -46,13 +46,15 @@ final class FolderFaultTests: XCTestCase {
 
     /// The watcher only tells about what happens while SonoKeep runs.
     func testWhatWasCopiedAndDeletedWhileSonoKeepWasClosedIsFoundAtTheNextStart() async throws {
-        let (app, music) = try folders()
+        let (app, music) = try folders(songs: 3)
         // From long ago, so its own date says nothing about when it came into the folder.
         let old = music.deletingLastPathComponent().appendingPathComponent("Downloads/Album", isDirectory: true)
         try TestFixtures.writeTaggedWAV(to: old.appendingPathComponent("old.wav"), title: "Old")
         let before = await start(app)
         await before.addSource(url: music)
-        XCTAssertEqual(before.allTracks.count, 2)
+        XCTAssertEqual(before.allTracks.count, 3)
+        // Its file stays on disk. Nobody asks for it at the next start.
+        await before.removeTracksFromLibrary([try XCTUnwrap(before.allTracks.first { $0.title == "Song 2" }?.id)])
         let firstScan = try XCTUnwrap(before.sources.first?.lastScanDate)
         await before.waitForPendingSavesForTesting()
         before.folderWatcher.stopAll()
@@ -77,7 +79,7 @@ final class FolderFaultTests: XCTestCase {
         let after = await startAgain()
         let isFound = await eventually { Set(after.allTracks.filter { !$0.isOffline }.map(\.title)) == ["Song 1", "Old"] }
         XCTAssertTrue(isFound, "\(after.allTracks.map { ($0.title, $0.isOffline) })")
-        XCTAssertEqual(after.allTracks.count, 3, "the deleted song keeps its row")
+        XCTAssertEqual(Set(after.allTracks.map(\.title)), ["Song 0", "Song 1", "Old"], "the deleted song keeps its row, the removed one stays away")
     }
 
     /// Quit while the first folder is read must not forget the others, so all are in the library before that.

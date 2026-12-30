@@ -906,6 +906,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     private var sourceIDsToRescan: Set<UUID> = []
     /// Sources that are there, but whose folder macOS did not let SonoKeep read at the last scan.
     @Published internal var unreadableSourceIDs: Set<UUID> = []
+    /// Files a scan that nobody asked for leaves out: they were removed from the library and stayed on disk.
+    private var filesToPassOver: [UUID: Set<String>] = [:]
     /// After the start the window, its covers and the first songs come first.
     var pauseBeforeLookingForChanges: Duration = .seconds(5)
     /// Sources scanned since SonoKeep was started, whether to the end or not.
@@ -8693,6 +8695,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let pace = scanPace
         let readAttempts = Self.libraryReadAttempts
         let offlineChunkSize = 500
+        let passedOver = filesToPassOver[source.id] ?? []
 
         // A folder inside another one: both scans find the same files, and one row stands for each of them.
         let rootKey = CanonicalPath.key(source.rootPath)
@@ -8956,7 +8959,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     }
                     let cueDir = cueURL.deletingLastPathComponent()
                     let resolvedAudioURLs = CueSheetEngine.existingAudioFiles(in: sheet, sheetURL: cueURL)
-                    guard !resolvedAudioURLs.isEmpty else { continue }
+                    guard !resolvedAudioURLs.isEmpty, !resolvedAudioURLs.allSatisfy({ passedOver.contains($0.path) }) else { continue }
                     let audioKeys = resolvedAudioURLs.map { CanonicalPath.key($0.path) }
                     if CueSheetEngine.listsSeparateTrackFiles(sheet, audioFiles: resolvedAudioURLs) {
                         separateTrackFileKeys.formUnion(audioKeys)
@@ -9076,6 +9079,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     }
 
                     let existingFPs = manifestByKey[pathKey] ?? []
+                    if existingFPs.isEmpty, passedOver.contains(stdURL.path) { continue }
                     var hasCueRows = existingFPs.contains(where: { $0.cueSheetPath != nil })
                     if hasCueRows, !existingFPs.contains(where: { $0.cueSheetPath.map(fm.fileExists(atPath:)) == true }) {
                         // The sheet was deleted, so the file is one whole song again.
@@ -10096,44 +10100,62 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                   !isSampleLibrarySource(source) else { continue }
             let files = await Task.detached(priority: .utility) { FolderWatcher.snapshotSource(source) }.value
             guard let rows = try? await db.fetchScanManifest(sourceID: id) else { continue }
-            let hasChanged = await Task.detached(priority: .utility) {
-                Self.hasChanged(source, since: lastScan, files: files, rows: rows)
+            let found = await Task.detached(priority: .utility) {
+                Self.changes(in: source, since: lastScan, files: files, rows: rows)
             }.value
-            guard hasChanged, !isSwitchingLibrary, activeLibraryGeneration == generation, database === db,
+            guard found.isAny, !isSwitchingLibrary, activeLibraryGeneration == generation, database === db,
                   !sourceIDsScannedSinceStart.contains(id),
                   let current = sources.first(where: { $0.id == id }), current.isOnline, current.watchEnabled else { continue }
+            filesToPassOver[id] = found.unwanted
             await scanSource(current)
+            filesToPassOver[id] = nil
         }
     }
 
     /// Whether a scan would find something new. `files` are those in the folder now with their dates, `rows` the songs of it.
-    /// A file the library does not have counts only when it came after the last scan, which could not read it otherwise.
-    nonisolated static func hasChanged(
-        _ source: LibrarySource, since lastScan: Date, files: [String: Date], rows: [String: [TrackScanFingerprint]]
-    ) -> Bool {
+    /// `unwanted` are files that were there at the last scan already and are not in the library: somebody removed them from it,
+    /// or they could not be read.
+    nonisolated static func changes(
+        in source: LibrarySource, since lastScan: Date, files: [String: Date], rows: [String: [TrackScanFingerprint]]
+    ) -> (isAny: Bool, unwanted: Set<String>) {
+        /// When the disk last noted a change of the file or folder itself.
+        func changed(_ path: String) -> Date {
+            var info = stat()
+            guard lstat(path, &info) == 0 else { return .distantPast }
+            return Date(timeIntervalSince1970: TimeInterval(info.st_ctimespec.tv_sec) + TimeInterval(info.st_ctimespec.tv_nsec) / 1_000_000_000)
+        }
         var known: [String: Bool] = [:]
-        // The date of the last change on the disk itself. A song from years ago gets a new one when it is copied, and the
-        // folder around it when that is moved here.
-        func isNew(_ path: String) -> Bool {
+        // A song from years ago keeps its own date when it is copied or moved here, also with the folder around it.
+        func hasArrived(_ path: String) -> Bool {
             guard path.count > source.rootPath.count else { return false }
             if let answer = known[path] { return answer }
-            var info = stat()
-            guard lstat(path, &info) == 0 else { return false }
-            let changed = TimeInterval(info.st_ctimespec.tv_sec) + TimeInterval(info.st_ctimespec.tv_nsec) / 1_000_000_000
-            let answer = changed > lastScan.timeIntervalSince1970 || isNew((path as NSString).deletingLastPathComponent)
+            let values = try? URL(fileURLWithPath: path).resourceValues(forKeys: [.addedToDirectoryDateKey])
+            let answer = (values?.addedToDirectoryDate ?? changed(path)) > lastScan
+                || hasArrived((path as NSString).deletingLastPathComponent)
             known[path] = answer
             return answer
         }
+        var isAny = false, unwanted: Set<String> = []
         for (path, modified) in files {
-            let isAsSaved = rows[path]?.allSatisfy {
-                !$0.isOffline && ($0.cueSheetPath != nil || abs(modified.timeIntervalSince($0.dateModified)) <= 1)
-            } ?? false
-            if !isAsSaved, isNew(path) { return true }
+            guard let songs = rows[path] else {
+                if modified > lastScan || hasArrived(path) { isAny = true } else { unwanted.insert(path) }
+                continue
+            }
+            // The songs of a CUE sheet have the later date of the sheet and the audio file.
+            let isAsSaved = songs.allSatisfy {
+                let later = modified.timeIntervalSince($0.dateModified)
+                return !$0.isOffline && later <= 1 && ($0.cueSheetPath != nil || later >= -1)
+            }
+            if !isAsSaved, !isAny, changed(path) > lastScan || hasArrived(path) { isAny = true }
         }
-        // Not when the drive was pulled meanwhile. Then nothing is deleted.
-        return FolderWatcher.isSourceOnline(source) && rows.contains { path, songs in
-            files[path] == nil && songs.contains { !$0.isOffline } && isGone(path)
+        if !isAny {
+            // Not when the drive was pulled meanwhile. Then nothing is deleted.
+            func isDeleted(_ path: String) -> Bool { files[path] == nil && isGone(path) }
+            isAny = FolderWatcher.isSourceOnline(source) && rows.contains { path, songs in
+                songs.contains { !$0.isOffline && (isDeleted(path) || $0.cueSheetPath.map(isDeleted) == true) }
+            }
         }
+        return (isAny, unwanted)
     }
 
     /// A drive was connected or taken away while SonoKeep was closed, so no mount event told about it.
