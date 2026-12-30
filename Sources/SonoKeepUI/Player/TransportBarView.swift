@@ -585,7 +585,7 @@ public struct TransportBarView: View {
             .disabled(isEmptyUnplayable)
             .help(isRadioPlaying ? String(localized: "Stop Internet Radio") : (isEmptyUnplayable ? String(localized: "Add music to play") : playPauseHelpText))
             .accessibilityLabel(isRadioPlaying ? String(localized: "Stop Internet Radio") : (isEmptyUnplayable ? String(localized: "Add music to play") : playPauseAccessibilityLabel))
-            .accessibilityValue(playPauseAccessibilityValue)
+            .accessibilityValue(isRadioPlaying ? String(localized: "Live") : playPauseAccessibilityValue)
             .contextMenu {
                 Button("Stop Now") {
                     if isRadioPlaying {
@@ -1560,6 +1560,7 @@ private struct TransportTimelineView: View {
                 presentation: state.studioAppearance.waveformPresentation,
                 archivalPreset: state.studioAppearance.waveformInkPreset,
                 style: style, spectrum: bands,
+                songID: state.currentTrack?.id,
                 currentTime: progress.currentTimeSeconds,
                 duration: effectiveDuration,
                 cueMarkerProgresses: cueMarkers,

@@ -13,6 +13,25 @@ extension EnvironmentValues {
     }
 }
 
+/// The song in which a drag of a seek bar began. When the next song starts meanwhile, the drag is no wish for that one.
+struct SeekDrag: Equatable {
+    private var isOn = false
+    private var song: UUID?
+
+    mutating func move(in current: UUID?) {
+        guard !isOn else { return }
+        isOn = true
+        song = current
+    }
+
+    mutating func end() {
+        isOn = false
+        song = nil
+    }
+
+    func isMeant(for current: UUID?) -> Bool { !isOn || song == current }
+}
+
 /// High-DPI interactive monochrome/spectral waveform seekbar with drag scrubbing,
 /// subtle hover crosshair + monospaced timestamp tooltip, CUE boundary hairlines,
 /// A-B loop region & bracket markers, flat-bar fallback, and VoiceOver adjustable scrubbing.
@@ -30,6 +49,7 @@ public struct WaveformSeekbarView: View {
     }
     let style: StudioSeekbarStyle
     let spectrum: [Float]
+    let songID: UUID?
     public let currentTime: Double
     public let duration: Double
     public let cueMarkerProgresses: [Double]
@@ -99,6 +119,9 @@ public struct WaveformSeekbarView: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     @State private var isPressed: Bool = false
+    @State private var drag = SeekDrag()
+    /// Falls back by itself also when the bar is switched off under the pointer, which ends a drag without a last word.
+    @GestureState private var isDragged = false
     @State private var isScrubbing: Bool = false
     @State private var dragProgress: Double = 0
     @State private var hoverProgress: Double? = nil
@@ -113,6 +136,7 @@ public struct WaveformSeekbarView: View {
         archivalPreset: StudioAccentPresetID? = nil,
         style: StudioSeekbarStyle = .waveformBar,
         spectrum: [Float] = [],
+        songID: UUID? = nil,
         currentTime: Double,
         duration: Double,
         cueMarkerProgresses: [Double] = [],
@@ -131,6 +155,7 @@ public struct WaveformSeekbarView: View {
         self.archivalPreset = archivalPreset
         self.style = style
         self.spectrum = spectrum
+        self.songID = songID
         self.currentTime = currentTime
         self.duration = duration
         self.cueMarkerProgresses = cueMarkerProgresses
@@ -243,8 +268,14 @@ public struct WaveformSeekbarView: View {
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0)
+                        .updating($isDragged) { _, isDragged, _ in isDragged = true }
                         .onChanged { value in
-                            guard duration > 0 else { return }
+                            drag.move(in: songID)
+                            guard duration > 0, drag.isMeant(for: songID) else {
+                                isPressed = false
+                                isScrubbing = false
+                                return
+                            }
                             isPressed = true
                             if abs(value.translation.width) >= 3 {
                                 isScrubbing = true
@@ -252,7 +283,8 @@ public struct WaveformSeekbarView: View {
                             dragProgress = clampedUnit(Double(value.location.x / width))
                         }
                         .onEnded { value in
-                            guard duration > 0 else {
+                            defer { drag.end() }
+                            guard duration > 0, drag.isMeant(for: songID) else {
                                 isPressed = false
                                 isScrubbing = false
                                 return
@@ -288,6 +320,12 @@ public struct WaveformSeekbarView: View {
                             onSeek(finalProgress * duration)
                         }
                 )
+                .onChange(of: isDragged) { _, isDragged in
+                    guard !isDragged else { return }
+                    isPressed = false
+                    isScrubbing = false
+                    drag.end()
+                }
                 .onContinuousHover { phase in
                     switch phase {
                     case .active(let location):

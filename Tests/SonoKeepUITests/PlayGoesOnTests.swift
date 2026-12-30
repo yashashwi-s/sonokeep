@@ -512,6 +512,29 @@ final class PlayGoesOnTests: XCTestCase {
         await playing.value
     }
 
+    /// While a song was still opening, the player showed the place and length of the one before beside its name.
+    func testTheSeekBarBelongsToTheSongThatOpens() async throws {
+        try await addSongsThatOpenSlowly(2)
+        songs[1].durationSeconds = 200
+        try await state.database.upsertTracks(songs)
+        await state.reloadTracksFromDatabase()
+        state.queueManager.replaceQueue(songs.map(\.id), startAt: 1)
+        state.syncQueueSnapshot()
+        state.currentTrack = songs[0]
+        state.playbackProgress.currentTimeSeconds = 90
+        state.playbackProgress.durationSeconds = 100
+        let starting = Task { await state.startPlaybackOfCurrentQueueTrack() }
+        await eventually { self.state.playbackStatus == .loading }
+        guard state.playbackEngine.status == .loading else { throw XCTSkip("Opening the pipe did not wait") }
+        XCTAssertEqual(state.currentTrack?.id, songs[1].id)
+        XCTAssertEqual(state.currentTimeSeconds, 0, accuracy: 0.1)
+        XCTAssertEqual(state.durationSeconds, 200, accuracy: 0.1)
+        state.seek(to: 50)
+        XCTAssertEqual(state.currentTimeSeconds, 50, accuracy: 0.1, "The seek bar stays where it was put")
+        letOpen(songs[1])
+        _ = await starting.value
+    }
+
     /// A restored song waits at its beginning. The slider then opened the song that had played before it.
     func testTheSliderOfAWaitingSongMeansThatSong() async throws {
         try await addSilentRows(2)

@@ -1,0 +1,86 @@
+import XCTest
+import SonoKeepTestSupport
+@testable import SonoKeepAudio
+@testable import SonoKeepCore
+@testable import SonoKeepUI
+
+/// What the seek bars and Control Center say about the place in a song while it changes.
+@MainActor
+final class PlayerPlaceTests: XCTestCase {
+    private var state: AppState!
+    private var songs: [Track] = []
+
+    override func setUp() async throws {
+        try await super.setUp()
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SonoKeepPlayerPlace-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        state = AppState(appDataDirectory: folder, inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.ensureBootstrapped()
+        songs = MacRobot.songs(2)
+        songs[0].durationSeconds = 100
+        songs[1].durationSeconds = 200
+    }
+
+    override func tearDown() async throws {
+        state?.playbackEngine.stop()
+        state = nil
+        try await super.tearDown()
+    }
+
+    /// The engine is in the second song already, and its news have not reached the seek bars yet.
+    private func joinTheSecondSong() {
+        state.playbackProgress.currentTimeSeconds = 99
+        state.playbackProgress.durationSeconds = 100
+        state.playbackEngine.configureLiveRenderStateForTesting(
+            track: songs[1], startSeconds: 0, mediaSpeedRate: 1, renderedOutputFrames: 0,
+            outputLatencySeconds: 0, stalePublishedTimeSeconds: 0
+        )
+        state.currentTrack = songs[1]
+    }
+
+    /// Control Center said 1:39 of 1:40 beside the next song, and nothing corrected it until Pause.
+    func testControlCenterHearsThePlaceOfTheSongThatJoined() {
+        joinTheSecondSong()
+        let place = state.placeForControlCenter
+        XCTAssertEqual(place.elapsed, 0, accuracy: 0.1)
+        XCTAssertEqual(place.duration, 200, accuracy: 0.1)
+    }
+
+    /// A blind test plays in secret: its time must not get out.
+    func testABlindTestTellsControlCenterNothing() {
+        joinTheSecondSong()
+        state.isABXBlindSessionActive = true
+        XCTAssertEqual(state.placeForControlCenter.elapsed, 99, accuracy: 0.1)
+        state.isABXBlindSessionActive = false
+    }
+
+    /// Control Center only had a cover when some other page happened to have read it.
+    func testTheCoverIsReadForControlCenter() async throws {
+        let picture = Data([1, 2, 3, 4])
+        try await state.database.saveArtwork(hash: "cover-1", mimeType: "image/png", width: 1, height: 1, data: picture)
+        songs[0].artworkHash = "cover-1"
+        state.currentTrack = songs[0]
+        XCTAssertNil(state.artworkCache.cachedRawData(hash: "cover-1"))
+        state.updateExternalNowPlaying()
+        await eventually { self.state.artworkCache.cachedRawData(hash: "cover-1") != nil }
+        XCTAssertEqual(state.artworkCache.cachedRawData(hash: "cover-1"), picture)
+    }
+
+    /// Let go after the next song had begun, the seek bar threw that song to another place.
+    func testADragOfTheSeekBarMeansTheSongItBeganIn() {
+        let first = UUID(), second = UUID()
+        var drag = SeekDrag()
+        XCTAssertTrue(drag.isMeant(for: first))
+        drag.move(in: first)
+        drag.move(in: first)
+        XCTAssertTrue(drag.isMeant(for: first))
+        drag.move(in: second)
+        XCTAssertFalse(drag.isMeant(for: second))
+        XCTAssertFalse(drag.isMeant(for: nil))
+        drag.end()
+        drag.move(in: second)
+        XCTAssertTrue(drag.isMeant(for: second))
+    }
+}

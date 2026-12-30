@@ -590,6 +590,12 @@ public struct AudioOutputPopoverView: View {
             signalPath: appState.signalPath,
             isActiveDevice: isActive
         )
+        let spokenBadge: String
+        switch badge {
+        case .live?: spokenBadge = ", " + String(localized: "Bit-Perfect")
+        case .capable?: spokenBadge = ", " + Self.bitPerfectCapableLabel
+        case nil: spokenBadge = ""
+        }
 
         return Button {
             appState.selectOutputDevice(device)
@@ -675,7 +681,7 @@ public struct AudioOutputPopoverView: View {
             )
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(device.name), \(coreAudioDetailLine(device))\(badge == .live ? ", bit-perfect" : (badge == .capable ? ", bit-perfect capable" : ""))")
+        .accessibilityLabel("\(device.name), \(coreAudioDetailLine(device))\(spokenBadge)")
         .accessibilityValue(isActive ? "Active output device" : "Not selected")
         .accessibilityAddTraits(isActive ? .isSelected : [])
     }

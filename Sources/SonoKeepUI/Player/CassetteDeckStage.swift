@@ -72,7 +72,8 @@ struct CassetteDeckStage<Sleeve: View, Credits: View>: View {
 
     private var cassetteClockView: some View {
         CassetteClock(
-            track: state.currentTrack,
+            // The radio is heard instead of the song that waits, as in the rest of the theater.
+            track: state.isRadioPlayingInMenuBar ? nil : state.currentTrack,
             programSeconds: albumProgramSeconds,
             progress: state.playbackProgress,
             playing: state.playbackStatus == .playing,
@@ -82,6 +83,8 @@ struct CassetteDeckStage<Sleeve: View, Credits: View>: View {
             phaseCorrelation: activeFrame.isAvailable ? activeFrame.phaseCorrelation : 0,
             sessionSideIndex: state.activeAlbumSessionSideIndex
         )
+        .opacity(state.isRadioPlayingInMenuBar ? 0.35 : 1)
+        .accessibilityHidden(state.isRadioPlayingInMenuBar)
     }
 }
 
