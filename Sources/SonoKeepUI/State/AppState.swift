@@ -624,6 +624,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     // C4 Multi-Library Switcher State
     @Published public var libraryCatalog: [LibraryCatalogEntry] = []
     @Published public var activeLibraryEntry: LibraryCatalogEntry? = nil
+    /// The library that was open last but did not open at this start. The next start tries it again, until another one is chosen.
+    var libraryToTryAgain: UUID?
     internal var musicLibraryID = UUID()
     internal let privateListen = PrivateListenCoordinator()
     internal lazy var musicWorkspace = MusicWorkspace(state: self)
@@ -2525,6 +2527,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     self.activeLibraryDirectory = resolvedDir
                     self.isUsingInMemoryDatabase = false
                     self.databaseOpenError = nil
+                    libraryToTryAgain = initialActiveEntry?.id
                     initialRecoveryErr = String(localized: "Could not open \"\(initialActiveEntry?.name ?? String(localized: "selected library"))\". \(error.plainText) The main library is open instead.")
                     if let mainMatch = initialCatalogEntries.first(where: {
                         URL(fileURLWithPath: $0.directoryPath).standardizedFileURL.path == resolvedDir.standardizedFileURL.path

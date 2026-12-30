@@ -180,6 +180,65 @@ final class LibraryBackupAndRelinkTests: XCTestCase {
         XCTAssertEqual(state.libraryStats.totalTracks, 3)
     }
 
+    /// After an update there may be no backup yet but the copy that was made before it. "There is no backup to go back to" was wrong.
+    func testTheCopyFromBeforeAnUpdateIsOfferedToo() async throws {
+        try await addSongs(3)
+        let library = try XCTUnwrap(state.database.databaseURL)
+        let copy = LibraryDatabase.preMigrationBackupURL(for: library, targetVersion: LibraryDatabase.currentSchemaVersion)
+        try await state.database.createBackup(to: copy)
+        await state.database.close()
+        state = nil
+        let good = try Data(contentsOf: library)
+        for ending in ["-wal", "-shm"] { try? FileManager.default.removeItem(atPath: library.path + ending) }
+        try Data(repeating: 0x5A, count: 65_536).write(to: library)
+
+        try await openState()
+        let backup = try XCTUnwrap(state.libraryRecoveryNotice?.latestBackup)
+        XCTAssertEqual(backup.url.lastPathComponent, copy.lastPathComponent)
+        let listed = await state.libraryBackups()
+        XCTAssertEqual(listed, [], "It is no backup that could be cleared away one day")
+
+        // Whoever does not open it gets the library back as soon as it can be read again.
+        await state.database.close()
+        state = nil
+        try good.write(to: library)
+        try await openState()
+        XCTAssertNil(state.libraryRecoveryNotice)
+        XCTAssertEqual(state.libraryStats.totalTracks, 3)
+
+        await state.database.close()
+        state = nil
+        try Data(repeating: 0x5A, count: 65_536).write(to: library)
+        try await openState()
+        let outcome = await state.restoreLibraryBackup(from: copy)
+        XCTAssertTrue(outcome.succeeded, outcome.errorMessage ?? "")
+        XCTAssertEqual(state.libraryStats.totalTracks, 3)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: copy.path))
+    }
+
+    /// The main library opened instead, and from then on at every start.
+    func testALibraryThatDidNotOpenIsTriedAgainAtTheNextStart() async throws {
+        let other = try state.createNewLibrary(name: "Other")
+        let there = await state.switchLibrary(to: other)
+        XCTAssertTrue(there.succeeded, there.errorMessage ?? "")
+        await state.database.close()
+        state = nil
+        let good = try Data(contentsOf: other.databaseFileURL)
+        for ending in ["-wal", "-shm"] { try? FileManager.default.removeItem(atPath: other.databaseFileURL.path + ending) }
+        try Data(repeating: 0x5A, count: 65_536).write(to: other.databaseFileURL)
+
+        try await openState()
+        XCTAssertEqual(state.activeLibraryDirectory.standardizedFileURL.path, appData.standardizedFileURL.path)
+        state.updateActiveLibraryCatalogMetadata()
+        await state.database.close()
+        state = nil
+
+        try good.write(to: other.databaseFileURL)
+        try await openState()
+        XCTAssertEqual(state.activeLibraryEntry?.id, other.id)
+        XCTAssertFalse(state.isUsingInMemoryDatabase)
+    }
+
     // MARK: - Opening a backup
 
     func testOpeningABackupLeavesTheCurrentLibraryAsItIs() async throws {

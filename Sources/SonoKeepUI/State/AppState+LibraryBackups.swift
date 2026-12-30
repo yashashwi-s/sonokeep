@@ -100,16 +100,28 @@ extension AppState {
     }
 
     nonisolated static func backupFiles(in folder: URL) -> [LibraryBackupFile] {
-        let keys: Set<URLResourceKey> = [.creationDateKey, .contentModificationDateKey, .fileSizeKey]
         let files = (try? FileManager.default.contentsOfDirectory(
-            at: folder, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles]
+            at: folder, includingPropertiesForKeys: Array(backupFileKeys), options: [.skipsHiddenFiles]
         )) ?? []
-        return files.compactMap { url in
-            guard url.pathExtension == "sqlite", url.lastPathComponent.hasPrefix("library-backup-"),
-                  let values = try? url.resourceValues(forKeys: keys),
-                  let date = values.creationDate ?? values.contentModificationDate else { return nil }
-            return LibraryBackupFile(url: url, date: date, size: Int64(values.fileSize ?? 0))
-        }.sorted { $0.date > $1.date }
+        return files.filter { $0.pathExtension == "sqlite" && $0.lastPathComponent.hasPrefix("library-backup-") }
+            .compactMap { backupFile(at: $0) }.sorted { $0.date > $1.date }
+    }
+
+    private nonisolated static var backupFileKeys: Set<URLResourceKey> { [.creationDateKey, .contentModificationDateKey, .fileSizeKey] }
+
+    private nonisolated static func backupFile(at url: URL) -> LibraryBackupFile? {
+        guard let values = try? url.resourceValues(forKeys: backupFileKeys),
+              let date = values.creationDate ?? values.contentModificationDate else { return nil }
+        return LibraryBackupFile(url: url, date: date, size: Int64(values.fileSize ?? 0))
+    }
+
+    /// The backups and the copies an update made of the library before it changed anything, newest first. These copies are only
+    /// for a library that does not open: they are never cleared away with the backups.
+    nonisolated static func filesToGoBackTo(in backups: URL, library: URL) -> [LibraryBackupFile] {
+        let copies = (5...LibraryDatabase.currentSchemaVersion).compactMap {
+            backupFile(at: LibraryDatabase.preMigrationBackupURL(for: library, targetVersion: $0))
+        }
+        return (backupFiles(in: backups) + copies).sorted { $0.date > $1.date }
     }
 
     /// Keeps the three newest backups and one for each earlier day, ten in all. A mistake is often noticed days later.
@@ -130,9 +142,9 @@ extension AppState {
 extension AppState {
     func offerLibraryBackup(_ problem: LibraryRecoveryNotice.Problem) async {
         guard libraryRecoveryNotice == nil else { return }
-        let folder = libraryBackupsFolder
+        let folder = libraryBackupsFolder, library = activeLibraryDirectory.appendingPathComponent("library.sqlite")
         let latest = await Task.detached(priority: .userInitiated) {
-            Self.backupFiles(in: folder).first { LibraryDatabase.isIntactLibrary(at: $0.url) }
+            Self.filesToGoBackTo(in: folder, library: library).first { LibraryDatabase.isIntactLibrary(at: $0.url) }
         }.value
         reviewPromptManager.recordSessionError()
         libraryRecoveryNotice = LibraryRecoveryNotice(problem: problem, latestBackup: latest)
