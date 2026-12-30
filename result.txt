@@ -1,0 +1,4 @@
+mac: build success, tests failure
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepUITests/LabTests.swift:17: error: -[SonoKeepUITests.LabTests testTheAppOnManySongs] : XCTAssertEqual failed: ("1") is not equal to ("0")
+lab: error: 01    0s Mac: 26.7.3, 3 cores, free 95 GB, version: store 1.0.0 (7ba2a9b7), Windows songs
+No crash report was written: the tests failed without a crash.
