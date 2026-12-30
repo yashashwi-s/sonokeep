@@ -462,6 +462,7 @@ extension LibraryDatabase {
         var processedCount = 0
 
         try withTransaction {
+            processedCount = 0
             // Phase 1: Drain coalesced dirty tracks in deterministic track_id order.
             var dirtyBatch: [(trackID: String, revision: Int64)] = []
             do {

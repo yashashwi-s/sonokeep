@@ -102,6 +102,8 @@ public actor LibraryDatabase {
     public nonisolated let databaseURL: URL?
     internal nonisolated let isInMemory: Bool
     private var transactionDepth: Int = 0
+    /// A change failed although the indexes by name had been taken away for it: the file is really damaged.
+    private var isMalformed = false
     /// Row lists of the last searches in large libraries.
     internal var rowCache = TrackRowCache()
     /// Numbers the removals that can be undone; 0 until the scratch database for them is attached.
@@ -117,14 +119,23 @@ public actor LibraryDatabase {
         return parent.appendingPathComponent("\(stem).pre-v\(targetVersion)-backup.sqlite")
     }
 
-    /// Opens or creates a portable SQLite database at `url`.
+    /// Opens or creates a portable SQLite database at `url`. When only something in the file is wrong that does not keep its rows
+    /// from being read, they go into a new file.
     public init(url: URL) throws {
         self.databaseURL = url
         self.isInMemory = false
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let opened: SendableSQLiteHandle
+        do {
+            opened = try Self.open(url)
+        } catch where !Self.concernsWholeFile(error) {
+            guard Self.carryOver(url) else { throw error }
+            opened = try Self.open(url)
+        }
+        handleLock.withLock { $0.handle = opened }
+    }
 
-        let parent = url.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
-
+    private static func open(_ url: URL) throws -> SendableSQLiteHandle {
         var handle: OpaquePointer?
         let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX
         let rc = sqlite3_open_v2(url.path, &handle, flags, nil)
@@ -133,16 +144,14 @@ public actor LibraryDatabase {
             if let handle { sqlite3_close_v2(handle) }
             throw SonoKeepError.databaseError(msg)
         }
-        let wrappedOpened = SendableSQLiteHandle(pointer: opened)
-        handleLock.withLock { $0.handle = wrappedOpened }
         do {
-            try Self.configureConnection(opened, isInMemory: false)
-            try Self.createSchemaAndSeed(opened, databaseURL: url)
+            try configureConnection(opened, isInMemory: false)
+            try createSchemaAndSeed(opened, databaseURL: url)
         } catch {
-            handleLock.withLock { $0.handle = nil }
             sqlite3_close_v2(opened)
             throw error
         }
+        return SendableSQLiteHandle(pointer: opened)
     }
 
     /// Opens an in-memory SQLite database (`:memory:`), ideal for fast isolated unit tests.
@@ -295,7 +304,7 @@ public actor LibraryDatabase {
         return sqlite3_step(ss) == SQLITE_ROW && columnInt(ss, 0) == 1
     }
 
-    private static func storedSchemaVersion(_ handle: OpaquePointer) -> Int? {
+    internal static func storedSchemaVersion(_ handle: OpaquePointer) -> Int? {
         var verStmt: OpaquePointer?
         guard sqlite3_prepare_v2(handle, "SELECT MAX(version) FROM schema_version;", -1, &verStmt, nil) == SQLITE_OK,
               let vs = verStmt else {
@@ -320,7 +329,25 @@ public actor LibraryDatabase {
         return sqlite3_step(prepared) == SQLITE_ROW
     }
 
-    private static func deleteUnfinishedCopy(_ file: URL) {
+    /// Reads all the user has from the tables themselves. What the library makes anew from the songs does not count.
+    private static func everyRowCanBeRead(_ handle: OpaquePointer) -> Bool {
+        let tables = loadSchemaCatalog(handle).tables.filter(isOwnTable)
+        return tables.contains("tracks") && tables.allSatisfy { table in
+            var stmt: OpaquePointer?
+            guard sqlite3_prepare_v2(handle, "SELECT * FROM \"\(table)\" NOT INDEXED;", -1, &stmt, nil) == SQLITE_OK, let stmt else { return false }
+            defer { sqlite3_finalize(stmt) }
+            while true {
+                switch sqlite3_step(stmt) {
+                // Long texts and pictures lie in pages of their own, which are read only now.
+                case SQLITE_ROW: for column in 0..<sqlite3_column_count(stmt) { _ = sqlite3_column_blob(stmt, column) }
+                case SQLITE_DONE: return true
+                default: return false
+                }
+            }
+        }
+    }
+
+    internal static func deleteUnfinishedCopy(_ file: URL) {
         for ending in ["", "-journal", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: file.path + ending) }
     }
 
@@ -340,7 +367,7 @@ public actor LibraryDatabase {
 
     /// Moves a file to its final name in the same folder. A file of that name gives way in the same step, so one of the two
     /// is there at every moment, also when an earlier attempt was cut short.
-    private static func putInPlace(_ file: URL, at target: URL) throws {
+    internal static func putInPlace(_ file: URL, at target: URL) throws {
         guard rename(file.path, target.path) == 0 else {
             throw SonoKeepError.databaseError(String(cString: strerror(errno)))
         }
@@ -384,7 +411,7 @@ public actor LibraryDatabase {
             throw SonoKeepError.databaseError("Pre-migration backup open failed: \(msg)")
         }
 
-        var backupError: Error?
+        var backupError: Error?, isIntact = false
         do {
             try registerMacLocalizedCollation(on: dest)
             guard let backup = sqlite3_backup_init(dest, "main", handle, "main") else {
@@ -423,7 +450,9 @@ public actor LibraryDatabase {
             while sqlite3_step(cs) == SQLITE_ROW {
                 checkRows.append(columnString(cs, 0))
             }
-            guard checkRows.count == 1 && checkRows[0].lowercased() == "ok" else { throw LibraryFileDamagedError() }
+            // Damage in an index or in the search costs no song, and version 1.0 opened such a library every day.
+            isIntact = checkRows == ["ok"]
+            guard isIntact || everyRowCanBeRead(dest) else { throw LibraryFileDamagedError() }
         } catch {
             backupError = error
         }
@@ -435,6 +464,8 @@ public actor LibraryDatabase {
 
         let fm = FileManager.default
         try putInPlace(tempURL, at: backupURL)
+        // Changes would fail and lists end too early. So the rows go into a new file, see `carryOver`.
+        guard isIntact else { throw SonoKeepError.databaseError(String(cString: sqlite3_errstr(SQLITE_CORRUPT))) }
 
         // When upgrading straight from pre-v5 (Build 4) across v5 -> v6, also preserve a sibling
         // pre-v5 backup snapshot for backward compatibility with v5 recovery tools.
@@ -499,6 +530,20 @@ public actor LibraryDatabase {
         CREATE INDEX IF NOT EXISTS idx_tracks_bitrate ON tracks(bitrate_kbps);
         CREATE INDEX IF NOT EXISTS idx_tracks_source_added ON tracks(source_id, date_added, duration_seconds, file_size);
         CREATE INDEX IF NOT EXISTS idx_tracks_track_number ON tracks(COALESCE(disc_number, 1), COALESCE(track_number, 999999));
+        """
+
+    /// The indexes in the order of names. The system's order can contradict itself: "Groß a" before "Große", that before "Grosser", and
+    /// that before "Groß a" (seen on Linux). SQLite then looks for an entry in the wrong place and calls the file malformed.
+    static let nameIndexes = """
+        CREATE INDEX IF NOT EXISTS idx_tracks_sort_album ON tracks(effective_sort_album COLLATE MAC_LOCALIZED, disc_number, track_number);
+        CREATE INDEX IF NOT EXISTS idx_tracks_sort_album_artist ON tracks(effective_sort_album_artist COLLATE MAC_LOCALIZED, effective_sort_album COLLATE MAC_LOCALIZED);
+        CREATE INDEX IF NOT EXISTS idx_tracks_sort_title ON tracks(effective_sort_title COLLATE MAC_LOCALIZED);
+        CREATE INDEX IF NOT EXISTS idx_tracks_sort_artist ON tracks(effective_sort_artist COLLATE MAC_LOCALIZED);
+        CREATE INDEX IF NOT EXISTS idx_tracks_sort_composer ON tracks(effective_sort_composer COLLATE MAC_LOCALIZED, work COLLATE MAC_LOCALIZED);
+        CREATE INDEX IF NOT EXISTS idx_tracks_work ON tracks(work COLLATE MAC_LOCALIZED);
+        CREATE INDEX IF NOT EXISTS idx_tmv_field_value ON track_multi_values(field, value COLLATE MAC_LOCALIZED);
+        CREATE INDEX IF NOT EXISTS idx_tcf_key_value ON track_custom_fields(key, value COLLATE MAC_LOCALIZED);
+        CREATE INDEX IF NOT EXISTS idx_tracks_genre_localized ON tracks(genre_display COLLATE MAC_LOCALIZED);
         """
 
     static let practiceLoopsSchema = """
@@ -592,10 +637,64 @@ public actor LibraryDatabase {
         try? executeRaw(handle, sql: "PRAGMA user_version = \(mark);")
     }
 
-    private static func createSchemaAndSeed(_ handle: OpaquePointer, databaseURL: URL?) throws {
+    /// Whether SQLite calls the file malformed. It is not damaged for sure: see `nameIndexes`.
+    internal static func saysMalformed(_ error: Error) -> Bool {
+        guard case SonoKeepError.databaseError(let message) = error else { return false }
+        return message.contains(String(cString: sqlite3_errstr(SQLITE_CORRUPT)))
+    }
+
+    /// One transaction. When SQLite calls the file malformed, all of it is done once more without the indexes by name, which are
+    /// made anew from the songs after that. When that does not help either, the other indexes are made anew too.
+    internal static func inTransaction<T>(_ handle: OpaquePointer, mayRepeat: Bool = true, _ work: () throws -> T) throws -> T {
+        try executeRaw(handle, sql: "BEGIN IMMEDIATE;")
+        do {
+            let result = try work()
+            try executeRaw(handle, sql: "COMMIT;")
+            return result
+        } catch {
+            try? executeRaw(handle, sql: "ROLLBACK;")
+            guard mayRepeat, saysMalformed(error) else { throw error }
+        }
+        func repeated(reindexing: Bool) throws -> T {
+            try inTransaction(handle, mayRepeat: false) {
+                for name in loadSchemaCatalog(handle).indexes where nameIndexes.contains(" \(name) ") {
+                    try executeRaw(handle, sql: "DROP INDEX \(name);")
+                }
+                if reindexing { try executeRaw(handle, sql: "REINDEX;") }
+                let result = try work()
+                try executeRaw(handle, sql: nameIndexes)
+                return result
+            }
+        }
+        do { return try repeated(reindexing: false) } catch where saysMalformed(error) { return try repeated(reindexing: true) }
+    }
+
+    /// A part of the update that only makes anew what the songs say, or what the user can do without. The library opens without it.
+    private static func optionalStep(_ handle: OpaquePointer, _ name: String, _ work: () throws -> Void) throws {
+        try executeRaw(handle, sql: "SAVEPOINT optional_step;")
+        do {
+            try work()
+            try executeRaw(handle, sql: "RELEASE optional_step;")
+        } catch {
+            // The indexes by name are still there: `inTransaction` does it all once more without them.
+            if saysMalformed(error), loadSchemaCatalog(handle).hasIndex("idx_tracks_sort_title") { throw error }
+            // A full disk ends the whole transaction, and this fails too.
+            try executeRaw(handle, sql: "ROLLBACK TO optional_step; RELEASE optional_step;")
+            logOpening(error, without: name)
+        }
+    }
+
+    internal static func logOpening(_ error: Error, without name: String) {
+        Logger(subsystem: "audio.sonokeep", category: "library").error("Opening went on without \(name, privacy: .public): \(String(describing: error), privacy: .public)")
+    }
+
+    internal static let madeByNewerVersion =
+        "This library was made by a newer version of SonoKeep. Update SonoKeep to open it. Nothing in it was changed."
+
+    internal static func createSchemaAndSeed(_ handle: OpaquePointer, databaseURL: URL?) throws {
         // An older app doesn't know what a newer one keeps in there and could damage it.
         if let stored = storedSchemaVersion(handle), stored > currentSchemaVersion {
-            throw SonoKeepError.databaseError("This library was made by a newer version of SonoKeep. Update SonoKeep to open it. Nothing in it was changed.")
+            throw SonoKeepError.databaseError(madeByNewerVersion)
         }
         if let databaseURL { deleteAbandonedCopies(of: databaseURL) }
         // Fast-path cold open for databases already migrated to currentSchemaVersion:
@@ -808,11 +907,6 @@ public actor LibraryDatabase {
         );
 
         CREATE INDEX IF NOT EXISTS idx_tracks_file_path ON tracks(file_path);
-        CREATE INDEX IF NOT EXISTS idx_tracks_sort_album ON tracks(effective_sort_album COLLATE MAC_LOCALIZED, disc_number, track_number);
-        CREATE INDEX IF NOT EXISTS idx_tracks_sort_album_artist ON tracks(effective_sort_album_artist COLLATE MAC_LOCALIZED, effective_sort_album COLLATE MAC_LOCALIZED);
-        CREATE INDEX IF NOT EXISTS idx_tracks_sort_title ON tracks(effective_sort_title COLLATE MAC_LOCALIZED);
-        CREATE INDEX IF NOT EXISTS idx_tracks_sort_artist ON tracks(effective_sort_artist COLLATE MAC_LOCALIZED);
-        CREATE INDEX IF NOT EXISTS idx_tracks_sort_composer ON tracks(effective_sort_composer COLLATE MAC_LOCALIZED, work COLLATE MAC_LOCALIZED);
         CREATE INDEX IF NOT EXISTS idx_tracks_year ON tracks(year);
         CREATE INDEX IF NOT EXISTS idx_tracks_rating ON tracks(rating);
         CREATE INDEX IF NOT EXISTS idx_tracks_play_count ON tracks(play_count);
@@ -820,7 +914,6 @@ public actor LibraryDatabase {
         CREATE INDEX IF NOT EXISTS idx_tracks_last_played ON tracks(last_played);
         CREATE INDEX IF NOT EXISTS idx_tracks_format ON tracks(format);
         CREATE INDEX IF NOT EXISTS idx_tracks_offline ON tracks(is_offline);
-        CREATE INDEX IF NOT EXISTS idx_tracks_work ON tracks(work COLLATE MAC_LOCALIZED);
 
         CREATE TABLE IF NOT EXISTS track_multi_values (
             track_id TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
@@ -828,7 +921,6 @@ public actor LibraryDatabase {
             value TEXT NOT NULL COLLATE MAC_LOCALIZED
         );
         CREATE INDEX IF NOT EXISTS idx_tmv_track_id ON track_multi_values(track_id);
-        CREATE INDEX IF NOT EXISTS idx_tmv_field_value ON track_multi_values(field, value COLLATE MAC_LOCALIZED);
 
         CREATE TABLE IF NOT EXISTS track_custom_fields (
             track_id TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
@@ -836,7 +928,6 @@ public actor LibraryDatabase {
             value TEXT NOT NULL COLLATE MAC_LOCALIZED
         );
         CREATE INDEX IF NOT EXISTS idx_tcf_track_id ON track_custom_fields(track_id);
-        CREATE INDEX IF NOT EXISTS idx_tcf_key_value ON track_custom_fields(key, value COLLATE MAC_LOCALIZED);
 
         CREATE VIRTUAL TABLE IF NOT EXISTS tracks_fts USING fts5(
             track_id UNINDEXED,
@@ -1123,20 +1214,21 @@ public actor LibraryDatabase {
         try runFTSMigrations(handle)
 
         // Apply idempotent column migrations, v4 -> v5 backfill/legacy-guard, indexes, and version stamp atomically
-        try executeRaw(handle, sql: "BEGIN IMMEDIATE;")
-        do {
+        try inTransaction(handle) {
             try runColumnMigrations(handle)
             try ensureWaveNSchemaLocked(handle)
 
             if isUpgradingFromPreV5 {
                 try backfillV5UserEditedFieldsAndLegacyGuard(handle)
             }
-            try migrateSavedLayoutsToUnifiedV5(handle, isUpgradingFromPreV5: isUpgradingFromPreV5)
-            if preState.hadTracksTable, preState.existingVersion ?? 0 < 8 {
-                try refileSongsWithoutAlbumArtist(handle)
-                try forgetHighRateAnalysis(handle)
+            try optionalStep(handle, "the layouts") {
+                try migrateSavedLayoutsToUnifiedV5(handle, isUpgradingFromPreV5: isUpgradingFromPreV5)
             }
-            try populateLyricsFTSIfNeeded(handle)
+            if preState.hadTracksTable, preState.existingVersion ?? 0 < 8 {
+                try optionalStep(handle, "the album artists") { try refileSongsWithoutAlbumArtist(handle) }
+                try optionalStep(handle, "the sound analysis") { try forgetHighRateAnalysis(handle) }
+            }
+            try optionalStep(handle, "the search in lyrics") { try populateLyricsFTSIfNeeded(handle) }
 
             if isUpgradingFromPreV5 {
                 try executeRaw(handle, sql: "INSERT OR IGNORE INTO schema_version(version, applied_at) VALUES (5, strftime('%s','now'));")
@@ -1147,7 +1239,7 @@ public actor LibraryDatabase {
             CREATE INDEX IF NOT EXISTS idx_tracks_source_offline ON tracks(source_id, is_offline);
             CREATE INDEX IF NOT EXISTS idx_tracks_source_path ON tracks(source_id, file_path);
             DROP INDEX IF EXISTS idx_tracks_source_id;
-            CREATE INDEX IF NOT EXISTS idx_tracks_genre_localized ON tracks(genre_display COLLATE MAC_LOCALIZED);
+            \(nameIndexes)
             CREATE INDEX IF NOT EXISTS idx_tracks_duration ON tracks(duration_seconds);
             CREATE INDEX IF NOT EXISTS idx_tracks_album_type ON tracks(album_type);
             CREATE INDEX IF NOT EXISTS idx_tracks_spectral_verdict ON tracks(spectral_verdict);
@@ -1169,27 +1261,17 @@ public actor LibraryDatabase {
             \(leanIndexes)
             INSERT OR IGNORE INTO schema_version(version, applied_at) VALUES (\(currentSchemaVersion), strftime('%s','now'));
             """)
-
-            try executeRaw(handle, sql: "COMMIT;")
-        } catch {
-            try? executeRaw(handle, sql: "ROLLBACK;")
-            throw error
         }
 
         // Seed built-in virtual tags, layouts, and tag action groups without overwriting user customizations
-        try executeRaw(handle, sql: "BEGIN IMMEDIATE;")
-        do {
-            try seedBuiltIns(handle)
-            try executeRaw(handle, sql: "COMMIT;")
-        } catch {
-            try? executeRaw(handle, sql: "ROLLBACK;")
-            throw error
+        try inTransaction(handle) {
+            try optionalStep(handle, "the built-in tags and layouts") { try seedBuiltIns(handle) }
         }
 
         // Ensure transactional library stats cache is initialized (rebuilding once if migrating a populated v1 DB).
         // This comes last: a database with these numbers counts as finished, so what follows would never be made up for
         // if the app was killed here.
-        try ensureLibraryStatsInitialized(handle)
+        do { try ensureLibraryStatsInitialized(handle) } catch { logOpening(error, without: "the totals") }
     }
 
     private static func existingColumnNames(_ handle: OpaquePointer, table: String) throws -> Set<String> {
@@ -2130,16 +2212,15 @@ public actor LibraryDatabase {
         if joins, transactionDepth > 0 { return try body() }
         let handle = try requireHandle()
         if transactionDepth == 0 {
-            try Self.executeRaw(handle, sql: "BEGIN IMMEDIATE;")
-            transactionDepth = 1
+            defer { transactionDepth = 0 }
             do {
-                let result = try body()
-                try Self.executeRaw(handle, sql: "COMMIT;")
-                transactionDepth = 0
-                return result
+                return try Self.inTransaction(handle, mayRepeat: !isMalformed) {
+                    transactionDepth = 1
+                    return try body()
+                }
             } catch {
-                try? Self.executeRaw(handle, sql: "ROLLBACK;")
-                transactionDepth = 0
+                // It was not the order of names. Each try takes seconds in a large library, so there is no other one.
+                if Self.saysMalformed(error) { isMalformed = true }
                 throw error
             }
         } else {

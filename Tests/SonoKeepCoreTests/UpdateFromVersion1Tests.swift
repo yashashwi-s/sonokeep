@@ -287,7 +287,125 @@ final class UpdateFromVersion1Tests: XCTestCase {
         }
     }
 
+    // MARK: - Opening whatever the rows hold
+
+    /// An index, the search and the totals are made from the songs. Version 1.0 opened a library with damage in one of them every day, the
+    /// update called it damaged and an empty library was shown.
+    func testDamageOutsideOfTheRowsOfTheUserCostsNothing() async throws {
+        try await LibraryDatabase(url: library).close()
+        // A song is counted again when its library was made anew, and these say when.
+        func own(_ url: URL) throws -> [String: [String: String]] {
+            try rows(of: url).filter { !["library_stats", "credit_", "schema_version", "app_preferences", "saved_layouts"].contains(where: $0.key.hasPrefix) }
+        }
+        let expected = try own(library)
+        XCTAssertGreaterThan(expected.count, 60)
+
+        for damaged in ["idx_tracks_sort_album_artist", "idx_tracks_file_path", "idx_play_history_track", "tracks_fts_data", "library_stats_distinct"] {
+            let file = folder.appendingPathComponent("\(damaged)/library.sqlite")
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try run(LibraryOfVersion1.sql, on: file)
+            try fillFirstPage(of: damaged, in: file)
+            let before = try Data(contentsOf: file)
+
+            let database = try LibraryDatabase(url: file)
+            XCTAssertEqual(try own(file), expected, damaged)
+            let settings = try await database.fetchPreferences(), found = try await database.searchTracks(query: "駆ける")
+            check(settings)
+            XCTAssertEqual(found.map(\.id), [id(10)], damaged)
+            let counted = try await database.fetchLibraryStats(), anew = try await database.rebuildLibraryStats()
+            XCTAssertEqual(counted, anew, damaged)
+            XCTAssertEqual(counted.totalTracks, 6, damaged)
+            // Everything can be changed again.
+            for var song in try await database.fetchAllTracks() {
+                song.title = "New"
+                song.albumArtists = ["New"]
+                try await database.upsertTrack(song)
+            }
+            try await database.deleteTracks(ids: [id(10), id(12)])
+            await database.close()
+            XCTAssertTrue(LibraryDatabase.isIntactLibrary(at: file), damaged)
+            // The next start finds nothing to do, and the old file is still there.
+            try await LibraryDatabase(url: file).close()
+            let kept = LibraryDatabase.preMigrationBackupURL(for: file, targetVersion: LibraryDatabase.currentSchemaVersion)
+            XCTAssertEqual(try Data(contentsOf: kept).count, before.count, damaged)
+            let names = try FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path)
+            XCTAssertEqual(names.filter { $0.contains(".tmp-") }, [], damaged)
+        }
+    }
+
+    /// The system can sort "Groß a" before "Große", that before "Grosser", and that before "Groß a". SQLite then does not find a song in
+    /// the index and calls the file malformed: the library did not open after the update, and such songs could not be changed or deleted.
+    func testNamesTheSystemCannotSortKeepNoLibraryClosed() async throws {
+        let words = ["Groß", "Große", "Grosser", "Gross", "Straße", "Strasse", "Weiß", "Weiss", "a", "und", "er", "ﬁn", "fin", "パ", "ハ\u{309A}", "\u{FFFD}", "1"]
+        var state: UInt64 = 7
+        func name() -> String {
+            (0..<3).map { _ in
+                state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+                return words[Int(state >> 33) % words.count]
+            }.joined(separator: state >> 40 & 1 == 0 ? " " : "")
+        }
+        var sql = "CREATE TEMP TABLE song AS SELECT * FROM tracks WHERE id = '\(id(12))';"
+        for number in 1_000..<1_600 {
+            let artist = name(), names = "artist_display = '\(artist) feat. X', artists_json = '[\"\(artist) feat. X\"]', album_artist_display = '\(artist) feat. X'"
+            sql += """
+            UPDATE song SET id = '\(id(number))', file_path = '/\(number).mp3', is_compilation = 0, album_artists_json = '[]', sort_album_artist = NULL, \(names),
+                title = '\(name())', album = '\(name())', effective_sort_title = '\(name())', effective_sort_album = '\(name())',
+                effective_sort_artist = '\(artist) feat. X', effective_sort_album_artist = '\(artist) feat. X';
+            INSERT INTO tracks SELECT * FROM song;
+            """
+        }
+        try run(sql, on: library)
+
+        let database = try LibraryDatabase(url: library)
+        let songs = try await database.fetchAllTracks()
+        XCTAssertEqual(songs.count, 606)
+        XCTAssertEqual(songs.filter { $0.albumArtistDisplay.contains("feat.") }.map(\.albumArtistDisplay), [])
+        for song in songs.prefix(100) {
+            var changed = song
+            changed.title = name()
+            changed.artists = [name()]
+            try await database.upsertTrack(changed)
+        }
+        for song in songs.dropFirst(50).prefix(100) { try await database.deleteTracks(ids: [song.id]) }
+        let left = try await database.fetchAllTracks().count
+        XCTAssertEqual(left, 506)
+        await database.close()
+        // A backup of it can be opened too.
+        try LibraryDatabase.prepareRestoredLibrary(at: library)
+        try await LibraryDatabase(url: library).close()
+    }
+
+    /// Adding up the sizes of the files ended the app at every start.
+    func testNumbersNobodyCanBelieveKeepNoLibraryClosed() async throws {
+        try run("UPDATE tracks SET file_size = 9223372036854775807, play_count = 9223372036854775807, duration_seconds = 9e999, year = -5;", on: library)
+        let database = try LibraryDatabase(url: library)
+        let songs = try await database.fetchAllTracks()
+        XCTAssertEqual(songs.count, 6)
+        for var song in songs {
+            song.title = "New"
+            try await database.upsertTrack(song)
+        }
+        try await database.deleteTracks(ids: songs.map(\.id))
+        let count = try await database.fetchLibraryStats().totalTracks
+        XCTAssertEqual(count, 0)
+        await database.close()
+    }
+
     // MARK: -
+
+    /// Garbage over the first page of an index or a table.
+    private func fillFirstPage(of name: String, in file: URL) throws {
+        let handle = try open(file)
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(handle, "SELECT rootpage FROM sqlite_master WHERE name = '\(name)';", -1, &statement, nil) == SQLITE_OK,
+              let statement, sqlite3_step(statement) == SQLITE_ROW else { throw SonoKeepError.databaseError(name) }
+        let page = LibraryDatabase.columnInt(statement, 0)
+        sqlite3_finalize(statement)
+        sqlite3_close_v2(handle)
+        var bytes = try Data(contentsOf: file)
+        bytes.replaceSubrange(((page - 1) * 4_096)..<(page * 4_096), with: Data(repeating: 0xA5, count: 4_096))
+        try bytes.write(to: file)
+    }
 
     private func id(_ number: Int) -> UUID {
         UUID(uuidString: "00000000-0000-4000-8000-" + String(format: "%012d", number))!
