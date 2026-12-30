@@ -1348,7 +1348,8 @@ extension AppState {
         guard !trimmed.isEmpty, var existing = allBookmarks.first(where: { $0.id == id }), existing.name != trimmed else { return }
         let oldName = existing.name
         existing.name = trimmed
-        guard (try? await database.upsertBookmark(existing)) != nil else { return }
+        let renamed = existing
+        guard await isSaved({ try await database.upsertBookmark(renamed) }) else { return }
         if registerUndo {
             registerLibraryUndo(String(localized: "Rename")) { state in
                 await state.renameBookmark(id: id, newName: oldName, registerUndo: false)

@@ -8104,24 +8104,22 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         showToast(String(localized: "Smart Playlist Created"), detail: name)
     }
 
-    public func upsertTagActionGroup(_ group: TagActionGroup) async {
-        if let primary = primaryState {
-            await primary.upsertTagActionGroup(group)
-            return
-        }
-        try? await database.upsertTagActionGroup(group)
+    @discardableResult
+    public func upsertTagActionGroup(_ group: TagActionGroup) async -> Bool {
+        if let primary = primaryState { return await primary.upsertTagActionGroup(group) }
+        guard await isSaved({ try await database.upsertTagActionGroup(group) }) else { return false }
         let fetched = (try? await database.fetchTagActionGroups()) ?? []
         self.tagActionGroups = fetched.isEmpty ? TagActionGroup.builtIns : fetched
+        return true
     }
 
-    public func deleteTagActionGroup(id: UUID) async {
-        if let primary = primaryState {
-            await primary.deleteTagActionGroup(id: id)
-            return
-        }
-        try? await database.deleteTagActionGroup(id: id)
+    @discardableResult
+    public func deleteTagActionGroup(id: UUID) async -> Bool {
+        if let primary = primaryState { return await primary.deleteTagActionGroup(id: id) }
+        guard await isSaved({ try await database.deleteTagActionGroup(id: id) }) else { return false }
         let fetched = (try? await database.fetchTagActionGroups()) ?? []
         self.tagActionGroups = fetched.isEmpty ? TagActionGroup.builtIns : fetched
+        return true
     }
 
     public func previewTagActionGroup(_ group: TagActionGroup, on tracks: [Track]) throws -> (updatedTracks: [Track], preview: TagDiffPreview) {
@@ -8347,7 +8345,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let oldName = updated.name
         updated.name = trimmed
         updated.updatedAt = Date()
-        guard (try? await database.upsertPracticeLoop(updated)) != nil else { return }
+        let renamed = updated
+        guard await isSaved({ try await database.upsertPracticeLoop(renamed) }) else { return }
         if registerUndo {
             registerLibraryUndo(String(localized: "Rename")) { state in
                 await state.renamePracticeLoop(id: id, name: oldName, registerUndo: false)
