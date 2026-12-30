@@ -580,7 +580,8 @@ public actor LibraryDatabase {
     }
 
     /// Reads along an index: an entry that comes before the one in front of it is out of order. The second column says which
-    /// entries stand in one row at all, the third is the next name in the index, for entries with the same first one. Asking SQL for this took most of a second for each index of a large library.
+    /// entries stand in one row at all, the third is the next name in the index, for entries with the same first one. Asking SQL
+    /// for this took most of a second for each index of a large library.
     private static func isIndexOutOfOrder(_ handle: OpaquePointer, sql: String) -> Bool {
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(handle, sql, -1, &stmt, nil) == SQLITE_OK, let stmt else { return false }
