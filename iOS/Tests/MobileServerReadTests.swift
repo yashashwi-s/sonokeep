@@ -21,6 +21,17 @@ private final class SwitchedMusicServer: URLProtocol, @unchecked Sendable {
     static var songRequests: Int { lock.withLock { songs } }
     static func reset() { lock.withLock { off = false; holding = false; waiting = 0; songs = 0 } }
 
+    /// One second of silence, 8 kHz, mono, 16-bit.
+    private static let silence: Data = {
+        func bytes<T: FixedWidthInteger>(_ value: T) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
+        let size: UInt32 = 16_000
+        var data = Data("RIFF".utf8) + bytes(36 + size) + Data("WAVEfmt ".utf8)
+        data += bytes(UInt32(16)) + bytes(UInt16(1)) + bytes(UInt16(1))
+        data += bytes(UInt32(8_000)) + bytes(UInt32(16_000)) + bytes(UInt16(2)) + bytes(UInt16(16))
+        data += Data("data".utf8) + bytes(size) + Data(count: Int(size))
+        return data
+    }()
+
     override func startLoading() {
         guard let url = request.url else { return }
         if url.path.hasSuffix("/stream") { Self.lock.withLock { Self.songs += 1 } }
@@ -35,11 +46,11 @@ private final class SwitchedMusicServer: URLProtocol, @unchecked Sendable {
         }
         let isSong = url.path.hasSuffix("/stream")
         let body = isSong
-            ? Data(repeating: 1, count: 1_000)
+            ? Self.silence
             : Data(#"{"subsonic-response":{"status":"ok","version":"1.16.1","type":"stub"}}"#.utf8)
         guard let response = HTTPURLResponse(
             url: url, statusCode: 200, httpVersion: "HTTP/1.1",
-            headerFields: ["Content-Type": isSong ? "audio/ogg" : "application/json"]
+            headerFields: ["Content-Type": isSong ? "audio/wav" : "application/json"]
         ) else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: body)
@@ -81,8 +92,8 @@ final class MobileServerReadTests: XCTestCase {
         return store
     }
 
-    private func song(_ id: String) throws -> OpenSubsonicSong {
-        let json = #"{"id":"\#(id)","title":"\#(id)","album":"Album","artist":"Artist","duration":1,"suffix":"flac"}"#
+    private func song(_ id: String, suffix: String = "flac") throws -> OpenSubsonicSong {
+        let json = #"{"id":"\#(id)","title":"\#(id)","album":"Album","artist":"Artist","duration":1,"suffix":"\#(suffix)"}"#
         return try JSONDecoder().decode(OpenSubsonicSong.self, from: Data(json.utf8))
     }
 
@@ -131,7 +142,8 @@ final class MobileServerReadTests: XCTestCase {
             enableSystemIntegration: false
         )
         defer { player.stopPlayback() }
-        await store.playSongs(try (1...6).map { try song("song\($0)") }, via: player)
+        await store.playSongs(try (1...6).map { try song("song\($0)", suffix: "wav") }, via: player)
+        player.pausePlayback()
         let askedForTheNext = await eventually { SwitchedMusicServer.songRequests >= 2 }
         XCTAssertTrue(askedForTheNext)
         try await Task.sleep(for: .milliseconds(500))
