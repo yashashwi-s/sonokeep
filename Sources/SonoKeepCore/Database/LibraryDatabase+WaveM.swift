@@ -462,6 +462,7 @@ extension LibraryDatabase {
         var processedCount = 0
 
         try withTransaction {
+            processedCount = 0
             // Phase 1: Drain coalesced dirty tracks in deterministic track_id order.
             var dirtyBatch: [(trackID: String, revision: Int64)] = []
             do {
@@ -815,7 +816,7 @@ extension LibraryDatabase {
         guard sqlite3_step(stmt) == SQLITE_ROW else { return nil }
         let raw = Self.columnString(stmt, 0)
         if let data = raw.data(using: .utf8),
-           let decoded = try? JSONDecoder().decode(String.self, from: data) {
+           let decoded = try? JSONDecoder().decodeStored(String.self, from: data) {
             return decoded
         }
         return raw.trimmingCharacters(in: CharacterSet(charactersIn: "\""))

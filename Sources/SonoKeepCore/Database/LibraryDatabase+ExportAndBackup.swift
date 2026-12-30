@@ -207,7 +207,8 @@ extension LibraryDatabase {
             }
             try executeRaw(handle, sql: "COMMIT;")
         } catch { throw LibraryFileDamagedError() }
-        guard indexesMatchTheirRows(handle) else { throw LibraryFileDamagedError() }
+        // The full check would still find fault with names the system cannot sort (see `nameIndexes`), and nobody could go back.
+        guard isIntactLibrary(at: url) else { throw LibraryFileDamagedError() }
     }
 
     private nonisolated static let searchTables = ["tracks_fts", "tracks_lyrics_fts"]

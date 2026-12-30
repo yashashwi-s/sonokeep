@@ -638,7 +638,7 @@ extension LibraryDatabase {
     }
 
     private static func decodeWaveLStringArray(_ raw: String) -> [String] {
-        guard let data = raw.data(using: .utf8), let values = try? JSONDecoder().decode([String].self, from: data) else { return [] }
+        guard let data = raw.data(using: .utf8), let values = try? JSONDecoder().decodeStored([String].self, from: data) else { return [] }
         return values
     }
 

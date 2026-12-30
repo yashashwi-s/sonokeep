@@ -420,10 +420,10 @@ public actor LocalAlbumNotesStore {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let list: [AlbumNoteRecord]
-        if let archive = try? decoder.decode(AlbumNotesArchive.self, from: data) {
+        if let archive = try? decoder.decodeStored(AlbumNotesArchive.self, from: data) {
             list = archive.notes
         } else {
-            list = try decoder.decode([AlbumNoteRecord].self, from: data)
+            list = try decoder.decodeStored([AlbumNoteRecord].self, from: data)
         }
 
         var map: [String: AlbumNoteRecord] = [:]

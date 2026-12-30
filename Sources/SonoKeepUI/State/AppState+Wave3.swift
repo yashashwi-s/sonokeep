@@ -809,7 +809,7 @@ extension AppState {
         guard !isUsingInMemoryDatabase, let active = activeLibraryEntry else { return }
         let doc = LibraryCatalogDocument(
             version: 1,
-            activeLibraryID: active.id,
+            activeLibraryID: libraryToTryAgain ?? active.id,
             entries: libraryCatalog
         )
         let encoder = JSONEncoder()
@@ -1535,6 +1535,7 @@ extension AppState {
                 libraryCatalog.append(updatedEntry)
             }
             self.activeLibraryEntry = updatedEntry
+            libraryToTryAgain = nil
             // H7: Increment generation IMMEDIATELY with DB swap BEFORE any subsequent await!
             self.activeLibraryGeneration &+= 1
             self.waveLLibraryGeneration &+= 1

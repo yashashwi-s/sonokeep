@@ -1177,7 +1177,7 @@ extension LibraryDatabase {
             var unusualText: [String] = []
             if Self.hasTwoLatin1Signs(stmt, 10) || Self.hasTwoLatin1Signs(stmt, 11) || Self.hasTwoLatin1Signs(stmt, 12) {
                 unusualText = "\(Self.columnString(stmt, 10))\n\(Self.columnString(stmt, 12))".components(separatedBy: "\n")
-                    + ((try? JSONDecoder().decode([String].self, from: Data(Self.columnString(stmt, 11).utf8))) ?? [])
+                    + ((try? JSONDecoder().decodeStored([String].self, from: Data(Self.columnString(stmt, 11).utf8))) ?? [])
             }
             let fp = TrackScanFingerprint(
                 id: id,
@@ -1644,7 +1644,7 @@ extension LibraryDatabase {
                                     if let json = Self.columnOptionalString(stmt, col),
                                        json.count > 2,
                                        let data = json.data(using: .utf8),
-                                       let arr = try? decoder.decode([String].self, from: data),
+                                       let arr = try? decoder.decodeStored([String].self, from: data),
                                        matcher.matchesAny(arr) {
                                         hit = true
                                         break
@@ -1655,7 +1655,7 @@ extension LibraryDatabase {
                                let json = Self.columnOptionalString(stmt, 19),
                                json.count > 2,
                                let data = json.data(using: .utf8),
-                               let dict = try? decoder.decode([String: [String]].self, from: data) {
+                               let dict = try? decoder.decodeStored([String: [String]].self, from: data) {
                                 for (_, values) in dict {
                                     if matcher.matchesAny(values) {
                                         hit = true
@@ -2251,7 +2251,7 @@ extension LibraryDatabase {
                 if let missing, raw.isEmpty || isJSONArray && raw == "[]" { set.insert(missing) }
                 guard !PlainText.isBlank(raw) else { continue }
                 if isJSONArray, let data = raw.data(using: .utf8),
-                   let arr = try? decoder.decode([String].self, from: data) {
+                   let arr = try? decoder.decodeStored([String].self, from: data) {
                     for item in arr where !item.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         set.insert(item)
                     }
@@ -3600,8 +3600,8 @@ extension LibraryDatabase {
         mutating func recordTrack(_ track: Track, sign: Int) {
             let s = sign >= 0 ? 1 : -1
             tracks += s
-            durationSeconds += Double(s) * track.effectiveDurationSeconds
-            bytes += Int64(s) * track.fileSize
+            durationSeconds += Double(s) * (Track.believableSeconds(track.effectiveDurationSeconds) ?? 0)
+            bytes &+= Int64(s) &* track.fileSize
             let effLossless = track.isLossless || track.format.isLossless
             let effHiRes = track.computedIsHiRes || (effLossless && (track.sampleRate > 48000 || track.bitDepth > 16))
             if effHiRes { hiRes += s }
@@ -3671,8 +3671,9 @@ extension LibraryDatabase {
             let effHiRes = isHiResFlag || format.isDSD || (effLossless && (sampleRate > 48000 || bitDepth > 16))
 
             tracks += s
-            durationSeconds += Double(s) * effDuration
-            bytes += Int64(s) * fileSize
+            // A length or size nobody can believe must neither end the app at every start nor keep the totals from being saved.
+            durationSeconds += Double(s) * (Track.believableSeconds(effDuration) ?? 0)
+            bytes &+= Int64(s) &* fileSize
             if effHiRes { hiRes += s }
             if effLossless { lossless += s }
             if isOffline { offline += s }
@@ -3753,29 +3754,34 @@ extension LibraryDatabase {
         name.utf8.allSatisfy { $0 < 0x80 } ? name : name.precomposedStringWithCanonicalMapping
     }
 
+    private static func countAllSongs(_ handle: OpaquePointer) throws -> LibraryStatsDelta {
+        var scanStmt: OpaquePointer?
+        let scanSQL = """
+        SELECT duration_seconds, cue_start_seconds, cue_end_seconds, file_size,
+               is_hires, is_lossless, format, sample_rate, bit_depth, is_offline, is_corrupt,
+               album, is_compilation, album_artist_display, artists_json, genres_json
+        FROM tracks;
+        """
+        guard sqlite3_prepare_v2(handle, scanSQL, -1, &scanStmt, nil) == SQLITE_OK,
+              let stmt = scanStmt else {
+            throw SonoKeepError.databaseError(errorMessage(handle))
+        }
+        defer { sqlite3_finalize(stmt) }
+
+        var delta = LibraryStatsDelta()
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            delta.recordSQLRow(stmt, startCol: 0, sign: 1)
+        }
+        return delta
+    }
+
     @discardableResult
     internal static func rebuildLibraryStatsCache(_ handle: OpaquePointer) throws -> LibraryStats {
         try executeRaw(handle, sql: "BEGIN IMMEDIATE;")
         do {
             try executeRaw(handle, sql: "DELETE FROM library_stats_distinct;")
 
-            var scanStmt: OpaquePointer?
-            let scanSQL = """
-            SELECT duration_seconds, cue_start_seconds, cue_end_seconds, file_size,
-                   is_hires, is_lossless, format, sample_rate, bit_depth, is_offline, is_corrupt,
-                   album, is_compilation, album_artist_display, artists_json, genres_json
-            FROM tracks;
-            """
-            guard sqlite3_prepare_v2(handle, scanSQL, -1, &scanStmt, nil) == SQLITE_OK,
-                  let stmt = scanStmt else {
-                throw SonoKeepError.databaseError(errorMessage(handle))
-            }
-            defer { sqlite3_finalize(stmt) }
-
-            var delta = LibraryStatsDelta()
-            while sqlite3_step(stmt) == SQLITE_ROW {
-                delta.recordSQLRow(stmt, startCol: 0, sign: 1)
-            }
+            let delta = try countAllSongs(handle)
 
             // Two names that are one to SQLite are counted together. A count must never keep a library from opening.
             var insDistStmt: OpaquePointer?
@@ -4011,7 +4017,16 @@ extension LibraryDatabase {
             )
         }
 
-        return try rebuildLibraryStats()
+        do { return try rebuildLibraryStats() } catch {
+            // The totals can't be saved. That is no reason to show an empty library: they are counted for now.
+            let songs = try Self.countAllSongs(try requireHandle())
+            return LibraryStats(
+                totalTracks: songs.tracks, totalAlbums: songs.albumRefs.count, totalArtists: songs.artistRefs.count,
+                totalGenres: songs.genreRefs.count, totalDurationSeconds: songs.durationSeconds, totalBytes: songs.bytes,
+                hiResTrackCount: songs.hiRes, losslessTrackCount: songs.lossless, offlineTrackCount: songs.offline,
+                corruptTrackCount: songs.corrupt
+            )
+        }
     }
 
     public func fetchAlbums(tracks: [Track]? = nil) throws -> [AlbumSummary] {
