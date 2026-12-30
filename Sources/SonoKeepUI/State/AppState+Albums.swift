@@ -568,11 +568,22 @@ public final class AlbumGridViewModel: ObservableObject {
         return rows
     }
 
+    /// The songs read before, unless a search has changed which of them the album shows since.
+    private func cachedSongs(of album: AlbumSummaryCardModel) -> [Track]? {
+        guard let cached = expandedTracksCache[album.id], Self.areSongs(cached, of: album) else { return nil }
+        return cached
+    }
+
+    /// In a small library an album knows its songs. A search leaves only the found ones in it.
+    private static func areSongs(_ tracks: [Track], of album: AlbumSummaryCardModel) -> Bool {
+        album.trackIDs.isEmpty || tracks.lazy.map(\.id).elementsEqual(album.trackIDs)
+    }
+
     /// Loads the tracks for a specific album on demand via indexed SQLite lookup (`fetchTracksForAlbum`)
     /// or `tracksByID` in small-library mode, with a bounded LRU cache.
     public func loadTracks(for album: AlbumSummaryCardModel, appState: AppState) async -> [Track] {
         invalidateTrackCacheIfRevisionsChanged(appState: appState)
-        if let cached = expandedTracksCache[album.id] {
+        if let cached = cachedSongs(of: album) {
             return cached
         }
 
@@ -629,7 +640,7 @@ public final class AlbumGridViewModel: ObservableObject {
 
         expandedAlbumID = album.id
         invalidateTrackCacheIfRevisionsChanged(appState: appState)
-        if let cached = expandedTracksCache[album.id] {
+        if let cached = cachedSongs(of: album) {
             detailTask = nil
             showOpenAlbum(cached)
             lastDetailLoadDurationMs = 0
@@ -678,7 +689,7 @@ public final class AlbumGridViewModel: ObservableObject {
         if expandedAlbumID != album.id { expandedAlbumTracks = [] }
         expandedAlbumID = album.id
         invalidateTrackCacheIfRevisionsChanged(appState: appState)
-        if let cached = expandedTracksCache[album.id] {
+        if let cached = cachedSongs(of: album) {
             showOpenAlbum(cached)
             lastDetailLoadDurationMs = 0
             return
@@ -860,7 +871,7 @@ public final class AlbumGridViewModel: ObservableObject {
 
         if let expandedID = expandedAlbumID {
             if let matchingCard = built.albums.first(where: { $0.id == expandedID }) {
-                if openAlbumIsOutdated || expandedAlbumTracks.isEmpty {
+                if openAlbumIsOutdated || !Self.areSongs(expandedAlbumTracks, of: matchingCard) {
                     await expandAlbum(matchingCard, appState: appState)
                 }
             } else {
@@ -939,7 +950,8 @@ public final class AlbumGridViewModel: ObservableObject {
             cards.sort { lhs, rhs in
                 let c = lhs.albumArtist.localizedStandardCompare(rhs.albumArtist)
                 if c != .orderedSame { return c == .orderedAscending }
-                if let y1 = lhs.year, let y2 = rhs.year, y1 != y2 { return y1 < y2 }
+                let y1 = lhs.year ?? Int.max, y2 = rhs.year ?? Int.max
+                if y1 != y2 { return y1 < y2 }
                 return lhs.album.localizedStandardCompare(rhs.album) == .orderedAscending
             }
         case .title:
