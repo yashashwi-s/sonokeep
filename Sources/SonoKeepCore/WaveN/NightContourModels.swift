@@ -262,6 +262,13 @@ public enum HearingDoseMath: Sendable {
         return String(format: "%04d-%02d-%02d", y, m, d)
     }
 
+    /// `record` if it is about the day of `now`. After midnight the last one is about yesterday until something is played.
+    public static func todaysRecord(
+        _ record: HearingDoseDailyRecord?, now: Date = Date(), calendar: Calendar = .gregorianHere
+    ) -> HearingDoseDailyRecord? {
+        record?.dayKey == dayKey(for: now, calendar: calendar) ? record : nil
+    }
+
     /// NIOSH daily dose percentage contributed by `seconds` at `atSPLdB`.
     public static func nioshDosePercent(seconds: Double, atSPLdB: Double) -> Double {
         guard seconds.isFinite, seconds > 0, atSPLdB.isFinite else { return 0.0 }

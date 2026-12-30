@@ -115,4 +115,51 @@ final class RandomStatisticsTests: XCTestCase {
             if testRun?.failureCount ?? 0 > 0 { return }
         }
     }
+
+    /// A folder taken out of the library and added again: the same songs have new rows, and the plays before keep the old ones.
+    func testPlaysOfSongsThatWereRemovedCountForTheSameSongAndArtist() {
+        func song(_ title: String, artist: String, album: String, cover: String) -> Track {
+            Track(filePath: "/m/\(title).flac", format: .flac, durationSeconds: 200, artworkHash: cover, title: title, artists: [artist],
+                  album: album, albumArtists: ["Daft Punk"])
+        }
+        let here = song("Instant Crush", artist: "Daft Punk feat. Julian Casablancas", album: "Random Access Memories", cover: "ram")
+        let other = song("Aerodynamic", artist: "Daft Punk", album: "Discovery", cover: "discovery")
+        func plays(_ count: Int, id: UUID, title: String, artist: String, album: String) -> [PlayHistoryEntry] {
+            (0..<count).map {
+                PlayHistoryEntry(trackID: id, trackTitle: title, artistDisplay: artist, album: album,
+                                 playedAt: Date(timeIntervalSince1970: 1_798_000_000 + Double($0) * 600), durationPlayedSeconds: 200, completed: true)
+            }
+        }
+        let events = plays(3, id: here.id, title: here.title, artist: here.artistDisplay, album: here.album)
+            + plays(4, id: UUID(), title: here.title, artist: here.artistDisplay, album: here.album)
+            + plays(2, id: other.id, title: other.title, artist: other.artistDisplay, album: other.album)
+            + plays(2, id: UUID(), title: "Get Lucky", artist: "Daft Punk feat. Pharrell Williams", album: here.album)
+            + plays(1, id: UUID(), title: "Track 01", artist: "", album: "")
+            + plays(1, id: UUID(), title: "Track 01", artist: "", album: "")
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let nameless = Track(filePath: "/m/x.flac", title: "Track 01")
+        let report = YearInReviewService().computeReport(year: 2026, playEvents: events, libraryTracks: [here, other, nameless], calendar: calendar)
+        XCTAssertEqual(report.totalPlayCount, 13)
+        XCTAssertEqual(report.topTracks.first?.trackID, here.id)
+        XCTAssertEqual(report.topTracks.first?.playCount, 7, "The song stood in the list twice")
+        XCTAssertEqual(report.topTracks.filter { $0.title == "Track 01" }.map(\.playCount), [1, 1], "Without an artist the title says nothing")
+        XCTAssertEqual(report.topArtists.first?.artist, "Daft Punk")
+        XCTAssertEqual(report.topArtists.first?.playCount, 11, "A guest made a second artist of them")
+        XCTAssertEqual(report.topAlbums.first?.album, "Random Access Memories")
+        XCTAssertEqual(report.topAlbums.first?.playCount, 9)
+        XCTAssertEqual(report.topAlbums.count, 2)
+    }
+
+    /// With the app open overnight, the minutes of yesterday stood there as "today" until something was played.
+    func testTheHearingDoseOfYesterdayIsNotTheOneOfToday() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Berlin"))
+        let evening = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 23, minute: 59)))
+        let record = HearingDoseDailyRecord(dayKey: HearingDoseMath.dayKey(for: evening, calendar: calendar), listeningSeconds: 3_600,
+                                            estimatedEquivalentSPLdB: 80, nioshDosePercent: 5, whoDosePercent: 10, updatedAt: evening)
+        XCTAssertEqual(HearingDoseMath.todaysRecord(record, now: evening, calendar: calendar), record)
+        XCTAssertNil(HearingDoseMath.todaysRecord(record, now: evening.addingTimeInterval(120), calendar: calendar))
+        XCTAssertNil(HearingDoseMath.todaysRecord(nil, now: evening, calendar: calendar))
+    }
 }

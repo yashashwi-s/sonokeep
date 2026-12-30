@@ -289,6 +289,16 @@ public struct YearInReviewService: Sendable {
     ) -> YearInReviewReport {
         let tracksByID = Dictionary(libraryTracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
+        // A folder that was removed and added again has new rows for the same songs. What was played before belongs to them,
+        // otherwise a song stands in the list twice and its album without a cover.
+        func nameKey(_ title: String, _ artist: String, _ album: String) -> String {
+            [title, artist, album].map(AlbumGrouper.normalizeGroupingToken).joined(separator: "|")
+        }
+        let isAnySongGone = playEvents.contains { tracksByID[$0.trackID] == nil && !$0.artistDisplay.isEmpty }
+        let tracksByName = isAnySongGone ? Dictionary(
+            libraryTracks.map { (nameKey($0.displayTitle, $0.artistDisplay, $0.album), $0) }, uniquingKeysWith: { first, _ in first }
+        ) : [:]
+
         let yearEvents = playEvents.filter { $0.completed && calendar.component(.year, from: $0.playedAt) == year }
         let prevYearCount = playEvents.filter { $0.completed && calendar.component(.year, from: $0.playedAt) == (year - 1) }.count
         let deltaPercent: Double? = prevYearCount > 0
@@ -337,6 +347,8 @@ public struct YearInReviewService: Sendable {
 
         for event in yearEvents {
             let track = tracksByID[event.trackID]
+                ?? (event.artistDisplay.isEmpty ? nil : tracksByName[nameKey(event.trackTitle, event.artistDisplay, event.album)])
+            let songID = track?.id ?? event.trackID
             let playedDuration: Double
             if event.durationPlayedSeconds > 0 {
                 playedDuration = event.durationPlayedSeconds
@@ -365,7 +377,7 @@ public struct YearInReviewService: Sendable {
             // Artist / Album / Track aggregation
             let artistName: String = {
                 if let t = track, !t.albumArtistDisplay.isEmpty { return t.albumArtistDisplay }
-                if !event.artistDisplay.isEmpty { return event.artistDisplay }
+                if !event.artistDisplay.isEmpty { return AlbumGrouper.withoutGuests(event.artistDisplay) }
                 return String(localized: "Unknown Artist")
             }()
             // A compilation is an album by "Various Artists", but its plays belong to the artists on it.
@@ -392,15 +404,15 @@ public struct YearInReviewService: Sendable {
                 albEntry.plays += 1
                 albEntry.seconds += playedDuration
                 if albEntry.artworkHash == nil { albEntry.artworkHash = artHash }
-                albEntry.trackIDs.insert(event.trackID)
+                albEntry.trackIDs.insert(songID)
                 albumStats[key] = albEntry
             }
 
-            var tEntry = trackStats[event.trackID] ?? (titleName, creditedArtist, albumName, 0, 0, artHash, key)
+            var tEntry = trackStats[songID] ?? (titleName, creditedArtist, albumName, 0, 0, artHash, key)
             tEntry.plays += 1
             tEntry.seconds += playedDuration
             if tEntry.artworkHash == nil { tEntry.artworkHash = artHash }
-            trackStats[event.trackID] = tEntry
+            trackStats[songID] = tEntry
 
             // Format, Hi-Res purity & DR14
             if let track {

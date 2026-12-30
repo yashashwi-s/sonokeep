@@ -433,7 +433,7 @@ private struct HearingDoseObserverCard: View {
     let hairlineHeight: CGFloat
 
     var body: some View {
-        let record = playbackProgress.todayHearingDose ?? fallbackRecord
+        let record = HearingDoseMath.todaysRecord(playbackProgress.todayHearingDose ?? fallbackRecord)
         let nioshPct = record?.nioshDosePercent ?? 0.0
         let whoPct = record?.whoDosePercent ?? 0.0
         let minutes = Int(clamped: ((record?.listeningSeconds ?? 0.0) / 60.0).rounded())
