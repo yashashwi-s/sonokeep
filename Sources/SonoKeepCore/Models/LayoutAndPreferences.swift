@@ -332,6 +332,21 @@ public struct WorkspaceLayout: Codable, Sendable, Hashable, Identifiable {
         return next
     }
 
+    /// Version 1.0 had one list of songs for Classic, Browser, Gallery and Focus, now each layout has its own. Takes over the
+    /// columns, their order, groups and sorting from the layout that had them, unless this layout has columns of its own.
+    func takingSongList(of other: WorkspaceLayout) -> WorkspaceLayout {
+        guard columns == TableColumnConfig.defaults, !other.columns.isEmpty else { return self }
+        var next = self
+        next.columns = other.columns
+        next.groupByField = other.groupByField
+        next.sortColumnID = other.sortColumnID
+        next.sortAscending = other.sortAscending
+        if other.columnBrowserPanes != Self.canonicalBuiltIn(for: .songs).columnBrowserPanes {
+            next.columnBrowserPanes = other.columnBrowserPanes
+        }
+        return next
+    }
+
     public var showInspector: Bool {
         get { rightPanel == .artworkInspector }
         set {
