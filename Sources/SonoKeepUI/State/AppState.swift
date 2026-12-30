@@ -8399,8 +8399,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
         do {
             // Only when the drive is back. Songs whose files are gone would else be shown, and told to the phone, at every scan.
-            if try await db.fetchSource(id: source.id)?.isOnline != true {
+            let stored = try await db.fetchSource(id: source.id)
+            if stored?.isOnline != true {
                 try await db.markSourceOffline(sourceID: source.id, isOffline: false)
+                // The scan finds these files unchanged and shows none of them again, so the lists would keep them as away.
+                if stored != nil { await reloadTracksFromDatabase() }
             }
             let manifest = try await db.fetchScanManifest(sourceID: source.id)
             var overlapping: [TrackScanFingerprint] = []
