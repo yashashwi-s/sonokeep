@@ -34,7 +34,7 @@ public final class NowPlayingController {
     private var commandTokens: [(MPRemoteCommand, Any)] = []
     private var currentTrackID: UUID?
     private var cachedArtworkHash: String?
-    private var cachedArtwork: MPMediaItemArtwork?
+    private(set) var cachedArtwork: MPMediaItemArtwork?
     private var skipIntervalsEnabled: Bool = false
     private var skipIntervalSeconds: Double = 15.0
 

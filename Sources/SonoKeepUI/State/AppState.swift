@@ -6959,11 +6959,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 return
             }
             self.artworkCache.store(hash: hash, data: data)
-            self.updateExternalNowPlaying()
+            self.updateExternalNowPlaying(cover: data)
         }
     }
 
-    func updateExternalNowPlaying() {
+    /// `cover` is the picture of this song that was just read. The cache keeps none over 12 MB, but Control Center can show it.
+    func updateExternalNowPlaying(cover: Data? = nil) {
         let place = placeForControlCenter
         if let station = internetRadioPlayer.systemStation {
             let song = internetRadioPlayer.announcedSong
@@ -6973,7 +6974,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         } else {
             // After a song without a cover the one before may be needed again, and the cache may have let its cover go.
             if coverAskedForControlCenter != currentTrack?.artworkHash { coverAskedForControlCenter = nil }
-            let artData = currentTrack?.artworkHash.flatMap { artworkCache.cachedRawData(hash: $0) }
+            let artData = currentTrack?.artworkHash.flatMap { artworkCache.cachedRawData(hash: $0) } ?? cover
             if artData == nil, let track = currentTrack, let hash = track.artworkHash, !hash.isEmpty {
                 loadCoverForControlCenter(of: track, hash: hash)
             }
