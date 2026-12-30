@@ -110,6 +110,19 @@ final class PlaceInRecordingTests: XCTestCase {
         await assertGoesOn(in: songs[0])
     }
 
+    /// The only output is gone, for example because the sound service of macOS starts again. Play began at 0:00.
+    func testPlayGoesOnWhereTheLastOutputWasLost() async throws {
+        let songs = try await playRecording()
+        await eventually { self.state.lastObservedPlaybackTime >= 30 }
+        state.playbackEngine.onOutputDeviceLostStop?("DAC")
+        XCTAssertEqual(state.currentTimeSeconds, 30, accuracy: 3)
+        try await eventually { try await self.savedPlace(of: songs[0]) > 0 }
+        await eventually { self.state.playbackStatus == .stopped }
+        XCTAssertEqual(state.currentTimeSeconds, 30, accuracy: 3)
+        state.togglePlayPause()
+        await assertGoesOn(in: songs[0])
+    }
+
     /// Compare A/B and the blind test use the same engine, which forgot the recording.
     func testListeningToAComparisonKeepsThePlace() async throws {
         let songs = try await playRecording()

@@ -3819,7 +3819,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
         playbackEngine.onSleepTimerExpired = { [weak self] in
             // At once and not in the task: by then the stopped engine has reported 0:00.
-            self?.savePlaceAtSleep()
+            self?.savePlaceOfStoppedEngine()
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 // With only the radio on, the engine reports the end as early as the fade-out has to begin.
@@ -3846,6 +3846,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
 
         playbackEngine.onOutputDeviceLostStop = { [weak self] disconnectedName in
+            // At once, before the time of the stopped engine arrives. Play goes on in the same song from where it stopped.
+            if let self, !self.isABXBlindSessionActive {
+                self.savePlaceOfStoppedEngine()
+                let place = self.lastObservedPlaybackTime
+                if place > 0, self.placeToStart == nil, let shown = self.currentTrack, self.queueManager.currentTrackID == shown.id {
+                    self.wait(in: shown, at: place)
+                }
+            }
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.endAlbumSessionOnInterrupt()
@@ -6896,9 +6904,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
-    /// The sleep timer stops the engine by itself, so nothing else saves how far a long recording got and how long it was
-    /// heard. A song that ended with the timer is past the part that counts as its end, and that clears its place.
-    private func savePlaceAtSleep() {
+    /// The sleep timer and an output that is lost stop the engine by themselves, so nothing else saves how far a long
+    /// recording got and how long it was heard. A song that ended with the timer is past the part that counts as its end, and
+    /// that clears its place.
+    private func savePlaceOfStoppedEngine() {
         guard let track = currentTrack, placeToStart == nil, !isNeedleDropActive, lastObservedPlaybackTime > 0 else { return }
         let resume = rememberResumePosition(
             for: track, elapsedSeconds: lastObservedPlaybackTime, durationSeconds: track.effectiveDurationSeconds
