@@ -217,4 +217,32 @@ final class DriveJourneyTests: XCTestCase {
         XCTAssertEqual(songs.map(\.isOffline), [false, false])
         XCTAssertTrue(songs.allSatisfy { $0.filePath.hasSuffix("/New/album.wav") })
     }
+
+    /// Copied to the new drive, then deleted on the old one, and SonoKeep only sees that at the next scan.
+    func testASongMovedToAnotherDriveUnseenTakesItsStarsAlong() async throws {
+        var sources: [LibrarySource] = []
+        for name in ["One", "Two"] {
+            let folder = root.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            sources.append(LibrarySource(name: name, rootPath: folder.path, watchEnabled: false, lastScanDate: Date()))
+            try await state.database.upsertSource(sources[sources.count - 1])
+        }
+        state.sources = try await state.database.fetchSources()
+        let old = root.appendingPathComponent("One/a.wav"), new = root.appendingPathComponent("Two/a.wav")
+        try TestFixtures.writeTaggedWAV(to: old, title: "A", durationSeconds: 0.1)
+        try TestFixtures.writeTaggedWAV(to: root.appendingPathComponent("One/b.wav"), title: "B", durationSeconds: 0.2)
+        await state.scanSource(sources[0])
+        let scanned = try await state.database.fetchAllTracks()
+        for row in scanned { await state.setTrackRating(trackID: row.id, rating: 80) }
+        try FileManager.default.copyItem(at: old, to: new)
+        await state.scanSource(sources[1])
+        try FileManager.default.removeItem(at: old)
+        await state.scanSource(sources[0])
+
+        let left = try await state.database.fetchAllTracks()
+        XCTAssertEqual(Set(left.map(\.filePath)), [new.path, root.appendingPathComponent("One/b.wav").path])
+        XCTAssertEqual(left.map(\.rating), [80, 80])
+        XCTAssertEqual(left.map(\.isOffline), [false, false])
+        XCTAssertEqual(Set(state.allTracks.map(\.id)), Set(left.map(\.id)))
+    }
 }

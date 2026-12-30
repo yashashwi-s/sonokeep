@@ -8877,7 +8877,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 if mayNotBeRead { unreadableSourceIDs.insert(source.id) } else { unreadableSourceIDs.remove(source.id) }
             }
 
-            let scanSummary = try await Task.detached(priority: .userInitiated) { [weak self] () -> (importedCount: Int, skippedUnchangedCount: Int, markedOfflineCount: Int, disconnectedMidScan: Bool, replacedTrackIDs: Set<UUID>, movedFiles: Bool, filesRead: Int, stopped: Bool) in
+            let scanSummary = try await Task.detached(priority: .userInitiated) { [weak self] () -> (importedCount: Int, skippedUnchangedCount: Int, markedOfflineCount: Int, disconnectedMidScan: Bool, replacedTrackIDs: Set<UUID>, movedFiles: Bool, filesRead: Int, stopped: Bool, missing: [Track]) in
                 let fm = FileManager.default
                 var manifestByKey: [String: [TrackScanFingerprint]] = [:]
                 manifestByKey.reserveCapacity(manifest.count)
@@ -9429,6 +9429,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 // unplugged mid-scan never erroneously marks existing tracks offline.
                 let sourceStillOnline = !disconnectedMidScan && FolderWatcher.isSourceOnline(source)
                 var markedOfflineCount = 0
+                var missing: [Track] = []
                 if sourceStillOnline, !stopped {
                     // Mark previously indexed tracks in this source whose files were removed on disk as offline
                     // Nobody knows what is in a folder that may not be read, so its songs stay as they are.
@@ -9469,6 +9470,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                                 }
                                 try? await db.upsertScannedTracks(markedOffline)
                                 markedOfflineCount += markedOffline.count
+                                missing += markedOffline
                             }
                             offset = end
                         }
@@ -9484,7 +9486,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     }
                 }
 
-                return (importedCount, skippedUnchangedCount, markedOfflineCount, !sourceStillOnline, Set(replacedRows.keys).union(mergedRows.keys), movedFiles, filesRead, stopped)
+                return (importedCount, skippedUnchangedCount, markedOfflineCount, !sourceStillOnline, Set(replacedRows.keys).union(mergedRows.keys), movedFiles, filesRead, stopped, missing)
             }.value
 
             // H2: Re-check source reachability BEFORE saving `isOnline = true` or reporting "Scan Complete".
@@ -9497,6 +9499,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             if scanSummary.movedFiles {
                 self.tagTransactions = (try? await db.fetchTagTransactions(limit: 100)) ?? self.tagTransactions
+            }
+
+            // Moved to another drive on another computer, or while nobody watched: the copy came into the library first.
+            if isStillThere, !scanSummary.missing.isEmpty, sources.count > 1 {
+                await handOver(scanSummary.missing, toFreshCopiesIn: db, addedSince: .distantPast) { self.database === db && !self.isSwitchingLibrary }
             }
 
             // The folder may have been changed, or removed, while the scan was running. A removed one must not come back.
