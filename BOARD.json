@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-30T04:13:31Z",
-  "now": "The iPhone passed all tests with the thirty-second version. On the Mac a new test waited for ever and stopped the run; the test is repaired, and from now on a test that hangs is named. The thirty-third version is being tested. The thirty-first stays the safe one.",
+  "updated": "2026-12-30T06:09:23Z",
+  "now": "The iPhone passed all tests with the thirty-third version. On the Mac a test showed that a drive that does not answer could hold up the whole app; that is repaired in the thirty-fourth version, which is being tested. The thirty-first stays the safe one.",
   "limits": {
-    "at": "2026-12-30T04:13:29Z",
-    "window": 67,
-    "reset": "2026-12-30T05:30:00Z",
-    "week": 49
+    "at": "2026-12-30T06:09:21Z",
+    "window": 15,
+    "reset": "2026-12-30T10:30:00Z",
+    "week": 54
   },
   "cards": [
     {
@@ -986,6 +986,65 @@
       "media": [],
       "comments": [],
       "updated": "2026-12-30T04:13:31Z"
+    },
+    {
+      "id": "ALL-69",
+      "title": "Files keep their names and nothing hidden stays behind",
+      "type": "bug",
+      "status": "testing",
+      "note": "A song without a title was renamed to Unknown when its folder is organized by the app, even by a scan alone; now it keeps its file name. Long names can change their capitals. Saving the times of lyrics no longer deletes lines without a time. Of two versions of a song with very different lengths none is offered for the Trash any more because of a third one of unknown length.",
+      "commits": [
+        "6c3975c1",
+        "883a5956",
+        "79297df6"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T06:09:23Z"
+    },
+    {
+      "id": "ALL-70",
+      "title": "Moving, importing and shrinking covers is saved whole or not at all",
+      "type": "bug",
+      "status": "testing",
+      "note": "A song whose file was found again could be in the library twice when the disk was full at that moment. Covers made smaller in many songs go back when the library cannot be saved. An import that worked is not called failed any more.",
+      "commits": [
+        "bdf4ffbb",
+        "369fad54",
+        "d806f087",
+        "96e260ac",
+        "88335170"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T06:09:23Z"
+    },
+    {
+      "id": "ALL-71",
+      "title": "All test benches ran again on the app of this morning",
+      "type": "test",
+      "status": "testing",
+      "note": "450 updates from the versions in the store, nearly all of them cut off, and 110 with a full disk: nothing was lost. 5,000 music files changed and read again by other programs, 3,849 drives pulled out, 40 albums bit for bit the same with all effects off. 132 measurements with 200,000 songs take 38 seconds together, in the store version 71. One new slowness was found and repaired: far places in a large library are there at once again.",
+      "commits": [
+        "baf6c2e8"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T06:09:23Z"
+    },
+    {
+      "id": "ALL-72",
+      "title": "A drive that does not answer no longer holds up the app",
+      "type": "bug",
+      "status": "testing",
+      "note": "Found on the test Mac: two clicks on songs of a network drive that did not answer were enough to stop everything else in the app, on a larger Mac a few more. Songs, waveforms, lyrics and covers are now opened beside the rest of the app. A new test clicks through five songs of such a drive and expects the library to answer within two seconds.",
+      "commits": [
+        "17f1b582",
+        "c8d91e4e"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T06:09:23Z"
     }
   ],
   "replies": []
