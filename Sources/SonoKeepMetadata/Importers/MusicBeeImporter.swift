@@ -37,7 +37,7 @@ public enum ImporterPathRemapper {
             working = String(working.dropFirst(lower.hasPrefix("file://localhost/") ? "file://localhost".count : "file://".count))
             // An address never has a backslash. A path with one is written as it is, and "100%25.flac" is its name.
             if !working.contains("\\") { working = working.removingPercentEncoding ?? working }
-        } else if working.prefixMatch(of: #/[A-Za-z][A-Za-z0-9+.\-]+:\/\//#) != nil {
+        } else if working.contains("://"), working.prefixMatch(of: #/[A-Za-z][A-Za-z0-9+.\-]+:\/\//#) != nil {
             // A radio stream or a file inside an archive ("unpack://zip|...") is no file on this Mac
             return ("", false)
         }
