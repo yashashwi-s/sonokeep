@@ -303,7 +303,7 @@ public struct MobileYearsAndFormatsView: View {
             } else {
                 MobilePlayShuffleBar(playTitle: "Play All", isDisabled: false, regularMaxWidth: 380,
                                      onPlay: { store.play(tracks: tracks) },
-                                     onShuffle: { store.play(tracks: tracks.shuffled()) })
+                                     onShuffle: { store.playShuffled(tracks: tracks) })
                 Button {
                     store.addToQueue(tracks)
                     MobileHaptics.queueAdded()

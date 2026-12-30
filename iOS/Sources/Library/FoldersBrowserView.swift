@@ -334,7 +334,7 @@ public struct FolderNodeDetailView: View {
                                 onShuffle: {
                                     let tracks = current.allTracksRecursive
                                     guard !tracks.isEmpty else { return }
-                                    store.play(tracks: tracks.shuffled(), startingAt: 0)
+                                    store.playShuffled(tracks: tracks)
                                 }
                             )
                             .mobilePlayBarRow()

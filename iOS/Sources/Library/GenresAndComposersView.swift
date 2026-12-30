@@ -149,7 +149,7 @@ private struct ComposerWorks: View {
                 MobileList {
                     MobilePlayShuffleBar(playTitle: "Play All", isDisabled: tracks.isEmpty,
                                          onPlay: { store.play(tracks: tracks) },
-                                         onShuffle: { store.play(tracks: tracks.shuffled()) })
+                                         onShuffle: { store.playShuffled(tracks: tracks) })
                         .mobilePlayBarRow()
                     Section("Works") {
                         ForEach(composer.works) { work in
