@@ -4008,7 +4008,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
             // Open decoder off the main thread, and off the few threads that everything awaited shares
             var (openedDecoder, effectiveStartSeconds): (any PCMStreamDecoder, Double) = try await Task.detached(priority: .userInitiated) {
-                try await FileReading.run {
+                try await FileReading.run(toPlay: true) {
                     let dec = try AudioDecoderFactory.open(
                         track: track,
                         preferDoP: wantDoP,
@@ -4270,7 +4270,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         generation: UInt64
     ) async throws -> (any PCMStreamDecoder)? {
         let pcmDecoder: any PCMStreamDecoder = try await Task.detached(priority: .userInitiated) {
-            try await FileReading.run {
+            try await FileReading.run(toPlay: true) {
                 let dec = try AudioDecoderFactory.open(
                     track: track,
                     preferDoP: false,

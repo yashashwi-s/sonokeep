@@ -28,6 +28,28 @@ final class FileReadingTests: XCTestCase {
         }
     }
 
+    /// More lyrics, covers and waveforms on a drive that hangs than can wait at once, and then a click on a song of this Mac.
+    func testASongToPlayDoesNotStandInLineBehindReadsThatHang() async {
+        let gate = DispatchSemaphore(value: 0)
+        let started = expectation(description: "All that can wait at once wait")
+        started.expectedFulfillmentCount = FileReading.threadCount
+        started.assertForOverFulfill = false
+        let count = FileReading.threadCount + 8
+        let reads = (0..<count).map { number in
+            Task.detached(priority: .userInitiated) { await FileReading.run { started.fulfill(); gate.wait(); return number } }
+        }
+        await fulfillment(of: [started], timeout: 20)
+        let opened = expectation(description: "The song opens")
+        let song = Task.detached(priority: .userInitiated) { await FileReading.run(toPlay: true) { opened.fulfill() } }
+        await fulfillment(of: [opened], timeout: 5)
+        for _ in reads { gate.signal() }
+        await song.value
+        for (number, read) in reads.enumerated() {
+            let answer = await read.value
+            XCTAssertEqual(answer, number, "All of them come back when the drive does")
+        }
+    }
+
     /// The waveform of a song that was skipped stops in the middle.
     func testTheWorkHearsThatItsTaskWasCancelled() async {
         let began = expectation(description: "began")
