@@ -86,6 +86,15 @@ final class InboxFaultTests: XCTestCase {
         XCTAssertEqual(Set(twins.map(\.id)).count, 2)
     }
 
+    /// Loose songs of two albums in the download folder: dismissing one album hid the other one, and every later one too.
+    func testAnAlbumIsNotKnownByItsFolderAlone() throws {
+        let one = try album("One")
+        var other = one
+        other.album = "Other"
+        XCTAssertNotEqual(InboxSessionStore.key(one), InboxSessionStore.key(other))
+        XCTAssertEqual(InboxSessionStore.key(one), InboxSessionStore.key(one))
+    }
+
     /// An archive stayed in the list after it was unpacked, beside its own album.
     func testAnUnpackedArchiveLeavesTheList() {
         let store = InboxSessionStore(inboxService: NewMusicInboxService())
