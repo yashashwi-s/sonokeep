@@ -151,6 +151,29 @@ final class RandomStatisticsTests: XCTestCase {
         XCTAssertEqual(report.topAlbums.count, 2)
     }
 
+    /// All movements called "Allegro" became one song with the plays of all of them, after their folder was removed and added again.
+    func testPlaysOfRemovedSongsAreNotGivenToAnotherSongOfTheSameName() {
+        func song(_ title: String, number: Int, seconds: Double) -> Track {
+            Track(filePath: "/m/\(title) \(number) \(seconds).flac", format: .flac, durationSeconds: seconds, title: title,
+                  artists: ["Orchestra"], album: "Concertos", trackNumber: number)
+        }
+        let movements = [song("Allegro", number: 1, seconds: 240), song("Allegro", number: 3, seconds: 300), song("Allegro", number: 6, seconds: 210)]
+        // The same song kept twice, as FLAC and as MP3.
+        let copies = [song("Adagio", number: 2, seconds: 400), song("Adagio", number: 2, seconds: 400.05)]
+        func plays(_ count: Int, of song: Track) -> [PlayHistoryEntry] {
+            let removed = UUID()
+            return (0..<count).map {
+                PlayHistoryEntry(trackID: removed, trackTitle: song.title, artistDisplay: song.artistDisplay, album: song.album,
+                                 playedAt: Date(timeIntervalSince1970: 1_790_000_000 + Double($0) * 600), durationPlayedSeconds: 200, completed: true)
+            }
+        }
+        let events = plays(5, of: movements[0]) + plays(4, of: movements[1]) + plays(3, of: movements[2]) + plays(2, of: copies[0])
+        let report = YearInReviewService().computeReport(year: 2026, playEvents: events, libraryTracks: movements + copies)
+        XCTAssertEqual(report.topTracks.map(\.playCount), [5, 4, 3, 2])
+        XCTAssertEqual(report.topTracks.last?.trackID, copies[0].id)
+        XCTAssertEqual(report.topAlbums.map(\.playCount), [14])
+    }
+
     /// With the app open overnight, the minutes of yesterday stood there as "today" until something was played.
     func testTheHearingDoseOfYesterdayIsNotTheOneOfToday() throws {
         var calendar = Calendar(identifier: .gregorian)

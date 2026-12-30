@@ -302,21 +302,33 @@ public struct YearInReviewService: Sendable {
     ) -> YearInReviewReport {
         let tracksByID = Dictionary(libraryTracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
-        // A folder that was removed and added again has new rows for the same songs. What was played before belongs to them,
-        // otherwise a song stands in the list twice and its album without a cover.
-        func nameKey(_ title: String, _ artist: String, _ album: String) -> String {
-            [title, artist, album].map(AlbumGrouper.normalizeGroupingToken).joined(separator: "|")
-        }
-        let isAnySongGone = playEvents.contains { tracksByID[$0.trackID] == nil && !$0.artistDisplay.isEmpty }
-        let tracksByName = isAnySongGone ? Dictionary(
-            libraryTracks.map { (nameKey($0.displayTitle, $0.artistDisplay, $0.album), $0) }, uniquingKeysWith: { first, _ in first }
-        ) : [:]
-
         let yearEvents = playEvents.filter { $0.completed && calendar.component(.year, from: $0.playedAt) == year }
         let prevYearCount = playEvents.filter { $0.completed && calendar.component(.year, from: $0.playedAt) == (year - 1) }.count
         let deltaPercent: Double? = prevYearCount > 0
             ? ((Double(yearEvents.count - prevYearCount) / Double(prevYearCount)) * 100.0)
             : nil
+
+        // A folder that was removed and added again has new rows for the same songs. What was played before belongs to them,
+        // otherwise a song stands in the list twice and its album without a cover.
+        func nameKey(_ title: String, _ artist: String, _ album: String) -> String {
+            [title, artist, album].map(AlbumGrouper.normalizeGroupingToken).joined(separator: "|")
+        }
+        var tracksByName: [String: Track] = [:]
+        if yearEvents.contains(where: { tracksByID[$0.trackID] == nil && !$0.artistDisplay.isEmpty }) {
+            // Four movements called "Allegro" on one album are not one song, and nothing says which of them was played.
+            var sharedNames = Set<String>()
+            for track in libraryTracks {
+                let key = nameKey(track.displayTitle, track.artistDisplay, track.album)
+                guard let other = tracksByName[key] else {
+                    tracksByName[key] = track
+                    continue
+                }
+                let isCopy = other.trackNumber == track.trackNumber && (other.discNumber ?? 1) == (track.discNumber ?? 1)
+                    && abs(other.effectiveDurationSeconds - track.effectiveDurationSeconds) < 2
+                if !isCopy { sharedNames.insert(key) }
+            }
+            for key in sharedNames { tracksByName[key] = nil }
+        }
 
         // The discs of an album count as one album, as on the album pages.
         func albumKey(artist: String, album: String) -> String {

@@ -55,8 +55,11 @@ final class InboxUndoPerLibraryTests: XCTestCase {
 
         let other = try state.createNewLibrary(name: "Other")
         state.activeRadioSeedTrack = Track(filePath: "/Music/seed.flac", title: "Seed")
+        let window = state.makeSecondaryBrowserState()
+        window.activeRadioSeedTrack = state.activeRadioSeedTrack
         let opened = await state.switchLibrary(to: other)
         XCTAssertNil(state.activeRadioSeedTrack, "A song of the library that was closed")
+        XCTAssertNil(window.activeRadioSeedTrack, "The same in a second window")
         XCTAssertTrue(opened.succeeded)
         XCTAssertFalse(undo.canUndo, "Edit > Undo still offers the filing of the other library")
         XCTAssertFalse(store.canUndoFiling(in: state))
