@@ -272,6 +272,24 @@ final class MobileRedrawWorkTests: XCTestCase {
         try check("After songs left the library")
     }
 
+    /// "25 random songs" showed 25 others as soon as one of them got a heart or was heard to the end.
+    func testARandomSmartPlaylistKeepsItsSongsAfterAHeart() async throws {
+        let store = try await makeStore(Self.songs(400))
+        let random = SmartPlaylist(name: "Random", sortBy: .random, limit: SmartPlaylistLimit(amount: 25, unit: .tracks))
+        try await store.upsertSmartPlaylist(random)
+        let playlist = try XCTUnwrap(store.smartPlaylist(by: random.id))
+        let before = store.tracks(for: playlist).map(\.id)
+        XCTAssertEqual(before.count, 25)
+
+        await store.setLoved(true, for: [before[3]])
+        XCTAssertEqual(store.tracks(for: playlist).map(\.id), before, "After a heart")
+        await store.setStarRating(4, for: [before[5]])
+        XCTAssertEqual(store.tracks(for: playlist).map(\.id), before, "After a rating")
+        await store.reload()
+        XCTAssertEqual(store.tracks(for: playlist).map(\.id), before, "After the library was read again")
+        XCTAssertEqual(store.sharedSongsAndSeconds(in: playlist).songs.map(\.id), before)
+    }
+
     func testTheLengthOfASmartPlaylistFollowsItsSongs() async throws {
         let store = try await makeStore(Self.songs(400))
         let loved = SmartPlaylist(

@@ -157,6 +157,22 @@ final class CollectionIntelligenceTests: XCTestCase {
         XCTAssertEqual(evaluatedDSD.map(\.id), [t2.id])
     }
 
+    /// An MP3 stores no bit depth but is kept with 16. "16-bit" does not show it, so the saved playlist must not either.
+    func testASavedBitDepthFilterHoldsTheSongsThatWereShown() {
+        func song(_ name: String, _ format: AudioFormat, _ bitDepth: Int) -> Track {
+            Track(filePath: "/music/\(name)", format: format, sampleRate: 44_100, bitDepth: bitDepth, durationSeconds: 200,
+                  isLossless: format.isLossless, title: name, artists: ["Miles"], album: name, year: 1977)
+        }
+        let library = [song("cd.flac", .flac, 16), song("large.flac", .flac, 24), song("small.mp3", .mp3, 16),
+                       song("one.dsf", .dsf, 1)]
+        for bits in [[16], [24], [16, 24], [1]] as [Set<Int>] {
+            let focus = CollectionFocusFilter(bitDepths: bits)
+            let shown = library.filter { focus.matches($0) }
+            let saved = SmartPlaylistEvaluator().evaluate(focus.toSmartPlaylist(name: "Bits"), tracks: library)
+            XCTAssertEqual(Set(saved.map(\.title)), Set(shown.map(\.title)), "\(bits)")
+        }
+    }
+
     func testCollectionInsightsAggregatorScopesPeriodsAndComputesPurityAndDR() {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(secondsFromGMT: 0)!

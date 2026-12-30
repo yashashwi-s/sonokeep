@@ -566,7 +566,8 @@ public struct CollectionFocusFilter: Codable, Sendable, Hashable {
             andChildren.append(.group(SmartRuleGroup(matchMode: .any, children: bdNodes)))
         }
 
-        if onlyLossless {
+        // MP3 and AAC store no bit depth but are kept with 16, so the rule alone would take all of them in.
+        if onlyLossless || !bitDepths.isEmpty {
             andChildren.append(.predicate(SmartRulePredicate(field: .isLossless, op: .isTrue)))
         }
         if onlyHiRes {

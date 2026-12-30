@@ -94,6 +94,15 @@ public struct FoldersBrowserView: View {
         return result
     }
 
+    /// What a row stands for. In one list that is the folder alone, because the folders inside have rows of their own.
+    nonisolated static func songCount(of folder: MobileFolderNode, in mode: MobileFolderBrowseMode) -> Int {
+        mode == .flat ? folder.songs.count : folder.totalTrackCount
+    }
+
+    nonisolated static func tracks(of folder: MobileFolderNode, in mode: MobileFolderBrowseMode) -> [Track] {
+        mode == .flat ? folder.tracks : folder.allTracksRecursive
+    }
+
     private nonisolated static func computeFolders(
         roots: [MobileFolderNode],
         browseMode: MobileFolderBrowseMode,
@@ -129,8 +138,8 @@ public struct FoldersBrowserView: View {
             return base.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         case .trackCount:
             return base.sorted { lhs, rhs in
-                let lc = browseMode == .flat ? lhs.songs.count : lhs.totalTrackCount
-                let rc = browseMode == .flat ? rhs.songs.count : rhs.totalTrackCount
+                let lc = songCount(of: lhs, in: browseMode)
+                let rc = songCount(of: rhs, in: browseMode)
                 if lc != rc { return lc > rc }
                 return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
             }
@@ -181,7 +190,7 @@ public struct FoldersBrowserView: View {
                     }
                     .listRowBackground(MobileRowSurface(palette.canvasBackground))
                     .mobilePointerHover(.highlight)
-                    .songGroupMenu(store: store) { folder.allTracksRecursive }
+                    .songGroupMenu(store: store) { Self.tracks(of: folder, in: browseMode) }
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
@@ -248,7 +257,7 @@ public struct FoldersBrowserView: View {
         let isAlone = browseMode == .flat || !searchText.isEmpty
         return MobileFolderRow(
             folder: folder,
-            summary: isAlone ? store.folderSummary(folder, songCount: folder.songs.count) : folder.contentSummary
+            summary: isAlone ? store.folderSummary(folder, songCount: Self.songCount(of: folder, in: browseMode)) : folder.contentSummary
         )
     }
 }
@@ -325,7 +334,7 @@ public struct FolderNodeDetailView: View {
                                 onShuffle: {
                                     let tracks = current.allTracksRecursive
                                     guard !tracks.isEmpty else { return }
-                                    store.play(tracks: tracks.shuffled(), startingAt: 0)
+                                    store.playShuffled(tracks: tracks)
                                 }
                             )
                             .mobilePlayBarRow()
@@ -353,7 +362,7 @@ public struct FolderNodeDetailView: View {
                                 let track = row.item.song
                                 MobileRichTrackRow(
                                     track: track,
-                                    subtitle: "\(track.artistDisplay) · \(track.formatBadge)",
+                                    subtitle: [track.artistDisplay, track.formatBadge].filter { !$0.isEmpty }.joined(separator: " · "),
                                     showArtwork: true,
                                     isPlayingThis: store.nowPlayingTrackID == track.id,
                                     isPlaybackPlaying: store.isPlaybackPlaying,

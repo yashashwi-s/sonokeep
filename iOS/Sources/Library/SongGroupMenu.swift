@@ -24,7 +24,7 @@ struct SongGroupMenuContent: View {
             Label("Play", systemImage: "play")
         }
         Button {
-            store.play(tracks: songs().shuffled(), startingAt: 0)
+            store.playShuffled(tracks: songs())
         } label: {
             Label("Shuffle", systemImage: "shuffle")
         }

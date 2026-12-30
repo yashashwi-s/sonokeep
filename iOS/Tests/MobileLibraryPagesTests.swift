@@ -84,6 +84,26 @@ final class MobileLibraryPagesTests: XCTestCase {
         XCTAssertTrue(MobileRecordRackView.physicalFormats(of: albums, in: []).isEmpty)
     }
 
+    // MARK: - Folders
+
+    /// "Ann" found by its name said "0 songs", because all of its songs are in the folders inside.
+    func testAFolderRowCountsTheSongsItPlays() {
+        let blue = MobileFolderNode(
+            id: "/Music/Ann/Blue", name: "Blue", path: "/Music/Ann/Blue", subfolders: [],
+            tracks: [song("One"), song("Two")], totalTrackCount: 2
+        )
+        let ann = MobileFolderNode(
+            id: "/Music/Ann", name: "Ann", path: "/Music/Ann", subfolders: [blue], tracks: [song("Loose")], totalTrackCount: 3
+        )
+        XCTAssertEqual(FoldersBrowserView.songCount(of: ann, in: .hierarchical), 3)
+        XCTAssertEqual(FoldersBrowserView.songCount(of: ann, in: .flat), 1, "In one list the folder inside has its own row")
+        for mode in MobileFolderBrowseMode.allCases {
+            XCTAssertEqual(
+                FoldersBrowserView.tracks(of: ann, in: mode).count, FoldersBrowserView.songCount(of: ann, in: mode)
+            )
+        }
+    }
+
     // MARK: - Instruments
 
     func testTravelVaultFindsAlbumsByArtistAndSongsByTitle() {
