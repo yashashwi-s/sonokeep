@@ -396,6 +396,34 @@ final class DataSafetyRegressionTests: XCTestCase {
         XCTAssertTrue(result.addedTracks.isEmpty, "A file already in the library must not be added again")
     }
 
+    /// The music was copied from a PC and scanned. Its iTunes library still has the old places.
+    func testTheLibraryOfAPCReachesTheSongsThatWereCopiedHere() async throws {
+        try FileManager.default.createDirectory(at: musicDir.appendingPathComponent("Discovery"), withIntermediateDirectories: true)
+        let song = try writeSong("Discovery/1.wav", title: "One")
+        try writeSong("2.wav", title: "Two")
+        await state.scanSource(source)
+        let row = try await allRows().first { $0.title == "One" }
+        let mine = try XCTUnwrap(row)
+        XCTAssertGreaterThan(mine.durationSeconds, 0)
+        let theirs = Track(
+            filePath: "D:/Musik/Discovery/1.wav", fileSize: mine.fileSize, durationSeconds: mine.durationSeconds, title: "One", rating: 80, playCount: 12
+        )
+        for large in [false, true] {
+            if large { try await enterLargeLibraryMode() }
+            let result = try await state.importLibrary(
+                ITunesImportResult(tracks: [theirs], manualPlaylists: [ManualPlaylist(name: "Party", trackIDs: [theirs.id])])
+            )
+            XCTAssertEqual(result.addedTracks, [])
+            let rows = try await allRows().filter { $0.title == "One" }
+            XCTAssertEqual(rows.map(\.filePath), [mine.filePath])
+            XCTAssertEqual(rows.first?.rating, 80)
+            XCTAssertEqual(rows.first?.playCount, 12)
+            let lists = try await state.database.fetchManualPlaylists()
+            XCTAssertEqual(lists.map(\.trackIDs), [[mine.id]], "large \(large)")
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: song.path))
+    }
+
     /// All ways to bring in a library end here. Twice the same library has to give the same result as once.
     func testImportingALibraryTwiceKeepsEverythingAndAddsNothing() async throws {
         let known = try writeSong("1.wav", title: "One")

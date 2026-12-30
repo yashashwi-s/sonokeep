@@ -9719,7 +9719,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         guard beginWriteOperation() else { throw SonoKeepError.databaseError(String(localized: "Library switch in progress.")) }
         defer { endWriteOperation() }
         return try await mergeAndSaveImport(library, options: options) { database in
-            Array(try await database.fetchTracksByCanonicalPaths(library.tracks.map(\.filePath)).values)
+            let known = Array(try await database.fetchTracksByCanonicalPaths(library.tracks.map(\.filePath)).values)
+            // Songs that are not where the other player has them can be anywhere in this library.
+            return known.count < library.tracks.count ? try await database.fetchAllTracks() : known
         }
     }
 
@@ -9792,8 +9794,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let result = try await importLibrary(imported)
         return AppleMusicImportMergeSummary(
             addedNewCount: result.addedTracks.count,
-            // Songs of a PC are neither added nor merged.
-            mergedExistingCount: imported.tracks.filter { ImporterPathRemapper.isMacPath($0.filePath) }.count - result.addedTracks.count,
+            mergedExistingCount: result.matchedTrackIDs.count,
             manualPlaylistCount: imported.manualPlaylists.count,
             folderCount: imported.folders.count,
             smartPlaylistCount: imported.smartPlaylists.count

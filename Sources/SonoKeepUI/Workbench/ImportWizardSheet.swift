@@ -273,7 +273,7 @@ public enum ImportWizardEngine {
             sourceURL: primaryURL,
             addedTrackCount: result.addedTracks.count,
             changedTrackCount: result.updatedTracks.count,
-            removedTrackCount: countRemovedTracks(incoming: incoming.tracks, existing: existingTracks),
+            removedTrackCount: countRemovedTracks(existing: existingTracks, matched: result.matchedTrackIDs),
             addedPlaylistCount: diff.newPlaylists.count + diff.newSmartPlaylists.count,
             updatedPlaylistCount: diff.updatedPlaylists.count + diff.updatedSmartPlaylists.count,
             protectedArtworkCount: diff.protectedArtworkTrackIDs.count,
@@ -387,13 +387,12 @@ public enum ImportWizardEngine {
         date.formatted(date: .abbreviated, time: .omitted)
     }
 
-    private static func countRemovedTracks(incoming: [Track], existing: [Track]) -> Int {
-        guard !incoming.isEmpty && !existing.isEmpty else { return 0 }
-        let incomingKeys = Set(incoming.map { CanonicalPath.key($0.filePath) })
-        // Only count tracks missing from source if at least one track overlapped (same source library)
-        let overlap = existing.contains { incomingKeys.contains(CanonicalPath.key($0.filePath)) }
-        guard overlap else { return 0 }
-        return existing.filter { !incomingKeys.contains(CanonicalPath.key($0.filePath)) }.count
+    private static func countRemovedTracks(existing: [Track], matched: Set<UUID>) -> Int {
+        // Only when some songs are in both. Otherwise it is another library altogether.
+        guard !matched.isEmpty else { return 0 }
+        // The songs of a CUE sheet are one file in the other player.
+        let files = Set(existing.lazy.filter { matched.contains($0.id) }.map(\.filePath))
+        return existing.count { !files.contains($0.filePath) }
     }
 }
 
