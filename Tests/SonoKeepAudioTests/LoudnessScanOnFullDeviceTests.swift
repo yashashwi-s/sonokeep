@@ -75,6 +75,24 @@ final class LoudnessScanOnFullDeviceTests: XCTestCase {
         XCTAssertEqual(missing.count, 0)
     }
 
+    /// New songs that are only in iCloud, or gone, once filled every batch, and no other song was ever measured.
+    func testSongsThatCannotBeReadDoNotUseUpTheBatch() async throws {
+        let info = ProcessInfo.processInfo
+        try XCTSkipIf(
+            info.isLowPowerModeEnabled || info.thermalState == .serious || info.thermalState == .critical,
+            "The scan waits for a cooler Mac or for more power"
+        )
+        try await addTone()
+        for number in 1...3 {
+            try await database.upsertTrack(Track(
+                filePath: folder.appendingPathComponent("Gone \(number).wav").path, format: .wav, durationSeconds: 1,
+                title: "Gone \(number)", dateAdded: Date().addingTimeInterval(TimeInterval(number * 60))
+            ))
+        }
+        let measured = await MobileLoudnessBackgroundScanner(database: database).scanMissingTracks(maxTracks: 2)
+        XCTAssertEqual(measured, 1)
+    }
+
     /// When loudness levelling is disabled or stopped, neither `scheduleBackgroundProcessingIfNeeded()`
     /// nor `runBackgroundProcessingBatch` submits or reschedules a background task.
     func testDisabledLoudnessLevelingDoesNotScheduleOrRescheduleBackgroundBatches() async throws {

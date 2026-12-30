@@ -432,7 +432,7 @@ public actor MobileLoudnessBackgroundScanner {
 
         let missingTracks: [Track]
         do {
-            missingTracks = try await database.fetchTracksMissingReplayGain(limit: maxTracks)
+            missingTracks = try await database.fetchTracksMissingReplayGain(limit: nil)
         } catch {
             onProgress?(MobileLoudnessScanProgress(completed: 0, total: 0, isRunning: false))
             return 0
@@ -440,11 +440,13 @@ public actor MobileLoudnessBackgroundScanner {
 
         let fm = FileManager.default
         let resolver = Self.sharedAccessResolver
-        let candidates = missingTracks.filter { track in
-            guard SupportedMobileFormats.isSupported(format: track.format) else { return false }
+        // The limit counts songs that can be measured. Else 150 new songs that are only in iCloud would keep all others waiting for ever.
+        var candidates: [Track] = []
+        for track in missingTracks where SupportedMobileFormats.isSupported(format: track.format) {
+            if let maxTracks, candidates.count >= maxTracks { break }
             let lease = resolver?(track.filePath)
             defer { lease?() }
-            return fm.fileExists(atPath: track.filePath) && !Self.isOnlyInCloud(track.filePath)
+            if fm.fileExists(atPath: track.filePath), !Self.isOnlyInCloud(track.filePath) { candidates.append(track) }
         }
 
         let total = candidates.count
