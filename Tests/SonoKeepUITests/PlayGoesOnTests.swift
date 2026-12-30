@@ -287,6 +287,35 @@ final class PlayGoesOnTests: XCTestCase {
         state.playbackStatus = .stopped
     }
 
+    /// A drive went away after its songs were queued. The music stopped at the third of them, and Next at the first, although
+    /// a song on another drive came after them.
+    func testSongsOfADriveThatIsAwayArePassedOver() async throws {
+        try await addSilentRows(6, offline: [1, 2, 3, 4])
+        state.queueManager.replaceQueue(songs.map(\.id), startAt: 0)
+        state.syncQueueSnapshot()
+        state.currentTrack = songs[0]
+        await state.handleTrackDidFinish(songs[0])
+        XCTAssertEqual(state.queueManager.currentIndex, 5)
+
+        state.queueManager.replaceQueue(songs.map(\.id), startAt: 0)
+        state.syncQueueSnapshot()
+        await state.nextTrack()
+        XCTAssertEqual(state.queueManager.currentIndex, 5)
+
+        // Nothing else follows: that is said.
+        state.queueManager.replaceQueue(songs.prefix(5).map(\.id), startAt: 0)
+        state.syncQueueSnapshot()
+        state.toast = nil
+        await state.nextTrack()
+        XCTAssertEqual(state.toast?.isError, true)
+        XCTAssertEqual(state.playbackEngine.status, .stopped)
+        XCTAssertEqual(state.queueManager.currentIndex, 0)
+        state.toast = nil
+        await state.handleTrackDidFinish(songs[0])
+        XCTAssertEqual(state.queueManager.currentIndex, 0)
+        XCTAssertEqual(state.toast?.isError, true)
+    }
+
     /// The song played, was taken out of the queue and stopped. Play then began the song before it.
     func testPlayAfterStopGoesOnBehindASongTakenOut() async throws {
         try await addSilentRows(3)

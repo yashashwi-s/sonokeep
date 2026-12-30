@@ -6303,7 +6303,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             savingOutgoing = saveListeningState(of: outgoing)
         }
         cancelFadeOutAndStop(restoreVolume: true)
-        if queueManager.nextTrack(manual: true) != nil {
+        // Songs of a drive that is away are passed over. With nothing behind them the queue stays where it is.
+        let before = queueManager.snapshot()
+        var nextID = queueManager.nextTrack(manual: true)
+        var away: [Track] = []
+        while away.count < queueManager.queue.count, let song = nextID.flatMap({ queuedTrack(for: $0) }), song.isOffline {
+            away.append(song)
+            nextID = queueManager.nextTrack(manual: true)
+        }
+        if nextID == nil, !away.isEmpty {
+            queueManager.restore(from: before)
+            saySongsAreOffline(away)
+        }
+        if nextID != nil {
             syncQueueSnapshot()
             await startPlaybackOfCurrentQueueTrack()
             // Going on with Next, one would come to the end of the queue before a song has ended and called for more.
@@ -6878,12 +6890,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     private func advanceToNextPlayableTrack() async {
         var skippedAttempts = 0
         var failures = 0
+        var passedOver: Track?
+        var before = queueManager.snapshot()
+        let commandCount = playbackCommandCount
         let maxSkipAttempts = max(1, queueTrackIDs.count)
         while failures < 3, let nextID = queueManager.nextTrack(manual: false) {
+            // Songs of a drive that is away are no failures: those behind them can be on another one.
             if let candidate = await resolveFullTrack(id: nextID),
-               shouldAutoSkipInShuffle(candidate),
+               shouldAutoSkipInShuffle(candidate) || candidate.isOffline,
                skippedAttempts < maxSkipAttempts {
                 skippedAttempts += 1
+                if candidate.isOffline, passedOver == nil { passedOver = candidate }
+                // Another song was chosen while this one was looked up in a large library.
+                guard failures > 0 || playbackCommandCount == commandCount else { return }
                 continue
             }
             syncQueueSnapshot()
@@ -6899,6 +6918,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             // Not a failure when the user picked something else in the meantime.
             guard playbackEngine.status == .stopped, queueManager.currentTrackID == nextID else { return }
             failures += 1
+        }
+        if let passedOver, failures == 0, queueManager.queue == before.queue {
+            // Nothing else followed. When the drive is back, Play goes on with its songs.
+            before.stopAfterCurrent = false
+            queueManager.restore(from: before)
+            saySongsAreOffline([passedOver])
         }
         playbackEngine.stop()
         if activeAlbumSessionTracker != nil {
