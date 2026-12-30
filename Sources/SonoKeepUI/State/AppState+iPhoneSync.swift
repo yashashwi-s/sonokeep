@@ -672,6 +672,8 @@ public final class MacIPhoneSyncController: ObservableObject {
             guard !Task.isCancelled, let self else { return }
             for (peerID, scope) in self.unsavedScopes {
                 guard !Task.isCancelled, self.isActiveForBoundLibrary else { return }
+                // Unpaired while the one before was saved: saving would bring the device back into the list.
+                guard self.unsavedScopes[peerID] == scope else { continue }
                 await self.commitScopeUpdate(scope, forPeerID: peerID)
             }
         }
