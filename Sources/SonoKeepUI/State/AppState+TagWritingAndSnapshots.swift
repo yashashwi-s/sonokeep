@@ -1495,7 +1495,7 @@ extension AppState {
                 artworkCacheRevision &+= 1
             }
             await moveAlbumNotes(before: Array(currentTracksByID.values), after: restored)
-            self.tagTransactions = try await database.fetchTagTransactions(limit: 100)
+            self.tagTransactions = (try? await database.fetchTagTransactions(limit: 100)) ?? tagTransactions
             if restored.count <= 500 {
                 let stats = try? await database.fetchLibraryStats()
                 applyUpsertedTracks(restored, refreshedStats: stats)

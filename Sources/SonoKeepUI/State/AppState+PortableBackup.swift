@@ -69,9 +69,9 @@ public extension AppState {
         try await database.saveSetup(
             layouts: bundle.savedLayouts, smartPlaylists: bundle.smartPlaylists, virtualTags: bundle.virtualTags, removing: removing
         )
-        if !bundle.savedLayouts.isEmpty || !removing.isEmpty { savedLayouts = try await database.fetchSavedLayouts() }
-        if !bundle.smartPlaylists.isEmpty || !removing.isEmpty { smartPlaylists = try await database.fetchSmartPlaylists() }
-        if !bundle.virtualTags.isEmpty || !removing.isEmpty { virtualTags = try await database.fetchVirtualTags() }
+        if !bundle.savedLayouts.isEmpty || !removing.isEmpty { savedLayouts = (try? await database.fetchSavedLayouts()) ?? savedLayouts }
+        if !bundle.smartPlaylists.isEmpty || !removing.isEmpty { smartPlaylists = (try? await database.fetchSmartPlaylists()) ?? smartPlaylists }
+        if !bundle.virtualTags.isEmpty || !removing.isEmpty { virtualTags = (try? await database.fetchVirtualTags()) ?? virtualTags }
 
         updateTabsAfterListsChanged()
         recomputeDisplayedTracks()
