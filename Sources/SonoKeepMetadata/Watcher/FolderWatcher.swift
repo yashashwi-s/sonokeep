@@ -205,9 +205,22 @@ public final class FolderWatcher: @unchecked Sendable {
         guard FileManager.default.fileExists(atPath: rootURL.path) else { return false }
         if let expectedUUID = source.volumeUUID, !expectedUUID.isEmpty,
            let actualUUID = inspectVolume(at: rootURL)?.volumeUUID {
+            // A share without an ID goes by its place, and that changes when macOS connects it as "/Volumes/Music-1".
+            if expectedUUID.hasPrefix("/"), actualUUID.hasPrefix("/") { return true }
             return actualUUID.caseInsensitiveCompare(expectedUUID) == .orderedSame
         }
         return true
+    }
+
+    /// Whether `mountPath` can be the share known as `other`, under the number macOS gives it while the old place is still taken.
+    public static func isSamePlace(_ mountPath: String, as other: String?) -> Bool {
+        func base(_ path: String) -> Substring {
+            let name = path[...], number = name.reversed().prefix { $0.isASCII && $0.isNumber }.count
+            guard number > 0, name.dropLast(number).last == "-" else { return name }
+            return name.dropLast(number + 1)
+        }
+        guard let other, other.hasPrefix("/Volumes/"), mountPath.hasPrefix("/Volumes/") else { return false }
+        return base(mountPath) == base(other)
     }
 
     public struct SourceScanDiscovery: Sendable, Equatable {
@@ -1373,7 +1386,25 @@ public final class FolderWatcher: @unchecked Sendable {
             self.dispatchEvent(.volumeUnmounted(volumeUUID: uuid, mountPath: mountPath))
         }
 
-        workspaceObservers = [mountObs, unmountObs]
+        // Renamed in Finder, a drive stays connected and is at another place at once.
+        let renameObs = nc.addObserver(
+            forName: NSWorkspace.didRenameVolumeNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] note in
+            guard let self,
+                  let volURL = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL,
+                  let info = Self.inspectVolume(at: volURL) else { return }
+            self.lock.lock()
+            if let oldURL = note.userInfo?[NSWorkspace.oldVolumeURLUserInfoKey] as? URL {
+                self.knownVolumesByMountPath.removeValue(forKey: oldURL.path)
+            }
+            self.knownVolumesByMountPath[info.mountPath] = info
+            self.lock.unlock()
+            self.dispatchEvent(.volumeMounted(volumeUUID: info.volumeUUID, mountPath: info.mountPath))
+        }
+
+        workspaceObservers = [mountObs, unmountObs, renameObs]
         #endif
     }
 

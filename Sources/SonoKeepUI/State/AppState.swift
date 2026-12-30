@@ -2515,6 +2515,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         initialActiveEntry = active
                     } else {
                         initialRecoveryErr = String(localized: "Previous library \"\(active.name)\" at \(active.abbreviatedPath) was unavailable on launch; reopened Main Library.")
+                        // Away with its drive, it is still the one that was open last.
+                        if SafeTagWriter.isOnMissingDrive(candidateDir) { libraryToTryAgain = active.id }
                     }
                 }
             }
@@ -8674,6 +8676,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         } else if deleteTracks {
             removedTrackIDs = allTracks.filter { $0.sourceID == source.id }.map(\.id)
         }
+        // The music was copied to a new drive that was added as a folder of its own. Without this the stars, plays and
+        // playlists would go with the drive that is no longer there.
+        if deleteTracks, !source.isOnline, sources.count > 1 {
+            let generation = activeLibraryGeneration, library = database
+            await handOver(
+                (try? await library.fetchTracks(ids: removedTrackIDs)) ?? [], toFreshCopiesIn: library, addedSince: .distantPast,
+                isStillBoundLibrary: { !self.isSwitchingLibrary && self.activeLibraryGeneration == generation && self.database === library }
+            )
+        }
         do {
             try await database.deleteSource(id: source.id, deleteTracks: deleteTracks)
         } catch {
@@ -8827,7 +8838,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             runningWork.end(work)
         }
         // A sleeping drive answers only after some seconds, so the window does not wait for it.
-        guard await Task.detached(priority: .userInitiated, operation: { FolderWatcher.isSourceOnline(source) }).value else {
+        guard await Self.isOnline(source) else {
+            // The folder or its drive may only have another name since.
+            let library = database
+            if await resolveSecurityScopedBookmarksForSources(only: [source.id]) { await reloadTracksFromDatabase() }
+            guard database === library else { return }
+            if let moved = sources.first(where: { $0.id == source.id }), moved.rootPath != source.rootPath {
+                if moved.watchEnabled { try? folderWatcher.startWatching(source: moved) }
+                return await performScan(of: moved, isMacAppStore: isMacAppStore, streamingConfig: streamingConfig)
+            }
             try? await database.markSourceOffline(sourceID: source.id, isOffline: true)
             sources = (try? await database.fetchSources()) ?? sources
             await reloadTracksFromDatabase()
@@ -8887,7 +8906,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 if mayNotBeRead { unreadableSourceIDs.insert(source.id) } else { unreadableSourceIDs.remove(source.id) }
             }
 
-            let scanSummary = try await Task.detached(priority: .userInitiated) { [weak self] () -> (importedCount: Int, skippedUnchangedCount: Int, markedOfflineCount: Int, disconnectedMidScan: Bool, replacedTrackIDs: Set<UUID>, movedFiles: Bool, filesRead: Int, stopped: Bool) in
+            let scanSummary = try await Task.detached(priority: .userInitiated) { [weak self] () -> (importedCount: Int, skippedUnchangedCount: Int, markedOfflineCount: Int, disconnectedMidScan: Bool, replacedTrackIDs: Set<UUID>, movedFiles: Bool, filesRead: Int, stopped: Bool, missing: [Track]) in
                 let fm = FileManager.default
                 var manifestByKey: [String: [TrackScanFingerprint]] = [:]
                 manifestByKey.reserveCapacity(manifest.count)
@@ -9439,6 +9458,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 // unplugged mid-scan never erroneously marks existing tracks offline.
                 let sourceStillOnline = !disconnectedMidScan && FolderWatcher.isSourceOnline(source)
                 var markedOfflineCount = 0
+                var missing: [Track] = []
                 if sourceStillOnline, !stopped {
                     // Mark previously indexed tracks in this source whose files were removed on disk as offline
                     // Nobody knows what is in a folder that may not be read, so its songs stay as they are.
@@ -9452,7 +9472,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         let unreadIDs = Set(manifest.filter { isUnread(CanonicalPath.key($0.key)) }.values.joined().map(\.id))
                         missingIDs.removeAll { unreadIDs.contains($0) }
                     }
-                    for (manifestPath, fps) in manifest {
+                    // Songs that stayed when this folder was removed belong to none until their files are found here again.
+                    var expected = manifest
+                    if !knownWithoutFolder.isEmpty {
+                        for (path, fps) in try await db.fetchScanManifestOfNoSource() where Self.path(CanonicalPath.key(path), isWithinMount: rootKey) {
+                            expected[path, default: []] += fps
+                        }
+                    }
+                    for (manifestPath, fps) in expected {
                         let key = CanonicalPath.key(manifestPath)
                         if !unreadableKeys.isEmpty, isUnread(key) { continue }
                         if foundCanonicalPaths.contains(key) { continue }
@@ -9479,6 +9506,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                                 }
                                 try? await db.upsertScannedTracks(markedOffline)
                                 markedOfflineCount += markedOffline.count
+                                missing += markedOffline
                             }
                             offset = end
                         }
@@ -9494,9 +9522,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     }
                 }
 
-                return (importedCount, skippedUnchangedCount, markedOfflineCount, !sourceStillOnline, Set(replacedRows.keys).union(mergedRows.keys), movedFiles, filesRead, stopped)
+                return (importedCount, skippedUnchangedCount, markedOfflineCount, !sourceStillOnline, Set(replacedRows.keys).union(mergedRows.keys), movedFiles, filesRead, stopped, missing)
             }.value
 
+            // H2: Re-check source reachability BEFORE saving `isOnline = true` or reporting "Scan Complete".
+            // A server that broke off can take a minute to say so, and the window must not wait for it.
+            let isStillThere = scanSummary.disconnectedMidScan ? false : await Self.isOnline(source)
             if !scanSummary.replacedTrackIDs.isEmpty {
                 let stats = try? await db.fetchLibraryStats()
                 applyDeletedTrackIDs(scanSummary.replacedTrackIDs, refreshedStats: stats)
@@ -9504,6 +9535,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             if scanSummary.movedFiles {
                 self.tagTransactions = (try? await db.fetchTagTransactions(limit: 100)) ?? self.tagTransactions
+            }
+
+            // Moved to another drive on another computer, or while nobody watched: the copy came into the library first.
+            if isStillThere, !scanSummary.missing.isEmpty, sources.count > 1 {
+                await handOver(scanSummary.missing, toFreshCopiesIn: db, addedSince: .distantPast) { self.database === db && !self.isSwitchingLibrary }
             }
 
             // The folder may have been changed, or removed, while the scan was running. A removed one must not come back.
@@ -9514,8 +9550,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 return
             }
 
-            // H2: Re-check source reachability BEFORE saving `isOnline = true` or reporting "Scan Complete".
-            if scanSummary.disconnectedMidScan || !FolderWatcher.isSourceOnline(source) {
+            if !isStillThere {
                 // With another place by now, it is only gone from the old one.
                 let songsAreOffline = !updatedSource.isOnline
                 updatedSource.isOnline = updatedSource.rootPath != source.rootPath
@@ -9617,6 +9652,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             showToast(String(localized: "Scan Stopped"), detail: String(localized: "Nothing in your library was changed."))
         } catch {
             // As above: a folder that was removed meanwhile must not come back, and one with another place stays there.
+            let isStillThere = await Self.isOnline(source)
             let known = (try? await database.fetchSources()) ?? sources
             guard var current = known.first(where: { $0.id == source.id }) else {
                 self.sources = known
@@ -9624,7 +9660,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 await reloadTracksFromDatabase()
                 return
             }
-            if !FolderWatcher.isSourceOnline(source) {
+            if !isStillThere {
                 current.isOnline = current.rootPath != source.rootPath
                 try? await database.upsertSource(current)
                 self.sources = (try? await database.fetchSources()) ?? self.sources
@@ -9970,6 +10006,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     nonisolated static func isGone(_ path: String) -> Bool {
         var info = stat()
         return lstat(path, &info) != 0 && (errno == ENOENT || errno == ENOTDIR)
+    }
+
+    /// Whether a music folder is there. A sleeping drive or a server that is gone answers after seconds, so never on the main thread.
+    nonisolated static func isOnline(_ source: LibrarySource) async -> Bool {
+        await Task.detached(priority: .userInitiated) { FolderWatcher.isSourceOnline(source) }.value
     }
 
     /// The music folders whose files can be looked for right now.
@@ -10435,10 +10476,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     ct.dateModified = parsedCue.latestDiskMod
                     let ctKey = CanonicalPath.key(ct.filePath)
                     let existingCueTracks = existingByKey[ctKey] ?? []
-                    let existing = existingCueTracks.first(where: {
+                    var existing = existingCueTracks.first(where: {
                         $0.cueTrackNumber == ct.cueTrackNumber &&
                         ($0.cueSheetPath == ct.cueSheetPath || $0.cueStartSeconds == ct.cueStartSeconds)
                     })
+                    if existing == nil {
+                        // The album was renamed or moved by another computer, which only shows as new files.
+                        existing = await rowOfSongMovedTo(
+                            URL(fileURLWithPath: ct.filePath), song: ct, size: parsedCue.sizeByKey[ctKey],
+                            modified: parsedCue.latestDiskMod, database: db
+                        )
+                    }
                     if let existing {
                         Self.preserveDBMetadata(from: existing, into: &ct, readOnlyMode: readOnlyMode)
                     }
@@ -10592,8 +10640,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             applyUpsertedTracks([t], refreshedStats: stats)
 
         case .removed(let url, let sourceID):
-            if let source = sources.first(where: { $0.id == sourceID }), FolderWatcher.isSourceOnline(source) {
-                guard beginWriteOperation() else { return }
+            if let source = sources.first(where: { $0.id == sourceID }), await Self.isOnline(source) {
+                guard isStillBoundLibrary(), beginWriteOperation() else { return }
                 defer { endWriteOperation() }
                 let existingTracks = await rowsOfMissingFile(at: url.path, in: db)
                 guard isStillBoundLibrary(), !existingTracks.isEmpty else { return }
@@ -10778,8 +10826,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
 
         case .directoryRemoved(let url, let sourceID):
-            if let source = sources.first(where: { $0.id == sourceID }), FolderWatcher.isSourceOnline(source) {
-                guard beginWriteOperation() else { return }
+            // The music folder itself: gone, or renamed while SonoKeep is open.
+            if let source = sources.first(where: { $0.id == sourceID }), source.isOnline, CanonicalPath.key(source.rootPath) == CanonicalPath.key(url.path) {
+                await scanSource(source)
+                return
+            }
+            if let source = sources.first(where: { $0.id == sourceID }), await Self.isOnline(source) {
+                guard isStillBoundLibrary(), beginWriteOperation() else { return }
                 defer { endWriteOperation() }
                 let markedCount = (try? await db.markDirectoryOffline(
                     sourceID: sourceID,
@@ -10834,13 +10887,18 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             // Songs on it that belong to no music folder.
             let access = keptAccess
             Task { await access.open() }
-            let affected = sources.filter { $0.volumeUUID == volumeUUID || Self.path($0.rootPath, isWithinMount: mountPath) }
+            let affected = sources.filter {
+                $0.volumeUUID == volumeUUID || Self.path($0.rootPath, isWithinMount: mountPath)
+                    || (!$0.isOnline && FolderWatcher.isSamePlace(mountPath, as: $0.volumeUUID))
+            }
+            var backIDs: [UUID] = []
             guard !affected.isEmpty, beginWriteOperation() else { return }
             defer {
                 endWriteOperation()
                 // Songs may have been added, changed or deleted while the drive was used elsewhere.
+                let toScan = backIDs
                 Task { [weak self] in
-                    for id in affected.map(\.id) {
+                    for id in toScan {
                         guard let self, let source = self.sources.first(where: { $0.id == id }) else { continue }
                         await self.scanSource(source)
                     }
@@ -10853,17 +10911,31 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             for s in sources.filter({ affectedIDs.contains($0.id) }) {
                 guard isStillBoundLibrary() else { return }
                 // Another drive of the same name can be at the same place.
-                guard await Task.detached(priority: .userInitiated, operation: { FolderWatcher.isSourceOnline(s) }).value else { continue }
+                let isThere = await Self.isOnline(s)
                 guard isStillBoundLibrary() else { return }
-                try? await db.markSourceOffline(sourceID: s.id, isOffline: false)
+                try? await db.markSourceOffline(sourceID: s.id, isOffline: !isThere)
+                guard isThere else { continue }
                 guard isStillBoundLibrary() else { return }
-                try? folderWatcher.startWatching(source: s)
+                backIDs.append(s.id)
+                if s.watchEnabled { try? folderWatcher.startWatching(source: s) }
             }
             guard isStillBoundLibrary() else { return }
             self.sources = (try? await db.fetchSources()) ?? self.sources
             guard isStillBoundLibrary() else { return }
             await reloadTracksFromDatabase()
             guard isStillBoundLibrary() else { return }
+            guard !backIDs.isEmpty else {
+                // The music was copied to another drive of the same name, or this one was erased. Only the user knows.
+                if let folder = sources.first(where: { affectedIDs.contains($0.id) && Self.path($0.rootPath, isWithinMount: mountPath) }),
+                   FileManager.default.fileExists(atPath: folder.rootPath) {
+                    showToast(
+                        String(localized: "Music Folder Not Connected"),
+                        detail: String(localized: "This is another drive with the same name. If your music is on it now, right-click “\(folder.name)” in the sidebar and choose Reconnect Folder…"),
+                        isError: true, durationSeconds: 10.0
+                    )
+                }
+                return
+            }
             showToast(String(localized: "Drive Reconnected"), detail: String(localized: "\(URL(fileURLWithPath: mountPath).lastPathComponent) tracks restored online"))
         }
     }
@@ -10876,19 +10948,22 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// To another drive a song is moved by copying it and deleting the first file. The copy came into the library as a new song
     /// and now takes over the rating, the plays and the places in playlists.
     private func handOver(
-        _ gone: [Track], toFreshCopiesIn db: LibraryDatabase, isStillBoundLibrary: @MainActor () -> Bool
+        _ gone: [Track], toFreshCopiesIn db: LibraryDatabase, addedSince date: Date = Date().addingTimeInterval(-86_400),
+        isStillBoundLibrary: @MainActor () -> Bool
     ) async {
-        let songs = gone.filter { $0.cueSheetPath == nil && $0.fileSize > 0 && $0.id != currentTrack?.id }
+        let songs = gone.filter { $0.fileSize > 0 && $0.id != currentTrack?.id }
         guard !songs.isEmpty,
               let copies = try? await db.fetchUntouchedTracks(
-                addedSince: Date().addingTimeInterval(-86_400), fileSizes: Set(songs.map(\.fileSize))
+                addedSince: date, fileSizes: Set(songs.map(\.fileSize))
               ), !copies.isEmpty else { return }
         let replacements = await Task.detached(priority: .utility) { () -> [UUID: UUID] in
             var taken = Set<UUID>(), result: [UUID: UUID] = [:]
+            let copiesBySize = Dictionary(grouping: copies, by: \.fileSize)
             for song in songs where Self.isGone(song.filePath) {
-                let matches = copies.filter {
-                    $0.id != song.id && !taken.contains($0.id) && $0.fileSize == song.fileSize && $0.dateAdded >= song.dateAdded
-                        && abs($0.dateModified.timeIntervalSince(song.dateModified)) < 1 && $0.cueSheetPath == nil
+                let matches = (copiesBySize[song.fileSize] ?? []).filter {
+                    $0.id != song.id && !taken.contains($0.id) && $0.dateAdded >= song.dateAdded
+                        && abs($0.dateModified.timeIntervalSince(song.dateModified)) < 1
+                        && ($0.cueSheetPath == nil) == (song.cueSheetPath == nil)
                         && FileManager.default.fileExists(atPath: $0.filePath)
                 }
                 if let copy = Self.rowOfMovedSong(song, nowAt: URL(fileURLWithPath: song.filePath), among: matches) {
@@ -10914,7 +10989,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         guard let size, let modified, let rows = try? await db.fetchTracks(fileSize: size, modified: modified), !rows.isEmpty else { return nil }
         let folders = sources
         return await Task.detached(priority: .utility) {
-            let gone = rows.filter { $0.cueSheetPath == nil && Self.isGone($0.filePath) }
+            let gone = rows.filter {
+                ($0.cueSheetPath == nil) == (song.cueSheetPath == nil) && $0.cueTrackNumber == song.cueTrackNumber && Self.isGone($0.filePath)
+            }
             guard !gone.isEmpty else { return nil }
             let reachable = Self.reachableSources(folders.filter { folder in gone.contains { $0.sourceID == folder.id } })
             return Self.rowOfMovedSong(song, nowAt: url, among: gone.filter {

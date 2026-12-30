@@ -1461,6 +1461,7 @@ public struct DuplicateQualityMatrixView: View {
         // Recycle per-URL so partial failures still record every file that succeeded
         var succeededPairs: [(originalURL: URL, trashedURL: URL)] = []
         var failedCount = 0
+        var deletedPaths = Set<String>()
         for (index, url) in urlsToRecycle.enumerated() {
             if work.stopRequested {
                 if let unusedCopy = holdingCopyByOriginal[url] { try? fm.removeItem(at: unusedCopy) }
@@ -1472,6 +1473,19 @@ public struct DuplicateQualityMatrixView: View {
                 if let trashed = singleMap[url] {
                     let restoreSource = holdingCopyByOriginal[url] ?? trashed
                     succeededPairs.append((originalURL: url, trashedURL: restoreSource))
+                } else {
+                    // A server has no Trash. macOS asks and then deletes the file for good, or it leaves it where it is.
+                    failedCount += 1
+                    if !fm.fileExists(atPath: url.path) {
+                        if let copy = holdingCopyByOriginal[url] {
+                            succeededPairs.append((originalURL: url, trashedURL: copy))
+                            failedCount -= 1
+                        } else {
+                            deletedPaths.insert(url.path)
+                        }
+                    } else if let unusedCopy = holdingCopyByOriginal[url] {
+                        try? fm.removeItem(at: unusedCopy)
+                    }
                 }
             } catch {
                 failedCount += 1
@@ -1487,7 +1501,7 @@ public struct DuplicateQualityMatrixView: View {
             return
         }
 
-        let recycledOrigPaths = Set(succeededPairs.map { $0.originalURL.path })
+        let recycledOrigPaths = Set(succeededPairs.map { $0.originalURL.path }).union(deletedPaths)
         let recycledURLSet = Set(urlsToRecycle.map(\.path))
         let actuallyRemovedTracks = removedTracks.filter { !recycledURLSet.contains($0.filePath) || recycledOrigPaths.contains($0.filePath) }
         let actuallyRemovedIDs = Set(actuallyRemovedTracks.map(\.id))

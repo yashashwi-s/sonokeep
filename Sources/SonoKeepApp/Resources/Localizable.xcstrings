@@ -307330,6 +307330,53 @@
         }
       }
     },
+    "This is another drive with the same name. If your music is on it now, right-click “%@” in the sidebar and choose Reconnect Folder…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist ein anderes Laufwerk mit demselben Namen. Falls deine Musik jetzt darauf liegt, klicke in der Seitenleiste mit der rechten Maustaste auf „%@“ und wähle „Ordner neu verbinden …“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is another drive with the same name. If your music is on it now, right-click “%@” in the sidebar and choose Reconnect Folder…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta es otra unidad con el mismo nombre. Si tu música está ahora en ella, haz clic con el botón derecho en “%@” en la barra lateral y elige “Volver a conectar carpeta…”."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C’est un autre disque portant le même nom. Si votre musique s’y trouve désormais, faites un clic droit sur « %@ » dans la barre latérale et choisissez « Reconnecter le dossier… »."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "これは同じ名前の別のドライブです。音楽が今こちらにある場合は、サイドバーの“%@”を右クリックして“フォルダを再接続…”を選んでください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이름이 같은 다른 드라이브입니다. 음악이 이제 이 드라이브에 있다면 사이드바에서 “%@”을(를) 오른쪽 클릭하고 “폴더 다시 연결…”을 선택하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是另一个同名的驱动器。如果您的音乐现在在上面，请在边栏中右键点按“%@”，然后选取“重新连接文件夹…”。"
+          }
+        }
+      }
+    },
     "This isn't a playlist that foobar2000 saved. In foobar2000, choose File > Save Playlist, then import that file.": {
       "extractionState": "manual",
       "localizations": {
