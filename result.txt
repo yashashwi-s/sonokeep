@@ -1,0 +1,27 @@
+mac: build success, tests failure
+	 Executed 12 tests, with 0 failures (0 unexpected) in 49.104 (49.108) seconds
+	 Executed 13 tests, with 0 failures (0 unexpected) in 0.097 (0.099) seconds
+	 Executed 14 tests, with 0 failures (0 unexpected) in 3.980 (3.983) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.107 (0.107) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.462 (0.463) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 21.763 (21.765) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 5.222 (5.224) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 62.765 (62.768) seconds
+hang: error: 00 -[PlayGoesOnTests testNextWhileAHeardSongOpensAgainIsASkip] did not end after 600 seconds
+hang: error: 01 -- where it is
+hang: error: 02 1059 -[XCTWaiter _waitForExpectations:timeout:enforceOrder:synchronously:completionHandler:]  (in XCTestCore) + 556  [0x102423338]
+hang: error: 03 1059 -[XCTWaiter _performWait:manager:completionHandler:]  (in XCTestCore) + 892  [0x1024256ac]
+hang: error: 04 1059 +[XCTWaiter _synchronouslyWaitForTimeInterval:]  (in XCTestCore) + 248  [0x102424ef4]
+hang: error: 05 1059 _CFRunLoopRunSpecificWithOptions  (in CoreFoundation) + 532  [0x184feb508]
+hang: error: 06 1058 __CFRunLoopRun  (in CoreFoundation) + 1188  [0x184f18a44]
+hang: error: 07 1058 __CFRunLoopServiceMachPort  (in CoreFoundation) + 160  [0x184f1a158]
+hang: error: 08 1058 mach_msg  (in libsystem_kernel.dylib) + 24  [0x184e18fc0]
+hang: error: 09 1058 mach_msg_overwrite  (in libsystem_kernel.dylib) + 480  [0x184e219c0]
+hang: error: 10 1058 mach_msg2_internal  (in libsystem_kernel.dylib) + 76  [0x184e2b5a4]
+hang: error: 11 1058 mach_msg2_trap  (in libsystem_kernel.dylib) + 8  [0x184e18c34]
+hang: error: 12 1 __CFRunLoopRun  (in CoreFoundation) + 240  [0x184f18690]
+hang: error: 13 1 _dispatch_runloop_root_queue_get_port_4CF  (in libdispatch.dylib) + 32  [0x184caf864]
+zprobe: error: scroll bars at 1000.0: ["201-218", "983-1000", "983-1000", "722-739"]
+zprobe: error: scroll bars at 1200.0: ["201-218", "1183-1200", "1183-1200", "855-872"]
+zprobe: error: scroll bars at 900.0: ["201-218", "883-900", "883-900", "655-672"]
+No crash report was written: the tests failed without a crash.
