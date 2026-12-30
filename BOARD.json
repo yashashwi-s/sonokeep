@@ -1,7 +1,7 @@
 {
   "area": "all",
-  "updated": "2026-12-30T18:14:15Z",
-  "now": "The fortieth version is being tested. Readers followed the life with the app step by step: the first days, a week of editing, a day of listening, travelling, Mac and iPhone together. The thirty-ninth passed everything on the iPhone and all but one test on the Mac, a picture of the sound that was measured too early by the test. The update with both real apps was repeated with German names: nothing lost. The thirty-sixth passed all tests.",
+  "updated": "2026-12-30T18:59:45Z",
+  "now": "The fortieth version passed all tests on the real Mac and the iPhone and is the new safe one. It holds everything readers found who followed the life with the app step by step. From 31 December, 12:00 on, only faults that lose data, end the app or meet everybody on the first day are repaired.",
   "limits": {
     "at": "2026-12-30T18:14:11Z",
     "window": 26,
@@ -33,7 +33,7 @@
       "id": "ALL-85",
       "title": "A WEEK OF EDITING ON THE MAC, FOLLOWED STEP BY STEP",
       "type": "bug",
-      "status": "testing",
+      "status": "done",
       "note": "About 900 random sequences of edits, moves and Undo ran with the real code. What went wrong and is repaired: Undo refused by the library after a music folder was removed or added anew; songs moved to another music folder went away with the old one; CUE sheets and lyrics files stayed behind; converted songs lost their lyrics; covers chosen only in the library never reached a player. No file was lost in any run.",
       "commits": [
         "f3a087df",
@@ -45,13 +45,13 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-30T18:14:15Z"
+      "updated": "2026-12-30T18:59:45Z"
     },
     {
       "id": "ALL-86",
       "title": "A DAY OF LISTENING ON THE MAC, FOLLOWED STEP BY STEP",
       "type": "bug",
-      "status": "testing",
+      "status": "done",
       "note": "Twenty-two small repairs. Auto-DJ no longer runs out when one goes on with Next. Songs of a drive that is away are passed over and the music goes on. The place in a long recording is kept after the sleep timer, a lost output or a comparison. The correction for headphones no longer stays on the speakers when they are pulled out. A radio station that is gone says so on every page. Space works in the mini player. A song started in the first seconds after opening already has the equalizer and loudness of the settings.",
       "commits": [
         "b9de5dbf",
@@ -67,13 +67,13 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-30T18:14:15Z"
+      "updated": "2026-12-30T18:59:45Z"
     },
     {
       "id": "ALL-87",
       "title": "TRAVELLING WITH THE IPHONE, FOLLOWED STEP BY STEP",
       "type": "bug",
-      "status": "testing",
+      "status": "done",
       "note": "An album from a music server goes on when a song comes later than the one before it ends, on a weak connection, and when another album that was tapped cannot be reached. In a Wi-Fi without internet (plane, hotel) songs that are on the phone play after three seconds instead of thirty. Downloads play an album from its first song to its last. Going on with one audiobook no longer loses the place in the next one. A deleted radio station stays silent. A heart for a song from a server says why it is not kept.",
       "commits": [
         "a72cfb1e",
@@ -88,13 +88,13 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-30T18:14:15Z"
+      "updated": "2026-12-30T18:59:45Z"
     },
     {
       "id": "ALL-80",
       "title": "NAMES WITH ß MADE A HEALTHY LIBRARY LOOK DAMAGED: CAUSE FOUND AND REMOVED",
       "type": "bug",
-      "status": "testing",
+      "status": "done",
       "note": "macOS sorts names like \"Groß a\", \"Große\" and \"Grosser\" in a circle. Measured on a real Mac: a sorted list as the store version makes it then refused thousands of changes in a German library with \"database disk image is malformed\", although nothing was damaged. The new version sorts these names without a contradiction and makes the old lists anew once, at the first start. No song is touched by this.",
       "commits": [
         "6140d8ec",
@@ -102,13 +102,13 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-30T16:09:45Z"
+      "updated": "2026-12-30T18:59:45Z"
     },
     {
       "id": "ALL-81",
       "title": "THE LAST SEARCH FOR WAYS TO END THE APP: SEVEN CLOSED",
       "type": "bug",
-      "status": "testing",
+      "status": "done",
       "note": "Every place in the whole code that can end the app was listed by a script and the doubtful ones were followed to their data. Seven could be reached, all rare: moving a queue row that is gone by then, a shorter Sound Map route, Auto-Tag after applying a part, a filter slider held while its filter is deleted, the Listening Flight when the output changes, checking a song whose drive is gone, and an impossible file size in a damaged library.",
       "commits": [
         "3d187c34",
@@ -121,13 +121,13 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-30T16:09:45Z"
+      "updated": "2026-12-30T18:59:45Z"
     },
     {
       "id": "ALL-82",
       "title": "SONOKEEP LEFT OPEN ALL DAY COSTS LESS",
       "type": "polish",
-      "status": "testing",
+      "status": "done",
       "note": "While music is paused the Mac was woken 66 times a second for nothing; now it is 4 to 5 times. The same for unplugged headphones, for the pages in the living room and for Studio Link. On the iPhone the overnight loudness measurement now gets past songs that are only in iCloud. Songs start, jump and join as before.",
       "commits": [
         "e7eefdbf",
@@ -139,13 +139,13 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-30T16:09:45Z"
+      "updated": "2026-12-30T18:59:45Z"
     },
     {
       "id": "ALL-83",
       "title": "THE FIRST DAYS WITH THE MAC APP AND THE IPHONE APP, FOLLOWED STEP BY STEP",
       "type": "bug",
-      "status": "testing",
+      "status": "done",
       "note": "What got lost between one page and the next: several music folders chosen together are all remembered when SonoKeep is quit during the first scan; in the App Store version, songs dropped one by one can still be played after a restart. On the iPhone the covers go with the last song, and a cover that comes late from the Mac is shown at once. Mac and iPhone together: a gap in the Wi-Fi no longer ends the first sync for good, a full phone says how much room all missing songs need, Cancel on the Mac really stops, Sync Now reaches the phone at once, the Mac stays awake while it sends, and two Macs with one name can both be paired. Wi-Fi upload: when several files are dropped on the page, all of them are sent and not only the first.",
       "commits": [
         "92e90fd0",
@@ -172,13 +172,13 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-30T16:09:45Z"
+      "updated": "2026-12-30T18:59:45Z"
     },
     {
       "id": "ALL-84",
       "title": "AFTER THE UPDATE FROM THE STORE VERSION EVERYTHING STAYS AS THE USER HAD IT",
       "type": "bug",
-      "status": "testing",
+      "status": "done",
       "note": "All settings, files and habits of version 1.0.1 were compared with the new version. No setting is lost. Three things were not taken over and are now: columns, sorting and groups of the song list in Classic and Albums, the place of the mini player, and the order of files on disk. In a folder that SonoKeep puts in order itself, the first scan after the update would have moved songs that nobody had changed.",
       "commits": [
         "c11b3406",
@@ -187,13 +187,13 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-30T16:09:45Z"
+      "updated": "2026-12-30T18:59:45Z"
     },
     {
       "id": "ALL-78",
       "title": "THE FIRST SCAN IS SMOOTHER: THE WINDOW STANDS STILL FAR LESS",
       "type": "polish",
-      "status": "testing",
+      "status": "done",
       "note": "While 12,000 songs were scanned on a slow real Mac, the window stood still for 37 seconds in all with the song list open; now it is 7. On the other pages it is between a third and a half of before, and the scan itself ends a little sooner. The songs come in larger steps, at most four seconds apart. Every song is there at the end, in the same order. Single pauses of about a quarter of a second remain.",
       "commits": [
         "07b74d6c",
@@ -203,13 +203,13 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-30T14:12:25Z"
+      "updated": "2026-12-30T18:59:45Z"
     },
     {
       "id": "ALL-79",
       "title": "NOTHING THE APP COUNTS OR MAKES ITSELF CAN KEEP A LIBRARY CLOSED",
       "type": "bug",
-      "status": "testing",
+      "status": "done",
       "note": "Thousands of odd and slightly damaged libraries were opened with the new version. Damaged helper data (the search, the totals, the sort lists, half-written layouts) could keep a library closed or end the app at every start, though every song was still readable. Now the library opens without them and makes them anew, and if the file itself is faulty all songs, playlists, plays and notes move into a fresh file while the old one stays beside it. If a library really cannot be opened, the copy made before the update is offered too.",
       "commits": [
         "a0f4a1ba",
@@ -219,13 +219,13 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-30T14:12:25Z"
+      "updated": "2026-12-30T18:59:45Z"
     },
     {
       "id": "ALL-77",
       "title": "AFTER THE UPDATE A LIBRARY COULD STAY CLOSED: FOUND WITH BOTH REAL APPS AND REPAIRED",
       "type": "bug",
-      "status": "testing",
+      "status": "done",
       "note": "On a real Mac the version from the store filled a library of 15,584 songs with stars, hearts, playlists, edits, covers and layouts, and the new version opened it. Every single thing was there, nothing was double, and the window stood after 7 seconds the first time and 2 seconds later on. BUT ONE KIND OF LIBRARY DID NOT OPEN AT ALL: when some program had left a zero byte between two artists and another song had the first artist alone, the count of artists failed and SonoKeep began with an empty library at every start. Nothing was lost, but nothing could be reached. That is repaired, and a count can never keep a library closed again. Everything else that runs at the update is now tried with thousands of odd libraries.",
       "commits": [
         "45572064",
@@ -234,21 +234,22 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-30T12:18:11Z"
+      "updated": "2026-12-30T18:59:45Z"
     },
     {
       "id": "ALL-1",
       "title": "One version of the app with everything together",
       "type": "test",
       "status": "done",
-      "note": "All parts of the app are joined into one version. The thirty-sixth version passed every test on the Mac and on the iPhone and is kept as the safe one. New repairs come on top only when they pass the same tests.",
-      "updated": "2026-12-30T10:59:40Z",
+      "note": "All parts of the app are joined into one version. The fortieth version passed every test on the Mac and on the iPhone and is kept as the safe one. New repairs come on top only when they pass the same tests.",
+      "updated": "2026-12-30T18:59:45Z",
       "commits": [
         "4989b28e",
         "134715f1",
         "378d75e3",
         "6cc95575",
-        "8a232199"
+        "8a232199",
+        "be4f9e47"
       ],
       "media": [],
       "comments": []

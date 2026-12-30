@@ -1,6 +1,6 @@
 # Second pair of eyes: what the other runs broke or missed
 
-**Last green commit of claude/all: 8a232199, the thirty-sixth version (30 December). Mac and iPhone build and pass ALL tests.** The one before was 6cc95575. claude/all must never be worse than this for more than one check.
+**Last green commit of claude/all: be4f9e47, the fortieth version (30 December). Mac and iPhone build and pass ALL tests.** The one before was 8a232199. claude/all must never be worse than this for more than one check.
 
 How to use this file: the runs read it and repair their own area; this branch checks the repair afterwards.
 States: open, fixed in <commit>, wrong (looked like a fault and is none).
