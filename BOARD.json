@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-30T00:30:00Z",
-  "now": "The iPhone passed all tests with the thirtieth version. On the Mac one test of the song menu was red and is repaired, the thirty-first version is being tested. The endless loop of the main window can now be made to happen on the test Macs, so its cause can be found.",
+  "updated": "2026-12-30T01:10:13Z",
+  "now": "The thirty-first version passed all tests on the Mac and the iPhone and is the new safe one. The thirty-second gets the repairs of the last hours: playlists and queue, album pages, devices, settings, the iPhone's music server and radio. The cause of the endless loop of the main window is still being looked for.",
   "limits": {
-    "at": "2026-12-30T00:20:00Z",
-    "window": 53,
-    "reset": "2026-12-30T00:30:00Z",
-    "week": 40
+    "at": "2026-12-30T01:10:11Z",
+    "window": 20,
+    "reset": "2026-12-30T05:30:00Z",
+    "week": 43
   },
   "cards": [
     {
@@ -14,11 +14,12 @@
       "title": "One version of the app with everything together",
       "type": "test",
       "status": "done",
-      "note": "All parts of the app are joined into one version. The twenty-fourth version passed every test on the Mac and on the iPhone on 29 December and is kept as the safe one. New repairs come on top only when they pass the same tests.",
-      "updated": "2026-12-29T18:55:00Z",
+      "note": "All parts of the app are joined into one version. The thirty-first version passed every test on the Mac and on the iPhone on 30 December and is kept as the safe one. New repairs come on top only when they pass the same tests.",
+      "updated": "2026-12-30T01:10:13Z",
       "commits": [
         "4989b28e",
-        "134715f1"
+        "134715f1",
+        "378d75e3"
       ],
       "media": [],
       "comments": []
@@ -583,7 +584,7 @@
       "id": "ALL-44",
       "title": "What a first-time user would have stumbled over",
       "type": "bug",
-      "status": "testing",
+      "status": "done",
       "note": "Both apps were followed twice in the order a new person touches things. Repaired: Resume on Home could play another song, removing a music folder left the player empty while its song played on, a rule for ratings between two values could not be saved, a radio station went on after the last window was closed, and opening a CUE sheet from the Finder reset the ratings of songs already in the library.",
       "commits": [
         "f46ed394",
@@ -594,13 +595,13 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-29T19:55:00Z"
+      "updated": "2026-12-30T01:10:13Z"
     },
     {
       "id": "ALL-45",
       "title": "Surround, damaged songs and jumps sound as they should",
       "type": "bug",
-      "status": "testing",
+      "status": "done",
       "note": "With loudness levelling on, surround music was up to 7.7 dB quieter than stereo, now it is as loud. A damaged place in a WavPack or Monkey's Audio song is silent and the song goes on, before it ended there. After a jump the first thousandth of a second no longer belongs to the old place, which could tick. An output with one speaker gets both sides also in the bit-perfect mode; that one was not tried on a real device.",
       "commits": [
         "588530f4",
@@ -611,13 +612,13 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-29T21:15:00Z"
+      "updated": "2026-12-30T01:10:13Z"
     },
     {
       "id": "ALL-46",
       "title": "Backups take the album notes along",
       "type": "bug",
-      "status": "testing",
+      "status": "done",
       "note": "Album notes were missing in library backups. They are in now, and when a backup is opened, of two notes for one album the newer one wins. An automatic backup that fails is mentioned once, before nobody heard of it.",
       "commits": [
         "32a91562",
@@ -625,13 +626,13 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-29T21:15:00Z"
+      "updated": "2026-12-30T01:10:13Z"
     },
     {
       "id": "ALL-47",
       "title": "What was repaired on the Mac is repaired on the iPhone too, and the other way round",
       "type": "bug",
-      "status": "testing",
+      "status": "done",
       "note": "Every repair since Christmas was looked at once more: is the same fault on the other device, or in a second place? Found and repaired this way: songs played from a list showed no lyrics in the theater, a CUE sheet beside finished songs added every song twice, songs of a linked folder on the iPhone played their neighbour's music after the files were numbered anew, remotes showed the paused song while the radio played, and Stop did nothing while an album was still being looked up. For you to look at on 2 January: messages now also show over the theater.",
       "commits": [
         "41386e9a",
@@ -643,13 +644,13 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-29T22:00:00Z"
+      "updated": "2026-12-30T01:10:13Z"
     },
     {
       "id": "ALL-48",
       "title": "All test benches run once more on the finished app",
       "type": "test",
-      "status": "testing",
+      "status": "done",
       "note": "After everything was joined, all test benches of the last day ran again on it with new random numbers. The update from the version in the store was cut off 285 times and the disk was full in 48 runs: nothing was lost. 5,000 music files were changed and read again by other programs. With all effects off the sound is bit for bit the same as before. 132 measurements with 200,000 songs take 37 seconds together, in the store version 68. Four faults were found and repaired: a tag edited on the phone could bring back older values of other tags on the Mac, one typed during a sync could be lost, songs with TAG at one certain place in their text could lose tags, and Stop pressed twice clicked. A little slower than in the store version: searching a single letter (19 thousandths of a second instead of 2) and removing 2,000 songs (0.9 seconds instead of 0.7).",
       "commits": [
         "e4bf4dc5",
@@ -659,24 +660,24 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-29T22:45:00Z"
+      "updated": "2026-12-30T01:10:13Z"
     },
     {
       "id": "ALL-49",
       "title": "The main window can get into an endless loop, which ends the app",
       "type": "bug",
       "status": "doing",
-      "note": "Seen once, on the test Mac in the night to 30 December, with the buttons of the window's toolbar. The same kind of fault was repaired twice before Christmas. The cause is being looked for with many repetitions on the test Macs. Until it is found, the twenty-fourth version stays the safe one.",
+      "note": "Seen once, on the test Mac in the night to 30 December, with the buttons of the window's toolbar. The same kind of fault was repaired twice before Christmas. The cause is being looked for with many repetitions on the test Macs. It did not happen in the checks of the thirtieth and thirty-first version, but it is not repaired yet.",
       "commits": [],
       "media": [],
       "comments": [],
-      "updated": "2026-12-29T23:35:00Z"
+      "updated": "2026-12-30T01:10:13Z"
     },
     {
       "id": "ALL-50",
       "title": "In large libraries a click always means the song you see",
       "type": "bug",
-      "status": "testing",
+      "status": "done",
       "note": "In libraries over 10,000 songs, while a scan was running, a click or the menu of several songs could mean the neighbouring songs, Remove included. That cannot happen any more. Columns with your own tags were empty there, now they are filled, and every column sorts the same in small and large libraries.",
       "commits": [
         "54d3ea8c",
@@ -686,13 +687,13 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-29T23:35:00Z"
+      "updated": "2026-12-30T01:10:13Z"
     },
     {
       "id": "ALL-51",
       "title": "Lyrics: no line is lost and the times agree everywhere",
       "type": "bug",
-      "status": "testing",
+      "status": "done",
       "note": "Shifting the times deleted lines without a time. Words pasted into the editor for timed lyrics were saved but shown nowhere. Lyrics erased in SonoKeep came back from the file. Times tapped on the iPhone never reached the Mac. The living room display ignored the shift you had set. All of that is repaired.",
       "commits": [
         "09006ee8",
@@ -703,13 +704,13 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-29T23:35:00Z"
+      "updated": "2026-12-30T01:10:13Z"
     },
     {
       "id": "ALL-52",
       "title": "The iPhone's player was read as one piece",
       "type": "bug",
-      "status": "testing",
+      "status": "done",
       "note": "Ten faults, each shown by a test before it was repaired. The worst: when a drive disappeared with a long queue, the app froze, for 46 seconds with 8,000 songs. Also: a song was counted twice after a preview, saved queues lost their place, songs after a slowly practised one stayed slow, and getting into the car replaced the radio with a paused song.",
       "commits": [
         "a50edf96",
@@ -720,13 +721,13 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-30T00:30:00Z"
+      "updated": "2026-12-30T01:10:13Z"
     },
     {
       "id": "ALL-53",
       "title": "Linked folders on the iPhone keep every heart when files are renamed",
       "type": "bug",
-      "status": "testing",
+      "status": "done",
       "note": "Folders were renamed, numbered anew, copied and moved to iCloud in hundreds of random ways. Before, up to two thirds of the hardest cases ended with hearts at the wrong song or a lost one, now nearly none. Left: two different songs of exactly the same length in one album can still swap their hearts when they are numbered anew.",
       "commits": [
         "12c8817e",
@@ -735,7 +736,7 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-30T00:30:00Z"
+      "updated": "2026-12-30T01:10:13Z"
     }
   ],
   "replies": []
