@@ -44,6 +44,17 @@ final class LongQueueTests: XCTestCase {
         XCTAssertTrue(QueueRow.rows(for: [], keeping: first).isEmpty)
     }
 
+    /// "Move Up" from a menu that was open while the queue got shorter ended the app.
+    func testARowThatIsGoneIsNotMoved() {
+        XCTAssertFalse(QueueRow.canMove(IndexSet(integer: 9), to: 8, in: 1), "Move Up on the last of ten songs, and now there is one")
+        XCTAssertFalse(QueueRow.canMove(IndexSet(integer: 9), to: 8, in: 9))
+        XCTAssertFalse(QueueRow.canMove(IndexSet(integer: 0), to: 2, in: 1))
+        XCTAssertFalse(QueueRow.canMove(IndexSet(integer: 0), to: -1, in: 3))
+        XCTAssertFalse(QueueRow.canMove(IndexSet(), to: 0, in: 3))
+        XCTAssertTrue(QueueRow.canMove(IndexSet(integer: 9), to: 8, in: 10))
+        XCTAssertTrue(QueueRow.canMove(IndexSet(integer: 0), to: 2, in: 2), "Move Down to the end")
+    }
+
     // MARK: - Length
 
     /// The side panel goes on at the top of the queue with Repeat All. Moving the last but one of its rows down did nothing.

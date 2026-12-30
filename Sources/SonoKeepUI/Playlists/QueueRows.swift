@@ -36,6 +36,13 @@ struct QueueRow: Identifiable, Equatable, Sendable {
         return rows
     }
 
+    /// The queue can get shorter while the menu of a row is open, for example when a phone plays another song on this Mac.
+    /// Moving a row that is gone would end the app.
+    static func canMove(_ source: IndexSet, to destination: Int, in count: Int) -> Bool {
+        guard let last = source.last else { return false }
+        return last < count && destination >= 0 && destination <= count
+    }
+
     /// Where in the queue a song goes that is moved in front of `row` of a shorter list. `places` are the places of its rows.
     /// With Repeat All the list goes on at the top of the queue, so its last row is not always near the end of the queue.
     static func place(forRow row: Int, among places: [Int]) -> Int {
