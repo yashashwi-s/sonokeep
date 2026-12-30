@@ -1112,6 +1112,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public let playbackProgress: PlaybackProgressState
     /// Long work in progress. Ask `musicRoot` for it: the first window's one holds the work of all windows.
     let runningWork = RunningWork()
+    /// For all scans of this library together.
+    let scanPace = ScanPace()
     public let artworkCache: ArtworkImageCache
     @Published public var artworkCacheRevision: Int = 0
     public let reviewPromptManager: ReviewPromptManager
@@ -2205,13 +2207,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if isVirtualizedLibraryMode, allTracks.isEmpty { return sidebarFacts.hasClassicalTracks }
         if cachedClassicalCheckRevision != libraryDataRevision {
             cachedClassicalCheckRevision = libraryDataRevision
-            cachedHasClassicalTracksValue = allTracks.contains { track in
-                !track.composers.isEmpty
-                    || !(track.work?.isEmpty ?? true)
-                    || track.genres.contains(where: { $0.localizedCaseInsensitiveContains("classical") })
-            }
+            cachedHasClassicalTracksValue = allTracks.contains(where: Self.isClassical)
         }
         return cachedHasClassicalTracksValue
+    }
+
+    private nonisolated static func isClassical(_ track: Track) -> Bool {
+        !track.composers.isEmpty
+            || !(track.work?.isEmpty ?? true)
+            || track.genres.contains(where: { $0.localizedCaseInsensitiveContains("classical") })
     }
 
     // MARK: - Memoized Library Projections & Lazy Discovery State
@@ -4137,7 +4141,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if let refreshedStats {
             self.libraryStats = refreshedStats
         }
+        let hadNoClassical = cachedClassicalCheckRevision == libraryDataRevision && !cachedHasClassicalTracksValue
         publishLibraryDataRevision(after: refresh, marksAlreadyApplied: marksAlreadyApplied)
+        if hadNoClassical {
+            // Only the changed songs can be the first classical ones. A scan would else ask all of them each time.
+            cachedHasClassicalTracksValue = upsertedByID.values.contains(where: Self.isClassical)
+            cachedClassicalCheckRevision = libraryDataRevision
+        }
         if canUseVirtualizedMarksFastPath(for: refresh) {
             if !marksAlreadyApplied {
                 virtualizedMarksRevision &+= 1
@@ -4378,6 +4388,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             guard !Task.isCancelled else { return }
             self?.recomputeDisplayedTracks()
         }
+    }
+
+    /// Returns when the lists of all windows are made that are being made now.
+    func finishMakingLists() async {
+        for window in [self] + secondaryWindowStates.allObjects { await window.filterTask?.value }
     }
 
     /// Returns when the list shows what was typed into the search field last.
@@ -8625,6 +8640,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let firstBatchSize = streamingConfig.firstBatchSize
         let subsequentBatchSize = streamingConfig.subsequentBatchSize
         let throttleSeconds = streamingConfig.uiRefreshThrottleSeconds
+        let pace = scanPace
+        let readAttempts = Self.libraryReadAttempts
         let offlineChunkSize = 500
 
         // A folder inside another one: both scans find the same files, and one row stands for each of them.
@@ -8777,27 +8794,41 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     guard !pendingUIPublishTracks.isEmpty else { return }
                     let now = CFAbsoluteTimeGetCurrent()
                     let isFirst = !hasPublishedFirstBatch
-                    guard isFirst || force || (now - lastUIPublishTime) >= throttleSeconds else { return }
-                    var uiBatch = pendingUIPublishTracks
+                    guard isFirst || force || pace.isDue(after: now - lastUIPublishTime, shortest: throttleSeconds) else { return }
+                    let batch = pendingUIPublishTracks
                     pendingUIPublishTracks.removeAll(keepingCapacity: true)
                     hasPublishedFirstBatch = true
                     lastUIPublishTime = now
-                    let stats = try? await db.fetchLibraryStats()
-                    // Saved a moment ago: a song may have been rated, played or edited since, and that must stay on screen.
-                    if let stored = try? await db.fetchTracks(ids: uiBatch.map(\.id)), !stored.isEmpty {
-                        uiBatch = stored
-                    }
-                    let shownBatch = uiBatch
-                    await MainActor.run { [weak self] in
-                        self?.publishIncrementalScanBatch(
-                            shownBatch,
-                            refreshedStats: stats,
-                            isFirstPlayableBatch: isFirst
-                        )
+                    for attempt in 1...readAttempts {
+                        let revision = await MainActor.run { [weak self] in self?.libraryDataRevision }
+                        let stats = try? await db.fetchLibraryStats()
+                        // Saved a moment ago: a song may have been rated, played, edited or removed since, and that must stay
+                        // on screen. When it happens during this read, they are read once more.
+                        let songs = (try? await db.fetchTracks(ids: batch.map(\.id))) ?? batch
+                        let isShown = await MainActor.run { [weak self] () -> Bool in
+                            guard let self else { return true }
+                            guard attempt == readAttempts || self.libraryDataRevision == revision else { return false }
+                            pace.show(in: self) {
+                                self.publishIncrementalScanBatch(songs, refreshedStats: stats, isFirstPlayableBatch: isFirst)
+                            }
+                            return true
+                        }
+                        if isShown { break }
                     }
                 }
 
                 func flushBatch(forceUIPublish: Bool = false) async throws {
+                    do {
+                        try await saveBatch()
+                    } catch {
+                        // The scan ends here. Songs that are in the library and wait for their turn are shown all the same.
+                        await publishPendingUITracks(force: true)
+                        throw error
+                    }
+                    await publishPendingUITracks(force: forceUIPublish)
+                }
+
+                func saveBatch() async throws {
                     if !pendingMoves.isEmpty {
                         let moves = pendingMoves
                         let transaction = TagEditTransaction(
@@ -8831,7 +8862,6 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         importedCount += saved.count
                         pendingUIPublishTracks.append(contentsOf: saved)
                     }
-                    await publishPendingUITracks(force: forceUIPublish)
                 }
 
                 func flushIfBatchThresholdReached() async throws {
@@ -8841,7 +8871,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     } else if hasPublishedFirstBatch,
                               (!pendingBatch.isEmpty || !pendingUIPublishTracks.isEmpty),
                               throttleSeconds > 0,
-                              (CFAbsoluteTimeGetCurrent() - lastUIPublishTime) >= throttleSeconds {
+                              pace.isDue(after: CFAbsoluteTimeGetCurrent() - lastUIPublishTime, shortest: throttleSeconds) {
                         try await flushBatch(forceUIPublish: true)
                     }
                 }
