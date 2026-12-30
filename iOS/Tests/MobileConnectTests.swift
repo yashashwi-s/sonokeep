@@ -128,7 +128,9 @@ final class MobileConnectTests: XCTestCase {
 
     private var stagingFolder: URL { folder.appendingPathComponent("Staging", isDirectory: true) }
 
-    private func makeManager(database: LibraryDatabase) -> MobileSyncManager {
+    private func makeManager(
+        database: LibraryDatabase, autoSyncCooldownSeconds: TimeInterval = 15
+    ) -> MobileSyncManager {
         let scheduler = MobileSyncScheduler(
             database: database,
             musicDirectoryURL: folder.appendingPathComponent("Music", isDirectory: true),
@@ -153,7 +155,8 @@ final class MobileConnectTests: XCTestCase {
             localDeviceModel: "iPhone17,1",
             notificationCenter: NotificationCenter(),
             observeAppLifecycle: false,
-            autoSyncDebounceSeconds: 0.05
+            autoSyncDebounceSeconds: 0.05,
+            autoSyncCooldownSeconds: autoSyncCooldownSeconds
         )
     }
 
@@ -218,6 +221,34 @@ final class MobileConnectTests: XCTestCase {
         let reopened = makeManager(database: database)
         XCTAssertEqual(reopened.lastSyncReceipt?.peerName, mac.serverDisplayName)
         XCTAssertEqual(reopened.lastSyncReceipt?.pulledAudioTracks, manager.lastSyncReceipt?.pulledAudioTracks)
+    }
+
+    /// One gap in the Wi-Fi ended the first sync of a large library until somebody looked at the screen.
+    func testASyncThatLostItsConnectionGoesOnByItself() async throws {
+        let mac = FakeMac()
+        let song = try await addSong(to: mac)
+        let server = SyncServerListener(handler: mac, pskStore: InMemorySyncPSKStore())
+        defer { Task { await server.stopAll() } }
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (code, pairingPort) = try await server.startPairingWindow()
+        let database = try LibraryDatabase.inMemory()
+        let manager = makeManager(database: database, autoSyncCooldownSeconds: 1)
+        try await manager.pair(with: discovered(mac, port: pairingPort), sixDigitCode: code.code)
+        let port = await server.syncPort
+        manager.setDirectEndpoint(try loopback(try XCTUnwrap(port)), forPeerID: mac.serverPeerID)
+
+        await mac.holdSongs()
+        let first = Task { await manager.syncNow() }
+        let transferring = await eventually { await mac.chunkRequests > 0 }
+        XCTAssertTrue(transferring)
+        // Ends the connections of the phone, whose key stays.
+        let newPort = try await server.revokePeer("iphone-connect", advertiseBonjour: false)
+        manager.setDirectEndpoint(try loopback(newPort), forPeerID: mac.serverPeerID)
+        await mac.letSongsGo()
+        await first.value
+
+        let hasArrived = await eventually { ((try? await database.fetchTrack(id: song.id)) ?? nil) != nil }
+        XCTAssertTrue(hasArrived)
     }
 
     /// The end of a running sync wrote the old choice of music back over the one the user had just made.

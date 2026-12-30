@@ -438,6 +438,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private var isBackgroundExpirationActive = false
     /// A running sync is at the part in which it sends and takes over changes, before the songs arrive.
     private var isExchangingChanges = false
+    /// How often a sync that lost its connection was tried again since the last song arrived. `nil`: the Mac has not answered yet.
+    private var triesAfterBreak: Int?
     private var isAppInForeground = true
     private var isDiscoveryActive = false
     private var discoverySuspendedInBackground = false
@@ -1013,6 +1015,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             return nil
         }
 
+        if peer.peerID != lastTriedPeerID { triesAfterBreak = nil }
         lastTriedPeerID = peer.peerID
 
         guard let endpoint = resolveSyncEndpoint(forPeerID: peer.peerID) else {
@@ -1040,11 +1043,33 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             } catch {
                 if !self.isBackgroundExpirationActive {
                     self.phase = .error(self.plainSyncError(error, peerName: peer.displayName))
+                    self.tryAgainAfterBreak(error, peerID: peer.peerID)
                 }
             }
         }
         activeSyncTask = task
         return task
+    }
+
+    /// The first sync of a large library takes hours. One short gap in the Wi-Fi must not end it until somebody looks at the
+    /// screen: the Mac did not go away, so the search does not find it anew. Without a new song it is tried three times.
+    private func tryAgainAfterBreak(_ error: any Error, peerID: String) {
+        guard autoSyncEnabled, isAppInForeground, !stoppedByUser, let tries = triesAfterBreak, tries < 3,
+              let transfer = error as? SyncTransferError, !transfer.isRefusedKey else { return }
+        switch transfer {
+        case .connectionClosed, .connectionFailed: break
+        default: return
+        }
+        triesAfterBreak = tries + 1
+        autoSyncDebounceTask?.cancel()
+        let pause = UInt64(max(0.05, autoSyncCooldownSeconds) * 1_000_000_000)
+        autoSyncDebounceTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: pause)
+            guard !Task.isCancelled, let self, self.autoSyncEnabled, self.isAppInForeground, !self.isActivelySyncing,
+                  !self.stoppedByUser, self.pairedPeers.contains(where: { $0.peerID == peerID }) else { return }
+            self.lastAutoSyncStartedAtByPeer[peerID] = Date()
+            await self.syncNow(preferredPeerIDString: peerID)
+        }
     }
 
     func plainSyncError(_ error: any Error, peerName: String) -> String {
@@ -1149,6 +1174,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 latestChangeSeq: localLatestSeq,
                 availableStorageBytes: availableBytes
             ))
+            if triesAfterBreak == nil { triesAfterBreak = 0 }
             let known = peer.lastInSeq
             peer.lastInSeq = Self.firstChangeToAskFor(known: known, latestOnMac: answer.latestChangeSeq)
             let latestBefore = persistedState.peerMetadata[peer.peerID]?.latestNumberOnMac ?? 0
@@ -1283,6 +1309,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                         // Changed in place: a copy of the whole set for every song is slow in a big library.
                         manager.persistedState.peerMetadata[peerID, default: MobilePeerSyncMetadata()]
                             .syncedTrackIDs.insert(track.id)
+                        manager.triesAfterBreak = 0
                     }
                 },
                 onCheckpoint: { [weak self] checkpoint in
@@ -1346,6 +1373,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             let allFailedTracks = execution.failedTracks + plan.missingHashTracks
             lastSyncDate = peer.lastSyncAt
             lastAutoSyncCompletedAtByPeer[peerID] = Date()
+            triesAfterBreak = nil
             if persistedState.peerMetadata[peerID]?.needsLosslessUpgrade == true {
                 persistedState.peerMetadata[peerID]?.needsLosslessUpgrade = false
             }
@@ -1599,6 +1627,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     public func handleAppDidBecomeActive() {
         let wasInBackground = !isAppInForeground
         isAppInForeground = true
+        if triesAfterBreak != nil { triesAfterBreak = 0 }
         endLegacyBackgroundTaskIfNeeded()
         updateForegroundKeepAwake()
 
