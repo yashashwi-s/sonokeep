@@ -2278,21 +2278,22 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
             folderInput.value = '';
           });
 
+          // On the whole page: beside the box, the browser would open the file in place of this page and end the transfer.
           ['dragenter', 'dragover'].forEach((ev) => {
-            dropzone.addEventListener(ev, (e) => {
+            document.addEventListener(ev, (e) => {
               e.preventDefault();
               dropzone.classList.add('active');
             });
           });
 
           ['dragleave', 'drop'].forEach((ev) => {
-            dropzone.addEventListener(ev, (e) => {
+            document.addEventListener(ev, (e) => {
               e.preventDefault();
               dropzone.classList.remove('active');
             });
           });
 
-          dropzone.addEventListener('drop', async (e) => {
+          document.addEventListener('drop', async (e) => {
             // The browser empties the drop at the first await, so everything is taken out of it before.
             const files = Array.from(e.dataTransfer.files || []);
             const dropped = Array.from(e.dataTransfer.items || []).map((item) => (

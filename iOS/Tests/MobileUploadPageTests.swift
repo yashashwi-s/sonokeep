@@ -14,6 +14,8 @@ final class MobileUploadPageTests: XCTestCase {
       };
     }
     var document = {
+      listeners: {},
+      addEventListener(name, run) { this.listeners[name] = run; },
       getElementById(id) { return elements[id] || (elements[id] = makeElement()); },
       createElement: makeElement
     };
@@ -39,7 +41,7 @@ final class MobileUploadPageTests: XCTestCase {
 
     private static let drop = #"""
     elements.pinInput.value = '１２３４５６';
-    elements.dropzone.listeners.drop({
+    document.listeners.drop({
       preventDefault() {},
       dataTransfer: { files: [], items: [dropped('one.mp3'), dropped('two.flac'), dropped('three.wav')] }
     });
@@ -47,6 +49,7 @@ final class MobileUploadPageTests: XCTestCase {
     """#
 
     /// Only the first file of a drop was sent. The others were asked for after the browser had emptied the drop.
+    /// The whole page takes a drop: beside the box, the browser opened the file in place of the page.
     func testEveryDroppedFileIsSentAndAFullWidthPINCounts() throws {
         let page = WiFiBrowserTransferServer.uploadPageHTML
         let start = try XCTUnwrap(page.range(of: "<script>"))
