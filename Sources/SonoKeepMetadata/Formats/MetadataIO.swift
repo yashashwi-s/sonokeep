@@ -312,6 +312,10 @@ public enum MetadataIO {
         }
 
         track.removeImpossibleNumbers()
+        for field in [\Track.artists, \.albumArtists, \.genres, \.composers, \.conductors, \.performers, \.moods, \.styles]
+        where track[keyPath: field].count > TagParseHelpers.mostValues {
+            track[keyPath: field] = Array(track[keyPath: field].prefix(TagParseHelpers.mostValues))
+        }
         track.isHiRes = track.computedIsHiRes
         return (track, artworks)
     }

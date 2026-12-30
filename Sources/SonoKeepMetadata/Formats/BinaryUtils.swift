@@ -308,6 +308,7 @@ internal enum TagParseHelpers {
     }
 
     static func parseReplayGainDb(_ raw: String) -> Double? {
+        guard raw.utf8.count < 1_000 else { return nil }
         let cleaned = raw
             .lowercased()
             .replacingOccurrences(of: "db", with: "")
@@ -342,7 +343,11 @@ internal enum TagParseHelpers {
         return trimmed.isEmpty ? [] : [trimmed]
     }
 
+    /// No field has more values than this. A damaged tag can, and comparing each with all others held up the scan for minutes.
+    static let mostValues = 10_000
+
     static func appendUnique(_ value: String, to array: inout [String]) {
+        guard array.count < mostValues else { return }
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         if !array.contains(trimmed) {
