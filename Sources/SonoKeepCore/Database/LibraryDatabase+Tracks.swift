@@ -3590,6 +3590,13 @@ extension LibraryDatabase {
             albumRefs.isEmpty && artistRefs.isEmpty && genreRefs.isEmpty
         }
 
+        /// A name as SQLite keeps it: some taggers leave a zero byte between two artists, and there it ends. Otherwise "a",
+        /// zero, "b" and "a" were two names here and the same one twice in the table, and the library did not open any more.
+        private static func name(_ text: String) -> String {
+            guard let end = text.utf8.firstIndex(of: 0) else { return text }
+            return String(text[..<end])
+        }
+
         mutating func recordTrack(_ track: Track, sign: Int) {
             let s = sign >= 0 ? 1 : -1
             tracks += s
@@ -3601,18 +3608,19 @@ extension LibraryDatabase {
             if effLossless { lossless += s }
             if track.isOffline { offline += s }
             if track.isCorrupt { corrupt += s }
-            if !track.album.isEmpty {
-                let albumKey = "\(track.albumArtistDisplay.lowercased())|\(track.album.lowercased())"
+            let album = Self.name(track.album)
+            if !album.isEmpty {
+                let albumKey = "\(Self.name(track.albumArtistDisplay).lowercased())|\(album.lowercased())"
                 albumRefs[albumKey, default: 0] += s
             }
             if track.artists.count == 1 {
-                let a = track.artists[0]
+                let a = Self.name(track.artists[0])
                 if !a.isEmpty {
                     artistRefs[a.lowercased(), default: 0] += s
                 }
             } else if track.artists.count > 1 {
                 var seen = Set<String>()
-                for a in track.artists where !a.isEmpty {
+                for a in track.artists.map(Self.name) where !a.isEmpty {
                     let key = a.lowercased()
                     if seen.insert(key).inserted {
                         artistRefs[key, default: 0] += s
@@ -3620,13 +3628,13 @@ extension LibraryDatabase {
                 }
             }
             if track.genres.count == 1 {
-                let g = track.genres[0]
+                let g = Self.name(track.genres[0])
                 if !g.isEmpty {
                     genreRefs[g.lowercased(), default: 0] += s
                 }
             } else if track.genres.count > 1 {
                 var seen = Set<String>()
-                for g in track.genres where !g.isEmpty {
+                for g in track.genres.map(Self.name) where !g.isEmpty {
                     let key = g.lowercased()
                     if seen.insert(key).inserted {
                         genreRefs[key, default: 0] += s
@@ -3674,13 +3682,13 @@ extension LibraryDatabase {
                 albumRefs[albumKey, default: 0] += s
             }
             if artists.count == 1 {
-                let a = artists[0]
+                let a = Self.name(artists[0])
                 if !a.isEmpty {
                     artistRefs[a.lowercased(), default: 0] += s
                 }
             } else if artists.count > 1 {
                 var seen = Set<String>()
-                for a in artists where !a.isEmpty {
+                for a in artists.map(Self.name) where !a.isEmpty {
                     let key = a.lowercased()
                     if seen.insert(key).inserted {
                         artistRefs[key, default: 0] += s
@@ -3688,13 +3696,13 @@ extension LibraryDatabase {
                 }
             }
             if genres.count == 1 {
-                let g = genres[0]
+                let g = Self.name(genres[0])
                 if !g.isEmpty {
                     genreRefs[g.lowercased(), default: 0] += s
                 }
             } else if genres.count > 1 {
                 var seen = Set<String>()
-                for g in genres where !g.isEmpty {
+                for g in genres.map(Self.name) where !g.isEmpty {
                     let key = g.lowercased()
                     if seen.insert(key).inserted {
                         genreRefs[key, default: 0] += s
