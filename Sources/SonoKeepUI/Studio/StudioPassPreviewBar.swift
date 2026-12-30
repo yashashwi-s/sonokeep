@@ -49,6 +49,8 @@ final class StudioPassManager: ObservableObject {
                   t.productType == .nonConsumable, t.revocationDate == nil else { continue }
             entitled = true
         }
+        // The window that asked was closed, or another app came to the front: the list ended early and proves nothing.
+        if !entitled, Task.isCancelled { return }
         owned = entitled
         if owned { pending = false }
         #endif
