@@ -241,6 +241,28 @@ final class MobileTwoMacsSyncTests: XCTestCase {
         XCTAssertEqual(afterAQuietSync, 1, "A sync without news sends nothing")
     }
 
+    /// Tags written into the files on the Mac, or a better master: each time the old file stayed on the phone for good, where
+    /// nobody could see or delete it.
+    func testAReplacedFileLeavesThePhoneUnlessAnotherSongNeedsIt() async throws {
+        let home = SmallMac(name: "Home", folder: folder), song = UUID(), twin = UUID()
+        for id in [song, twin] { try await home.put(id, file: "old", plays: 0) }
+        let listener = try await start(home)
+        try await pair(home, listener)
+        try await sync(home, listener)
+        func files() throws -> Set<String> {
+            Set(try FileManager.default.contentsOfDirectory(atPath: folder.appendingPathComponent("Music").path))
+        }
+        func name(_ text: String) -> String { SyncSHA256.hashData(Data(text.utf8)) + ".flac" }
+        XCTAssertEqual(try files(), [name("old")])
+
+        try await home.put(song, file: "new", plays: 0)
+        try await sync(home, listener)
+        XCTAssertEqual(try files(), [name("old"), name("new")], "The other song still plays from the old file")
+        try await home.put(twin, file: "new", plays: 0)
+        try await sync(home, listener)
+        XCTAssertEqual(try files(), [name("new")])
+    }
+
     /// The new file of a song takes its own way into the library, and the plays that came with it got lost or counted twice.
     func testPlaysCountOnceWhenTheFileOfASongOnBothMacsIsReplaced() async throws {
         let home = SmallMac(name: "Home", folder: folder), office = SmallMac(name: "Office", folder: folder)
