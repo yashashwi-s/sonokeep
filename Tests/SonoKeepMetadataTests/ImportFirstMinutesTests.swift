@@ -56,6 +56,18 @@ final class ImportFirstMinutesTests: XCTestCase {
         XCTAssertEqual(result.diff.warnings.count, 2, "Songs and playlists are named: \(result.diff.warnings)")
     }
 
+    /// "Prefer incoming" with the library of a PC, and no folder set for it. The list here became empty.
+    func testAListOfAPCDoesNotEmptyTheOneHere() {
+        let here = Track(filePath: "/Users/eva/Music/A.mp3", title: "A"), pc = Track(filePath: "C:/Users/Eva/Music/A.mp3", title: "A")
+        let result = AppleMusicIncrementalImporter.applyIncrementalImport(
+            importedLibrary: ITunesImportResult(tracks: [pc], manualPlaylists: [ManualPlaylist(name: "Mix", trackIDs: [pc.id])]),
+            existingTracks: [here], existingManualPlaylists: [ManualPlaylist(name: "Mix", trackIDs: [here.id])],
+            options: AppleMusicIncrementalOptions(conflictPolicy: .preferIncoming)
+        )
+        XCTAssertEqual(result.mergedManualPlaylists.map(\.trackIDs), [[here.id]])
+        XCTAssertEqual(result.diff.warnings.count, 1, "The songs left out are named: \(result.diff.warnings)")
+    }
+
     func testADigitalBookletIsNoSong() throws {
         let library = try readLibrary([
             ["Name": "Song", "Kind": "Purchased AAC audio file", "Location": "file:///Music/Song.m4a"],

@@ -826,7 +826,9 @@ public enum AppleMusicIncrementalImporter {
             let existingSet = Set(existing.trackIDs)
             let isUnchangedHere = options.lastImportTimestamp != nil
                 && !changedSinceLastImport(existing.dateModified, options: options)
-            if options.conflictPolicy == .preferIncoming || (isUnchangedHere && existingSet.isSubset(of: incomingSet)) {
+            // Without the songs that were left out above, the other list would take the user's songs out and give none.
+            let isWhole = songs.count == incoming.trackIDs.count
+            if (options.conflictPolicy == .preferIncoming && isWhole) || (isUnchangedHere && existingSet.isSubset(of: incomingSet)) {
                 updated.trackIDs = songs
             } else {
                 // The user's songs stay, in the user's order, and the new ones follow.

@@ -8649,6 +8649,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
             }
             let songsOfOverlappingFolders = overlapping
+            let songsOfNoFolder = try await db.fetchScanManifestOfNoSource()
             let discovery = try await FolderWatcher.scanSourceDetailed(
                 source, isMacAppStore: isMacAppStore, onFound: { found in
                     work.set(done: found)
@@ -8675,6 +8676,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 for fp in songsOfOverlappingFolders {
                     manifestByKey[CanonicalPath.key(fp.filePath), default: []].append(fp)
                 }
+                // Imported from another player before this folder was added. Such a path can have "é" as one sign where the disk
+                // has two. Only to find the row: the file itself was never read.
+                let importedByKey = Dictionary(grouping: songsOfNoFolder.values.joined()) { CanonicalPath.key($0.filePath) }
                 // Two rows for one song: a file got the name of another one, or its folder was added a second time.
                 var mergedRows: [UUID: UUID] = [:]
                 for (key, fps) in manifestByKey where fps.count > 1 {
@@ -8709,7 +8713,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 func libraryRows(at url: URL, key: String) async -> [Track] {
                     let rows = (try? await db.fetchTracks(filePath: url.path)) ?? []
                     let knownIDs = Set(rows.map(\.id))
-                    let renamedIDs = (manifestByKey[key] ?? [])
+                    let renamedIDs = ((manifestByKey[key] ?? []) + (importedByKey[key] ?? []))
                         .filter { !knownIDs.contains($0.id) && Self.isSameFile($0.filePath, as: url) }
                         .map(\.id)
                     guard !renamedIDs.isEmpty else { return rows }
