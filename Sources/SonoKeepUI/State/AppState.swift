@@ -1112,6 +1112,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public let playbackProgress: PlaybackProgressState
     /// Long work in progress. Ask `musicRoot` for it: the first window's one holds the work of all windows.
     let runningWork = RunningWork()
+    /// For all scans of this library together.
+    private let scanPace = ScanPace()
     public let artworkCache: ArtworkImageCache
     @Published public var artworkCacheRevision: Int = 0
     public let reviewPromptManager: ReviewPromptManager
@@ -4376,6 +4378,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             guard !Task.isCancelled else { return }
             self?.recomputeDisplayedTracks()
         }
+    }
+
+    /// Returns when the lists of all windows are made that are being made now.
+    func finishMakingLists() async {
+        for window in [self] + secondaryWindowStates.allObjects { await window.filterTask?.value }
     }
 
     /// Returns when the list shows what was typed into the search field last.
@@ -8623,6 +8630,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let firstBatchSize = streamingConfig.firstBatchSize
         let subsequentBatchSize = streamingConfig.subsequentBatchSize
         let throttleSeconds = streamingConfig.uiRefreshThrottleSeconds
+        let pace = scanPace
         let offlineChunkSize = 500
 
         // A folder inside another one: both scans find the same files, and one row stands for each of them.
@@ -8775,7 +8783,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     guard !pendingUIPublishTracks.isEmpty else { return }
                     let now = CFAbsoluteTimeGetCurrent()
                     let isFirst = !hasPublishedFirstBatch
-                    guard isFirst || force || (now - lastUIPublishTime) >= throttleSeconds else { return }
+                    guard isFirst || force || pace.isDue(after: now - lastUIPublishTime, shortest: throttleSeconds) else { return }
                     var uiBatch = pendingUIPublishTracks
                     pendingUIPublishTracks.removeAll(keepingCapacity: true)
                     hasPublishedFirstBatch = true
@@ -8787,11 +8795,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     }
                     let shownBatch = uiBatch
                     await MainActor.run { [weak self] in
-                        self?.publishIncrementalScanBatch(
-                            shownBatch,
-                            refreshedStats: stats,
-                            isFirstPlayableBatch: isFirst
-                        )
+                        guard let self else { return }
+                        pace.show(in: self) {
+                            self.publishIncrementalScanBatch(
+                                shownBatch,
+                                refreshedStats: stats,
+                                isFirstPlayableBatch: isFirst
+                            )
+                        }
                     }
                 }
 
@@ -8839,7 +8850,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     } else if hasPublishedFirstBatch,
                               (!pendingBatch.isEmpty || !pendingUIPublishTracks.isEmpty),
                               throttleSeconds > 0,
-                              (CFAbsoluteTimeGetCurrent() - lastUIPublishTime) >= throttleSeconds {
+                              pace.isDue(after: CFAbsoluteTimeGetCurrent() - lastUIPublishTime, shortest: throttleSeconds) {
                         try await flushBatch(forceUIPublish: true)
                     }
                 }
