@@ -328,7 +328,9 @@ public actor MusicBrainzClient {
                     let trackNum = trackInfo?.position ?? trackInfo?.number.flatMap { Int($0) }
                     let trackTotal = medium?.trackCount ?? release.trackCount
                     let discNum = medium?.position ?? 1
-                    let discTotal = release.media?.count ?? 1
+                    // A search only lists the disc with the song on it. The tracks tell whether there are others.
+                    let isOnlyDisc = release.trackCount == nil || medium?.trackCount == nil || release.trackCount == medium?.trackCount
+                    let discTotal = discNum == 1 && isOnlyDisc ? release.media?.count ?? 1 : nil
                     let releaseArtists = Self.extractArtists(from: release.artistCredit)
                     let labelEntry = release.labelInfo?.first
                     let releaseDate = release.date

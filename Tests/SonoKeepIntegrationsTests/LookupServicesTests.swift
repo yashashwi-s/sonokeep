@@ -117,6 +117,28 @@ final class LookupServicesTests: XCTestCase {
         }
     }
 
+    /// A search only lists the disc the song is on, so the second disc of an album used to become "disc 2 of 1".
+    func testASongOnTheSecondDiscIsNotOnDiscTwoOfOne() async throws {
+        func release(_ position: Int, tracksOnDisc: Int, of tracks: Int) -> String {
+            """
+            { "id": "r\(position)", "title": "Album", "track-count": \(tracks),
+              "media": [{ "position": \(position), "track-count": \(tracksOnDisc), "track": [{ "number": "3", "title": "Song" }] }] }
+            """
+        }
+        let releases = [
+            release(2, tracksOnDisc: 10, of: 20), release(1, tracksOnDisc: 10, of: 20), release(1, tracksOnDisc: 10, of: 10)
+        ].joined(separator: ",")
+        let http = MockHTTPClient { request in
+            MockHTTPClient.jsonResponse(
+                "{\"recordings\":[{\"id\":\"rec\",\"title\":\"Song\",\"releases\":[\(releases)]}]}", url: request.url
+            )
+        }
+        let found = try await MusicBrainzClient(httpClient: http, minRequestInterval: 0).searchRecordings(title: "Song")
+        XCTAssertEqual(found.map(\.discNumber), [2, 1, 1])
+        XCTAssertEqual(found.map(\.discTotal), [nil, nil, 1], "Only a disc that holds every song is certainly the only one")
+        XCTAssertEqual(found.map(\.trackNumber), [3, 3, 3])
+    }
+
     func testMusicBrainzIsAskedAgainWhenItIsBusy() async throws {
         let answers = LockedBox<[Int]>([503, 503, 200])
         let waits = LockedBox<[TimeInterval]>([])
