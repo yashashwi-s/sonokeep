@@ -763,16 +763,26 @@ extension AppState {
         } catch {
             // The files have their new tags, only the library does not. Undo puts the files back. Who moved them does that alone.
             let written = snapshots.filter { fileTagsBeforeWrite[$0.trackID] != nil }
-            if !written.isEmpty, fileMoves.isEmpty, activeLibraryGeneration == startLibraryGen, let undoManager {
-                registerTagCommitUndo(
-                    transaction: TagEditTransaction(
-                        id: txID, operationName: operationName, snapshots: written, writePolicyAtCommit: policy, modifiedFilesOnDisk: true
-                    ),
-                    redoTracks: updatedTracks.filter { fileTagsBeforeWrite[$0.id] != nil },
-                    operationName: operationName,
-                    artworkEdits: artworkEdits,
-                    on: undoManager
+            if !written.isEmpty, activeLibraryGeneration == startLibraryGen {
+                let unsaved = TagEditTransaction(
+                    id: txID, operationName: operationName, snapshots: written, writePolicyAtCommit: policy, modifiedFilesOnDisk: true
                 )
+                if undoManager == nil {
+                    // A Redo has no step of its own here, and the next one must find the files as they were.
+                    let writer = safeTagWriter
+                    let back = try? await Task.detached(priority: .userInitiated) {
+                        try writer.restoreTransactionCollectingErrors(unsaved, policy: policy)
+                    }.value
+                    if back?.errors.isEmpty == true { try? await database.markTagTransactionRestored(id: txID) }
+                } else if fileMoves.isEmpty, let undoManager {
+                    registerTagCommitUndo(
+                        transaction: unsaved,
+                        redoTracks: updatedTracks.filter { fileTagsBeforeWrite[$0.id] != nil },
+                        operationName: operationName,
+                        artworkEdits: artworkEdits,
+                        on: undoManager
+                    )
+                }
             }
             if !suppressToast {
                 showToast(String(localized: "Save Failed"), detail: error.plainText, isError: true)
