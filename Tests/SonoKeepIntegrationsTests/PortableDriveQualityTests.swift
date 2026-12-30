@@ -153,6 +153,10 @@ final class PortableDriveQualityTests: XCTestCase {
         XCTAssertEqual(PortableFolderSyncEngine.path(to: "Music/A/1.flac", fromFolder: "Music/Lists"), "../A/1.flac")
         XCTAssertEqual(PortableFolderSyncEngine.path(to: "A/1.flac", fromFolder: "Lists/Mine"), "../../A/1.flac")
         XCTAssertEqual(PortableFolderSyncEngine.path(to: "A/1.flac", fromFolder: ""), "A/1.flac")
+        // A line that starts with "#" is a comment in a playlist
+        XCTAssertEqual(PortableFolderSyncEngine.path(to: "#1 Hits/1.flac", fromFolder: ""), "./#1 Hits/1.flac")
+        XCTAssertEqual(PortableFolderSyncEngine.path(to: "MUSIC/#1 Hits/1.flac", fromFolder: "MUSIC"), "./#1 Hits/1.flac")
+        XCTAssertEqual(PortableFolderSyncEngine.path(to: "Music/#1 Hits/1.flac", fromFolder: "Playlists"), "../Music/#1 Hits/1.flac")
     }
 
     func testDriveNamesAreReadAsWords() {
