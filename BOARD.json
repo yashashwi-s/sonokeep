@@ -1,7 +1,7 @@
 {
   "area": "all",
-  "updated": "2026-12-30T10:14:09Z",
-  "now": "The thirty-sixth version is being tested: what the crash during a scan led to. The thirty-fifth passed all tests and is the safe one. YOUR COMMENT ABOUT THE CRASH IS ANSWERED: see the first ticket.",
+  "updated": "2026-12-30T10:59:40Z",
+  "now": "The thirty-sixth version passed all tests on the Mac and the iPhone and is the new safe one. Now the update from the version in the store is tried with both real apps on a real Mac. YOUR COMMENT ABOUT THE CRASH DURING A SCAN IS ANSWERED: see the first ticket.",
   "limits": {
     "at": "2026-12-30T10:14:07Z",
     "window": 55,
@@ -34,13 +34,14 @@
       "title": "One version of the app with everything together",
       "type": "test",
       "status": "done",
-      "note": "All parts of the app are joined into one version. The thirty-fifth version passed every test on the Mac and on the iPhone on 30 December and is kept as the safe one. New repairs come on top only when they pass the same tests.",
-      "updated": "2026-12-30T09:01:52Z",
+      "note": "All parts of the app are joined into one version. The thirty-sixth version passed every test on the Mac and on the iPhone and is kept as the safe one. New repairs come on top only when they pass the same tests.",
+      "updated": "2026-12-30T10:59:40Z",
       "commits": [
         "4989b28e",
         "134715f1",
         "378d75e3",
-        "6cc95575"
+        "6cc95575",
+        "8a232199"
       ],
       "media": [],
       "comments": []
@@ -1106,7 +1107,7 @@
       "id": "ALL-76",
       "title": "The first hour of a new user: more found around importing and scanning",
       "type": "bug",
-      "status": "testing",
+      "status": "done",
       "note": "After an import from another player, adding the music folder listed every song with an accent in its path twice; now the imported song is found, with its plays, heart and playlists. A music folder that is only a link to another drive stayed empty. An album keeps its rating when its CUE sheet holds a song that cannot be saved. A scan that finds nothing new is quick again after a large import.",
       "commits": [
         "a91078ef",
@@ -1117,7 +1118,7 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-30T10:14:09Z"
+      "updated": "2026-12-30T10:59:40Z"
     }
   ],
   "replies": [
