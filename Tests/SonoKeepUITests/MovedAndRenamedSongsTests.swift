@@ -381,6 +381,28 @@ final class MovedAndRenamedSongsTests: XCTestCase {
         XCTAssertEqual(songs.map(\.filePath), [place("Music/a.wav").path])
     }
 
+    /// Songs came from another player first, and their folder is chosen after that. The disk has "ö" as two signs, the library
+    /// of the other player as one. Every such song was there twice, and the new one had no plays and no heart.
+    func testAFolderAddedAfterAnImportFindsTheImportedSongs() async throws {
+        for name in ["Björk/Jóga", "Bach/Air"] {
+            let title = (name as NSString).lastPathComponent
+            try write("Music/\(name).wav".decomposedStringWithCanonicalMapping, title)
+            let path = place("Music").path + "/\(name).wav".precomposedStringWithCanonicalMapping
+            var song = Track(filePath: path, format: .wav, title: title)
+            song.playCount = 12
+            song.isLoved = true
+            try await state.database.upsertTracks([song])
+            try await state.database.upsertManualPlaylist(ManualPlaylist(name: title, trackIDs: [song.id]))
+            await state.addSource(url: place("Music"))
+            let found = try await rows(title), lists = try await state.database.fetchManualPlaylists()
+            XCTAssertEqual(found.map(\.id), [song.id], title)
+            XCTAssertEqual(found.first?.playCount, 12, title)
+            XCTAssertEqual(found.first?.isLoved, true, title)
+            XCTAssertEqual(found.first?.sourceID, state.sources.first?.id, title)
+            XCTAssertEqual(lists.first { $0.name == title }?.trackIDs, [song.id], title)
+        }
+    }
+
     func testTheOnlyFileOfTwoEntriesNeverGoesToTheTrash() async throws {
         let file = try write("Music/a.wav", "A")
         try FileManager.default.createSymbolicLink(at: place("Link"), withDestinationURL: place("Music"))

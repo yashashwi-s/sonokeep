@@ -1108,7 +1108,12 @@ extension LibraryDatabase {
         try fetchScanManifest(sourceID: sourceID, comparison: "IS NOT")
     }
 
-    private func fetchScanManifest(sourceID: UUID, comparison: String) throws -> [String: [TrackScanFingerprint]] {
+    /// The same for the songs of no music folder, as an import from another player leaves them until their folder is added.
+    public func fetchScanManifestOfNoSource() throws -> [String: [TrackScanFingerprint]] {
+        try fetchScanManifest(sourceID: nil, comparison: "IS")
+    }
+
+    private func fetchScanManifest(sourceID: UUID?, comparison: String) throws -> [String: [TrackScanFingerprint]] {
         let stmt = try prepare("""
         SELECT id, file_path, file_size, date_modified, cue_sheet_path, cue_track_number, is_offline, source_id, legacy_metadata_guard,
                duration_seconds <= 0 AND is_corrupt = 0,
@@ -1117,7 +1122,7 @@ extension LibraryDatabase {
         WHERE source_id \(comparison) ?;
         """)
         defer { sqlite3_finalize(stmt) }
-        Self.bindText(stmt, 1, sourceID.uuidString)
+        Self.bindOptionalText(stmt, 1, sourceID?.uuidString)
 
         var manifest: [String: [TrackScanFingerprint]] = [:]
         manifest.reserveCapacity(try fetchTrackCount())
