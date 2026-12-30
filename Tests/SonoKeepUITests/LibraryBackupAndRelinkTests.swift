@@ -335,6 +335,15 @@ final class LibraryBackupAndRelinkTests: XCTestCase {
         )
         XCTAssertEqual(matches.map(\.trackID), [track.id])
         XCTAssertGreaterThanOrEqual(matches.first?.confidence ?? 0, FileRelinker.safeConfidence)
+
+        // A library file that takes no changes: the song stays where it was, and is not there twice at the new place.
+        try await state.database.execute("CREATE TRIGGER refuse BEFORE DELETE ON tracks BEGIN SELECT RAISE(ABORT, 'full'); END;")
+        let refused = try? await state.relinkMovedFiles(matches)
+        XCTAssertNil(refused)
+        let untouched = try await row(id: track.id)
+        XCTAssertEqual(untouched.filePath, track.filePath)
+        try await state.database.execute("DROP TRIGGER refuse;")
+
         let count = try await state.relinkMovedFiles(matches)
         XCTAssertEqual(count, 1)
 

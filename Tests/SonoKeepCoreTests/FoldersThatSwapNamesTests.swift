@@ -81,4 +81,27 @@ final class FoldersThatSwapNamesTests: XCTestCase {
             try await db.deleteTracks(ids: [row.id])
         }
     }
+
+    /// A file renamed over another one that the library has twice: the first row goes into the second, and that one into the third.
+    func testARowThatGoesIntoARowThatGoesTooGivesItsPlaysToTheLast() async throws {
+        let folder = LibrarySource(name: "Music", rootPath: "/M")
+        for _ in 0..<8 { // The order of a dictionary is another one each time.
+            let db = try LibraryDatabase(inMemory: true)
+            try await db.upsertSource(folder)
+            let rows = (0..<3).map { number in
+                var row = song("/M/01.mp3", "Song", rating: 0, seconds: 200, in: folder)
+                row.playCount = [100, 20, 3][number]
+                return row
+            }
+            try await db.upsertTracks(rows)
+            let list = ManualPlaylist(name: "Mine", trackIDs: rows.map(\.id))
+            try await db.upsertManualPlaylist(list)
+            try await db.mergeTracks([rows[0].id: rows[1].id, rows[1].id: rows[2].id])
+            let left = try await db.fetchAllTracks()
+            XCTAssertEqual(left.map(\.id), [rows[2].id])
+            XCTAssertEqual(left.first?.playCount, 123)
+            let songs = try await db.fetchManualPlaylist(id: list.id)?.trackIDs
+            XCTAssertEqual(songs, Array(repeating: rows[2].id, count: 3))
+        }
+    }
 }

@@ -1241,6 +1241,33 @@ extension AppState {
         }.value
     }
 
+    /// Saves the songs of `edit`, whose files have smaller covers now, together with what Undo needs. When the library cannot
+    /// take them, the files go back to what they were. Returns the rows as they are saved.
+    func saveResizedCovers(_ resized: [Track], as edit: TagEditTransaction) async throws -> [Track] {
+        let database = self.database, writer = safeTagWriter
+        let resizedByID = Dictionary(resized.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        do {
+            // The rows as they are now: many files take a while, and a song can be rated or played meanwhile. A cover that
+            // only the library has stays.
+            let ids = Array(Set(edit.snapshots.map(\.trackID)))
+            let rows = try await database.fetchTracks(ids: ids, includeBlobs: true).map { row -> Track in
+                var row = row
+                if let resized = resizedByID[row.id], !row.userEditedFields.contains(TrackMetadataField.artwork.rawValue) {
+                    Self.copyArtworkFields(from: resized, to: &row)
+                }
+                row.contentSHA256 = nil
+                return row
+            }
+            if !rows.isEmpty { try await database.saveTagEdit(rows, as: edit, updatedTracksByID: [:]) }
+            return rows
+        } catch {
+            _ = try? await Task.detached(priority: .userInitiated) {
+                try writer.restoreTransactionCollectingErrors(edit, policy: .canWriteTags)
+            }.value
+            throw error
+        }
+    }
+
     /// The time to store with a tag edit, whether it is in the file or only in the library. An edit that came from a phone
     /// brings its own. Without a time, an older edit still waiting on the phone would replace this one at the next sync.
     nonisolated static func timeOfTagEdit(_ edited: Date?, previous: Date?) -> Date {
@@ -1495,7 +1522,7 @@ extension AppState {
                 artworkCacheRevision &+= 1
             }
             await moveAlbumNotes(before: Array(currentTracksByID.values), after: restored)
-            self.tagTransactions = try await database.fetchTagTransactions(limit: 100)
+            self.tagTransactions = (try? await database.fetchTagTransactions(limit: 100)) ?? tagTransactions
             if restored.count <= 500 {
                 let stats = try? await database.fetchLibraryStats()
                 applyUpsertedTracks(restored, refreshedStats: stats)

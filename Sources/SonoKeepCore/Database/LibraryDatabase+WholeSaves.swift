@@ -23,15 +23,17 @@ extension LibraryDatabase {
     }
 
     /// The songs of a tag edit with the record that Undo needs. Both or neither. False, and nothing saved, when something was
-    /// written since `writes`.
+    /// written since `writes`. `replacing` are rows that one of these songs now stands for (old ID → remaining ID).
     @discardableResult
     public func saveTagEdit(
-        _ tracks: [Track], as transaction: TagEditTransaction, updatedTracksByID: [UUID: Track], ifWriteCountIs writes: Int? = nil
+        _ tracks: [Track], as transaction: TagEditTransaction, updatedTracksByID: [UUID: Track],
+        replacing: [UUID: UUID] = [:], ifWriteCountIs writes: Int? = nil
     ) throws -> Bool {
         if let writes, try writeCount() != writes { return false }
         try withTransaction {
             try upsertTracks(tracks, originDeviceID: "local", joinsTransaction: true)
             try saveTagTransaction(transaction, updatedTracksByID: updatedTracksByID)
+            try replaceTracks(replacing)
         }
         return true
     }

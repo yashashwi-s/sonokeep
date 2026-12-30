@@ -251,9 +251,7 @@ extension AppState {
             ))
         }
         guard !updated.isEmpty else { return 0 }
-        try await database.saveTagTransaction(transaction, updatedTracksByID: updated)
-        try await database.upsertTracks(Array(updated.values))
-        try await database.replaceTracks(replaced)
+        try await database.saveTagEdit(Array(updated.values), as: transaction, updatedTracksByID: updated, replacing: replaced)
         tagTransactions = (try? await database.fetchTagTransactions(limit: 100)) ?? tagTransactions
         manualPlaylists = (try? await database.fetchManualPlaylists()) ?? manualPlaylists
         await reloadTracksFromDatabase()

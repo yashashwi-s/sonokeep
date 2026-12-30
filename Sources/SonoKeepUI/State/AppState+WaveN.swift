@@ -1289,8 +1289,8 @@ public extension AppState {
                   ObjectIdentifier(database) == expectedDBID else {
                 return item
             }
-            let refreshed = try await db.fetchTrackMarginalia(trackID: trackID)
-            guard !Task.isCancelled,
+            guard let refreshed = try? await db.fetchTrackMarginalia(trackID: trackID),
+                  !Task.isCancelled,
                   waveNLibraryGeneration == expectedGen,
                   ObjectIdentifier(database) == expectedDBID,
                   marginaliaLoadToken == expectedToken else {
@@ -1350,8 +1350,8 @@ public extension AppState {
                   ObjectIdentifier(database) == expectedDBID else {
                 return
             }
-            let refreshed = try await db.fetchTrackMarginalia(trackID: trackID)
-            guard !Task.isCancelled,
+            guard let refreshed = try? await db.fetchTrackMarginalia(trackID: trackID),
+                  !Task.isCancelled,
                   waveNLibraryGeneration == expectedGen,
                   ObjectIdentifier(database) == expectedDBID,
                   marginaliaLoadToken == expectedToken else {

@@ -9501,9 +9501,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             ifWriteCountIs: writes
         ) else { return false }
 
-        playlistFolders = try await database.fetchPlaylistFolders()
-        manualPlaylists = try await database.fetchManualPlaylists()
-        smartPlaylists = try await database.fetchSmartPlaylists()
+        // Everything is saved. A list that cannot be read again does not make it a failed import.
+        playlistFolders = (try? await database.fetchPlaylistFolders()) ?? playlistFolders
+        manualPlaylists = (try? await database.fetchManualPlaylists()) ?? manualPlaylists
+        smartPlaylists = (try? await database.fetchSmartPlaylists()) ?? smartPlaylists
         await reloadTracksFromDatabase()
         return true
     }
