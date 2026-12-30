@@ -1113,7 +1113,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// Long work in progress. Ask `musicRoot` for it: the first window's one holds the work of all windows.
     let runningWork = RunningWork()
     /// For all scans of this library together.
-    private let scanPace = ScanPace()
+    let scanPace = ScanPace()
     public let artworkCache: ArtworkImageCache
     @Published public var artworkCacheRevision: Int = 0
     public let reviewPromptManager: ReviewPromptManager
@@ -8807,6 +8807,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
 
                 func flushBatch(forceUIPublish: Bool = false) async throws {
+                    do {
+                        try await saveBatch()
+                    } catch {
+                        // The scan ends here. Songs that are in the library and wait for their turn are shown all the same.
+                        await publishPendingUITracks(force: true)
+                        throw error
+                    }
+                    await publishPendingUITracks(force: forceUIPublish)
+                }
+
+                func saveBatch() async throws {
                     if !pendingMoves.isEmpty {
                         let moves = pendingMoves
                         let transaction = TagEditTransaction(
@@ -8840,7 +8851,6 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         importedCount += saved.count
                         pendingUIPublishTracks.append(contentsOf: saved)
                     }
-                    await publishPendingUITracks(force: forceUIPublish)
                 }
 
                 func flushIfBatchThresholdReached() async throws {
