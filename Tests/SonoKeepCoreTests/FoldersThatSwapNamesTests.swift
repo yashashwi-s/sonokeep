@@ -104,4 +104,16 @@ final class FoldersThatSwapNamesTests: XCTestCase {
             XCTAssertEqual(songs, Array(repeating: rows[2].id, count: 3))
         }
     }
+
+    /// Two rows that go into each other: one of them has to be left.
+    func testRowsThatGoIntoEachOtherAreNotBothDeleted() async throws {
+        let folder = LibrarySource(name: "Music", rootPath: "/M")
+        let db = try LibraryDatabase(inMemory: true)
+        try await db.upsertSource(folder)
+        let rows = (0..<4).map { song("/M/0\($0).mp3", "Song", rating: 0, seconds: 200, in: folder) }
+        try await db.upsertTracks(rows)
+        try await db.mergeTracks([rows[0].id: rows[1].id, rows[1].id: rows[0].id, rows[2].id: rows[3].id])
+        let left = try await db.fetchAllTracks()
+        XCTAssertEqual(Set(left.map(\.id)), [rows[0].id, rows[1].id, rows[3].id])
+    }
 }
