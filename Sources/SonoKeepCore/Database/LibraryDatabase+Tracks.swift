@@ -2187,7 +2187,8 @@ extension LibraryDatabase {
         func sorted(_ values: some Sequence<String>) -> [String] { values.sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
         let whereClause = sourceID != nil ? " WHERE source_id = ?" : ""
         /// Names are told apart by their bytes here. Comparing them by the rules of the language is only needed for the order.
-        func queryStrings(_ sql: String, isJSONArray: Bool = false) throws -> [String] {
+        /// `missing` is the row for songs without a value, which the browser of a library in memory has too.
+        func queryStrings(_ sql: String, isJSONArray: Bool = false, missing: String? = nil) throws -> [String] {
             let stmt = try prepare(sql)
             defer { sqlite3_finalize(stmt) }
             if let sid = sourceID {
@@ -2196,8 +2197,8 @@ extension LibraryDatabase {
             var set = Set<String>()
             let decoder = JSONDecoder()
             while sqlite3_step(stmt) == SQLITE_ROW {
-                guard let cStr = sqlite3_column_text(stmt, 0) else { continue }
-                let raw = String(cString: cStr)
+                let raw = Self.columnString(stmt, 0)
+                if let missing, raw.isEmpty || isJSONArray && raw == "[]" { set.insert(missing) }
                 guard !PlainText.isBlank(raw) else { continue }
                 if isJSONArray, let data = raw.data(using: .utf8),
                    let arr = try? decoder.decode([String].self, from: data) {
@@ -2218,30 +2219,31 @@ extension LibraryDatabase {
             case .genre:
                 // "indie rock" and "Indie Rock" are one genre here, shown with its capital letters.
                 var shown: [String: String] = [:]
-                for genre in try queryStrings("SELECT DISTINCT genres_json FROM tracks\(whereClause);", isJSONArray: true) {
+                for genre in try queryStrings("SELECT DISTINCT genres_json FROM tracks\(whereClause);", isJSONArray: true, missing: "(No Genre)") {
                     let key = genre.lowercased()
                     if shown[key] == nil || shown[key] == key { shown[key] = genre }
                 }
                 results.append(sorted(shown.values))
             case .albumArtist:
                 // The name shown in the list, which is the song's own artist when the album has none.
-                results.append(try queryStrings("SELECT DISTINCT album_artist_display COLLATE BINARY FROM tracks\(whereClause);"))
+                results.append(try queryStrings("SELECT DISTINCT album_artist_display COLLATE BINARY FROM tracks\(whereClause);", missing: "(Unknown Artist)"))
             case .artist:
-                results.append(try queryStrings("SELECT DISTINCT artists_json FROM tracks\(whereClause);", isJSONArray: true))
+                results.append(try queryStrings("SELECT DISTINCT artists_json FROM tracks\(whereClause);", isJSONArray: true, missing: "(Unknown Artist)"))
             case .album:
-                results.append(try queryStrings("SELECT DISTINCT album COLLATE BINARY FROM tracks\(whereClause);"))
+                results.append(try queryStrings("SELECT DISTINCT album COLLATE BINARY FROM tracks\(whereClause);", missing: "(No Album)"))
             case .composer:
-                results.append(try queryStrings("SELECT DISTINCT composers_json FROM tracks\(whereClause);", isJSONArray: true))
+                results.append(try queryStrings("SELECT DISTINCT composers_json FROM tracks\(whereClause);", isJSONArray: true, missing: "(No Composer)"))
             case .work:
-                results.append(try queryStrings("SELECT DISTINCT work COLLATE BINARY FROM tracks\(whereClause);"))
+                results.append(try queryStrings("SELECT DISTINCT work COLLATE BINARY FROM tracks\(whereClause);", missing: "(No Work)"))
             case .conductor:
-                results.append(try queryStrings("SELECT DISTINCT conductors_json FROM tracks\(whereClause);", isJSONArray: true))
+                results.append(try queryStrings("SELECT DISTINCT conductors_json FROM tracks\(whereClause);", isJSONArray: true, missing: "(No Conductor)"))
             case .year:
-                let vals = try queryStrings("SELECT DISTINCT CAST(year AS TEXT) FROM tracks\(whereClause.isEmpty ? " WHERE year IS NOT NULL AND year > 0" : "\(whereClause) AND year IS NOT NULL AND year > 0");")
-                results.append(vals)
+                results.append(try queryStrings("SELECT DISTINCT CAST(year AS TEXT) FROM tracks\(whereClause);", missing: "(Unknown Year)"))
             case .decade:
-                let vals = try queryStrings("SELECT DISTINCT CAST((year / 10) * 10 AS TEXT) || 's' FROM tracks\(whereClause.isEmpty ? " WHERE year IS NOT NULL AND year > 0" : "\(whereClause) AND year IS NOT NULL AND year > 0");")
-                results.append(vals)
+                // The word of the tag "decade" for songs without a year.
+                results.append(try queryStrings("""
+                SELECT DISTINCT CASE WHEN year > 0 THEN CAST((year / 10) * 10 AS TEXT) || 's' ELSE 'Unknown' END FROM tracks\(whereClause);
+                """))
             case .format:
                 let rawFmts = try queryStrings("SELECT DISTINCT format FROM tracks\(whereClause);")
                 results.append(sorted(Set(rawFmts.map { AudioFormat(rawValue: $0)?.displayName ?? $0.uppercased() })))
@@ -2255,10 +2257,10 @@ extension LibraryDatabase {
                 """)
                 results.append(rawHiRes)
             case .recordLabel:
-                results.append(try queryStrings("SELECT DISTINCT record_label COLLATE BINARY FROM tracks\(whereClause);"))
+                results.append(try queryStrings("SELECT DISTINCT record_label COLLATE BINARY FROM tracks\(whereClause);", missing: "(No Label)"))
             case .source:
-                let rawSources = try queryStrings("SELECT DISTINCT source_id FROM tracks\(whereClause);")
-                let mapped = rawSources.compactMap { UUID(uuidString: $0).flatMap { sourceNames[$0] } }
+                let rawSources = try queryStrings("SELECT DISTINCT source_id FROM tracks\(whereClause);", missing: "(Unassigned)")
+                let mapped = rawSources.map { UUID(uuidString: $0).flatMap { sourceNames[$0] } ?? "(Unassigned)" }
                 results.append(sorted(Set(mapped)))
             }
         }

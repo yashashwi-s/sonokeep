@@ -25,6 +25,8 @@ final class RandomPagesTests: XCTestCase {
         "Émilie", "émilie", "E\u{301}milie", "Zoë", "zoe", "The Band", "Band, The", "10 cc", "2 Unlimited", "Ágætis byrjun", "ágætis Byrjun", "夜",
         "がっこう", "か\u{3099}っこう", "Группа", "группа", "", "A", "a", "Ａ", "ß", "ss", "[Untitled]", "\"Heroes\"", "; ", "!!!", "Live", "live",
     ]
+    /// All but Monkey's Audio, which a large library puts under the "ape" it is stored as.
+    private static let formats = AudioFormat.allCases.filter { $0 != .ape }
     private let tags = [
         VirtualTagDefinition(key: "stars", displayName: "Stars", expression: "if(rating >= 60, \"good\", \"other\")"),
     ] + VirtualTagDefinition.builtIns
@@ -33,7 +35,7 @@ final class RandomPagesTests: XCTestCase {
         (0..<count).map { n in
             func name(_ random: inout Random) -> String { random.pick(Self.names) }
             func maybe<T>(_ value: T, _ random: inout Random) -> T? { random.chance(30) ? nil : value }
-            var song = Track(filePath: "/Music/\(n).x", format: random.pick(AudioFormat.allCases), title: name(&random))
+            var song = Track(filePath: "/Music/\(n).x", format: random.pick(Self.formats), title: name(&random))
             song.sourceID = random.pick(sources).id
             song.isOffline = random.chance(15)
             song.fileSize = Int64(random.below(1 << 40))
