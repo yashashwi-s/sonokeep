@@ -3821,6 +3821,8 @@ extension LibraryDatabase {
         }
         defer { sqlite3_finalize(delRef) }
 
+        // Taken away more often than it was counted: these numbers were made by a version that kept other spellings apart.
+        var mustBeCountedAnew = false
         func applyDistinctRefs(kind: String, refs: [String: Int]) throws -> Int {
             var distinctDelta = 0
             for (name, change) in refs where change != 0 {
@@ -3830,6 +3832,7 @@ extension LibraryDatabase {
                 bindText(selRef, 2, key)
                 let oldCount = (sqlite3_step(selRef) == SQLITE_ROW) ? columnInt(selRef, 0) : 0
                 let newCount = max(0, oldCount + change)
+                if oldCount + change < 0 { mustBeCountedAnew = true }
 
                 if oldCount == 0 && newCount > 0 {
                     sqlite3_reset(upsRef)
@@ -3901,6 +3904,7 @@ extension LibraryDatabase {
         guard sqlite3_step(upd) == SQLITE_DONE else {
             throw SonoKeepError.databaseError(errorMessage(handle))
         }
+        if mustBeCountedAnew { try executeRaw(handle, sql: "UPDATE library_stats_totals SET initialized = 0;") }
     }
 
     /// Recomputes and persists `LibraryStats` from scratch across all tracks in the database.
@@ -4183,8 +4187,11 @@ extension LibraryDatabase {
         // why it is not told the limit: where a page begins depends on the albums in front of it.
         var albumCount = 0
         var places: [String: Int] = [:]
+        var mayGrow = false
 
         while true {
+            // A full page is done when no album on it can be written in another way further down.
+            if albumCount >= page.upperBound, !mayGrow { break }
             let rc = sqlite3_step(stmt)
             if rc == SQLITE_ROW {
                 let mayBeThereAlready = Self.columnBool(stmt, 13)
@@ -4228,7 +4235,10 @@ extension LibraryDatabase {
                     continue
                 }
                 if mayBeThereAlready { places[canonicalID] = albumCount }
-                if page.contains(albumCount) { rows.append(row) }
+                if page.contains(albumCount) {
+                    rows.append(row)
+                    if mayBeThereAlready { mayGrow = true }
+                }
                 albumCount += 1
             } else if rc == SQLITE_DONE {
                 break
@@ -4261,6 +4271,41 @@ extension LibraryDatabase {
         )
     }
 
+    /// How the spellings of a name can begin: as it is written, up to its first letter that has capitals or that can be written as
+    /// one sign or as several, then with each form of that letter.
+    static func beginnings(ofSpellings name: String) -> [String] {
+        var start = ""
+        for letter in name {
+            let forms = [String(letter), letter.lowercased(), letter.uppercased()]
+            if letter.isASCII || forms.allSatisfy({ form in
+                [form, form.precomposedStringWithCanonicalMapping, form.decomposedStringWithCanonicalMapping].allSatisfy { $0.utf8.elementsEqual(String(letter).utf8) }
+            }) {
+                start.append(letter)
+                continue
+            }
+            var found: [String] = []
+            func add(_ form: String) {
+                if !found.contains(where: { $0.utf8.elementsEqual(form.utf8) }) { found.append(form) }
+            }
+            for form in forms {
+                let signs = Array(form.decomposedStringWithCanonicalMapping.unicodeScalars), marks = signs.dropFirst().prefix(4)
+                // "ệ" can be one sign, "ê" or "ẹ" and a mark, or "e" and two marks.
+                for chosen in 0..<(1 << marks.count) {
+                    var text = String.UnicodeScalarView([signs[0]])
+                    for (place, mark) in marks.enumerated() where chosen & (1 << place) != 0 { text.append(mark) }
+                    let joined = String(text).precomposedStringWithCanonicalMapping
+                    if chosen == 0, !marks.isEmpty {
+                        for mark in marks { add(start + joined + String(mark)) }
+                    } else {
+                        add(start + joined)
+                    }
+                }
+            }
+            return found
+        }
+        return [start]
+    }
+
     /// The names as they are written in the library, for a query that tells spellings apart (see `fetchAlbumSummaries`).
     private func storedSpellings(ofAlbum album: String, artists: [String]) throws -> (albums: [String], artists: [String]) {
         func isPlain(_ name: String) -> Bool { name.utf8.allSatisfy { $0 < 0x80 } }
@@ -4268,22 +4313,26 @@ extension LibraryDatabase {
         func key(_ name: String) -> String { name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
         let albumKey = key(album), artistKeys = Set(artists.map(key))
         var albums = [album], names = artists
-        // The index on albums answers this: at one place for a plain album name, otherwise from one end to the other.
-        let stmt = try prepare("""
-        SELECT album, album_artist_display FROM tracks
-        WHERE is_offline IN (0, 1) AND \(isPlain(album) ? "album COLLATE NOCASE = ?" : Self.hasOtherSigns("album"))
-        GROUP BY album COLLATE BINARY, album_artist_display COLLATE BINARY;
-        """)
-        defer { sqlite3_finalize(stmt) }
-        if isPlain(album) { Self.bindText(stmt, 1, album) }
         func add(_ name: String, to list: inout [String]) {
             if !list.contains(where: { $0.utf8.elementsEqual(name.utf8) }) { list.append(name) }
         }
-        while sqlite3_step(stmt) == SQLITE_ROW {
-            let name = Self.columnString(stmt, 0), artist = Self.columnString(stmt, 1)
-            guard key(name) == albumKey, artistKeys.contains(key(artist)) else { continue }
-            add(name, to: &albums)
-            add(artist, to: &names)
+        // The index on albums has all capitals of A to Z in one place. Another letter is looked for where each of its forms
+        // stands: reading the whole index took a fifth of a second for one album of a large library in Japanese or Russian.
+        let stmt = try prepare("""
+        SELECT DISTINCT album COLLATE BINARY, album_artist_display COLLATE BINARY FROM tracks
+        WHERE is_offline IN (0, 1) AND album COLLATE NOCASE \(isPlain(album) ? "= ?" : ">= ? AND album COLLATE NOCASE < ?");
+        """)
+        defer { sqlite3_finalize(stmt) }
+        for beginning in isPlain(album) ? [album] : Self.beginnings(ofSpellings: album.trimmingCharacters(in: .whitespacesAndNewlines)) {
+            sqlite3_reset(stmt)
+            Self.bindText(stmt, 1, beginning)
+            if !isPlain(album) { Self.bindText(stmt, 2, beginning + "\u{10FFFF}") }
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                let name = Self.columnString(stmt, 0), artist = Self.columnString(stmt, 1)
+                guard key(name) == albumKey, artistKeys.contains(key(artist)) else { continue }
+                add(name, to: &albums)
+                add(artist, to: &names)
+            }
         }
         return (albums, names)
     }

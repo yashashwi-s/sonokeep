@@ -160,9 +160,58 @@ extension LibraryDatabase {
         if let known = knownOrder(request) { return known }
         let rows = request.sort.field.hasPrefix("virtual:")
             ? try virtualTagOrder(request)
-            : try rowNumbers("SELECT t.rowid FROM tracks t ORDER BY \(Self.rowOrder(for: request.sort).sql);")
+            : try upwardAlbumOrder(request.sort) ?? rowNumbers("SELECT t.rowid FROM tracks t ORDER BY \(Self.rowOrder(for: request.sort).sql);")
         if let key = orderKey(request) { rowCache.keep(rows, for: key) }
         return rows
+    }
+
+    /// Album order going up, read from its index. There the songs without a disc number come before disc 1, and they belong to it.
+    /// So only an album with both kinds is put in order here: having SQLite sort every album took several times as long.
+    /// Nil for any other order.
+    private func upwardAlbumOrder(_ sort: TrackSortSpec) throws -> [Int64]? {
+        guard sort.ascending, Self.rowOrder(for: sort).sql == Self.rowOrder(for: TrackSortSpec(field: "album", ascending: true)).sql else { return nil }
+        typealias Song = (disc: Int64, track: Int64, row: Int64)
+        var songs: [Song] = []
+        /// Where the albums that have songs without a disc number begin, since the last song with one.
+        var albums: [(start: Int, name: [UInt8])] = []
+        var mixedStart: Int?
+        func isSame(_ album: [UInt8], _ name: UnsafeRawBufferPointer) -> Bool {
+            album.withUnsafeBytes {
+                macLocalizedCollationCallback(nil, len1: Int32($0.count), ptr1: $0.baseAddress, len2: Int32(name.count), ptr2: name.baseAddress) == 0
+            }
+        }
+        func finishAlbum() {
+            guard let start = mixedStart else { return }
+            songs[start...].sort { $0 < $1 }
+            mixedStart = nil
+            albums.removeAll(keepingCapacity: true)
+        }
+        try step(prepare("""
+        SELECT t.rowid, t.disc_number, t.track_number, t.effective_sort_album FROM tracks t
+        ORDER BY t.effective_sort_album COLLATE MAC_LOCALIZED ASC, t.disc_number ASC, t.track_number ASC, t.rowid ASC;
+        """)) { stmt in
+            let hasDisc = sqlite3_column_type(stmt, 1) != SQLITE_NULL
+            if !hasDisc || !albums.isEmpty {
+                let name = UnsafeRawBufferPointer(start: sqlite3_column_text(stmt, 3), count: Int(sqlite3_column_bytes(stmt, 3)))
+                if !hasDisc {
+                    finishAlbum()
+                    if albums.last.map({ $0.name.elementsEqual(name) }) != true { albums.append((songs.count, Array(name))) }
+                } else if !isSame(albums[albums.count - 1].name, name) {
+                    finishAlbum()
+                    albums.removeAll(keepingCapacity: true)
+                } else if mixedStart == nil {
+                    var first = albums.count - 1
+                    while first > 0, isSame(albums[first - 1].name, name) { first -= 1 }
+                    mixedStart = albums[first].start
+                }
+            }
+            songs.append((
+                hasDisc ? sqlite3_column_int64(stmt, 1) : 1,
+                sqlite3_column_type(stmt, 2) == SQLITE_NULL ? .min : sqlite3_column_int64(stmt, 2), sqlite3_column_int64(stmt, 0)
+            ))
+        }
+        finishAlbum()
+        return songs.map(\.row)
     }
 
     /// Virtual tags are worked out song by song. Songs with the same value stay in album order.
