@@ -525,6 +525,12 @@ public final class MobileRemoteControlClient: ObservableObject {
         }
     }
 
+    /// The button asks for what it shows. The Mac may have been paused by hand since its last answer, and Play/Pause
+    /// would then start the music that somebody wanted to stop.
+    nonisolated static func playPauseAction(isPlaying: Bool) -> RemoteControlCommandPayload.Action {
+        isPlaying ? .pause : .play
+    }
+
     public func send(_ command: RemoteControlCommandPayload) async {
         guard isConnected, let pairing = activePairing else { return }
         let ticket = generation

@@ -578,12 +578,15 @@ public final class MobileOpenSubsonicStore: ObservableObject {
 
     @discardableResult
     public func testConnection(for profile: MobileOpenSubsonicServerProfile? = nil) async -> Bool {
+        let selectedID = activeProfile?.id
         isConnecting = true
         lastError = nil
         defer { isConnecting = false }
         do {
             let client = try makeClient(for: profile)
             let pong = try await client.ping()
+            // Another window may have selected another server meanwhile. The answer is not about that one.
+            guard activeProfile?.id == selectedID else { return false }
             if (profile ?? activeProfile)?.id == activeProfile?.id { isServerInUse = true }
             let serverLabel = pong.serverType?.isEmpty == false ? pong.serverType! : "OpenSubsonic"
             serverStatusMessage = String(localized: "Connected · \(serverLabel) (API \(pong.version))")
@@ -594,7 +597,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             }
             return true
         } catch {
-            guard !Task.isCancelled else { return false }
+            guard activeProfile?.id == selectedID, !Task.isCancelled else { return false }
             lastError = Self.plainMessage(error, fallback: String(localized: "Couldn't reach this music server."))
             serverStatusMessage = nil
             return false
@@ -713,6 +716,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             scheduleSnapshotSave()
             return detail
         } catch {
+            // After Stop, or when another server was selected meanwhile, nothing is wrong with this one.
+            guard activeProfile?.id == profileID, !Task.isCancelled else { throw error }
             if let offlineSongs = cachedSongsByAlbumID[albumID],
                let offlineAlbum = albums.first(where: { $0.id == albumID }) {
                 isUsingOfflineCatalogSnapshot = true
@@ -733,6 +738,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             scheduleSnapshotSave()
             return detail
         } catch {
+            guard activeProfile?.id == profileID, !Task.isCancelled else { throw error }
             if let offlineSongs = cachedSongsByPlaylistID[playlistID],
                let offlinePlaylist = playlists.first(where: { $0.id == playlistID }) {
                 isUsingOfflineCatalogSnapshot = true
@@ -974,8 +980,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
                 toDirectory: targetDir
             )
         } catch {
-            // The smaller copy still plays when the original can't be fetched.
-            guard let existing, !shouldPin, FileManager.default.fileExists(atPath: existing.path) else { throw error }
+            // The smaller copy still plays when the original can't be fetched, also when it is a download.
+            guard let existing, !pinned, FileManager.default.fileExists(atPath: existing.path) else { throw error }
             return makeTrack(from: song, localURL: existing)
         }
         if let existing, existing != savedURL, queueOwner?.queue.contains(where: { $0.filePath == existing.path }) != true {
@@ -1249,6 +1255,9 @@ public final class MobileOpenSubsonicStore: ObservableObject {
                     try await Task.sleep(for: pause)
                     pause = min(pause * 2, .seconds(60))
                 } while isWanted() && currentNetworkClass() == .offline
+            } catch where Self.isOutOfSpaceError(error) {
+                // Every later song would be fetched completely, only to be thrown away as well.
+                throw error
             } catch {
                 return nil
             }

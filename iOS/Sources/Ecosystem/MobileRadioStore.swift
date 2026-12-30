@@ -38,6 +38,7 @@ public final class MobileRadioStore: ObservableObject {
         AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .builtInSpeaker }
     }
     private var isUpdateScheduled = false
+    private(set) var timeToConnect: MobileBackgroundTime?
 
     public init(
         userDefaults: UserDefaults = .standard,
@@ -156,6 +157,17 @@ public final class MobileRadioStore: ObservableObject {
         if player.isOn || player.wasJustStoppedBySystem || player.activeStation != nil {
             // Tear down the live stream on headphone unplug while preserving pausedStation for manual resume.
             player.pause()
+        }
+    }
+
+    /// Nothing can be heard while a station is connected again, for example when the phone leaves the Wi-Fi at home.
+    /// iOS would put an app on the Lock Screen to sleep then, before the next attempt.
+    private func holdTimeToConnect(_ isConnecting: Bool) {
+        if isConnecting {
+            if timeToConnect == nil { timeToConnect = MobileBackgroundTime("Radio connection") }
+        } else {
+            timeToConnect?.end()
+            timeToConnect = nil
         }
     }
 
@@ -301,7 +313,10 @@ public final class MobileRadioStore: ObservableObject {
         )
         .sink { [weak self] in self?.scheduleUpdate() }
         .store(in: &cancellables)
-        player.$isBuffering.sink { [weak self] in self?.isBuffering = $0 }.store(in: &cancellables)
+        player.$isBuffering.sink { [weak self] in
+            self?.isBuffering = $0
+            self?.holdTimeToConnect($0)
+        }.store(in: &cancellables)
         player.$liveArtist.sink { [weak self] in self?.liveArtist = $0 }.store(in: &cancellables)
         player.$liveTitle.sink { [weak self] in self?.liveTitle = $0 }.store(in: &cancellables)
         player.$lastError.sink { [weak self] in self?.lastError = $0 }.store(in: &cancellables)

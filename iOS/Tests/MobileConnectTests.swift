@@ -33,6 +33,10 @@ private actor FakeMac: SyncServerHandler {
         held.removeAll()
     }
 
+    func handleStudioLinkMetersRequest(fromPeerID: String) async throws -> StudioLinkMeterPayload {
+        StudioLinkMeterPayload(trackTitle: "So What")
+    }
+
     func handleHello(_ hello: SyncHelloMessage, fromPeerID: String) async throws -> SyncHelloMessage {
         SyncHelloMessage(peerID: serverPeerID, displayName: serverDisplayName, deviceModel: serverDeviceModel)
     }
@@ -430,6 +434,7 @@ final class MobileConnectTests: XCTestCase {
         let console = StudioLinkSessionController()
         await console.connect(peer: peer, using: manager)
         XCTAssertTrue(console.connectionState.isConnected)
+        XCTAssertEqual(console.meters.trackTitle, "So What")
 
         await server.stopAll()
         let ack = await console.sendControl(StudioLinkControlCommand(action: .pause))
@@ -439,6 +444,7 @@ final class MobileConnectTests: XCTestCase {
 
         console.disconnect()
         XCTAssertNil(console.lastError, "The red message goes with the connection it speaks of")
+        XCTAssertEqual(console.meters.trackTitle, "", "The next Mac must not begin with the song of this one")
     }
 
     /// While it connected there was only a grey button, and no way to stop.

@@ -532,7 +532,7 @@ public struct MobileRemoteControlView: View {
     private func playbackButtons(_ s: RemoteNowPlayingSnapshot) -> some View {
         HStack(spacing: 0) {
             transportButton(.previous, icon: "backward.fill", label: String(localized: "Previous track"))
-            transportButton(.togglePlayPause, icon: s.isPlaying ? "pause.circle.fill" : "play.circle.fill",
+            transportButton(MobileRemoteControlClient.playPauseAction(isPlaying: s.isPlaying), icon: s.isPlaying ? "pause.circle.fill" : "play.circle.fill",
                             label: s.isPlaying ? String(localized: "Pause") : String(localized: "Play"), value: s.isPlaying ? String(localized: "Playing") : String(localized: "Paused"))
             transportButton(.next, icon: "forward.fill", label: String(localized: "Next track"))
         }
@@ -545,13 +545,13 @@ public struct MobileRemoteControlView: View {
 
     private func repeatButton(_ s: RemoteNowPlayingSnapshot) -> some View {
         transportButton(.cycleRepeat, icon: s.repeatMode == "one" ? "repeat.1" : "repeat", label: String(localized: "Repeat"),
-                        value: s.repeatMode == "one" ? String(localized: "One track") : (s.repeatMode == "off" ? "Off" : "All tracks"),
+                        value: s.repeatMode == "one" ? String(localized: "One track") : (s.repeatMode == "off" ? String(localized: "Off") : String(localized: "All Tracks")),
                         active: s.repeatMode != "off")
     }
 
     private func transportButton(_ action: RemoteControlCommandPayload.Action, icon: String,
                                  label: String, value: String = "", active: Bool = false) -> some View {
-        let play = action == .togglePlayPause
+        let play = action == .play || action == .pause
         let size: CGFloat = play ? 56 : MobileDesignTokens.minTapTarget
         return Button {
             Task { await client.send(.init(action: action)) }

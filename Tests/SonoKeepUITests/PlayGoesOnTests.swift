@@ -683,6 +683,19 @@ final class PlayGoesOnTests: XCTestCase {
         XCTAssertEqual(state.makeStudioLinkMeterPayload().trackTitle, songs[0].displayTitle)
     }
 
+    /// The phone's switch can be older than a change made on the Mac. "Bypass" then turned the equalizer on.
+    func testTheEQSwitchOfThePhoneGetsWhatItAsksFor() async {
+        state.setEqualizerMasterEnabled(true)
+        let steps: [(asked: Double?, isEnabled: Bool)] = [(1, false), (1, false), (0, true), (0, true), (nil, false), (nil, true)]
+        for step in steps {
+            let answer = await state.applyStudioLinkControlCommand(
+                StudioLinkControlCommand(action: .toggleEQBypass, doubleValue: step.asked))
+            XCTAssertEqual(answer.controlAck?.accepted, true)
+            XCTAssertEqual(answer.isEQBypassed, !step.isEnabled)
+            XCTAssertEqual(state.playbackEngine.equalizer.isEnabled, step.isEnabled)
+        }
+    }
+
     /// The player went empty, but the music of the removed folder played on.
     func testRemovingAMusicFolderStopsItsSong() async throws {
         try await addRealSongs(seconds: [20])
