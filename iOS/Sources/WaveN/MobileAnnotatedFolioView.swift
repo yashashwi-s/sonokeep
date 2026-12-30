@@ -223,7 +223,7 @@ public struct MobileAnnotatedFolioView: View {
             title: String(localized: "MARGINALIA TIMELINE"),
             trailing: countText(marginalia.count, "PIN", plural: "PINS"),
             infoTitle: String(localized: "Marginalia Timeline"),
-            infoMessage: String(localized: "Hairline pins sit at exact track timestamps. Tap any pin to jump directly to that moment without restarting from 0:00.")
+            infoMessage: String(localized: "The pins sit at their exact place in the song. Tap one to jump straight there without starting over.")
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 GeometryReader { geo in
@@ -437,7 +437,7 @@ public struct MobileAnnotatedFolioView: View {
             title: String(localized: "OPEN ARCHIVAL EXPORT"),
             trailing: String(localized: "ZERO LOCK-IN"),
             infoTitle: String(localized: "Open Archival Export"),
-            infoMessage: String(localized: "Generates plain Markdown or structured JSON on demand when shared so your listening notes stay portable and never lock you in.")
+            infoMessage: String(localized: "Shares your notes as Markdown or JSON, so that you can read them in other apps.")
         ) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 10) {

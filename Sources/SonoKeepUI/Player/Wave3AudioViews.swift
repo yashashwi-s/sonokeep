@@ -220,7 +220,7 @@ public struct AudioUnitsChainView: View {
                             .foregroundStyle(palette.ink)
                         InfoPopoverButton(
                             title: String(localized: "Audio Units"),
-                            message: String(localized: "Insert installed macOS AUv2 or AUv3 stereo effects in top-to-bottom order. AUv3 plugins host out-of-process when supported; failing plugins isolate via automatic bypass.")
+                            message: String(localized: "Add stereo effects installed on this Mac (Audio Units, AUv2 or AUv3). They work from top to bottom. A failing plug-in is bypassed, and the music goes on.")
                         )
                     }
                     Text(chainStatusSummary)

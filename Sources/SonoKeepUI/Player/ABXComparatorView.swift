@@ -400,7 +400,7 @@ public struct ABXComparatorView: View {
                         .foregroundStyle(palette.tertiaryInk)
                         .lineLimit(1)
                 }
-                .help("Trial identities stay strictly locked until session completion.")
+                .help("What X is stays secret in every trial until the session ends.")
             }
         }
         .padding(16)
