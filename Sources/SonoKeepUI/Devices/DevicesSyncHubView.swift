@@ -1523,7 +1523,8 @@ public struct DevicesSyncHubView: View {
                 let report = try await engine.executeSync(
                     plan: plan, profile: profile, destinationURL: url,
                     progress: { done, total, _ in work.set(done: done, total: total) },
-                    lyrics: { id in (try? await database.fetchLyrics(trackID: id)).map { (plain: $0.plain, synced: $0.syncedLRC) } }
+                    lyrics: { id in (try? await database.fetchLyrics(trackID: id)).map { (plain: $0.plain, synced: $0.syncedLRC) } },
+                    cover: { hash in (try? await database.fetchArtwork(hash: hash))?.data }
                 )
                 await MainActor.run {
                     isSyncingPortable = false

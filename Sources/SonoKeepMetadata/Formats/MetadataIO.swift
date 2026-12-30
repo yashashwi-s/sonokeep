@@ -412,9 +412,10 @@ public enum MetadataIO {
     }
 
     /// Writes the edits that exist only in the library into a copy of the song, for example one made for a portable
-    /// player. The original file is never touched.
-    public static func writeUserEdits(of track: Track, intoCopyAt url: URL) throws {
+    /// player. The original file is never touched. `cover` is one that only the library has.
+    public static func writeUserEdits(of track: Track, intoCopyAt url: URL, cover: Data? = nil) throws {
         var (updated, artworks) = try readTrack(at: url)
+        if let cover { artworks = pictures(artworks, withFrontCover: cover) }
         let onDisk = updated
         updated.copyUserEdits(from: track)
         if track.hasLyricsFlag == true, track.lyricsPlain == nil, track.lyricsSyncedLRC == nil {
@@ -428,6 +429,20 @@ public enum MetadataIO {
             originalData: original, fileExtension: url.pathExtension, track: updated, artworks: artworks
         )
         try edited.write(to: url, options: .atomic)
+    }
+
+    /// The pictures of a file with another front cover, for a copy of a song whose cover was chosen in the library only.
+    public static func pictures(_ pictures: [EmbeddedArtwork], withFrontCover data: Data) -> [EmbeddedArtwork] {
+        let info = ImageInspectHelper.dimensionsAndMime(for: data)
+        let cover = EmbeddedArtwork(kind: .frontCover, mimeType: info.mime, width: info.width, height: info.height, data: data)
+        var result = pictures
+        if let place = result.firstIndex(where: { $0.kind == .frontCover }) {
+            result[place] = cover
+        } else {
+            // Some players only look at the first picture.
+            result.insert(cover, at: 0)
+        }
+        return result
     }
 
     /// Low-level serializer producing complete updated file bytes for a given track and artwork list.

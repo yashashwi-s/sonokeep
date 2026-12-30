@@ -1587,13 +1587,15 @@ public final class PortableFolderSyncEngine: Sendable {
 
     // MARK: - Execute Atomic Incremental Sync
 
-    /// `lyrics` reads the words of a song from the library. The rows of a list only know that there are some.
+    /// `lyrics` reads the words of a song from the library. The rows of a list only know that there are some. `cover` reads
+    /// the picture with the given hash, for songs whose cover was chosen in the library and is not in their file.
     public func executeSync(
         plan: PortableSyncPlan,
         profile: PortableSyncProfile,
         destinationURL: URL,
         progress: (@Sendable (Int, Int, String) -> Void)? = nil,
-        lyrics: (@Sendable (UUID) async -> (plain: String?, synced: String?)?)? = nil
+        lyrics: (@Sendable (UUID) async -> (plain: String?, synced: String?)?)? = nil,
+        cover: (@Sendable (String) async -> Data?)? = nil
     ) async throws -> PortableSyncReport {
         // P1 #2: Propagate parent task cancellation into the detached worker so Cancel stops promptly and saves manifest in defer.
         let worker = Task.detached(priority: .utility) {
@@ -1875,6 +1877,10 @@ public final class PortableFolderSyncEngine: Sendable {
                         track.lyricsPlain = words.plain
                         track.lyricsSyncedLRC = words.synced
                     }
+                    var ownCover: Data?
+                    if track.userEditedFields.contains(TrackMetadataField.artwork.rawValue), let hash = track.artworkHash, !hash.isEmpty {
+                        ownCover = await cover?(hash)
+                    }
 
                     // P0-C & #85: Never overwrite a pre-existing non-SonoKeep file or another profile's different-format file!
                     // Disambiguate cleanly with " (2)" so unrelated or differently-formatted drive files stay untouched.
@@ -2002,13 +2008,14 @@ public final class PortableFolderSyncEngine: Sendable {
                                 to: tmpURL,
                                 rule: Self.effectiveRule(for: track, rule: profile.transcodeRule),
                                 track: transcodeTrack,
-                                artworkPolicy: profile.artworkPolicy
+                                artworkPolicy: profile.artworkPolicy,
+                                cover: ownCover
                             )
                         } else {
                             try fm.copyItem(at: sourceURL, to: tmpURL)
                             if !track.userEditedFields.isEmpty {
                                 // Not every format can be written. The unedited copy is still good music.
-                                try? MetadataIO.writeUserEdits(of: track, intoCopyAt: tmpURL)
+                                try? MetadataIO.writeUserEdits(of: track, intoCopyAt: tmpURL, cover: ownCover)
                             }
                         }
 
@@ -2145,7 +2152,7 @@ public final class PortableFolderSyncEngine: Sendable {
                                     )
                                     if !fm.fileExists(atPath: coverDest.path) || (coverChanged && isOwnCover),
                                        let jpeg = Self.loadBaselineJPEGArtwork(
-                                           from: sourceURL, maxDimensionPx: profile.artworkPolicy.maxDimensionPx
+                                           from: sourceURL, maxDimensionPx: profile.artworkPolicy.maxDimensionPx, own: ownCover
                                        ) {
                                         self.appendJournalEvent(
                                             PortableSyncJournalEvent(
@@ -2684,7 +2691,8 @@ public final class PortableFolderSyncEngine: Sendable {
         to destinationURL: URL,
         rule: PortableTranscodeRule,
         track: Track,
-        artworkPolicy: PortableArtworkPolicy
+        artworkPolicy: PortableArtworkPolicy,
+        cover: Data?
     ) throws {
         if case .keepOriginal = rule {
             try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
@@ -2980,7 +2988,7 @@ public final class PortableFolderSyncEngine: Sendable {
         let rawM4A = try Data(contentsOf: destinationURL)
         var artworks: [EmbeddedArtwork] = []
         if artworkPolicy.embedBaselineJPEG,
-           let jpegData = Self.loadBaselineJPEGArtwork(from: sourceURL, maxDimensionPx: artworkPolicy.maxDimensionPx) {
+           let jpegData = Self.loadBaselineJPEGArtwork(from: sourceURL, maxDimensionPx: artworkPolicy.maxDimensionPx, own: cover) {
             artworks = [EmbeddedArtwork(kind: .frontCover, mimeType: "image/jpeg", description: "Cover", data: jpegData)]
         }
         var tags = track
@@ -3000,9 +3008,10 @@ public final class PortableFolderSyncEngine: Sendable {
         return Int64(clamped: ((end - section.start) * sampleRate).rounded())
     }
 
-    private static func loadBaselineJPEGArtwork(from sourceTrackURL: URL, maxDimensionPx: Int) -> Data? {
-        var sourceImageData: Data?
-        if let embedded = try? MetadataIO.extractArtworks(from: sourceTrackURL),
+    /// `own` is a cover that only the library has. It comes before those in and beside the file.
+    private static func loadBaselineJPEGArtwork(from sourceTrackURL: URL, maxDimensionPx: Int, own: Data?) -> Data? {
+        var sourceImageData = own
+        if sourceImageData == nil, let embedded = try? MetadataIO.extractArtworks(from: sourceTrackURL),
            let first = embedded.first(where: { !$0.data.isEmpty }) {
             sourceImageData = first.data
         }
