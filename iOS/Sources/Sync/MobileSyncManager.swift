@@ -1638,7 +1638,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     public func handleAppDidBecomeActive() {
         let wasInBackground = !isAppInForeground
         isAppInForeground = true
-        if triesAfterBreak != nil { triesAfterBreak = 0 }
+        // Away from home, the Mac has to answer once before it is tried again.
+        triesAfterBreak = isActivelySyncing && triesAfterBreak != nil ? 0 : nil
         endLegacyBackgroundTaskIfNeeded()
         updateForegroundKeepAwake()
 
