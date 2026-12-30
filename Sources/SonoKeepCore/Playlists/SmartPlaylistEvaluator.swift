@@ -89,12 +89,15 @@ public struct SmartPlaylistEvaluator: Sendable {
             }
         }
 
+        // Every playlist draws for itself. With one seed for all, two of "25 random songs" would hold the same 25.
+        let ownSeed = randomSeed.map { $0 &+ playlist.syncRandomSeed }
+
         if playlist.wholeAlbumsMode {
             return evaluateWholeAlbums(
                 matchedTracks: matchedTracks,
                 allEligibleTracks: candidatePool,
                 playlist: playlist,
-                randomSeed: randomSeed
+                randomSeed: ownSeed
             )
         }
 
@@ -102,7 +105,7 @@ public struct SmartPlaylistEvaluator: Sendable {
             matchedTracks,
             by: playlist.sortBy,
             ascending: playlist.sortAscending,
-            randomSeed: randomSeed
+            randomSeed: ownSeed
         )
 
         guard let limit = playlist.limit, limit.amount >= 0 else {
