@@ -1359,13 +1359,21 @@ extension LibraryDatabase {
 
         let defaults = AppPreferences()
         let encoder = JSONEncoder()
-        guard let storedObj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+        guard var storedObj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let defaultData = try? encoder.encode(defaults),
               let allDefaults = try? JSONSerialization.jsonObject(with: defaultData) as? [String: Any] else {
             return defaults
         }
         // What is not stored stays out: for the settings version 1.0 did not have, the decoder follows the ones it had.
-        let defaultObj = allDefaults.filter { storedObj[$0.key] != nil }
+        var defaultObj = allDefaults.filter { storedObj[$0.key] != nil }
+        // A shortcut that was taken away has no keys. Mixed with the defaults it would come back, so each one counts as stored.
+        defaultObj["shortcutAssignments"] = nil
+        if let shortcuts = storedObj["shortcutAssignments"] as? [String: Any] {
+            storedObj["shortcutAssignments"] = shortcuts.filter { _, stored in
+                guard let entry = stored as? [String: Any], let entryData = try? JSONSerialization.data(withJSONObject: entry) else { return false }
+                return (try? decoder.decode(ShortcutAssignment.self, from: entryData)) != nil
+            }
+        }
 
         var merged = deepMergeJSON(base: defaultObj, overlay: storedObj)
 

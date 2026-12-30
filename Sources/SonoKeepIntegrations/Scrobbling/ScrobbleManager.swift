@@ -36,13 +36,15 @@ public struct ScrobbleConfiguration: Codable, Sendable, Hashable {
     }
 
     public init(from preferences: AppPreferences) {
+        // A key copied from a web page often brings a space along, and Last.fm refuses it then.
+        func clean(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
         self.init(
             lastFMEnabled: preferences.lastFMEnabled,
-            lastFMAPIKey: preferences.lastFMAPIKey,
-            lastFMAPISecret: preferences.lastFMAPISecret,
-            lastFMSessionKey: preferences.lastFMSessionKey,
+            lastFMAPIKey: clean(preferences.lastFMAPIKey),
+            lastFMAPISecret: clean(preferences.lastFMAPISecret),
+            lastFMSessionKey: clean(preferences.lastFMSessionKey),
             listenBrainzEnabled: preferences.listenBrainzEnabled,
-            listenBrainzToken: preferences.listenBrainzToken
+            listenBrainzToken: clean(preferences.listenBrainzToken)
         )
     }
 

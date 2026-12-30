@@ -900,7 +900,8 @@ extension AppState {
 
     public func updateReplayGainSettings(_ settings: ReplayGainSettings) {
         preferences.replayGain = settings
-        playbackEngine.applyPreferences(preferences)
+        // The equalizer stays as it is: a preset of a genre or an output device may be on, or one the listener made.
+        playbackEngine.applyPreferences(preferences, applyEQ: false)
         savePreferences()
     }
 
@@ -1732,7 +1733,8 @@ extension AppState {
             name: trimmed.isEmpty ? currentLook.skin.shortName : trimmed,
             sharedAppearance: currentLook,
             artworkFrame: hasStudioPassEntitlement ? preferences.syncedStudioArtworkFrame : .clean,
-            widgetSkin: hasStudioPassEntitlement ? preferences.syncedStudioWidgetSkin : .standard,
+            widgetSkin: hasStudioPassEntitlement || !preferences.syncedStudioWidgetSkin.isStudioPass
+                ? preferences.syncedStudioWidgetSkin : .standard,
             macOverride: macOverride,
             updatedAt: now,
             originDeviceID: originDeviceID

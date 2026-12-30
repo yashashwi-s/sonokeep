@@ -163,6 +163,28 @@ final class UpdateFromVersion1Tests: XCTestCase {
         XCTAssertTrue(settings.hasAnsweredFirstTagEditPrompt, line: line)
     }
 
+    /// One value nobody can read brought back every shortcut the user had taken away, also those that work in all apps.
+    func testShortcutsThatWereTakenAwayStayAwayBesideADamagedSetting() throws {
+        var settings = AppPreferences()
+        settings.shortcutAssignments["playPause"] = ShortcutAssignment(combo: nil, scope: .global)
+        settings.shortcutAssignments["nextTrack"] = ShortcutAssignment(combo: ShortcutKeyCombo(keyCode: 40, modifierBits: ShortcutKeyCombo.commandBit), scope: .app)
+        var stored = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(settings)) as? [String: Any])
+        func read() throws -> AppPreferences {
+            LibraryDatabase.decodePreferencesResiliently(from: try JSONSerialization.data(withJSONObject: stored))
+        }
+        stored["textSize"] = "gigantic"
+        XCTAssertEqual(try read().shortcutAssignments, settings.shortcutAssignments)
+
+        // A shortcut that can't be read is lost alone.
+        var shortcuts = try XCTUnwrap(stored["shortcutAssignments"] as? [String: Any])
+        shortcuts["previousTrack"] = "nonsense"
+        stored["shortcutAssignments"] = shortcuts
+        settings.shortcutAssignments["previousTrack"] = nil
+        XCTAssertEqual(try read().shortcutAssignments, settings.shortcutAssignments)
+        stored["shortcutAssignments"] = [1]
+        XCTAssertEqual(try read().shortcutAssignments, AppPreferences().shortcutAssignments)
+    }
+
     /// The app can end while it copies the library before the update. Such copies are as large as the library and hidden.
     func testCopiesOfAnEarlierAttemptGiveWay() async throws {
         let old = LibraryDatabase.preMigrationBackupURL(for: library, targetVersion: LibraryDatabase.currentSchemaVersion)

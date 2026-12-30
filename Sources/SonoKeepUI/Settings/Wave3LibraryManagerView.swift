@@ -50,7 +50,7 @@ public struct LibraryManagerSheetView: View {
                 Text("Libraries")
                     .font(.headline)
                     .foregroundStyle(palette.ink)
-                Text("Switch between isolated catalogs without restarting. Each library keeps its own tracks, playlists, ratings, history, bookmarks, and exclusions. Appearance, shortcuts, output devices, and EQ routing stay app-wide.")
+                Text("Switch between isolated catalogs without restarting. Each library keeps its own tracks, playlists, ratings, history, bookmarks, exclusions, and layouts. Appearance, shortcuts, output devices, and EQ routing stay app-wide.")
                     .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(palette.secondaryInk)
                     .fixedSize(horizontal: false, vertical: true)

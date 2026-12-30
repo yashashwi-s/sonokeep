@@ -45373,53 +45373,6 @@
         }
       }
     },
-    "Allow external links to change playback and ratings": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Externen Links erlauben, Wiedergabe und Bewertungen zu ändern"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Allow external links to change playback and ratings"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Permitir que enlaces externos cambien la reproducción y las valoraciones"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Autoriser les liens externes à modifier la lecture et les notes"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "外部リンクによる再生と評価の変更を許可"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "외부 링크가 재생 및 별점을 변경하도록 허용"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "允许外部链接更改播放和评分"
-          }
-        }
-      }
-    },
     "Allow in Automation": {
       "extractionState": "manual",
       "localizations": {
@@ -218777,49 +218730,49 @@
         }
       }
     },
-    "Links from other apps can then rate tracks and control playback.": {
+    "Links from other apps can then also rate tracks. They can always control playback.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Links aus anderen Apps können dann Titel bewerten und die Wiedergabe steuern."
+            "value": "Links aus anderen Apps können dann auch Titel bewerten. Die Wiedergabe können sie immer steuern."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Links from other apps can then rate tracks and control playback."
+            "value": "Links from other apps can then also rate tracks. They can always control playback."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Así, los enlaces de otras apps pueden valorar pistas y controlar la reproducción."
+            "value": "Así, los enlaces de otras apps también pueden valorar pistas. Siempre pueden controlar la reproducción."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les liens d’autres apps peuvent alors noter des pistes et contrôler la lecture."
+            "value": "Les liens d’autres apps peuvent alors aussi noter des pistes. Ils peuvent toujours contrôler la lecture."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ほかのアプリのリンクから、曲の評価や再生の操作ができるようになります。"
+            "value": "ほかのアプリのリンクから、曲の評価もできるようになります。再生の操作はいつでもできます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다른 앱의 링크로 트랙에 별점을 매기고 재생을 제어할 수 있습니다."
+            "value": "다른 앱의 링크로 트랙에 별점도 매길 수 있습니다. 재생은 언제나 제어할 수 있습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "其他 App 的链接即可为曲目评分和控制播放。"
+            "value": "其他 App 的链接即可同时为曲目评分。它们始终可以控制播放。"
           }
         }
       }
@@ -297812,49 +297765,49 @@
         }
       }
     },
-    "Switch between isolated catalogs without restarting. Each library keeps its own tracks, playlists, ratings, history, bookmarks, and exclusions. Appearance, shortcuts, output devices, and EQ routing stay app-wide.": {
+    "Switch between isolated catalogs without restarting. Each library keeps its own tracks, playlists, ratings, history, bookmarks, exclusions, and layouts. Appearance, shortcuts, output devices, and EQ routing stay app-wide.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wechsle zwischen getrennten Mediatheken ohne Neustart. Jede Mediathek behält eigene Titel, Playlists, Bewertungen, Verlauf, Lesezeichen und Ausschlüsse. Erscheinungsbild, Kurzbefehle, Ausgabegeräte und EQ-Routing gelten für die ganze App."
+            "value": "Wechsle zwischen getrennten Mediatheken ohne Neustart. Jede Mediathek behält eigene Titel, Playlists, Bewertungen, Verlauf, Lesezeichen, Ausschlüsse und Layouts. Erscheinungsbild, Kurzbefehle, Ausgabegeräte und EQ-Routing gelten für die ganze App."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switch between isolated catalogs without restarting. Each library keeps its own tracks, playlists, ratings, history, bookmarks, and exclusions. Appearance, shortcuts, output devices, and EQ routing stay app-wide."
+            "value": "Switch between isolated catalogs without restarting. Each library keeps its own tracks, playlists, ratings, history, bookmarks, exclusions, and layouts. Appearance, shortcuts, output devices, and EQ routing stay app-wide."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cambia entre bibliotecas independientes sin reiniciar. Cada biblioteca conserva sus pistas, listas, valoraciones, historial, marcadores y exclusiones. La apariencia, las funciones rápidas, las salidas y el enrutamiento de EQ son comunes a toda la app."
+            "value": "Cambia entre bibliotecas independientes sin reiniciar. Cada biblioteca conserva sus pistas, listas, valoraciones, historial, marcadores, exclusiones y diseños. La apariencia, las funciones rápidas, las salidas y el enrutamiento de EQ son comunes a toda la app."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Passez d’une bibliothèque à l’autre sans redémarrer. Chaque bibliothèque garde ses pistes, listes, notes, historique, signets et exclusions. L’apparence, les raccourcis, les sorties et le routage de l’EQ restent communs à toute l’app."
+            "value": "Passez d’une bibliothèque à l’autre sans redémarrer. Chaque bibliothèque garde ses pistes, listes, notes, historique, signets, exclusions et dispositions. L’apparence, les raccourcis, les sorties et le routage de l’EQ restent communs à toute l’app."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "再起動せずに別のライブラリに切り替えられます。曲、プレイリスト、評価、履歴、ブックマーク、除外項目はライブラリごとに保持されます。外観、ショートカット、出力デバイス、EQのルーティングはアプリ全体で共通です。"
+            "value": "再起動せずに別のライブラリに切り替えられます。曲、プレイリスト、評価、履歴、ブックマーク、除外項目、レイアウトはライブラリごとに保持されます。外観、ショートカット、出力デバイス、EQのルーティングはアプリ全体で共通です。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "앱을 다시 시작하지 않고 다른 라이브러리로 전환합니다. 트랙, 플레이리스트, 별점, 기록, 북마크, 제외 항목은 라이브러리마다 따로 보관됩니다. 모양, 단축키, 출력 기기, EQ 라우팅은 앱 전체에 적용됩니다."
+            "value": "앱을 다시 시작하지 않고 다른 라이브러리로 전환합니다. 트랙, 플레이리스트, 별점, 기록, 북마크, 제외 항목, 레이아웃은 라이브러리마다 따로 보관됩니다. 모양, 단축키, 출력 기기, EQ 라우팅은 앱 전체에 적용됩니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无需重新启动即可在相互独立的资料库之间切换。每个资料库单独保留曲目、播放列表、评分、历史记录、书签和排除项。外观、快捷键、输出设备和均衡器路由则由整个 App 共用。"
+            "value": "无需重新启动即可在相互独立的资料库之间切换。每个资料库单独保留曲目、播放列表、评分、历史记录、书签、排除项和布局。外观、快捷键、输出设备和均衡器路由则由整个 App 共用。"
           }
         }
       }

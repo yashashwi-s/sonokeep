@@ -10,6 +10,8 @@ public final class OpenSubsonicBridgeCoordinator: ObservableObject {
 
     @Published public private(set) var isServerRunning: Bool = false
     @Published public private(set) var activeServerPort: UInt16 = 0
+    /// The name an app on the network has to use. Settings shows it again when it is opened later.
+    @Published public private(set) var activeUsername: String = ""
     @Published public private(set) var lastStatusMessage: String?
 
     private var server: MacOpenSubsonicServer?
@@ -39,6 +41,7 @@ public final class OpenSubsonicBridgeCoordinator: ObservableObject {
         let bound = try await srv.start(port: port, username: username, password: password)
         self.server = srv
         self.isServerRunning = true
+        self.activeUsername = username
         self.activeServerPort = bound
         self.lastStatusMessage = String(localized: "Listening on LAN port \(String(bound)) (OpenSubsonic 1.16.1)")
         return bound
