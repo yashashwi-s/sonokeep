@@ -241,11 +241,14 @@ public enum LRCBuilderEngine {
         if let album, !album.isEmpty { out.append("[al:\(album)]") }
         out.append("[re:SonoKeep LRC Studio]")
 
-        let stamped = lines.filter { $0.timestampSeconds != nil }
-            .sorted { ($0.timestampSeconds ?? 0) < ($1.timestampSeconds ?? 0) }
-        for line in stamped {
-            guard let ts = line.timestampSeconds else { continue }
-            out.append("\(formatTimestamp(ts))\(line.text)")
+        // A line without a time, such as a translation, stays behind the line it follows. Left out, it would be gone from the file.
+        var timeBefore = 0.0
+        let placed = lines.enumerated().map { index, line -> (time: Double, index: Int, line: LRCSyncLine) in
+            timeBefore = line.timestampSeconds ?? timeBefore
+            return (timeBefore, index, line)
+        }.sorted { ($0.time, $0.index) < ($1.time, $1.index) }
+        for (_, _, line) in placed {
+            out.append((line.timestampSeconds.map(formatTimestamp) ?? "") + line.text)
         }
         return out.joined(separator: "\n") + "\n"
     }

@@ -193,4 +193,19 @@ final class LyricsWordTimingTests: XCTestCase {
         )
         XCTAssertEqual(LyricsManager.shiftLRC("[00:10.00]One\n[offset:500]", offsetSeconds: 1), "[00:10.50]One")
     }
+
+    /// Lines that were not stamped, such as a translation below each line, were gone from the file after the first save.
+    func testLinesWithoutATimeStayInTheFile() {
+        let source = "Intro\n[00:10.00]Hola\nHello\n[00:20.00]Adiós\nGoodbye"
+        var lines = LRCBuilderEngine.parseLines(from: source)
+        LRCBuilderEngine.nudgeLine(lines: &lines, index: 1, by: 1)
+        let saved = LRCBuilderEngine.renderLRC(lines: lines)
+        XCTAssertEqual(saved, "[re:SonoKeep LRC Studio]\nIntro\n[00:11.00]Hola\nHello\n[00:20.00]Adiós\nGoodbye\n")
+        XCTAssertEqual(LRCBuilderEngine.parseLines(from: saved).map(\.text), ["Intro", "Hola", "Hello", "Adiós", "Goodbye"])
+        XCTAssertEqual(LyricsManager.parseLRC(saved).lines.map(\.text), ["Hola", "Adiós"], "What is shown in time stays the same")
+
+        // A line that is stamped before the one above it goes to its place and takes its translation along.
+        LRCBuilderEngine.stamp(lines: &lines, index: 3, atSeconds: 5)
+        XCTAssertEqual(LRCBuilderEngine.parseLines(from: LRCBuilderEngine.renderLRC(lines: lines)).map(\.text), ["Intro", "Adiós", "Goodbye", "Hola", "Hello"])
+    }
 }
