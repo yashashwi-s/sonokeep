@@ -536,6 +536,10 @@ final class PlayGoesOnTests: XCTestCase {
         _ = await starting.value
     }
 
+    @MainActor private final class Done {
+        var starting = false, next = false
+    }
+
     /// Another output opens the song again. Next in that moment did not count the skip of a song that was heard.
     func testNextWhileAHeardSongOpensAgainIsASkip() async throws {
         try await addSongsThatOpenSlowly(2)
@@ -544,18 +548,25 @@ final class PlayGoesOnTests: XCTestCase {
         await state.reloadTracksFromDatabase()
         state.queueManager.replaceQueue(songs.map(\.id), startAt: 0)
         state.syncQueueSnapshot()
-        let starting = Task { await state.startPlaybackOfCurrentQueueTrack() }
+        let done = Done()
+        Task { @MainActor in
+            _ = await state.startPlaybackOfCurrentQueueTrack()
+            done.starting = true
+        }
         await eventually { self.state.playbackEngine.status == .loading }
         guard state.playbackEngine.status == .loading else { throw XCTSkip("Opening the pipe did not wait") }
         state.accumulatedListenSeconds = 40
         state.playbackProgress.currentTimeSeconds = 40
-        let next = Task { await state.nextTrack() }
+        Task { @MainActor in
+            await state.nextTrack()
+            done.next = true
+        }
         await eventually { self.state.queueManager.currentIndex == 1 }
         await pause(0.2)
         letOpen(songs[0])
         letOpen(songs[1])
-        await next.value
-        _ = await starting.value
+        let isOver = await eventually(within: 15) { done.starting && done.next }
+        XCTAssertTrue(isOver, "started \(done.starting), went on \(done.next)")
         let stored = try await state.database.fetchTrack(id: songs[0].id)
         XCTAssertEqual(stored?.skipCount, 1)
     }
