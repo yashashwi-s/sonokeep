@@ -255,6 +255,37 @@ extension LibraryDatabase {
         "SELECT t.rowid FROM tracks t ORDER BY \(rowOrder(for: sort).sql) LIMIT ? + 0 OFFSET ?;"
     }
 
+    /// The same page for the orders where an index holds the albums and SQLite sorts the songs inside each. It would sort every
+    /// album above the page too, so far down the list this begins with the album or artist that stands there. Nil for all other orders.
+    static func farPageSQL(for sort: TrackSortSpec) -> (rowAtLine: String, itsGroup: String, page: String)? {
+        let order = rowOrder(for: sort)
+        guard sort.ascending, order.source == .indexedGroups else { return nil }
+        let isByArtist = sort.field == "albumArtist" || sort.field == "album_artist"
+        let name = isByArtist ? "effective_sort_album_artist" : "effective_sort_album"
+        // Exactly as the index has them.
+        let indexOrder = "t.\(name) COLLATE MAC_LOCALIZED, "
+            + (isByArtist ? "t.effective_sort_album COLLATE MAC_LOCALIZED" : "t.disc_number, t.track_number") + ", t.rowid"
+        func songs(_ comparison: String) -> String {
+            "SELECT t.rowid FROM tracks t WHERE t.\(name) COLLATE MAC_LOCALIZED \(comparison) (SELECT \(name) FROM tracks WHERE rowid = ?)"
+        }
+        return (
+            "SELECT t.rowid FROM tracks t ORDER BY \(indexOrder) LIMIT 1 + 0 OFFSET ?;",
+            songs("=") + " ORDER BY \(indexOrder);",
+            songs(">=") + " ORDER BY \(order.sql) LIMIT ? + 0 OFFSET ?;"
+        )
+    }
+
+    private func farPage(_ sort: TrackSortSpec, start: Int, limit: Int) throws -> [Int64]? {
+        guard let sql = Self.farPageSQL(for: sort),
+              let row = try rowNumbers(sql.rowAtLine, bind: { sqlite3_bind_int64($0, 1, Int64(start)) }).first,
+              let songsAbove = try rowNumbers(sql.itsGroup, bind: { sqlite3_bind_int64($0, 1, row) }).firstIndex(of: row) else { return nil }
+        return try rowNumbers(sql.page) { stmt in
+            sqlite3_bind_int64(stmt, 1, row)
+            sqlite3_bind_int64(stmt, 2, Int64(limit))
+            sqlite3_bind_int64(stmt, 3, Int64(songsAbove))
+        }
+    }
+
     // MARK: What the list needs
 
     /// One page of rows, and the number of all rows when it is known anyway.
@@ -264,12 +295,15 @@ extension LibraryDatabase {
         let order = Self.rowOrder(for: request.sort)
         // Near the top of the whole library an index gives the page at once.
         let isQuick = order.source == .index || order.source == .indexedGroups && start < 5_000
-        if isQuick, !request.sort.field.hasPrefix("virtual:"), knownOrder(request) == nil, try matchingRows(request) == nil {
-            let page = try rowNumbers(Self.pageSQL(for: request.sort)) { stmt in
-                sqlite3_bind_int64(stmt, 1, Int64(limit))
-                sqlite3_bind_int64(stmt, 2, Int64(start))
+        if order.source != .sorting, !request.sort.field.hasPrefix("virtual:"), knownOrder(request) == nil, try matchingRows(request) == nil {
+            if isQuick {
+                let page = try rowNumbers(Self.pageSQL(for: request.sort)) { stmt in
+                    sqlite3_bind_int64(stmt, 1, Int64(limit))
+                    sqlite3_bind_int64(stmt, 2, Int64(start))
+                }
+                return (try rowSummaries(page), nil)
             }
-            return (try rowSummaries(page), nil)
+            if let page = try farPage(request.sort, start: start, limit: limit) { return (try rowSummaries(page), nil) }
         }
         let rows = try orderedRows(request)
         guard start < rows.count else { return ([], rows.count) }
