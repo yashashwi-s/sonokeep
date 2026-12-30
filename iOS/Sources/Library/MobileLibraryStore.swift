@@ -740,6 +740,9 @@ public final class MobileLibraryStore: ObservableObject {
     private var cachedFavoriteArtists: [MobileArtistGroup] = []
     private var fuzzyIndex: FuzzyLibrarySearchIndex = FuzzyLibrarySearchIndex(tracks: [], playlists: [])
     private let smartEvaluator = SmartPlaylistEvaluator()
+    /// Smart playlists in random order are drawn once per start of the app. They are worked out anew after each heart,
+    /// rating and play, and without this the page showed other songs each time.
+    private let randomOrderSeed = UInt64.random(in: UInt64.min...UInt64.max)
     private var notificationCancellable: AnyCancellable?
     private var trackDeltaCancellable: AnyCancellable?
     private var folderMoveCancellable: AnyCancellable?
@@ -1066,6 +1069,7 @@ public final class MobileLibraryStore: ObservableObject {
         let statsGeneration = statsRefreshGeneration
         let playlistVersion = playlistMutationVersion
         let queueDeletions = savedQueueDeletions
+        let seed = randomOrderSeed
         self.hasCheckedRelocatedContainerPaths = true
 
         let worker = Task.detached(priority: .userInitiated) { () throws -> ReloadSnapshot in
@@ -1215,6 +1219,7 @@ public final class MobileLibraryStore: ObservableObject {
                     playlist,
                     tracks: allTracks,
                     sourceNames: sourceNames,
+                    randomSeed: seed,
                     manualPlaylists: manual,
                     smartPlaylists: smart
                 ).map { byID.shared($0) }
@@ -2455,6 +2460,7 @@ public final class MobileLibraryStore: ObservableObject {
             smartPlaylist,
             tracks: tracks,
             sourceNames: sourceNamesByID,
+            randomSeed: randomOrderSeed,
             manualPlaylists: manualPlaylists,
             smartPlaylists: smartPlaylists
         )
@@ -2478,6 +2484,7 @@ public final class MobileLibraryStore: ObservableObject {
             smartPlaylist,
             tracks: tracks,
             sourceNames: sourceNamesByID,
+            randomSeed: randomOrderSeed,
             manualPlaylists: manualPlaylists,
             smartPlaylists: smartPlaylists
         )
@@ -2496,6 +2503,7 @@ public final class MobileLibraryStore: ObservableObject {
     func smartPlaylistPreviewCount(_ playlist: SmartPlaylist) async -> Int {
         let evaluator = smartEvaluator
         let library = tracks
+        let seed = randomOrderSeed
         let names = sourceNamesByID
         let manual = manualPlaylists
         let smart = smartPlaylists
@@ -2504,6 +2512,7 @@ public final class MobileLibraryStore: ObservableObject {
                 playlist,
                 tracks: library,
                 sourceNames: names,
+                randomSeed: seed,
                 manualPlaylists: manual,
                 smartPlaylists: smart
             ).count
@@ -3572,6 +3581,7 @@ public final class MobileLibraryStore: ObservableObject {
                         playlist,
                         tracks: tracks,
                         sourceNames: sourceNamesByID,
+                        randomSeed: randomOrderSeed,
                         manualPlaylists: manualPlaylists,
                         smartPlaylists: smartPlaylists
                     ).map { tracksByID.shared($0) }
@@ -3599,6 +3609,7 @@ public final class MobileLibraryStore: ObservableObject {
             let smartList = smartPlaylistsAwaitRefresh ? smartPlaylists : []
             let manualList = manualPlaylists
             let names = sourceNamesByID
+            let seed = randomOrderSeed
             backgroundPatchRecomputeTask?.cancel()
             backgroundPatchRecomputeGeneration &+= 1
             let generation = backgroundPatchRecomputeGeneration
@@ -3618,6 +3629,7 @@ public final class MobileLibraryStore: ObservableObject {
                             playlist,
                             tracks: trackSnapshot,
                             sourceNames: names,
+                            randomSeed: seed,
                             manualPlaylists: manualList,
                             smartPlaylists: smartList
                         ).map { shared.shared($0) }
@@ -4069,6 +4081,7 @@ public final class MobileLibraryStore: ObservableObject {
         let shared = tracksByID
         let names = sourceNamesByID
         let manual = manualPlaylists
+        let seed = randomOrderSeed
         if trackSnapshot.count <= 500 {
             var evaluated = smartPlaylistTracksByID
             for sp in affectedSmart {
@@ -4076,6 +4089,7 @@ public final class MobileLibraryStore: ObservableObject {
                     sp,
                     tracks: trackSnapshot,
                     sourceNames: names,
+                    randomSeed: randomOrderSeed,
                     manualPlaylists: manual,
                     smartPlaylists: smart
                 ).map { shared.shared($0) }
@@ -4103,6 +4117,7 @@ public final class MobileLibraryStore: ObservableObject {
                         target,
                         tracks: trackSnapshot,
                         sourceNames: names,
+                        randomSeed: seed,
                         manualPlaylists: manual,
                         smartPlaylists: smart
                     ).map { shared.shared($0) }
@@ -4123,6 +4138,7 @@ public final class MobileLibraryStore: ObservableObject {
                         sp,
                         tracks: trackSnapshot,
                         sourceNames: names,
+                        randomSeed: seed,
                         manualPlaylists: manual,
                         smartPlaylists: smart
                     ).map { shared.shared($0) }
