@@ -28,8 +28,7 @@ private func playbackProblem(_ fallback: String) async -> SonoKeepIntentError {
 /// the library can't be read, and an action must not claim that it worked.
 private func openPlayer() async throws {
     let isReady = await MainActor.run {
-        let container = MobileAppContainer.shared
-        if container.databaseOpenError != nil { container.retryDurableDatabaseAccess() }
+        MobileAppContainer.shared.openLibraryIfNeeded()
         return MobileIntentRouter.shared.hasAttachedPlaybackController
     }
     guard isReady else { throw SonoKeepIntentError.libraryUnavailable }
