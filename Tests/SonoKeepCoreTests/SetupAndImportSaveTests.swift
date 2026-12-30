@@ -102,6 +102,42 @@ final class SetupAndImportSaveTests: XCTestCase {
         XCTAssertEqual(stored?.rating, 80)
     }
 
+    /// "Relink Moved Files" where a scan had already added the file as a new song. Saved halfway, the song was there twice.
+    func testAMovedFileIsSavedTogetherWithTheSongItReplacesOrNotAtAll() async throws {
+        let database = try LibraryDatabase(inMemory: true)
+        let song = Track(filePath: "/old/a.flac", title: "A", rating: 80), twin = Track(filePath: "/new/a.flac", title: "A")
+        try await database.upsertTracks([song, twin])
+        let list = ManualPlaylist(name: "New", trackIDs: [twin.id])
+        try await database.upsertManualPlaylist(list)
+        let moved = Track(id: song.id, filePath: twin.filePath, title: "A", rating: 80)
+        let edit = TagEditTransaction(operationName: "Relink", snapshots: [
+            TagSnapshot(transactionID: UUID(), trackID: song.id, filePath: song.filePath, operationName: "Relink", previousTrack: song)
+        ], modifiedFilesOnDisk: false)
+        func save() async throws {
+            try await database.saveTagEdit([moved], as: edit, updatedTracksByID: [song.id: moved], replacing: [twin.id: song.id])
+        }
+
+        try await database.execute("CREATE TRIGGER refuse BEFORE DELETE ON tracks BEGIN SELECT RAISE(ABORT, 'full'); END;")
+        do {
+            try await save()
+            XCTFail("The library let no song go")
+        } catch {}
+        let kept = try await database.fetchAllTracks()
+        XCTAssertEqual(Set(kept.map(\.filePath)), [song.filePath, twin.filePath])
+        let keptSteps = try await database.fetchTagTransactions(limit: 10).count
+        XCTAssertEqual(keptSteps, 0)
+
+        try await database.execute("DROP TRIGGER refuse;")
+        try await save()
+        let saved = try await database.fetchAllTracks()
+        XCTAssertEqual(saved.map(\.id), [song.id])
+        XCTAssertEqual(saved.first?.filePath, twin.filePath)
+        let songs = try await database.fetchManualPlaylist(id: list.id)?.trackIDs
+        XCTAssertEqual(songs, [song.id])
+        let steps = try await database.fetchTagTransactions(limit: 10).count
+        XCTAssertEqual(steps, 1)
+    }
+
     func testAPathOfSeveralSongsIsNotTakenForOneOfThem() async throws {
         let database = try LibraryDatabase(inMemory: true)
         let album = (1...3).map { Track(filePath: "/Album.flac", cueSheetPath: "/Album.cue", cueTrackNumber: $0, title: "Song \($0)") }

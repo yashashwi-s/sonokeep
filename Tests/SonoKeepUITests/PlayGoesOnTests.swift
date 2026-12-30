@@ -1,3 +1,4 @@
+import Darwin
 import XCTest
 import SonoKeepTestSupport
 @testable import SonoKeepAudio
@@ -387,6 +388,14 @@ final class PlayGoesOnTests: XCTestCase {
             songs[index].filePath = folder.appendingPathComponent("\(index).flac").path
             XCTAssertEqual(mkfifo(songs[index].filePath, 0o600), 0)
         }
+        // Whoever still waits at a pipe afterwards, such as the waveform of a song on the player, keeps a thread. Three of them
+        // on a small machine, and the tests that follow wait for ever.
+        let pipes = songs.map(\.filePath)
+        addTeardownBlock {
+            let open = pipes.filter { FileManager.default.fileExists(atPath: $0) }.map { Darwin.open($0, O_RDWR) }
+            try? await Task.sleep(for: .milliseconds(200))
+            for pipe in open { close(pipe) }
+        }
         try await state.database.upsertTracks(songs)
         await state.reloadTracksFromDatabase()
     }
@@ -394,7 +403,8 @@ final class PlayGoesOnTests: XCTestCase {
     private func letOpen(_ song: Track) {
         let pipe = open(song.filePath, O_RDWR)
         try? FileManager.default.removeItem(atPath: song.filePath)
-        close(pipe)
+        // Closed at once, a reader that has not woken up yet finds nobody at the other end again and waits for ever.
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { close(pipe) }
     }
 
     /// Stop was pressed while the next song was still opening. The player took that for a damaged song and went on with the one after it.
@@ -535,6 +545,10 @@ final class PlayGoesOnTests: XCTestCase {
         _ = await starting.value
     }
 
+    @MainActor private final class Done {
+        var starting = false, next = false
+    }
+
     /// Another output opens the song again. Next in that moment did not count the skip of a song that was heard.
     func testNextWhileAHeardSongOpensAgainIsASkip() async throws {
         try await addSongsThatOpenSlowly(2)
@@ -543,18 +557,25 @@ final class PlayGoesOnTests: XCTestCase {
         await state.reloadTracksFromDatabase()
         state.queueManager.replaceQueue(songs.map(\.id), startAt: 0)
         state.syncQueueSnapshot()
-        let starting = Task { await state.startPlaybackOfCurrentQueueTrack() }
+        let done = Done()
+        Task { @MainActor in
+            _ = await state.startPlaybackOfCurrentQueueTrack()
+            done.starting = true
+        }
         await eventually { self.state.playbackEngine.status == .loading }
         guard state.playbackEngine.status == .loading else { throw XCTSkip("Opening the pipe did not wait") }
         state.accumulatedListenSeconds = 40
         state.playbackProgress.currentTimeSeconds = 40
-        let next = Task { await state.nextTrack() }
+        Task { @MainActor in
+            await state.nextTrack()
+            done.next = true
+        }
         await eventually { self.state.queueManager.currentIndex == 1 }
         await pause(0.2)
         letOpen(songs[0])
         letOpen(songs[1])
-        await next.value
-        _ = await starting.value
+        let isOver = await eventually(within: 15) { done.starting && done.next }
+        XCTAssertTrue(isOver, "started \(done.starting), went on \(done.next)")
         let stored = try await state.database.fetchTrack(id: songs[0].id)
         XCTAssertEqual(stored?.skipCount, 1)
     }

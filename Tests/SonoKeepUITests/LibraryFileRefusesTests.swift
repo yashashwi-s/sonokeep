@@ -76,6 +76,32 @@ final class LibraryFileRefusesTests: XCTestCase {
         try await state.database.fetchTracks(ids: [song.id]).first?.title
     }
 
+    // MARK: - Saved, but a list cannot be read again
+
+    func testAnImportThatIsSavedIsNotCalledFailed() async throws {
+        let (state, _, _) = try await library()
+        try await state.database.execute("DROP TABLE playlist_folders;")
+        let result = try await state.importLibrary(ITunesImportResult(tracks: [Track(filePath: "/Elsewhere/New.mp3", title: "New")]))
+        XCTAssertEqual(result.addedTracks.map(\.title), ["New"])
+        let titles = try await state.database.fetchAllTracks().map(\.title)
+        XCTAssertEqual(titles, ["New"])
+    }
+
+    func testAnEditThatIsTakenBackIsNotCalledFailed() async throws {
+        let (state, songs, _) = try await library(songs: 1)
+        state.preferences.tagWritePolicy = .neverModifyFiles
+        var song = songs[0]
+        song.title = "New"
+        let isDone = await state.commitTagEdits(updatedTracks: [song], operationName: "Title")
+        XCTAssertTrue(isDone)
+        let edit = try XCTUnwrap(state.tagTransactions.first)
+        try await state.database.execute("DROP TABLE tag_snapshots;")
+        let isBack = await state.restoreTagTransaction(edit)
+        XCTAssertTrue(isBack)
+        let title = try await titleInLibrary(songs[0], state)
+        XCTAssertEqual(title, "Old 0")
+    }
+
     // MARK: - Files with new tags
 
     func testUndoPutsBackTheFilesOfAnEditTheLibraryDidNotTake() async throws {
@@ -116,6 +142,45 @@ final class LibraryFileRefusesTests: XCTestCase {
         XCTAssertEqual(try titleInFile(songs[1]), "New")
     }
 
+    /// "Resize" on several songs. Their files kept the smaller covers, and nothing knew how they were before.
+    func testFilesWithSmallerCoversGoBackWhenTheLibraryDidNotTakeThem() async throws {
+        let (state, songs, _) = try await library(songs: 2)
+        func write() throws -> (songs: [Track], edit: TagEditTransaction) {
+            var edit = TagEditTransaction(operationName: "Resize"), written: [Track] = []
+            // A new title stands for the new cover: a test has no large pictures at hand.
+            for song in songs {
+                var new = song
+                new.title = "New"
+                new.artworkHash = "small"
+                edit.snapshots.append(try state.safeTagWriter.writeDiff(
+                    base: song, updated: new, policy: .canWriteTags, operationName: "Resize", transactionID: edit.id
+                ))
+                written.append(new)
+            }
+            return (written, edit)
+        }
+        // The last of the three things to save.
+        try await refuse("tag_transactions", in: state)
+        let refused = try write()
+        XCTAssertEqual(try titleInFile(songs[0]), "New")
+        do {
+            _ = try await state.saveResizedCovers(refused.songs, as: refused.edit)
+            XCTFail("The library took no change")
+        } catch {}
+        XCTAssertEqual(try titleInFile(songs[0]), "Old 0")
+        XCTAssertEqual(try titleInFile(songs[1]), "Old 1")
+        let untouched = try await state.database.fetchTracks(ids: songs.map(\.id))
+        XCTAssertEqual(untouched.map(\.artworkHash), [nil, nil])
+
+        try await accept("tag_transactions", in: state)
+        let taken = try write()
+        let rows = try await state.saveResizedCovers(taken.songs, as: taken.edit)
+        XCTAssertEqual(rows.map(\.artworkHash), ["small", "small"])
+        XCTAssertEqual(try titleInFile(songs[1]), "New")
+        let steps = try await state.database.fetchTagTransactions(limit: 10)
+        XCTAssertEqual(steps.map(\.id), [taken.edit.id])
+    }
+
     func testUndoPutsBackAFileWhoseRawTagTheLibraryDidNotTake() async throws {
         let (state, songs, undo) = try await library(songs: 1, as: "flac")
         state.onBeforeSavingTagsForTesting = { [weak state] in
@@ -137,6 +202,76 @@ final class LibraryFileRefusesTests: XCTestCase {
         XCTAssertTrue(isBack)
         let title = try await titleInLibrary(songs[0], state)
         XCTAssertEqual(title, "Old 0")
+    }
+
+    /// Redo has no step of Undo of its own when it fails. The files kept the new tags, the next Redo took those for the old
+    /// ones, and Undo changed nothing any more.
+    func testARedoTheLibraryDidNotTakeLeavesTheFilesAsTheyWere() async throws {
+        let (state, songs, undo) = try await library(songs: 1)
+        var song = songs[0]
+        song.title = "New"
+        let isDone = await state.commitTagEdits(updatedTracks: [song], operationName: "Title")
+        XCTAssertTrue(isDone)
+        undo.undo()
+        let isUndone = try await eventually { try await titleInLibrary(songs[0], state) == "Old 0" && undo.canRedo && state.activeWriteOperationCount == 0 }
+        XCTAssertTrue(isUndone)
+        guard isUndone else { return }
+
+        state.toast = nil
+        state.onBeforeSavingTagsForTesting = { [weak state] in
+            guard let state else { return }
+            state.onBeforeSavingTagsForTesting = nil
+            try? await self.refuse("tracks", in: state)
+        }
+        undo.redo()
+        let isRefused = await eventually { state.toast?.isError == true && undo.canRedo && state.activeWriteOperationCount == 0 }
+        XCTAssertTrue(isRefused)
+        XCTAssertEqual(try titleInFile(songs[0]), "Old 0")
+        guard isRefused else { return }
+
+        try await accept("tracks", in: state)
+        undo.redo()
+        let isNew = try await eventually { try await titleInLibrary(songs[0], state) == "New" && state.activeWriteOperationCount == 0 }
+        XCTAssertTrue(isNew)
+        guard undo.canUndo else { return XCTFail("The edit has no way back") }
+        undo.undo()
+        let isBack = try await eventually { try await titleInLibrary(songs[0], state) == "Old 0" }
+        XCTAssertTrue(isBack)
+        XCTAssertEqual(try titleInFile(songs[0]), "Old 0")
+    }
+
+    /// The songs were saved and then the record for Undo was not: "Save Failed", but the edit was there after the next start,
+    /// and Undo left the songs of a CUE sheet with it.
+    func testAnEditIsSavedWithItsUndoRecordOrNotAtAll() async throws {
+        let (state, songs, undo) = try await library(songs: 1)
+        var cue = songs[0]
+        cue.id = UUID()
+        cue.title = "Part"
+        cue.cueSheetPath = songs[0].filePath + ".cue"
+        cue.cueTrackNumber = 1
+        try await state.database.upsertTracks([cue])
+        state.onBeforeSavingTagsForTesting = { [weak state] in
+            guard let state else { return }
+            state.onBeforeSavingTagsForTesting = nil
+            try? await self.refuse("tag_transactions", in: state)
+        }
+        let edited = [songs[0], cue].map { song in
+            var song = song
+            song.title = "New"
+            return song
+        }
+        let isDone = await state.commitTagEdits(updatedTracks: edited, operationName: "Title")
+        XCTAssertFalse(isDone)
+        for song in [songs[0], cue] {
+            let title = try await titleInLibrary(song, state)
+            XCTAssertEqual(title, song.title)
+        }
+        try await accept("tag_transactions", in: state)
+        XCTAssertTrue(undo.canUndo)
+        guard undo.canUndo else { return }
+        undo.undo()
+        let isBack = try await eventually { try titleInFile(songs[0]) == "Old 0" }
+        XCTAssertTrue(isBack)
     }
 
     // MARK: - Things only the library has

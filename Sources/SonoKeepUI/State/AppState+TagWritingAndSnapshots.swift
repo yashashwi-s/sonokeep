@@ -670,6 +670,7 @@ extension AppState {
         do {
             var attempt = 0
             var finished: TagEditRows.Result
+            var transaction: TagEditTransaction
             while true {
                 var rowsNow: [Track]?
                 if modifiedDisk || attempt > 0 {
@@ -691,23 +692,20 @@ extension AppState {
                 guard self.activeLibraryGeneration == startLibraryGen else {
                     return (false, "", String(localized: "Library changed before tag write could be recorded."), nil, [])
                 }
-                guard let writes else {
-                    try await database.upsertTracks(finished.tracks)
-                    break
-                }
-                if try await database.upsertTracks(finished.tracks, ifWriteCountIs: writes) { break }
+                transaction = TagEditTransaction(
+                    id: txID,
+                    operationName: operationName,
+                    snapshots: finished.snapshots,
+                    fileMoves: fileMoves,
+                    writePolicyAtCommit: policy,
+                    modifiedFilesOnDisk: modifiedDisk
+                )
+                if try await database.saveTagEdit(
+                    finished.tracks, as: transaction, updatedTracksByID: finished.tracksByID, ifWriteCountIs: writes
+                ) { break }
                 attempt += 1
             }
             let finalTracks = finished.tracks
-            let transaction = TagEditTransaction(
-                id: txID,
-                operationName: operationName,
-                snapshots: finished.snapshots,
-                fileMoves: fileMoves,
-                writePolicyAtCommit: policy,
-                modifiedFilesOnDisk: modifiedDisk
-            )
-            try await database.saveTagTransaction(transaction, updatedTracksByID: finished.tracksByID)
             if modifiedDisk {
                 try? safeTagWriter.persistTransactionManifest(transaction)
             }
@@ -727,7 +725,7 @@ extension AppState {
                 artworkCacheRevision &+= 1
             }
             await moveAlbumNotes(before: Array(previousTracksByID.values), after: finalTracks)
-            self.tagTransactions = try await database.fetchTagTransactions(limit: 100)
+            self.tagTransactions = (try? await database.fetchTagTransactions(limit: 100)) ?? tagTransactions
             if finalTracks.count <= 500 {
                 let stats = try? await database.fetchLibraryStats()
                 applyUpsertedTracks(finalTracks, refreshedStats: stats)
@@ -765,16 +763,26 @@ extension AppState {
         } catch {
             // The files have their new tags, only the library does not. Undo puts the files back. Who moved them does that alone.
             let written = snapshots.filter { fileTagsBeforeWrite[$0.trackID] != nil }
-            if !written.isEmpty, fileMoves.isEmpty, activeLibraryGeneration == startLibraryGen, let undoManager {
-                registerTagCommitUndo(
-                    transaction: TagEditTransaction(
-                        id: txID, operationName: operationName, snapshots: written, writePolicyAtCommit: policy, modifiedFilesOnDisk: true
-                    ),
-                    redoTracks: updatedTracks.filter { fileTagsBeforeWrite[$0.id] != nil },
-                    operationName: operationName,
-                    artworkEdits: artworkEdits,
-                    on: undoManager
+            if !written.isEmpty, activeLibraryGeneration == startLibraryGen {
+                let unsaved = TagEditTransaction(
+                    id: txID, operationName: operationName, snapshots: written, writePolicyAtCommit: policy, modifiedFilesOnDisk: true
                 )
+                if undoManager == nil {
+                    // A Redo has no step of its own here, and the next one must find the files as they were.
+                    let writer = safeTagWriter
+                    let back = try? await Task.detached(priority: .userInitiated) {
+                        try writer.restoreTransactionCollectingErrors(unsaved, policy: policy)
+                    }.value
+                    if back?.errors.isEmpty == true { try? await database.markTagTransactionRestored(id: txID) }
+                } else if fileMoves.isEmpty, let undoManager {
+                    registerTagCommitUndo(
+                        transaction: unsaved,
+                        redoTracks: updatedTracks.filter { fileTagsBeforeWrite[$0.id] != nil },
+                        operationName: operationName,
+                        artworkEdits: artworkEdits,
+                        on: undoManager
+                    )
+                }
             }
             if !suppressToast {
                 showToast(String(localized: "Save Failed"), detail: error.plainText, isError: true)
@@ -1233,6 +1241,33 @@ extension AppState {
         }.value
     }
 
+    /// Saves the songs of `edit`, whose files have smaller covers now, together with what Undo needs. When the library cannot
+    /// take them, the files go back to what they were. Returns the rows as they are saved.
+    func saveResizedCovers(_ resized: [Track], as edit: TagEditTransaction) async throws -> [Track] {
+        let database = self.database, writer = safeTagWriter
+        let resizedByID = Dictionary(resized.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        do {
+            // The rows as they are now: many files take a while, and a song can be rated or played meanwhile. A cover that
+            // only the library has stays.
+            let ids = Array(Set(edit.snapshots.map(\.trackID)))
+            let rows = try await database.fetchTracks(ids: ids, includeBlobs: true).map { row -> Track in
+                var row = row
+                if let resized = resizedByID[row.id], !row.userEditedFields.contains(TrackMetadataField.artwork.rawValue) {
+                    Self.copyArtworkFields(from: resized, to: &row)
+                }
+                row.contentSHA256 = nil
+                return row
+            }
+            if !rows.isEmpty { try await database.saveTagEdit(rows, as: edit, updatedTracksByID: [:]) }
+            return rows
+        } catch {
+            _ = try? await Task.detached(priority: .userInitiated) {
+                try writer.restoreTransactionCollectingErrors(edit, policy: .canWriteTags)
+            }.value
+            throw error
+        }
+    }
+
     /// The time to store with a tag edit, whether it is in the file or only in the library. An edit that came from a phone
     /// brings its own. Without a time, an older edit still waiting on the phone would replace this one at the next sync.
     nonisolated static func timeOfTagEdit(_ edited: Date?, previous: Date?) -> Date {
@@ -1487,7 +1522,7 @@ extension AppState {
                 artworkCacheRevision &+= 1
             }
             await moveAlbumNotes(before: Array(currentTracksByID.values), after: restored)
-            self.tagTransactions = try await database.fetchTagTransactions(limit: 100)
+            self.tagTransactions = (try? await database.fetchTagTransactions(limit: 100)) ?? tagTransactions
             if restored.count <= 500 {
                 let stats = try? await database.fetchLibraryStats()
                 applyUpsertedTracks(restored, refreshedStats: stats)

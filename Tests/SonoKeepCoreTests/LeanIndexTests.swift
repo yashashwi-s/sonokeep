@@ -37,6 +37,24 @@ final class LeanIndexTests: XCTestCase {
         }
     }
 
+    /// A click far down in the scroll bar read and sorted all songs above the page: a quarter of a second with 200,000 songs.
+    func testAPageFarDownSortsOnlyTheAlbumsItShows() async throws {
+        let db = try LibraryDatabase(url: url)
+        try await db.upsertTracks(songs())
+        await db.close()
+        for field in ["album", "albumArtist"] {
+            let sql = try XCTUnwrap(LibraryDatabase.farPageSQL(for: TrackSortSpec(field: field)))
+            for statement in [sql.rowAtLine, sql.itsGroup] {
+                let plan = try texts("EXPLAIN QUERY PLAN " + statement, column: 3)
+                XCTAssertTrue(plan.contains { $0.contains("COVERING INDEX idx_tracks_sort_album") }, "\(field): \(plan)")
+                XCTAssertFalse(plan.contains { $0.contains("B-TREE") }, "\(field): \(plan)")
+            }
+            let plan = try texts("EXPLAIN QUERY PLAN " + sql.page, column: 3)
+            XCTAssertTrue(plan.contains { $0.contains("SEARCH t USING") }, "\(field): \(plan)")
+            XCTAssertFalse(plan.contains { $0.contains("B-TREE FOR ORDER BY") }, "\(field): \(plan)")
+        }
+    }
+
     func testAMusicFolderIsReadInTheOrderItsSongsWereAdded() async throws {
         let db = try LibraryDatabase(url: url)
         try await db.upsertTracks(songs())

@@ -688,8 +688,14 @@ extension LibraryDatabase {
     /// A song that was rated or played itself does not get the rating, plays and edits of another one that only had the same
     /// file name.
     public func mergeTracks(_ replacements: [UUID: UUID]) throws {
-        let replacements = replacements.filter { $0.key != $0.value }
+        var replacements = replacements.filter { $0.key != $0.value }
         guard !replacements.isEmpty else { return }
+        // Three rows for one file: each goes to the one that stays in the end.
+        for (gone, kept) in replacements {
+            var last = kept, steps = 0
+            while let next = replacements[last], next != gone, steps < 100 { (last, steps) = (next, steps + 1) }
+            replacements[gone] = last
+        }
         try withTransaction {
             var kept: [UUID: Track] = [:]
             for (goneID, keptID) in replacements {
@@ -747,12 +753,6 @@ extension LibraryDatabase {
         while sqlite3_step(stmt) == SQLITE_ROW {
             guard let gone = UUID(uuidString: Self.columnString(stmt, 0)), let kept = UUID(uuidString: Self.columnString(stmt, 1)) else { continue }
             replacements[gone] = kept
-        }
-        // Three rows for one file: each goes to the one that stays in the end.
-        for (gone, kept) in replacements {
-            var last = kept, steps = 0
-            while let next = replacements[last], next != gone, steps < 100 { (last, steps) = (next, steps + 1) }
-            replacements[gone] = last
         }
         try mergeTracks(replacements)
         return Set(replacements.keys)

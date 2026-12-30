@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-30T02:12:57Z",
-  "now": "The thirty-second version is being tested on the Mac and the iPhone. The endless loop that could end the app beside the right panel is found and repaired. The thirty-first version passed all tests and stays the safe one.",
+  "updated": "2026-12-30T04:13:31Z",
+  "now": "The iPhone passed all tests with the thirty-second version. On the Mac a new test waited for ever and stopped the run; the test is repaired, and from now on a test that hangs is named. The thirty-third version is being tested. The thirty-first stays the safe one.",
   "limits": {
-    "at": "2026-12-30T02:12:54Z",
-    "window": 32,
+    "at": "2026-12-30T04:13:29Z",
+    "window": 67,
     "reset": "2026-12-30T05:30:00Z",
-    "week": 44
+    "week": 49
   },
   "cards": [
     {
@@ -920,6 +920,72 @@
       "media": [],
       "comments": [],
       "updated": "2026-12-30T02:12:57Z"
+    },
+    {
+      "id": "ALL-65",
+      "title": "Commands always bring their page to the front",
+      "type": "bug",
+      "status": "testing",
+      "note": "While Now Playing or the theater was open, many commands of the menu and of the search with Command-K changed a page nobody could see. They now bring it to the front. When macOS opens only a second window again, the space bar, files from the Finder and the saving at the end work there too.",
+      "commits": [
+        "9e5cd79a",
+        "05ef5144",
+        "2e8abd97",
+        "95ad2ac7",
+        "862d485e"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T04:13:31Z"
+    },
+    {
+      "id": "ALL-66",
+      "title": "What cannot be saved is said, and nothing is half done",
+      "type": "bug",
+      "status": "testing",
+      "note": "When the library cannot be written, for example on a full disk, deleting a bookmark or an edition looked done and was even told to the iPhone. Now the reason is shown and everything stays as it was. A tag edit is saved together with its way back, or not at all. For you to look at on 2 January: turn the disc in the theater once, playing and paused.",
+      "commits": [
+        "8d502e38",
+        "e9dffb9e",
+        "29c80d91",
+        "40dd7b82",
+        "e75c3857",
+        "cda2cc1f"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T04:13:31Z"
+    },
+    {
+      "id": "ALL-67",
+      "title": "The database read as one piece",
+      "type": "bug",
+      "status": "testing",
+      "note": "A backup made on an almost full disk was called done and could not be opened: 25 of 74 such backups before, none now. Albums whose name is written in two ways are one album. Songs without a disc number stand on disc 1 in large libraries too, and the column browser there lists songs without a genre or year.",
+      "commits": [
+        "fc3288a3"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T04:13:31Z"
+    },
+    {
+      "id": "ALL-68",
+      "title": "The Mac's music server, playlists on drives and the living room display",
+      "type": "bug",
+      "status": "testing",
+      "note": "Other apps that ask the Mac for its whole library now get it, and a song they already have is not sent again. Songs in a folder such as #1 Hits play on drives and players. A cover that failed to load on the living room display is asked for again, patiently.",
+      "commits": [
+        "02898725",
+        "9229b732",
+        "1a56bfbf",
+        "3845f649",
+        "e13a7bf9",
+        "5e715935"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T04:13:31Z"
     }
   ],
   "replies": []

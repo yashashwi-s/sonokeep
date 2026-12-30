@@ -94,6 +94,65 @@ final class MobileOutsideLibraryTests: XCTestCase {
         }
     }
 
+    /// An MP3 file with one picture and next to no sound.
+    private func writeMP3(to url: URL, cover: Data) throws {
+        var frame = Data([0])
+        frame.append(contentsOf: "image/png".utf8)
+        frame.append(contentsOf: [0, 3, 0])
+        frame.append(cover)
+        func bigEndian(_ number: Int, bits: Int) -> [UInt8] { (0..<4).reversed().map { UInt8((number >> ($0 * bits)) & (1 << bits - 1)) } }
+        var file = Data("ID3".utf8)
+        file.append(contentsOf: [3, 0, 0])
+        file.append(contentsOf: bigEndian(frame.count + 10, bits: 7))
+        file.append(contentsOf: "APIC".utf8)
+        file.append(contentsOf: bigEndian(frame.count, bits: 8))
+        file.append(contentsOf: [0, 0])
+        file.append(frame)
+        for _ in 0..<4 {
+            file.append(contentsOf: [0xFF, 0xFB, 0x90, 0])
+            file.append(Data(count: 413))
+        }
+        try file.write(to: url)
+    }
+
+    /// The cover of a song was changed on the Mac, and the sync was cut before the new picture came. Until then the one in the
+    /// file is shown. It was stored as the new one, so that the new one was never shown.
+    func testTheOldCoverInTheFileIsNotStoredAsTheNewOne() async throws {
+        func picture(_ size: Int) -> Data {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            return UIGraphicsImageRenderer(size: CGSize(width: size, height: size), format: format).pngData { context in
+                UIColor.orange.setFill()
+                context.fill(CGRect(x: 0, y: 0, width: size, height: size))
+            }
+        }
+        let old = picture(64), new = picture(32), hash = MobileArtworkCache.sha256Hex(new)
+        let file = folder.appendingPathComponent("song.mp3"), covers = folder.appendingPathComponent("Covers", isDirectory: true)
+        try writeMP3(to: file, cover: old)
+
+        let cache = MobileArtworkCache(cacheDirectory: covers, database: database)
+        let meanwhile = await cache.loadImage(artworkHash: hash, trackFilePath: file.path, maxPixelSize: 300)
+        XCTAssertEqual(meanwhile?.cgImage?.width, 64)
+        let data = await cache.loadOriginalData(artworkHash: hash, trackFilePath: file.path)
+        XCTAssertEqual(data, old)
+        let widget = await cache.ensureWidgetThumbnailPath(artworkHash: hash, trackFilePath: file.path)
+        XCTAssertEqual(widget.flatMap { UIImage(contentsOfFile: $0)?.cgImage?.width }, 64)
+
+        try await database.saveArtwork(hash: hash, mimeType: "image/png", width: 32, height: 32, data: new)
+        let next = MobileArtworkCache(cacheDirectory: covers, database: database)
+        let image = await next.loadImage(artworkHash: hash, trackFilePath: file.path, maxPixelSize: 300)
+        XCTAssertEqual(image?.cgImage?.width, 32)
+        let newData = await next.loadOriginalData(artworkHash: hash, trackFilePath: file.path)
+        XCTAssertEqual(newData, new)
+        let newWidget = await next.ensureWidgetThumbnailPath(artworkHash: hash, trackFilePath: file.path)
+        XCTAssertEqual(newWidget.flatMap { UIImage(contentsOfFile: $0)?.cgImage?.width }, 32)
+
+        // The picture that belongs to its hash is stored as before.
+        let own = await next.loadImage(artworkHash: MobileArtworkCache.sha256Hex(old), trackFilePath: file.path, maxPixelSize: 300)
+        XCTAssertEqual(own?.cgImage?.width, 64)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: next.originalDiskURL(forHash: MobileArtworkCache.sha256Hex(old)).path))
+    }
+
     /// Siri, Control Center and CarPlay look the songs up themselves.
     func testASmartPlaylistOfOneFolderHasItsSongsOutsideTheAppToo() async throws {
         let drive = LibrarySource(name: "Drive", rootPath: "/Drive")

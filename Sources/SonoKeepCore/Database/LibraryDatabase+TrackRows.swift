@@ -160,88 +160,9 @@ extension LibraryDatabase {
         if let known = knownOrder(request) { return known }
         let rows = request.sort.field.hasPrefix("virtual:")
             ? try virtualTagOrder(request)
-            : try Self.isUpwardAlbumOrder(request.sort) ? wholeAlbumOrder() : rowNumbers("SELECT t.rowid FROM tracks t ORDER BY \(Self.rowOrder(for: request.sort).sql);")
+            : try rowNumbers("SELECT t.rowid FROM tracks t ORDER BY \(Self.rowOrder(for: request.sort).sql);")
         if let key = orderKey(request) { rowCache.keep(rows, for: key) }
         return rows
-    }
-
-    /// Album order going up as its index has it. There the songs without a disc number come before disc 1, and they belong to it.
-    private static let indexedAlbumOrder = "t.effective_sort_album COLLATE MAC_LOCALIZED ASC, t.disc_number ASC, t.track_number ASC, t.rowid ASC"
-    private static let upwardAlbumOrder = rowOrder(for: TrackSortSpec(field: "album", ascending: true)).sql
-
-    private static func isUpwardAlbumOrder(_ sort: TrackSortSpec) -> Bool { sort.ascending && rowOrder(for: sort).sql == upwardAlbumOrder }
-
-    /// The whole library by album, read from the index. Only an album with songs of both kinds is put in order here: having SQLite
-    /// sort every album took several times as long.
-    private func wholeAlbumOrder() throws -> [Int64] {
-        typealias Song = (disc: Int64, track: Int64, row: Int64)
-        var rows: [Int64] = []
-        /// Albums that have songs without a disc number, since the last song with one, and all their songs.
-        var albums: [(start: Int, name: [UInt8])] = [], songs: [Song] = []
-        var mixedStart: Int?
-        func isSame(_ album: [UInt8], _ name: UnsafeRawBufferPointer) -> Bool {
-            album.withUnsafeBytes {
-                macLocalizedCollationCallback(nil, len1: Int32($0.count), ptr1: $0.baseAddress, len2: Int32(name.count), ptr2: name.baseAddress) == 0
-            }
-        }
-        func finishAlbums() {
-            if let start = mixedStart { songs[start...].sort { $0 < $1 } }
-            for song in songs { rows.append(song.row) }
-            mixedStart = nil
-            albums.removeAll(keepingCapacity: true)
-            songs.removeAll(keepingCapacity: true)
-        }
-        try step(prepare("SELECT t.rowid, t.disc_number, t.track_number, t.effective_sort_album FROM tracks t ORDER BY \(Self.indexedAlbumOrder);")) { stmt in
-            let row = sqlite3_column_int64(stmt, 0), hasDisc = sqlite3_column_type(stmt, 1) != SQLITE_NULL
-            if hasDisc, albums.isEmpty { return rows.append(row) }
-            let name = UnsafeRawBufferPointer(start: sqlite3_column_text(stmt, 3), count: Int(sqlite3_column_bytes(stmt, 3)))
-            if !hasDisc {
-                if mixedStart != nil { finishAlbums() }
-                if albums.isEmpty || !albums[albums.count - 1].name.elementsEqual(name) { albums.append((songs.count, Array(name))) }
-            } else if !isSame(albums[albums.count - 1].name, name) {
-                finishAlbums()
-                return rows.append(row)
-            } else if mixedStart == nil {
-                // One name in two spellings is one album here.
-                var first = albums.count - 1
-                while first > 0, isSame(albums[first - 1].name, name) { first -= 1 }
-                mixedStart = albums[first].start
-            }
-            songs.append((
-                hasDisc ? sqlite3_column_int64(stmt, 1) : 1, sqlite3_column_type(stmt, 2) == SQLITE_NULL ? .min : sqlite3_column_int64(stmt, 2), row
-            ))
-        }
-        finishAlbums()
-        return rows
-    }
-
-    /// One page of it. The index says between which two albums it lies, and only the songs of these and between them are put in order.
-    /// Nil when that is too many: thousands of songs without an album are one album here.
-    private func albumOrderPage(offset: Int, limit: Int) throws -> [Int64]? {
-        let page = try rowNumbers("SELECT t.rowid FROM tracks t ORDER BY \(Self.indexedAlbumOrder) LIMIT ? + 0 OFFSET ?;") { stmt in
-            sqlite3_bind_int64(stmt, 1, Int64(limit))
-            sqlite3_bind_int64(stmt, 2, Int64(offset))
-        }
-        guard let first = page.first, let last = page.last else { return [] }
-        func album(_ row: Int64) -> String { "(SELECT effective_sort_album FROM tracks WHERE rowid = \(row))" }
-        func isThere(_ condition: String) throws -> Bool { try rowNumbers("SELECT EXISTS(SELECT 1 FROM tracks t WHERE \(condition));") == [1] }
-        let column = "t.effective_sort_album COLLATE MAC_LOCALIZED", many = 5_000
-        let songs = try rowNumbers("SELECT t.rowid FROM tracks t WHERE \(column) = \(album(first)) ORDER BY \(Self.indexedAlbumOrder) LIMIT \(many);")
-        let others = try rowNumbers("SELECT t.rowid FROM tracks t WHERE \(column) = \(album(last)) LIMIT \(many);")
-        guard songs.count < many, others.count < many, let before = songs.firstIndex(of: first) else {
-            // The index is right as long as they are all of one kind.
-            let isOneAlbum = try isThere("t.rowid = \(last) AND \(column) = \(album(first))")
-            let hasBothKinds = try isThere("\(column) = \(album(first)) AND t.disc_number IS NULL")
-                && isThere("\(column) = \(album(first)) AND t.disc_number > -1000000")
-            return isOneAlbum && !hasBothKinds ? page : nil
-        }
-        return try rowNumbers("""
-        SELECT t.rowid FROM tracks t WHERE \(column) >= \(album(first)) AND \(column) <= \(album(last))
-        ORDER BY \(Self.upwardAlbumOrder) LIMIT ? + 0 OFFSET ?;
-        """) { stmt in
-            sqlite3_bind_int64(stmt, 1, Int64(limit))
-            sqlite3_bind_int64(stmt, 2, Int64(before))
-        }
     }
 
     /// Virtual tags are worked out song by song. Songs with the same value stay in album order.
@@ -334,6 +255,37 @@ extension LibraryDatabase {
         "SELECT t.rowid FROM tracks t ORDER BY \(rowOrder(for: sort).sql) LIMIT ? + 0 OFFSET ?;"
     }
 
+    /// The same page for the orders where an index holds the albums and SQLite sorts the songs inside each. It would sort every
+    /// album above the page too, so far down the list this begins with the album or artist that stands there. Nil for all other orders.
+    static func farPageSQL(for sort: TrackSortSpec) -> (rowAtLine: String, itsGroup: String, page: String)? {
+        let order = rowOrder(for: sort)
+        guard sort.ascending, order.source == .indexedGroups else { return nil }
+        let isByArtist = sort.field == "albumArtist" || sort.field == "album_artist"
+        let name = isByArtist ? "effective_sort_album_artist" : "effective_sort_album"
+        // Exactly as the index has them.
+        let indexOrder = "t.\(name) COLLATE MAC_LOCALIZED, "
+            + (isByArtist ? "t.effective_sort_album COLLATE MAC_LOCALIZED" : "t.disc_number, t.track_number") + ", t.rowid"
+        func songs(_ comparison: String) -> String {
+            "SELECT t.rowid FROM tracks t WHERE t.\(name) COLLATE MAC_LOCALIZED \(comparison) (SELECT \(name) FROM tracks WHERE rowid = ?)"
+        }
+        return (
+            "SELECT t.rowid FROM tracks t ORDER BY \(indexOrder) LIMIT 1 + 0 OFFSET ?;",
+            songs("=") + " ORDER BY \(indexOrder);",
+            songs(">=") + " ORDER BY \(order.sql) LIMIT ? + 0 OFFSET ?;"
+        )
+    }
+
+    private func farPage(_ sort: TrackSortSpec, start: Int, limit: Int) throws -> [Int64]? {
+        guard let sql = Self.farPageSQL(for: sort),
+              let row = try rowNumbers(sql.rowAtLine, bind: { sqlite3_bind_int64($0, 1, Int64(start)) }).first,
+              let songsAbove = try rowNumbers(sql.itsGroup, bind: { sqlite3_bind_int64($0, 1, row) }).firstIndex(of: row) else { return nil }
+        return try rowNumbers(sql.page) { stmt in
+            sqlite3_bind_int64(stmt, 1, row)
+            sqlite3_bind_int64(stmt, 2, Int64(limit))
+            sqlite3_bind_int64(stmt, 3, Int64(songsAbove))
+        }
+    }
+
     // MARK: What the list needs
 
     /// One page of rows, and the number of all rows when it is known anyway.
@@ -342,14 +294,16 @@ extension LibraryDatabase {
         let start = max(0, offset)
         let order = Self.rowOrder(for: request.sort)
         // Near the top of the whole library an index gives the page at once.
-        let isAlbumOrder = Self.isUpwardAlbumOrder(request.sort)
-        let isQuick = order.source == .index || order.source == .indexedGroups && start < 5_000 || isAlbumOrder
-        if isQuick, !request.sort.field.hasPrefix("virtual:"), knownOrder(request) == nil, try matchingRows(request) == nil {
-            let page = try isAlbumOrder ? albumOrderPage(offset: start, limit: limit) : rowNumbers(Self.pageSQL(for: request.sort)) { stmt in
-                sqlite3_bind_int64(stmt, 1, Int64(limit))
-                sqlite3_bind_int64(stmt, 2, Int64(start))
+        let isQuick = order.source == .index || order.source == .indexedGroups && start < 5_000
+        if order.source != .sorting, !request.sort.field.hasPrefix("virtual:"), knownOrder(request) == nil, try matchingRows(request) == nil {
+            if isQuick {
+                let page = try rowNumbers(Self.pageSQL(for: request.sort)) { stmt in
+                    sqlite3_bind_int64(stmt, 1, Int64(limit))
+                    sqlite3_bind_int64(stmt, 2, Int64(start))
+                }
+                return (try rowSummaries(page), nil)
             }
-            if let page { return (try rowSummaries(page), nil) }
+            if let page = try farPage(request.sort, start: start, limit: limit) { return (try rowSummaries(page), nil) }
         }
         let rows = try orderedRows(request)
         guard start < rows.count else { return ([], rows.count) }

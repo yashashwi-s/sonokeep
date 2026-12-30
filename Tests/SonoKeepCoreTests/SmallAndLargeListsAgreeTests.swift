@@ -46,6 +46,35 @@ final class SmallAndLargeListsAgreeTests: XCTestCase {
         }
     }
 
+    /// Far down in the list a page begins with the album that stands there. The songs above it have to be counted right, also
+    /// inside a long album, among songs without an album and at the end.
+    func testPagesFarDownInTheListAreThoseOfTheWholeList() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let songs = (0..<7_200).map { i in
+            var song = Track(filePath: "/Music/\(i).flac", format: .flac, title: "Song \(i * 7 % 7_200)")
+            let place = i % 40
+            song.albumArtists = ["Band \(i / 40 % 23)"]
+            // 900 songs on one album, 720 on none, and names that differ only in small and capital letters.
+            song.album = i % 8 == 7 ? "Radio Hour" : i % 10 == 9 ? "" : place < 20 ? "Album \(i / 80)" : "ALBUM \(i / 80)"
+            if i % 8 == 7 { song.albumArtists = ["Host"] }
+            song.discNumber = [nil, 1, 2][place % 3]
+            song.trackNumber = place % 11 == 0 ? nil : 40 - place
+            return song
+        }
+        try await db.upsertTracks(songs)
+        for field in ["album", "albumArtist"] {
+            for ascending in [true, false] {
+                let request = TrackListRequest(sort: TrackSortSpec(field: field, ascending: ascending))
+                let whole = try await db.trackIDs(request, onlineOnly: false)
+                XCTAssertEqual(whole.count, songs.count)
+                for start in [4_990, 5_000, 5_001] + Array(stride(from: 5_003, to: 7_180, by: 97)) + [7_150, 7_199, 7_200, 9_000] {
+                    let page = try await db.trackRows(request, offset: start, limit: 60).rows
+                    XCTAssertEqual(page.map(\.id), Array(whole.dropFirst(start).prefix(60)), "\(field) \(ascending) from line \(start)")
+                }
+            }
+        }
+    }
+
     func testEveryColumnGivesTheSameOrderInSmallAndLargeLibraries() async throws {
         let db = try LibraryDatabase.inMemory()
         let songs = library()

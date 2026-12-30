@@ -31,7 +31,7 @@ private func isLetterOrDigit(_ byte: UInt8) -> Bool {
 
 /// Custom C-compatible SQLite collation delegating to Foundation's `localizedStandardCompare`
 /// for native Unicode/ICU sorting of Japanese, Chinese, Korean, Cyrillic, accented Latin, and natural numbers.
-func macLocalizedCollationCallback(
+private func macLocalizedCollationCallback(
     _: UnsafeMutableRawPointer?,
     len1: Int32,
     ptr1: UnsafeRawPointer?,
