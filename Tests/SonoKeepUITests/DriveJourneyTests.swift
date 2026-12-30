@@ -245,4 +245,23 @@ final class DriveJourneyTests: XCTestCase {
         XCTAssertEqual(left.map(\.isOffline), [false, false])
         XCTAssertEqual(Set(state.allTracks.map(\.id)), Set(left.map(\.id)))
     }
+
+    /// The folder was removed, its songs stayed. A song deleted before it is added again looked as if it could play for good.
+    func testASongDeletedBeforeItsFolderIsAddedAgainIsShownAsMissing() async throws {
+        let folder = root.appendingPathComponent("Music")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for title in ["A", "B"] {
+            try TestFixtures.writeTaggedWAV(to: folder.appendingPathComponent("\(title).wav"), title: title, durationSeconds: title == "A" ? 0.1 : 0.2)
+        }
+        await state.addSource(url: folder)
+        let source = try XCTUnwrap(state.sources.first)
+        await state.removeSource(source, deleteTracks: false)
+        try FileManager.default.removeItem(at: folder.appendingPathComponent("B.wav"))
+        await state.addSource(url: folder)
+
+        let rows = try await state.database.fetchAllTracks().sorted { $0.title < $1.title }
+        XCTAssertEqual(rows.map(\.title), ["A", "B"])
+        XCTAssertEqual(rows.map(\.isOffline), [false, true])
+        XCTAssertEqual(rows.first?.sourceID, state.sources.first?.id)
+    }
 }

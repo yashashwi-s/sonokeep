@@ -9443,7 +9443,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         let unreadIDs = Set(manifest.filter { isUnread(CanonicalPath.key($0.key)) }.values.joined().map(\.id))
                         missingIDs.removeAll { unreadIDs.contains($0) }
                     }
-                    for (manifestPath, fps) in manifest {
+                    // Songs that stayed when this folder was removed belong to none until their files are found here again.
+                    var expected = manifest
+                    if !knownWithoutFolder.isEmpty {
+                        for (path, fps) in try await db.fetchScanManifestOfNoSource() where Self.path(CanonicalPath.key(path), isWithinMount: rootKey) {
+                            expected[path, default: []] += fps
+                        }
+                    }
+                    for (manifestPath, fps) in expected {
                         let key = CanonicalPath.key(manifestPath)
                         if !unreadableKeys.isEmpty, isUnread(key) { continue }
                         if foundCanonicalPaths.contains(key) { continue }
