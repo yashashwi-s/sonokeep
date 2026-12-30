@@ -135,10 +135,61 @@ final class AlbumPageFaultTests: XCTestCase {
             destination: .allTracks, sourceNames: [:], virtualTags: [], includeArtwork: false
         ).items
         XCTAssertEqual(shown, [["Folk", "Indie Rock", "Jazz"], ["Album 1", "Album 2"]])
-        let chosen = songs.filter { AppState.columnSelection(["Indie Rock"], of: .genre, matches: $0.genres) }
+        let selected = AppState.spellings(of: ["Indie Rock"], in: .genre)
+        let chosen = songs.filter { AppState.columnSelection(selected, of: .genre, matches: $0.genres) }
         XCTAssertEqual(chosen.map(\.album), shown[1])
         // Other columns keep the spellings apart, and so does choosing one there.
         XCTAssertFalse(AppState.columnSelection(["ABBA"], of: .artist, matches: ["Abba"]))
+    }
+
+    /// The songs of an album without the tag for the work joined their recording at its end: the Kyrie was played last.
+    func testSongsWithoutAWorkStandInTheirPlaceInTheRecording() {
+        let songs = (1...4).map { number in
+            var song = song(number, album: "Requiem", artist: "Choir")
+            song.composers = ["Mozart"]
+            song.work = number == 1 || number == 3 ? nil : "Requiem"
+            return song
+        }
+        let (_, works) = ClassicalBrowserView.buildClassicalIndex(
+            baseWorks: LibraryDatabase.buildClassicalWorks(from: songs), displayedTracks: songs,
+            tracksByID: Dictionary(uniqueKeysWithValues: songs.map { ($0.id, $0) })
+        )
+        XCTAssertEqual(works["Mozart"]?.flatMap(\.recordings).flatMap(\.summary.trackIDs), songs.map(\.id))
+    }
+
+    /// "Weiss" and "Weiß" stand in the list as two names, but a click on the second one opened the first.
+    func testAChosenNameIsTheOneThatWasClicked() {
+        let names = ["Strassenmusik", "Straßenmusik", "Weiss", "Weiß"]
+        for name in names { XCTAssertEqual(listed(name, in: names, by: \.self), name) }
+        XCTAssertEqual(listed("WEISS", in: names, by: \.self), "Weiss", "Another spelling after the songs were sorted another way")
+        XCTAssertNil(listed("Schwarz", in: names, by: \.self))
+    }
+
+    /// On This Day and Go to Album opened the album of the same name by somebody else, while a filter hid the right one.
+    func testAHiddenAlbumIsNotTakenForItsNamesake() {
+        let queen = AlbumSummaryCardModel(album: "Greatest Hits", albumArtist: "Queen")
+        let abba = AlbumSummaryCardModel(album: "Greatest Hits", albumArtist: "ABBA")
+        let wanted = PendingAlbumSelection(album: "greatest hits", albumArtist: "ABBA")
+        XCTAssertNil(AlbumGridView.album(for: wanted, shown: [queen], all: [queen], isWholeLibrary: false))
+        XCTAssertEqual(AlbumGridView.album(for: wanted, shown: [queen, abba], all: [queen, abba], isWholeLibrary: true)?.id, abba.id)
+        // An edition that is folded into another one is in the second list only.
+        XCTAssertEqual(AlbumGridView.album(for: wanted, shown: [queen], all: [queen, abba], isWholeLibrary: false)?.id, abba.id)
+        // With all albums there the name alone still finds one, as for an artist written in another way.
+        XCTAssertEqual(AlbumGridView.album(for: wanted, shown: [queen], all: [queen], isWholeLibrary: true)?.id, queen.id)
+        let disc = AlbumSummaryCardModel(album: "The Wall (Disc 1)", albumArtist: "Pink Floyd")
+        let wall = PendingAlbumSelection(album: "The Wall", albumArtist: "Pink Floyd")
+        XCTAssertEqual(AlbumGridView.album(for: wall, shown: [disc], all: [disc], isWholeLibrary: true)?.id, disc.id)
+    }
+
+    /// A cover that cannot be read is looked for after every heart. The wall was laid anew each time and left the place
+    /// somebody had scrolled to.
+    func testTheSleeveWallStandsStillWhenACoverCannotBeRead() {
+        let albums = ["One", "Two", "Three"].map { AlbumSummaryCardModel(album: $0, albumArtist: "Artist", artworkHash: $0) }
+        let missing = ["Two": ArtworkArchiveSignature.missingArtwork(artworkHash: "Two")]
+        let shown = ArchiveOrder.sorted(albums, by: missing)
+        XCTAssertTrue(ArchiveOrder.sorted(albums.reversed(), by: missing).hasPlaces(of: shown))
+        XCTAssertFalse(ArchiveOrder.sorted(albums, by: [:]).hasPlaces(of: shown), "Forgotten, the cover would leave Missing Artwork")
+        XCTAssertFalse(ArchiveOrder.sorted(Array(albums.prefix(2)), by: missing).hasPlaces(of: shown))
     }
 
     /// Two recordings of one work, tagged with other capital letters, were two works here and one in the count beside them.

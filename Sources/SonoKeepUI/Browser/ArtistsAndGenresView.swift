@@ -867,8 +867,7 @@ public struct ArtistsView: View {
         }
 
         let resolved: ArtistEntry?
-        if let sel = selectedArtist,
-           let match = filteredEntries.first(where: { $0.name.caseInsensitiveCompare(sel) == .orderedSame }) {
+        if let sel = selectedArtist, let match = listed(sel, in: filteredEntries, by: \.name) {
             resolved = match
         } else {
             resolved = filteredEntries.first
@@ -1457,7 +1456,7 @@ public struct GenresView: View {
 
         let resolved: GenreEntry?
         // "Rock" and "rock" are one genre, named after its first song. Another order of the songs can change the name.
-        if let sel = selectedGenre, let match = filteredEntries.first(where: { $0.name.caseInsensitiveCompare(sel) == .orderedSame }) {
+        if let sel = selectedGenre, let match = listed(sel, in: filteredEntries, by: \.name) {
             resolved = match
         } else {
             resolved = filteredEntries.first
@@ -1509,6 +1508,13 @@ public struct GenresView: View {
         }
         activeTableTracksRevision &+= 1
     }
+}
+
+/// The row of a chosen name. "Weiß" and "Weiss" are two rows, but equal without regard to capital letters, so the name
+/// itself comes first. Otherwise a click on one of them would open the other.
+func listed<Entry>(_ name: String, in entries: [Entry], by path: KeyPath<Entry, String>) -> Entry? {
+    entries.first { $0[keyPath: path] == name }
+        ?? entries.first { $0[keyPath: path].caseInsensitiveCompare(name) == .orderedSame }
 }
 
 // MARK: - Shared Horizontal Album Strip

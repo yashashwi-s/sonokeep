@@ -84,6 +84,28 @@ final class AlbumAndWorkOrderTests: XCTestCase {
         XCTAssertEqual(paths(whole), ["a", "b"])
     }
 
+    /// The finale of the Ninth is often cut into several tracks that all have the number 4. They were played by their names.
+    func testAMovementCutIntoSeveralTracksIsPlayedInTheOrderOfTheTracks() {
+        let names = ["Allegro", "Molto vivace", "Adagio", "Presto", "O Freunde", "Allegro assai"]
+        var ninth = names.enumerated().map { index, name in
+            movement(name, "Ninth", work: "Symphony No. 9", number: min(index + 1, 4), track: index + 5)
+        }
+        func played(_ songs: [Track]) -> [String] {
+            let byID = Dictionary(uniqueKeysWithValues: songs.map { ($0.id, $0.title) })
+            return LibraryDatabase.buildClassicalWorks(from: songs).flatMap(\.trackIDs).compactMap { byID[$0] }
+        }
+        func onPhone(_ songs: [Track]) -> [String] {
+            ClassicalRepertoireIndex.build(from: songs).flatMap(\.works).flatMap(\.recordings).flatMap(\.movements).map(\.title)
+        }
+        XCTAssertEqual(played(ninth.reversed()), names)
+        XCTAssertEqual(onPhone(ninth.reversed()), names)
+        // The work begins at track 5 and one movement lacks its number.
+        ninth = Array(ninth.prefix(4))
+        ninth[1].movementNumber = nil
+        XCTAssertEqual(played(ninth.reversed()), Array(names.prefix(4)))
+        XCTAssertEqual(onPhone(ninth.reversed()), Array(names.prefix(4)))
+    }
+
     /// Two piano recordings of one work have no conductor to tell them apart, and changed places by chance.
     func testRecordingsOfOneWorkKeepTheirPlaces() {
         let songs = (1...12).map { movement("\($0)", "Album \($0)", work: "Goldberg Variations", track: 1) }

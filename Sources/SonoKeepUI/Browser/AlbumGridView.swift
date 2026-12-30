@@ -998,22 +998,33 @@ public struct AlbumGridView: View {
     /// The "Go to Album" the filter was taken away for.
     @State private var unfilteredFor: PendingAlbumSelection?
 
+    /// The album that was asked for. Its name alone is enough only when all albums are there: behind a filter "Greatest Hits"
+    /// would be the one of somebody else.
+    nonisolated static func album(
+        for pending: PendingAlbumSelection, shown: [AlbumSummaryCardModel], all: [AlbumSummaryCardModel], isWholeLibrary: Bool
+    ) -> AlbumSummaryCardModel? {
+        func isNamed(_ album: AlbumSummaryCardModel) -> Bool { album.album.caseInsensitiveCompare(pending.album) == .orderedSame }
+        func isByArtist(_ album: AlbumSummaryCardModel) -> Bool {
+            pending.albumArtist.isEmpty || album.albumArtist.caseInsensitiveCompare(pending.albumArtist) == .orderedSame
+        }
+        if let exact = shown.first(where: { isNamed($0) && isByArtist($0) }) ?? all.first(where: { isNamed($0) && isByArtist($0) }) {
+            return exact
+        }
+        guard isWholeLibrary else { return nil }
+        return shown.first(where: isNamed) ?? shown.first(where: {
+            // Insights names an album without its "(Disc 1)".
+            AlbumGrouper.stripDiscSuffix(from: $0.album).baseTitle.caseInsensitiveCompare(pending.album) == .orderedSame && isByArtist($0)
+        })
+    }
+
     private func applyPendingAlbumSelectionIfNeeded() {
         guard let pending = appState.pendingAlbumSelection else { return }
         let searchPool = viewModel.displayedAlbums
         let isFiltered = qualityFilter != .all || !selectedAlbumTypes.isEmpty
-        let match: AlbumSummaryCardModel? = searchPool.first(where: {
-            $0.album.caseInsensitiveCompare(pending.album) == .orderedSame &&
-            (pending.albumArtist.isEmpty || $0.albumArtist.caseInsensitiveCompare(pending.albumArtist) == .orderedSame)
-        }) ?? searchPool.first(where: { $0.album.caseInsensitiveCompare(pending.album) == .orderedSame })
-        ?? viewModel.albums.first(where: {
-            $0.album.caseInsensitiveCompare(pending.album) == .orderedSame &&
-            (pending.albumArtist.isEmpty || $0.albumArtist.caseInsensitiveCompare(pending.albumArtist) == .orderedSame)
-        }) ?? (isFiltered ? nil : searchPool.first(where: {
-            // Insights names an album without its "(Disc 1)".
-            AlbumGrouper.stripDiscSuffix(from: $0.album).baseTitle.caseInsensitiveCompare(pending.album) == .orderedSame &&
-            (pending.albumArtist.isEmpty || $0.albumArtist.caseInsensitiveCompare(pending.albumArtist) == .orderedSame)
-        }))
+        let match = Self.album(
+            for: pending, shown: searchPool, all: viewModel.albums,
+            isWholeLibrary: !isFiltered && viewModel.loadedQuery?.searchQuery == appState.searchQuery
+        )
         if let match {
             if !searchPool.contains(where: { $0.id == match.id }),
                let groupKey = viewModel.displayedAlbumEntries.first(where: { $0.editions.contains(where: { $0.id == match.id }) })?.groupKey {
