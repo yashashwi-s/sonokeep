@@ -6,7 +6,11 @@ import Foundation
 /// are written out first.
 public enum NameOrder {
     /// Counts the changes of this order. Indexes that were made in an earlier one are made anew, see `sortIndexesForThisSystem`.
-    static let version = 2
+    static let version = 3
+
+    /// In Danish, Norwegian, Swedish and Icelandic these are letters of their own and stand after "z".
+    private static let isAEOwnLetter = "æ".localizedStandardCompare("z") == .orderedDescending
+    private static let isOEOwnLetter = "œ".localizedStandardCompare("z") == .orderedDescending
 
     public static func compare(_ a: String, _ b: String) -> ComparisonResult {
         let first = writtenOut(a), second = writtenOut(b)
@@ -43,10 +47,10 @@ public enum NameOrder {
         let next = bytes[index + 1]
         switch (bytes[index], next) {
         case (0xC3, 0x9F): return (Array("ss".utf8), 2) // ß
-        case (0xC3, 0xA6): return (Array("ae".utf8), 2) // æ
-        case (0xC3, 0x86): return (Array("AE".utf8), 2) // Æ
-        case (0xC5, 0x93): return (Array("oe".utf8), 2) // œ
-        case (0xC5, 0x92): return (Array("OE".utf8), 2) // Œ
+        case (0xC3, 0xA6) where !isAEOwnLetter: return (Array("ae".utf8), 2) // æ
+        case (0xC3, 0x86) where !isAEOwnLetter: return (Array("AE".utf8), 2) // Æ
+        case (0xC5, 0x93) where !isOEOwnLetter: return (Array("oe".utf8), 2) // œ
+        case (0xC5, 0x92) where !isOEOwnLetter: return (Array("OE".utf8), 2) // Œ
         case (0xE1, 0xBA) where index + 2 < bytes.count && bytes[index + 2] == 0x9E: return (Array("SS".utf8), 3) // ẞ
         case (0xEF, 0xBC) where index + 2 < bytes.count && 0x90...0x99 ~= bytes[index + 2]: return ([bytes[index + 2] - 0x60], 3) // ０ to ９
         default: return nil

@@ -36,7 +36,10 @@ final class NameOrderTests: XCTestCase {
         let names = ["Grab", "Gross", "Groß", "Große", "Grosser", "Grotte", "Vol. 2", "Vol. 10"]
         XCTAssertEqual(names.shuffled().sorted { NameOrder.compare($0, $1) == .orderedAscending }, names)
         XCTAssertNil(NameOrder.writtenOut("Björk – Café ガ 愛"))
-        XCTAssertEqual(NameOrder.writtenOut("Straße ＡＢ１２ æ Œ ẞ"), "Strasse ＡＢ12 ae OE SS")
+        XCTAssertEqual(NameOrder.writtenOut("Straße ＡＢ１２ ẞ"), "Strasse ＡＢ12 SS")
+        // Danish has "Æ" after "Z", English beside "AE". The list follows the language of the reader.
+        let isAfterZ = "æ".localizedStandardCompare("z") == .orderedDescending
+        XCTAssertEqual(NameOrder.compare("Ærø", "Zebra"), isAfterZ ? .orderedDescending : .orderedAscending)
     }
 
     func testAnIndexOfNamesNeverRefusesAChange() throws {

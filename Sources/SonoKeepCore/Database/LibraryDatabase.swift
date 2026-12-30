@@ -580,7 +580,7 @@ public actor LibraryDatabase {
     }
 
     /// Reads along an index: an entry that comes before the one in front of it is out of order. The second column says which
-    /// entries stand in one row at all. Asking SQL for this took most of a second for each index of a large library.
+    /// entries stand in one row at all, the third is the next name in the index, for entries with the same first one. Asking SQL for this took most of a second for each index of a large library.
     private static func isIndexOutOfOrder(_ handle: OpaquePointer, sql: String) -> Bool {
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(handle, sql, -1, &stmt, nil) == SQLITE_OK, let stmt else { return false }
@@ -588,14 +588,22 @@ public actor LibraryDatabase {
         func bytes(_ column: Int32) -> UnsafeRawBufferPointer {
             UnsafeRawBufferPointer(start: sqlite3_column_text(stmt, column), count: Int(sqlite3_column_bytes(stmt, column)))
         }
-        var front: [UInt8] = [], frontPart: [UInt8] = [], hasFront = false
+        func isAfter(_ front: [UInt8], _ entry: UnsafeRawBufferPointer) -> Int32 {
+            front.withUnsafeBytes {
+                macLocalizedCollationCallback(nil, len1: Int32($0.count), ptr1: $0.baseAddress, len2: Int32(entry.count), ptr2: entry.baseAddress)
+            }
+        }
+        var front: [UInt8] = [], frontPart: [UInt8] = [], frontNext: [UInt8] = [], hasFront = false
         while sqlite3_step(stmt) == SQLITE_ROW {
             let hasEntry = sqlite3_column_type(stmt, 0) != SQLITE_NULL
-            let entry = bytes(0), part = bytes(1)
+            let entry = bytes(0), part = bytes(1), next = bytes(2)
             let isSamePart = part.elementsEqual(frontPart)
-            if hasEntry, hasFront, isSamePart, front.withUnsafeBytes({
-                macLocalizedCollationCallback(nil, len1: Int32($0.count), ptr1: $0.baseAddress, len2: Int32(entry.count), ptr2: entry.baseAddress)
-            }) > 0 { return true }
+            if hasEntry, hasFront, isSamePart {
+                let order = isAfter(front, entry)
+                if order > 0 || order == 0 && isAfter(frontNext, next) > 0 { return true }
+            }
+            frontNext.removeAll(keepingCapacity: true)
+            frontNext.append(contentsOf: next)
             front.removeAll(keepingCapacity: true)
             front.append(contentsOf: entry)
             if !isSamePart {
@@ -620,18 +628,18 @@ public actor LibraryDatabase {
         let mark = markOfThisSystem
         guard firstNumber("PRAGMA user_version;") != mark else { return }
         let columns = [
-            ("tracks", "idx_tracks_sort_title", "effective_sort_title", "1"),
-            ("tracks", "idx_tracks_sort_artist", "effective_sort_artist", "1"),
-            ("tracks", "idx_tracks_sort_album", "effective_sort_album", "1"),
-            ("tracks", "idx_tracks_sort_album_artist", "effective_sort_album_artist", "1"),
-            ("tracks", "idx_tracks_sort_composer", "effective_sort_composer", "1"),
-            ("tracks", "idx_tracks_work", "work", "1"),
-            ("tracks", "idx_tracks_genre_localized", "genre_display", "1"),
-            ("track_multi_values", "idx_tmv_field_value", "value", "field"),
-            ("track_custom_fields", "idx_tcf_key_value", "value", "key"),
+            ("tracks", "idx_tracks_sort_title", "effective_sort_title", "1", "1"),
+            ("tracks", "idx_tracks_sort_artist", "effective_sort_artist", "1", "1"),
+            ("tracks", "idx_tracks_sort_album", "effective_sort_album", "1", "1"),
+            ("tracks", "idx_tracks_sort_album_artist", "effective_sort_album_artist", "1", "effective_sort_album"),
+            ("tracks", "idx_tracks_sort_composer", "effective_sort_composer", "1", "work"),
+            ("tracks", "idx_tracks_work", "work", "1", "1"),
+            ("tracks", "idx_tracks_genre_localized", "genre_display", "1", "1"),
+            ("track_multi_values", "idx_tmv_field_value", "value", "field", "1"),
+            ("track_custom_fields", "idx_tcf_key_value", "value", "key", "1"),
         ]
-        let isOutOfOrder = columns.contains { table, index, column, part in
-            isIndexOutOfOrder(handle, sql: "SELECT \(column), \(part) FROM \(table) INDEXED BY \(index);")
+        let isOutOfOrder = columns.contains { table, index, column, part, next in
+            isIndexOutOfOrder(handle, sql: "SELECT \(column), \(part), \(next) FROM \(table) INDEXED BY \(index);")
         }
         if isOutOfOrder, (try? executeRaw(handle, sql: "REINDEX MAC_LOCALIZED;")) == nil { return }
         try? executeRaw(handle, sql: "PRAGMA user_version = \(mark);")
