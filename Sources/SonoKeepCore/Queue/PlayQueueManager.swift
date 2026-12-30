@@ -509,9 +509,18 @@ public final class PlayQueueManager: @unchecked Sendable {
 
         _queue = remaining.map(\.id)
         if let oldCurrent = _currentIndex {
-            let leftQueue = _currentLeftQueue
-            _currentIndex = remaining.firstIndex(where: { $0.origIdx == oldCurrent })
-            _currentLeftQueue = leftQueue
+            if _currentLeftQueue {
+                // The place stays, not the song before it: moving that one must not skip songs or bring some again.
+                let gap = oldCurrent + 1
+                var before = tagged.prefix(gap).filter { !validOffsets.contains($0.origIdx) }.count
+                if destination < gap { before += moving.count }
+                // Put down right there, a song comes next, unless it already was the last one before the place.
+                if destination == gap, validOffsets.contains(oldCurrent) { before += moving.filter { $0.origIdx < gap }.count }
+                _currentIndex = before > 0 ? before - 1 : nil
+                _currentLeftQueue = true
+            } else {
+                _currentIndex = remaining.firstIndex(where: { $0.origIdx == oldCurrent })
+            }
         }
         if _shuffleMode == .off {
             _originalOrder = _queue

@@ -212,6 +212,24 @@ final class SmartPlaylistEvaluatorTests: XCTestCase {
         }
     }
 
+    /// The app draws all playlists with one seed, so that they stand still. Two of "25 random songs" then held the same 25.
+    /// A rule about another playlist still means the songs that are on its page.
+    func testTwoRandomPlaylistsHoldDifferentSongs() throws {
+        let tracks = (0..<400).map { Track(filePath: "/m/\($0).flac", format: .flac, title: "Song \($0)", album: "Album \($0 / 4)", albumArtists: ["A"]) }
+        let evaluator = SmartPlaylistEvaluator()
+        for wholeAlbums in [false, true] {
+            let limit = SmartPlaylistLimit(amount: 25, unit: wholeAlbums ? .albums : .tracks)
+            let playlists = ["Morning", "Evening"].map { SmartPlaylist(name: $0, sortBy: .random, limit: limit, wholeAlbumsMode: wholeAlbums) }
+            let drawn = playlists.map { Set(evaluator.evaluate($0, tracks: tracks, randomSeed: 42).map(\.id)) }
+            XCTAssertNotEqual(drawn[0], drawn[1])
+            let inMorning = SmartPlaylist(name: "In Morning", rootGroup: SmartRuleGroup(matchMode: .all, children: [
+                .predicate(SmartRulePredicate(field: .playlist, op: .equals, value: playlists[0].id.uuidString))
+            ]))
+            let found = evaluator.evaluate(inMorning, tracks: tracks, randomSeed: 42, smartPlaylists: playlists)
+            XCTAssertEqual(Set(found.map(\.id)), drawn[0])
+        }
+    }
+
     func testDeterministicRandomAndNonLatinSorting() {
         let tracks = [
             Track(filePath: "/m/10.flac", title: "Symphony No. 10"),

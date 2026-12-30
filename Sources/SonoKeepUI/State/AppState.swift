@@ -2120,11 +2120,23 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let mark: QueueEditMark
     }
 
+    struct QueuePlace: Sendable, Equatable {
+        let index: Int?
+        let songLeftQueue: Bool
+        let songID: UUID?
+    }
+
+    private var queuePlace: QueuePlace {
+        QueuePlace(index: queueManager.currentIndex, songLeftQueue: queueManager.snapshot().currentLeftQueue == true, songID: currentTrack?.id)
+    }
+
     public struct QueueMutationUndoEntry: Sendable, Equatable {
         public let actionName: String
         public let queueSnapshot: PlayQueueSnapshot
         /// The queue this entry leads away from. When it is another one by now, only the difference is applied.
         let queueBefore: [UUID]
+        /// Where that queue stood. When it stands there still, nothing has been played in between.
+        let placeBefore: QueuePlace
         public let playbackTimeSeconds: Double
         public let wasPlaying: Bool
         /// The same for an edit and its way back, so Edit > Undo and the queue's own buttons mean the same edit.
@@ -5417,9 +5429,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         syncQueueSnapshot()
         // The song that played then may not have been in its queue any more. The time belongs to it, not to the song before it.
         if queue.currentLeftQueue == true {
-            if saved.wasPlaying, queueManager.nextTrack(manual: true) != nil {
+            if let nextID = queueManager.nextTrack(manual: true) {
                 syncQueueSnapshot()
-                await startPlaybackOfCurrentQueueTrack()
+                if saved.wasPlaying {
+                    await startPlaybackOfCurrentQueueTrack()
+                } else if let next = await resolveFullTrack(id: nextID) {
+                    // It was silent then. What took the queue's place must not play on.
+                    wait(in: next, at: 0)
+                }
             }
         } else if let currentID = queueManager.currentTrackID,
            let track = await resolveFullTrack(id: currentID) {
@@ -5454,6 +5471,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             actionName: actionName,
             queueSnapshot: previous,
             queueBefore: current.queue,
+            placeBefore: queuePlace,
             playbackTimeSeconds: playbackProgress.currentTimeSeconds,
             wasPlaying: playbackStatus == .playing,
             mark: QueueEditMark()
@@ -5491,14 +5509,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     /// Puts back the order of an earlier queue. The song playing now, repeat, shuffle, stop-after and the
     /// history were not part of the edit and stay as they are.
-    func restoreQueueOrder(from saved: PlayQueueSnapshot) {
+    /// - Parameter sameSong: The song of `saved` still plays, so it stands where it stood. A song can be in the queue twice.
+    func restoreQueueOrder(from saved: PlayQueueSnapshot, sameSong: Bool = false) {
         let live = queueManager.snapshot()
         var restored = saved
         restored.repeatMode = live.repeatMode
         restored.shuffleMode = live.shuffleMode
         restored.stopAfterCurrent = live.stopAfterCurrent
         restored.history = live.history
-        if let playingID = currentTrack?.id {
+        if !sameSong, let playingID = currentTrack?.id {
             let savedIsPlaying = saved.currentIndex.map {
                 saved.queue.indices.contains($0) && saved.queue[$0] == playingID
             } ?? false
@@ -5552,7 +5571,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let target = entry.queueSnapshot
         let merged = Self.repeating(from: entry.queueBefore, to: target.queue, in: now.queue)
         if now.queue == entry.queueBefore || (isNewest && merged == now.queue) {
-            restoreQueueOrder(from: target)
+            restoreQueueOrder(from: target, sameSong: now.queue == entry.queueBefore && queuePlace == entry.placeBefore)
         } else if merged != now.queue {
             // Something else changed the queue since, and that stays.
             var restored = now
@@ -5582,6 +5601,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             actionName: entry.actionName,
             queueSnapshot: now,
             queueBefore: queueManager.queue,
+            placeBefore: queuePlace,
             playbackTimeSeconds: playbackProgress.currentTimeSeconds,
             wasPlaying: playbackStatus == .playing,
             mark: entry.mark
@@ -6017,7 +6037,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return true
         }
         // The stopped song was taken out of the queue: the one after it is next, not the one before it.
-        let songLeftQueue = queueManager.playingIndex == nil && !queueManager.upcomingTrackIDs.isEmpty
+        // With Repeat All the first song comes after the last one.
+        let songLeftQueue = queueManager.playingIndex == nil && queueManager.trackIDWhenSongEnds != nil
         if stoppedBecauseSongEnded || songLeftQueue {
             guard queueManager.repeatMode == .one || queueManager.repeatMode == .all
                     || queueManager.upcomingTrackIDs.first != nil else { return false }

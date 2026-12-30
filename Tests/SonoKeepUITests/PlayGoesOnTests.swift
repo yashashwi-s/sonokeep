@@ -211,6 +211,36 @@ final class PlayGoesOnTests: XCTestCase {
         XCTAssertTrue(goesOn)
     }
 
+    /// The same with the last song and Repeat All: the first one comes next. Play began the song before it.
+    func testPlayAfterStopGoesOnAtTheTopWithRepeatAll() async throws {
+        try await addSilentRows(3)
+        state.repeatMode = .all
+        state.queueManager.replaceQueue(songs.map(\.id), startAt: 2)
+        XCTAssertEqual(state.queueManager.repeatMode, .all)
+        state.currentTrack = songs[2]
+        state.removeQueueItem(at: 2)
+        XCTAssertTrue(state.continueStoppedQueue())
+        let goesOn = await eventually(within: 3) { self.state.queueManager.currentTrackID == self.songs[0].id }
+        XCTAssertTrue(goesOn)
+    }
+
+    /// The music was paused and its song taken out of the queue. Then another list was started by mistake. After Undo that
+    /// one played on, although the queue it had replaced was silent.
+    func testUndoOfAReplacedQueueThatWasPausedIsSilent() async throws {
+        try await addSilentRows(5)
+        state.queueManager.replaceQueue(songs.prefix(3).map(\.id), startAt: 1)
+        state.currentTrack = songs[1]
+        state.removeQueueItem(at: 1)
+        await state.playTracks([songs[3], songs[4]])
+        state.currentTrack = songs[3]
+        let isBack = await state.undoLastQueueReplacement()
+        XCTAssertTrue(isBack)
+        XCTAssertEqual(state.queueManager.queue, [songs[0].id, songs[2].id])
+        XCTAssertEqual(state.queueManager.playingIndex, 1)
+        XCTAssertEqual(state.currentTrack?.id, songs[2].id, "The song after the one that was taken out waits")
+        XCTAssertEqual(state.playbackEngine.status, .stopped)
+    }
+
     /// Undo while the added song plays. It went back to the song that had played when it was added, and that and the ones
     /// after it came a second time.
     func testUndoOfAddToQueueWhileTheAddedSongPlays() async throws {
@@ -252,6 +282,33 @@ final class PlayGoesOnTests: XCTestCase {
         XCTAssertEqual(state.queueManager.queue, ids)
         XCTAssertEqual(state.queueManager.playingIndex, 1)
         XCTAssertEqual(state.queueManager.trackIDWhenSongEnds, ids[2])
+    }
+
+    /// Undo with nothing played in between: the queue stands where it stood before the edit.
+    func testUndoLeavesThePlaceOfASongThatWasTakenOut() async throws {
+        try await addSilentRows(3)
+        let ids = songs.map(\.id)
+        // The playing song is in the queue a second time. That copy counted as the playing one, and the song before it was skipped.
+        state.queueManager.replaceQueue([ids[0], ids[1], ids[0]], startAt: 0)
+        state.currentTrack = songs[0]
+        state.removeQueueItem(at: 0)
+        state.appendToQueue([songs[2]])
+        await state.undoQueueMutation()
+        XCTAssertEqual(state.queueManager.queue, [ids[1], ids[0]])
+        XCTAssertNil(state.queueManager.playingIndex)
+        XCTAssertEqual(state.queueManager.trackIDWhenSongEnds, ids[1])
+
+        // The last song plays and is taken out, then the heard one before it. That one came again after Undo.
+        state.queueManager.replaceQueue(ids, startAt: 2)
+        state.currentTrack = songs[2]
+        state.removeQueueItem(at: 2)
+        state.removeQueueItem(at: 1)
+        await state.undoQueueMutation()
+        XCTAssertEqual(state.queueManager.queue, [ids[0], ids[1]])
+        XCTAssertNil(state.queueManager.trackIDWhenSongEnds)
+        await state.undoQueueMutation()
+        XCTAssertEqual(state.queueManager.queue, ids)
+        XCTAssertEqual(state.queueManager.playingIndex, 2)
     }
 
     /// The time belongs to the playing song. Taken out of the queue, it gave its time to the song before it.

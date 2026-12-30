@@ -682,7 +682,7 @@ public extension AppState {
             tracks: tracks ?? allTracks,
             virtualTagDefinitions: virtualTags,
             sourceNames: sourceNames,
-            randomSeed: randomSeed,
+            randomSeed: randomSeed ?? Self.randomOrderSeed,
             manualPlaylists: manualPlaylists,
             smartPlaylists: smartPlaylists
         )
