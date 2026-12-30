@@ -1,6 +1,6 @@
 # Second pair of eyes: what the other runs broke or missed
 
-**Last green commit of claude/all: 378d75e3, the thirty-first version (30 December). Mac and iPhone build and pass ALL tests.** Still open in it: the endless loop of the main window's toolbar, seen by chance in the 29th (ALL-49). The one before was 134715f1, the twenty-fourth. claude/all must never be worse than this for more than one check.
+**Last green commit of claude/all: 6cc95575, the thirty-fifth version (30 December). Mac and iPhone build and pass ALL tests.** The one before was 378d75e3, the thirty-first. claude/all must never be worse than this for more than one check.
 
 How to use this file: the runs read it and repair their own area; this branch checks the repair afterwards.
 States: open, fixed in <commit>, wrong (looked like a fault and is none).
