@@ -640,7 +640,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
                     isARepeat: event.isARepeat,
                     firstResponder: keyWindow?.firstResponder,
                     keyWindow: keyWindow,
-                    hasCurrentTrack: appState.currentTrack != nil,
+                    hasCurrentTrack: appState.currentTrack != nil && !appState.isRadioPlayingInMenuBar,
                     isBlockedByModalOrSheetOrRecorder: isBlocked,
                     allowVolumeArrowShortcuts: false
                 )
@@ -1720,12 +1720,12 @@ struct SonoKeepCommands: Commands {
                 Button("Set Loop Point A ([)") {
                     appState.setLoopPointA()
                 }
-                .disabled(appState.currentTrack == nil)
+                .disabled(appState.currentTrack == nil || isRadioPlaying)
 
                 Button("Set Loop Point B (])") {
                     appState.setLoopPointB()
                 }
-                .disabled(appState.currentTrack == nil)
+                .disabled(appState.currentTrack == nil || isRadioPlaying)
 
                 Button("Clear Loop (\\)") {
                     appState.clearABLoop()
@@ -1769,7 +1769,7 @@ struct SonoKeepCommands: Commands {
                     Task { _ = await appState.addBookmarkAtCurrentPosition() }
                 }
                 .commandShortcut(.addBookmark, appState: appState)
-                .disabled(appState.currentTrack == nil)
+                .disabled(appState.currentTrack == nil || isRadioPlaying)
 
                 Button("Bookmarks…") {
                     appDelegate.openOrFrontBrowserWindow()

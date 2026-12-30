@@ -1015,6 +1015,8 @@ extension AppState {
             }
         case .clearQueue: clearQueue()
         case .addBookmark:
+            // The station is heard. The bookmark went to the song that was paused for it.
+            guard !isRadioPlayingInMenuBar else { return }
             Task { _ = await addBookmarkAtCurrentPosition() }
         case .showBookmarks:
             refreshBookmarksForCurrentTrack()

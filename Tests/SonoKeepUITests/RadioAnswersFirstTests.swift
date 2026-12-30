@@ -77,6 +77,23 @@ final class RadioAnswersFirstTests: XCTestCase {
         XCTAssertNil(state.internetRadioPlayer.systemStation)
     }
 
+    /// Command-D during the radio put a bookmark into the song that was paused for it.
+    func testNoBookmarkInTheSongThatWaits() async throws {
+        let song = Track(filePath: "/Records/a.flac", format: .flac, durationSeconds: 200, title: "Waits", artists: ["A"])
+        try await state.database.upsertTracks([song])
+        state.currentTrack = song
+        turnOn()
+        XCTAssertTrue(state.isRadioPlayingInMenuBar)
+        state.performCommand(.addBookmark)
+        try await Task.sleep(for: .milliseconds(300))
+        let during = try await state.database.fetchBookmarks(forTrackID: song.id)
+        XCTAssertEqual(during.count, 0)
+        state.internetRadioPlayer.stop()
+        state.performCommand(.addBookmark)
+        await eventually { state.lastBookmarkConfirmation != nil }
+        XCTAssertEqual(state.lastBookmarkConfirmation?.trackID, song.id)
+    }
+
     /// Import .pls / .m3u: the panel must not show such files in grey.
     func testStationListsCanBeChosen() throws {
         for ending in ["pls", "m3u", "m3u8", "txt"] {
