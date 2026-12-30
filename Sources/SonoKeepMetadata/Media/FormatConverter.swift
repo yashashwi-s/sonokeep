@@ -1010,6 +1010,7 @@ public enum FormatConverter {
         outputDirectory: URL,
         preset: ConversionPreset,
         filenamePattern: String = "%track:02d% %title%",
+        artworksByTrackID: [UUID: [EmbeddedArtwork]] = [:],
         maxConcurrent: Int = 2
     ) async throws -> [ConversionResult] {
         guard !tracks.isEmpty else { return [] }
@@ -1050,7 +1051,9 @@ public enum FormatConverter {
                 let job = jobs[nextJobIdx]
                 nextJobIdx += 1
                 group.addTask {
-                    let converted = try await convert(track: job.track, outputURL: job.outputURL, preset: preset)
+                    let converted = try await convert(
+                        track: job.track, outputURL: job.outputURL, preset: preset, artworksOverride: artworksByTrackID[job.track.id]
+                    )
                     return (job.index, converted)
                 }
             }
