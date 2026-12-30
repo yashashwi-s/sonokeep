@@ -139,6 +139,76 @@ final class LibraryFileRefusesTests: XCTestCase {
         XCTAssertEqual(title, "Old 0")
     }
 
+    /// Redo has no step of Undo of its own when it fails. The files kept the new tags, the next Redo took those for the old
+    /// ones, and Undo changed nothing any more.
+    func testARedoTheLibraryDidNotTakeLeavesTheFilesAsTheyWere() async throws {
+        let (state, songs, undo) = try await library(songs: 1)
+        var song = songs[0]
+        song.title = "New"
+        let isDone = await state.commitTagEdits(updatedTracks: [song], operationName: "Title")
+        XCTAssertTrue(isDone)
+        undo.undo()
+        let isUndone = try await eventually { try await titleInLibrary(songs[0], state) == "Old 0" && undo.canRedo && state.activeWriteOperationCount == 0 }
+        XCTAssertTrue(isUndone)
+        guard isUndone else { return }
+
+        state.toast = nil
+        state.onBeforeSavingTagsForTesting = { [weak state] in
+            guard let state else { return }
+            state.onBeforeSavingTagsForTesting = nil
+            try? await self.refuse("tracks", in: state)
+        }
+        undo.redo()
+        let isRefused = await eventually { state.toast?.isError == true && undo.canRedo && state.activeWriteOperationCount == 0 }
+        XCTAssertTrue(isRefused)
+        XCTAssertEqual(try titleInFile(songs[0]), "Old 0")
+        guard isRefused else { return }
+
+        try await accept("tracks", in: state)
+        undo.redo()
+        let isNew = try await eventually { try await titleInLibrary(songs[0], state) == "New" && state.activeWriteOperationCount == 0 }
+        XCTAssertTrue(isNew)
+        guard undo.canUndo else { return XCTFail("The edit has no way back") }
+        undo.undo()
+        let isBack = try await eventually { try await titleInLibrary(songs[0], state) == "Old 0" }
+        XCTAssertTrue(isBack)
+        XCTAssertEqual(try titleInFile(songs[0]), "Old 0")
+    }
+
+    /// The songs were saved and then the record for Undo was not: "Save Failed", but the edit was there after the next start,
+    /// and Undo left the songs of a CUE sheet with it.
+    func testAnEditIsSavedWithItsUndoRecordOrNotAtAll() async throws {
+        let (state, songs, undo) = try await library(songs: 1)
+        var cue = songs[0]
+        cue.id = UUID()
+        cue.title = "Part"
+        cue.cueSheetPath = songs[0].filePath + ".cue"
+        cue.cueTrackNumber = 1
+        try await state.database.upsertTracks([cue])
+        state.onBeforeSavingTagsForTesting = { [weak state] in
+            guard let state else { return }
+            state.onBeforeSavingTagsForTesting = nil
+            try? await self.refuse("tag_transactions", in: state)
+        }
+        let edited = [songs[0], cue].map { song in
+            var song = song
+            song.title = "New"
+            return song
+        }
+        let isDone = await state.commitTagEdits(updatedTracks: edited, operationName: "Title")
+        XCTAssertFalse(isDone)
+        for song in [songs[0], cue] {
+            let title = try await titleInLibrary(song, state)
+            XCTAssertEqual(title, song.title)
+        }
+        try await accept("tag_transactions", in: state)
+        XCTAssertTrue(undo.canUndo)
+        guard undo.canUndo else { return }
+        undo.undo()
+        let isBack = try await eventually { try titleInFile(songs[0]) == "Old 0" }
+        XCTAssertTrue(isBack)
+    }
+
     // MARK: - Things only the library has
 
     func testABookmarkThatCouldNotBeDeletedStaysAndSaysSo() async throws {

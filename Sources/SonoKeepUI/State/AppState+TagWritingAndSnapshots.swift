@@ -670,6 +670,7 @@ extension AppState {
         do {
             var attempt = 0
             var finished: TagEditRows.Result
+            var transaction: TagEditTransaction
             while true {
                 var rowsNow: [Track]?
                 if modifiedDisk || attempt > 0 {
@@ -691,23 +692,20 @@ extension AppState {
                 guard self.activeLibraryGeneration == startLibraryGen else {
                     return (false, "", String(localized: "Library changed before tag write could be recorded."), nil, [])
                 }
-                guard let writes else {
-                    try await database.upsertTracks(finished.tracks)
-                    break
-                }
-                if try await database.upsertTracks(finished.tracks, ifWriteCountIs: writes) { break }
+                transaction = TagEditTransaction(
+                    id: txID,
+                    operationName: operationName,
+                    snapshots: finished.snapshots,
+                    fileMoves: fileMoves,
+                    writePolicyAtCommit: policy,
+                    modifiedFilesOnDisk: modifiedDisk
+                )
+                if try await database.saveTagEdit(
+                    finished.tracks, as: transaction, updatedTracksByID: finished.tracksByID, ifWriteCountIs: writes
+                ) { break }
                 attempt += 1
             }
             let finalTracks = finished.tracks
-            let transaction = TagEditTransaction(
-                id: txID,
-                operationName: operationName,
-                snapshots: finished.snapshots,
-                fileMoves: fileMoves,
-                writePolicyAtCommit: policy,
-                modifiedFilesOnDisk: modifiedDisk
-            )
-            try await database.saveTagTransaction(transaction, updatedTracksByID: finished.tracksByID)
             if modifiedDisk {
                 try? safeTagWriter.persistTransactionManifest(transaction)
             }
@@ -727,7 +725,7 @@ extension AppState {
                 artworkCacheRevision &+= 1
             }
             await moveAlbumNotes(before: Array(previousTracksByID.values), after: finalTracks)
-            self.tagTransactions = try await database.fetchTagTransactions(limit: 100)
+            self.tagTransactions = (try? await database.fetchTagTransactions(limit: 100)) ?? tagTransactions
             if finalTracks.count <= 500 {
                 let stats = try? await database.fetchLibraryStats()
                 applyUpsertedTracks(finalTracks, refreshedStats: stats)
@@ -765,16 +763,26 @@ extension AppState {
         } catch {
             // The files have their new tags, only the library does not. Undo puts the files back. Who moved them does that alone.
             let written = snapshots.filter { fileTagsBeforeWrite[$0.trackID] != nil }
-            if !written.isEmpty, fileMoves.isEmpty, activeLibraryGeneration == startLibraryGen, let undoManager {
-                registerTagCommitUndo(
-                    transaction: TagEditTransaction(
-                        id: txID, operationName: operationName, snapshots: written, writePolicyAtCommit: policy, modifiedFilesOnDisk: true
-                    ),
-                    redoTracks: updatedTracks.filter { fileTagsBeforeWrite[$0.id] != nil },
-                    operationName: operationName,
-                    artworkEdits: artworkEdits,
-                    on: undoManager
+            if !written.isEmpty, activeLibraryGeneration == startLibraryGen {
+                let unsaved = TagEditTransaction(
+                    id: txID, operationName: operationName, snapshots: written, writePolicyAtCommit: policy, modifiedFilesOnDisk: true
                 )
+                if undoManager == nil {
+                    // A Redo has no step of its own here, and the next one must find the files as they were.
+                    let writer = safeTagWriter
+                    let back = try? await Task.detached(priority: .userInitiated) {
+                        try writer.restoreTransactionCollectingErrors(unsaved, policy: policy)
+                    }.value
+                    if back?.errors.isEmpty == true { try? await database.markTagTransactionRestored(id: txID) }
+                } else if fileMoves.isEmpty, let undoManager {
+                    registerTagCommitUndo(
+                        transaction: unsaved,
+                        redoTracks: updatedTracks.filter { fileTagsBeforeWrite[$0.id] != nil },
+                        operationName: operationName,
+                        artworkEdits: artworkEdits,
+                        on: undoManager
+                    )
+                }
             }
             if !suppressToast {
                 showToast(String(localized: "Save Failed"), detail: error.plainText, isError: true)

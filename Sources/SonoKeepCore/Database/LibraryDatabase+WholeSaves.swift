@@ -22,6 +22,20 @@ extension LibraryDatabase {
         return true
     }
 
+    /// The songs of a tag edit with the record that Undo needs. Both or neither. False, and nothing saved, when something was
+    /// written since `writes`.
+    @discardableResult
+    public func saveTagEdit(
+        _ tracks: [Track], as transaction: TagEditTransaction, updatedTracksByID: [UUID: Track], ifWriteCountIs writes: Int? = nil
+    ) throws -> Bool {
+        if let writes, try writeCount() != writes { return false }
+        try withTransaction {
+            try upsertTracks(tracks, originDeviceID: "local", joinsTransaction: true)
+            try saveTagTransaction(transaction, updatedTracksByID: updatedTracksByID)
+        }
+        return true
+    }
+
     /// The lists of a setup file. `removing` are entries of any of the three kinds that go away with it.
     public func saveSetup(
         layouts: [WorkspaceLayout], smartPlaylists: [SmartPlaylist], virtualTags: [VirtualTagDefinition], removing: Set<UUID> = []

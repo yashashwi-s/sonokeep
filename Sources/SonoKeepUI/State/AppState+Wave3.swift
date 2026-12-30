@@ -758,8 +758,7 @@ extension AppState {
               self.activeLibraryGeneration == startLibraryGen else { return result.updatedReport }
         merged = row
         do {
-            try await database.upsertTracks([merged])
-            try await database.saveTagTransaction(result.transaction, updatedTracksByID: [edited.id: edited])
+            try await database.saveTagEdit([merged], as: result.transaction, updatedTracksByID: [edited.id: edited])
         } catch {
             // The file has its new tags, only the library does not. Undo puts the file back.
             if let undoManager { registerRestoreUndo(result.transaction, named: operationName, on: undoManager) }
