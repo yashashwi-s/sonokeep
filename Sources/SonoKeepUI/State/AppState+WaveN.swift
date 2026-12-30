@@ -2104,8 +2104,8 @@ public extension AppState {
             return StudioLinkHandoffPayload(
                 originDeviceName: hostName,
                 queueTrackIDs: queueTrackIDs,
-                currentIndex: queueCurrentIndex ?? 0,
-                positionSeconds: playbackProgress.currentTimeSeconds,
+                currentIndex: queuePlaceToKeep.index,
+                positionSeconds: queuePlaceToKeep.seconds,
                 isPlaying: playbackStatus == .playing,
                 albumSessionAlbumKey: activeAlbumSessionTracker?.albumKey,
                 capturedAt: Date(),
@@ -2161,8 +2161,8 @@ public extension AppState {
             return StudioLinkHandoffPayload(
                 originDeviceName: hostName,
                 queueTrackIDs: queueTrackIDs,
-                currentIndex: queueCurrentIndex ?? 0,
-                positionSeconds: playbackProgress.currentTimeSeconds,
+                currentIndex: queuePlaceToKeep.index,
+                positionSeconds: queuePlaceToKeep.seconds,
                 isPlaying: playbackStatus == .playing,
                 albumSessionAlbumKey: activeAlbumSessionTracker?.albumKey,
                 capturedAt: Date(),

@@ -1057,6 +1057,8 @@ extension AppState {
             await playTracksInternal(result.tracks, startAt: 0, preserveAutoDJSeed: true)
         } else {
             // Preserve currently playing track and manual queue entries ahead of Auto-DJ additions (B4).
+            // Played to its end, or its song was taken out: the new songs come next, not the last song once more.
+            let goesOn = queueManager.currentIndex != nil && (stoppedBecauseSongEnded || queueManager.playingIndex == nil)
             queueManager.append(result.tracks.map(\.id))
             // If the queue had idle manual entries with no current index selected, select the first manual entry before playback.
             // While a song that was taken out of the queue still plays, the first entry is the next one.
@@ -1065,7 +1067,7 @@ extension AppState {
             }
             syncQueueSnapshot()
             preloadNextInEngine()
-            if playbackStatus == .stopped {
+            if playbackStatus == .stopped, !(goesOn && continueStoppedQueue()) {
                 await startPlaybackOfCurrentQueueTrack()
             }
         }
