@@ -75,4 +75,25 @@ final class DevicePageFaultTests: XCTestCase {
         await state.teardownIPhoneSyncServer(for: state.database)
         XCTAssertEqual(sync.peersInRange, [])
     }
+
+    /// The size of the choice is worked out right after that, and its success wiped the reason away.
+    func testTheReasonWhySyncIsOffStays() async throws {
+        let (state, sync) = try await makeSync()
+        defer { AppState.setIPhoneSyncPSKStoreForTesting(nil) }
+        await sync.startServerIfNeeded(advertiseBonjour: false)
+        for _ in 0..<2 {
+            let isOn = try await eventually { sync.isServerRunning }
+            XCTAssertTrue(isOn)
+            await sync.server.endListenerForTesting(CocoaError(.featureUnsupported))
+            let isOff = try await eventually { !sync.isServerRunning }
+            XCTAssertTrue(isOff)
+        }
+        let isSaid = try await eventually { sync.statusError != nil }
+        XCTAssertTrue(isSaid)
+        let phone = try XCTUnwrap(sync.pairedPeers.first)
+        await sync.refreshScopeSummary(for: phone)
+        XCTAssertNotNil(sync.scopeSummaryByPeerID[phone.peerID])
+        XCTAssertNotNil(sync.statusError)
+        await state.teardownIPhoneSyncServer(for: state.database)
+    }
 }
