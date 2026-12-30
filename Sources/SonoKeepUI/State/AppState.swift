@@ -6507,7 +6507,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         playbackProgress.durationSeconds = track.effectiveDurationSeconds
 
         do {
-            try await playbackEngine.play(track: track, startAt: start, playsInAlbum: playsInAlbum(at: queueManager.currentIndex))
+            try await playbackEngine.play(track: track, startAt: start)
             guard playbackCommandCount == commandCount, playbackEngine.status != .stopped else { return .overtaken }
             if start > 0 { self.lastObservedPlaybackTime = start }
             if place == nil, shouldResume, let pos = savedResume {
@@ -6678,26 +6678,6 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         return data
     }
 
-    /// Whether the song at `index` of the queue stands beside another one of its album. With ReplayGain in the mode Auto it
-    /// then keeps the level it has on the album, and alone or among songs of others its own, as on the iPhone.
-    func playsInAlbum(at index: Int?) -> Bool {
-        let queue = queueManager.queue
-        guard let index, queue.indices.contains(index), let song = queuedTrack(for: queue[index]) else { return true }
-        let album = AlbumGrouper.canonicalAlbumKey(for: song)
-        let beside = [index - 1, index + 1].filter(queue.indices.contains)
-        let known = beside.compactMap { queuedTrack(for: queue[$0]) }
-        // In a large library a song beside it may still be read. Then it stays with the level of the album.
-        return known.contains { AlbumGrouper.canonicalAlbumKey(for: $0) == album } || known.count < beside.count
-    }
-
-    /// The same for the song that `trackIDWhenSongEnds` names.
-    private var nextPlaysInAlbum: Bool {
-        let queue = queueManager.queue
-        guard let index = queueManager.currentIndex, queue.indices.contains(index) else { return playsInAlbum(at: 0) }
-        if queueManager.trackIDWhenSongEnds == queue[index], queueManager.repeatMode == .one { return playsInAlbum(at: index) }
-        return playsInAlbum(at: index + 1 < queue.count ? index + 1 : 0)
-    }
-
     internal func preloadNextInEngine() {
         if shouldSuppressNextTrackPreloadForWaveN() {
             playbackEngine.preloadNext(track: nil)
@@ -6706,7 +6686,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if let nextID = queueManager.trackIDWhenSongEnds {
             if let nextTrack = tracksByID[nextID] ?? resolvedTrackCache[nextID] {
                 if !nextTrack.isOffline {
-                    playbackEngine.preloadNext(track: nextTrack, playsInAlbum: nextPlaysInAlbum)
+                    playbackEngine.preloadNext(track: nextTrack)
                 } else {
                     playbackEngine.preloadNext(track: nil)
                 }
@@ -6716,7 +6696,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     // The queue may have been changed while the song was read, and another one is ready by now.
                     guard !resolved.isOffline, !self.stopAfterCurrent, !self.shouldSuppressNextTrackPreloadForWaveN(),
                           self.queueManager.trackIDWhenSongEnds == nextID else { return }
-                    self.playbackEngine.preloadNext(track: resolved, playsInAlbum: self.nextPlaysInAlbum)
+                    self.playbackEngine.preloadNext(track: resolved)
                 }
             }
         } else {

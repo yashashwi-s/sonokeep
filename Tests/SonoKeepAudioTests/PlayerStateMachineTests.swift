@@ -55,40 +55,6 @@ final class PlayerStateMachineTests: XCTestCase {
         report(player, "album")
     }
 
-    /// ReplayGain in the mode Auto: songs of an album keep the levels of the album, one that stands alone has its own from
-    /// its first sample on. The Mac played everything at the level of the album.
-    func testASingleSongBetweenAlbumsHasItsOwnLevel() async throws {
-        for crossfade in [0, 0.4] {
-            var songs = try songs([80_000, 80_000, 80_000, 80_000])
-            let gains: [(track: Double, album: Double)] = [(-3, -9), (-15, -9), (-12, -2), (-4, -8)]
-            for index in songs.indices {
-                songs[index].track.replayGainTrackDb = gains[index].track
-                songs[index].track.replayGainAlbumDb = gains[index].album
-            }
-            let player = OfflinePlayer(songs: songs)
-            defer { player.close() }
-            player.engine.replayGainSettings = ReplayGainSettings(mode: .auto, preampDb: 0, preventClipping: false)
-            player.engine.crossfadeSeconds = crossfade
-            player.engine.skipCrossfadeOnConsecutiveAlbumTracks = false
-            player.playsInAlbum = [1: true, 2: true, 3: false, 4: true]
-            await player.play(songs)
-            await player.listen(400_000)
-            XCTAssertEqual(player.finished.map(\.song), [1, 2, 3, 4])
-            guard player.finished.count == 4 else { return }
-            for (index, wanted) in [-9.0, -9, -12, -8].enumerated() {
-                // Without the overlaps, in pieces of more than one wave of the tone.
-                let overlap = Int(crossfade * 44_100)
-                let start = (index == 0 ? 4_096 : player.finished[index - 1].at) + overlap
-                let end = player.finished[index].at - 1_024 - overlap
-                for piece in stride(from: start, to: end - 1_600, by: 1_600) {
-                    let peak = player.left[piece..<(piece + 1_600)].map(abs).max() ?? 0
-                    XCTAssertEqual(20 * log10(Double(peak) / 0.5), wanted, accuracy: 0.1, "song \(index + 1) at \(piece - start), crossfade \(crossfade)")
-                }
-            }
-            report(player, "levels")
-        }
-    }
-
     /// The music still fades out when the next button is pressed right after Pause.
     func testAButtonPressedRightAfterPauseDoesNotClick() async throws {
         let songs = try songs([120_000, 120_000])
