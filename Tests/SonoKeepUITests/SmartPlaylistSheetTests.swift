@@ -27,6 +27,28 @@ final class SmartPlaylistSheetTests: XCTestCase {
         XCTAssertNil(rule.withRatingRangeAsShown.secondaryValue)
     }
 
+    /// "30 days" in the field for the number of days found nothing and was saved without a word. A pattern for years was
+    /// refused although it works.
+    func testWhatIsTypedInARuleIsChecked() {
+        func problem(_ field: SmartRuleField, _ op: SmartRuleOperator, _ value: String) -> String? {
+            let rule = SmartRulePredicate(field: field, op: op, value: value)
+            return SmartPlaylistEditorSheet.validateGroup(SmartRuleGroup(matchMode: .all, children: [
+                .group(SmartRuleGroup(matchMode: .any, children: [.predicate(rule)]))
+            ]))
+        }
+        XCTAssertNotNil(problem(.lastPlayed, .inLastDays, "30 days"))
+        XCTAssertNotNil(problem(.dateAdded, .notInLastDays, "a week"))
+        XCTAssertNil(problem(.dateAdded, .inLastDays, "30"))
+        XCTAssertNil(problem(.dateAdded, .greaterThan, "2024-05-01"))
+        XCTAssertNil(problem(.year, .regexMatches, "19[89]"))
+        XCTAssertNotNil(problem(.year, .regexMatches, "19[89"))
+        XCTAssertNotNil(problem(.year, .equals, "19[89]"))
+        XCTAssertTrue(SmartPlaylistEvaluator().matches(
+            predicate: SmartRulePredicate(field: .year, op: .regexMatches, value: "19[89]"),
+            track: Track(filePath: "/a.flac", format: .flac, title: "A", year: 1985)
+        ))
+    }
+
     /// Two presses before the first one is stored.
     func testReturnPressedTwiceMakesOnePlaylist() async throws {
         let robot = try await MacRobot(tracks: MacRobot.songs(20)) { $0.destination = .allTracks }
