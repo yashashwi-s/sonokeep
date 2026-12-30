@@ -630,6 +630,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     internal var musicLibraryID = UUID()
     internal let privateListen = PrivateListenCoordinator()
     internal lazy var musicWorkspace = MusicWorkspace(state: self)
+    internal lazy var keptAccess = KeptAccess(file: appDataDirectory.appendingPathComponent("kept-access.plist"))
     internal lazy var listeningFlight = MacListeningFlightCoordinator(state: self)
     public private(set) lazy var menuBarModel = MenuBarModel(state: self)
     @Published internal var showsMusicWorkspace = false
@@ -3433,6 +3434,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             let launchGeneration = activeLibraryGeneration
             let foldersFound = Task { @MainActor [weak self] () -> Bool in
                 await self?.resolveSecurityScopedBookmarksForSources() ?? false
+            }
+            let access = keptAccess
+            Task {
+                _ = await foldersFound.value
+                await access.open()
             }
 
             #if !MAC_APP_STORE
@@ -8522,6 +8528,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             showToast(String(localized: "Remove Failed"), detail: error.plainText, isError: true)
             return
         }
+        // The songs that stay are still to be played, also after the next start.
+        if !deleteTracks, let bookmark = source.bookmarkData, !bookmark.isEmpty {
+            await keptAccess.keepFolder(source.rootPath, bookmark: bookmark)
+        }
         activeSecurityScopedURLs.removeValue(forKey: source.id)?.stopAccessingSecurityScopedResource()
         // Songs that also lie in another music folder went over to that one.
         var handedOver: Set<UUID> = []
@@ -10659,6 +10669,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             showToast(String(localized: "Drive Disconnected"), detail: String(localized: "\(URL(fileURLWithPath: mountPath).lastPathComponent) tracks marked offline (not deleted)"))
 
         case .volumeMounted(let volumeUUID, let mountPath):
+            // Songs on it that belong to no music folder.
+            let access = keptAccess
+            Task { await access.open() }
             let affected = sources.filter { $0.volumeUUID == volumeUUID || Self.path($0.rootPath, isWithinMount: mountPath) }
             guard !affected.isEmpty, beginWriteOperation() else { return }
             defer {

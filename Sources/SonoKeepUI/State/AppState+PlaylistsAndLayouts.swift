@@ -248,6 +248,10 @@ extension AppState {
             // With a folder in the drop, its message must not be replaced by "Already in Your Library".
             let saysSo = target.isLibrary || dropped.folders.isEmpty
             if let read = await addDroppedSongs(dropped, saysSo: saysSo, target: target) {
+                if isMacAppStore {
+                    let folders = sources.map { URL(fileURLWithPath: $0.rootPath, isDirectory: true).standardizedFileURL.path }
+                    await keptAccess.keep(dropped.audio + dropped.cueSheets, outside: folders)
+                }
                 idsByPath.merge(read.songs.idsByPath) { first, _ in first }
                 unreadableCount += read.songs.unreadableCount
                 wasStopped = read.wasStopped
