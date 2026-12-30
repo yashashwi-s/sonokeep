@@ -96,6 +96,20 @@ final class PlaceInRecordingTests: XCTestCase {
         XCTAssertEqual(place, 30, accuracy: 3)
     }
 
+    /// Asleep in the middle of a long recording: the next day it began again at 0:00.
+    func testTheSleepTimerKeepsThePlaceAndPlayGoesOnThere() async throws {
+        let songs = try await playRecording()
+        state.playbackEngine.startSleepTimer(minutes: 0.05, fadeOutSeconds: 0.5)
+        await eventually(within: 20) { self.state.playbackEngine.status == .stopped && self.state.playbackStatus == .stopped }
+        XCTAssertEqual(state.playbackStatus, .stopped)
+        try await eventually { try await self.savedPlace(of: songs[0]) > 0 }
+        let place = try await savedPlace(of: songs[0])
+        XCTAssertGreaterThan(place, 27)
+        XCTAssertLessThan(place, 70)
+        state.togglePlayPause()
+        await assertGoesOn(in: songs[0])
+    }
+
     func testNextAfterStopKeepsThePlace() async throws {
         let songs = try await playRecording()
         await state.handleStop()

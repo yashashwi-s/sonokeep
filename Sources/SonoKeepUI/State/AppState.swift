@@ -3818,6 +3818,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
 
         playbackEngine.onSleepTimerExpired = { [weak self] in
+            // At once and not in the task: by then the stopped engine has reported 0:00.
+            self?.savePlaceAtSleep()
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 // With only the radio on, the engine reports the end as early as the fade-out has to begin.
@@ -6891,6 +6893,21 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             guard let self else { return }
             _ = await self.scrobbleManager.handleTrackPlayback(track: track, listenedSeconds: listened, playedAt: playStartedAt)
             self.scrobbleQueue = (try? await self.database.fetchScrobbleQueue()) ?? self.scrobbleQueue
+        }
+    }
+
+    /// The sleep timer stops the engine by itself, so nothing else saves how far a long recording got and how long it was
+    /// heard. A song that ended with the timer is past the part that counts as its end, and that clears its place.
+    private func savePlaceAtSleep() {
+        guard let track = currentTrack, placeToStart == nil, !isNeedleDropActive, lastObservedPlaybackTime > 0 else { return }
+        let resume = rememberResumePosition(
+            for: track, elapsedSeconds: lastObservedPlaybackTime, durationSeconds: track.effectiveDurationSeconds
+        )
+        let recordedAt = hasRecordedCurrentPlayEvent ? currentPlayEventRecordedAt : nil
+        let listened = accumulatedListenSeconds
+        Task { [weak self, database] in
+            if let resume { try? await database.updateResumePosition(trackID: resume.trackID, seconds: resume.seconds) }
+            if let recordedAt, listened > 0 { await self?.savePlayDuration(trackID: track.id, recordedAt: recordedAt, seconds: listened) }
         }
     }
 
