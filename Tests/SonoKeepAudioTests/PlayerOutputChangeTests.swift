@@ -164,6 +164,27 @@ final class PlayerOutputChangeTests: XCTestCase {
         XCTAssertGreaterThan(report.seconds, 0.5)
     }
 
+    /// The playing song was put into another folder. With the next change of the output the music stopped.
+    func testASongWhoseFileWasMovedGoesOnOnANewOutput() async throws {
+        let songs = try songs([120_000])
+        let player = OfflinePlayer(songs: songs, speed: 1)
+        defer { player.close() }
+        let report = Report()
+        player.engine.onRestartFailed = { track, _, _ in report.song = track.id }
+        await player.play(songs)
+        await player.listen(30_000)
+        var moved = songs[0].track
+        moved.filePath = folder.appendingPathComponent("Moved.wav").path
+        try FileManager.default.moveItem(atPath: songs[0].track.filePath, toPath: moved.filePath)
+        player.engine.songFileDidMove(moved)
+        reopen(player.engine)
+        await player.settle()
+        await player.listen(20_000)
+        XCTAssertNil(report.song)
+        XCTAssertEqual(player.engine.status, .playing)
+        XCTAssertGreaterThan(player.runs().last?.lastFrame ?? 0, 35_000)
+    }
+
     /// A USB device that resets itself comes back under another number before anyone has looked.
     func testAnOutputThatComesBackUnderAnotherNumberIsNotLeftSilent() async throws {
         let songs = try songs([120_000])

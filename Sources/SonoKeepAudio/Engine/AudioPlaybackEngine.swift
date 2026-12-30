@@ -3934,6 +3934,15 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         }
     }
 
+    /// The file of the playing song has another name or place now. What is open is read on, but on a new output the song is
+    /// opened again.
+    public func songFileDidMove(_ song: Track) {
+        guard var playing = currentTrack, playing.id == song.id else { return }
+        playing.filePath = song.filePath
+        playing.cueSheetPath = song.cueSheetPath
+        currentTrack = playing
+    }
+
     /// Restarts a track that was still loading for an output that has since been replaced.
     private func restartInterruptedLoad(_ request: LoadingRequest) {
         let seconds = pendingLoadSeekSeconds ?? request.startSeconds

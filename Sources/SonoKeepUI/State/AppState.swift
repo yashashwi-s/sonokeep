@@ -1934,6 +1934,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 || oldValue?.cueEndSeconds != currentTrack?.cueEndSeconds {
                 scheduleUnifiedWaveformLoad(for: currentTrack)
             }
+            if !isSecondaryWindow, let song = currentTrack, let playing = playbackEngine.currentTrack, playing.id == song.id,
+               playing.filePath != song.filePath {
+                playbackEngine.songFileDidMove(song)
+            }
             if oldValue?.artworkHash != currentTrack?.artworkHash {
                 refreshStudioArtwork()
             }

@@ -110,6 +110,18 @@ final class PlaceInRecordingTests: XCTestCase {
         await assertGoesOn(in: songs[0])
     }
 
+    /// Tags were written and the file was put into its folder while it played. The player must know where it is now.
+    func testThePlayerHearsOfTheNewPlaceOfTheFile() async throws {
+        var song = try await playRecording()[0]
+        let place = folder.appendingPathComponent("Moved.wav")
+        try FileManager.default.moveItem(atPath: song.filePath, toPath: place.path)
+        song.filePath = place.path
+        state.applyUpsertedTracks([song])
+        XCTAssertEqual(state.currentTrack?.filePath, place.path)
+        XCTAssertEqual(state.playbackEngine.currentTrack?.filePath, place.path)
+        XCTAssertEqual(state.playbackEngine.status, .playing)
+    }
+
     /// The samples start elsewhere. A song clicked while they play must not make that the place of the recording.
     func testASongClickedDuringTheNeedleDropKeepsThePlace() async throws {
         let songs = try await playRecording()
