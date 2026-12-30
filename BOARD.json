@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-30T10:59:40Z",
-  "now": "The thirty-sixth version passed all tests on the Mac and the iPhone and is the new safe one. Now the update from the version in the store is tried with both real apps on a real Mac. YOUR COMMENT ABOUT THE CRASH DURING A SCAN IS ANSWERED: see the first ticket.",
+  "updated": "2026-12-30T12:18:11Z",
+  "now": "The update from the version in the store was tried with both real apps on a real Mac. One rare kind of library did not open; that is repaired in the thirty-seventh version, which is being tested. The thirty-sixth passed all tests.",
   "limits": {
-    "at": "2026-12-30T10:14:07Z",
-    "window": 55,
-    "reset": "2026-12-30T10:30:00Z",
-    "week": 60
+    "at": "2026-12-30T12:18:10Z",
+    "window": 9,
+    "reset": "2026-12-30T15:30:00Z",
+    "week": 61
   },
   "cards": [
     {
@@ -28,6 +28,21 @@
         "cmy9n3ow71qg5"
       ],
       "updated": "2026-12-30T08:38:30Z"
+    },
+    {
+      "id": "ALL-77",
+      "title": "AFTER THE UPDATE A LIBRARY COULD STAY CLOSED: FOUND WITH BOTH REAL APPS AND REPAIRED",
+      "type": "bug",
+      "status": "testing",
+      "note": "On a real Mac the version from the store filled a library of 15,584 songs with stars, hearts, playlists, edits, covers and layouts, and the new version opened it. Every single thing was there, nothing was double, and the window stood after 7 seconds the first time and 2 seconds later on. BUT ONE KIND OF LIBRARY DID NOT OPEN AT ALL: when some program had left a zero byte between two artists and another song had the first artist alone, the count of artists failed and SonoKeep began with an empty library at every start. Nothing was lost, but nothing could be reached. That is repaired, and a count can never keep a library closed again. Everything else that runs at the update is now tried with thousands of odd libraries.",
+      "commits": [
+        "45572064",
+        "eef3e6c5",
+        "c5d861a1"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T12:18:11Z"
     },
     {
       "id": "ALL-1",
