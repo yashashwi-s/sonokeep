@@ -1090,7 +1090,8 @@ public struct LibraryHealthView: View {
         let missing = missingTracksForRelink
         let folders = relinkSearchFolders
         let threshold = relinkFingerprintThreshold
-        let library = appState.allTracks
+        // A large library is not in memory. With an empty list here, songs that are in place would be taken for the missing ones.
+        guard let library = try? await appState.wholeLibraryTracks(), !Task.isCancelled else { return }
         let search = Task.detached(priority: .userInitiated) {
             let missingIDs = Set(missing.map(\.id))
             let libraryPaths = Set(library.lazy.filter { !missingIDs.contains($0.id) }.map { CanonicalPath.key($0.filePath) })
