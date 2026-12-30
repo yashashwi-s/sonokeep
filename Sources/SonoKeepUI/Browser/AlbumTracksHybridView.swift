@@ -139,6 +139,8 @@ struct HybridAlbum: View {
             let search = SearchQueryParser.parse(state.searchQuery)
             let tags = state.virtualTags
             let names = Dictionary(state.sources.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+            let columns = state.columnBrowserSelections.filter { !$0.value.isEmpty }
+                .map { (field: $0.key, selected: AppState.spellings(of: $0.value, in: $0.key)) }
             let filtered = tracks.filter { track in
                 guard source == nil || track.sourceID == source else { return false }
                 if !state.shouldUseSQLiteAlbumSummaries { return true }
@@ -147,7 +149,7 @@ struct HybridAlbum: View {
                     for (key, selected) in state.extraFacetSelections where !selected.isEmpty {
                         if selected.isDisjoint(with: AppState.extraValues(key, track, tags)) { return false }
                     }
-                    for (field, selected) in state.columnBrowserSelections where !selected.isEmpty {
+                    for (field, selected) in columns {
                         let values = AppState.staticColumnValues(for: field, track: track, vEngine: .shared, virtualTags: tags, sourceNames: names)
                         if !AppState.columnSelection(selected, of: field, matches: values) { return false }
                     }

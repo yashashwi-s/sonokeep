@@ -4793,7 +4793,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         if showColumnBrowser && !columnSelections.isEmpty {
             let vEngine = VirtualTagEngine.shared
-            for (field, selected) in columnSelections where !selected.isEmpty {
+            for (field, chosen) in columnSelections where !chosen.isEmpty {
+                let selected = Self.spellings(of: chosen, in: field)
                 base = base.filter { track in
                     let values = Self.staticColumnValues(for: field, track: track, vEngine: vEngine, virtualTags: virtualTags, sourceNames: sourceNames)
                     return Self.columnSelection(selected, of: field, matches: values)
@@ -4838,10 +4839,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     /// The column browser shows "indie rock" and "Indie Rock" as one genre, so choosing it chooses the songs of both.
+    /// `selected` comes from `spellings`, once for all songs: hundreds of genres can be chosen in a library of 50,000 songs.
     nonisolated static func columnSelection(_ selected: Set<String>, of field: BrowserPaneField, matches values: [String]) -> Bool {
-        if values.contains(where: { selected.contains($0) }) { return true }
-        guard field == .genre else { return false }
-        return values.contains { value in selected.contains { $0.lowercased() == value.lowercased() } }
+        values.contains { selected.contains($0) || (field == .genre && selected.contains($0.lowercased())) }
+    }
+
+    nonisolated static func spellings(of selected: Set<String>, in field: BrowserPaneField) -> Set<String> {
+        field == .genre ? selected.union(selected.map { $0.lowercased() }) : selected
     }
 
     nonisolated static func staticColumnValues(

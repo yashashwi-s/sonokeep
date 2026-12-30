@@ -135,7 +135,8 @@ final class AlbumPageFaultTests: XCTestCase {
             destination: .allTracks, sourceNames: [:], virtualTags: [], includeArtwork: false
         ).items
         XCTAssertEqual(shown, [["Folk", "Indie Rock", "Jazz"], ["Album 1", "Album 2"]])
-        let chosen = songs.filter { AppState.columnSelection(["Indie Rock"], of: .genre, matches: $0.genres) }
+        let selected = AppState.spellings(of: ["Indie Rock"], in: .genre)
+        let chosen = songs.filter { AppState.columnSelection(selected, of: .genre, matches: $0.genres) }
         XCTAssertEqual(chosen.map(\.album), shown[1])
         // Other columns keep the spellings apart, and so does choosing one there.
         XCTAssertFalse(AppState.columnSelection(["ABBA"], of: .artist, matches: ["Abba"]))
