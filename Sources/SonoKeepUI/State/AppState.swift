@@ -6319,6 +6319,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         if blockedByBlindTest() { return }
+        // The song paused for the radio would silently go back to its beginning. The buttons in the windows are off then.
+        if internetRadioPlayer.isOn { return }
         cancelFadeOutAndStop(restoreVolume: true)
         if placeToStart != nil, playbackEngine.status == .stopped, currentTimeSeconds > 3.0 {
             seek(to: 0)

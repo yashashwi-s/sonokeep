@@ -249,6 +249,25 @@ final class PlayGoesOnTests: XCTestCase {
         XCTAssertTrue(hasMoreAgain)
     }
 
+    /// A hotkey or a remote control for Previous put the song that was paused for the radio back to its beginning.
+    func testPreviousWhileTheRadioIsHeardLeavesThePausedSong() async throws {
+        songs = MacRobot.songs(2)
+        for index in songs.indices { songs[index].durationSeconds = 200 }
+        try await state.database.upsertTracks(songs)
+        let session = SavedQueue(name: "Evening", trackIDs: songs.map(\.id), currentIndex: 1, currentPositionSeconds: 50)
+        try await state.database.upsertSavedQueue(session)
+        await state.restoreListeningSession(id: session.id, autoPlay: false)
+        state.playInternetRadioStation(InternetRadioStation(name: "Nowhere", streamURL: "https://radio.invalid/stream"))
+        XCTAssertTrue(state.internetRadioPlayer.isOn)
+        await state.previousTrack()
+        state.seekRelative(by: 30)
+        XCTAssertEqual(state.currentTimeSeconds, 50, accuracy: 0.1)
+        XCTAssertEqual(state.queueManager.currentIndex, 1)
+        state.internetRadioPlayer.stop()
+        await state.previousTrack()
+        XCTAssertEqual(state.currentTimeSeconds, 0, accuracy: 0.1)
+    }
+
     /// The song played, was taken out of the queue and stopped. Play then began the song before it.
     func testPlayAfterStopGoesOnBehindASongTakenOut() async throws {
         try await addSilentRows(3)
