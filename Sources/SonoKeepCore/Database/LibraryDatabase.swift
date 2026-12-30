@@ -125,11 +125,11 @@ public actor LibraryDatabase {
         self.databaseURL = url
         self.isInMemory = false
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let opened: SendableSQLiteHandle
+        let opened: SendableSQLiteHandle, began = Date()
         do {
             opened = try Self.open(url)
         } catch where !Self.concernsWholeFile(error) {
-            guard Self.carryOver(url) else { throw error }
+            guard Self.carryOver(url, began: began) else { throw error }
             opened = try Self.open(url)
         }
         handleLock.withLock { $0.handle = opened }

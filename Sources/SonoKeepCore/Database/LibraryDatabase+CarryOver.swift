@@ -14,21 +14,35 @@ extension LibraryDatabase {
     /// Takes the place of a library that does not open although each of its rows can be read, for example because an index is
     /// damaged. The songs, playlists, plays and notes come along as they are. What the library can make from the songs is made
     /// anew. The old file stays beside it. False, and nothing changed, when a row can't be read or the new file does not open.
-    internal static func carryOver(_ library: URL) -> Bool {
+    /// `began` is when opening it began.
+    internal static func carryOver(_ library: URL, began: Date) -> Bool {
+        carryingOver.lock()
+        defer { carryingOver.unlock() }
         let folder = library.deletingLastPathComponent(), copy = preMigrationBackupURL(for: library, targetVersion: currentSchemaVersion)
         // Named like the unfinished copy of an update, so the next start clears them away if the app ends here.
         let fresh = folder.appendingPathComponent(".\(copy.lastPathComponent).tmp-\(UUID().uuidString)")
         let old = folder.appendingPathComponent(".\(copy.lastPathComponent).tmp-\(UUID().uuidString)")
         defer { for file in [fresh, old] { deleteUnfinishedCopy(file) } }
+        func attribute<T>(_ key: FileAttributeKey, of file: URL) -> T? {
+            (try? FileManager.default.attributesOfItem(atPath: file.path))?[key] as? T
+        }
+        let number: NSNumber? = attribute(.systemFileNumber, of: library)
         do {
             guard let version = try fillNewLibrary(fresh, from: library) else { return false }
-            // The old file with everything it had. An update may have copied it already.
-            let isUpdate = version < currentSchemaVersion
-            if !isUpdate || !FileManager.default.fileExists(atPath: copy.path) {
+            // Somebody else has put a new file here meanwhile, and may be using it.
+            guard number == attribute(.systemFileNumber, of: library) else { return true }
+            // The old file with everything it had stays, and so does each one kept before. The update may have copied it just now.
+            let copied: Date? = attribute(.modificationDate, of: copy)
+            if copied.map({ $0 < began.addingTimeInterval(-2) }) ?? true || version >= currentSchemaVersion {
+                var target = copy, count = 1
+                while version >= currentSchemaVersion && count == 1 || FileManager.default.fileExists(atPath: target.path) {
+                    let name = library.deletingPathExtension().lastPathComponent
+                    target = folder.appendingPathComponent("\(name).before-repair\(count == 1 ? "" : "-\(count)").sqlite")
+                    count += 1
+                }
                 try FileManager.default.copyItem(at: library, to: old)
-                try putInPlace(old, at: isUpdate ? copy : folder.appendingPathComponent("\(library.deletingPathExtension().lastPathComponent).before-repair.sqlite"))
+                try putInPlace(old, at: target)
             }
-            for ending in ["-wal", "-shm"] { try? FileManager.default.removeItem(atPath: library.path + ending) }
             try putInPlace(fresh, at: library)
             return true
         } catch {
@@ -36,6 +50,9 @@ extension LibraryDatabase {
             return false
         }
     }
+
+    /// Two at once would each replace the file of the other.
+    private static let carryingOver = NSLock()
 
     /// The version of the old library, or nil when the new file can't take its place.
     private static func fillNewLibrary(_ fresh: URL, from library: URL) throws -> Int? {
@@ -51,8 +68,13 @@ extension LibraryDatabase {
 
         let old = "'" + library.path.replacingOccurrences(of: "'", with: "''") + "'"
         try executeRaw(handle, sql: "PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = OFF; ATTACH DATABASE \(old) AS old;")
-        // The newest changes may still stand in the log beside the file, and the log goes when the new file takes its place.
-        guard sqlite3_wal_checkpoint_v2(handle, "old", SQLITE_CHECKPOINT_TRUNCATE, nil, nil) == SQLITE_OK else { return nil }
+        // This writes the log beside the file into it and works only when nobody else has the library open. Another connection
+        // would go on in the old file, and take the log of the new one away when it closes.
+        var mode: OpaquePointer?
+        guard sqlite3_prepare_v2(handle, "PRAGMA old.journal_mode = DELETE;", -1, &mode, nil) == SQLITE_OK, let mode else { return nil }
+        let isAlone = sqlite3_step(mode) == SQLITE_ROW && columnString(mode, 0) == "delete"
+        sqlite3_finalize(mode)
+        guard isAlone else { return nil }
 
         var tables: [(name: String, sql: String)] = []
         var list: OpaquePointer?
@@ -66,7 +88,7 @@ extension LibraryDatabase {
         sqlite3_finalize(list)
         guard result == SQLITE_DONE, tables.contains(where: { $0.name == "tracks" }) else { return nil }
 
-        try executeRaw(handle, sql: "BEGIN IMMEDIATE;")
+        try executeRaw(handle, sql: "BEGIN EXCLUSIVE;")
         for name in loadSchemaCatalog(handle).indexes where nameIndexes.contains(" \(name) ") {
             try executeRaw(handle, sql: "DROP INDEX main.\(name);")
         }

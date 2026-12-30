@@ -333,6 +333,30 @@ final class UpdateFromVersion1Tests: XCTestCase {
         }
     }
 
+    /// Another connection would go on in the file that was replaced. And no old file that was kept gives way to a later one.
+    func testTheNewFileWaitsUntilNobodyElseHasTheLibraryOpen() async throws {
+        let other = try LibraryDatabase(url: library)
+        try await other.upsertTrack(Track(filePath: "/newest.mp3", title: "Newest"))
+        XCTAssertFalse(LibraryDatabase.carryOver(library, began: Date()))
+        try await other.upsertTrack(Track(filePath: "/later.mp3", title: "Later"))
+        await other.close()
+        func kept() throws -> [String] {
+            try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.contains("before-repair") || $0.contains(".tmp-") }.sorted()
+        }
+        XCTAssertEqual(try kept(), [])
+
+        XCTAssertTrue(LibraryDatabase.carryOver(library, began: Date()))
+        let first = try Data(contentsOf: folder.appendingPathComponent("library.before-repair.sqlite"))
+        XCTAssertTrue(LibraryDatabase.carryOver(library, began: Date()))
+        XCTAssertEqual(try kept(), ["library.before-repair-2.sqlite", "library.before-repair.sqlite"])
+        XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent("library.before-repair.sqlite")), first)
+        let database = try LibraryDatabase(url: library)
+        let titles = try await database.fetchAllTracks().map(\.title)
+        XCTAssertEqual(titles.count, 8)
+        XCTAssertTrue(titles.contains("Newest") && titles.contains("Later"))
+        await database.close()
+    }
+
     /// The system can sort "Groß a" before "Große", that before "Grosser", and that before "Groß a". SQLite then does not find a song in
     /// the index and calls the file malformed: the library did not open after the update, and such songs could not be changed or deleted.
     func testNamesTheSystemCannotSortKeepNoLibraryClosed() async throws {
