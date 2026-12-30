@@ -1,0 +1,22 @@
+iphone: build failure, tests skipped
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileNeonRandomSyncTests.swift:1830:47: error: 'await' in an autoclosure that does not support concurrency
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileNeonRandomSyncTests.swift:1830:66: error: call to actor-isolated instance method 'fetchTrack(id:)' in a synchronous main actor-isolated context
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileNeonRandomSyncTests.swift:1831:49: error: 'await' in an autoclosure that does not support concurrency
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileNeonRandomSyncTests.swift:1831:70: error: call to actor-isolated instance method 'fetchTrack(id:)' in a synchronous main actor-isolated context
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileNeonRandomSyncTests.swift:1838:49: error: 'await' in an autoclosure that does not support concurrency
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileNeonRandomSyncTests.swift:1838:68: error: call to actor-isolated instance method 'fetchTrack(id:)' in a synchronous main actor-isolated context
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileNeonRandomSyncTests.swift:1839:51: error: 'await' in an autoclosure that does not support concurrency
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileNeonRandomSyncTests.swift:1839:72: error: call to actor-isolated instance method 'fetchTrack(id:)' in a synchronous main actor-isolated context
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileNeonRandomSyncTests.swift:1922:52: error: 'await' in an autoclosure that does not support concurrency
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileNeonRandomSyncTests.swift:1922:72: error: call to actor-isolated instance method 'fetchTrack(id:)' in a synchronous main actor-isolated context
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileNeonRandomSyncTests.swift:1934:55: error: 'await' in an autoclosure that does not support concurrency
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileNeonRandomSyncTests.swift:1934:76: error: call to actor-isolated instance method 'fetchTrack(id:)' in a synchronous main actor-isolated context
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileNeonRandomSyncTests.swift:1948:53: error: 'await' in an autoclosure that does not support concurrency
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileNeonRandomSyncTests.swift:1948:73: error: call to actor-isolated instance method 'fetchTrack(id:)' in a synchronous main actor-isolated context
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileNeonRandomSyncTests.swift:1959:43: error: 'await' in an autoclosure that does not support concurrency
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileNeonRandomSyncTests.swift:1959:63: error: call to actor-isolated instance method 'fetchTrack(id:)' in a synchronous main actor-isolated context
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileNeonRandomSyncTests.swift:1960:44: error: 'await' in an autoclosure that does not support concurrency
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileNeonRandomSyncTests.swift:1960:65: error: call to actor-isolated instance method 'fetchTrack(id:)' in a synchronous main actor-isolated context
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileNeonRandomSyncTests.swift:2108:46: error: 'await' in an autoclosure that does not support concurrency
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileNeonRandomSyncTests.swift:2108:65: error: actor-isolated property 'syncPort' can not be referenced from the main actor
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileNeonRandomSyncTests.swift:867:31: error: contextual type for closure argument list expects 1 argument, which cannot be implicitly ignored
