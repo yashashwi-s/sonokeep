@@ -900,7 +900,8 @@ extension AppState {
 
     public func updateReplayGainSettings(_ settings: ReplayGainSettings) {
         preferences.replayGain = settings
-        playbackEngine.applyPreferences(preferences)
+        // The equalizer stays as it is: a preset of a genre or an output device may be on, or one the listener made.
+        playbackEngine.applyPreferences(preferences, applyEQ: false)
         savePreferences()
     }
 

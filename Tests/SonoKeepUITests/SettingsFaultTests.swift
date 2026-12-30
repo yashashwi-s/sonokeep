@@ -85,6 +85,24 @@ final class SettingsFaultTests: XCTestCase {
         XCTAssertLessThanOrEqual(StartingViewPreviewSnapshot.build(from: sample).totalAlbumCount, 60)
     }
 
+    /// ReplayGain in the status bar and in ⌘K switched the equalizer off, or to another preset, while a rule had chosen it.
+    func testReplayGainLeavesTheEqualizerAlone() throws {
+        let state = try XCTUnwrap(self.state)
+        XCTAssertFalse(state.preferences.eqEnabled)
+        state.currentTrack = Track(filePath: "/Records/a.flac", format: .flac, title: "One", artists: ["A"], album: "A", genres: ["Jazz"])
+        state.addGenreEQRule(genreName: "Jazz", presetID: "bass_boost")
+        let equalizer = state.playbackEngine.equalizer
+        let gains = equalizer.graphicGainsDb
+        XCTAssertTrue(equalizer.isEnabled)
+        XCTAssertTrue(gains.contains { $0 != 0 })
+        var settings = state.preferences.replayGain
+        settings.mode = .track
+        state.updateReplayGainSettings(settings)
+        XCTAssertEqual(state.playbackEngine.replayGainSettings.mode, .track)
+        XCTAssertTrue(equalizer.isEnabled)
+        XCTAssertEqual(equalizer.graphicGainsDb, gains)
+    }
+
     /// These menu commands were missing from the list, so a recorded shortcut took their keys without a word.
     func testKeysOfMenuCommandsAreNotGivenAway() {
         let command = ShortcutKeyCombo.commandBit, option = ShortcutKeyCombo.optionBit
