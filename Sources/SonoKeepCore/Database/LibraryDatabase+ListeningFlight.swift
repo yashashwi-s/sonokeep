@@ -445,7 +445,7 @@ extension LibraryDatabase {
         let committedAt = columnDate(stmt, 5)
         let entries: [FlightReceiptEntry]
         if let data = entriesJSON.data(using: .utf8),
-           let decoded = try? JSONDecoder().decode([FlightReceiptEntry].self, from: data) {
+           let decoded = try? JSONDecoder().decodeStored([FlightReceiptEntry].self, from: data) {
             entries = decoded
         } else {
             entries = []

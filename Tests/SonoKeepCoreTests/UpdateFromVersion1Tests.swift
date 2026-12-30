@@ -375,6 +375,33 @@ final class UpdateFromVersion1Tests: XCTestCase {
         try await LibraryDatabase(url: library).close()
     }
 
+    /// Foundation ends the app over a broken name in JSON instead of throwing an error.
+    func testJSONWithABrokenNameKeepsNoLibraryClosed() async throws {
+        for name in [#"\ud800"#, #"\q"#, #"\u00"#, #"a\"#, "a\u{1}b"] {
+            let json = "{\"\(name)\":1,\"id\":\"\(id(1).uuidString)\"}"
+            XCTAssertThrowsError(try JSONDecoder().decodeStored(Track.self, from: Data(json.utf8)), name)
+            let file = folder.appendingPathComponent("\(UUID().uuidString)/library.sqlite")
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try run(LibraryOfVersion1.sql + [
+                "app_preferences SET value_json", "saved_layouts SET layout_json", "tag_snapshots SET previous_track_json", "smart_playlists SET definition_json",
+                "tag_action_groups SET payload_json", "sources SET filter_json", "tag_transactions SET file_moves_json",
+            ].map { "\nUPDATE \($0) = '\(json)';" }.joined(), on: file)
+            let database = try LibraryDatabase(url: file)
+            let songs = try await database.fetchAllTracks(), sources = try await database.fetchSources()
+            XCTAssertEqual(songs.count, 6)
+            XCTAssertEqual(sources.count, 2)
+            _ = try await database.fetchPreferences()
+            _ = try await database.fetchSavedLayouts()
+            _ = try await database.fetchSmartPlaylists()
+            _ = try await database.fetchTagActionGroups()
+            _ = try await database.fetchTagTransactions(limit: 10)
+            await database.close()
+        }
+        for text in [#"{"a\"\\\/\b\u00e9\ud83d\ude00é":[1,"\n"]}"#, "[]", "{\n \"a\" : null }"] {
+            XCTAssertTrue(JSONDecoder.hasReadableTexts(Data(text.utf8)), text)
+        }
+    }
+
     /// Adding up the sizes of the files ended the app at every start.
     func testNumbersNobodyCanBelieveKeepNoLibraryClosed() async throws {
         try run("UPDATE tracks SET file_size = 9223372036854775807, play_count = 9223372036854775807, duration_seconds = 9e999, year = -5;", on: library)

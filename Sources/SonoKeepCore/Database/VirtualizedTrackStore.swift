@@ -332,7 +332,7 @@ extension LibraryDatabase {
                         }
                     case .jsonArray:
                         if let data = rawVal.data(using: .utf8),
-                           let arr = try? decoder.decode([String].self, from: data) {
+                           let arr = try? decoder.decodeStored([String].self, from: data) {
                             for item in arr where !PlainText.isBlank(item) && map[item] == nil {
                                 map[item] = (hash, path)
                             }

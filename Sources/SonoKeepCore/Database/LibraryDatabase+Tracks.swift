@@ -1177,7 +1177,7 @@ extension LibraryDatabase {
             var unusualText: [String] = []
             if Self.hasTwoLatin1Signs(stmt, 10) || Self.hasTwoLatin1Signs(stmt, 11) || Self.hasTwoLatin1Signs(stmt, 12) {
                 unusualText = "\(Self.columnString(stmt, 10))\n\(Self.columnString(stmt, 12))".components(separatedBy: "\n")
-                    + ((try? JSONDecoder().decode([String].self, from: Data(Self.columnString(stmt, 11).utf8))) ?? [])
+                    + ((try? JSONDecoder().decodeStored([String].self, from: Data(Self.columnString(stmt, 11).utf8))) ?? [])
             }
             let fp = TrackScanFingerprint(
                 id: id,
@@ -1644,7 +1644,7 @@ extension LibraryDatabase {
                                     if let json = Self.columnOptionalString(stmt, col),
                                        json.count > 2,
                                        let data = json.data(using: .utf8),
-                                       let arr = try? decoder.decode([String].self, from: data),
+                                       let arr = try? decoder.decodeStored([String].self, from: data),
                                        matcher.matchesAny(arr) {
                                         hit = true
                                         break
@@ -1655,7 +1655,7 @@ extension LibraryDatabase {
                                let json = Self.columnOptionalString(stmt, 19),
                                json.count > 2,
                                let data = json.data(using: .utf8),
-                               let dict = try? decoder.decode([String: [String]].self, from: data) {
+                               let dict = try? decoder.decodeStored([String: [String]].self, from: data) {
                                 for (_, values) in dict {
                                     if matcher.matchesAny(values) {
                                         hit = true
@@ -2251,7 +2251,7 @@ extension LibraryDatabase {
                 if let missing, raw.isEmpty || isJSONArray && raw == "[]" { set.insert(missing) }
                 guard !PlainText.isBlank(raw) else { continue }
                 if isJSONArray, let data = raw.data(using: .utf8),
-                   let arr = try? decoder.decode([String].self, from: data) {
+                   let arr = try? decoder.decodeStored([String].self, from: data) {
                     for item in arr where !item.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         set.insert(item)
                     }

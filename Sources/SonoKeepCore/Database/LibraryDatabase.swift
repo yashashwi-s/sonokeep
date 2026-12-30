@@ -1573,14 +1573,14 @@ public actor LibraryDatabase {
             var editedFields = currentTrack.userEditedFields
             for entry in entries {
                 guard let prevData = entry.prevJSON.data(using: .utf8),
-                      let prevTrack = try? decoder.decode(Track.self, from: prevData) else {
+                      let prevTrack = try? decoder.decodeStored(Track.self, from: prevData) else {
                     continue
                 }
                 let comparisonTarget: Track
                 if let updatedJSON = entry.updatedJSON,
                    !updatedJSON.isEmpty,
                    let updData = updatedJSON.data(using: .utf8),
-                   let decodedUpdated = try? decoder.decode(Track.self, from: updData) {
+                   let decodedUpdated = try? decoder.decodeStored(Track.self, from: updData) {
                     comparisonTarget = decodedUpdated
                 } else {
                     comparisonTarget = currentTrack
@@ -1716,7 +1716,7 @@ public actor LibraryDatabase {
 
         for row in rows {
             guard let data = row.json.data(using: .utf8),
-                  var layout = try? decoder.decode(WorkspaceLayout.self, from: data) else {
+                  var layout = try? decoder.decodeStored(WorkspaceLayout.self, from: data) else {
                 continue
             }
 

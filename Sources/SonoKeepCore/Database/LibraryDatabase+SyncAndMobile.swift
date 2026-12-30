@@ -260,7 +260,7 @@ extension LibraryDatabase {
         let decoder = JSONDecoder()
         var open = song.userEditedFields, dates: [String: Date] = [:]
         while !open.isEmpty, sqlite3_step(stmt) == SQLITE_ROW {
-            guard let edited = try? decoder.decode(Edited.self, from: Data(Self.columnString(stmt, 0).utf8)) else { continue }
+            guard let edited = try? decoder.decodeStored(Edited.self, from: Data(Self.columnString(stmt, 0).utf8)) else { continue }
             let date = Self.columnDate(stmt, 1)
             for raw in edited.userEditedFields {
                 for name in TrackMetadataField(rawValue: raw).map(SyncMergeEngine.fieldKeyVariants) ?? [raw]
@@ -739,7 +739,7 @@ extension LibraryDatabase {
         let scopeJSON = columnString(stmt, 6)
         let scope: SyncScopeConfiguration
         if let data = scopeJSON.data(using: .utf8),
-           let decoded = try? decoder.decode(SyncScopeConfiguration.self, from: data) {
+           let decoded = try? decoder.decodeStored(SyncScopeConfiguration.self, from: data) {
             scope = decoded
         } else {
             scope = SyncScopeConfiguration()

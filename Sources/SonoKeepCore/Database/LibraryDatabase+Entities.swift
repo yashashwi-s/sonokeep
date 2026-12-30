@@ -290,7 +290,7 @@ extension LibraryDatabase {
         let filterJSON = columnString(stmt, 10)
         let filter: SourceFilter
         if let data = filterJSON.data(using: .utf8),
-           let decoded = try? JSONDecoder().decode(SourceFilter.self, from: data) {
+           let decoded = try? JSONDecoder().decodeStored(SourceFilter.self, from: data) {
             filter = decoded
         } else {
             filter = SourceFilter()
@@ -608,7 +608,7 @@ extension LibraryDatabase {
         var results: [SmartPlaylist] = []
         while sqlite3_step(stmt) == SQLITE_ROW {
             if let data = Self.columnString(stmt, 0).data(using: .utf8),
-               var decoded = try? decoder.decode(SmartPlaylist.self, from: data) {
+               var decoded = try? decoder.decodeStored(SmartPlaylist.self, from: data) {
                 // The definition still names a folder after it was deleted.
                 decoded.folderID = Self.columnOptionalString(stmt, 1).flatMap(UUID.init(uuidString:))
                 results.append(decoded)
@@ -623,7 +623,7 @@ extension LibraryDatabase {
         Self.bindText(stmt, 1, id.uuidString)
         guard sqlite3_step(stmt) == SQLITE_ROW,
               let data = Self.columnString(stmt, 0).data(using: .utf8) else { return nil }
-        var playlist = try JSONDecoder().decode(SmartPlaylist.self, from: data)
+        var playlist = try JSONDecoder().decodeStored(SmartPlaylist.self, from: data)
         playlist.folderID = Self.columnOptionalString(stmt, 1).flatMap(UUID.init(uuidString:))
         return playlist
     }
@@ -775,7 +775,7 @@ extension LibraryDatabase {
         while sqlite3_step(stmt) == SQLITE_ROW {
             let id = UUID(uuidString: Self.columnString(stmt, 0)) ?? UUID()
             let movesJSON = Self.columnString(stmt, 3)
-            let moves = (movesJSON.data(using: .utf8).flatMap { try? decoder.decode([FileMoveRecord].self, from: $0) }) ?? []
+            let moves = (movesJSON.data(using: .utf8).flatMap { try? decoder.decodeStored([FileMoveRecord].self, from: $0) }) ?? []
             let policy = TagWritePolicy(rawValue: Self.columnString(stmt, 5)) ?? .canWriteTags
             let modifiedFiles = Self.columnBool(stmt, 6)
             transactions.append(TagEditTransaction(
@@ -811,7 +811,7 @@ extension LibraryDatabase {
         guard sqlite3_step(stmt) == SQLITE_ROW else { return nil }
         let decoder = JSONDecoder()
         let movesJSON = Self.columnString(stmt, 3)
-        let moves = (movesJSON.data(using: .utf8).flatMap { try? decoder.decode([FileMoveRecord].self, from: $0) }) ?? []
+        let moves = (movesJSON.data(using: .utf8).flatMap { try? decoder.decodeStored([FileMoveRecord].self, from: $0) }) ?? []
         let snapshots = try fetchSnapshots(forTransactionID: id)
         let policy = TagWritePolicy(rawValue: Self.columnString(stmt, 5)) ?? .canWriteTags
         let modifiedFiles = Self.columnBool(stmt, 6)
@@ -854,7 +854,7 @@ extension LibraryDatabase {
             guard let trackID = UUID(uuidString: Self.columnString(stmt, 0)),
                   let json = Self.columnOptionalString(stmt, 1),
                   let data = json.data(using: .utf8),
-                  let decoded = try? decoder.decode(Track.self, from: data) else {
+                  let decoded = try? decoder.decodeStored(Track.self, from: data) else {
                 continue
             }
             out[trackID] = decoded
@@ -875,8 +875,8 @@ extension LibraryDatabase {
         let decoder = JSONDecoder()
         var times: [String: Date] = [:]
         while sqlite3_step(stmt) == SQLITE_ROW {
-            guard let previous = try? decoder.decode(Track.self, from: Data(Self.columnString(stmt, 1).utf8)),
-                  let updated = try? decoder.decode(Track.self, from: Data(Self.columnString(stmt, 2).utf8)) else { continue }
+            guard let previous = try? decoder.decodeStored(Track.self, from: Data(Self.columnString(stmt, 1).utf8)),
+                  let updated = try? decoder.decodeStored(Track.self, from: Data(Self.columnString(stmt, 2).utf8)) else { continue }
             var changed = Track.diffEditableFields(from: previous, to: updated)
             // Rows in memory only say that there are lyrics. That is no change of them.
             if updated.hasLyricsFlag == true, updated.lyricsPlain == nil, updated.lyricsSyncedLRC == nil {
@@ -903,7 +903,7 @@ extension LibraryDatabase {
         var snapshots: [TagSnapshot] = []
         while sqlite3_step(stmt) == SQLITE_ROW {
             guard let prevData = Self.columnString(stmt, 6).data(using: .utf8),
-                  let prevTrack = try? decoder.decode(Track.self, from: prevData) else {
+                  let prevTrack = try? decoder.decodeStored(Track.self, from: prevData) else {
                 continue
             }
             snapshots.append(TagSnapshot(
@@ -1318,7 +1318,7 @@ extension LibraryDatabase {
         var layouts: [WorkspaceLayout] = []
         while sqlite3_step(stmt) == SQLITE_ROW {
             if let data = Self.columnString(stmt, 0).data(using: .utf8),
-               let decoded = try? decoder.decode(WorkspaceLayout.self, from: data) {
+               let decoded = try? decoder.decodeStored(WorkspaceLayout.self, from: data) {
                 layouts.append(decoded)
             }
         }
@@ -1356,7 +1356,7 @@ extension LibraryDatabase {
 
     static func decodePreferencesResiliently(from data: Data) -> AppPreferences {
         let decoder = JSONDecoder()
-        if let decoded = try? decoder.decode(AppPreferences.self, from: data) {
+        if let decoded = try? decoder.decodeStored(AppPreferences.self, from: data) {
             return decoded
         }
 
@@ -1374,7 +1374,7 @@ extension LibraryDatabase {
         if let shortcuts = storedObj["shortcutAssignments"] as? [String: Any] {
             storedObj["shortcutAssignments"] = shortcuts.filter { _, stored in
                 guard let entry = stored as? [String: Any], let entryData = try? JSONSerialization.data(withJSONObject: entry) else { return false }
-                return (try? decoder.decode(ShortcutAssignment.self, from: entryData)) != nil
+                return (try? decoder.decodeStored(ShortcutAssignment.self, from: entryData)) != nil
             }
         }
 
@@ -1395,7 +1395,7 @@ extension LibraryDatabase {
         }
 
         if let mergedData = try? JSONSerialization.data(withJSONObject: merged),
-           let decoded = try? decoder.decode(AppPreferences.self, from: mergedData) {
+           let decoded = try? decoder.decodeStored(AppPreferences.self, from: mergedData) {
             return decoded
         }
 
@@ -1410,13 +1410,13 @@ extension LibraryDatabase {
                 candidate[key] = value
             }
             if let candidateData = try? JSONSerialization.data(withJSONObject: candidate),
-               (try? decoder.decode(AppPreferences.self, from: candidateData)) != nil {
+               (try? decoder.decodeStored(AppPreferences.self, from: candidateData)) != nil {
                 safeDict = candidate
             }
         }
 
         if let finalData = try? JSONSerialization.data(withJSONObject: safeDict),
-           let decoded = try? decoder.decode(AppPreferences.self, from: finalData) {
+           let decoded = try? decoder.decodeStored(AppPreferences.self, from: finalData) {
             return decoded
         }
         return defaults
@@ -1471,7 +1471,7 @@ extension LibraryDatabase {
         var groups: [TagActionGroup] = []
         while sqlite3_step(stmt) == SQLITE_ROW {
             if let data = Self.columnString(stmt, 0).data(using: .utf8),
-               let decoded = try? decoder.decode(TagActionGroup.self, from: data) {
+               let decoded = try? decoder.decodeStored(TagActionGroup.self, from: data) {
                 groups.append(decoded)
             }
         }
@@ -1491,7 +1491,7 @@ extension LibraryDatabase {
               let data = Self.columnString(stmt, 0).data(using: .utf8) else {
             return nil
         }
-        return try JSONDecoder().decode(TagActionGroup.self, from: data)
+        return try JSONDecoder().decodeStored(TagActionGroup.self, from: data)
     }
 
     public func deleteTagActionGroup(id: UUID) throws {
