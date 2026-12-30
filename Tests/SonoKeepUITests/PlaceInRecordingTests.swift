@@ -110,6 +110,20 @@ final class PlaceInRecordingTests: XCTestCase {
         await assertGoesOn(in: songs[0])
     }
 
+    /// Compare A/B and the blind test use the same engine, which forgot the recording.
+    func testListeningToAComparisonKeepsThePlace() async throws {
+        let songs = try await playRecording()
+        await state.auditionABXTrack(songs[1])
+        XCTAssertTrue(state.playbackEngine.isPrivateABXAuditionActive)
+        state.endABXBlindSession()
+        await eventually { self.state.playbackStatus == .stopped }
+        try await eventually { try await self.savedPlace(of: songs[0]) > 0 }
+        let place = try await savedPlace(of: songs[0])
+        XCTAssertEqual(place, 30, accuracy: 3)
+        state.togglePlayPause()
+        await assertGoesOn(in: songs[0])
+    }
+
     func testNextAfterStopKeepsThePlace() async throws {
         let songs = try await playRecording()
         await state.handleStop()

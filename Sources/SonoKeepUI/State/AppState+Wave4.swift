@@ -187,6 +187,8 @@ public extension AppState {
             await primary.auditionABXTrack(track, startAt: seconds, gainTrimDb: gainTrimDb)
             return
         }
+        // The engine gives up the song it has. A long recording goes on from its place afterwards, as after Stop.
+        if !playbackEngine.isPrivateABXAuditionActive, let currentTrack { saveListeningState(of: currentTrack) }
         if internetRadioPlayer.activeStation != nil {
             internetRadioPlayer.stop()
         }
