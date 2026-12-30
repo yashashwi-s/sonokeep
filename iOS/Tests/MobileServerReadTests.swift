@@ -125,8 +125,20 @@ final class MobileServerReadTests: XCTestCase {
         }
         XCTAssertTrue(store.isSongCachedOffline("one"))
 
-        // Back at home the original takes its place.
+        // The Wi-Fi of a plane or a hotel: connected, but nothing answers. The song waited half a minute for the original.
         SwitchedMusicServer.isOff = false
+        SwitchedMusicServer.isHolding = true
+        store.serverPatience = .milliseconds(100)
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            SwitchedMusicServer.isHolding = false
+        }
+        let onThePlane = try await store.downloadSongForOffline(wanted)
+        XCTAssertEqual(onThePlane.filePath, download.filePath, "It does not wait for the answer that comes later")
+        SwitchedMusicServer.isHolding = false
+        store.serverPatience = .seconds(10)
+
+        // Back at home the original takes its place.
         let original = try await store.downloadSongForOffline(wanted)
         XCTAssertTrue(original.filePath.hasSuffix(".flac"))
         XCTAssertTrue(store.isSongPinned("one"))
@@ -211,6 +223,19 @@ final class MobileServerReadTests: XCTestCase {
         XCTAssertNotNil(radio.timeToConnect)
         radio.stop()
         XCTAssertNil(radio.timeToConnect)
+    }
+
+    /// Paused on the Lock Screen and then deleted, a station played again with the next press of Play.
+    func testADeletedStationDoesNotComeBackWithPlay() throws {
+        let radio = MobileRadioStore(userDefaults: try XCTUnwrap(UserDefaults(suiteName: "MobileServerReadTests-\(UUID().uuidString)")))
+        XCTAssertTrue(radio.addCustomStation(name: "Night Radio", streamURL: "https://radio.invalid/live.mp3"))
+        let station = try XCTUnwrap(radio.stations.first)
+        radio.player.play(station: station)
+        XCTAssertTrue(radio.answer(.pause))
+        radio.deleteStation(station.id)
+        XCTAssertFalse(radio.answer(.play))
+        XCTAssertFalse(radio.isOn)
+        radio.stop()
     }
 
     /// The Mac was paused by hand a moment ago, and Pause on the phone started the music again.

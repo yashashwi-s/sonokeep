@@ -446,7 +446,7 @@ public struct MobileHomeView: View {
                             sectionTrailingLabel("Open")
                         }
                     } else {
-                        sectionTrailingButton("Play All") { play(tracks, index: 0, section: item) }
+                        sectionTrailingButton("Play All") { play(tracks, index: 0, section: item, all: true) }
                     }
                 }
                 renderTracks(tracks, displayStyle: style, isContinueListening: item.kind == .continueListening, isMostPlayed: item.kind == .mostPlayed) { index in
@@ -695,7 +695,7 @@ public struct MobileHomeView: View {
         }
     }
 
-    private func play(_ tracks: [Track], index: Int, section: HomeSectionItem) {
+    private func play(_ tracks: [Track], index: Int, section: HomeSectionItem, all: Bool = false) {
         forgetMix()
         guard tracks.indices.contains(index) else { return }
         guard let playback else {
@@ -709,8 +709,16 @@ public struct MobileHomeView: View {
                 return
             }
             let elapsed = section.kind == .continueListening ? track.resumePositionSeconds ?? 0 : 0
-            await playback.play(tracks: tracks, startingAt: index, sourceLabel: section.displayTitle, elapsedSeconds: elapsed)
+            let (songs, start) = section.kind == .continueListening && !all ? Self.goingOn(with: index, of: tracks) : (tracks, index)
+            await playback.play(tracks: songs, startingAt: start, sourceLabel: section.displayTitle, elapsedSeconds: elapsed)
         }
+    }
+
+    /// The other long recordings under Continue Listening stay out of the queue. The music would come to them by itself,
+    /// begin them anew and lose the place in them.
+    nonisolated static func goingOn(with index: Int, of tracks: [Track]) -> (songs: [Track], start: Int) {
+        let kept = tracks.indices.filter { $0 == index || tracks[$0].effectiveDurationSeconds < 15 * 60 }
+        return (kept.map { tracks[$0] }, kept.firstIndex(of: index) ?? 0)
     }
 
     @ViewBuilder

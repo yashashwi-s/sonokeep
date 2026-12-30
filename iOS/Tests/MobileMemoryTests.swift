@@ -38,10 +38,10 @@ final class MobileMemoryTests: XCTestCase {
         return defaults
     }
 
-    private func makePlayer(defaults: UserDefaults? = nil) throws -> MobilePlaybackController {
+    private func makePlayer(defaults: UserDefaults? = nil, database: LibraryDatabase? = nil) throws -> MobilePlaybackController {
         let defaults = try defaults ?? makeDefaults()
         return MobilePlaybackController(
-            database: try LibraryDatabase(inMemory: true),
+            database: try database ?? LibraryDatabase(inMemory: true),
             engine: MobileAudioEngine(enableAudioSession: false),
             musicDirectoryURL: FileManager.default.temporaryDirectory,
             userDefaults: defaults, enableSystemIntegration: false
@@ -102,10 +102,12 @@ final class MobileMemoryTests: XCTestCase {
 
     /// Every change of the queue still draws the pages that show it, also when only one song in it changes.
     func testAHeartInTheQueueReachesThePagesAndEveryCopyOfTheSong() async throws {
-        let player = try makePlayer()
-        defer { player.stopPlayback() }
         var list = Self.songs(2_000)
         list.append(list[7])
+        let database = try LibraryDatabase(inMemory: true)
+        try await database.upsertTrack(list[7])
+        let player = try makePlayer(database: database)
+        defer { player.stopPlayback() }
         await player.play(tracks: list, startingAt: 7)
         await player.toggleLoveCurrentTrack()
         XCTAssertEqual(player.queue.indices.filter { player.queue[$0].isLoved }, [7, 2_000])

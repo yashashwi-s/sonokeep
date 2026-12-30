@@ -901,7 +901,7 @@ private enum ServerDownloads {
     }
 
     static func songs(profileID: UUID) -> [OpenSubsonicSong] {
-        entries.filter { $0.profileID == profileID }.map(\.song)
+        MobileOpenSubsonicStore.inAlbumOrder(entries.filter { $0.profileID == profileID }.map(\.song))
     }
 
     static func remove(profileID: UUID) {

@@ -221,8 +221,17 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     private var observedNetworkClass: OpenSubsonicNetworkClass = .wifi
     private var prefetchTask: Task<Void, Never>?
     private var prefetchGeneration: UInt64 = 0
+    /// The songs of the album from the server that is playing, as far as they are in the queue, and the last one of them.
+    private var arrivedIDs: Set<UUID> = []
+    private var lastArrivedID: UUID?
+    /// The songs of that album that are not in the queue yet.
+    private var songsToCome: [OpenSubsonicSong] = []
     /// How long the next song of an album waits after the connection was lost. It doubles up to a minute.
     var prefetchRetryPause: Duration = .seconds(5)
+    /// How long it waits before it looks again whether the queue needs another song.
+    var prefetchCheckPause: Duration = .seconds(5)
+    /// How long a song that is here in a smaller quality waits for a sign of the server.
+    var serverPatience: Duration = .seconds(3)
     /// Its queue decides which downloaded songs may not be evicted yet.
     /// The player whose queue holds songs from here. It has to hear when one of their files moves.
     weak var queueOwner: MobilePlaybackController?
@@ -290,6 +299,9 @@ public final class MobileOpenSubsonicStore: ObservableObject {
 
     /// The same for the server screen: a big catalog is read away from the main thread.
     func loadSavedCatalog() async {
+        // iOS tells the kind of connection a moment after it was asked. Asked only with the first song, that one came in the
+        // Wi-Fi quality over mobile data.
+        _ = currentNetworkClass()
         guard !isSavedCatalogLoaded else { return }
         isSavedCatalogLoaded = true
         guard let profileID = activeProfile?.id else { return }
@@ -498,6 +510,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         profiles.removeAll { $0.id == id }
         if activeProfileID == id {
             activeProfileID = profiles.first?.id
+            lastError = nil
+            listDownloadFailure = nil
             albums = []
             artists = []
             playlists = []
@@ -519,8 +533,11 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     public func selectProfile(_ id: UUID) {
         guard profiles.contains(where: { $0.id == id }) else { return }
         if id != activeProfile?.id { stopAllDownloads() }
+        // Saving a new name or more space for a server does not end the album that plays from it.
+        let rest = id == activeProfile?.id ? songsToCome : []
         leaveActiveServer(stoppingDownloads: false)
         activeProfileID = id
+        if let queueOwner { fetchAhead(rest, via: queueOwner) }
         persistProfiles()
         scanOfflineCacheInventory()
         isSavedCatalogLoaded = false
@@ -540,6 +557,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         searchResult = nil
         serverStatusMessage = nil
         lastError = nil
+        listDownloadFailure = nil
         cachedSongsByAlbumID = [:]
         cachedSongsByPlaylistID = [:]
         stemToSongIDManifest = [:]
@@ -939,10 +957,16 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     ) async throws -> Track {
         let shouldPin = pinned || pinnedSongIDs.contains(song.id)
         let transcode = effectiveTranscodeProfile(for: network)
-        let existing = cachedFileURL(forSongID: song.id)
+        var existing = cachedFileURL(forSongID: song.id)
         // A smaller copy made on the go gives way to the original once the original is wanted and the server is in reach.
-        let wantsOriginal = transcode == .originalLossless && (network ?? currentNetworkClass()) != .offline
+        var wantsOriginal = transcode == .originalLossless && (network ?? currentNetworkClass()) != .offline
             && existing.map { isReducedCopy($0, of: song) } == true
+        if wantsOriginal, !pinned {
+            let profileID = activeProfile?.id
+            wantsOriginal = await serverAnswers(within: serverPatience)
+            guard activeProfile?.id == profileID else { throw CancellationError() }
+            existing = cachedFileURL(forSongID: song.id)
+        }
         if let existing, !wantsOriginal {
             if shouldPin {
                 let promoted = promoteFileToPinnedIfNeeded(existingURL: existing, songID: song.id)
@@ -1125,6 +1149,29 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         }
     }
 
+    /// The Wi-Fi of a plane or a hotel is there, but nothing answers in it. Without this, every song that is on the device
+    /// already waited half a minute for the original before it played.
+    private func serverAnswers(within limit: Duration) async -> Bool {
+        guard let client = try? makeClient() else { return false }
+        return await withTaskGroup(of: Bool.self) { group in
+            group.addTask {
+                do {
+                    _ = try await client.ping()
+                    return true
+                } catch {
+                    return !(error is URLError)
+                }
+            }
+            group.addTask {
+                try? await Task.sleep(for: limit)
+                return false
+            }
+            let answers = await group.next() ?? false
+            group.cancelAll()
+            return answers
+        }
+    }
+
     /// True for a copy the server converted to a smaller format.
     private func isReducedCopy(_ file: URL, of song: OpenSubsonicSong) -> Bool {
         if let suffix = song.suffix, !suffix.isEmpty, file.pathExtension.lowercased() != suffix.lowercased() { return true }
@@ -1171,55 +1218,86 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         via playback: MobilePlaybackController
     ) async {
         guard songs.indices.contains(index) else { return }
+        let before = songsToCome
         cancelPrefetch()
+        songsToCome = before
         queueOwner = playback
         let generation = prefetchGeneration
         let targetProfileID = activeProfile?.id
         let request = playback.beginMusicRequest()
         lastError = nil
+        // Whoever taps Play and locks the phone hears the music too, although the song is still on its way.
+        let time = MobileBackgroundTime("First song")
+        defer { time.end() }
         do {
             let firstTrack = try await downloadSongForOffline(songs[index])
             guard prefetchGeneration == generation, activeProfile?.id == targetProfileID else { return }
             // The song took a while, and the listener started other music meanwhile.
             guard playback.isNewest(request) else { return }
             await playback.play(tracks: [firstTrack], startingAt: 0)
-
-            // Prefetch remaining songs sequentially in background so multi-track albums stay gapless & low-CPU.
-            let remaining = Array(songs.dropFirst(index + 1))
-            let firstTrackID = firstTrack.id
-            if !remaining.isEmpty {
-                prefetchTask = Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    // Other music started by the user takes the first song out of the queue.
-                    @MainActor func stillWanted() -> Bool {
-                        !Task.isCancelled && self.prefetchGeneration == generation && self.activeProfile?.id == targetProfileID
-                            && playback.queue.contains { $0.id == firstTrackID }
-                    }
-                    for (offset, song) in remaining.enumerated() {
-                        // Twelve songs ahead of the one playing are enough, so a long playlist isn't downloaded at once.
-                        while stillWanted(), playback.queue.count - playback.currentQueueIndex > 12 {
-                            try? await Task.sleep(for: .seconds(5))
-                        }
-                        guard stillWanted() else { break }
-                        let later = Array(remaining.dropFirst(offset + 1))
-                        do {
-                            guard let track = try await self.nextSong(song, followedBy: later, while: stillWanted) else { continue }
-                            guard stillWanted() else { break }
-                            playback.enqueueLast([track])
-                        } catch {
-                            break
-                        }
-                    }
-                    if self.prefetchGeneration == generation {
-                        self.prefetchTask = nil
-                    }
-                }
-            }
+            guard prefetchGeneration == generation else { return }
+            arrivedIDs = [firstTrack.id]
+            lastArrivedID = firstTrack.id
+            fetchAhead(Array(songs.dropFirst(index + 1)), via: playback)
         } catch is CancellationError {
             return
         } catch {
             if prefetchGeneration == generation {
                 lastError = Self.plainMessage(error, fallback: String(localized: "Couldn't stream song from server."))
+                // The album that plays goes on, with the songs that had not arrived when this one was tapped.
+                fetchAhead(before, via: playback)
+            }
+        }
+    }
+
+    /// Fetches the remaining songs one after the other in the background, so albums stay gapless and quiet for the processor.
+    private func fetchAhead(_ remaining: [OpenSubsonicSong], via playback: MobilePlaybackController) {
+        songsToCome = remaining
+        guard !remaining.isEmpty else { return }
+        let generation = prefetchGeneration
+        let targetProfileID = activeProfile?.id
+        prefetchTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            // Other music started by the user takes these songs out of the queue.
+            @MainActor func stillWanted() -> Bool {
+                !Task.isCancelled && self.prefetchGeneration == generation && self.activeProfile?.id == targetProfileID
+                    && playback.queue.contains { self.arrivedIDs.contains($0.id) }
+            }
+            // "Clear Upcoming" means the songs that are still to come as well. Undo brings them back.
+            @MainActor func isCleared() -> Bool {
+                self.lastArrivedID.map { playback.clearedIDs.contains($0) } == true
+                    && !playback.queue.contains { $0.id == self.lastArrivedID }
+            }
+            for (offset, song) in remaining.enumerated() {
+                // Twelve songs ahead of the one playing are enough, so a long playlist isn't downloaded at once.
+                while stillWanted(), playback.queue.count - playback.currentQueueIndex > 12 || isCleared() {
+                    try? await Task.sleep(for: self.prefetchCheckPause)
+                }
+                guard stillWanted() else { break }
+                let later = Array(remaining.dropFirst(offset + 1))
+                // On a slow connection the song before can end first, and iOS would put the silent app to sleep.
+                let time = MobileBackgroundTime("Next song")
+                defer { time.end() }
+                do {
+                    guard let track = try await self.nextSong(song, followedBy: later, while: stillWanted) else {
+                        if stillWanted() { self.songsToCome = later }
+                        continue
+                    }
+                    time.end()
+                    while stillWanted(), isCleared() { try? await Task.sleep(for: self.prefetchCheckPause) }
+                    guard stillWanted() else { break }
+                    let (before, last) = (self.arrivedIDs, self.lastArrivedID)
+                    self.arrivedIDs.insert(track.id)
+                    self.lastArrivedID = track.id
+                    self.songsToCome = later
+                    await playback.enqueueArrived(track, after: before, last: last)
+                } catch {
+                    break
+                }
+            }
+            if self.prefetchGeneration == generation {
+                self.prefetchTask = nil
+                self.songsToCome = []
             }
         }
     }
@@ -1273,7 +1351,10 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     nonisolated private static func isLostConnection(_ error: URLError) -> Bool {
         switch error.code {
         case .notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotFindHost, .cannotConnectToHost,
-             .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff:
+             .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff,
+             // The login page of a Wi-Fi network answers in place of the server.
+             .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasUnknownRoot,
+             .serverCertificateHasBadDate, .serverCertificateNotYetValid:
             return true
         default:
             return false
@@ -1284,6 +1365,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         prefetchGeneration &+= 1
         prefetchTask?.cancel()
         prefetchTask = nil
+        songsToCome = []
     }
 
     /// Clears rolling LRU cache for the active profile while preserving permanent pinned songs unless `includePinned` is true.
@@ -1687,6 +1769,26 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             observedNetworkClass = Self.networkClass(for: startedPath)
         }
         pathMonitor = monitor
+    }
+
+    /// The songs of an album stand together and in their order. The list has the last download first, so an album stood in it,
+    /// and played from it, from its last song to its first.
+    nonisolated static func inAlbumOrder(_ newestFirst: [OpenSubsonicSong]) -> [OpenSubsonicSong] {
+        var albums: [String] = []
+        var seen = Set<String>()
+        var songs: [String: [OpenSubsonicSong]] = [:]
+        for song in newestFirst.reversed() {
+            songs[song.albumId ?? "\(song.artist)|\(song.album)", default: []].append(song)
+        }
+        for song in newestFirst {
+            let key = song.albumId ?? "\(song.artist)|\(song.album)"
+            if seen.insert(key).inserted { albums.append(key) }
+        }
+        return albums.flatMap { key in
+            (songs[key] ?? []).enumerated().sorted { a, b in
+                (a.element.discNumber ?? 1, a.element.track ?? .max, a.offset) < (b.element.discNumber ?? 1, b.element.track ?? .max, b.offset)
+            }.map(\.element)
+        }
     }
 
     /// A server can send any number as a length, and adding two of the largest as whole numbers stops the app.

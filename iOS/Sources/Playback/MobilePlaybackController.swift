@@ -785,7 +785,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private struct QueueUndoSnapshot {
         let label: String
         /// Only the IDs: whole songs would keep a copy of a long queue for every step.
-        let trackIDs: [UUID]
+        var trackIDs: [UUID]
         /// The songs that left the queue with this change. All others are still in it when the step is undone.
         var leaving: [Track]
         let currentQueueIndex: Int
@@ -796,7 +796,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         let destination: (queue: SavedQueue, track: Track)?
         let isShuffleEnabled: Bool
         let shuffleMode: ShuffleMode
-        let originalPositions: [Int]?
+        var originalPositions: [Int]?
         let activeSavedQueueID: UUID?
         /// The change only touched songs around the one that plays. Undoing it leaves the music alone.
         let keepsPlayingSong: Bool
@@ -990,6 +990,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private var persistSavedQueueTask: Task<Void, Never>?
     private var savedQueueSwitchGeneration: Int = 0
     private var musicRequests = 0
+    /// When the queue was heard to its end, and on which output.
+    private var heardToTheEnd: (generation: Int, request: Int, at: Date, output: String)?
     private var currentWidgetArtworkPath: String?
     private let privateNowPlayingTrack = Track(filePath: "", title: "SonoKeep")
     private var lastWidgetReloadDate: Date = .distantPast
@@ -1924,6 +1926,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     public func enqueueLast(_ tracks: [Track]) {
         guard !tracks.isEmpty else { return }
         captureQueueUndoSnapshot(label: String(localized: "Add to Queue"), keepsPlayingSong: true)
+        appendToQueue(tracks)
+    }
+
+    private func appendToQueue(_ tracks: [Track]) {
         let wasAtLastTrack = (currentQueueIndex == queue.count - 1)
         if let last = originalPositions?.max() {
             originalPositions?.append(contentsOf: (last + 1)...(last + tracks.count))
@@ -1936,6 +1942,37 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             refreshPreloadedNextTrack()
         }
         persistActiveSavedQueueSnapshotAsync()
+    }
+
+    /// The next song of an album that comes from a server. On a slow connection the one before can be over by then. The music
+    /// goes on with this song, and Play would otherwise begin with the old one again.
+    /// Nobody asked for it to be added, so it is no step of its own for Undo: it stood before the change that Undo was
+    /// meant for. The steps since the album began have it too, or Undo would lose it. `album` are its songs that came
+    /// before, and `last` the one that came last.
+    func enqueueArrived(_ track: Track, after album: Set<UUID>, last: UUID?) async {
+        let end = heardToTheEnd
+        let goesOn = end?.generation == playbackGeneration && end?.request == musicRequests
+            && playbackStatus == .stopped && currentTime == 0 && currentQueueIndex == queue.count - 1
+            && !hasPrivateAudition && !engine.isPrivateAuditionActive && activeEarMatchPreviewToken == nil && liveRadio?.isOn != true
+        func add(to step: inout QueueUndoSnapshot) {
+            // The queue before can be the same album, started at another song.
+            guard !step.trackIDs.contains(track.id) else { return }
+            step.trackIDs.append(track.id)
+            if let end = step.originalPositions?.max() { step.originalPositions?.append(end + 1) }
+        }
+        for step in undoStack.indices where undoStack[step].trackIDs.contains(where: { album.contains($0) }) {
+            add(to: &undoStack[step])
+        }
+        for step in redoStack.indices where redoStack[step].trackIDs.contains(where: { $0 == last }) {
+            add(to: &redoStack[step])
+        }
+        appendToQueue([track])
+        guard goesOn, let end else { return }
+        currentQueueIndex += 1
+        // Nobody expects music after a long silence, or on the speaker once the headphones are gone. The song waits for Play.
+        let isExpected = Date().timeIntervalSince(end.at) < 120 && engine.currentRouteName == end.output
+            && !(enableSystemIntegration && AVAudioSession.sharedInstance().isOtherAudioPlaying)
+        await startPlayingCurrentQueueIndex(startAtSeconds: 0.0, startPaused: !isExpected)
     }
 
     /// The first song of an empty queue waits in the player. Without it nothing would show that there is a queue now.
@@ -1977,9 +2014,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         persistActiveSavedQueueSnapshotAsync()
     }
 
+    /// The songs that the last "Clear Upcoming" took away.
+    private(set) var clearedIDs: Set<UUID> = []
+
     public func clearUpcoming() {
         let first = currentQueueIndex + 1
         guard first < queue.count else { return }
+        clearedIDs = Set(queue[first...].map(\.id))
         captureQueueUndoSnapshot(
             label: String(localized: "Clear Upcoming"), leaving: Array(queue[first...]),
             offersToast: true, keepsPlayingSong: true
@@ -3935,6 +3976,14 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     // MARK: - Love, Rating & Repeat Mode
 
+    /// Hearts and stars belong to songs in the library. For one from a music server a double tap on the cover, the Lock Screen
+    /// or Siri showed a heart that was kept nowhere.
+    private static func requireLibrarySong(_ track: Track, in database: LibraryDatabase) async throws {
+        guard try await database.fetchTrack(id: track.id) == nil else { return }
+        throw SonoKeepError.databaseError(track.filePath.contains("/OpenSubsonicCache/")
+            ? String(localized: "This song plays from a server and is not in your library.") : "Track not found")
+    }
+
     public func toggleLoveCurrentTrack() async {
         guard var track = currentTrack else { return }
         let previousLoved = isCurrentTrackLoved
@@ -3947,6 +3996,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
         if let database {
             do {
+                try await Self.requireLibrarySong(track, in: database)
                 try await database.setLoved(trackID: track.id, isLoved: newLoved)
                 NotificationCenter.default.post(
                     name: .sonoKeepMobileTrackMetadataDidChange,
@@ -3988,6 +4038,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
         if let database {
             do {
+                try await Self.requireLibrarySong(track, in: database)
                 try await database.setRating(trackID: track.id, rating: clamped)
             } catch {
                 takeBackRating(clamped, previous: previousRating, of: track.id)
@@ -5444,6 +5495,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         if albumSessionController.isSessionActive {
             _ = await albumSessionController.endSession(playback: self)
         }
+        if !brokeOff { heardToTheEnd = (generation, musicRequests, Date(), engine.currentRouteName) }
         persistActiveSavedQueueSnapshotAsync()
         updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
     }
