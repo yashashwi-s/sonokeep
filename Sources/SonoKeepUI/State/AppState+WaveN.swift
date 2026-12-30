@@ -2064,7 +2064,8 @@ public extension AppState {
                     )
                 )
             }
-            setEqualizerMasterEnabled(!playbackEngine.equalizer.isEnabled)
+            // The switch on the phone says what it wants. Its own state can be older than a change made on this Mac.
+            setEqualizerMasterEnabled(command.doubleValue.map { $0 < 0.5 } ?? !playbackEngine.equalizer.isEnabled)
         case .requestHandoff:
             break
         }

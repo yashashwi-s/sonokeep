@@ -604,10 +604,13 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
             return
         }
         if reconnect() { return }
+        // After a long tunnel, the next press of Play means the station that was on, not a song.
+        let lost = hasBeenHeard ? activeStation : nil
         tearDownPlayerOnly()
         isPlaying = false
         isBuffering = false
         activeStation = nil
+        pausedStation = lost
         liveArtist = ""
         liveTitle = ""
         lastError = message

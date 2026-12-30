@@ -319,6 +319,7 @@ final class Wave7RadioAndRemoteTests: XCTestCase {
         player.handleStreamFailure("gone")
         XCTAssertFalse(player.isOn, "After the last attempt it gives up and says why")
         XCTAssertEqual(player.lastError, "gone")
+        XCTAssertEqual(player.pausedStation?.id, station.id, "The next press of Play means the station")
 
         player.play(station: station)
         player.noteHeard()
