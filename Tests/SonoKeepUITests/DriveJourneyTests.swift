@@ -264,4 +264,44 @@ final class DriveJourneyTests: XCTestCase {
         XCTAssertEqual(rows.map(\.isOffline), [false, true])
         XCTAssertEqual(rows.first?.sourceID, state.sources.first?.id)
     }
+
+    /// Finder copies the album to the other drive and then deletes it on the first one.
+    func testAnAlbumWithACueSheetMovedToAnotherDriveKeepsItsStars() async throws {
+        var sources: [LibrarySource] = []
+        for name in ["One", "Two"] {
+            let folder = root.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            sources.append(LibrarySource(name: name, rootPath: folder.path, watchEnabled: false, lastScanDate: Date()))
+            try await state.database.upsertSource(sources[sources.count - 1])
+        }
+        state.sources = try await state.database.fetchSources()
+        let old = root.appendingPathComponent("One/Album"), new = root.appendingPathComponent("Two/Album")
+        try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
+        try TestFixtures.writeTaggedWAV(to: old.appendingPathComponent("album.wav"), title: "Album", durationSeconds: 2)
+        let sheet = """
+        PERFORMER "Band"
+        TITLE "Album"
+        FILE "album.wav" WAVE
+          TRACK 01 AUDIO
+            TITLE "One"
+            INDEX 01 00:00:00
+          TRACK 02 AUDIO
+            TITLE "Two"
+            INDEX 01 00:01:00
+        """
+        try sheet.write(to: old.appendingPathComponent("album.cue"), atomically: true, encoding: .utf8)
+        await state.scanSource(sources[0])
+        let scanned = try await state.database.fetchAllTracks()
+        for row in scanned { await state.setTrackRating(trackID: row.id, rating: row.title == "One" ? 80 : 40) }
+        try FileManager.default.copyItem(at: old, to: new)
+        await state.scanSource(sources[1])
+        try FileManager.default.removeItem(at: old)
+        await state.handleFileWatchEvent(.directoryRemoved(url: old, sourceID: sources[0].id))
+
+        let left = try await state.database.fetchAllTracks().sorted { $0.title < $1.title }
+        XCTAssertEqual(left.map(\.title), ["One", "Two"])
+        XCTAssertEqual(left.map(\.rating), [80, 40])
+        XCTAssertEqual(left.map(\.isOffline), [false, false])
+        XCTAssertEqual(Set(left.map(\.filePath)), [new.appendingPathComponent("album.wav").path])
+    }
 }

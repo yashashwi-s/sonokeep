@@ -10922,7 +10922,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         _ gone: [Track], toFreshCopiesIn db: LibraryDatabase, addedSince date: Date = Date().addingTimeInterval(-86_400),
         isStillBoundLibrary: @MainActor () -> Bool
     ) async {
-        let songs = gone.filter { $0.cueSheetPath == nil && $0.fileSize > 0 && $0.id != currentTrack?.id }
+        let songs = gone.filter { $0.fileSize > 0 && $0.id != currentTrack?.id }
         guard !songs.isEmpty,
               let copies = try? await db.fetchUntouchedTracks(
                 addedSince: date, fileSizes: Set(songs.map(\.fileSize))
@@ -10933,7 +10933,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             for song in songs where Self.isGone(song.filePath) {
                 let matches = (copiesBySize[song.fileSize] ?? []).filter {
                     $0.id != song.id && !taken.contains($0.id) && $0.dateAdded >= song.dateAdded
-                        && abs($0.dateModified.timeIntervalSince(song.dateModified)) < 1 && $0.cueSheetPath == nil
+                        && abs($0.dateModified.timeIntervalSince(song.dateModified)) < 1
+                        && ($0.cueSheetPath == nil) == (song.cueSheetPath == nil)
                         && FileManager.default.fileExists(atPath: $0.filePath)
                 }
                 if let copy = Self.rowOfMovedSong(song, nowAt: URL(fileURLWithPath: song.filePath), among: matches) {
