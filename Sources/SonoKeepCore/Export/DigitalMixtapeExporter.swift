@@ -152,7 +152,7 @@ public enum DigitalMixtapeExporter {
 
         let fm = FileManager.default
         let cleanTitle = cleanedDisplayTitle(request.title)
-        let folderBaseName = sanitizeFilenameComponent(cleanTitle, fallback: "Digital Mixtape", maxLength: 100)
+        let folderBaseName = shortEnough(sanitizeFilenameComponent(cleanTitle, fallback: "Digital Mixtape", maxLength: 100))
 
         do {
             try fm.createDirectory(at: parentDirectory, withIntermediateDirectories: true)
