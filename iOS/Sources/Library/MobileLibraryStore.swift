@@ -3098,7 +3098,8 @@ public final class MobileLibraryStore: ObservableObject {
         }
     }
 
-    /// The queue keeps the path each song had. After its folder or drive got another place, the player would not find it.
+    /// The queue keeps the copy of each song it was given. After its folder or drive got another place, the player would not
+    /// find it, and a heart, a play or a new title that a sync brought from the Mac was not in the queue until the next start.
     /// Songs that are no longer in the library leave the queue too: their files are deleted or can't be opened any more.
     private func tellPlayerAboutMovedSongs(before: SongTable, now songs: [Track]) {
         guard before.count > 0 else { return }
@@ -3107,7 +3108,7 @@ public final class MobileLibraryStore: ObservableObject {
                 var left = Set(before.ids)
                 let moved = songs.compactMap { song -> UUID? in
                     left.remove(song.id)
-                    guard let old = before.shared(song.id), old.song.filePath != song.filePath else { return nil }
+                    guard let old = before.shared(song.id), Self.concernsPlayer(old.song, song) else { return nil }
                     return song.id
                 }
                 return (moved, left)
@@ -3118,6 +3119,16 @@ public final class MobileLibraryStore: ObservableObject {
             guard !moved.isEmpty else { return }
             self.tellPlayer(moved.compactMap { self.tracksByID[$0] })
         }
+    }
+
+    /// Whether the player and the queue show or use anything that is different now.
+    nonisolated static func concernsPlayer(_ old: Track, _ new: Track) -> Bool {
+        old.filePath != new.filePath || old.isLoved != new.isLoved || old.rating != new.rating
+            || old.playCount != new.playCount || old.artworkHash != new.artworkHash
+            || old.title != new.title || old.album != new.album
+            || old.artists != new.artists || old.albumArtists != new.albumArtists
+            || old.trackNumber != new.trackNumber || old.discNumber != new.discNumber
+            || old.replayGainTrackDb != new.replayGainTrackDb || old.replayGainAlbumDb != new.replayGainAlbumDb
     }
 
     public func setStarRating(_ stars: Int, for trackIDs: [UUID]) async {

@@ -103,6 +103,31 @@ final class MobileReloadChangesTests: XCTestCase {
         XCTAssertEqual(titles.last, "New Title")
     }
 
+    /// A sync writes the heart, the stars and the title from the Mac into the library while the song is in the queue.
+    func testThePlayerHearsWhatASyncChangedInSongsOfTheQueue() async throws {
+        let store = try await makeStore()
+        await store.reload()
+        var told: [Track] = []
+        store.onTrackUpdated = { told.append($0) }
+        store.onTracksUpdated = { told += $0 }
+        var fromMac = try XCTUnwrap(store.track(by: songs[1].id))
+        fromMac.title = "Title from the Mac"
+        fromMac.isLoved = true
+        fromMac.playCount += 7
+        try await database.upsertTracks([fromMac])
+        await store.reload()
+        for _ in 0..<200 where told.isEmpty { try? await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(told.map(\.id), [fromMac.id], "Only the song that changed")
+        XCTAssertEqual(told.first?.title, "Title from the Mac")
+        XCTAssertEqual(told.first?.isLoved, true)
+        XCTAssertEqual(told.first?.playCount, fromMac.playCount)
+
+        told = []
+        await store.reload()
+        try? await Task.sleep(for: .milliseconds(200))
+        XCTAssertTrue(told.isEmpty, "Nothing changed")
+    }
+
     /// Two albums with one title changed their places on the page of an artist or a genre each time the library was read.
     func testAlbumsWithTheSameTitleKeepTheirOrder() async throws {
         let store = try await makeStore()
