@@ -7,6 +7,17 @@ import XCTest
 @testable import SonoKeepIntegrations
 
 final class ScrobblingTests: XCTestCase {
+    /// Copied with a space at the end, the key worked for "Exchange Token" and was refused for every play until a restart.
+    func testKeysAreSentWithoutTheSpacesTheyWereCopiedWith() {
+        var preferences = AppPreferences()
+        preferences.lastFMAPIKey = "key "
+        preferences.lastFMAPISecret = " secret"
+        preferences.lastFMSessionKey = "session\n"
+        preferences.listenBrainzToken = " token "
+        let sent = ScrobbleConfiguration(from: preferences)
+        XCTAssertEqual([sent.lastFMAPIKey, sent.lastFMAPISecret, sent.lastFMSessionKey, sent.listenBrainzToken], ["key", "secret", "session", "token"])
+    }
+
 
     // MARK: - LastFMClient Tests
 
