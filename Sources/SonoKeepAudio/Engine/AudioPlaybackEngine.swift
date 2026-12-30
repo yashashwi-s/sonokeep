@@ -71,6 +71,7 @@ internal final class LiveReplayGainSettingsBox: @unchecked Sendable {
     private let lock = NSLock()
     private var _settings: ReplayGainSettings
     private var _isSequentialAlbumPlayback: Bool
+    private var _next: (id: UUID, playsInAlbum: Bool)?
 
     init(settings: ReplayGainSettings = ReplayGainSettings(), isSequentialAlbumPlayback: Bool = true) {
         self._settings = settings
@@ -88,6 +89,16 @@ internal final class LiveReplayGainSettingsBox: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return (_settings, _isSequentialAlbumPlayback)
+    }
+
+    /// The song made ready to follow, and whether it plays as part of its album. The one before it need not.
+    var next: (id: UUID, playsInAlbum: Bool)? {
+        get { lock.withLock { _next } }
+        set { lock.withLock { _next = newValue } }
+    }
+
+    func playsInAlbum(_ next: Track) -> Bool {
+        lock.withLock { _next?.id == next.id ? _next?.playsInAlbum : nil } ?? snapshot().isSequentialAlbumPlayback
     }
 }
 
@@ -3538,6 +3549,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         let track: Track
         let startSeconds: Double
         let isPrivateAudition: Bool
+        var playsInAlbum: Bool?
     }
     private var loadingRequest: LoadingRequest?
     private var pendingLoadSeekSeconds: Double?
@@ -3930,7 +3942,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                     startAt: seconds,
                     isPrivateAudition: request.isPrivateAudition,
                     pauseWhenReady: shouldPause,
-                    keepsNext: true
+                    keepsNext: true,
+                    playsInAlbum: request.playsInAlbum
                 )
             } catch {
                 self.stop()
@@ -3951,10 +3964,12 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
     /// Opens and plays `track` starting at `seconds` with sample-rate matching, optional Exclusive/Hog Mode,
     /// DoP DSD routing, and click-free fade-in.
-    public func play(track: Track, startAt seconds: Double = 0.0) async throws {
+    /// - Parameter playsInAlbum: Whether a song of its album comes before or after it. ReplayGain in the mode Auto then keeps
+    ///   the levels of the album. Nil leaves `isSequentialAlbumPlayback` as it is.
+    public func play(track: Track, startAt seconds: Double = 0.0, playsInAlbum: Bool? = nil) async throws {
         isPrivateABXAuditionActive = false
         setABXGainTrimDb(0.0)
-        try await playInternal(track: track, startAt: seconds, isPrivateAudition: false)
+        try await playInternal(track: track, startAt: seconds, isPrivateAudition: false, playsInAlbum: playsInAlbum)
     }
 
     /// Plays a double-blind ABX audition track privately with exact dB loudness matching and zero
@@ -3970,10 +3985,13 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         startAt seconds: Double,
         isPrivateAudition: Bool,
         pauseWhenReady: Bool = false,
-        keepsNext: Bool = false
+        keepsNext: Bool = false,
+        playsInAlbum: Bool? = nil
     ) async throws {
         benchProbe.stopListening()
-        loadingRequest = LoadingRequest(track: track, startSeconds: seconds, isPrivateAudition: isPrivateAudition)
+        loadingRequest = LoadingRequest(
+            track: track, startSeconds: seconds, isPrivateAudition: isPrivateAudition, playsInAlbum: playsInAlbum
+        )
         pendingLoadSeekSeconds = nil
         isPauseRequestedWhileLoading = pauseWhenReady
         pendingStreamCompletion = nil
@@ -4138,6 +4156,9 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
             // Only the output is new, not the song. The app announced what follows once and does not do it again.
             let queuedNext = keepsNext && (currentTrack?.id == track.id || nextTrack?.id != track.id) ? nextTrack : nil
+            let queuedInAlbum = liveReplayGainConfig.next
+            // The old song is silent by now, so it does not change its level.
+            if let playsInAlbum, playsInAlbum != isSequentialAlbumPlayback { isSequentialAlbumPlayback = playsInAlbum }
 
             // Configure ring buffer, DSP, ReplayGain, feeder, and render state, then pre-fill
             try await configureAndStartPipeline(
@@ -4254,7 +4275,9 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             startRenderEventTimer()
             startPositionTimer()
 
-            if let queuedNext, nextTrack == nil { preloadNext(track: queuedNext) }
+            if let queuedNext, nextTrack == nil {
+                preloadNext(track: queuedNext, playsInAlbum: queuedInAlbum?.id == queuedNext.id ? queuedInAlbum?.playsInAlbum : nil)
+            }
 
             let pendingSeek = pendingLoadSeekSeconds
             let shouldPause = isPauseRequestedWhileLoading
@@ -4367,7 +4390,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         feeder.crossfadeScaleProvider = { current, next, channels in
             let (settings, isSequentialAlbum) = gainSettings.snapshot()
             return ReplayGainProcessor.crossfadeScale(
-                from: current, to: next, settings: settings, isSequentialAlbumPlayback: isSequentialAlbum, channels: channels
+                from: current, to: next, settings: settings, isSequentialAlbumPlayback: isSequentialAlbum,
+                nextPlaysInAlbum: gainSettings.playsInAlbum(next), channels: channels
             )
         }
         feeder.setAllowTransition(!stopAfterCurrent && sleepTimer.mode != .endOfTrack && !abLoop.isActive && armedPracticeLoop == nil)
@@ -4379,6 +4403,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         activeDecoderFormat = decFormat
         currentTrack = track
         nextTrack = nil
+        liveReplayGainConfig.next = nil
         durationSeconds = decFormat.durationSeconds > 0 ? decFormat.durationSeconds : track.effectiveDurationSeconds
         currentTimeSeconds = max(0.0, seconds)
         isCurrentlyCrossfading = false
@@ -4423,7 +4448,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
     /// Preloads `track` on a background queue for 0-sample gapless transition or smart crossfade.
     /// Refuses gapless handoff when sample rate or DoP status differs so `play()` switches hardware cleanly.
-    public func preloadNext(track: Track?) {
+    /// - Parameter playsInAlbum: As in `play`, for this song. It counts from its first sample on.
+    public func preloadNext(track: Track?, playsInAlbum: Bool? = nil) {
         // Never preload queue tracks into an active private ABX blind audition or armed practice loop.
         if isPrivateABXAuditionActive || armedPracticeLoop != nil {
             nextTrack = nil
@@ -4431,6 +4457,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             return
         }
         nextTrack = track
+        liveReplayGainConfig.next = track.flatMap { song in playsInAlbum.map { (id: song.id, playsInAlbum: $0) } }
         guard let track else {
             queueNextOnFeeder(currentActiveFeeder(), track: nil, decoder: nil)
             return
@@ -4808,7 +4835,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
         startReaderLoop(feeder: feeder, generation: generation, sampleRate: currentOutputSampleRate, initialMediaSeconds: clamped)
         // With Repeat One the song that was read here may be the repeat already. Then nothing is queued behind it any more.
-        if let next = nextTrack, next.id == track.id { preloadNext(track: next) }
+        if let next = nextTrack, next.id == track.id { preloadNext(track: next, playsInAlbum: liveReplayGainConfig.next?.playsInAlbum) }
         if isPlayingNow {
             try? await Task.sleep(nanoseconds: 10_000_000)
             guard generation == playbackGeneration, status == .playing else { return }
@@ -5736,11 +5763,11 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                         mediaSecondsCursor = ev.nextStartSeconds
                             + (Double(writtenToRing - songOffset) * nextEffectiveRate) / max(1.0, sampleRate)
                         // Read live thread-safe ReplayGain settings at exact transition time (never stale!)
-                        let (liveRGSettings, liveSeqAlbum) = liveRGBox.snapshot()
+                        let liveRGSettings = liveRGBox.snapshot().settings
                         let nextRG = ReplayGainProcessor.compute(
                             track: ev.nextTrack,
                             settings: liveRGSettings,
-                            isSequentialAlbumPlayback: liveSeqAlbum,
+                            isSequentialAlbumPlayback: liveRGBox.playsInAlbum(ev.nextTrack),
                             channels: ev.nextFormat.channels
                         )
                         let marker = AudioRenderState.SegmentMarker(
@@ -5900,6 +5927,10 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         currentTrack = marker.track
         nextTrack = nil
         activeDecoderFormat = marker.format
+        if let next = liveReplayGainConfig.next, next.id == marker.track.id {
+            liveReplayGainConfig.next = nil
+            if next.playsInAlbum != isSequentialAlbumPlayback { isSequentialAlbumPlayback = next.playsInAlbum }
+        }
         isDoPActive = marker.isDoP
         isCurrentlyCrossfading = false
         durationSeconds = marker.format.durationSeconds > 0

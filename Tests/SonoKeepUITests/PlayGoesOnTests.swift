@@ -941,6 +941,29 @@ final class PlayGoesOnTests: XCTestCase {
         XCTAssertTrue(radio.activeStation != nil || radio.lastError != nil)
     }
 
+    /// ReplayGain in the mode Auto was the same as Album on the Mac: nothing told the player which songs stand alone.
+    func testSongsBesideOthersOfTheirAlbumKeepItsLevelAndOthersTheirOwn() async throws {
+        songs = MacRobot.songs(5)
+        for (index, album) in ["One", "One", "Two", "Three", "Three"].enumerated() { songs[index].album = album }
+        try await state.database.upsertTracks(songs)
+        await state.reloadTracksFromDatabase()
+        state.queueManager.replaceQueue(songs.map(\.id), startAt: 0)
+        state.syncQueueSnapshot()
+        XCTAssertEqual((0..<5).map { state.playsInAlbum(at: $0) }, [true, true, false, true, true])
+
+        // The player is told, for the song that starts and for the one after it.
+        try await addRealSongs(seconds: [3, 20])
+        await state.playTracks(songs)
+        XCTAssertFalse(state.playbackEngine.isSequentialAlbumPlayback)
+        songs[1].album = songs[0].album
+        try await state.database.upsertTracks(songs)
+        await state.reloadTracksFromDatabase()
+        await state.playTracks(songs)
+        XCTAssertTrue(state.playbackEngine.isSequentialAlbumPlayback)
+        await eventually { self.state.currentTrack?.id == self.songs[1].id }
+        XCTAssertTrue(state.playbackEngine.isSequentialAlbumPlayback)
+    }
+
     /// The message only stood on the page of the stations. Elsewhere the music stopped without a word.
     func testAStationThatIsGoneSaysSoOnEveryPage() async throws {
         state.destination = .allTracks
