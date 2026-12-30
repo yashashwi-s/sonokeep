@@ -375,7 +375,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
                        !appState.preferences.allowExternalURLMutations {
                         appState.showToast(
                             String(localized: "External URL Blocked"),
-                            detail: String(localized: "Turn on Allow external URL scheme mutations in Settings ▸ Integrations."),
+                            detail: String(localized: "Turn on Allow changes from external links in Settings ▸ Integrations."),
                             isError: true
                         )
                         return

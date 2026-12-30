@@ -7706,7 +7706,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ offline parametric targets · zero network requests"
+            "value": "%@ headphone profiles · also offline"
           }
         },
         "es": {
@@ -29207,7 +29207,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "100% offline. Export your collection CSV from Discogs, drop it here, and match against local barcodes, catalogue numbers, and titles."
+            "value": "Works offline. Export your collection from Discogs as CSV and drop it here. SonoKeep matches it by barcode, catalogue number, and title."
           }
         },
         "de": {
@@ -45326,7 +45326,7 @@
         }
       }
     },
-    "Allow external URL scheme mutations": {
+    "Allow changes from external links": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -45338,7 +45338,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Allow external URL scheme mutations"
+            "value": "Allow changes from external links"
           }
         },
         "es": {
@@ -46453,7 +46453,7 @@
         }
       }
     },
-    "Analyze your library in the background to unlock timbral Sonic Radio.": {
+    "Analyze your library so that Radio can choose by sound.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -46465,7 +46465,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Analyze your library in the background to unlock timbral Sonic Radio."
+            "value": "Analyze your library so that Radio can choose by sound."
           }
         },
         "es": {
@@ -81039,49 +81039,49 @@
         }
       }
     },
-    "Complete keyboard shortcut reference synchronized with SonoKeep's menu bar.": {
+    "The main keyboard shortcuts as they are set at first. Many can be changed in Settings ▸ Shortcuts.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alle Tastaturkurzbefehle aus den Menüs von SonoKeep."
+            "value": "Die wichtigsten Tastaturkurzbefehle, wie sie anfangs eingestellt sind. Viele lassen sich unter Einstellungen ▸ Kurzbefehle ändern."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Complete keyboard shortcut reference synchronized with SonoKeep's menu bar."
+            "value": "The main keyboard shortcuts as they are set at first. Many can be changed in Settings ▸ Shortcuts."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Todas las funciones rápidas de los menús de SonoKeep."
+            "value": "Las principales funciones rápidas de teclado, tal como vienen al principio. Muchas se pueden cambiar en Ajustes ▸ Funciones rápidas."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tous les raccourcis clavier des menus de SonoKeep."
+            "value": "Les principaux raccourcis clavier, tels qu’ils sont réglés au départ. Beaucoup peuvent être modifiés dans Réglages ▸ Raccourcis."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeepのメニューにあるすべてのキーボードショートカットです。"
+            "value": "主なキーボードショートカットの初期設定です。多くは設定 ▸ ショートカットで変更できます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeep의 메뉴 막대와 똑같은 전체 키보드 단축키 목록."
+            "value": "주요 키보드 단축키의 초기 설정입니다. 많은 단축키를 설정 ▸ 단축키에서 바꿀 수 있습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "与 SonoKeep 菜单栏同步的完整键盘快捷键参考。"
+            "value": "主要键盘快捷键的初始设置。其中许多可以在“设置”▸“快捷键”中更改。"
           }
         }
       }
@@ -82670,7 +82670,7 @@
         }
       }
     },
-    "Confirm raw frame edits before writing to disk. Untouched blocks, artwork, and audio payload are preserved byte-for-byte.": {
+    "Check your changes before they are written to the file. All other tags, the artwork, and the sound itself stay exactly as they are.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -82682,7 +82682,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Confirm raw frame edits before writing to disk. Untouched blocks, artwork, and audio payload are preserved byte-for-byte."
+            "value": "Check your changes before they are written to the file. All other tags, the artwork, and the sound itself stay exactly as they are."
           }
         },
         "es": {
@@ -92871,49 +92871,49 @@
         }
       }
     },
-    "Create playlists and folders from the + button at the bottom of the sidebar, the File menu (⌘N), or right-clicking the Playlists heading. Drag tracks from the table or audio files directly from Finder onto any playlist.": {
+    "Create playlists and folders with the + button at the bottom of the sidebar or by right-clicking the Playlists heading. ⌘N creates a playlist too. Drag tracks from the table or audio files directly from Finder onto a playlist.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Erstelle Playlists und Ordner über + unten in der Seitenleiste, das Menü „Ablage“ (⌘N) oder per Rechtsklick auf die Überschrift „Playlists“. Ziehe Titel aus der Tabelle oder Audiodateien direkt aus dem Finder auf eine Playlist."
+            "value": "Erstelle Playlists und Ordner über + unten in der Seitenleiste oder per Rechtsklick auf die Überschrift „Playlists“. Eine Playlist erstellst du auch mit ⌘N. Ziehe Titel aus der Tabelle oder Audiodateien direkt aus dem Finder auf eine Playlist."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Create playlists and folders from the + button at the bottom of the sidebar, the File menu (⌘N), or right-clicking the Playlists heading. Drag tracks from the table or audio files directly from Finder onto any playlist."
+            "value": "Create playlists and folders with the + button at the bottom of the sidebar or by right-clicking the Playlists heading. ⌘N creates a playlist too. Drag tracks from the table or audio files directly from Finder onto a playlist."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Crea listas y carpetas con el botón + al pie de la barra lateral, con el menú Archivo (⌘N) o haciendo clic derecho en el encabezado Listas de reproducción. Arrastra a cualquier lista pistas de la tabla o archivos de audio del Finder."
+            "value": "Crea listas y carpetas con el botón + al pie de la barra lateral o haciendo clic derecho en el encabezado Listas de reproducción. Con ⌘N también creas una lista. Arrastra a una lista pistas de la tabla o archivos de audio del Finder."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Créez des listes et des dossiers avec le bouton + en bas de la barre latérale, le menu Fichier (⌘N) ou un clic droit sur l’en-tête Listes de lecture. Faites glisser des pistes du tableau ou des fichiers audio depuis le Finder sur une liste."
+            "value": "Créez des listes et des dossiers avec le bouton + en bas de la barre latérale ou un clic droit sur l’en-tête Listes de lecture. ⌘N crée aussi une liste. Faites glisser des pistes du tableau ou des fichiers audio depuis le Finder sur une liste."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "サイドバー下部の＋ボタン、ファイルメニュー（⌘N）、または「プレイリスト」見出しの右クリックで、プレイリストとフォルダを作成します。表の曲やFinderのオーディオファイルは、どのプレイリストにもドラッグできます。"
+            "value": "サイドバー下部の＋ボタン、または「プレイリスト」見出しの右クリックで、プレイリストとフォルダを作成します。プレイリストは⌘Nでも作成できます。表の曲やFinderのオーディオファイルは、プレイリストにドラッグできます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "플레이리스트와 폴더는 사이드바 아래쪽의 + 버튼이나 파일 메뉴(⌘N)로 만들거나, 플레이리스트 제목을 오른쪽 클릭해 만들 수 있습니다. 표의 트랙이나 Finder의 오디오 파일을 원하는 플레이리스트로 드래그하세요."
+            "value": "플레이리스트와 폴더는 사이드바 아래쪽의 + 버튼으로 만들거나, 플레이리스트 제목을 오른쪽 클릭해 만들 수 있습니다. ⌘N으로도 플레이리스트를 만듭니다. 표의 트랙이나 Finder의 오디오 파일을 플레이리스트로 드래그하세요."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "通过边栏底部的 + 按钮、“文件”菜单（⌘N）或右键点按“播放列表”标题来创建播放列表和文件夹。可将表格中的曲目或访达中的音频文件直接拖到任意播放列表。"
+            "value": "通过边栏底部的 + 按钮或右键点按“播放列表”标题来创建播放列表和文件夹。按 ⌘N 也可创建播放列表。可将表格中的曲目或访达中的音频文件直接拖到播放列表。"
           }
         }
       }
@@ -99624,7 +99624,7 @@
         }
       }
     },
-    "Deduplicated across overlapping pools under active Auto-DJ rules.": {
+    "Each track appears only once. The active Auto-DJ rules apply.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -99636,7 +99636,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deduplicated across overlapping pools under active Auto-DJ rules."
+            "value": "Each track appears only once. The active Auto-DJ rules apply."
           }
         },
         "es": {
@@ -110641,7 +110641,7 @@
         }
       }
     },
-    "Each folder you add is tracked as a Source with a security-scoped bookmark. When an external or network drive disconnects, its tracks stay browsable and dimmed as Offline until the drive returns.": {
+    "Each folder you add becomes a Source. When an external or network drive disconnects, its tracks stay in the list, dimmed as Offline, until the drive returns.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -110653,7 +110653,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Each folder you add is tracked as a Source with a security-scoped bookmark. When an external or network drive disconnects, its tracks stay browsable and dimmed as Offline until the drive returns."
+            "value": "Each folder you add becomes a Source. When an external or network drive disconnects, its tracks stay in the list, dimmed as Offline, until the drive returns."
           }
         },
         "es": {
@@ -115653,7 +115653,7 @@
         }
       }
     },
-    "Enable Safe Tag Writing in Settings ▸ General when you want tag changes written back to FLAC, MP3, MP4/M4A, Ogg, Opus, WavPack, APE, WAV, AIFF, or DSF files. Every write is atomic and captures a compact rollback snapshot before touching the file.": {
+    "Turn on Safe Tag Writing in Settings ▸ General when you want tag changes written to FLAC, MP3, MP4/M4A, Ogg, Opus, WavPack, APE, WAV, AIFF, or DSF files. SonoKeep saves a snapshot before every change, so you can take it back.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -115665,7 +115665,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enable Safe Tag Writing in Settings ▸ General when you want tag changes written back to FLAC, MP3, MP4/M4A, Ogg, Opus, WavPack, APE, WAV, AIFF, or DSF files. Every write is atomic and captures a compact rollback snapshot before touching the file."
+            "value": "Turn on Safe Tag Writing in Settings ▸ General when you want tag changes written to FLAC, MP3, MP4/M4A, Ogg, Opus, WavPack, APE, WAV, AIFF, or DSF files. SonoKeep saves a snapshot before every change, so you can take it back."
           }
         },
         "es": {
@@ -130807,7 +130807,7 @@
         }
       }
     },
-    "Filter 200,000+ tracks instantaneously with scoped fields, numeric ranges, regexes, and boolean logic.": {
+    "Search large libraries with fields, number ranges, regular expressions, and AND, OR and NOT.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -130819,7 +130819,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Filter 200,000+ tracks instantaneously with scoped fields, numeric ranges, regexes, and boolean logic."
+            "value": "Search large libraries with fields, number ranges, regular expressions, and AND, OR and NOT."
           }
         },
         "es": {
@@ -146572,7 +146572,7 @@
         }
       }
     },
-    "How SonoKeep keeps files read-only by default and protects every opt-in tag edit with rollback snapshots.": {
+    "How SonoKeep leaves your files alone by default and saves a snapshot before every tag change you allow.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -146584,7 +146584,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "How SonoKeep keeps files read-only by default and protects every opt-in tag edit with rollback snapshots."
+            "value": "How SonoKeep leaves your files alone by default and saves a snapshot before every tag change you allow."
           }
         },
         "es": {
@@ -152718,7 +152718,7 @@
         }
       }
     },
-    "Index internal, external, and network drives with security-scoped bookmarks and an optional Inbox staging folder.": {
+    "Add internal, external, and network drives, and an optional Inbox folder for new music.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -152730,7 +152730,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Index internal, external, and network drives with security-scoped bookmarks and an optional Inbox staging folder."
+            "value": "Add internal, external, and network drives, and an optional Inbox folder for new music."
           }
         },
         "es": {
@@ -153354,49 +153354,49 @@
         }
       }
     },
-    "Infer consensus Album Artist per album or assign 'Various Artists' for multi-artist albums.": {
+    "Enter the artist all tracks of an album share, guests aside, or “Various Artists” if they differ.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Den Künstler eintragen, den die meisten Titel eines Albums gemeinsam haben, oder „Various Artists“ bei Alben mit mehreren Künstlern."
+            "value": "Den Künstler eintragen, den alle Titel eines Albums gemeinsam haben (Gäste zählen nicht), sonst „Various Artists“."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Infer consensus Album Artist per album or assign 'Various Artists' for multi-artist albums."
+            "value": "Enter the artist all tracks of an album share, guests aside, or “Various Artists” if they differ."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rellena el artista que comparten la mayoría de las pistas del álbum, o «Various Artists» en los álbumes con varios artistas."
+            "value": "Rellena el artista que comparten todas las pistas del álbum (sin contar invitados) o, si no lo hay, «Various Artists»."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Indiquer l’artiste commun à la plupart des pistes d’un album, ou « Various Artists » pour les albums à plusieurs artistes."
+            "value": "Indiquer l’artiste commun à toutes les pistes d’un album (hors invités), sinon « Various Artists »."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アルバムのほとんどの曲に共通するアーティストを入力するか、複数アーティストのアルバムには「Various Artists」を入力します。"
+            "value": "アルバムの全曲に共通するアーティスト（ゲストを除く）を入力します。共通でなければ「Various Artists」を入力します。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "앨범별로 공통 앨범 아티스트를 추정하거나, 여러 아티스트의 앨범에는 ‘Various Artists’를 지정합니다."
+            "value": "앨범의 모든 트랙에 공통된 아티스트(게스트 제외)를 입력하고, 서로 다르면 ‘Various Artists’를 입력합니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "推断每张专辑共同的专辑艺人，或为多艺人专辑指定“Various Artists”。"
+            "value": "填入专辑所有曲目共同的艺人（不计客串艺人）；若不相同，则填入“Various Artists”。"
           }
         }
       }
@@ -153777,7 +153777,7 @@
         }
       }
     },
-    "Insert installed macOS AUv2 or AUv3 stereo effects in top-to-bottom order. AUv3 plugins host out-of-process when supported; failing plugins isolate via automatic bypass.": {
+    "Add stereo effects installed on this Mac (Audio Units, AUv2 or AUv3). They work from top to bottom. A failing plug-in is bypassed, and the music goes on.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -153789,7 +153789,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Insert installed macOS AUv2 or AUv3 stereo effects in top-to-bottom order. AUv3 plugins host out-of-process when supported; failing plugins isolate via automatic bypass."
+            "value": "Add stereo effects installed on this Mac (Audio Units, AUv2 or AUv3). They work from top to bottom. A failing plug-in is bypassed, and the music goes on."
           }
         },
         "es": {
@@ -166615,7 +166615,7 @@
         }
       }
     },
-    "Library.xml with incremental diff and playlists": {
+    "Library.xml with playlists. Later imports show only what changed": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -166627,7 +166627,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Library.xml with incremental diff and playlists"
+            "value": "Library.xml with playlists. Later imports show only what changed"
           }
         },
         "es": {
@@ -168290,7 +168290,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Live Internet Radio Tuner (Zero Background Network)"
+            "value": "Live Internet Radio"
           }
         },
         "es": {
@@ -180188,12 +180188,12 @@
         }
       }
     },
-    "Measuring BS.1770-4 loudness, 1/3-octave LTAS & 100 Hz alignment envelope…": {
+    "Measuring loudness and spectrum and lining up both editions…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Measuring BS.1770-4 loudness, 1/3-octave LTAS & 100 Hz alignment envelope…"
+            "value": "Measuring loudness and spectrum and lining up both editions…"
           }
         },
         "de": {
@@ -203011,49 +203011,49 @@
         }
       }
     },
-    "Not played in 12+ months, rated 4+ stars or 10+ plays.": {
+    "Loved, rated 4 stars or more, or played at least 10 times, and not heard for half a year.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seit über 12 Monaten nicht gespielt, mit 4+ Sternen oder 10+ Wiedergaben."
+            "value": "Lieblingstitel, Titel mit mindestens 4 Sternen oder 10 Wiedergaben, die du seit einem halben Jahr nicht gehört hast."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not played in 12+ months, rated 4+ stars or 10+ plays."
+            "value": "Loved, rated 4 stars or more, or played at least 10 times, and not heard for half a year."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sin reproducir en más de 12 meses, con 4 estrellas o más, o 10 reproducciones o más."
+            "value": "Favoritas, con 4 estrellas o más, o con al menos 10 reproducciones, que no has escuchado en medio año."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Non écoutés depuis plus de 12 mois, notés 4 étoiles ou plus, ou écoutés 10 fois ou plus."
+            "value": "Morceaux aimés, notés 4 étoiles ou plus, ou écoutés au moins 10 fois, et pas entendus depuis six mois."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "12か月以上再生していない曲のうち、評価が星4つ以上か、再生回数が10回以上のもの。"
+            "value": "お気に入り、評価が星4つ以上、または再生回数が10回以上の曲のうち、半年間聴いていないもの。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "12개월 넘게 재생하지 않은 트랙 중 별점 4개 이상이거나 10회 이상 재생한 트랙."
+            "value": "좋아요를 표시했거나 별점 4개 이상이거나 10회 이상 재생한 트랙 중 반년 동안 듣지 않은 트랙."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "超过 12 个月未播放，且评分 4 星以上或播放过 10 次以上。"
+            "value": "喜爱的、评分 4 星以上或至少播放过 10 次，且已有半年没听的曲目。"
           }
         }
       }
@@ -205775,7 +205775,7 @@
         }
       }
     },
-    "On-device Sonic vector mode activates automatically at 10,000+ analyzed tracks.": {
+    "Radio chooses by sound once 10,000 tracks are analyzed.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -205787,7 +205787,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "On-device Sonic vector mode activates automatically at 10,000+ analyzed tracks."
+            "value": "Radio chooses by sound once 10,000 tracks are analyzed."
           }
         },
         "es": {
@@ -211034,7 +211034,7 @@
         }
       }
     },
-    "Opt-in tag write through Safe Tag Writing policy; SonoKeep never writes tags automatically": {
+    "Writes tags only when you click here and Safe Tag Writing is on.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -211046,7 +211046,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opt-in tag write through Safe Tag Writing policy; SonoKeep never writes tags automatically"
+            "value": "Writes tags only when you click here and Safe Tag Writing is on."
           }
         },
         "es": {
@@ -218777,7 +218777,7 @@
         }
       }
     },
-    "Permit external automation links to rate tracks or modify playback state.": {
+    "Links from other apps can then rate tracks and control playback.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -218789,7 +218789,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Permit external automation links to rate tracks or modify playback state."
+            "value": "Links from other apps can then rate tracks and control playback."
           }
         },
         "es": {
@@ -229787,49 +229787,49 @@
         }
       }
     },
-    "Press ⌘Z to undo recent tag edits, ratings, or playlist changes. Review and restore older tag transactions at any time in Tag Workbench ▸ Snapshots.": {
+    "Press ⌘Z to undo recent tag edits, ratings, or playlist changes. Review and restore older tag changes in Tag Workbench ▸ Snapshots & Undo.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mit ⌘Z widerrufst du die letzten Änderungen an Tags, Bewertungen oder Playlists. Ältere Tag-Vorgänge kannst du jederzeit unter Tag-Werkbank ▸ Schnappschüsse & Widerrufen ansehen und wiederherstellen."
+            "value": "Mit ⌘Z widerrufst du die letzten Änderungen an Tags, Bewertungen oder Playlists. Ältere Tag-Änderungen kannst du unter Tag-Werkbank ▸ Schnappschüsse & Widerrufen ansehen und zurücknehmen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Press ⌘Z to undo recent tag edits, ratings, or playlist changes. Review and restore older tag transactions at any time in Tag Workbench ▸ Snapshots."
+            "value": "Press ⌘Z to undo recent tag edits, ratings, or playlist changes. Review and restore older tag changes in Tag Workbench ▸ Snapshots & Undo."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pulsa ⌘Z para deshacer cambios recientes de etiquetas, valoraciones o listas. Revisa y restaura operaciones de etiquetas anteriores cuando quieras en Banco de etiquetas ▸ Instantáneas."
+            "value": "Pulsa ⌘Z para deshacer cambios recientes de etiquetas, valoraciones o listas. Revisa y deshaz cambios de etiquetas anteriores en Banco de etiquetas ▸ Instantáneas y deshacer."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Appuyez sur ⌘Z pour annuler les modifications récentes de tags, de notes ou de listes. Consultez et restaurez à tout moment d’anciennes opérations sur les tags dans Atelier de tags ▸ Instantanés."
+            "value": "Appuyez sur ⌘Z pour annuler les modifications récentes de tags, de notes ou de listes. Consultez et annulez d’anciennes modifications de tags dans Atelier de tags ▸ Instantanés et annulation."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "⌘Zで、直近のタグ編集、評価、プレイリストの変更を取り消せます。過去のタグ操作は、タグワークベンチ ▸ スナップショットでいつでも確認・復元できます。"
+            "value": "⌘Zで、直近のタグ編集、評価、プレイリストの変更を取り消せます。過去のタグの変更は、タグワークベンチ ▸ スナップショットと取り消しで確認し、元に戻せます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "⌘Z를 누르면 최근의 태그 편집, 별점, 플레이리스트 변경을 실행 취소합니다. 더 오래된 태그 변경은 태그 작업대 ▸ 스냅샷에서 언제든지 확인하고 복원할 수 있습니다."
+            "value": "⌘Z를 누르면 최근의 태그 편집, 별점, 플레이리스트 변경을 실행 취소합니다. 더 오래된 태그 변경은 태그 작업대 ▸ 스냅샷 및 실행 취소에서 확인하고 되돌릴 수 있습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "按 ⌘Z 撤销最近的标签编辑、评分或播放列表更改。可随时在“标签工作台”▸“快照”中查看并恢复较早的标签操作。"
+            "value": "按 ⌘Z 撤销最近的标签编辑、评分或播放列表更改。可在“标签工作台”▸“快照与撤销”中查看并还原较早的标签更改。"
           }
         }
       }
@@ -255919,7 +255919,7 @@
         }
       }
     },
-    "Rollback snapshot precheck passed. Snapshot will be written and verified before modifying bytes, with full Undo support.": {
+    "Ready to write. A snapshot is saved and checked first, so you can undo the changes.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -255931,7 +255931,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rollback snapshot precheck passed. Snapshot will be written and verified before modifying bytes, with full Undo support."
+            "value": "Ready to write. A snapshot is saved and checked first, so you can undo the changes."
           }
         },
         "es": {
@@ -256811,7 +256811,7 @@
         }
       }
     },
-    "Run File Relinker to locate moved files by SHA-256 hash, acoustic fingerprint, or metadata.": {
+    "Open Moved-File Relinker to find them by content, sound or tags.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -256823,7 +256823,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Run File Relinker to locate moved files by SHA-256 hash, acoustic fingerprint, or metadata."
+            "value": "Open Moved-File Relinker to find them by content, sound or tags."
           }
         },
         "es": {
@@ -256853,7 +256853,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用“重新关联”，通过内容、声音或标签查找已移动的文件。"
+            "value": "使用“重新关联已移动的文件”，通过内容、声音或标签查找它们。"
           }
         }
       }
@@ -257199,7 +257199,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Runs 100% read-only; audio bytes and tags are never modified."
+            "value": "The check only reads your files. It never changes them."
           }
         },
         "es": {
@@ -258676,7 +258676,7 @@
         }
       }
     },
-    "Safe Tag Writing is active: tag edits from your iPhone or iPad write atomically with undo snapshots.": {
+    "Safe Tag Writing is on: tag edits from your iPhone or iPad are written to the audio files. A snapshot is saved first, so you can undo them.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -258688,7 +258688,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Safe Tag Writing is active: tag edits from your iPhone or iPad write atomically with undo snapshots."
+            "value": "Safe Tag Writing is on: tag edits from your iPhone or iPad are written to the audio files. A snapshot is saved first, so you can undo them."
           }
         },
         "es": {
@@ -258770,7 +258770,7 @@
         }
       }
     },
-    "Safe Tag Writing writes atomically and saves an automatic rollback backup before changing any file. You can switch back anytime in Settings.": {
+    "Safe Tag Writing saves a snapshot before every file change, so you can undo it. You can switch back anytime in Settings.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -258782,7 +258782,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Safe Tag Writing writes atomically and saves an automatic rollback backup before changing any file. You can switch back anytime in Settings."
+            "value": "Safe Tag Writing saves a snapshot before every file change, so you can undo it. You can switch back anytime in Settings."
           }
         },
         "es": {
@@ -270979,7 +270979,7 @@
         }
       }
     },
-    "Select two editions of a recording to run a BS.1770-4 master diff.": {
+    "Select two editions of a recording to compare loudness, dynamics, and spectrum.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -270991,7 +270991,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Select two editions of a recording to run a BS.1770-4 master diff."
+            "value": "Select two editions of a recording to compare loudness, dynamics, and spectrum."
           }
         },
         "es": {
@@ -281479,49 +281479,49 @@
         }
       }
     },
-    "Smart Playlists evaluate live nested boolean rules (Match All / Match Any) across standard tags, dynamic range, sample rate, ReplayGain, and Virtual Tags. Press ⌥⌘N to create one.": {
+    "Smart Playlists update by themselves. Combine rules and groups of rules (all / any / none) for standard tags, dynamic range, sample rate, ReplayGain, and Virtual Tags. Press ⌥⌘N to create one.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Intelligente Playlists aktualisieren sich von selbst. Kombiniere Regeln und Regelgruppen (Alle erfüllen / Beliebige erfüllen) für Standard-Tags, Dynamikumfang, Abtastrate, ReplayGain und virtuelle Tags. Mit ⌥⌘N erstellst du eine."
+            "value": "Intelligente Playlists aktualisieren sich von selbst. Kombiniere Regeln und Regelgruppen (allen / einer / keiner) für Standard-Tags, Dynamikumfang, Abtastrate, ReplayGain und virtuelle Tags. Mit ⌥⌘N erstellst du eine."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Smart Playlists evaluate live nested boolean rules (Match All / Match Any) across standard tags, dynamic range, sample rate, ReplayGain, and Virtual Tags. Press ⌥⌘N to create one."
+            "value": "Smart Playlists update by themselves. Combine rules and groups of rules (all / any / none) for standard tags, dynamic range, sample rate, ReplayGain, and Virtual Tags. Press ⌥⌘N to create one."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Las listas inteligentes aplican al momento reglas anidadas (cumplir todas o cualquiera) sobre etiquetas estándar, rango dinámico, frecuencia de muestreo, ReplayGain y etiquetas virtuales. Pulsa ⌥⌘N para crear una."
+            "value": "Las listas inteligentes se actualizan solas. Combina reglas y grupos de reglas (todas / cualquiera / ninguna) sobre etiquetas estándar, rango dinámico, frecuencia de muestreo, ReplayGain y etiquetas virtuales. Pulsa ⌥⌘N para crear una."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les listes intelligentes se mettent à jour toutes seules. Combinez des règles et des groupes de règles (Toutes les règles / Au moins une règle) sur les tags standard, la plage dynamique, la fréquence d’échantillonnage, ReplayGain et les tags virtuels. Appuyez sur ⌥⌘N pour en créer une."
+            "value": "Les listes intelligentes se mettent à jour toutes seules. Combinez des règles et des groupes de règles (chacune / l’une / aucune) sur les tags standard, la plage dynamique, la fréquence d’échantillonnage, ReplayGain et les tags virtuels. Appuyez sur ⌥⌘N pour en créer une."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "スマートプレイリストは、標準タグ、ダイナミックレンジ、サンプルレート、ReplayGain、仮想タグに対する入れ子の条件（すべてに一致／いずれかに一致）をその場で判定します。⌥⌘Nで作成します。"
+            "value": "スマートプレイリストは自動で更新されます。標準タグ、ダイナミックレンジ、サンプルレート、ReplayGain、仮想タグに対するルールやルールのグループ（すべて／いずれか／どれも該当しない）を組み合わせられます。⌥⌘Nで作成します。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "스마트 플레이리스트는 표준 태그, 다이내믹 레인지, 샘플 레이트, ReplayGain, 가상 태그에 대한 중첩 규칙(모두 일치/하나 이상 일치)을 실시간으로 적용합니다. 새로 만들려면 ⌥⌘N을 누르세요."
+            "value": "스마트 플레이리스트는 저절로 업데이트됩니다. 표준 태그, 다이내믹 레인지, 샘플 레이트, ReplayGain, 가상 태그에 대한 규칙과 규칙 그룹(모두 / 하나라도 / 없음)을 조합하세요. 새로 만들려면 ⌥⌘N을 누르세요."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "智能播放列表按嵌套规则（满足全部 / 满足任一）实时更新，规则可使用标准标签、动态范围、采样率、ReplayGain 和虚拟标签。按 ⌥⌘N 即可创建。"
+            "value": "智能播放列表会自行更新。可组合规则和规则组（全部 / 任一 / 无），规则可使用标准标签、动态范围、采样率、ReplayGain 和虚拟标签。按 ⌥⌘N 即可创建。"
           }
         }
       }
@@ -282791,53 +282791,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有专辑标签的歌曲位于“所有曲目”中。在检查器中添加专辑名称后，就会显示在此处。"
-          }
-        }
-      }
-    },
-    "Songs, Gallery, Focus, and saved layouts": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Titel, Galerie, Fokus und gesicherte Layouts"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Songs, Gallery, Focus, and saved layouts"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Canciones, Galería, Concentración y diseños guardados"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Morceaux, Galerie, Concentration et dispositions enregistrées"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "曲、ギャラリー、フォーカス、保存したレイアウト"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "노래, 갤러리, 집중, 저장된 레이아웃"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "歌曲、画廊、专注和存储的布局"
           }
         }
       }
@@ -284675,7 +284628,7 @@
         }
       }
     },
-    "SonoKeep will write future tag edits into your audio files using atomic writes and automatic rollback backups.": {
+    "SonoKeep will write future tag edits into your audio files. A snapshot is saved before every change, so you can undo it.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -284687,7 +284640,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeep will write future tag edits into your audio files using atomic writes and automatic rollback backups."
+            "value": "SonoKeep will write future tag edits into your audio files. A snapshot is saved before every change, so you can undo it."
           }
         },
         "es": {
@@ -284722,7 +284675,7 @@
         }
       }
     },
-    "SonoKeep will write tag and artwork edits to your audio files and automatically save an atomic rollback backup before every change. You can switch back to Library Only anytime in Settings.": {
+    "SonoKeep will write tag and artwork edits to your audio files and save a snapshot before every change. You can switch back to Library Only anytime in Settings.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -284734,7 +284687,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeep will write tag and artwork edits to your audio files and automatically save an atomic rollback backup before every change. You can switch back to Library Only anytime in Settings."
+            "value": "SonoKeep will write tag and artwork edits to your audio files and save a snapshot before every change. You can switch back to Library Only anytime in Settings."
           }
         },
         "es": {
@@ -298235,7 +298188,7 @@
         }
       }
     },
-    "Switch to Safe Tag Writing (saves a compact rollback backup before every file edit)": {
+    "Switch to Safe Tag Writing (saves a snapshot before every file change)": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -298247,7 +298200,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switch to Safe Tag Writing (saves a compact rollback backup before every file edit)"
+            "value": "Switch to Safe Tag Writing (saves a snapshot before every file change)"
           }
         },
         "es": {
@@ -314840,7 +314793,7 @@
         }
       }
     },
-    "Transitions follow timbre, energy, and tempo with zero network calls.": {
+    "Transitions follow timbre, energy, and tempo, all without the internet.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -314852,7 +314805,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transitions follow timbre, energy, and tempo with zero network calls."
+            "value": "Transitions follow timbre, energy, and tempo, all without the internet."
           }
         },
         "es": {
@@ -315733,7 +315686,7 @@
         }
       }
     },
-    "Trial identities stay strictly locked until session completion.": {
+    "What X is stays secret in every trial until the session ends.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -315745,7 +315698,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trial identities stay strictly locked until session completion."
+            "value": "What X is stays secret in every trial until the session ends."
           }
         },
         "es": {
@@ -316954,7 +316907,7 @@
         }
       }
     },
-    "Turn on Allow external URL scheme mutations in Settings ▸ Integrations.": {
+    "Turn on Allow changes from external links in Settings ▸ Integrations.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -316966,7 +316919,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Turn on Allow external URL scheme mutations in Settings ▸ Integrations."
+            "value": "Turn on Allow changes from external links in Settings ▸ Integrations."
           }
         },
         "es": {
@@ -324308,96 +324261,96 @@
         }
       }
     },
-    "Use Workbench ▸ CUE & Convert to split a single-file album image into individual FLAC, ALAC, WAV, or AIFF tracks while preserving metadata.": {
+    "Use Workbench ▸ CUE & Convert to split a single-file album image into individual ALAC, WAV, or AIFF tracks while preserving metadata.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unter Werkbank ▸ CUE & Konvertieren teilst du ein Album-Abbild in einzelne FLAC-, ALAC-, WAV- oder AIFF-Titel auf und behältst die Metadaten."
+            "value": "Unter Werkbank ▸ CUE & Konvertieren teilst du ein Album-Abbild in einzelne ALAC-, WAV- oder AIFF-Titel auf und behältst die Metadaten."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use Workbench ▸ CUE & Convert to split a single-file album image into individual FLAC, ALAC, WAV, or AIFF tracks while preserving metadata."
+            "value": "Use Workbench ▸ CUE & Convert to split a single-file album image into individual ALAC, WAV, or AIFF tracks while preserving metadata."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Usa Mesa de trabajo ▸ CUE y conversión para dividir un álbum en un solo archivo en pistas FLAC, ALAC, WAV o AIFF conservando los metadatos."
+            "value": "Usa Mesa de trabajo ▸ CUE y conversión para dividir un álbum en un solo archivo en pistas ALAC, WAV o AIFF conservando los metadatos."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Utilisez Atelier ▸ CUE et conversion pour découper une image d’album en pistes FLAC, ALAC, WAV ou AIFF tout en conservant les métadonnées."
+            "value": "Utilisez Atelier ▸ CUE et conversion pour découper une image d’album en pistes ALAC, WAV ou AIFF tout en conservant les métadonnées."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ワークベンチ ▸ CUEと変換を使うと、単一ファイルのアルバムイメージをメタデータを保ったままFLAC、ALAC、WAV、AIFFの曲に分割できます。"
+            "value": "ワークベンチ ▸ CUEと変換を使うと、単一ファイルのアルバムイメージをメタデータを保ったままALAC、WAV、AIFFの曲に分割できます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "작업대 ▸ CUE 및 변환에서 단일 파일 앨범 이미지를 메타데이터는 그대로 유지하면서 개별 FLAC, ALAC, WAV 또는 AIFF 트랙으로 분할할 수 있습니다."
+            "value": "작업대 ▸ CUE 및 변환에서 단일 파일 앨범 이미지를 메타데이터는 그대로 유지하면서 개별 ALAC, WAV 또는 AIFF 트랙으로 분할할 수 있습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用“工作台”▸“CUE 与转换”将整轨专辑分割为单独的 FLAC、ALAC、WAV 或 AIFF 曲目，并保留元数据。"
+            "value": "使用“工作台”▸“CUE 与转换”将整轨专辑分割为单独的 ALAC、WAV 或 AIFF 曲目，并保留元数据。"
           }
         }
       }
     },
-    "Use Workbench ▸ Library Health to scan for moved files and relink them automatically by filename, duration, and fingerprint.": {
+    "If files were moved or renamed, open Workbench ▸ Library Health and choose Moved-File Relinker. It looks for them by size, length, title and sound, and you confirm what it finds.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unter Werkbank ▸ Mediathek-Zustand suchst du verschobene Dateien und verknüpfst sie anhand von Dateiname, Dauer und Fingerabdruck automatisch neu."
+            "value": "Wurden Dateien verschoben oder umbenannt, öffne Werkbank ▸ Mediathek-Zustand und wähle „Verschobene Dateien neu verknüpfen“. SonoKeep sucht sie anhand von Größe, Dauer, Titel und Klang, und du bestätigst die Treffer."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use Workbench ▸ Library Health to scan for moved files and relink them automatically by filename, duration, and fingerprint."
+            "value": "If files were moved or renamed, open Workbench ▸ Library Health and choose Moved-File Relinker. It looks for them by size, length, title and sound, and you confirm what it finds."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Usa Mesa de trabajo ▸ Estado de la biblioteca para buscar archivos movidos y volver a vincularlos automáticamente por nombre, duración y huella."
+            "value": "Si has movido o renombrado archivos, abre Mesa de trabajo ▸ Estado de la biblioteca y elige «Volver a vincular archivos movidos». SonoKeep los busca por tamaño, duración, título y sonido, y tú confirmas los resultados."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Utilisez Atelier ▸ État de la bibliothèque pour rechercher les fichiers déplacés et les relier automatiquement par nom, durée et empreinte."
+            "value": "Si des fichiers ont été déplacés ou renommés, ouvrez Atelier ▸ État de la bibliothèque et choisissez « Relier les fichiers déplacés ». SonoKeep les recherche d’après leur taille, leur durée, leur titre et leur son, et vous confirmez les résultats."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ワークベンチ ▸ ライブラリの状態を開くと、移動されたファイルを探し、ファイル名、長さ、フィンガープリントで自動的に再リンクできます。"
+            "value": "ファイルを移動したり名前を変えたりした場合は、ワークベンチ ▸ ライブラリの状態を開き、「移動ファイルの再リンク」を選びます。サイズ、長さ、タイトル、音からファイルを探し、見つかったものを確認して再リンクします。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "작업대 ▸ 라이브러리 상태에서 이동한 파일을 찾아 파일 이름, 길이, 지문을 기준으로 자동으로 다시 연결할 수 있습니다."
+            "value": "파일을 옮기거나 이름을 바꿨다면 작업대 ▸ 라이브러리 상태를 열고 ‘이동한 파일 다시 연결’을 선택하세요. 크기, 길이, 제목, 소리로 파일을 찾고, 찾은 결과는 직접 확인합니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用“工作台”▸“资料库健康”扫描已移动的文件，并按文件名、时长和指纹自动重新关联。"
+            "value": "如果文件被移动或重新命名，请打开“工作台”▸“资料库健康”，选择“重新关联已移动的文件”。SonoKeep 会按大小、时长、标题和声音查找，结果由你确认。"
           }
         }
       }
@@ -324449,49 +324402,49 @@
         }
       }
     },
-    "Use the multi-pane Column Browser (⇧⌘B) to filter by Genre, Album Artist, and Album simultaneously, switch to Album Grid in the toolbar, or jump anywhere with Command Palette (⌘K).": {
+    "Use the multi-pane Column Browser (⇧⌘B) to filter by Genre, Album Artist, and Album simultaneously, switch to Albums in the toolbar, or jump anywhere with Command Palette (⌘K).": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Filtere im mehrspaltigen Spaltenbrowser (⇧⌘B) gleichzeitig nach Genre, Album-Künstler und Album, wechsle in der Symbolleiste zum Albumraster oder springe mit der Befehlspalette (⌘K) überallhin."
+            "value": "Filtere im mehrspaltigen Spaltenbrowser (⇧⌘B) gleichzeitig nach Genre, Album-Künstler und Album, wechsle in der Symbolleiste zu „Alben“ oder springe mit der Befehlspalette (⌘K) überallhin."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use the multi-pane Column Browser (⇧⌘B) to filter by Genre, Album Artist, and Album simultaneously, switch to Album Grid in the toolbar, or jump anywhere with Command Palette (⌘K)."
+            "value": "Use the multi-pane Column Browser (⇧⌘B) to filter by Genre, Album Artist, and Album simultaneously, switch to Albums in the toolbar, or jump anywhere with Command Palette (⌘K)."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Usa el explorador de columnas (⇧⌘B) para filtrar a la vez por género, artista del álbum y álbum, cambia a la cuadrícula de álbumes en la barra de herramientas o salta a cualquier sitio con la paleta de comandos (⌘K)."
+            "value": "Usa el explorador de columnas (⇧⌘B) para filtrar a la vez por género, artista del álbum y álbum, cambia a Álbumes en la barra de herramientas o salta a cualquier sitio con la paleta de comandos (⌘K)."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Utilisez le navigateur par colonnes (⇧⌘B) pour filtrer à la fois par genre, artiste de l’album et album, passez à la grille d’albums dans la barre d’outils ou allez n’importe où avec la palette de commandes (⌘K)."
+            "value": "Utilisez le navigateur par colonnes (⇧⌘B) pour filtrer à la fois par genre, artiste de l’album et album, passez à Albums dans la barre d’outils ou allez n’importe où avec la palette de commandes (⌘K)."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "複数パネルのカラムブラウザ（⇧⌘B）でジャンル、アルバムアーティスト、アルバムを同時に絞り込めます。ツールバーでアルバムグリッドに切り替えたり、コマンドパレット（⌘K）でどこへでも移動したりできます。"
+            "value": "複数パネルのカラムブラウザ（⇧⌘B）でジャンル、アルバムアーティスト、アルバムを同時に絞り込めます。ツールバーで「アルバム」に切り替えたり、コマンドパレット（⌘K）でどこへでも移動したりできます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "여러 패널로 된 열 브라우저(⇧⌘B)에서 장르, 앨범 아티스트, 앨범을 한꺼번에 필터링하세요. 도구 막대에서 앨범 격자로 전환하거나 명령 팔레트(⌘K)로 어디든 바로 이동할 수도 있습니다."
+            "value": "여러 패널로 된 열 브라우저(⇧⌘B)에서 장르, 앨범 아티스트, 앨범을 한꺼번에 필터링하세요. 도구 막대에서 ‘앨범’으로 전환하거나 명령 팔레트(⌘K)로 어디든 바로 이동할 수도 있습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用分栏浏览器（⇧⌘B）可同时按流派、专辑艺人和专辑筛选；也可在工具栏中切换到专辑网格，或用命令面板（⌘K）跳转到任意位置。"
+            "value": "使用分栏浏览器（⇧⌘B）可同时按流派、专辑艺人和专辑筛选；也可在工具栏中切换到“专辑”，或用命令面板（⌘K）跳转到任意位置。"
           }
         }
       }
@@ -324884,7 +324837,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Using genre, era, artist, composer, and rating affinity for your %@-track library."
+            "value": "Chosen by genre, era, artist, composer, and rating (tracks in your library: %@)."
           }
         },
         "es": {
@@ -325133,43 +325086,43 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nutzt deine Tags, während die Klanganalyse auf dem Gerät läuft (analysierte Titel: %@ von %@)."
+            "value": "Nach Tags ausgewählt. Um nach Klang auszuwählen, braucht SonoKeep 10.000 analysierte Titel, und der Ausgangstitel muss dazugehören (analysierte Titel: %@ von %@)."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Using metadata affinity while on-device Sonic analysis runs (tracks analyzed: %@ of %@)."
+            "value": "Chosen by tags. To choose by sound, SonoKeep needs 10,000 analyzed tracks, and the track you start from has to be one of them (tracks analyzed: %@ of %@)."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Usa tus etiquetas mientras se ejecuta el análisis Sonic en el dispositivo (pistas analizadas: %@ de %@)."
+            "value": "Elegidas por etiquetas. Para elegir por sonido, SonoKeep necesita 10.000 pistas analizadas, y la pista de partida debe ser una de ellas (pistas analizadas: %@ de %@)."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Utilise vos tags pendant l’analyse sonore sur l’appareil (pistes analysées : %@ sur %@)."
+            "value": "Choix d’après les tags. Pour choisir d’après le son, SonoKeep a besoin de 10 000 pistes analysées, dont la piste de départ (pistes analysées : %@ sur %@)."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "デバイス上のサウンド解析が進む間は、タグをもとに選びます（%2$@曲中%1$@曲を解析済み）。"
+            "value": "タグをもとに選びます。音で選ぶには、解析済みの曲が10,000曲必要で、開始に使う曲も解析済みである必要があります（%2$@曲中%1$@曲を解析済み）。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Mac에서 소닉 분석이 진행되는 동안 태그를 기준으로 선곡합니다(%2$@개 중 %1$@개 분석됨)."
+            "value": "태그를 기준으로 선택합니다. 소리로 선택하려면 분석한 트랙이 10,000개 필요하며, 시작 트랙도 분석되어 있어야 합니다(분석한 트랙: %2$@개 중 %1$@개)."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "设备端声学分析进行期间，按标签选曲（已分析 %@ 首，共 %@ 首曲目）。"
+            "value": "按标签选曲。若要按声音选曲，SonoKeep 需要 10,000 首已分析的曲目，且起始曲目也须已分析（已分析 %1$@ / %2$@ 首）。"
           }
         }
       }
@@ -325221,7 +325174,7 @@
         }
       }
     },
-    "Validating file permissions and rollback snapshot readiness…": {
+    "Checking the file and preparing a snapshot…": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -325233,7 +325186,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Validating file permissions and rollback snapshot readiness…"
+            "value": "Checking the file and preparing a snapshot…"
           }
         },
         "es": {

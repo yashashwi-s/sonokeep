@@ -2438,8 +2438,8 @@ private struct IntegrationsSettingsPane: View {
             // MARK: URL Scheme, Shortcuts & AppleScript
             SettingsSectionCard(title: String(localized: "URL Scheme, Shortcuts & AppleScript")) {
                 SettingsRow(
-                    label: String(localized: "Allow external URL scheme mutations"),
-                    subtitle: String(localized: "Permit external automation links to rate tracks or modify playback state.")
+                    label: String(localized: "Allow changes from external links"),
+                    subtitle: String(localized: "Links from other apps can then rate tracks and control playback.")
                 ) {
                     Toggle("Allow external links to change playback and ratings", isOn: Binding(
                         get: { appState.preferences.allowExternalURLMutations },

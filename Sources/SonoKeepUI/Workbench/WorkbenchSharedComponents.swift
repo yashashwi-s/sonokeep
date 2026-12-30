@@ -367,7 +367,7 @@ struct TagWritePolicyBadge: View {
             }
             Button("Keep Library Only", role: .cancel) {}
         } message: {
-            Text("SonoKeep will write future tag edits into your audio files using atomic writes and automatic rollback backups.")
+            Text("SonoKeep will write future tag edits into your audio files. A snapshot is saved before every change, so you can undo it.")
         }
     }
 }

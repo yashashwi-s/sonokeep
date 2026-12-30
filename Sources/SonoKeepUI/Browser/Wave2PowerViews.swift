@@ -945,7 +945,7 @@ public struct WeightedPlaylistMixerView: View {
                     Text("Five-Track Preview")
                         .font(SKTokens.bodyFont(textSize, weight: .semibold))
                         .foregroundStyle(palette.ink)
-                    Text("Deduplicated across overlapping pools under active Auto-DJ rules.")
+                    Text("Each track appears only once. The active Auto-DJ rules apply.")
                         .font(.caption2)
                         .foregroundStyle(palette.secondaryInk)
                 }

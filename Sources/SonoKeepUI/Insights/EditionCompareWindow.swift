@@ -116,7 +116,7 @@ public struct EditionCompareView: View {
                     }
                 }
             } else {
-                errorOrEmptyView(String(localized: "Select two editions of a recording to run a BS.1770-4 master diff."))
+                errorOrEmptyView(String(localized: "Select two editions of a recording to compare loudness, dynamics, and spectrum."))
             }
 
             Rectangle().fill(surface.hairline).frame(height: px)
@@ -552,7 +552,7 @@ public struct EditionCompareView: View {
             Spacer()
             ProgressView()
                 .controlSize(.regular)
-            Text("Measuring BS.1770-4 loudness, 1/3-octave LTAS & 100 Hz alignment envelope…")
+            Text("Measuring loudness and spectrum and lining up both editions…")
                 .font(.system(size: 12, design: .monospaced))
                 .foregroundStyle(surface.secondaryInk)
             Spacer()
