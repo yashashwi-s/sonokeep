@@ -269,6 +269,8 @@ public actor SyncServerListener {
     private var syncListener: NWListener?
     private var pairingListener: NWListener?
     private var advertiseBonjour: Bool = true
+    /// The name the network gave the sync service: "Mac (2)" when another Mac there has the same name.
+    private var registeredName: String?
     private var activeConnections: [UUID: SyncFramedConnection] = [:]
     /// Which peer each connection belongs to, once known (pairing connections use the pairing identity).
     private var connectionPeerIDs: [UUID: String] = [:]
@@ -346,6 +348,11 @@ public actor SyncServerListener {
             )
         }
 
+        listener.serviceRegistrationUpdateHandler = { [weak self] change in
+            guard case .add(let endpoint) = change, case .service(let name, _, _, _) = endpoint else { return }
+            Task { await self?.syncServiceWasRegistered(as: name) }
+        }
+
         let revision = credentialRevision
         let listenerID = ObjectIdentifier(listener)
         let port = try await SyncTransportBenchmark.startListenerAndGetPort(
@@ -368,6 +375,14 @@ public actor SyncServerListener {
         self.syncListener = listener
         self.syncPort = port.rawValue
         return port.rawValue
+    }
+
+    /// A phone looks for the pairing service under the name it sees. Under the Mac's own name it would find nothing, or the
+    /// other Mac.
+    func syncServiceWasRegistered(as name: String) {
+        registeredName = name
+        guard advertiseBonjour, let pairingListener, pairingListener.service?.name != name else { return }
+        pairingListener.service = NWListener.Service(name: name, type: SyncWireConstants.bonjourPairingServiceType)
     }
 
     /// Open connections stay: a transfer that still works may finish.
@@ -404,6 +419,8 @@ public actor SyncServerListener {
             }
         }
     }
+
+    var pairingServiceName: String? { pairingListener?.service?.name }
 
     /// `true` while a 6-digit pairing window is accepting connections.
     public var isPairingWindowOpen: Bool {
@@ -449,7 +466,7 @@ public actor SyncServerListener {
         let listener = try NWListener(using: params)
         if advertiseBonjour {
             listener.service = NWListener.Service(
-                name: handler.serverDisplayName,
+                name: registeredName ?? handler.serverDisplayName,
                 type: SyncWireConstants.bonjourPairingServiceType
             )
         }
@@ -458,6 +475,7 @@ public actor SyncServerListener {
         }
         self.pairingListener = listener
         self.pairingPort = port.rawValue
+        if let registeredName { syncServiceWasRegistered(as: registeredName) }
 
         // Refresh Bonjour TXT record to advertise `pair=1` and `pairPort=<port>`
         if advertiseBonjour, let activeSync = syncListener {
