@@ -904,6 +904,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published internal var unreadableSourceIDs: Set<UUID> = []
     /// Sources scanned since SonoKeep was started, whether to the end or not.
     private var sourceIDsScannedSinceStart: Set<UUID> = []
+    /// `fileSongs` that move files into the library now.
+    private var songFilingsRunning = 0
     /// Where album notes came from when their album got another name, by their place now: Undo takes them back there.
     var albumNoteOrigins: [String: (key: String, songs: Set<UUID>, note: AlbumNoteRecord)] = [:]
     /// What the last scan of a folder found, only while that folder is being added.
@@ -7711,7 +7713,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         guard beginWriteOperation() else {
             throw SonoKeepError.tagWriteFailure(String(localized: "Cannot organize files while a library switch is in progress."))
         }
-        defer { endWriteOperation() }
+        songFilingsRunning += 1
+        defer {
+            songFilingsRunning -= 1
+            endWriteOperation()
+        }
         let targetDB = database
         let songs = try await Task.detached(priority: .userInitiated) { try move() }.value
         await onBeforeSavingTagsForTesting?()
@@ -9958,6 +9964,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 && self.activeLibraryGeneration == startGen
                 && self.database === db
         }
+        // Albums are being filed from the Inbox. Their songs are saved after the last file: until then a file that has arrived
+        // looks like a new song, and it would be in the library twice.
+        while songFilingsRunning > 0, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
         guard isStillBoundLibrary() else { return }
 
         let spotlightEnabled = self.preferences.spotlightIndexingEnabled

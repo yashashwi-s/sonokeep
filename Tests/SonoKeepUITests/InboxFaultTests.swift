@@ -179,4 +179,26 @@ final class InboxFaultTests: XCTestCase {
         XCTAssertEqual(undone.undoneCount, 1)
         XCTAssertTrue(isInInbox(album))
     }
+
+    /// Filing a large album takes longer than the music folder needs to report its first file: that song was there twice.
+    func testASongReportedWhileItIsFiledIsThereOnce() async throws {
+        let state = try XCTUnwrap(self.state)
+        let store = InboxSessionStore(inboxService: NewMusicInboxService())
+        let album = try album("Large"), music = folder.appendingPathComponent("Music")
+        let source = LibrarySource(name: "Music", rootPath: music.path, watchEnabled: false)
+        try await state.database.upsertSource(source)
+        state.sources = [source]
+        var watcher: Task<Void, Never>?
+        state.onBeforeSavingTagsForTesting = { [weak state] in
+            watcher = Task { @MainActor [weak state] in
+                await state?.handleFileWatchEvent(.added(url: music.appendingPathComponent("Large/Song.wav"), sourceID: source.id))
+            }
+            try? await Task.sleep(for: .milliseconds(300))
+        }
+        try await store.file([album], to: music, pattern: pattern, appState: state, undoManager: nil)
+        await watcher?.value
+        let songs = try await state.database.fetchAllTracks()
+        XCTAssertEqual(songs.map(\.id), [album.tracks[0].track.id])
+        XCTAssertTrue(songs.allSatisfy { FileManager.default.fileExists(atPath: $0.filePath) })
+    }
 }
