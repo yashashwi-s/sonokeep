@@ -40,10 +40,11 @@ final class DriveJourneyTests: XCTestCase {
     /// Finder gives a connected drive a new name without taking it away, so no mount message comes.
     func testADriveRenamedInFinderIsLookedFor() {
         let watcher = FolderWatcher()
-        let heard = expectation(description: "The drive at its new place")
-        heard.assertForOverFulfill = false
+        final class Heard: @unchecked Sendable { var mounts = 0 }
+        let heard = Heard()
+        // The message comes on the thread that posts it.
         watcher.onEvent = { event in
-            if case .volumeMounted = event { heard.fulfill() }
+            if case .volumeMounted = event { heard.mounts += 1 }
         }
         NSWorkspace.shared.notificationCenter.post(
             name: NSWorkspace.didRenameVolumeNotification, object: NSWorkspace.shared,
@@ -52,7 +53,7 @@ final class DriveJourneyTests: XCTestCase {
                 NSWorkspace.oldVolumeURLUserInfoKey: URL(fileURLWithPath: "/Volumes/Old Name"),
             ]
         )
-        wait(for: [heard], timeout: 5)
+        XCTAssertEqual(heard.mounts, 1)
         watcher.stopAll()
     }
 
