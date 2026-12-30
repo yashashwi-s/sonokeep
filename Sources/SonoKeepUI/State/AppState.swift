@@ -3598,6 +3598,22 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             .sink { [weak self] _ in self?.updateExternalNowPlaying() }
             .store(in: &cancellables)
 
+        // A station that is gone for good says so on its own page. On any other page the music just stopped.
+        internetRadioPlayer.$lastError
+            .compactMap { $0 }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] message in
+                guard let self else { return }
+                let window = self.windowInFront
+                guard window.destination != .radio || window.radioWorkspaceMode != .liveRadio
+                        || window.isInNowPlaying || window.theaterPresented else { return }
+                let station = self.internetRadioPlayer.pausedStation?.name
+                self.showToast(
+                    String(localized: "Playback Error"), detail: station.map { "\($0): \(message)" } ?? message, isError: true
+                )
+            }
+            .store(in: &cancellables)
+
         // Mirror AudioPlaybackEngine published properties cleanly. `RunLoop.main` would hold these back while a menu is
         // open or a slider is dragged.
         playbackEngine.$status

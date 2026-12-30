@@ -941,6 +941,22 @@ final class PlayGoesOnTests: XCTestCase {
         XCTAssertTrue(radio.activeStation != nil || radio.lastError != nil)
     }
 
+    /// The message only stood on the page of the stations. Elsewhere the music stopped without a word.
+    func testAStationThatIsGoneSaysSoOnEveryPage() async throws {
+        state.destination = .allTracks
+        state.playInternetRadioStation(InternetRadioStation(name: "Nowhere", streamURL: "https://radio.invalid/stream"))
+        state.internetRadioPlayer.handleStreamFailure("Gone")
+        await eventually(within: 3) { self.state.toast?.isError == true }
+        XCTAssertEqual(state.toast?.detail?.contains("Gone"), true)
+        state.toast = nil
+        state.destination = .radio
+        state.radioWorkspaceMode = .liveRadio
+        state.playInternetRadioStation(InternetRadioStation(name: "Nowhere", streamURL: "https://radio.invalid/stream"))
+        state.internetRadioPlayer.handleStreamFailure("Gone again")
+        await pause(0.3)
+        XCTAssertNil(state.toast, "The page says it itself")
+    }
+
     /// Only the bookmarks of the song that was paused for the radio did nothing: it moved unheard behind the station.
     func testABookmarkOfTheSongPausedForTheRadioIsHeard() async throws {
         try await addRealSongs(seconds: [40])
