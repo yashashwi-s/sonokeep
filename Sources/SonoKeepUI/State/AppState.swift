@@ -8649,7 +8649,6 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
             }
             let songsOfOverlappingFolders = overlapping
-            let songsOfNoFolder = try await db.fetchScanManifestOfNoSource()
             let discovery = try await FolderWatcher.scanSourceDetailed(
                 source, isMacAppStore: isMacAppStore, onFound: { found in
                     work.set(done: found)
@@ -8677,8 +8676,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     manifestByKey[CanonicalPath.key(fp.filePath), default: []].append(fp)
                 }
                 // Imported from another player before this folder was added. Such a path can have "é" as one sign where the disk
-                // has two. Only to find the row: the file itself was never read.
-                let importedByKey = Dictionary(grouping: songsOfNoFolder.values.joined()) { CanonicalPath.key($0.filePath) }
+                // has two. Only to find the row: the file itself was never read. Looked up when the first unknown file turns up,
+                // because there can be a whole library of them and most scans find nothing new.
+                var importedByKey: [String: [TrackScanFingerprint]]?
                 // Two rows for one song: a file got the name of another one, or its folder was added a second time.
                 var mergedRows: [UUID: UUID] = [:]
                 for (key, fps) in manifestByKey where fps.count > 1 {
@@ -8703,6 +8703,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 var filesRead = 0
                 // Rows for a file that another row now stands for (old ID → remaining ID).
                 var replacedRows: [UUID: UUID] = [:]
+                var refusedRowIDs = Set<UUID>()
                 // "Organize by pattern" moves not yet in the undo history.
                 var pendingMoves: [FileMoveRecord] = []
                 var pendingMoveSnapshots: [TagSnapshot] = []
@@ -8713,7 +8714,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 func libraryRows(at url: URL, key: String) async -> [Track] {
                     let rows = (try? await db.fetchTracks(filePath: url.path)) ?? []
                     let knownIDs = Set(rows.map(\.id))
-                    let renamedIDs = ((manifestByKey[key] ?? []) + (importedByKey[key] ?? []))
+                    if importedByKey == nil {
+                        let songsOfNoFolder = (try? await db.fetchScanManifestOfNoSource()) ?? [:]
+                        importedByKey = Dictionary(grouping: songsOfNoFolder.values.joined()) { CanonicalPath.key($0.filePath) }
+                    }
+                    let renamedIDs = ((manifestByKey[key] ?? []) + (importedByKey?[key] ?? []))
                         .filter { !knownIDs.contains($0.id) && Self.isSameFile($0.filePath, as: url) }
                         .map(\.id)
                     guard !renamedIDs.isEmpty else { return rows }
@@ -8817,6 +8822,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         let batch = pendingBatch
                         pendingBatch.removeAll(keepingCapacity: true)
                         let saved = try await db.upsertScannedTracks(batch, leavingOutRefused: true)
+                        if saved.count < batch.count { refusedRowIDs.formUnion(Set(batch.map(\.id)).subtracting(saved.map(\.id))) }
                         if spotlightEnabled {
                             try? await spotlight.indexTracks(saved)
                         }
@@ -9120,6 +9126,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
 
                 try await flushBatch(forceUIPublish: true)
+                // A row stays, with its rating and playlists, when the library refused the song that was to stand for it.
+                replacedRows = replacedRows.filter { !refusedRowIDs.contains($0.value) }
                 if !replacedRows.isEmpty {
                     try await db.replaceTracks(replacedRows)
                     if spotlightEnabled {

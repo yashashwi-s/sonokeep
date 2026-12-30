@@ -627,6 +627,34 @@ final class DataSafetyRegressionTests: XCTestCase {
         XCTAssertEqual(stored?.trackIDs, [first.id])
     }
 
+    /// The library refuses the first track of the sheet. The album's row went all the same, and with it its rating and playlist.
+    func testAlbumStaysWhenTheLibraryRefusesTheTrackThatWouldReplaceIt() async throws {
+        try writeSong("Image.wav", title: "Whole Album", seconds: 4)
+        await state.scanSource(source)
+        let whole = try await onlyRow()
+        await state.setTrackRating(trackID: whole.id, rating: 80)
+        let playlist = ManualPlaylist(name: "Mix", trackIDs: [whole.id])
+        try await state.database.upsertManualPlaylist(playlist)
+        try await state.database.execute("""
+        CREATE TRIGGER refuse BEFORE INSERT ON tracks WHEN NEW.title = 'One' BEGIN SELECT RAISE(ABORT, 'no such song'); END;
+        """)
+        _ = try writeSheet("Image.cue", files: [("Image.wav", ["One", "Two"])])
+        await state.scanSource(source)
+        let kept = try await allRows().first { $0.id == whole.id }
+        XCTAssertEqual(kept?.rating, 80)
+        XCTAssertEqual(kept?.isOffline, false)
+
+        // Once the library takes it, everything goes over to it.
+        try await state.database.execute("DROP TRIGGER refuse;")
+        await state.scanSource(source)
+        let rows = try await allRows()
+        XCTAssertEqual(rows.count, 2)
+        let first = try XCTUnwrap(rows.first { $0.cueTrackNumber == 1 })
+        XCTAssertEqual(first.rating, 80)
+        let stored = try await state.database.fetchManualPlaylist(id: playlist.id)
+        XCTAssertEqual(stored?.trackIDs, [first.id])
+    }
+
     /// Both sides of a record begin with number 1. A library from before has only the songs of the last side: they keep what the
     /// user gave them, the others are added, and the next scan changes nothing.
     func testALibraryThatHadOnlyOneSideOfARecordGetsTheOtherOne() async throws {
