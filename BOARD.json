@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-30T18:59:45Z",
-  "now": "The fortieth version passed all tests on the real Mac and the iPhone and is the new safe one. It holds everything readers found who followed the life with the app step by step. From 31 December, 12:00 on, only faults that lose data, end the app or meet everybody on the first day are repaired.",
+  "updated": "2026-12-30T20:15:12Z",
+  "now": "The fortieth version passed all tests and is the safe one. The forty-first is being tested: it makes switching over from another player right, in every order and from every place. From 31 December, 12:00 on, only faults that lose data, end the app or meet everybody on the first day are repaired.",
   "limits": {
-    "at": "2026-12-30T18:14:11Z",
-    "window": 26,
+    "at": "2026-12-30T20:15:07Z",
+    "window": 38,
     "reset": "2026-12-30T20:30:00Z",
-    "week": 68
+    "week": 70
   },
   "cards": [
     {
@@ -28,6 +28,40 @@
         "cmy9n3ow71qg5"
       ],
       "updated": "2026-12-30T08:38:30Z"
+    },
+    {
+      "id": "ALL-88",
+      "title": "SWITCHING OVER FROM ANOTHER PLAYER: SONGS NO LONGER COME IN TWICE, STARS AND PLAYLISTS STAY",
+      "type": "bug",
+      "status": "testing",
+      "note": "The first task of most new users, tried with the real code in every order: import first or music folder first, the same place, an old Mac with another user name, a PC, a replaced drive. What went wrong before: when the import came first, every song was there twice, with the stars on the dead one; a library from a PC ended with \"Added 0\"; Quit during the first scan lost the stars and playlists of the import. All of that is repaired, and a second import a week later doubles nothing.",
+      "commits": [
+        "c50f8def",
+        "20498300",
+        "85569458",
+        "7887dca6",
+        "911c32a2"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T20:15:12Z"
+    },
+    {
+      "id": "ALL-89",
+      "title": "EVERYDAY LIFE WITH 12,000 SONGS ON THE IPHONE",
+      "type": "bug",
+      "status": "testing",
+      "note": "450 random rounds with queues and playlists found no fault. Repaired: a heart or a new title that a sync brings from the Mac is shown in the queue and in Now Playing at once; a smart playlist of \"60 minutes\" is no longer empty when its first song is longer than that; a space added by the keyboard no longer makes a rule find nothing.",
+      "commits": [
+        "16d84ee7",
+        "79903a9d",
+        "79daa806",
+        "b74d41ea",
+        "bffc69c9"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-30T20:15:12Z"
     },
     {
       "id": "ALL-85",
