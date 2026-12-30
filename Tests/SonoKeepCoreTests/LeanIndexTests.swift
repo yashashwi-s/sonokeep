@@ -242,4 +242,26 @@ final class LeanIndexTests: XCTestCase {
         while sqlite3_step(stmt) == SQLITE_ROW { found.append(sqlite3_column_text(stmt, column).map { String(cString: $0) } ?? "") }
         return found
     }
+
+    /// After 500 songs or more the search index is tidied. The disk was full by then: the save was called failed, and the
+    /// files of a move went back although the library had their new places.
+    func testSavedSongsAreNotCalledFailedWhenTheIndexCannotBeTidied() async throws {
+        let database = try LibraryDatabase.inMemory()
+        try await database.refuseToTidyTheIndexForTesting()
+        let songs = (0..<500).map { Track(filePath: "/Music/\($0).flac", format: .flac, title: "Song \($0)") }
+        try await database.upsertTracks(songs)
+        let saved = try await database.fetchTrackCount()
+        XCTAssertEqual(saved, 500)
+    }
+}
+
+private extension LibraryDatabase {
+    /// Writing to the search index fails outside a transaction.
+    func refuseToTidyTheIndexForTesting() throws {
+        let handle = try requireHandle()
+        sqlite3_set_authorizer(handle, { place, action, table, _, _, _ in
+            guard action == SQLITE_INSERT, let place, let table, String(cString: table) == "tracks_fts" else { return SQLITE_OK }
+            return sqlite3_get_autocommit(OpaquePointer(place)) == 0 ? SQLITE_OK : SQLITE_DENY
+        }, UnsafeMutableRawPointer(handle))
+    }
 }
