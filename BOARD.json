@@ -1,6 +1,6 @@
 {
   "area": "all",
-  "updated": "2026-12-30T07:24:13Z",
+  "updated": "2026-12-30T07:45:40Z",
   "now": "The iPhone passed all tests with the thirty-third version. On the Mac a test showed that a drive that does not answer could hold up the whole app; that is repaired in the thirty-fourth version, which is being tested. The thirty-first stays the safe one.",
   "limits": {
     "at": "2026-12-30T06:09:21Z",
@@ -11,16 +11,20 @@
   "cards": [
     {
       "id": "ALL-74",
-      "title": "CRASH WHILE SCANNING A LARGE LIBRARY (A USER, AFTER ABOUT 1,500 OF 12,000 FILES)",
+      "title": "CRASH WHILE SCANNING A LARGE LIBRARY: LIKELY CAUSE FOUND, THE NEW VERSION DOES NOT HAVE IT",
       "type": "bug",
       "status": "doing",
-      "note": "BEING WORKED ON BEFORE EVERYTHING ELSE. First suspect: the version in the store reads each song in a way that lets macOS end the app when a file is cut, replaced or its drive drops out at that moment. The new version already reads songs differently since 25 December. Whether that is what happened is not proven yet: 12,000 real, unusual and damaged files are being scanned with both versions. WHAT WOULD HELP MOST AND ONLY YOU HAVE: Apple's crash reports, in Xcode under Window, Organizer, Crashes, for version 1.0 and 1.0.1. They show the exact place.",
-      "commits": [],
+      "note": "LIKELY CAUSE: ONE SONG WITH AN IMPOSSIBLE NUMBER IN ITS TAGS, for example a broken play counter. The version in the store saves songs in blocks of 500 and ends when a number does not fit, so it stops around 500, 1,000 or 1,500 songs, and again at every new scan. Proven with the real code of the store version: 28 of 156 test files end it, ALL 156 PASS IN THE NEW VERSION, repaired since 22 December. NOT PROVEN is that this is what this user has. TWO THINGS ONLY YOU CAN DO: (1) Xcode, Window, Organizer, Crashes: the words bindTrack or upsertTracks confirm it. (2) Ask the user whether it stops at the same number each time and whether the music is on an external or network drive. UNTIL THE UPDATE, adding the music folder by folder shows which one holds the song. A second possible cause, a file or drive that vanishes while it is read, is repaired in the new version too. 12,000 files are still being scanned on a test Mac with both versions.",
+      "commits": [
+        "88da5454",
+        "951f0546",
+        "3fcb06e8"
+      ],
       "media": [],
       "comments": [
         "cmy9n3ow71qg5"
       ],
-      "updated": "2026-12-30T07:24:13Z"
+      "updated": "2026-12-30T07:45:40Z"
     },
     {
       "id": "ALL-1",
