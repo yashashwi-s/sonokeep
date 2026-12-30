@@ -33,6 +33,26 @@ final class PlaylistEditTests: XCTestCase {
         XCTAssertEqual(state.playlistWritesUnderway, 0)
     }
 
+    /// A song was added while the move into the folder was still being saved. The playlist went back to its old place.
+    func testASongAddedDuringAMoveLeavesThePlaylistInItsFolder() async throws {
+        let songs = MacRobot.songs(2)
+        let state = try await library(songs)
+        await state.createManualPlaylist(name: "Mix", trackIDs: [songs[0].id])
+        await state.createPlaylistFolder(name: "Evening")
+        let playlist = try XCTUnwrap(state.manualPlaylists.first?.id)
+        let folder = try XCTUnwrap(state.playlistFolders.first?.id)
+        let move = Task { await state.moveManualPlaylist(id: playlist, toFolder: folder) }
+        let addition = Task { await state.addTracks([songs[1].id], toManualPlaylist: playlist) }
+        await move.value
+        await addition.value
+        let saved = try await state.database.fetchManualPlaylists()
+        for found in [state.manualPlaylists.first, saved.first] {
+            XCTAssertEqual(found?.folderID, folder)
+            XCTAssertEqual(found?.trackIDs, songs.map(\.id))
+        }
+        XCTAssertEqual(state.playlistWritesUnderway, 0)
+    }
+
     func testANewPlaylistCanBeUndone() async throws {
         let songs = MacRobot.songs(3)
         let state = try await library(songs)
