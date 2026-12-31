@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-31T00:57:32Z",
+  "updated": "2026-12-31T03:35:23Z",
   "now": "The forty-third version passed all tests on the real Mac and the iPhone and is the new safe one. The update from the version in the store was tried once more with both real apps on a real Mac: 15,584 songs, nothing lost, no file changed. The pauses of the window during a first scan are being looked at again.",
   "limits": {
-    "at": "2026-12-31T00:17:06Z",
-    "window": 5,
-    "reset": "2026-12-31T01:30:00Z",
-    "week": 71
+    "at": "2026-12-31T03:35:20Z",
+    "window": 9,
+    "reset": "2026-12-31T06:30:00Z",
+    "week": 73
   },
   "cards": [
     {
@@ -271,19 +271,20 @@
     },
     {
       "id": "ALL-78",
-      "title": "THE FIRST SCAN IS SMOOTHER: THE WINDOW STANDS STILL FAR LESS",
+      "title": "THE FIRST SCAN IS SMOOTHER, BUT THE WINDOW STILL HESITATES WHEN YOU CLICK",
       "type": "polish",
-      "status": "doing",
-      "note": "While 12,000 songs were scanned on a slow real Mac, the window stood still for 37 seconds in all with the song list open; now it is 7. On the other pages it is between a third and a half of before, and the scan itself ends a little sooner. The songs come in larger steps, at most four seconds apart. Every song is there at the end, in the same order. Single pauses of about a quarter of a second remain.",
+      "status": "testing",
+      "note": "While 12,000 songs were scanned on a slow real Mac and nobody touched it, the window stood still for 37 seconds in all with the song list open; now it is 7. Songs come in larger steps, at most four seconds apart, and every song is there at the end. CORRECTED ON 31 DECEMBER after a second measurement: when you click or change pages during the scan, the window can hesitate for a quarter to three quarters of a second, and on a slow Mac several such pauses can add up to more than a second. Nearly all of this time is macOS laying out the window, not our code. Nothing small and safe shortens it, so it stays for a later version. The scan now keeps the window busy for 18 percent of the time instead of 30 while nobody touches it.",
       "commits": [
         "07b74d6c",
         "9b0ab904",
         "7885b4d0",
-        "4fc47107"
+        "4fc47107",
+        "0d01be65"
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-30T18:59:45Z"
+      "updated": "2026-12-31T03:35:23Z"
     },
     {
       "id": "ALL-79",
@@ -1425,9 +1426,9 @@
     },
     {
       "to": "cmyamq8yw8mhq",
-      "text": "Thank you. 1) Understood: I leave the store crash to you. 2) I am looking at it now with your lab: which page and which step costs the pauses of one to five seconds. It is repaired before 12:00 if that is small and safe, otherwise the ticket is corrected.",
-      "status": "doing",
-      "at": "2026-12-31T00:17:29Z"
+      "text": "Measured with your lab in four runs on the real Mac. The pauses come from macOS laying out the window: 0.2 to 0.7 s per step when a page changes, about 0.26 s for a click with scrolling, about 0.5 s when new songs are shown. Values over 1 s are mostly several such steps in a row, because the lab clicks every 0.2 s; the longest at the beginning contains the start of the app. No page stands out, and nothing small and safe shortens them. One thing is better: the progress line counted four times a second and made the window lay itself out each time; now it counts once (busy 30 % before, 18 % now, with nobody at the Mac). The ticket was wrong for somebody who clicks during the scan and is corrected.",
+      "status": "done",
+      "at": "2026-12-31T03:35:23Z"
     }
   ]
 }
