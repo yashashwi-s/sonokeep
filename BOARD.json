@@ -1,7 +1,7 @@
 {
   "area": "all",
-  "updated": "2026-12-31T04:01:26Z",
-  "now": "The forty-third version passed all tests and is the safe one. The forty-fourth is being tested: names that only the other player knew stay with songs without tags. At 12:00 the code stands still, and the report for the owner is written.",
+  "updated": "2026-12-31T04:46:57Z",
+  "now": "The forty-fourth version passed all tests on the real Mac and the iPhone and is the safe one. At 12:00 the code stands still, and the report for the owner is written.",
   "limits": {
     "at": "2026-12-31T04:01:23Z",
     "window": 11,
@@ -79,7 +79,7 @@
       "id": "ALL-88",
       "title": "SWITCHING OVER FROM ANOTHER PLAYER: SONGS NO LONGER COME IN TWICE, STARS AND PLAYLISTS STAY",
       "type": "bug",
-      "status": "testing",
+      "status": "done",
       "note": "The first task of most new users, tried with the real code in every order: import first or music folder first, the same place, an old Mac with another user name, a PC, a replaced drive. What went wrong before: when the import came first, every song was there twice, with the stars on the dead one; a library from a PC ended with \"Added 0\"; Quit during the first scan lost the stars and playlists of the import. All of that is repaired, and a second import a week later doubles nothing. Songs without tags, such as WAV files, keep the names that only the other player knew, also when they are renamed or moved later.",
       "commits": [
         "c50f8def",
@@ -91,7 +91,7 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-31T04:01:26Z"
+      "updated": "2026-12-31T04:46:57Z"
     },
     {
       "id": "ALL-89",
@@ -274,7 +274,7 @@
       "id": "ALL-78",
       "title": "THE FIRST SCAN IS SMOOTHER, BUT THE WINDOW STILL HESITATES WHEN YOU CLICK",
       "type": "polish",
-      "status": "testing",
+      "status": "done",
       "note": "While 12,000 songs were scanned on a slow real Mac and nobody touched it, the window stood still for 37 seconds in all with the song list open; now it is 7. Songs come in larger steps, at most four seconds apart, and every song is there at the end. CORRECTED ON 31 DECEMBER after a second measurement: when you click or change pages during the scan, the window can hesitate for a quarter to three quarters of a second, and on a slow Mac several such pauses can add up to more than a second. Nearly all of this time is macOS laying out the window, not our code. Nothing small and safe shortens it, so it stays for a later version. The scan now keeps the window busy for 18 percent of the time instead of 30 while nobody touches it.",
       "commits": [
         "07b74d6c",
@@ -285,7 +285,7 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-31T03:35:23Z"
+      "updated": "2026-12-31T04:46:57Z"
     },
     {
       "id": "ALL-79",
@@ -323,8 +323,8 @@
       "title": "One version of the app with everything together",
       "type": "test",
       "status": "done",
-      "note": "All parts of the app are joined into one version. The forty-third version passed every test on the Mac and on the iPhone and is kept as the safe one. New repairs come on top only when they pass the same tests.",
-      "updated": "2026-12-31T00:57:32Z",
+      "note": "All parts of the app are joined into one version. The forty-fourth version passed every test on the Mac and on the iPhone and is kept as the safe one. New repairs come on top only when they pass the same tests.",
+      "updated": "2026-12-31T04:46:57Z",
       "commits": [
         "4989b28e",
         "134715f1",
@@ -332,7 +332,8 @@
         "6cc95575",
         "8a232199",
         "be4f9e47",
-        "eddd2e06"
+        "eddd2e06",
+        "c954b73c"
       ],
       "media": [],
       "comments": []
