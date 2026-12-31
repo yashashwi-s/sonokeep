@@ -9375,9 +9375,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                             )
                         }
                         if let existing = existingTrack {
+                            let isUnchanged = Self.isUnchangedFile(t, since: existing)
                             Self.preserveDBMetadata(from: existing, into: &t, readOnlyMode: policy == .neverModifyFiles)
-                            // Imported from another player and read here for the first time.
-                            if existing.fileSize == 0 || existing.sourceID == nil {
+                            // Imported from another player and read here for the first time, or the same file in a new place.
+                            if existing.fileSize == 0 || existing.sourceID == nil || isUnchanged {
                                 AppleMusicIncrementalImporter.fillEmptyTags(of: &t, from: existing)
                             }
                         }
@@ -10029,6 +10030,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         return parts.count < 2 || parts[0] != "Volumes" || FileManager.default.fileExists(atPath: "/Volumes/\(parts[1])")
     }
 
+    /// Whether the file `read` was made from is the one its row knows, so that no other program took a name out of it.
+    nonisolated static func isUnchangedFile(_ read: Track, since row: Track) -> Bool {
+        row.fileSize > 0 && row.fileSize == read.fileSize && abs(row.dateModified.timeIntervalSince(read.dateModified)) < 1
+    }
+
     /// The row of `song`, which was just found at `url`, among rows of the same size and time whose files are gone.
     nonisolated static func rowOfMovedSong(_ song: Track, nowAt url: URL, among rows: [Track]) -> Track? {
         // Several files can match, such as silent tracks written in the same second.
@@ -10616,7 +10622,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 guard isStillBoundLibrary() else { return }
             }
             if let existing = existingTrack {
+                let isUnchanged = Self.isUnchangedFile(t, since: existing)
                 Self.preserveDBMetadata(from: existing, into: &t, readOnlyMode: readOnlyMode)
+                if isUnchanged { AppleMusicIncrementalImporter.fillEmptyTags(of: &t, from: existing) }
             }
             let shouldSaveDiskArtwork =
                 !t.userEditedFields.contains(TrackMetadataField.artwork.rawValue) &&

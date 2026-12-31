@@ -116,4 +116,21 @@ final class FoldersThatSwapNamesTests: XCTestCase {
         let left = try await db.fetchAllTracks()
         XCTAssertEqual(Set(left.map(\.id)), [rows[0].id, rows[1].id, rows[3].id])
     }
+
+    /// A WAV file has no tags: its names are only known from the player it was imported from. Moved to another drive, the song
+    /// comes in as a new one without names and takes over the old row.
+    func testNamesOfAFileWithoutTagsGoAlongToItsNewPlace() async throws {
+        let database = try LibraryDatabase.inMemory()
+        let old = Track(filePath: "/A/01.wav", fileSize: 500, format: .wav, title: "Named", artists: ["Singer"], album: "Album", trackNumber: 3)
+        let new = Track(filePath: "/B/01.wav", fileSize: 500, format: .wav, title: "", artists: [], album: "")
+        let otherFile = Track(filePath: "/B/02.wav", fileSize: 700, format: .wav, title: "", artists: [], album: "")
+        let another = Track(filePath: "/A/02.wav", fileSize: 600, format: .wav, title: "Not this", artists: ["Nobody"], album: "")
+        try await database.upsertTracks([old, new, otherFile, another])
+        try await database.mergeTracks([old.id: new.id, another.id: otherFile.id])
+        let songs = try await database.fetchAllTracks().sorted { $0.filePath < $1.filePath }
+        XCTAssertEqual(songs.map(\.id), [new.id, otherFile.id])
+        XCTAssertEqual([songs[0].title, songs[0].artistDisplay, songs[0].album], ["Named", "Singer", "Album"])
+        XCTAssertEqual(songs[0].trackNumber, 3)
+        XCTAssertEqual(songs[1].title, "", "Another file says itself what it is called")
+    }
 }

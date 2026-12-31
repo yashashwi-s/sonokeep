@@ -44,6 +44,19 @@ public struct TrackScanFingerprint: Sendable, Hashable {
     }
 }
 
+private extension Track {
+    mutating func fillEmptyNames(from other: Track) {
+        if title.isEmpty { title = other.title }
+        if album.isEmpty { album = other.album }
+        if artists.isEmpty { artists = other.artists }
+        if albumArtists.isEmpty { albumArtists = other.albumArtists }
+        if genres.isEmpty { genres = other.genres }
+        year = year ?? other.year
+        trackNumber = trackNumber ?? other.trackNumber
+        discNumber = discNumber ?? other.discNumber
+    }
+}
+
 extension LibraryDatabase {
 
     // MARK: - Track Column Definitions
@@ -770,6 +783,8 @@ extension LibraryDatabase {
                     track.copyUserEdits(from: gone)
                     track.userEditedFields = gone.userEditedFields
                 }
+                // A file without tags has its names only from the player it was imported from.
+                if gone.fileSize == 0 || gone.fileSize == track.fileSize { track.fillEmptyNames(from: gone) }
                 kept[keptID] = track
             }
             try upsertTracks(Array(kept.values), originDeviceID: "local", joinsTransaction: true)
