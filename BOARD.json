@@ -1,7 +1,7 @@
 {
   "area": "all",
-  "updated": "2026-12-31T00:17:09Z",
-  "now": "The fortieth version passed all tests and is the safe one. The forty-second passed everything on the iPhone; on the Mac one test found that a deleted song could be taken for another one of the same size and length. That is repaired in the forty-third version, which is being tested. From 31 December, 12:00 on, only faults that lose data, end the app or meet everybody on the first day are repaired.",
+  "updated": "2026-12-31T00:57:32Z",
+  "now": "The forty-third version passed all tests on the real Mac and the iPhone and is the new safe one. The update from the version in the store was tried once more with both real apps on a real Mac: 15,584 songs, nothing lost, no file changed. The pauses of the window during a first scan are being looked at again.",
   "limits": {
     "at": "2026-12-31T00:17:06Z",
     "window": 5,
@@ -33,7 +33,7 @@
       "id": "ALL-90",
       "title": "A MONTH WITH EXTERNAL DRIVES AND A SERVER: STARS, PLAYS AND PLAYLISTS STAY WITH THE SONGS",
       "type": "bug",
-      "status": "testing",
+      "status": "done",
       "note": "2,300 random months with two drives, backups and duplicates ran with the real code, 2,000 of them by a second reader who tried to disprove it: no star, play or playlist entry was lost. What went wrong before: a drive renamed in Finder was not found, songs moved from one drive to another came in twice, removing the old drive took the stars from the copies on the new one, and a server that broke off stopped the window.",
       "commits": [
         "ad1b7106",
@@ -49,13 +49,13 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-31T00:17:09Z"
+      "updated": "2026-12-31T00:57:32Z"
     },
     {
       "id": "ALL-91",
       "title": "EVERY SETTING AND EVERY MENU ITEM OF THE MAC APP FOLLOWED TO ITS EFFECT",
       "type": "bug",
-      "status": "testing",
+      "status": "done",
       "note": "399 controls, 165 of them in the menu bar. Twelve did not do what they say, for example: things opened unseen behind the theater, Load Sample Library clicked twice ended with an error, bookmarks and loops went to the paused song while the radio was on, and in the second window Random Album played from the list of the first one.",
       "commits": [
         "1061e7a9",
@@ -73,13 +73,13 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-30T22:16:10Z"
+      "updated": "2026-12-31T00:57:32Z"
     },
     {
       "id": "ALL-88",
       "title": "SWITCHING OVER FROM ANOTHER PLAYER: SONGS NO LONGER COME IN TWICE, STARS AND PLAYLISTS STAY",
       "type": "bug",
-      "status": "testing",
+      "status": "done",
       "note": "The first task of most new users, tried with the real code in every order: import first or music folder first, the same place, an old Mac with another user name, a PC, a replaced drive. What went wrong before: when the import came first, every song was there twice, with the stars on the dead one; a library from a PC ended with \"Added 0\"; Quit during the first scan lost the stars and playlists of the import. All of that is repaired, and a second import a week later doubles nothing.",
       "commits": [
         "c50f8def",
@@ -90,13 +90,13 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-30T20:15:12Z"
+      "updated": "2026-12-31T00:57:32Z"
     },
     {
       "id": "ALL-89",
       "title": "EVERYDAY LIFE WITH 12,000 SONGS ON THE IPHONE",
       "type": "bug",
-      "status": "testing",
+      "status": "done",
       "note": "450 random rounds with queues and playlists found no fault. Repaired: a heart or a new title that a sync brings from the Mac is shown in the queue and in Now Playing at once; a smart playlist of \"60 minutes\" is no longer empty when its first song is longer than that; a space added by the keyboard no longer makes a rule find nothing.",
       "commits": [
         "16d84ee7",
@@ -107,7 +107,7 @@
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-30T20:15:12Z"
+      "updated": "2026-12-31T00:57:32Z"
     },
     {
       "id": "ALL-85",
@@ -273,7 +273,7 @@
       "id": "ALL-78",
       "title": "THE FIRST SCAN IS SMOOTHER: THE WINDOW STANDS STILL FAR LESS",
       "type": "polish",
-      "status": "done",
+      "status": "doing",
       "note": "While 12,000 songs were scanned on a slow real Mac, the window stood still for 37 seconds in all with the song list open; now it is 7. On the other pages it is between a third and a half of before, and the scan itself ends a little sooner. The songs come in larger steps, at most four seconds apart. Every song is there at the end, in the same order. Single pauses of about a quarter of a second remain.",
       "commits": [
         "07b74d6c",
@@ -321,15 +321,16 @@
       "title": "One version of the app with everything together",
       "type": "test",
       "status": "done",
-      "note": "All parts of the app are joined into one version. The fortieth version passed every test on the Mac and on the iPhone and is kept as the safe one. New repairs come on top only when they pass the same tests.",
-      "updated": "2026-12-30T18:59:45Z",
+      "note": "All parts of the app are joined into one version. The forty-third version passed every test on the Mac and on the iPhone and is kept as the safe one. New repairs come on top only when they pass the same tests.",
+      "updated": "2026-12-31T00:57:32Z",
       "commits": [
         "4989b28e",
         "134715f1",
         "378d75e3",
         "6cc95575",
         "8a232199",
-        "be4f9e47"
+        "be4f9e47",
+        "eddd2e06"
       ],
       "media": [],
       "comments": []
