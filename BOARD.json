@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-31T17:23:58Z",
+  "updated": "2026-12-31T21:22:43Z",
   "now": "Version 1.1 is complete: the forty-seventh version (4ecabeb3) passed all tests on the Mac and the iPhone on 31 December. The code stands still. Start with CLOUD-REPORT.md.",
   "limits": {
-    "at": "2026-12-31T17:22:32Z",
-    "window": 0,
+    "at": "2026-12-31T21:22:12Z",
+    "window": 4,
     "reset": "2026-12-31T22:20:00Z",
-    "week": 75
+    "week": 76
   },
   "cards": [
     {
@@ -14,8 +14,8 @@
       "title": "VERSION 1.1 STANDS STILL. THE REPORT IS CLOUD-REPORT.md ON claude/all",
       "type": "test",
       "status": "done",
-      "note": "The forty-seventh version, 4ecabeb3, passed every test on the Mac and the iPhone. What changed: scanning no longer ends the app, a library always opens, nothing comes in twice when somebody switches over from another player, stars and playlists stay with the songs on drives, and Mac and iPhone sync through gaps in the Wi-Fi. Proven: the update from the version in the store with both real apps, 15,584 songs, nothing lost, no music file changed; and thousands of random rounds with edits, drives and syncs. Open: the window hesitates when you click during a first scan, and the Mac app forgets the queue and the volume when it is quit, as before. Risky: about 150 repairs came in on the last night, and nobody has lived with them. Please try the eight things in the report yourself, first of all the first start with a copy of your own library.",
-      "updated": "2026-12-31T10:25:21Z",
+      "note": "The forty-seventh version, 4ecabeb3, passed every test on the Mac and the iPhone. What changed: scanning no longer ends the app, a library always opens, nothing comes in twice when somebody switches over from another player, stars and playlists stay with the songs on drives, and Mac and iPhone sync through gaps in the Wi-Fi. Proven: the update from the version in the store with both real apps, 15,584 songs, nothing lost, no music file changed; and thousands of random rounds with edits, drives and syncs. Open: the window hesitates when you click during a first scan, and the Mac app forgets the queue and the volume when it is quit, as before. Risky: about 150 repairs came in on the last night, and nobody has lived with them. Please try the seven things in the report yourself, none of them needs an iPhone, first of all the first start with a copy of your own library.",
+      "updated": "2026-12-31T21:22:43Z",
       "commits": [
         "4989b28e",
         "134715f1",

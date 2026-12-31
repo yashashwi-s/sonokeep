@@ -68,11 +68,12 @@ Most random tests run the real code on Linux with stand-ins for Apple's parts. T
 1. The first start with a copy of your own library from 1.0.1.
 2. An import from Apple Music, once before and once after the music folder is added.
 3. An external drive: pull it, rename it, connect it again.
-4. Pairing and the first sync with a real iPhone. Switch the Wi-Fi off for a minute in between.
-5. Headphones pulled out while a song plays, on both devices.
-6. App Store build: drop one single song on the window, quit, start, play it.
-7. The theater: jog disc while playing and paused, radio, messages over it, output menu.
-8. Two windows while the library is switched. Year in Review on 1 January.
+4. Headphones pulled out of the Mac while a song plays.
+5. App Store build: drop one single song on the window, quit, start, play it.
+6. The theater: jog disc while playing and paused, radio, messages over it, output menu.
+7. Two windows while the library is switched. Year in Review on 1 January.
+
+Nothing here needs an iPhone. Pairing, the first sync and pulled-out headphones on the phone were tried only with the simulator and stand-ins. Somebody with an iPhone could try them before the launch.
 
 ## Other keys and habits than in 1.0.1
 
