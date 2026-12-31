@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-31T06:32:03Z",
-  "now": "The code of 1.1 stands still since 12:00. Only faults that lose data, end the app or meet everybody on the first day are still repaired. The report is written: CLOUD-REPORT.md. On 1 January the app is read once more with fresh eyes.",
+  "updated": "2026-12-31T07:16:07Z",
+  "now": "The code of 1.1 stands still. The forty-sixth version goes to the Mac and the iPhone for its check at 14:00; it holds the last small repairs. The report is CLOUD-REPORT.md.",
   "limits": {
-    "at": "2026-12-31T06:26:19Z",
-    "window": 17,
-    "reset": "2026-12-31T06:30:00Z",
-    "week": 74
+    "at": "2026-12-31T07:13:49Z",
+    "window": 3,
+    "reset": "2026-12-31T11:30:00Z",
+    "week": 75
   },
   "cards": [
     {
@@ -94,6 +94,20 @@
       "media": [],
       "comments": [],
       "updated": "2026-12-31T00:57:32Z"
+    },
+    {
+      "id": "ALL-92",
+      "title": "READ WITH THE EYES OF APPLE'S REVIEW, AND A SLEEP TIMER THAT LET THE NEXT ALBUM THROUGH",
+      "type": "bug",
+      "status": "testing",
+      "note": "Two readers went through both apps as Apple's review and as a first-time user. Repaired: the radio filter for lossless stations is hidden when there are none, the limits for hearing name their sources, and Settings has a place to restore. A test that failed once showed a real fault: on a busy machine the first moment of the next album could be heard with Sleep at the End of the Album. Not yet built and tested on the Mac and the iPhone.",
+      "commits": [
+        "c206bfd5",
+        "9e190df0"
+      ],
+      "media": [],
+      "comments": [],
+      "updated": "2026-12-31T07:16:07Z"
     },
     {
       "id": "ALL-88",
