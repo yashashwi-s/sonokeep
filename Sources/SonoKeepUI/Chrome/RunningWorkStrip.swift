@@ -5,6 +5,8 @@ import SwiftUI
 struct RunningWorkStrip: View {
     static let rowHeight: CGFloat = 30
     static let mostRows = 3
+    /// Each count makes the window lay itself out again. Four times a second that kept the main thread busy during a whole scan.
+    static let secondsBetweenCounts = 1.0
 
     @ObservedObject var work: RunningWork
     @Environment(\.skPalette) private var palette
@@ -45,7 +47,7 @@ private struct RunningWorkRow: View {
                 .layoutPriority(-1)
             // The numbers are read here and nowhere else, so counting redraws this line and not the window.
             if windowVisible {
-                TimelineView(.periodic(from: item.startedAt, by: 0.25)) { _ in
+                TimelineView(.periodic(from: item.startedAt, by: RunningWorkStrip.secondsBetweenCounts)) { _ in
                     progress(item.counter.count)
                 }
             } else {
