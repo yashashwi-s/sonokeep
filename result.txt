@@ -1,0 +1,11 @@
+mac: build success, tests failure
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepUITests/PackLabTests.swift:9: error: -[SonoKeepUITests.PackLabTests testPackages] : failed - lab: only for its numbers
+lab: error:    4s copy 0
+lab: error:    9s Xcode 26.6 | Build version 17F113 | 26.7.3 | 26.5 | 26.5 | 
+lab: error:   18s project: 1 s/FLACBlockSizeTests.swift" | 	- Target "SonoKeepMobileTests" has a missing source directory "/tmp/pack/sonokeep/Tests/SonoKeepAudioTests/SongFormatDecodingTests.swift" | 	- Target "SonoKeepMobileTests" has a missing source directory "/tmp/pack/sonokeep/Tests/SonoKeepAudioTests/PhoneCutFadeTests.swift" | 
+lab: error:   18s xcodegen: 0
+lab: error:   20s iPhone release for a device ended with 66; xcodebuild: error: 'iOS/SonoKeepMobile.xcodeproj' does not exist.
+lab: error: 2420s direct warnings: 
+lab: error: 2420s direct: package-app.sh release ended with 99; 0 kinds of warnings; too long
+lab: error: 2420s end
+No crash report was written: the tests failed without a crash.
