@@ -245,14 +245,15 @@ public actor MusicBrainzClient {
     }
 
     /// MusicBrainz answers 503 when it is busy or asked too quickly, and expects the app to try again a little later.
+    /// On bad days it does so to four requests of five, so this goes on for about twenty seconds.
     private func musicBrainzResponse(for url: URL) async throws -> HTTPResponse {
         var attempt = 1
         while true {
             try await enforceMusicBrainzRateLimit()
             let response = try await httpClient.get(url: url, headers: musicBrainzHeaders())
-            guard response.statusCode == 503, attempt < 3 else { return response }
+            guard response.statusCode == 503, attempt < 10 else { return response }
             let requested = HTTPUtilities.parseRetryAfter(response.headerValue(for: "Retry-After"), now: nowProvider())
-            try await sleepHandler(min(15, max(Double(attempt) * 2, requested ?? 0)))
+            try await sleepHandler(min(15, max(Double((attempt + 2) / 3), requested ?? 0)))
             attempt += 1
         }
     }
@@ -356,8 +357,11 @@ public actor MusicBrainzClient {
                         musicBrainzRecordingID: rec.id,
                         musicBrainzReleaseID: release.id,
                         musicBrainzArtistID: recArtistIDs.first,
-                        coverArtURL: "https://coverartarchive.org/release/\(release.id)/front-500",
-                        durationSeconds: trackInfo?.length.map { Double($0) / 1000.0 } ?? recDuration
+                        // Many editions have no picture of their own. The archive then has the one of the album.
+                        coverArtURL: release.releaseGroup?.id.map { "https://coverartarchive.org/release-group/\($0)/front-1200" }
+                            ?? "https://coverartarchive.org/release/\(release.id)/front-500",
+                        durationSeconds: trackInfo?.length.map { Double($0) / 1000.0 } ?? recDuration,
+                        isStudioAlbum: release.isStudioAlbum
                     ))
                 }
             } else {
@@ -758,12 +762,20 @@ private struct MBRecordingReleaseDTO: Decodable {
     let artistCredit: [MBArtistCredit]?
     let labelInfo: [MBLabelInfoDTO]?
     let media: [MBMediumDTO]?
+    let status: String?
+    let releaseGroup: MBReleaseGroupDTO?
+
+    var isStudioAlbum: Bool? {
+        guard let releaseGroup, let kind = releaseGroup.primaryType else { return nil }
+        return kind == "Album" && (releaseGroup.secondaryTypes ?? []).isEmpty && (status ?? "Official") == "Official"
+    }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, date, country, barcode, media
+        case id, title, date, country, barcode, media, status
         case trackCount = "track-count"
         case artistCredit = "artist-credit"
         case labelInfo = "label-info"
+        case releaseGroup = "release-group"
     }
 }
 
@@ -835,10 +847,14 @@ private struct MBReleaseGroupDTO: Decodable {
     let firstReleaseDate: String?
     let genres: [MBGenreOrTag]?
     let tags: [MBGenreOrTag]?
+    let primaryType: String?
+    let secondaryTypes: [String]?
 
     enum CodingKeys: String, CodingKey {
         case id, genres, tags
         case firstReleaseDate = "first-release-date"
+        case primaryType = "primary-type"
+        case secondaryTypes = "secondary-types"
     }
 }
 

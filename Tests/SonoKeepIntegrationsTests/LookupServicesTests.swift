@@ -158,6 +158,84 @@ final class LookupServicesTests: XCTestCase {
         XCTAssertEqual(waits.value, [5, 5])
     }
 
+    func testMusicBrainzThatStaysBusyIsNotAskedForever() async throws {
+        let waits = LockedBox<[TimeInterval]>([])
+        let http = MockHTTPClient { HTTPResponse(statusCode: 503, headers: ["Retry-After": "1"], data: Data(), url: $0.url) }
+        let client = MusicBrainzClient(
+            httpClient: http, minRequestInterval: 0, sleepHandler: { seconds in waits.withValue { $0.append(seconds) } }
+        )
+        do {
+            _ = try await client.searchReleases(album: "Moon Safari", artist: "Air")
+            XCTFail("Busy is not an empty answer")
+        } catch SonoKeepError.networkError(let detail) {
+            XCTAssertTrue(detail.contains("HTTP 503"))
+        }
+        XCTAssertEqual(waits.value, [1, 1, 1, 2, 2, 2, 3, 3, 3])
+    }
+
+    /// "So What" has more than twenty recordings, and the original one is the last of them. A pressing of 2009 stood first.
+    func testTheSongsOwnEditionComesBeforeNewPressingsAndCollections() async throws {
+        func recording(_ id: String, _ release: String, _ date: String, kind: String = "Album", also: String = "") -> String {
+            """
+            { "id": "\(id)", "title": "So What", "score": 100, "length": 562000, "artist-credit": [{ "name": "Miles Davis" }],
+              "releases": [{ "id": "r-\(id)", "title": "\(release)", "date": "\(date)", "status": "Official",
+                "release-group": { "id": "g-\(id)", "primary-type": "\(kind)", "secondary-types": [\(also)] },
+                "media": [{ "position": 1, "track": [{ "number": "1", "title": "So What" }] }] }] }
+            """
+        }
+        let all = [
+            recording("new", "Kind of Blue", "2009"), recording("single", "So What", "1958", kind: "Single"),
+            recording("best", "Jazz Hits", "1957", also: "\"Compilation\""), recording("autumn", "Kind of Blue", "1959-11-02"),
+            recording("undated", "Kind of Blue", "1959"), recording("old", "Kind of Blue", "1959-08-17")
+        ].joined(separator: ",")
+        let http = MockHTTPClient { MockHTTPClient.jsonResponse("{\"recordings\":[\(all)]}", url: $0.url) }
+        let matcher = AutoTagMatcher(musicBrainzClient: MusicBrainzClient(httpClient: http, minRequestInterval: 0))
+        func first(_ track: Track) async throws -> AutoTagCandidate? { try await matcher.lookUp(track, for: track).first?.candidate }
+
+        let bare = Track(filePath: "/a.mp3", durationSeconds: 562, title: "So What", artists: ["Miles Davis"])
+        let original = try await first(bare)
+        XCTAssertEqual(original?.musicBrainzReleaseID, "r-old", "Without an album: the oldest album, and not a single or a collection")
+        XCTAssertEqual(original?.coverArtURL, "https://coverartarchive.org/release-group/g-old/front-1200")
+        XCTAssertTrue(http.recordedRequests.first?.url?.absoluteString.contains("limit=100") == true)
+
+        var later = bare
+        (later.album, later.year) = ("Kind of Blue", 2009)
+        let own = try await first(later)
+        XCTAssertEqual(own?.musicBrainzReleaseID, "r-new", "A song that names its edition gets that one")
+    }
+
+    func testANewPressingDoesNotReplaceTheYearByItself() throws {
+        let song = Track(filePath: "/a.mp3", title: "So What", artists: ["Miles Davis"], album: "Kind of Blue", year: 1959)
+        let found = AutoTagCandidate(
+            sourceName: "MusicBrainz", confidence: 1, title: "So What", artists: ["Miles Davis"], album: "Kind Of Blue",
+            year: 2009, releaseDate: "2009", trackNumber: 1
+        )
+        let matcher = AutoTagMatcher()
+        func ticked(_ track: Track) -> Set<TagField> { Set(matcher.buildDiffPlan(for: track, candidate: found).selectedItems.map(\.entry.field)) }
+        XCTAssertTrue(ticked(song).isDisjoint(with: [.year, .releaseDate]))
+        XCTAssertTrue(ticked(song).contains(.trackNumber))
+        var wrong = song
+        wrong.album = "Greatest Hits"
+        XCTAssertTrue(ticked(wrong).isSuperset(of: [.album, .year]), "Another album brings its own year")
+    }
+
+    func testAReleaseWithoutAPictureTakesTheOneOfItsAlbum() async throws {
+        let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")!
+        let release = "c6102664-c9e6-438e-aff7-936a1f82d16e", album = URL(string: "https://coverartarchive.org/release-group/g/front-1200")
+        func client(_ albumHasOne: Bool) -> CoverArtArchiveClient {
+            CoverArtArchiveClient(httpClient: MockHTTPClient { request in
+                let isAlbum = request.url?.path.contains("release-group") == true
+                return HTTPResponse(
+                    statusCode: isAlbum && albumHasOne ? 200 : 404, headers: ["Content-Type": "image/png"], data: isAlbum ? png : Data(), url: request.url
+                )
+            })
+        }
+        let picture = try await client(true).frontCover(releaseMBID: release, otherwise: album)
+        XCTAssertEqual(picture?.data, png)
+        let nothing = try await client(false).frontCover(releaseMBID: release, otherwise: album)
+        XCTAssertNil(nothing, "No picture anywhere is not a fault of the service")
+    }
+
     func testMusicBrainzReleaseLookupAndAcoustID() async throws {
         let releaseJSON = """
         {

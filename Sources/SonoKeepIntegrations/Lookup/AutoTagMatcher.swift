@@ -366,12 +366,22 @@ public final class AutoTagMatcher: Sendable {
             return ScoredAutoTagCandidate(candidate: cand, breakdown: breakdown)
         }
 
-        return scored.sorted { lhs, rhs in
-            if abs(lhs.breakdown.finalScore - rhs.breakdown.finalScore) > 0.0001 {
-                return lhs.breakdown.finalScore > rhs.breakdown.finalScore
-            }
-            return lhs.candidate.sourceName < rhs.candidate.sourceName
-        }
+        return scored.sorted { Self.rank($0, for: track).lexicographicallyPrecedes(Self.rank($1, for: track)) }
+    }
+
+    /// Well known songs match dozens of editions equally well. The one of the song's own year comes first, then the album
+    /// itself before collections and singles, then the oldest: nobody wants the year of a new pressing by default.
+    private static func rank(_ match: ScoredAutoTagCandidate, for track: Track) -> [Double] {
+        let candidate = match.candidate
+        // 1959-08-17 as 19590817, and a year alone as 19599999: after the days of the same year.
+        let digits = (candidate.releaseDate ?? candidate.year.map(String.init) ?? "").filter(\.isNumber).prefix(8)
+        return [
+            -(match.breakdown.finalScore * 1_000).rounded(),
+            track.year != nil && candidate.year == track.year ? 0 : 1,
+            candidate.isStudioAlbum == true ? 0 : 1,
+            Double(digits + String(repeating: "9", count: 8 - digits.count)) ?? .infinity,
+            candidate.sourceName == "Discogs" ? 1 : 0
+        ]
     }
 
     /// Asks the chosen services about `query` at the same time and ranks their answers against `track`.
@@ -398,7 +408,7 @@ public final class AutoTagMatcher: Sendable {
                 }
             }
             if useMusicBrainz, let musicBrainzClient {
-                ask { try await musicBrainzClient.searchRecordings(title: title, artist: artist, album: album, isrc: isrc, limit: 10) }
+                ask { try await musicBrainzClient.searchRecordings(title: title, artist: artist, album: album, isrc: isrc, limit: 100) }
             }
             if let chromaprint, chromaprint.durationSeconds > 0, !acoustIDAPIKey.isEmpty, let musicBrainzClient {
                 let (fingerprint, seconds) = chromaprint
@@ -418,7 +428,7 @@ public final class AutoTagMatcher: Sendable {
         if found.isEmpty {
             for case .failure(let error) in answers { throw error }
         }
-        return combineAndRank(candidates: found, for: track)
+        return Array(combineAndRank(candidates: found, for: track).prefix(50))
     }
 
     // MARK: - Field-Level Diff Generation
@@ -430,6 +440,9 @@ public final class AutoTagMatcher: Sendable {
         includedFields: Set<TagField>? = nil
     ) -> AutoTagDiffPlan {
         var items: [SelectableTagDiffItem] = []
+        // The same album, only a newer edition: the song keeps its older year unless the listener ticks the new one.
+        let isNewPressing = track.year.map { $0 < candidate.year ?? 0 } ?? false
+            && Self.normalizeForComparison(track.album) == Self.normalizeForComparison(candidate.album ?? "")
 
         func appendIfChanged(
             field: TagField,
@@ -451,7 +464,7 @@ public final class AutoTagMatcher: Sendable {
                 oldValue: trimmedOld,
                 newValue: rawNew
             )
-            let isSelected = includedFields.map { $0.contains(field) } ?? true
+            let isSelected = includedFields.map { $0.contains(field) } ?? !(isNewPressing && [.year, .releaseDate].contains(field))
             items.append(SelectableTagDiffItem(entry: entry, isSelected: isSelected))
         }
 
@@ -561,7 +574,8 @@ public final class AutoTagMatcher: Sendable {
             musicBrainzArtistID: base.musicBrainzArtistID ?? other.musicBrainzArtistID,
             discogsReleaseID: base.discogsReleaseID ?? other.discogsReleaseID,
             coverArtURL: base.coverArtURL ?? other.coverArtURL,
-            durationSeconds: base.durationSeconds ?? other.durationSeconds
+            durationSeconds: base.durationSeconds ?? other.durationSeconds,
+            isStudioAlbum: base.isStudioAlbum ?? other.isStudioAlbum
         )
     }
 }

@@ -241,6 +241,7 @@ public struct CoverLookupRequest: Identifiable, Hashable, Sendable {
 
 /// Fetches candidate cover matches from MusicBrainz + Cover Art Archive without mutating any tracks or files.
 public enum CoverLookupService {
+    /// Throws when no cover was found and a service couldn't be asked, so "no covers" always means there are none.
     public static func fetchCandidates(
         album: String?,
         artist: String?,
@@ -248,8 +249,8 @@ public enum CoverLookupService {
         musicBrainzClient: MusicBrainzClient,
         coverArtClient: CoverArtArchiveClient,
         maxReleases: Int = 5
-    ) async -> [CoverMatchCandidate] {
-        struct ReleaseSeed {
+    ) async throws -> [CoverMatchCandidate] {
+        struct ReleaseSeed: Sendable {
             let mbid: String
             let title: String
             let artist: String
@@ -258,32 +259,25 @@ public enum CoverLookupService {
             let score: Int?
         }
 
+        func filled(_ text: String?) -> String? {
+            let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return trimmed.isEmpty ? nil : trimmed
+        }
+        let cleanAlbum = filled(album), cleanArtist = filled(artist)
         var seeds: [ReleaseSeed] = []
         var seenMBIDs: Set<String> = []
+        var problem: Error?
 
-        if let existing = existingReleaseMBID?.trimmingCharacters(in: .whitespacesAndNewlines), !existing.isEmpty {
+        if let existing = filled(existingReleaseMBID) {
             seenMBIDs.insert(existing)
-            seeds.append(ReleaseSeed(
-                mbid: existing,
-                title: album ?? "",
-                artist: artist ?? "",
-                year: nil,
-                country: nil,
-                score: 100
-            ))
+            seeds.append(ReleaseSeed(mbid: existing, title: album ?? "", artist: artist ?? "", year: nil, country: nil, score: 100))
         }
 
-        let trimmedAlbum = album?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedArtist = artist?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanAlbum = (trimmedAlbum?.isEmpty == false) ? trimmedAlbum : nil
-        let cleanArtist = (trimmedArtist?.isEmpty == false) ? trimmedArtist : nil
-
         if cleanAlbum != nil || cleanArtist != nil {
-            if let releases = try? await musicBrainzClient.searchReleases(
-                album: cleanAlbum,
-                artist: cleanArtist,
-                limit: max(1, maxReleases + 2)
-            ) {
+            do {
+                let releases = try await musicBrainzClient.searchReleases(
+                    album: cleanAlbum, artist: cleanArtist, limit: max(1, maxReleases * 3)
+                )
                 for release in releases where seenMBIDs.insert(release.id).inserted {
                     seeds.append(ReleaseSeed(
                         mbid: release.id,
@@ -294,41 +288,51 @@ public enum CoverLookupService {
                         score: release.score
                     ))
                 }
+            } catch {
+                problem = error
             }
         }
 
         var candidates: [CoverMatchCandidate] = []
         var seenHashes: Set<String> = []
 
-        for seed in seeds.prefix(maxReleases) {
-            if Task.isCancelled { break }
-            guard let manifest = try? await coverArtClient.fetchManifest(releaseMBID: seed.mbid),
-                  let front = manifest.frontCover ?? manifest.images.first else {
-                continue
+        // Many editions have no picture: ask about a few at once, and about the next few as long as covers are missing.
+        for start in stride(from: 0, to: seeds.count, by: max(1, maxReleases)) {
+            guard candidates.count < maxReleases, !Task.isCancelled else { break }
+            let some = Array(seeds[start..<min(seeds.count, start + max(1, maxReleases))])
+            var answers = [Result<EmbeddedArtwork?, Error>?](repeating: nil, count: some.count)
+            await withTaskGroup(of: (Int, Result<EmbeddedArtwork?, Error>).self) { group in
+                for (place, seed) in some.enumerated() {
+                    group.addTask {
+                        do { return (place, .success(try await coverArtClient.frontCover(releaseMBID: seed.mbid, otherwise: nil))) }
+                        catch { return (place, .failure(error)) }
+                    }
+                }
+                for await (place, answer) in group { answers[place] = answer }
             }
-            guard let downloaded = try? await coverArtClient.downloadImage(from: front, preferredSize: .thumbnail1200),
-                  let info = ArtworkManager.inspectImage(downloaded.data) else {
-                continue
+            for (seed, answer) in zip(some, answers) {
+                if case .failure(let error)? = answer { problem = problem ?? error }
+                guard candidates.count < maxReleases, let art = try? answer?.get(), let info = ArtworkManager.inspectImage(art.data),
+                      seenHashes.insert(info.sha256).inserted else { continue }
+                candidates.append(CoverMatchCandidate(
+                    id: "\(seed.mbid)-\(info.sha256.prefix(12))",
+                    source: .coverArtArchive,
+                    albumTitle: seed.title.isEmpty ? (cleanAlbum ?? String(localized: "Untitled Album")) : seed.title,
+                    artistName: seed.artist.isEmpty ? (cleanArtist ?? String(localized: "Unknown Artist")) : seed.artist,
+                    year: seed.year,
+                    releaseMBID: seed.mbid,
+                    width: info.width,
+                    height: info.height,
+                    mimeType: info.mimeType,
+                    imageData: art.data,
+                    sha256: info.sha256,
+                    score: seed.score,
+                    note: seed.country
+                ))
             }
-            guard seenHashes.insert(info.sha256).inserted else { continue }
-
-            candidates.append(CoverMatchCandidate(
-                id: "\(seed.mbid)-\(info.sha256.prefix(12))",
-                source: .coverArtArchive,
-                albumTitle: seed.title.isEmpty ? (cleanAlbum ?? String(localized: "Untitled Album")) : seed.title,
-                artistName: seed.artist.isEmpty ? (cleanArtist ?? String(localized: "Unknown Artist")) : seed.artist,
-                year: seed.year,
-                releaseMBID: seed.mbid,
-                width: info.width,
-                height: info.height,
-                mimeType: info.mimeType,
-                imageData: downloaded.data,
-                sha256: info.sha256,
-                score: seed.score,
-                note: seed.country
-            ))
         }
 
+        if candidates.isEmpty, let problem { throw problem }
         return candidates
     }
 }
@@ -416,13 +420,19 @@ public final class CoverMatchPreviewModel: ObservableObject, Identifiable {
         errorMessage = nil
         statusMessage = nil
 
-        let fetched = await CoverLookupService.fetchCandidates(
-            album: albumQ.isEmpty ? nil : albumQ,
-            artist: artistQ.isEmpty ? nil : artistQ,
-            existingReleaseMBID: (albumQ == (req.searchAlbum ?? req.displayTitle)) ? req.existingReleaseMBID : nil,
-            musicBrainzClient: musicBrainzClient,
-            coverArtClient: coverArtClient
-        )
+        var fetched: [CoverMatchCandidate] = []
+        var problem: Error?
+        do {
+            fetched = try await CoverLookupService.fetchCandidates(
+                album: albumQ.isEmpty ? nil : albumQ,
+                artist: artistQ.isEmpty ? nil : artistQ,
+                existingReleaseMBID: (albumQ == (req.searchAlbum ?? req.displayTitle)) ? req.existingReleaseMBID : nil,
+                musicBrainzClient: musicBrainzClient,
+                coverArtClient: coverArtClient
+            )
+        } catch {
+            problem = error
+        }
         guard number == searchNumber else { return }
         isSearching = false
 
@@ -438,8 +448,11 @@ public final class CoverMatchPreviewModel: ObservableObject, Identifiable {
         if selectedCandidateID == nil || !merged.contains(where: { $0.id == selectedCandidateID }) {
             selectedCandidateID = merged.first?.id
         }
-        if merged.isEmpty {
-            errorMessage = String(localized: "No matching covers found on Cover Art Archive. Try adjusting the query or choosing a local image.")
+        let nothingFound = String(localized: "No matching covers found on Cover Art Archive. Try adjusting the query or choosing a local image.")
+        if let problem {
+            errorMessage = UserFacingErrorFormatter.format(problem, fallback: nothingFound)
+        } else if merged.isEmpty {
+            errorMessage = nothingFound
         }
     }
 

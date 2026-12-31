@@ -171,6 +171,32 @@ final class ToolPageTests: XCTestCase {
         }
     }
 
+    private struct Busy: HTTPClientProtocol {
+        func send(_ request: URLRequest) async throws -> HTTPResponse {
+            HTTPResponse(statusCode: 503, headers: [:], data: Data(), url: request.url)
+        }
+    }
+
+    /// MusicBrainz is often too busy to answer. The page then said there were no covers for the album.
+    func testABusyServiceIsNotTheSameAsNoCovers() async {
+        func message(from http: HTTPClientProtocol) async -> String? {
+            let request = CoverLookupRequest(
+                scope: .album(album: "Moon Safari", albumArtist: "Air"), displayTitle: "Moon Safari", displayArtist: "Air", searchAlbum: "Moon Safari"
+            )
+            let model = CoverMatchPreviewModel(
+                requests: [request],
+                musicBrainzClient: MusicBrainzClient(httpClient: http, minRequestInterval: 0, sleepHandler: { _ in }),
+                coverArtClient: CoverArtArchiveClient(httpClient: http)
+            )
+            await model.searchOnlineCandidates()
+            XCTAssertFalse(model.isSearching)
+            return model.errorMessage
+        }
+        let busy = await message(from: Busy()), nothing = await message(from: NothingFound())
+        XCTAssertEqual(busy, "The service is busy. Wait a moment, then try again.")
+        XCTAssertEqual(nothing?.hasPrefix("No matching covers found"), true)
+    }
+
     /// Its covers stood under the album chosen meanwhile, the first one selected, and Return put it into those songs.
     func testASearchForCoversOfAnAlbumLeftMeanwhileSaysNothing() async {
         let requests = ["First", "Second"].map {

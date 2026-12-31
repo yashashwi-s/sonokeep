@@ -108,13 +108,13 @@ public struct AutoTagWizardView: View {
                         candidateListPanel
                     }
                     .padding(12)
-                    .frame(minWidth: 230, idealWidth: 360)
+                    .frame(minWidth: 230, idealWidth: 360, maxHeight: .infinity, alignment: .top)
 
                     VStack(spacing: 10) {
                         diffPlanPanel(for: track)
                     }
                     .padding(12)
-                    .frame(minWidth: 240, idealWidth: 440)
+                    .frame(minWidth: 240, idealWidth: 440, maxHeight: .infinity, alignment: .top)
                 }
             } else if isLoadingTracks, explicitTrackIDs?.isEmpty == false {
                 Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -876,23 +876,12 @@ public struct AutoTagWizardView: View {
         func isStillChosen() -> Bool { selectedCandidateID == candidate.id }
 
         do {
-            if let mbid = candidate.musicBrainzReleaseID, !mbid.isEmpty {
-                let manifest = try await appState.coverArtClient.fetchManifest(releaseMBID: mbid)
-                if let front = manifest.frontCover ?? manifest.images.first {
-                    let art = try await appState.coverArtClient.downloadImage(from: front, preferredSize: .thumbnail1200)
-                    guard isStillChosen() else { return }
-                    self.fetchedCoverArt = art
-                    return
-                }
-            }
-            if let rawURL = candidate.coverArtURL, let url = URL(string: rawURL) {
-                let art = try await appState.coverArtClient.downloadImage(url: url, kind: .frontCover)
-                guard isStillChosen() else { return }
-                self.fetchedCoverArt = art
-                return
-            }
+            let art = try await appState.coverArtClient.frontCover(
+                releaseMBID: candidate.musicBrainzReleaseID, otherwise: candidate.coverArtURL.flatMap(URL.init(string:))
+            )
             guard isStillChosen() else { return }
-            coverArtMessage = String(localized: "No cover art found for this release.")
+            fetchedCoverArt = art
+            if art == nil { coverArtMessage = String(localized: "No cover art found for this release.") }
         } catch {
             guard isStillChosen() else { return }
             coverArtMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not download cover art."))

@@ -174,6 +174,23 @@ public actor CoverArtArchiveClient {
         )
     }
 
+    /// The front cover of a release, or the picture at `otherwise` when the release has none of its own.
+    /// `nil` when neither exists.
+    public func frontCover(releaseMBID: String?, otherwise fallback: URL?) async throws -> EmbeddedArtwork? {
+        if let releaseMBID, !releaseMBID.isEmpty {
+            let manifest = try await fetchManifest(releaseMBID: releaseMBID)
+            if let front = manifest.frontCover ?? manifest.images.first {
+                return try await downloadImage(from: front, preferredSize: .thumbnail1200)
+            }
+        }
+        guard let fallback else { return nil }
+        do {
+            return try await downloadImage(url: fallback, kind: .frontCover)
+        } catch SonoKeepError.networkError(let detail) where detail.hasSuffix("HTTP 404") {
+            return nil
+        }
+    }
+
     /// Downloads artwork bytes for a `CoverArtItem` and returns an `EmbeddedArtwork` with detected MIME type & pixel dimensions.
     public func downloadImage(
         from item: CoverArtItem,

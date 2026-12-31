@@ -474,6 +474,8 @@ public struct AutoTagCandidate: Codable, Sendable, Hashable, Identifiable {
     public var discogsReleaseID: String?
     public var coverArtURL: String?
     public var durationSeconds: Double?
+    /// An official album, and not a single, a compilation or a concert. `nil` when the service doesn't say.
+    public var isStudioAlbum: Bool?
 
     public init(
         id: UUID = UUID(),
@@ -499,7 +501,8 @@ public struct AutoTagCandidate: Codable, Sendable, Hashable, Identifiable {
         musicBrainzArtistID: String? = nil,
         discogsReleaseID: String? = nil,
         coverArtURL: String? = nil,
-        durationSeconds: Double? = nil
+        durationSeconds: Double? = nil,
+        isStudioAlbum: Bool? = nil
     ) {
         self.id = id
         self.sourceName = sourceName
@@ -525,6 +528,7 @@ public struct AutoTagCandidate: Codable, Sendable, Hashable, Identifiable {
         self.discogsReleaseID = discogsReleaseID
         self.coverArtURL = coverArtURL
         self.durationSeconds = durationSeconds
+        self.isStudioAlbum = isStudioAlbum
     }
 }
 
