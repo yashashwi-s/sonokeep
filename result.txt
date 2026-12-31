@@ -1,0 +1,10 @@
+mac: build success, tests failure
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepUITests/PackLabTests.swift:9: error: -[SonoKeepUITests.PackLabTests testPackages] : failed - lab: only for its numbers
+lab: error:    1s copy 0
+lab: error:    5s Xcode 26.6 | Build version 17F113 | 26.7.3 | 26.5 | 26.5 | 
+lab: error:   11s project: 0 Warning: Unknown key "knownRegions" in options will be ignored | ⚙️  Generating plists... | ⚙️  Generating project... | ⚙️  Writing project... | Created project at /tmp/pack/sonokeep/iOS/SonoKeepMobile.xcodeproj | 
+lab: error:   11s xcodegen: 0
+lab: error: 1007s iPhone release for a device ended with 0; ** BUILD SUCCEEDED **
+lab: error: 1008s end
+lab: error: 1008s iPhone app: 152M |   "CFBundleShortVersionString" => "1.1.0" |   "CFBundleVersion" => "1" |   "ITSAppUsesNonExemptEncryption" => false |   "MinimumOSVersion" => "17.0" |   "NSAppleMusicUsageDescription" => "SonoKeep can import local, DRM-free audio files you already own in the Music app." |   "NSLocalNetworkUsageDescription" => "SonoKeep uses your local network to sync with your Mac, control SonoKeep on your Mac remotely, transfer files over Wi-Fi, and connect to local music servers." |   "NSPhotoLibraryAddUsageDescription" => "SonoKeep saves the picture you share to your photo library." |   "UIBackgroundModes" => [ | SonoKeepShareExtension.appex | 1.1.0 | 1 | PrivacyInfo.xcprivacy | SonoKeepWidgets.appex | 1.1.0 | 1 | PrivacyInfo.xcprivacy | PrivacyInfo.xcprivacy | 
+No crash report was written: the tests failed without a crash.
