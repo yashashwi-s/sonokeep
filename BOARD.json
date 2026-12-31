@@ -1,11 +1,11 @@
 {
   "area": "all",
-  "updated": "2026-12-31T10:25:21Z",
+  "updated": "2026-12-31T17:23:58Z",
   "now": "Version 1.1 is complete: the forty-seventh version (4ecabeb3) passed all tests on the Mac and the iPhone on 31 December. The code stands still. Start with CLOUD-REPORT.md.",
   "limits": {
-    "at": "2026-12-31T10:25:05Z",
-    "window": 4,
-    "reset": "2026-12-31T11:30:00Z",
+    "at": "2026-12-31T17:22:32Z",
+    "window": 0,
+    "reset": "2026-12-31T22:20:00Z",
     "week": 75
   },
   "cards": [

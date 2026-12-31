@@ -44,6 +44,7 @@ Most random tests run the real code on Linux with stand-ins for Apple's parts. T
 
 - During a first scan the window hesitates for a quarter to three quarters of a second when you click, longer on a slow Mac.
 - Songs copied into a folder while SonoKeep is closed are found with Rescan, as in 1.0.1. A first solution called renamed songs missing and was taken out.
+- The message after a scan says "updated" for new songs in English, and counts the songs of a drive that came back twice. Only the message is wrong, not the library.
 - The Mac app forgets the queue, shuffle, repeat, its volume and the chosen output when it is quit, as in 1.0.1.
 - iPhone: songs from a music server are gone from the queue after a restart. Songs that were on the phone before pairing can show twice. Choosing less music does not offer to remove what is there.
 - If two phones change the same field of a song between two syncs, one change is lost. A playlist above about 37,000 songs does not sync.
