@@ -1733,6 +1733,84 @@ private struct AlbumGridCard: View, Equatable {
         return canvasSRGB
     }
 
+    // The two layers over the cover stand on their own: inside the body they are too much for the compiler of Xcode 27.
+
+    private var editionsBadge: some View {
+        VStack {
+            HStack {
+                Spacer()
+                Menu {
+                    ForEach(editions) { ed in
+                        Button {
+                            onSelectEdition?(ed)
+                        } label: {
+                            let yearPart = ed.year.map { " (\($0))" } ?? ""
+                            let tier = ed.isHiRes ? " · " + String(localized: "Hi-Res") : (ed.isLossless ? " · " + String(localized: "Lossless") : "")
+                            if ed.id == album.id {
+                                Label("\(ed.album)\(yearPart)\(tier)", systemImage: "checkmark")
+                            } else {
+                                Text("\(ed.album)\(yearPart)\(tier)")
+                            }
+                        }
+                    }
+                } label: {
+                    Text("\(editions.count) ED.")
+                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(palette.ink)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2.5)
+                        .background(palette.background.opacity(0.92), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .strokeBorder(palette.hairline, lineWidth: 0.75)
+                        )
+                }
+                .menuStyle(.button).buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Switch between \(editions.count) collapsed local editions")
+                .accessibilityLabel("\(editions.count) editions available, choose edition")
+            }
+            Spacer()
+        }
+        .padding(6)
+    }
+
+    @ViewBuilder
+    private func hoverButtons(over resolvedEdgeInk: ArtworkEdgeInkResult) -> some View {
+        let useMonoInverted = (palette.preset == .studioMono && palette.accentColor == .system)
+        let queueGlyphIsLight = resolvedEdgeInk.overlayInkIsLight
+        let queueNeedsOpaque = resolvedEdgeInk.overlayNeedsBacking
+        let queueGlyphColor: Color = queueGlyphIsLight ? .white : .black
+        let queueBackingColor: Color = queueNeedsOpaque
+            ? (queueGlyphIsLight ? Color(white: 0.12) : Color(white: 0.94))
+            : (queueGlyphIsLight ? Color.black.opacity(0.62) : Color.white.opacity(0.80))
+        HStack(spacing: 5) {
+            Button(action: onPlay) {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(useMonoInverted ? palette.surface : palette.onFill)
+                    .frame(width: 26, height: 26)
+                    .background(useMonoInverted ? palette.ink : palette.buttonFillColor, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .help("Play Album")
+            .accessibilityLabel("Play \(album.album)")
+
+            Button(action: onQueue) {
+                Image(systemName: "text.badge.plus")
+                    .font(Font.caption.weight(.semibold))
+                    .foregroundStyle(queueGlyphColor)
+                    .frame(width: 26, height: 26)
+                    .background(queueBackingColor, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .help("Add Album to Queue")
+            .accessibilityLabel("Add \(album.album) to queue")
+        }
+        .padding(6)
+    }
+
     var body: some View {
         let canvasRGB = canvasSRGB
         let matteRGB = matteSRGB
@@ -1787,80 +1865,8 @@ private struct AlbumGridCard: View, Equatable {
                     )
                 }
 
-                if editions.count > 1 {
-                    VStack {
-                        HStack {
-                            Spacer()
-                            Menu {
-                                ForEach(editions) { ed in
-                                    Button {
-                                        onSelectEdition?(ed)
-                                    } label: {
-                                        let yearPart = ed.year.map { " (\($0))" } ?? ""
-                                        let tier = ed.isHiRes ? " · " + String(localized: "Hi-Res") : (ed.isLossless ? " · " + String(localized: "Lossless") : "")
-                                        if ed.id == album.id {
-                                            Label("\(ed.album)\(yearPart)\(tier)", systemImage: "checkmark")
-                                        } else {
-                                            Text("\(ed.album)\(yearPart)\(tier)")
-                                        }
-                                    }
-                                }
-                            } label: {
-                                Text("\(editions.count) ED.")
-                                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                                    .foregroundStyle(palette.ink)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2.5)
-                                    .background(palette.background.opacity(0.92), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                            .strokeBorder(palette.hairline, lineWidth: 0.75)
-                                    )
-                            }
-                            .menuStyle(.button).buttonStyle(.plain)
-                            .menuIndicator(.hidden)
-                            .fixedSize()
-                            .help("Switch between \(editions.count) collapsed local editions")
-                            .accessibilityLabel("\(editions.count) editions available, choose edition")
-                        }
-                        Spacer()
-                    }
-                    .padding(6)
-                }
-
-                if isHovering {
-                    let useMonoInverted = (palette.preset == .studioMono && palette.accentColor == .system)
-                    let queueGlyphIsLight = resolvedEdgeInk.overlayInkIsLight
-                    let queueNeedsOpaque = resolvedEdgeInk.overlayNeedsBacking
-                    let queueGlyphColor: Color = queueGlyphIsLight ? .white : .black
-                    let queueBackingColor: Color = queueNeedsOpaque
-                        ? (queueGlyphIsLight ? Color(white: 0.12) : Color(white: 0.94))
-                        : (queueGlyphIsLight ? Color.black.opacity(0.62) : Color.white.opacity(0.80))
-                    HStack(spacing: 5) {
-                        Button(action: onPlay) {
-                            Image(systemName: "play.fill")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(useMonoInverted ? palette.surface : palette.onFill)
-                                .frame(width: 26, height: 26)
-                                .background(useMonoInverted ? palette.ink : palette.buttonFillColor, in: Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .help("Play Album")
-                        .accessibilityLabel("Play \(album.album)")
-
-                        Button(action: onQueue) {
-                            Image(systemName: "text.badge.plus")
-                                .font(Font.caption.weight(.semibold))
-                                .foregroundStyle(queueGlyphColor)
-                                .frame(width: 26, height: 26)
-                                .background(queueBackingColor, in: Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .help("Add Album to Queue")
-                        .accessibilityLabel("Add \(album.album) to queue")
-                    }
-                    .padding(6)
-                }
+                if editions.count > 1 { editionsBadge }
+                if isHovering { hoverButtons(over: resolvedEdgeInk) }
             }
             .onHover { hovering in
                 isHovering = hovering
