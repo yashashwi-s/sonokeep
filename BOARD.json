@@ -1,12 +1,12 @@
 {
  "area": "all",
- "updated": "2026-12-29T11:38:28Z",
+ "updated": "2026-12-31T17:23:58Z",
  "now": "Four new warnings about copying to a drive are read twice and corrected in all six languages. Nothing else is new.",
  "limits": {
-  "at": "2026-12-25T13:22:32Z",
-  "window": 96,
-  "reset": "2026-12-25T14:50:00Z",
-  "week": 77
+  "at": "2026-12-31T17:22:32Z",
+  "window": 0,
+  "reset": "2026-12-31T22:20:00Z",
+  "week": 75
  },
  "cards": [
   {
@@ -157,8 +157,8 @@
    "title": "The message after a scan said “updated” for new songs, and may count songs twice",
    "type": "bug",
    "status": "todo",
-   "note": "After the first scan of a folder the message said “300 updated”, although all songs were new. The texts now say “added or updated” in all six languages (ready in the list); the English is only proposed. While checking, a likely counting fault turned up: when a drive comes back, its songs seem to be counted twice in the total. This was read in the source, not tried, and has to be repaired in the Mac app.",
-   "updated": "2026-12-25T00:10:31Z",
+   "note": "After the first scan of a folder the English message says “300 updated”, although all songs are new. The other six languages already say “added or updated”. Read again on 31 December: the counting fault is real. When a drive comes back, its unchanged songs are counted twice in the total of that message. Only the message is wrong, no song is twice in the library. Because the code stands still before 1.1, both wait for the next version.",
+   "updated": "2026-12-31T17:23:58Z",
    "commits": [],
    "media": [],
    "comments": []
