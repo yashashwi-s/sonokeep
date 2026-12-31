@@ -1,9 +1,9 @@
 {
   "area": "all",
-  "updated": "2026-12-31T23:07:16Z",
-  "now": "The joined version passed all tests on the Mac. On the iPhone one test of the sound engine was red, with code that had passed two hours before. A lab looks for the cause, and the full tests run again.",
+  "updated": "2026-12-31T23:45:07Z",
+  "now": "Version 1.1 is complete: the forty-eighth version (f9f67e2e) passed all tests on the Mac and the iPhone on 1 January. The code stands still. Start with CLOUD-REPORT.md.",
   "limits": {
-    "at": "2026-12-31T23:05:44Z",
+    "at": "2026-12-31T23:44:50Z",
     "window": 1,
     "reset": "2027-01-01T03:20:00Z",
     "week": 76
@@ -14,8 +14,8 @@
       "title": "VERSION 1.1 STANDS STILL. THE REPORT IS CLOUD-REPORT.md ON claude/all",
       "type": "test",
       "status": "done",
-      "note": "The forty-seventh version, 4ecabeb3, passed every test on the Mac and the iPhone. What changed: scanning no longer ends the app, a library always opens, nothing comes in twice when somebody switches over from another player, stars and playlists stay with the songs on drives, and Mac and iPhone sync through gaps in the Wi-Fi. Proven: the update from the version in the store with both real apps, 15,584 songs, nothing lost, no music file changed; and thousands of random rounds with edits, drives and syncs. Open: the window hesitates when you click during a first scan, and the Mac app forgets the queue and the volume when it is quit, as before. Risky: about 150 repairs came in on the last night, and nobody has lived with them. Please try the seven things in the report yourself, none of them needs an iPhone, first of all the first start with a copy of your own library.",
-      "updated": "2026-12-31T21:22:43Z",
+      "note": "The forty-eighth version, f9f67e2e, passed every test on the Mac and the iPhone. What changed: scanning no longer ends the app, a library always opens, nothing comes in twice when somebody switches over from another player, stars and playlists stay with the songs on drives, and Mac and iPhone sync through gaps in the Wi-Fi. Proven: the update from the version in the store with both real apps, 15,584 songs, nothing lost, no music file changed; and thousands of random rounds with edits, drives and syncs. Open: the window hesitates when you click during a first scan, and the Mac app forgets the queue and the volume when it is quit, as before. Risky: about 150 repairs came in on the last night, and nobody has lived with them. Please try the seven things in the report yourself, none of them needs an iPhone, first of all the first start with a copy of your own library.",
+      "updated": "2026-12-31T23:45:07Z",
       "commits": [
         "4989b28e",
         "134715f1",
@@ -25,7 +25,8 @@
         "be4f9e47",
         "eddd2e06",
         "c954b73c",
-        "4ecabeb3"
+        "4ecabeb3",
+        "f9f67e2e"
       ],
       "media": [],
       "comments": []
@@ -34,8 +35,8 @@
       "id": "ALL-93",
       "title": "Find Cover, Auto-Tag and the first scan: four faults found by mouse",
       "type": "bug",
-      "status": "testing",
-      "note": "Find Cover said there were no covers when the service was only busy; it now asks for about twenty seconds, longer if the service asks for it, and then says that it is busy. Auto-Tag gave well known songs the year of a new pressing; now the original album comes first, and a newer pressing does not tick its year. The Auto-Tag window keeps its shape after Apply. The song list stays at its beginning during the first scan. The album page also builds with the Xcode on your Mac again. The repairs passed all tests on the Mac and the iPhone, a second reader found no fault, and the joined version passed all tests on the Mac. On the iPhone one test was red that has nothing to do with these repairs: the next song was not ready within 30 seconds after a jump. The cause is being looked for. Not proven here: the window's shape has no test of its own, and the build with your Xcode was not tried on the test machines.",
+      "status": "done",
+      "note": "Find Cover said there were no covers when the service was only busy; it now asks for about twenty seconds, longer if the service asks for it, and then says that it is busy. Auto-Tag gave well known songs the year of a new pressing; now the original album comes first, and a newer pressing does not tick its year. The Auto-Tag window keeps its shape after Apply. The song list stays at its beginning during the first scan. The album page also builds with the Xcode on your Mac again. All tests are green on the Mac and the iPhone (f9f67e2e), and a second reader found no fault. Not proven here: the window's shape has no test of its own, and the build with your Xcode was not tried on the test machines. One iPhone test was red once in three runs of the same code: the next song was not ready within 30 seconds after a jump. It did not come back in 150 tries, also with the machine fully busy (0.4 seconds at worst). The cause is not proven; at worst there would be a gap before the next song.",
       "commits": [
         "049c44fd",
         "988d9322",
@@ -45,7 +46,7 @@
       "comments": [
         "cmyc2u2xsnmkn"
       ],
-      "updated": "2026-12-31T23:07:16Z"
+      "updated": "2026-12-31T23:45:07Z"
     },
     {
       "id": "ALL-74",
@@ -1469,6 +1470,12 @@
       "text": "Read as a second reader, no fault found. c0fb26b7 is green on the Mac and the iPhone and is now in claude/all. The full tests run once more. One remark, not a fault: when MusicBrainz itself asks for longer waits, the search follows it and can take longer than twenty seconds.",
       "status": "doing",
       "at": "2026-12-31T22:23:29Z"
+    },
+    {
+      "to": "cmyc2u2xsnmkn",
+      "text": "Done: f9f67e2e holds your three commits and is green on the Mac and the iPhone. The run before it had one red iPhone test, testJumpingKeepsTheNextSongThatIsBeingOpened, with the same code; 150 repeats in a lab did not bring it back (claude/all-wip-jump-lab, not for merging). The build with Xcode 27.3 is still to be tried on the owner's Mac.",
+      "status": "done",
+      "at": "2026-12-31T23:45:07Z"
     }
   ]
 }

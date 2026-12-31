@@ -1,6 +1,6 @@
 # Report of the cloud runs for SonoKeep 1.1
 
-Branch `claude/all`. **Green on Mac and iPhone: c0fb26b7, the forty-eighth version (1 January).** After it only this report and the board changed.
+Branch `claude/all`. **Green on Mac and iPhone: f9f67e2e, the forty-eighth version (1 January).** After it only this report and the board changed.
 Every line under "Proven" was built and run. What was only read says so.
 
 ## What changed for the user
@@ -50,6 +50,7 @@ Most random tests run the real code on Linux with stand-ins for Apple's parts. T
 - The Mac app forgets the queue, shuffle, repeat, its volume and the chosen output when it is quit, as in 1.0.1.
 - iPhone: songs from a music server are gone from the queue after a restart. Songs that were on the phone before pairing can show twice. Choosing less music does not offer to remove what is there.
 - If two phones change the same field of a song between two syncs, one change is lost. A playlist above about 37,000 songs does not sync.
+- iPhone: One iPhone test was red once in three runs of the same code: the next song was not ready within 30 seconds after a jump. It did not come back in 150 tries, also with the machine fully busy (0.4 seconds at worst). The cause is not proven; at worst there would be a gap before the next song.
 - Putting files in order does not change only the capitals of a folder.
 - iPhone: a library that cannot be opened offers no backup. The Mac does.
 - A second team handed in more on the morning of 31 December, from all five of its parts: speed, iPhone, library, sound, safety. All five are green on Mac and iPhone but unread, so they wait for the next version. `NEON-CHECK.md` on `claude/neon-check` says what is in each and which to read first.
