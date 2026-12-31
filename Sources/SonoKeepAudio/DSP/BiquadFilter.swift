@@ -236,27 +236,33 @@ func settledFilterState(_ value: Double) -> Double {
     return size >= 1e-24 && size < 1e6 ? value : 0.0
 }
 
-/// Direct Form II Transposed stereo biquad filter with double-precision state and per-sample coefficient smoothing.
-public struct StereoBiquadFilter: Sendable {
-    private var currentCoefficients: BiquadCoefficients
-    private var targetCoefficients: BiquadCoefficients
-    private var deltaB0: Double = 0.0
-    private var deltaB1: Double = 0.0
-    private var deltaB2: Double = 0.0
-    private var deltaA1: Double = 0.0
-    private var deltaA2: Double = 0.0
-    private var rampSamplesRemaining: Int = 0
+@inline(__always)
+func settledFilterState(_ value: SIMD2<Double>) -> SIMD2<Double> {
+    SIMD2<Double>(settledFilterState(value.x), settledFilterState(value.y))
+}
 
-    private var z1L: Double = 0.0
-    private var z2L: Double = 0.0
-    private var z1R: Double = 0.0
-    private var z2R: Double = 0.0
+/// Direct Form II Transposed stereo biquad filter with double-precision `SIMD2<Double>` state
+/// and per-sample coefficient smoothing.
+public struct StereoBiquadFilter: Sendable {
+    internal var currentCoefficients: BiquadCoefficients
+    internal var targetCoefficients: BiquadCoefficients
+    internal var deltaB0: Double = 0.0
+    internal var deltaB1: Double = 0.0
+    internal var deltaB2: Double = 0.0
+    internal var deltaA1: Double = 0.0
+    internal var deltaA2: Double = 0.0
+    internal var rampSamplesRemaining: Int = 0
+    internal var isCurrentIdentity: Bool
+
+    internal var z1: SIMD2<Double> = .zero
+    internal var z2: SIMD2<Double> = .zero
 
     public var coefficients: BiquadCoefficients {
         get { targetCoefficients }
         set {
             targetCoefficients = newValue
             currentCoefficients = newValue
+            isCurrentIdentity = newValue.isIdentity
             rampSamplesRemaining = 0
         }
     }
@@ -272,6 +278,7 @@ public struct StereoBiquadFilter: Sendable {
     public init(coefficients: BiquadCoefficients = .identity) {
         self.currentCoefficients = coefficients
         self.targetCoefficients = coefficients
+        self.isCurrentIdentity = coefficients.isIdentity
     }
 
     public init(
@@ -290,6 +297,7 @@ public struct StereoBiquadFilter: Sendable {
         )
         self.currentCoefficients = designed
         self.targetCoefficients = designed
+        self.isCurrentIdentity = designed.isIdentity
     }
 
     /// Smoothly interpolates coefficients linearly over `rampFrames` samples to prevent clicks/pops.
@@ -299,6 +307,7 @@ public struct StereoBiquadFilter: Sendable {
         if rampFrames <= 1 || target == currentCoefficients {
             targetCoefficients = target
             currentCoefficients = target
+            isCurrentIdentity = target.isIdentity
             rampSamplesRemaining = 0
             return
         }
@@ -318,6 +327,7 @@ public struct StereoBiquadFilter: Sendable {
             rampSamplesRemaining -= 1
             if rampSamplesRemaining == 0 {
                 currentCoefficients = targetCoefficients
+                isCurrentIdentity = targetCoefficients.isIdentity
             } else {
                 currentCoefficients = BiquadCoefficients(
                     b0: currentCoefficients.b0 + deltaB0,
@@ -326,32 +336,19 @@ public struct StereoBiquadFilter: Sendable {
                     a1: currentCoefficients.a1 + deltaA1,
                     a2: currentCoefficients.a2 + deltaA2
                 )
+                isCurrentIdentity = false
             }
-        } else if currentCoefficients.isIdentity {
+        } else if isCurrentIdentity {
             return (left, right)
         }
 
-        let b0 = currentCoefficients.b0
-        let b1 = currentCoefficients.b1
-        let b2 = currentCoefficients.b2
-        let a1 = currentCoefficients.a1
-        let a2 = currentCoefficients.a2
-
-        let xL = Double(left)
-        let yL = b0 * xL + z1L
-        let nz1L = b1 * xL - a1 * yL + z2L
-        let nz2L = b2 * xL - a2 * yL
-        z1L = abs(nz1L) < 1e-24 ? 0.0 : nz1L
-        z2L = abs(nz2L) < 1e-24 ? 0.0 : nz2L
-
-        let xR = Double(right)
-        let yR = b0 * xR + z1R
-        let nz1R = b1 * xR - a1 * yR + z2R
-        let nz2R = b2 * xR - a2 * yR
-        z1R = abs(nz1R) < 1e-24 ? 0.0 : nz1R
-        z2R = abs(nz2R) < 1e-24 ? 0.0 : nz2R
-
-        return (Float(yL), Float(yR))
+        let x = SIMD2<Double>(Double(left), Double(right))
+        let y = currentCoefficients.b0 * x + z1
+        let nz1 = currentCoefficients.b1 * x - currentCoefficients.a1 * y + z2
+        let nz2 = currentCoefficients.b2 * x - currentCoefficients.a2 * y
+        z1 = SIMD2<Double>(abs(nz1.x) < 1e-24 ? 0.0 : nz1.x, abs(nz1.y) < 1e-24 ? 0.0 : nz1.y)
+        z2 = SIMD2<Double>(abs(nz2.x) < 1e-24 ? 0.0 : nz2.x, abs(nz2.y) < 1e-24 ? 0.0 : nz2.y)
+        return (Float(y.x), Float(y.y))
     }
 
     public mutating func processStereo(
@@ -360,7 +357,7 @@ public struct StereoBiquadFilter: Sendable {
         frameCount: Int
     ) {
         guard frameCount > 0 else { return }
-        if rampSamplesRemaining == 0 && currentCoefficients.isIdentity {
+        if rampSamplesRemaining == 0 && isCurrentIdentity {
             return
         }
 
@@ -370,10 +367,8 @@ public struct StereoBiquadFilter: Sendable {
         var a1 = currentCoefficients.a1
         var a2 = currentCoefficients.a2
 
-        var lz1 = z1L
-        var lz2 = z2L
-        var rz1 = z1R
-        var rz2 = z2R
+        var vz1 = z1
+        var vz2 = z2
 
         var startIndex = 0
         if rampSamplesRemaining > 0 {
@@ -391,22 +386,18 @@ public struct StereoBiquadFilter: Sendable {
                 a1 += da1
                 a2 += da2
 
-                let xL = Double(left[i])
-                let yL = b0 * xL + lz1
-                lz1 = b1 * xL - a1 * yL + lz2
-                lz2 = b2 * xL - a2 * yL
-                left[i] = Float(yL)
-
-                let xR = Double(right[i])
-                let yR = b0 * xR + rz1
-                rz1 = b1 * xR - a1 * yR + rz2
-                rz2 = b2 * xR - a2 * yR
-                right[i] = Float(yR)
+                let x = SIMD2<Double>(Double(left[i]), Double(right[i]))
+                let y = b0 * x + vz1
+                vz1 = (b1 * x + vz2) - a1 * y
+                vz2 = b2 * x - a2 * y
+                left[i] = Float(y.x)
+                right[i] = Float(y.y)
             }
 
             rampSamplesRemaining -= smoothCount
             if rampSamplesRemaining == 0 {
                 currentCoefficients = targetCoefficients
+                isCurrentIdentity = targetCoefficients.isIdentity
                 b0 = targetCoefficients.b0
                 b1 = targetCoefficients.b1
                 b2 = targetCoefficients.b2
@@ -414,30 +405,30 @@ public struct StereoBiquadFilter: Sendable {
                 a2 = targetCoefficients.a2
             } else {
                 currentCoefficients = BiquadCoefficients(b0: b0, b1: b1, b2: b2, a1: a1, a2: a2)
+                isCurrentIdentity = false
             }
             startIndex = smoothCount
         }
 
-        if startIndex < frameCount && !currentCoefficients.isIdentity {
-            for i in startIndex..<frameCount {
-                let xL = Double(left[i])
-                let yL = b0 * xL + lz1
-                lz1 = b1 * xL - a1 * yL + lz2
-                lz2 = b2 * xL - a2 * yL
-                left[i] = Float(yL)
+        if startIndex < frameCount && !isCurrentIdentity {
+            let vb0 = SIMD2<Double>(repeating: b0)
+            let vb1 = SIMD2<Double>(repeating: b1)
+            let vb2 = SIMD2<Double>(repeating: b2)
+            let va1 = SIMD2<Double>(repeating: a1)
+            let va2 = SIMD2<Double>(repeating: a2)
 
-                let xR = Double(right[i])
-                let yR = b0 * xR + rz1
-                rz1 = b1 * xR - a1 * yR + rz2
-                rz2 = b2 * xR - a2 * yR
-                right[i] = Float(yR)
+            for i in startIndex..<frameCount {
+                let x = SIMD2<Double>(Double(left[i]), Double(right[i]))
+                let y = vb0 * x + vz1
+                vz1 = (vb1 * x + vz2) - va1 * y
+                vz2 = vb2 * x - va2 * y
+                left[i] = Float(y.x)
+                right[i] = Float(y.y)
             }
         }
 
-        z1L = settledFilterState(lz1)
-        z2L = settledFilterState(lz2)
-        z1R = settledFilterState(rz1)
-        z2R = settledFilterState(rz2)
+        z1 = settledFilterState(vz1)
+        z2 = settledFilterState(vz2)
     }
 
     public mutating func processInterleaved(
@@ -446,7 +437,7 @@ public struct StereoBiquadFilter: Sendable {
         channels: Int = 2
     ) {
         guard frameCount > 0, channels >= 1 else { return }
-        if rampSamplesRemaining == 0 && currentCoefficients.isIdentity {
+        if rampSamplesRemaining == 0 && isCurrentIdentity {
             return
         }
 
@@ -456,10 +447,8 @@ public struct StereoBiquadFilter: Sendable {
         var a1 = currentCoefficients.a1
         var a2 = currentCoefficients.a2
 
-        var lz1 = z1L
-        var lz2 = z2L
-        var rz1 = z1R
-        var rz2 = z2R
+        var vz1 = z1
+        var vz2 = z2
 
         var startIndex = 0
         if rampSamplesRemaining > 0 {
@@ -471,35 +460,35 @@ public struct StereoBiquadFilter: Sendable {
             let da2 = deltaA2
 
             if channels == 1 {
+                var lz1 = vz1.x
+                var lz2 = vz2.x
                 for i in 0..<smoothCount {
                     b0 += db0; b1 += db1; b2 += db2; a1 += da1; a2 += da2
                     let xL = Double(samples[i])
                     let yL = b0 * xL + lz1
-                    lz1 = b1 * xL - a1 * yL + lz2
+                    lz1 = (b1 * xL + lz2) - a1 * yL
                     lz2 = b2 * xL - a2 * yL
                     samples[i] = Float(yL)
                 }
+                vz1.x = lz1
+                vz2.x = lz2
             } else {
                 for i in 0..<smoothCount {
                     b0 += db0; b1 += db1; b2 += db2; a1 += da1; a2 += da2
                     let base = i * channels
-                    let xL = Double(samples[base])
-                    let yL = b0 * xL + lz1
-                    lz1 = b1 * xL - a1 * yL + lz2
-                    lz2 = b2 * xL - a2 * yL
-                    samples[base] = Float(yL)
-
-                    let xR = Double(samples[base + 1])
-                    let yR = b0 * xR + rz1
-                    rz1 = b1 * xR - a1 * yR + rz2
-                    rz2 = b2 * xR - a2 * yR
-                    samples[base + 1] = Float(yR)
+                    let x = SIMD2<Double>(Double(samples[base]), Double(samples[base + 1]))
+                    let y = b0 * x + vz1
+                    vz1 = (b1 * x + vz2) - a1 * y
+                    vz2 = b2 * x - a2 * y
+                    samples[base] = Float(y.x)
+                    samples[base + 1] = Float(y.y)
                 }
             }
 
             rampSamplesRemaining -= smoothCount
             if rampSamplesRemaining == 0 {
                 currentCoefficients = targetCoefficients
+                isCurrentIdentity = targetCoefficients.isIdentity
                 b0 = targetCoefficients.b0
                 b1 = targetCoefficients.b1
                 b2 = targetCoefficients.b2
@@ -507,49 +496,124 @@ public struct StereoBiquadFilter: Sendable {
                 a2 = targetCoefficients.a2
             } else {
                 currentCoefficients = BiquadCoefficients(b0: b0, b1: b1, b2: b2, a1: a1, a2: a2)
+                isCurrentIdentity = false
             }
             startIndex = smoothCount
         }
 
-        if startIndex < frameCount && !currentCoefficients.isIdentity {
+        if startIndex < frameCount && !isCurrentIdentity {
             if channels == 1 {
+                var lz1 = vz1.x
+                var lz2 = vz2.x
                 for i in startIndex..<frameCount {
                     let xL = Double(samples[i])
                     let yL = b0 * xL + lz1
-                    lz1 = b1 * xL - a1 * yL + lz2
+                    lz1 = (b1 * xL + lz2) - a1 * yL
                     lz2 = b2 * xL - a2 * yL
                     samples[i] = Float(yL)
                 }
+                vz1.x = lz1
+                vz2.x = lz2
             } else {
+                let vb0 = SIMD2<Double>(repeating: b0)
+                let vb1 = SIMD2<Double>(repeating: b1)
+                let vb2 = SIMD2<Double>(repeating: b2)
+                let va1 = SIMD2<Double>(repeating: a1)
+                let va2 = SIMD2<Double>(repeating: a2)
                 for i in startIndex..<frameCount {
                     let base = i * channels
-                    let xL = Double(samples[base])
-                    let yL = b0 * xL + lz1
-                    lz1 = b1 * xL - a1 * yL + lz2
-                    lz2 = b2 * xL - a2 * yL
-                    samples[base] = Float(yL)
-
-                    let xR = Double(samples[base + 1])
-                    let yR = b0 * xR + rz1
-                    rz1 = b1 * xR - a1 * yR + rz2
-                    rz2 = b2 * xR - a2 * yR
-                    samples[base + 1] = Float(yR)
+                    let x = SIMD2<Double>(Double(samples[base]), Double(samples[base + 1]))
+                    let y = vb0 * x + vz1
+                    vz1 = (vb1 * x + vz2) - va1 * y
+                    vz2 = vb2 * x - va2 * y
+                    samples[base] = Float(y.x)
+                    samples[base + 1] = Float(y.y)
                 }
             }
         }
 
-        z1L = settledFilterState(lz1)
-        z2L = settledFilterState(lz2)
-        z1R = settledFilterState(rz1)
-        z2R = settledFilterState(rz2)
+        z1 = settledFilterState(vz1)
+        z2 = settledFilterState(vz2)
+    }
+
+    /// Processes a contiguous L1-hot `SIMD2<Double>` stereo tile for a single band (supports coefficient smoothing).
+    @inline(__always)
+    internal mutating func processStereoTile(
+        _ tile: UnsafeMutablePointer<SIMD2<Double>>,
+        count: Int
+    ) {
+        if rampSamplesRemaining == 0 && isCurrentIdentity {
+            return
+        }
+
+        var b0 = currentCoefficients.b0
+        var b1 = currentCoefficients.b1
+        var b2 = currentCoefficients.b2
+        var a1 = currentCoefficients.a1
+        var a2 = currentCoefficients.a2
+
+        var vz1 = z1
+        var vz2 = z2
+        var startIndex = 0
+
+        if rampSamplesRemaining > 0 {
+            let smoothCount = min(count, rampSamplesRemaining)
+            let db0 = deltaB0
+            let db1 = deltaB1
+            let db2 = deltaB2
+            let da1 = deltaA1
+            let da2 = deltaA2
+
+            for i in 0..<smoothCount {
+                b0 += db0; b1 += db1; b2 += db2; a1 += da1; a2 += da2
+                let x = tile[i]
+                let y = b0 * x + vz1
+                vz1 = (b1 * x + vz2) - a1 * y
+                vz2 = b2 * x - a2 * y
+                tile[i] = y
+            }
+
+            rampSamplesRemaining -= smoothCount
+            if rampSamplesRemaining == 0 {
+                currentCoefficients = targetCoefficients
+                isCurrentIdentity = targetCoefficients.isIdentity
+                b0 = targetCoefficients.b0
+                b1 = targetCoefficients.b1
+                b2 = targetCoefficients.b2
+                a1 = targetCoefficients.a1
+                a2 = targetCoefficients.a2
+            } else {
+                currentCoefficients = BiquadCoefficients(b0: b0, b1: b1, b2: b2, a1: a1, a2: a2)
+                isCurrentIdentity = false
+            }
+            startIndex = smoothCount
+        }
+
+        if startIndex < count && !isCurrentIdentity {
+            let vb0 = SIMD2<Double>(repeating: b0)
+            let vb1 = SIMD2<Double>(repeating: b1)
+            let vb2 = SIMD2<Double>(repeating: b2)
+            let va1 = SIMD2<Double>(repeating: a1)
+            let va2 = SIMD2<Double>(repeating: a2)
+
+            for i in startIndex..<count {
+                let x = tile[i]
+                let y = vb0 * x + vz1
+                vz1 = (vb1 * x + vz2) - va1 * y
+                vz2 = vb2 * x - va2 * y
+                tile[i] = y
+            }
+        }
+
+        z1 = settledFilterState(vz1)
+        z2 = settledFilterState(vz2)
     }
 
     public mutating func reset() {
         currentCoefficients = targetCoefficients
+        isCurrentIdentity = targetCoefficients.isIdentity
         rampSamplesRemaining = 0
-        z1L = 0.0
-        z2L = 0.0
-        z1R = 0.0
-        z2R = 0.0
+        z1 = .zero
+        z2 = .zero
     }
 }

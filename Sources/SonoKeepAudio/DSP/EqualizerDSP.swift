@@ -517,6 +517,7 @@ public final class EqualizerDSP: @unchecked Sendable {
     public static let graphicBandCount = 10
     public static let graphicBandQ = 1.4142135623730951
     private static let dryScratchCapacity = 4096
+    private static let simdTileCapacity = 512
     private static let bypassCrossfadeSeconds = 0.015
     private static let coefficientSmoothingSeconds = 0.010
     /// Coefficients that change by more than this at 48 kHz fade instead of moving. Twice the rate halves the distance
@@ -571,6 +572,7 @@ public final class EqualizerDSP: @unchecked Sendable {
     private var targetBypassMix: Float = 0.0
     private var dryScratchL: [Float]
     private var dryScratchR: [Float]
+    private var simdTile: [SIMD2<Double>]
     private var pendingReset: Bool = false
     private var preampRampStart: Float = 1.0
     private var preampRampFrames: Int = 1
@@ -593,6 +595,7 @@ public final class EqualizerDSP: @unchecked Sendable {
         self.audioFilterTypes = Array(repeating: .peaking, count: Self.maxActiveBands)
         self.dryScratchL = Array(repeating: 0.0, count: Self.dryScratchCapacity)
         self.dryScratchR = Array(repeating: 0.0, count: Self.dryScratchCapacity)
+        self.simdTile = Array(repeating: .zero, count: Self.simdTileCapacity)
         self.leavingFilters = Array(repeating: StereoBiquadFilter(), count: Self.maxActiveBands)
         self.leavingScratchL = Array(repeating: 0.0, count: Self.dryScratchCapacity)
         self.leavingScratchR = Array(repeating: 0.0, count: Self.dryScratchCapacity)
@@ -1563,6 +1566,420 @@ public final class EqualizerDSP: @unchecked Sendable {
         return currentPreampLinear
     }
 
+    /// Processes 2 independent steady-state stereo biquads in cascade over an L1-hot `SIMD2<Double>` tile
+    /// using a 2-stage software pipeline so both bands execute in parallel across FP/SIMD pipelines.
+    @inline(never)
+    private static func process2BandsPipelined(
+        _ f0: UnsafeMutablePointer<StereoBiquadFilter>,
+        _ f1: UnsafeMutablePointer<StereoBiquadFilter>,
+        tile: UnsafeMutablePointer<SIMD2<Double>>,
+        count: Int
+    ) {
+        let c0 = f0.pointee.currentCoefficients
+        let c1 = f1.pointee.currentCoefficients
+        let b0_0 = SIMD2<Double>(repeating: c0.b0)
+        let b1_0 = SIMD2<Double>(repeating: c0.b1)
+        let b2_0 = SIMD2<Double>(repeating: c0.b2)
+        let a1_0 = SIMD2<Double>(repeating: c0.a1)
+        let a2_0 = SIMD2<Double>(repeating: c0.a2)
+
+        let b0_1 = SIMD2<Double>(repeating: c1.b0)
+        let b1_1 = SIMD2<Double>(repeating: c1.b1)
+        let b2_1 = SIMD2<Double>(repeating: c1.b2)
+        let a1_1 = SIMD2<Double>(repeating: c1.a1)
+        let a2_1 = SIMD2<Double>(repeating: c1.a2)
+
+        var z1_0 = f0.pointee.z1
+        var z2_0 = f0.pointee.z2
+        var z1_1 = f1.pointee.z1
+        var z2_1 = f1.pointee.z2
+
+        // Prologue: sample 0 -> band 0
+        let x0Init = tile[0]
+        var p0 = b0_0 * x0Init + z1_0
+        z1_0 = (b1_0 * x0Init + z2_0) - a1_0 * p0
+        z2_0 = b2_0 * x0Init - a2_0 * p0
+
+        // Main loop: band 0(i) and band 1(i-1) are data-independent
+        var i = 1
+        while i < count {
+            let x0 = tile[i]
+            let x1 = p0
+
+            let y0 = b0_0 * x0 + z1_0
+            let y1 = b0_1 * x1 + z1_1
+
+            let t0 = b1_0 * x0 + z2_0
+            let t1 = b1_1 * x1 + z2_1
+
+            z1_0 = t0 - a1_0 * y0
+            z1_1 = t1 - a1_1 * y1
+
+            z2_0 = b2_0 * x0 - a2_0 * y0
+            z2_1 = b2_1 * x1 - a2_1 * y1
+
+            tile[i &- 1] = y1
+            p0 = y0
+            i &+= 1
+        }
+
+        // Epilogue: flush sample count-1 through band 1
+        let y1Last = b0_1 * p0 + z1_1
+        z1_1 = (b1_1 * p0 + z2_1) - a1_1 * y1Last
+        z2_1 = b2_1 * p0 - a2_1 * y1Last
+        tile[count &- 1] = y1Last
+
+        f0.pointee.z1 = settledFilterState(z1_0)
+        f0.pointee.z2 = settledFilterState(z2_0)
+        f1.pointee.z1 = settledFilterState(z1_1)
+        f1.pointee.z2 = settledFilterState(z2_1)
+    }
+
+    /// Processes 3 independent steady-state stereo biquads in cascade over an L1-hot `SIMD2<Double>` tile
+    /// using a 3-stage software pipeline.
+    @inline(never)
+    private static func process3BandsPipelined(
+        _ f0: UnsafeMutablePointer<StereoBiquadFilter>,
+        _ f1: UnsafeMutablePointer<StereoBiquadFilter>,
+        _ f2: UnsafeMutablePointer<StereoBiquadFilter>,
+        tile: UnsafeMutablePointer<SIMD2<Double>>,
+        count: Int
+    ) {
+        let c0 = f0.pointee.currentCoefficients
+        let c1 = f1.pointee.currentCoefficients
+        let c2 = f2.pointee.currentCoefficients
+
+        let b0_0 = SIMD2<Double>(repeating: c0.b0)
+        let b1_0 = SIMD2<Double>(repeating: c0.b1)
+        let b2_0 = SIMD2<Double>(repeating: c0.b2)
+        let a1_0 = SIMD2<Double>(repeating: c0.a1)
+        let a2_0 = SIMD2<Double>(repeating: c0.a2)
+
+        let b0_1 = SIMD2<Double>(repeating: c1.b0)
+        let b1_1 = SIMD2<Double>(repeating: c1.b1)
+        let b2_1 = SIMD2<Double>(repeating: c1.b2)
+        let a1_1 = SIMD2<Double>(repeating: c1.a1)
+        let a2_1 = SIMD2<Double>(repeating: c1.a2)
+
+        let b0_2 = SIMD2<Double>(repeating: c2.b0)
+        let b1_2 = SIMD2<Double>(repeating: c2.b1)
+        let b2_2 = SIMD2<Double>(repeating: c2.b2)
+        let a1_2 = SIMD2<Double>(repeating: c2.a1)
+        let a2_2 = SIMD2<Double>(repeating: c2.a2)
+
+        var z1_0 = f0.pointee.z1, z2_0 = f0.pointee.z2
+        var z1_1 = f1.pointee.z1, z2_1 = f1.pointee.z2
+        var z1_2 = f2.pointee.z1, z2_2 = f2.pointee.z2
+
+        let s0 = tile[0]
+        var p0 = b0_0 * s0 + z1_0
+        z1_0 = (b1_0 * s0 + z2_0) - a1_0 * p0
+        z2_0 = b2_0 * s0 - a2_0 * p0
+
+        var p1 = b0_1 * p0 + z1_1
+        z1_1 = (b1_1 * p0 + z2_1) - a1_1 * p1
+        z2_1 = b2_1 * p0 - a2_1 * p1
+        let s1 = tile[1]
+        p0 = b0_0 * s1 + z1_0
+        z1_0 = (b1_0 * s1 + z2_0) - a1_0 * p0
+        z2_0 = b2_0 * s1 - a2_0 * p0
+
+        var i = 2
+        while i < count {
+            let x0 = tile[i]
+            let x1 = p0
+            let x2 = p1
+
+            let y0 = b0_0 * x0 + z1_0
+            let y1 = b0_1 * x1 + z1_1
+            let y2 = b0_2 * x2 + z1_2
+
+            let t0 = b1_0 * x0 + z2_0
+            let t1 = b1_1 * x1 + z2_1
+            let t2 = b1_2 * x2 + z2_2
+
+            z1_0 = t0 - a1_0 * y0
+            z1_1 = t1 - a1_1 * y1
+            z1_2 = t2 - a1_2 * y2
+
+            z2_0 = b2_0 * x0 - a2_0 * y0
+            z2_1 = b2_1 * x1 - a2_1 * y1
+            z2_2 = b2_2 * x2 - a2_2 * y2
+
+            tile[i &- 2] = y2
+            p0 = y0
+            p1 = y1
+            i &+= 1
+        }
+
+        let y2a = b0_2 * p1 + z1_2
+        z1_2 = (b1_2 * p1 + z2_2) - a1_2 * y2a
+        z2_2 = b2_2 * p1 - a2_2 * y2a
+        tile[count &- 2] = y2a
+
+        p1 = b0_1 * p0 + z1_1
+        z1_1 = (b1_1 * p0 + z2_1) - a1_1 * p1
+        z2_1 = b2_1 * p0 - a2_1 * p1
+
+        let y2b = b0_2 * p1 + z1_2
+        z1_2 = (b1_2 * p1 + z2_2) - a1_2 * y2b
+        z2_2 = b2_2 * p1 - a2_2 * y2b
+        tile[count &- 1] = y2b
+
+        f0.pointee.z1 = settledFilterState(z1_0)
+        f0.pointee.z2 = settledFilterState(z2_0)
+        f1.pointee.z1 = settledFilterState(z1_1)
+        f1.pointee.z2 = settledFilterState(z2_1)
+        f2.pointee.z1 = settledFilterState(z1_2)
+        f2.pointee.z2 = settledFilterState(z2_2)
+    }
+
+    /// Processes 4 independent steady-state stereo biquads in cascade over an L1-hot `SIMD2<Double>` tile
+    /// using a 4-stage software pipeline to hide DF-II Transposed recurrence latency across all 4 bands.
+    @inline(never)
+    private static func process4BandsPipelined(
+        _ f0: UnsafeMutablePointer<StereoBiquadFilter>,
+        _ f1: UnsafeMutablePointer<StereoBiquadFilter>,
+        _ f2: UnsafeMutablePointer<StereoBiquadFilter>,
+        _ f3: UnsafeMutablePointer<StereoBiquadFilter>,
+        tile: UnsafeMutablePointer<SIMD2<Double>>,
+        count: Int
+    ) {
+        let c0 = f0.pointee.currentCoefficients
+        let c1 = f1.pointee.currentCoefficients
+        let c2 = f2.pointee.currentCoefficients
+        let c3 = f3.pointee.currentCoefficients
+
+        let b0_0 = SIMD2<Double>(repeating: c0.b0)
+        let b1_0 = SIMD2<Double>(repeating: c0.b1)
+        let b2_0 = SIMD2<Double>(repeating: c0.b2)
+        let a1_0 = SIMD2<Double>(repeating: c0.a1)
+        let a2_0 = SIMD2<Double>(repeating: c0.a2)
+
+        let b0_1 = SIMD2<Double>(repeating: c1.b0)
+        let b1_1 = SIMD2<Double>(repeating: c1.b1)
+        let b2_1 = SIMD2<Double>(repeating: c1.b2)
+        let a1_1 = SIMD2<Double>(repeating: c1.a1)
+        let a2_1 = SIMD2<Double>(repeating: c1.a2)
+
+        let b0_2 = SIMD2<Double>(repeating: c2.b0)
+        let b1_2 = SIMD2<Double>(repeating: c2.b1)
+        let b2_2 = SIMD2<Double>(repeating: c2.b2)
+        let a1_2 = SIMD2<Double>(repeating: c2.a1)
+        let a2_2 = SIMD2<Double>(repeating: c2.a2)
+
+        let b0_3 = SIMD2<Double>(repeating: c3.b0)
+        let b1_3 = SIMD2<Double>(repeating: c3.b1)
+        let b2_3 = SIMD2<Double>(repeating: c3.b2)
+        let a1_3 = SIMD2<Double>(repeating: c3.a1)
+        let a2_3 = SIMD2<Double>(repeating: c3.a2)
+
+        var z1_0 = f0.pointee.z1, z2_0 = f0.pointee.z2
+        var z1_1 = f1.pointee.z1, z2_1 = f1.pointee.z2
+        var z1_2 = f2.pointee.z1, z2_2 = f2.pointee.z2
+        var z1_3 = f3.pointee.z1, z2_3 = f3.pointee.z2
+
+        // Prologue step 0: sample 0 -> band 0
+        let s0 = tile[0]
+        var p0 = b0_0 * s0 + z1_0
+        z1_0 = (b1_0 * s0 + z2_0) - a1_0 * p0
+        z2_0 = b2_0 * s0 - a2_0 * p0
+
+        // Prologue step 1: sample 0 -> band 1, sample 1 -> band 0
+        var p1 = b0_1 * p0 + z1_1
+        z1_1 = (b1_1 * p0 + z2_1) - a1_1 * p1
+        z2_1 = b2_1 * p0 - a2_1 * p1
+        let s1 = tile[1]
+        p0 = b0_0 * s1 + z1_0
+        z1_0 = (b1_0 * s1 + z2_0) - a1_0 * p0
+        z2_0 = b2_0 * s1 - a2_0 * p0
+
+        // Prologue step 2: sample 0 -> band 2, sample 1 -> band 1, sample 2 -> band 0
+        var p2 = b0_2 * p1 + z1_2
+        z1_2 = (b1_2 * p1 + z2_2) - a1_2 * p2
+        z2_2 = b2_2 * p1 - a2_2 * p2
+        p1 = b0_1 * p0 + z1_1
+        z1_1 = (b1_1 * p0 + z2_1) - a1_1 * p1
+        z2_1 = b2_1 * p0 - a2_1 * p1
+        let s2 = tile[2]
+        p0 = b0_0 * s2 + z1_0
+        z1_0 = (b1_0 * s2 + z2_0) - a1_0 * p0
+        z2_0 = b2_0 * s2 - a2_0 * p0
+
+        // Main loop: all 4 bands are 100% data-independent per iteration
+        var i = 3
+        while i < count {
+            let x0 = tile[i]
+            let x1 = p0
+            let x2 = p1
+            let x3 = p2
+
+            let y0 = b0_0 * x0 + z1_0
+            let y1 = b0_1 * x1 + z1_1
+            let y2 = b0_2 * x2 + z1_2
+            let y3 = b0_3 * x3 + z1_3
+
+            let t0 = b1_0 * x0 + z2_0
+            let t1 = b1_1 * x1 + z2_1
+            let t2 = b1_2 * x2 + z2_2
+            let t3 = b1_3 * x3 + z2_3
+
+            z1_0 = t0 - a1_0 * y0
+            z1_1 = t1 - a1_1 * y1
+            z1_2 = t2 - a1_2 * y2
+            z1_3 = t3 - a1_3 * y3
+
+            z2_0 = b2_0 * x0 - a2_0 * y0
+            z2_1 = b2_1 * x1 - a2_1 * y1
+            z2_2 = b2_2 * x2 - a2_2 * y2
+            z2_3 = b2_3 * x3 - a2_3 * y3
+
+            tile[i &- 3] = y3
+            p0 = y0
+            p1 = y1
+            p2 = y2
+            i &+= 1
+        }
+
+        // Epilogue step 0 -> tile[count - 3]
+        let y3a = b0_3 * p2 + z1_3
+        z1_3 = (b1_3 * p2 + z2_3) - a1_3 * y3a
+        z2_3 = b2_3 * p2 - a2_3 * y3a
+        tile[count &- 3] = y3a
+
+        p2 = b0_2 * p1 + z1_2
+        z1_2 = (b1_2 * p1 + z2_2) - a1_2 * p2
+        z2_2 = b2_2 * p1 - a2_2 * p2
+
+        p1 = b0_1 * p0 + z1_1
+        z1_1 = (b1_1 * p0 + z2_1) - a1_1 * p1
+        z2_1 = b2_1 * p0 - a2_1 * p1
+
+        // Epilogue step 1 -> tile[count - 2]
+        let y3b = b0_3 * p2 + z1_3
+        z1_3 = (b1_3 * p2 + z2_3) - a1_3 * y3b
+        z2_3 = b2_3 * p2 - a2_3 * y3b
+        tile[count &- 2] = y3b
+
+        p2 = b0_2 * p1 + z1_2
+        z1_2 = (b1_2 * p1 + z2_2) - a1_2 * p2
+        z2_2 = b2_2 * p1 - a2_2 * p2
+
+        // Epilogue step 2 -> tile[count - 1]
+        let y3c = b0_3 * p2 + z1_3
+        z1_3 = (b1_3 * p2 + z2_3) - a1_3 * y3c
+        z2_3 = b2_3 * p2 - a2_3 * y3c
+        tile[count &- 1] = y3c
+
+        f0.pointee.z1 = settledFilterState(z1_0)
+        f0.pointee.z2 = settledFilterState(z2_0)
+        f1.pointee.z1 = settledFilterState(z1_1)
+        f1.pointee.z2 = settledFilterState(z2_1)
+        f2.pointee.z1 = settledFilterState(z1_2)
+        f2.pointee.z2 = settledFilterState(z2_2)
+        f3.pointee.z1 = settledFilterState(z1_3)
+        f3.pointee.z2 = settledFilterState(z2_3)
+    }
+
+    @inline(__always)
+    private static func flushPendingBands(
+        pending: Int,
+        i0: Int,
+        i1: Int,
+        i2: Int,
+        filters: UnsafeMutablePointer<StereoBiquadFilter>,
+        tile: UnsafeMutablePointer<SIMD2<Double>>,
+        count: Int
+    ) {
+        if pending == 0 { return }
+        if pending == 1 {
+            filters.advanced(by: i0).pointee.processStereoTile(tile, count: count)
+        } else if pending == 2 {
+            if count >= 2 {
+                process2BandsPipelined(
+                    filters.advanced(by: i0),
+                    filters.advanced(by: i1),
+                    tile: tile,
+                    count: count
+                )
+            } else {
+                filters.advanced(by: i0).pointee.processStereoTile(tile, count: count)
+                filters.advanced(by: i1).pointee.processStereoTile(tile, count: count)
+            }
+        } else {
+            if count >= 3 {
+                process3BandsPipelined(
+                    filters.advanced(by: i0),
+                    filters.advanced(by: i1),
+                    filters.advanced(by: i2),
+                    tile: tile,
+                    count: count
+                )
+            } else {
+                filters.advanced(by: i0).pointee.processStereoTile(tile, count: count)
+                filters.advanced(by: i1).pointee.processStereoTile(tile, count: count)
+                filters.advanced(by: i2).pointee.processStereoTile(tile, count: count)
+            }
+        }
+    }
+
+    /// Runs a cascade of `bandCount` stereo biquads over a contiguous `SIMD2<Double>` L1 tile,
+    /// skipping identity bands and batching consecutive steady-state bands into software-pipelined groups.
+    @inline(never)
+    private static func processBandCascadeOnTile(
+        filters: UnsafeMutablePointer<StereoBiquadFilter>,
+        bandCount: Int,
+        tile: UnsafeMutablePointer<SIMD2<Double>>,
+        count: Int
+    ) {
+        var i0 = 0
+        var i1 = 0
+        var i2 = 0
+        var pending = 0
+
+        for b in 0..<bandCount {
+            let fPtr = filters.advanced(by: b)
+            if fPtr.pointee.rampSamplesRemaining > 0 {
+                if pending > 0 {
+                    flushPendingBands(pending: pending, i0: i0, i1: i1, i2: i2, filters: filters, tile: tile, count: count)
+                    pending = 0
+                }
+                fPtr.pointee.processStereoTile(tile, count: count)
+            } else if !fPtr.pointee.isCurrentIdentity {
+                if pending == 0 {
+                    i0 = b
+                    pending = 1
+                } else if pending == 1 {
+                    i1 = b
+                    pending = 2
+                } else if pending == 2 {
+                    i2 = b
+                    pending = 3
+                } else {
+                    if count >= 4 {
+                        process4BandsPipelined(
+                            filters.advanced(by: i0),
+                            filters.advanced(by: i1),
+                            filters.advanced(by: i2),
+                            fPtr,
+                            tile: tile,
+                            count: count
+                        )
+                    } else {
+                        filters.advanced(by: i0).pointee.processStereoTile(tile, count: count)
+                        filters.advanced(by: i1).pointee.processStereoTile(tile, count: count)
+                        filters.advanced(by: i2).pointee.processStereoTile(tile, count: count)
+                        fPtr.pointee.processStereoTile(tile, count: count)
+                    }
+                    pending = 0
+                }
+            }
+        }
+        if pending > 0 {
+            flushPendingBands(pending: pending, i0: i0, i1: i1, i2: i2, filters: filters, tile: tile, count: count)
+        }
+    }
+
     /// Mixes the old filters into a chunk that already went through the new ones.
     private func fadeFromLeavingFilters(
         dryLeft: UnsafePointer<Float>,
@@ -1573,21 +1990,55 @@ public final class EqualizerDSP: @unchecked Sendable {
         frameCount: Int
     ) {
         let step = Float(1.0 / max(1.0, Self.bypassCrossfadeSeconds * audioSampleRate))
+        let pre = leavingPreampLinear
+        let bandCount = leavingBandCount
         leavingScratchL.withUnsafeMutableBufferPointer { oldL in
             leavingScratchR.withUnsafeMutableBufferPointer { oldR in
-                for i in 0..<frameCount {
-                    oldL[i] = dryLeft[i] * leavingPreampLinear
-                    oldR[i] = dryRight[i] * leavingPreampLinear
-                }
-                for b in 0..<leavingBandCount {
-                    leavingFilters[b].processStereo(left: oldL.baseAddress!, right: oldR.baseAddress!, frameCount: frameCount)
+                let oldLPtr = oldL.baseAddress!
+                let oldRPtr = oldR.baseAddress!
+                if bandCount > 0 {
+                    simdTile.withUnsafeMutableBufferPointer { tileBuf in
+                        leavingFilters.withUnsafeMutableBufferPointer { filtersBuf in
+                            let tilePtr = tileBuf.baseAddress!
+                            let filtersPtr = filtersBuf.baseAddress!
+                            var off = 0
+                            var rem = frameCount
+                            while rem > 0 {
+                                let n = min(rem, Self.simdTileCapacity)
+                                for i in 0..<n {
+                                    tilePtr[i] = SIMD2<Double>(
+                                        Double(dryLeft[off + i] * pre),
+                                        Double(dryRight[off + i] * pre)
+                                    )
+                                }
+                                Self.processBandCascadeOnTile(
+                                    filters: filtersPtr,
+                                    bandCount: bandCount,
+                                    tile: tilePtr,
+                                    count: n
+                                )
+                                for i in 0..<n {
+                                    let v = tilePtr[i]
+                                    oldLPtr[off + i] = Float(v.x)
+                                    oldRPtr[off + i] = Float(v.y)
+                                }
+                                off += n
+                                rem -= n
+                            }
+                        }
+                    }
+                } else {
+                    for i in 0..<frameCount {
+                        oldLPtr[i] = dryLeft[i] * pre
+                        oldRPtr[i] = dryRight[i] * pre
+                    }
                 }
                 for i in 0..<frameCount where changeMix < 1.0 {
                     changeMix = min(1.0, changeMix + step)
                     let share = roundedFade(changeMix)
                     let index = i * stride
-                    left[index] = oldL[i] + (left[index] - oldL[i]) * share
-                    if let right { right[index] = oldR[i] + (right[index] - oldR[i]) * share }
+                    left[index] = oldLPtr[i] + (left[index] - oldLPtr[i]) * share
+                    if let right { right[index] = oldRPtr[i] + (right[index] - oldRPtr[i]) * share }
                 }
             }
         }
@@ -1599,23 +2050,70 @@ public final class EqualizerDSP: @unchecked Sendable {
         right: UnsafeMutablePointer<Float>,
         frameCount: Int
     ) {
-        let rampFrames = min(frameCount, preampRampFramesLeft)
-        for i in 0..<rampFrames {
-            let g = advancePreamp()
-            left[i] *= g
-            right[i] *= g
-        }
-        let gain = currentPreampLinear
-        if rampFrames < frameCount, abs(gain - 1.0) > 1e-5 {
-            for i in rampFrames..<frameCount {
-                left[i] *= gain
-                right[i] *= gain
+        let bandCount = audioBandCount
+        guard bandCount > 0 else {
+            let rampFrames = min(frameCount, preampRampFramesLeft)
+            for i in 0..<rampFrames {
+                let g = advancePreamp()
+                left[i] *= g
+                right[i] *= g
             }
+            let gain = currentPreampLinear
+            if rampFrames < frameCount, abs(gain - 1.0) > 1e-5 {
+                for i in rampFrames..<frameCount {
+                    left[i] *= gain
+                    right[i] *= gain
+                }
+            }
+            return
         }
 
-        if audioBandCount > 0 {
-            for b in 0..<audioBandCount {
-                audioFilters[b].processStereo(left: left, right: right, frameCount: frameCount)
+        simdTile.withUnsafeMutableBufferPointer { tileBuf in
+            audioFilters.withUnsafeMutableBufferPointer { filtersBuf in
+                let tilePtr = tileBuf.baseAddress!
+                let filtersPtr = filtersBuf.baseAddress!
+                var offset = 0
+                var remaining = frameCount
+                while remaining > 0 {
+                    let n = min(remaining, Self.simdTileCapacity)
+                    let lPtr = left.advanced(by: offset)
+                    let rPtr = right.advanced(by: offset)
+
+                    let rampFrames = min(n, preampRampFramesLeft)
+                    for i in 0..<rampFrames {
+                        let g = advancePreamp()
+                        tilePtr[i] = SIMD2<Double>(Double(lPtr[i] * g), Double(rPtr[i] * g))
+                    }
+                    let gain = currentPreampLinear
+                    if rampFrames < n {
+                        if abs(gain - 1.0) > 1e-5 {
+                            let vGain = SIMD2<Double>(repeating: Double(gain))
+                            for i in rampFrames..<n {
+                                tilePtr[i] = SIMD2<Double>(Double(lPtr[i]), Double(rPtr[i])) * vGain
+                            }
+                        } else {
+                            for i in rampFrames..<n {
+                                tilePtr[i] = SIMD2<Double>(Double(lPtr[i]), Double(rPtr[i]))
+                            }
+                        }
+                    }
+
+                    Self.processBandCascadeOnTile(
+                        filters: filtersPtr,
+                        bandCount: bandCount,
+                        tile: tilePtr,
+                        count: n
+                    )
+
+                    for i in 0..<n {
+                        let v = tilePtr[i]
+                        lPtr[i] = Float(v.x)
+                        rPtr[i] = Float(v.y)
+                    }
+
+                    offset += n
+                    remaining -= n
+                }
             }
         }
     }
@@ -1700,24 +2198,129 @@ public final class EqualizerDSP: @unchecked Sendable {
         frameCount: Int,
         channels: Int
     ) {
-        let rampFrames = min(frameCount, preampRampFramesLeft)
-        for i in 0..<rampFrames {
-            let g = advancePreamp()
-            let base = i * channels
-            for c in 0..<channels {
-                buffer[base + c] *= g
+        let bandCount = audioBandCount
+        if channels == 1 || bandCount == 0 {
+            let rampFrames = min(frameCount, preampRampFramesLeft)
+            for i in 0..<rampFrames {
+                let g = advancePreamp()
+                let base = i * channels
+                for c in 0..<channels {
+                    buffer[base + c] *= g
+                }
             }
-        }
-        let gain = currentPreampLinear
-        if rampFrames < frameCount, abs(gain - 1.0) > 1e-5 {
-            for i in (rampFrames * channels)..<(frameCount * channels) {
-                buffer[i] *= gain
+            let gain = currentPreampLinear
+            if rampFrames < frameCount, abs(gain - 1.0) > 1e-5 {
+                for i in (rampFrames * channels)..<(frameCount * channels) {
+                    buffer[i] *= gain
+                }
             }
+            if bandCount > 0 {
+                audioFilters.withUnsafeMutableBufferPointer { filtersBuf in
+                    let filtersPtr = filtersBuf.baseAddress!
+                    for b in 0..<bandCount {
+                        filtersPtr.advanced(by: b).pointee.processInterleaved(
+                            samples: buffer,
+                            frameCount: frameCount,
+                            channels: channels
+                        )
+                    }
+                }
+            }
+            return
         }
 
-        if audioBandCount > 0 {
-            for b in 0..<audioBandCount {
-                audioFilters[b].processInterleaved(samples: buffer, frameCount: frameCount, channels: channels)
+        simdTile.withUnsafeMutableBufferPointer { tileBuf in
+            audioFilters.withUnsafeMutableBufferPointer { filtersBuf in
+                let tilePtr = tileBuf.baseAddress!
+                let filtersPtr = filtersBuf.baseAddress!
+                var offset = 0
+                var remaining = frameCount
+                while remaining > 0 {
+                    let n = min(remaining, Self.simdTileCapacity)
+                    let ptr = buffer.advanced(by: offset * channels)
+
+                    let rampFrames = min(n, preampRampFramesLeft)
+                    if channels == 2 {
+                        for i in 0..<rampFrames {
+                            let g = advancePreamp()
+                            let base = i * 2
+                            tilePtr[i] = SIMD2<Double>(Double(ptr[base] * g), Double(ptr[base + 1] * g))
+                        }
+                        let gain = currentPreampLinear
+                        if rampFrames < n {
+                            if abs(gain - 1.0) > 1e-5 {
+                                let vGain = SIMD2<Double>(repeating: Double(gain))
+                                for i in rampFrames..<n {
+                                    let base = i * 2
+                                    tilePtr[i] = SIMD2<Double>(Double(ptr[base]), Double(ptr[base + 1])) * vGain
+                                }
+                            } else {
+                                for i in rampFrames..<n {
+                                    let base = i * 2
+                                    tilePtr[i] = SIMD2<Double>(Double(ptr[base]), Double(ptr[base + 1]))
+                                }
+                            }
+                        }
+
+                        Self.processBandCascadeOnTile(
+                            filters: filtersPtr,
+                            bandCount: bandCount,
+                            tile: tilePtr,
+                            count: n
+                        )
+
+                        for i in 0..<n {
+                            let v = tilePtr[i]
+                            let base = i * 2
+                            ptr[base] = Float(v.x)
+                            ptr[base + 1] = Float(v.y)
+                        }
+                    } else {
+                        for i in 0..<rampFrames {
+                            let g = advancePreamp()
+                            let base = i * channels
+                            tilePtr[i] = SIMD2<Double>(Double(ptr[base] * g), Double(ptr[base + 1] * g))
+                            for c in 2..<channels {
+                                ptr[base + c] *= g
+                            }
+                        }
+                        let gain = currentPreampLinear
+                        if rampFrames < n {
+                            if abs(gain - 1.0) > 1e-5 {
+                                let vGain = SIMD2<Double>(repeating: Double(gain))
+                                for i in rampFrames..<n {
+                                    let base = i * channels
+                                    tilePtr[i] = SIMD2<Double>(Double(ptr[base]), Double(ptr[base + 1])) * vGain
+                                    for c in 2..<channels {
+                                        ptr[base + c] *= gain
+                                    }
+                                }
+                            } else {
+                                for i in rampFrames..<n {
+                                    let base = i * channels
+                                    tilePtr[i] = SIMD2<Double>(Double(ptr[base]), Double(ptr[base + 1]))
+                                }
+                            }
+                        }
+
+                        Self.processBandCascadeOnTile(
+                            filters: filtersPtr,
+                            bandCount: bandCount,
+                            tile: tilePtr,
+                            count: n
+                        )
+
+                        for i in 0..<n {
+                            let v = tilePtr[i]
+                            let base = i * channels
+                            ptr[base] = Float(v.x)
+                            ptr[base + 1] = Float(v.y)
+                        }
+                    }
+
+                    offset += n
+                    remaining -= n
+                }
             }
         }
     }
