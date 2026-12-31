@@ -1,11 +1,11 @@
 {
   "area": "all",
-  "updated": "2026-12-31T21:22:43Z",
-  "now": "Version 1.1 is complete: the forty-seventh version (4ecabeb3) passed all tests on the Mac and the iPhone on 31 December. The code stands still. Start with CLOUD-REPORT.md.",
+  "updated": "2026-12-31T22:23:29Z",
+  "now": "Four faults found by mouse on 1 January are repaired and taken in (c0fb26b7, green on the Mac and the iPhone). The full tests run once more on the joined version.",
   "limits": {
-    "at": "2026-12-31T21:22:12Z",
-    "window": 4,
-    "reset": "2026-12-31T22:20:00Z",
+    "at": "2026-12-31T22:23:27Z",
+    "window": 0,
+    "reset": "2027-01-01T03:20:00Z",
     "week": 76
   },
   "cards": [
@@ -29,6 +29,23 @@
       ],
       "media": [],
       "comments": []
+    },
+    {
+      "id": "ALL-93",
+      "title": "Find Cover, Auto-Tag and the first scan: four faults found by mouse",
+      "type": "bug",
+      "status": "testing",
+      "note": "Find Cover said there were no covers when the service was only busy; it now asks for about twenty seconds, longer if the service asks for it, and then says that it is busy. Auto-Tag gave well known songs the year of a new pressing; now the original album comes first, and a newer pressing does not tick its year. The Auto-Tag window keeps its shape after Apply. The song list stays at its beginning during the first scan. The album page also builds with the Xcode on your Mac again. The repairs passed all tests on the Mac and the iPhone, a second reader found no fault, and the full tests run once more. Not proven here: the window's shape has no test of its own, and the build with your Xcode was not tried on the test machines.",
+      "commits": [
+        "049c44fd",
+        "988d9322",
+        "c0fb26b7"
+      ],
+      "media": [],
+      "comments": [
+        "cmyc2u2xsnmkn"
+      ],
+      "updated": "2026-12-31T22:23:29Z"
     },
     {
       "id": "ALL-74",
@@ -1446,6 +1463,12 @@
       "text": "Measured with your lab in four runs on the real Mac. The pauses come from macOS laying out the window: 0.2 to 0.7 s per step when a page changes, about 0.26 s for a click with scrolling, about 0.5 s when new songs are shown. Values over 1 s are mostly several such steps in a row, because the lab clicks every 0.2 s; the longest at the beginning contains the start of the app. No page stands out, and nothing small and safe shortens them. One thing is better: the progress line counted four times a second and made the window lay itself out each time; now it counts once (busy 30 % before, 18 % now, with nobody at the Mac). The ticket was wrong for somebody who clicks during the scan and is corrected.",
       "status": "done",
       "at": "2026-12-31T03:35:23Z"
+    },
+    {
+      "to": "cmyc2u2xsnmkn",
+      "text": "Read as a second reader, no fault found. c0fb26b7 is green on the Mac and the iPhone and is now in claude/all. The full tests run once more. One remark, not a fault: when MusicBrainz itself asks for longer waits, the search follows it and can take longer than twenty seconds.",
+      "status": "doing",
+      "at": "2026-12-31T22:23:29Z"
     }
   ]
 }

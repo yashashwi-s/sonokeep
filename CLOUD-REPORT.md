@@ -1,6 +1,6 @@
 # Report of the cloud runs for SonoKeep 1.1
 
-Branch `claude/all`. **Green on Mac and iPhone: 4ecabeb3, the forty-seventh version (31 December).** After it only this report and the board changed.
+Branch `claude/all`. **Green on Mac and iPhone: c0fb26b7, the forty-eighth version (1 January).** After it only this report and the board changed.
 Every line under "Proven" was built and run. What was only read says so.
 
 ## What changed for the user
@@ -17,6 +17,8 @@ Every line under "Proven" was built and run. What was only read says so.
 - *External drives and servers:* stars, plays and playlists stay with the songs when a drive is renamed, replaced or away.
 - *Mac and iPhone together:* a gap in the Wi-Fi no longer ends the first sync, and Cancel, Sync Now and a full phone do what one expects.
 - *Undo* also works after a music folder was removed. CUE sheets and lyrics files go along when songs are moved.
+- *Covers and Auto-Tag:* a busy MusicBrainz is no longer called "no covers", and a well known song gets its original album first, not the year of a new pressing.
+- *During the first scan* the song list stays at its beginning.
 - *Paused,* the player wakes the Mac 4 to 5 times a second instead of 66 (measured in the lab, not on a Mac).
 
 ## What was proven, and how
@@ -58,6 +60,7 @@ Most random tests run the real code on Linux with stand-ins for Apple's parts. T
 
 - About 150 repairs came in between the evening of 30 December and the morning of the 31st. Nearly all were read by a second reader who tried to disprove them, but nobody has lived with them.
 - The parts touched most: the scan, the import, drives that come and go, the queue on the Mac, the sync.
+- Four repairs came in on 1 January, after the release builds below: covers, Auto-Tag, the song list, and the album page, which did not build with Xcode 27.3 on the owner's Mac. The test machines have an older Xcode, so only a build on that Mac proves the last one.
 - The release build of the Mac app for the store was made on 31 December for both kinds of Mac, with the store's sandbox. It opened its window and ran for 20 seconds without a crash, nothing more was tried with it.
 - The release build of the iPhone app for real devices, with widgets and the share sheet, was built on 31 December. It was not started anywhere.
 - Never made in the cloud: the signed App Store packages, the finished direct download (its release build was too slow for the test machine), anything on a real iPhone.
