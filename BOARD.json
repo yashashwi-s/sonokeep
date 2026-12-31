@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-31T03:35:23Z",
-  "now": "The forty-third version passed all tests on the real Mac and the iPhone and is the new safe one. The update from the version in the store was tried once more with both real apps on a real Mac: 15,584 songs, nothing lost, no file changed. The pauses of the window during a first scan are being looked at again.",
+  "updated": "2026-12-31T04:01:26Z",
+  "now": "The forty-third version passed all tests and is the safe one. The forty-fourth is being tested: names that only the other player knew stay with songs without tags. At 12:00 the code stands still, and the report for the owner is written.",
   "limits": {
-    "at": "2026-12-31T03:35:20Z",
-    "window": 9,
+    "at": "2026-12-31T04:01:23Z",
+    "window": 11,
     "reset": "2026-12-31T06:30:00Z",
-    "week": 73
+    "week": 74
   },
   "cards": [
     {
@@ -79,18 +79,19 @@
       "id": "ALL-88",
       "title": "SWITCHING OVER FROM ANOTHER PLAYER: SONGS NO LONGER COME IN TWICE, STARS AND PLAYLISTS STAY",
       "type": "bug",
-      "status": "done",
-      "note": "The first task of most new users, tried with the real code in every order: import first or music folder first, the same place, an old Mac with another user name, a PC, a replaced drive. What went wrong before: when the import came first, every song was there twice, with the stars on the dead one; a library from a PC ended with \"Added 0\"; Quit during the first scan lost the stars and playlists of the import. All of that is repaired, and a second import a week later doubles nothing.",
+      "status": "testing",
+      "note": "The first task of most new users, tried with the real code in every order: import first or music folder first, the same place, an old Mac with another user name, a PC, a replaced drive. What went wrong before: when the import came first, every song was there twice, with the stars on the dead one; a library from a PC ended with \"Added 0\"; Quit during the first scan lost the stars and playlists of the import. All of that is repaired, and a second import a week later doubles nothing. Songs without tags, such as WAV files, keep the names that only the other player knew, also when they are renamed or moved later.",
       "commits": [
         "c50f8def",
         "20498300",
         "85569458",
         "7887dca6",
-        "911c32a2"
+        "911c32a2",
+        "5a1d2bf0"
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-31T00:57:32Z"
+      "updated": "2026-12-31T04:01:26Z"
     },
     {
       "id": "ALL-89",
