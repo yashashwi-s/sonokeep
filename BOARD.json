@@ -1,9 +1,9 @@
 {
   "area": "all",
-  "updated": "2026-12-31T09:08:30Z",
-  "now": "The code of 1.1 stands still. The last small repairs passed all tests on the Mac. On the iPhone one test still expected the old privacy file; it is corrected and all tests run once more, until about 15:30. The report is CLOUD-REPORT.md.",
+  "updated": "2026-12-31T09:44:13Z",
+  "now": "Version 1.1 is complete: the forty-seventh version (4ecabeb3) passed all tests on the Mac and the iPhone on 31 December. The code stands still. Start with CLOUD-REPORT.md.",
   "limits": {
-    "at": "2026-12-31T09:08:07Z",
+    "at": "2026-12-31T09:44:01Z",
     "window": 4,
     "reset": "2026-12-31T11:30:00Z",
     "week": 75
@@ -99,15 +99,15 @@
       "id": "ALL-92",
       "title": "READ WITH THE EYES OF APPLE'S REVIEW, AND A SLEEP TIMER THAT LET THE NEXT ALBUM THROUGH",
       "type": "bug",
-      "status": "testing",
-      "note": "Two readers went through both apps as Apple's review and as a first-time user. Repaired: the radio filter for lossless stations is hidden when there are none, the limits for hearing name their sources, and Settings has a place to restore. A test that failed once showed a real fault: on a busy machine the first moment of the next album could be heard with Sleep at the End of the Album. All tests passed on the Mac. On the iPhone one test still expected the old privacy file of the share sheet; it is corrected and runs once more.",
+      "status": "done",
+      "note": "Two readers went through both apps as Apple's review and as a first-time user. Repaired: the radio filter for lossless stations is hidden when there are none, the limits for hearing name their sources, and Settings has a place to restore. A test that failed once showed a real fault: on a busy machine the first moment of the next album could be heard with Sleep at the End of the Album. Proven: the forty-seventh version passed all tests on the Mac and the iPhone.",
       "commits": [
         "c206bfd5",
         "9e190df0"
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-31T09:08:30Z"
+      "updated": "2026-12-31T09:44:13Z"
     },
     {
       "id": "ALL-88",

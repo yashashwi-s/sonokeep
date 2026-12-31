@@ -1,6 +1,6 @@
 # Report of the cloud runs for SonoKeep 1.1
 
-Branch `claude/all`. **Green on Mac and iPhone: c954b73c, the forty-fourth version (31 December).** After it came this report and a few small repairs: Sleep at the end of the album, an empty radio filter, sources for the hearing limits, a place to restore in Settings. With them all tests passed on the Mac (d70c18ac). On the iPhone one test failed, because it expected the old privacy file of the share sheet; it is corrected, and its result is on the board.
+Branch `claude/all`. **Green on Mac and iPhone: 4ecabeb3, the forty-seventh version (31 December).** After it only this report and the board changed.
 Every line under "Proven" was built and run. What was only read says so.
 
 ## What changed for the user
