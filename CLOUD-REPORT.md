@@ -1,6 +1,6 @@
 # Report of the cloud runs for SonoKeep 1.1
 
-Branch `claude/all`. **Green on Mac and iPhone: c954b73c, the forty-fourth version (31 December).** What came after it is this report.
+Branch `claude/all`. **Green on Mac and iPhone: c954b73c, the forty-fourth version (31 December).** After it came this report and a few small repairs: Sleep at the end of the album, an empty radio filter, sources for the hearing limits, a place to restore in Settings. With them all tests passed on the Mac (d70c18ac). On the iPhone one test failed, because it expected the old privacy file of the share sheet; it is corrected, and its result is on the board.
 Every line under "Proven" was built and run. What was only read says so.
 
 ## What changed for the user
@@ -49,7 +49,7 @@ Most random tests run the real code on Linux with stand-ins for Apple's parts. T
 - If two phones change the same field of a song between two syncs, one change is lost. A playlist above about 37,000 songs does not sync.
 - Putting files in order does not change only the capitals of a folder.
 - iPhone: a library that cannot be opened offers no backup. The Mac does.
-- A second team handed in more speed on the morning of 31 December (`claude/neon-speed`, `claude/neon-mobile`). It is green but unread, so it waits for the next version.
+- A second team handed in more on the morning of 31 December, from all five of its parts: speed, iPhone, library, sound, safety. All five are green on Mac and iPhone but unread, so they wait for the next version. `NEON-CHECK.md` on `claude/neon-check` says what is in each and which to read first.
 
 **A decision for the owner:** on the Mac, ReplayGain "Auto" always uses the level of the album, on the iPhone a song on its own uses its own level. The matching change for the Mac is ready (61272b98) but would change the loudness for everybody, so it is not in.
 

@@ -1,9 +1,9 @@
 {
   "area": "all",
-  "updated": "2026-12-31T08:23:30Z",
-  "now": "The code of 1.1 stands still. The forty-sixth version is being built and tested on the Mac and the iPhone since 14:00; it holds the last small repairs. The report is CLOUD-REPORT.md.",
+  "updated": "2026-12-31T09:08:30Z",
+  "now": "The code of 1.1 stands still. The last small repairs passed all tests on the Mac. On the iPhone one test still expected the old privacy file; it is corrected and all tests run once more, until about 15:30. The report is CLOUD-REPORT.md.",
   "limits": {
-    "at": "2026-12-31T08:22:32Z",
+    "at": "2026-12-31T09:08:07Z",
     "window": 4,
     "reset": "2026-12-31T11:30:00Z",
     "week": 75
@@ -100,14 +100,14 @@
       "title": "READ WITH THE EYES OF APPLE'S REVIEW, AND A SLEEP TIMER THAT LET THE NEXT ALBUM THROUGH",
       "type": "bug",
       "status": "testing",
-      "note": "Two readers went through both apps as Apple's review and as a first-time user. Repaired: the radio filter for lossless stations is hidden when there are none, the limits for hearing name their sources, and Settings has a place to restore. A test that failed once showed a real fault: on a busy machine the first moment of the next album could be heard with Sleep at the End of the Album. Not yet built and tested on the Mac and the iPhone.",
+      "note": "Two readers went through both apps as Apple's review and as a first-time user. Repaired: the radio filter for lossless stations is hidden when there are none, the limits for hearing name their sources, and Settings has a place to restore. A test that failed once showed a real fault: on a busy machine the first moment of the next album could be heard with Sleep at the End of the Album. All tests passed on the Mac. On the iPhone one test still expected the old privacy file of the share sheet; it is corrected and runs once more.",
       "commits": [
         "c206bfd5",
         "9e190df0"
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-31T07:16:07Z"
+      "updated": "2026-12-31T09:08:30Z"
     },
     {
       "id": "ALL-88",
@@ -356,9 +356,9 @@
       "id": "ALL-2",
       "title": "Reading every change of the other runs for faults",
       "type": "test",
-      "status": "doing",
-      "note": "105 faults found so far, each proven in the source or by a test. Most are repaired. Each repair is read a second time: of the last thirty on the Mac and the iPhone, 22 are right, and the others led to 14 new entries, most of them small.",
-      "updated": "2026-12-25T13:42:45Z",
+      "status": "done",
+      "note": "Every change that is in version 1.1 of the app was read for faults, nearly all of them by a second reader too. 115 faults were found this way in the first days, and nearly all are repaired; the few small ones that stay are in the report. The last work of the second team from the morning of 31 December was not read and is not in the app.",
+      "updated": "2026-12-31T09:08:30Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -479,9 +479,9 @@
       "id": "ALL-13",
       "title": "Sync can lose playlist songs, tag corrections and deletions",
       "type": "bug",
-      "status": "doing",
-      "note": "Playlist songs stay on the Mac, deletions stay, and a bookmark renamed on the Mac gets its new name on the phone (repaired by the sound run, tried out here with two libraries). Still open: corrections on the Mac when tags are written into the files, some changes after a restored backup, and plays with two paired Macs. The last one is rare and waits until after the launch, because a mistake there would count plays twice.",
-      "updated": "2026-12-24T19:38:00Z",
+      "status": "done",
+      "note": "Playlist songs, deletions and renamed bookmarks stay. What was open here is repaired too: corrections on the Mac when tags are written into the files, changes after a restored backup, and plays with two paired Macs. All of it passed the tests on the Mac and the iPhone. One rare case stays for later: a song taken out of a playlist and deleted on the phone while a sync is running can stay in the Mac's playlist.",
+      "updated": "2026-12-31T09:08:30Z",
       "commits": [],
       "media": [],
       "comments": []
