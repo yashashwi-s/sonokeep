@@ -63,7 +63,7 @@ private struct RadioBrowser: View {
                 heardSection
             }
             Section {
-                MobileFilterChips(options: Filter.allCases, selection: $filter)
+                MobileFilterChips(options: Filter.allCases.filter { $0 != .lossless || filter == .lossless || !radio.losslessStations.isEmpty }, selection: $filter)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
                 let visible = stations

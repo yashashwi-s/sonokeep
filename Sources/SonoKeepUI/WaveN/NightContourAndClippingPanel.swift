@@ -466,6 +466,12 @@ private struct HearingDoseObserverCard: View {
                     doseBar(title: String(localized: "WHO: one day of 80 dB for 40 h a week"), percent: whoPct)
                 }
             }
+            HStack(spacing: 14) {
+                ForEach(HearingDoseMath.sources) { source in
+                    Link(destination: source.url) { Text(verbatim: "\(source.name) ↗") }
+                }
+            }
+            .font(SKTokens.captionFont(textSize))
         }
     }
 

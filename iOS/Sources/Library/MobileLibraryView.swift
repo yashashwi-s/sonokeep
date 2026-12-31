@@ -128,7 +128,7 @@ public struct MobileLibraryView: View {
                         RadioLibraryLabel(radio: radio)
                     } else {
                         ExploreLabel(String(localized: "Internet Radio"), icon: "antenna.radiowaves.left.and.right",
-                                     detail: String(localized: "Lossless FLAC & Curated Streams"))
+                                     detail: String(localized: "Listen to stations without any files of your own."))
                     }
                 }
                 NavigationLink {
@@ -321,7 +321,7 @@ private struct RadioLibraryLabel: View {
 
     var body: some View {
         ExploreLabel(String(localized: "Internet Radio"), icon: "antenna.radiowaves.left.and.right",
-                     detail: radio.activeStation?.name ?? String(localized: "Lossless FLAC & Curated Streams"))
+                     detail: radio.activeStation?.name ?? String(localized: "Listen to stations without any files of your own."))
     }
 }
 

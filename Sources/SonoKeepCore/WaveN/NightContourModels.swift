@@ -242,11 +242,23 @@ public struct HearingDoseDailyRecord: Codable, Sendable, Hashable, Identifiable 
     }
 }
 
+public struct HearingDoseSource: Identifiable, Sendable, Hashable {
+    public let name: String
+    public let url: URL
+    public var id: String { name }
+}
+
 /// Exact acoustic energy-equivalent SPL (`L_eq`) and NIOSH / WHO-ITU 3 dB exchange-rate dose calculator.
 ///
 /// - NIOSH REL: 85 dB(A) for 8 hours/day (`28,800 s`), 3 dB exchange rate.
 /// - WHO-ITU Safe Listening: 80 dB(A) for 40 hours/week (`5.7142857... hours/day = 20,571.42857... s`), 3 dB exchange rate.
 public enum HearingDoseMath: Sendable {
+    /// Where the limits come from. Whoever sees the numbers can read it there.
+    public static let sources: [HearingDoseSource] = [
+        ("NIOSH 98-126", "https://www.cdc.gov/niosh/docs/98-126/"),
+        ("WHO-ITU H.870", "https://www.itu.int/ITU-T/recommendations/rec.aspx?rec=14953&lang=en"),
+    ].compactMap { name, address in URL(string: address).map { HearingDoseSource(name: name, url: $0) } }
+
     public static let nioshCriterionSPLdB: Double = 85.0
     public static let nioshReferenceSeconds: Double = 8.0 * 3_600.0
     public static let whoReferenceSPLdB: Double = 80.0

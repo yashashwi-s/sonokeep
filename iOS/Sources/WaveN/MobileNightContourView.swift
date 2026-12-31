@@ -514,6 +514,15 @@ public struct MobileNightContourView: View {
                     percent: record.whoDosePercent
                 )
 
+                HStack(spacing: 16) {
+                    ForEach(HearingDoseMath.sources) { source in
+                        Link(destination: source.url) {
+                            Text(verbatim: "\(source.name) ↗").frame(minHeight: 44).contentShape(Rectangle())
+                        }
+                    }
+                }
+                .font(.caption)
+
                 HStack(spacing: 10) {
                     let currentSPL = playback.estimatedCurrentSPLdB()
                     Button {

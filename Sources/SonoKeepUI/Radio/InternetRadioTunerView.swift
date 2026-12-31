@@ -57,7 +57,7 @@ public struct InternetRadioTunerView: View {
 
             HStack(spacing: 10) {
                 Picker("Filter", selection: $filterMode) {
-                    ForEach(StationFilter.allCases) { f in
+                    ForEach(StationFilter.allCases.filter { $0 != .lossless || filterMode == .lossless || stations.contains(where: \.isLossless) }) { f in
                         Text(LocalizedStringKey(f.rawValue)).tag(f)
                     }
                 }

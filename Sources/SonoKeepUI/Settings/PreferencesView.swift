@@ -3284,6 +3284,10 @@ private struct AboutAndCharterSettingsPane: View {
                 }
             }
 
+            #if MAC_APP_STORE
+            StudioPassSettingsCard()
+            #endif
+
             // Open Source & GitHub
             SettingsSectionCard(
                 title: String(localized: "Open Source"),

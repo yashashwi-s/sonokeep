@@ -87,6 +87,8 @@ final class StudioPassManager: ObservableObject {
                 default: message = String(localized: "Could not verify this purchase. Try Restore Purchases.")
                 }
             }
+        } catch StoreKitError.userCancelled {
+            // The sign-in window was closed. That is no error.
         } catch { message = error.plainText }
     }
 }
@@ -208,3 +210,24 @@ struct StudioPassSheet: View {
         .onChange(of: store.owned) { _, purchased in if purchased { dismiss() } }
     }
 }
+
+#if MAC_APP_STORE
+/// In Settings, so that a purchase can be restored on a new Mac without looking for a preview first.
+struct StudioPassSettingsCard: View {
+    @ObservedObject private var store = StudioPassManager.shared
+
+    var body: some View {
+        SettingsSectionCard(title: String(localized: "Studio Pass")) {
+            SettingsRow(label: String(localized: "Studio Pass"), subtitle: store.message) {
+                if store.owned {
+                    Image(systemName: "checkmark.circle.fill").accessibilityLabel("Studio Pass")
+                } else {
+                    Button("Restore Purchases") { Task { await store.transact(restore: true) } }
+                        .controlSize(.small)
+                        .disabled(store.busy)
+                }
+            }
+        }
+    }
+}
+#endif

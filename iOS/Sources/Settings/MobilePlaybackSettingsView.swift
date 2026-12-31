@@ -852,6 +852,9 @@ private struct PlaybackHearingDoseSection: View {
                     .font(.subheadline)
                     .foregroundStyle(palette.secondaryInk)
             }
+            ForEach(HearingDoseMath.sources) { source in
+                Link(destination: source.url) { Text(verbatim: "\(source.name) ↗").font(.subheadline) }
+            }
         } header: {
             HStack(spacing: 6) {
                 Text("Hearing Safety (On-Device)")
