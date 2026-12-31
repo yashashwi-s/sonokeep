@@ -1,10 +1,10 @@
 {
   "area": "all",
-  "updated": "2026-12-31T07:16:07Z",
-  "now": "The code of 1.1 stands still. The forty-sixth version goes to the Mac and the iPhone for its check at 14:00; it holds the last small repairs. The report is CLOUD-REPORT.md.",
+  "updated": "2026-12-31T08:23:30Z",
+  "now": "The code of 1.1 stands still. The forty-sixth version is being built and tested on the Mac and the iPhone since 14:00; it holds the last small repairs. The report is CLOUD-REPORT.md.",
   "limits": {
-    "at": "2026-12-31T07:13:49Z",
-    "window": 3,
+    "at": "2026-12-31T08:22:32Z",
+    "window": 4,
     "reset": "2026-12-31T11:30:00Z",
     "week": 75
   },
