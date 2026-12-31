@@ -4538,6 +4538,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                         return
                     }
 
+                    // First whether the reader may go on into it: it works on its own thread and would not wait for the answer.
+                    self.updateFeederTransitionAllowance()
                     self.queueNextOnFeeder(
                         feeder,
                         track: track,
@@ -4545,7 +4547,6 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                         sweetFadePlan: finalPlan,
                         startFrame: finalStartFrame
                     )
-                    self.updateFeederTransitionAllowance()
                 }
             } catch {
                 await MainActor.run { [weak self] in
