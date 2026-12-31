@@ -424,6 +424,20 @@ final class PlayWhileScanningAndStartingViewPickerTests: XCTestCase {
             "Deleting row 0 must still keep the new row 0 visible right below the column header"
         )
 
+        // 2b) The first scan brings songs that belong above the first row: the list stays at its beginning.
+        let oldIDsAbove = ds.ids
+        ds.ids = (0..<30).map { _ in UUID() } + ds.ids
+        let mapAbove = Dictionary(uniqueKeysWithValues: ds.ids.enumerated().map { ($0.element, $0.offset) })
+        TrackTableView.reloadPreservingScrollOffset(
+            tableView: tableView,
+            preserveScroll: true,
+            previousTrackIDForRow: { oldIDsAbove.indices.contains($0) ? oldIDsAbove[$0] : nil },
+            newRowIndexForTrackID: { mapAbove[$0] }
+        ) {
+            tableView.reloadData()
+        }
+        XCTAssertEqual(scrollView.contentView.bounds.origin.y, -28, accuracy: 0.5, "New songs above the first row must not push the list down")
+
         // 3) Grow to 100 rows, scroll down to y = 500, then filter down to 2 rows: must clamp back to -28.
         ds.ids = (0..<100).map { _ in UUID() }
         tableView.reloadData()

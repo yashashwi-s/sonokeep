@@ -199,9 +199,11 @@ public struct TrackTableView: View {
 
         var anchorTrackID: UUID? = nil
         var anchorIntraRowDeltaY: CGFloat = 0
+        // At the very top the list stays at the top: during the first scan the songs coming in above would push it down.
         if preserveScroll,
            let savedOrigin,
            let scrollView,
+           savedOrigin.y > 0.5 - savedInsets.top,
            let previousTrackIDForRow
         {
             var visibleDataRect = scrollView.contentView.bounds
