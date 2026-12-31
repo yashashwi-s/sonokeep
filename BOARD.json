@@ -1,10 +1,10 @@
 {
   "area": "all",
-  "updated": "2026-12-31T22:23:29Z",
-  "now": "Four faults found by mouse on 1 January are repaired and taken in (c0fb26b7, green on the Mac and the iPhone). The full tests run once more on the joined version.",
+  "updated": "2026-12-31T23:07:16Z",
+  "now": "The joined version passed all tests on the Mac. On the iPhone one test of the sound engine was red, with code that had passed two hours before. A lab looks for the cause, and the full tests run again.",
   "limits": {
-    "at": "2026-12-31T22:23:27Z",
-    "window": 0,
+    "at": "2026-12-31T23:05:44Z",
+    "window": 1,
     "reset": "2027-01-01T03:20:00Z",
     "week": 76
   },
@@ -35,7 +35,7 @@
       "title": "Find Cover, Auto-Tag and the first scan: four faults found by mouse",
       "type": "bug",
       "status": "testing",
-      "note": "Find Cover said there were no covers when the service was only busy; it now asks for about twenty seconds, longer if the service asks for it, and then says that it is busy. Auto-Tag gave well known songs the year of a new pressing; now the original album comes first, and a newer pressing does not tick its year. The Auto-Tag window keeps its shape after Apply. The song list stays at its beginning during the first scan. The album page also builds with the Xcode on your Mac again. The repairs passed all tests on the Mac and the iPhone, a second reader found no fault, and the full tests run once more. Not proven here: the window's shape has no test of its own, and the build with your Xcode was not tried on the test machines.",
+      "note": "Find Cover said there were no covers when the service was only busy; it now asks for about twenty seconds, longer if the service asks for it, and then says that it is busy. Auto-Tag gave well known songs the year of a new pressing; now the original album comes first, and a newer pressing does not tick its year. The Auto-Tag window keeps its shape after Apply. The song list stays at its beginning during the first scan. The album page also builds with the Xcode on your Mac again. The repairs passed all tests on the Mac and the iPhone, a second reader found no fault, and the joined version passed all tests on the Mac. On the iPhone one test was red that has nothing to do with these repairs: the next song was not ready within 30 seconds after a jump. The cause is being looked for. Not proven here: the window's shape has no test of its own, and the build with your Xcode was not tried on the test machines.",
       "commits": [
         "049c44fd",
         "988d9322",
@@ -45,7 +45,7 @@
       "comments": [
         "cmyc2u2xsnmkn"
       ],
-      "updated": "2026-12-31T22:23:29Z"
+      "updated": "2026-12-31T23:07:16Z"
     },
     {
       "id": "ALL-74",
