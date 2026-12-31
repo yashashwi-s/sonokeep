@@ -1455,9 +1455,14 @@ final class MobileAuditRegressionTests: XCTestCase {
             }
             if label == "ShareExtension" {
                 let declared = Set(apiTypes.compactMap { $0["NSPrivacyAccessedAPIType"] as? String })
+                // UserDefaults: not in the extension's own files, but in SonoKeepCore, which is linked into it.
                 XCTAssertEqual(
                     declared,
-                    Set(["NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPICategoryDiskSpace"])
+                    Set([
+                        "NSPrivacyAccessedAPICategoryFileTimestamp",
+                        "NSPrivacyAccessedAPICategoryDiskSpace",
+                        "NSPrivacyAccessedAPICategoryUserDefaults"
+                    ])
                 )
             }
         }
