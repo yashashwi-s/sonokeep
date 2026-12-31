@@ -58,7 +58,8 @@ Most random tests run the real code on Linux with stand-ins for Apple's parts. T
 - About 150 repairs came in between the evening of 30 December and the morning of the 31st. Nearly all were read by a second reader who tried to disprove them, but nobody has lived with them.
 - The parts touched most: the scan, the import, drives that come and go, the queue on the Mac, the sync.
 - The release build of the Mac app for the store was made on 31 December for both kinds of Mac, with the store's sandbox. It opened its window and ran for 20 seconds without a crash, nothing more was tried with it.
-- Never made in the cloud: the signed App Store package, anything on a real iPhone.
+- The release build of the iPhone app for real devices, with widgets and the share sheet, was built on 31 December. It was not started anywhere.
+- Never made in the cloud: the signed App Store packages, the finished direct download (its release build was too slow for the test machine), anything on a real iPhone.
 - Never tried: a real car, real AirPlay, real Bluetooth headphones, a real server going away.
 
 ## Please look at in person
