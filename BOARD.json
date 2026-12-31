@@ -1,10 +1,10 @@
 {
   "area": "all",
-  "updated": "2026-12-30T22:16:10Z",
-  "now": "The fortieth version passed all tests and is the safe one. The forty-first had one test red on each side, both because the test machines stood still for a moment. The forty-second is being tested, with everything about external drives. From 31 December, 12:00 on, only faults that lose data, end the app or meet everybody on the first day are repaired.",
+  "updated": "2026-12-31T00:17:09Z",
+  "now": "The fortieth version passed all tests and is the safe one. The forty-second passed everything on the iPhone; on the Mac one test found that a deleted song could be taken for another one of the same size and length. That is repaired in the forty-third version, which is being tested. From 31 December, 12:00 on, only faults that lose data, end the app or meet everybody on the first day are repaired.",
   "limits": {
-    "at": "2026-12-30T22:16:06Z",
-    "window": 4,
+    "at": "2026-12-31T00:17:06Z",
+    "window": 5,
     "reset": "2026-12-31T01:30:00Z",
     "week": 71
   },
@@ -44,11 +44,12 @@
         "4b3a878d",
         "298d481a",
         "8f315999",
-        "2d48e4d5"
+        "2d48e4d5",
+        "f15ac972"
       ],
       "media": [],
       "comments": [],
-      "updated": "2026-12-30T22:16:10Z"
+      "updated": "2026-12-31T00:17:09Z"
     },
     {
       "id": "ALL-91",
