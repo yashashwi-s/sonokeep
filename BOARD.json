@@ -1,14 +1,34 @@
 {
   "area": "all",
-  "updated": "2026-12-31T04:46:57Z",
-  "now": "The forty-fourth version passed all tests on the real Mac and the iPhone and is the safe one. At 12:00 the code stands still, and the report for the owner is written.",
+  "updated": "2026-12-31T06:32:03Z",
+  "now": "The code of 1.1 stands still since 12:00. Only faults that lose data, end the app or meet everybody on the first day are still repaired. The report is written: CLOUD-REPORT.md. On 1 January the app is read once more with fresh eyes.",
   "limits": {
-    "at": "2026-12-31T04:01:23Z",
-    "window": 11,
+    "at": "2026-12-31T06:26:19Z",
+    "window": 17,
     "reset": "2026-12-31T06:30:00Z",
     "week": 74
   },
   "cards": [
+    {
+      "id": "ALL-1",
+      "title": "VERSION 1.1 STANDS STILL. THE REPORT IS CLOUD-REPORT.md ON claude/all",
+      "type": "test",
+      "status": "done",
+      "note": "The forty-fourth version, c954b73c, passed every test on the Mac and the iPhone. What changed: scanning no longer ends the app, a library always opens, nothing comes in twice when somebody switches over from another player, stars and playlists stay with the songs on drives, and Mac and iPhone sync through gaps in the Wi-Fi. Proven: the update from the version in the store with both real apps, 15,584 songs, nothing lost, no music file changed; and thousands of random rounds with edits, drives and syncs. Open: the window hesitates when you click during a first scan, and the Mac app forgets the queue and the volume when it is quit, as before. Risky: about 150 repairs came in on the last night, and nobody has lived with them. Please try the eight things in the report yourself, first of all the first start with a copy of your own library.",
+      "updated": "2026-12-31T06:32:03Z",
+      "commits": [
+        "4989b28e",
+        "134715f1",
+        "378d75e3",
+        "6cc95575",
+        "8a232199",
+        "be4f9e47",
+        "eddd2e06",
+        "c954b73c"
+      ],
+      "media": [],
+      "comments": []
+    },
     {
       "id": "ALL-74",
       "title": "CRASH WHILE SCANNING A LARGE LIBRARY: CAUSE FOUND AND REPAIRED IN THE NEW VERSION",
@@ -317,26 +337,6 @@
       "media": [],
       "comments": [],
       "updated": "2026-12-30T18:59:45Z"
-    },
-    {
-      "id": "ALL-1",
-      "title": "One version of the app with everything together",
-      "type": "test",
-      "status": "done",
-      "note": "All parts of the app are joined into one version. The forty-fourth version passed every test on the Mac and on the iPhone and is kept as the safe one. New repairs come on top only when they pass the same tests.",
-      "updated": "2026-12-31T04:46:57Z",
-      "commits": [
-        "4989b28e",
-        "134715f1",
-        "378d75e3",
-        "6cc95575",
-        "8a232199",
-        "be4f9e47",
-        "eddd2e06",
-        "c954b73c"
-      ],
-      "media": [],
-      "comments": []
     },
     {
       "id": "ALL-2",
