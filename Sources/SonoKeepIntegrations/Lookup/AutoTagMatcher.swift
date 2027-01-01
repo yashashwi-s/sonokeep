@@ -106,7 +106,8 @@ public struct AutoTagDiffPlan: Codable, Sendable, Hashable {
         var updated = track
         for item in selectedItems {
             let entry = item.entry
-            let value = entry.newValue
+            // A space typed behind a number would make it none, and the old one would be lost.
+            let value = entry.newValue.trimmingCharacters(in: .whitespacesAndNewlines)
             switch entry.field {
             case .title:
                 updated.title = value

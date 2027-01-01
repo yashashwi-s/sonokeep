@@ -79,7 +79,7 @@ final class AlbumTagWritingTests: XCTestCase {
         undoManager.undo()
         await until("One Undo takes back both albums") {
             let now = (try? await state.database.fetchTracks(ids: songs.map(\.id))) ?? []
-            return now.allSatisfy { $0.title.hasPrefix("Track ") && $0.year == nil && !$0.hasFrontCover }
+            return now.count == songs.count && now.allSatisfy { $0.title.hasPrefix("Track ") && $0.year == nil && !$0.hasFrontCover }
         }
         rows = try await state.database.fetchTracks(ids: songs.map(\.id))
         XCTAssertEqual(rows.filter(\.isLoved).count, 1)

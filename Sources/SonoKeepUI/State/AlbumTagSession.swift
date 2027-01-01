@@ -131,7 +131,8 @@ final class AlbumTagSession: ObservableObject {
             var failures = 0
             for id in ids {
                 guard !Task.isCancelled, let group = albums.first(where: { $0.id == id })?.group else { break }
-                edit(id) { $0.state = .looking }
+                // An older list would let somebody pick a release that this search then replaces.
+                edit(id) { ($0.state, $0.choices, $0.chosenID, $0.plan, $0.isTicked) = (.looking, [], nil, nil, false) }
                 do {
                     let choices = try await matcher.choices(for: group)
                     guard !Task.isCancelled else { return }
@@ -165,7 +166,7 @@ final class AlbumTagSession: ObservableObject {
 
     /// The old and the new values for another release.
     func choose(_ releaseID: String, for id: UUID) async {
-        guard let album = albums.first(where: { $0.id == id }), album.chosenID != releaseID else { return }
+        guard let album = albums.first(where: { $0.id == id }), album.chosenID != releaseID || album.plan == nil && album.state != .found else { return }
         edit(id) {
             ($0.chosenID, $0.plan, $0.isTicked, $0.state) = (releaseID, nil, false, .found)
             ($0.cover, $0.coverNote, $0.isFetchingCover) = (nil, nil, false)
@@ -262,7 +263,8 @@ final class AlbumTagSession: ObservableObject {
                 // One file that cannot be reached would stop the whole step.
                 if mayWriteFiles, row.isOffline { unavailable += 1; continue }
                 var track = plan.applied(to: [row]).first ?? row
-                if let picture, coverSongs.contains(song.id) {
+                // A cover that came after the search stays as well.
+                if let picture, coverSongs.contains(song.id), album.replacesCovers || !Self.hasCover(row) {
                     (track.artworkHash, track.artworkWidth, track.artworkHeight, track.hasFrontCover) = (pictureHash, picture.width, picture.height, true)
                     covers[track.id] = .replace(picture)
                 }

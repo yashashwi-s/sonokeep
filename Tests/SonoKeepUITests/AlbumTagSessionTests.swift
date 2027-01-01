@@ -137,6 +137,32 @@ final class AlbumTagSessionTests: XCTestCase {
         XCTAssertEqual(session.albums.last?.state, .found)
     }
 
+    func testAReleaseThatFailedCanBePickedAgainAndASearchStartsAfresh() async throws {
+        let (service, session) = await start(1)
+        session.search()
+        await session.task?.value
+        let id = try XCTUnwrap(session.albums.first?.id), other = AlbumTagService.id(0, edition: 1)
+        service.instead = { $0.contains(other) ? HTTPResponse(statusCode: 500) : nil }
+        await session.choose(other, for: id)
+        guard case .failed = session.albums[0].state else { return XCTFail("It could not be loaded") }
+        service.instead = { _ in nil }
+        await session.choose(other, for: id)
+        XCTAssertEqual(session.albums[0].plan?.release.id, other)
+
+        service.instead = { $0.contains(other) ? HTTPResponse(statusCode: 500) : nil }
+        await session.choose(AlbumTagService.id(0), for: id)
+        session.edit(id) { $0.state = .failed("") }
+        var offered: Int?
+        service.instead = { [weak session] _ in
+            let count = await MainActor.run { session?.albums.first?.choices.count }
+            await MainActor.run { offered = offered ?? count }
+            return nil
+        }
+        session.search()
+        await session.task?.value
+        XCTAssertEqual(offered, 0, "Nothing to pick that the running search would replace")
+    }
+
     func testOnlySongsWithoutACoverGetOneUnlessAsked() async throws {
         let service = AlbumTagService(), session = service.session()
         var songs = AlbumTagService.songs(ofAlbum: 0)

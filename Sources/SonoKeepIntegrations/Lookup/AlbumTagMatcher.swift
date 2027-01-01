@@ -61,8 +61,25 @@ public enum AlbumTagGrouper {
         }
 
         return buckets.filter { !$0.tracks.isEmpty }.flatMap { bucket in
-            copies(in: bucket.tracks).map { group(of: $0, folder: URL(fileURLWithPath: bucket.folder)) }
+            byArtist(bucket.tracks).flatMap(copies).map { group(of: $0, folder: URL(fileURLWithPath: bucket.folder)) }
         }
+    }
+
+    /// "Greatest Hits" of two artists in one folder: the numbers come twice, and each artist has every number once.
+    private static func byArtist(_ tracks: [Track]) -> [[Track]] {
+        func repeats(_ songs: [Track]) -> Bool {
+            let numbers = songs.compactMap { song in number(of: song).map { "\(disc(of: song) ?? 1)-\($0)" } }
+            return Set(numbers).count < numbers.count
+        }
+        guard repeats(tracks) else { return [tracks] }
+        var order: [String] = [], songs: [String: [Track]] = [:]
+        for track in tracks {
+            let artist = AutoTagMatcher.normalizeForComparison(track.albumArtists.first ?? track.primaryArtist)
+            if songs[artist] == nil { order.append(artist) }
+            songs[artist, default: []].append(track)
+        }
+        let parts = order.compactMap { songs[$0] }
+        return parts.count > 1 && parts.allSatisfy { $0.count > 1 && !repeats($0) } ? parts : [tracks]
     }
 
     /// The same songs twice in one folder, such as an MP3 beside every FLAC, are two copies of the album.
@@ -194,10 +211,12 @@ public struct AlbumTagFit: Sendable, Hashable {
     public let score: Double
     /// Songs of the release that the group does not have.
     public let missing: Int
+    /// How well the song fits that fits least.
+    public let weakest: Double
 
     public func isComplete(for group: AlbumTagGroup) -> Bool { places.count == group.tracks.count && missing == 0 }
     /// Good enough to be offered ticked. Anything else waits until the listener has looked at it.
-    public func isSure(for group: AlbumTagGroup) -> Bool { score >= 0.8 && places.count == group.tracks.count }
+    public func isSure(for group: AlbumTagGroup) -> Bool { score >= 0.8 && weakest >= 0.6 && places.count == group.tracks.count }
 }
 
 /// A release that may be the one, with how well it fits as soon as its songs are known.
@@ -386,7 +405,7 @@ public struct AlbumTagMatcher: Sendable {
     /// Every song gets the place where all songs together fit best: by title, by length, and by disc and number.
     public static func fit(_ release: MusicBrainzReleaseDetail, to group: AlbumTagGroup) -> AlbumTagFit {
         let songs = group.tracks, places = release.tracks
-        guard !songs.isEmpty, !places.isEmpty else { return AlbumTagFit(release: release, places: [:], score: 0, missing: places.count) }
+        guard !songs.isEmpty, !places.isEmpty else { return AlbumTagFit(release: release, places: [:], score: 0, missing: places.count, weakest: 0) }
         let titles = songs.map { song -> [Character] in
             let title = AlbumTagGrouper.plainTitle(of: song)
             return AlbumTagGrouper.saysNothing(title) ? [] : letters(title)
@@ -406,15 +425,16 @@ public struct AlbumTagMatcher: Sendable {
             }
         }
         var found: [UUID: Int] = [:]
-        var sum = 0.0
+        var sum = 0.0, weakest = 1.0
         for (song, place) in bestPairs(pairs) where pairs[song][place] >= 0.45 {
             found[songs[song].id] = place
             sum += pairs[song][place]
+            weakest = min(weakest, pairs[song][place])
         }
         let missing = places.count - found.count
         let score = sum / Double(songs.count) * 0.85 + nameFit(title: release.title, artists: release.albumArtists, group) * 0.15
             - 0.25 * Double(missing) / Double(places.count)
-        return AlbumTagFit(release: release, places: found, score: max(0, min(1, score)), missing: missing)
+        return AlbumTagFit(release: release, places: found, score: max(0, min(1, score)), missing: missing, weakest: weakest)
     }
 
     private static func letters(_ title: String) -> [Character] { Array(AutoTagMatcher.normalizeForComparison(title)) }
@@ -514,7 +534,12 @@ public struct AlbumTagPlan: Sendable, Hashable {
                 candidate.year = ownYear
                 candidate.releaseDate = nil
             }
-            return AlbumSongPlan(track: track, changes: matcher.buildDiffPlan(for: track, candidate: candidate), isIncluded: true)
+            var changes = matcher.buildDiffPlan(for: track, candidate: candidate)
+            if keepsYear, track.year != nil {
+                changes.setSelected(false, forField: .year)
+                changes.setSelected(false, forField: .releaseDate)
+            }
+            return AlbumSongPlan(track: track, changes: changes, isIncluded: true)
         }
     }
 
@@ -550,7 +575,8 @@ public struct AlbumTagPlan: Sendable, Hashable {
                     )
                     continue
                 }
-                if known.newValue != entry.newValue { different.insert(key) }
+                // A tick that is true for some songs only has to be seen at each song.
+                if known.newValue != entry.newValue || known.isSelected != item.isSelected { different.insert(key) }
                 found[key] = SharedField(
                     field: known.field, customKey: known.customKey,
                     oldValues: known.oldValues.contains(entry.oldValue) ? known.oldValues : known.oldValues + [entry.oldValue],
@@ -601,6 +627,7 @@ extension AlbumSongPlan {
         switch field {
         case .year: return Int(text).map { (1000...2999).contains($0) } ?? false
         case .trackNumber, .trackTotal, .discNumber, .discTotal: return Int(text).map { (1...9_999).contains($0) } ?? false
+        case .artist, .albumArtist, .genre: return text.contains { $0 != ";" && !$0.isWhitespace }
         default: return !text.isEmpty
         }
     }
