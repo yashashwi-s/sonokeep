@@ -466,6 +466,23 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published public var openListeningJournalNonce: UInt64 = 0
     @Published public var openLyricsSyncStudioNonce: UInt64 = 0
     internal var handledLyricsSyncStudioNonce: UInt64 = 0
+    // Kept here and not in the pages: a page is made anew at every visit and would take an old request for a new one.
+    private var handledIntegrityVerifierNonce: UInt64 = 0
+    private var handledListeningJournalNonce: UInt64 = 0
+
+    /// Whether Library Health was asked to open on the audio check. True once for each request.
+    func takeIntegrityVerifierRequest() -> Bool {
+        guard openIntegrityVerifierNonce != handledIntegrityVerifierNonce else { return false }
+        handledIntegrityVerifierNonce = openIntegrityVerifierNonce
+        return true
+    }
+
+    /// Whether the queue page was asked to open on the history. True once for each request.
+    func takeListeningJournalRequest() -> Bool {
+        guard openListeningJournalNonce != handledListeningJournalNonce else { return false }
+        handledListeningJournalNonce = openListeningJournalNonce
+        return true
+    }
     @Published public var availableAudioUnits: [AudioUnitComponentDescriptor] = []
     @Published public var isDiscoveringAudioUnits: Bool = false
     @Published public var audioUnitSlots: [AudioUnitChainSlot] = []
