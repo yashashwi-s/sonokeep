@@ -140,6 +140,63 @@ final class UndoOnReplacedSongTests: XCTestCase {
         XCTAssertEqual(try songs.map { try Data(contentsOf: URL(fileURLWithPath: $0.filePath)) }, sounds)
     }
 
+    /// The first try could not bring one song back, or the app ended before the library was saved. The next try took the songs
+    /// that were back already for those that had their places before, and moved them on.
+    func testUndoTriedAgainLeavesSongsThatAreBackAlready() throws {
+        let fm = FileManager.default
+        let snapshots = tempDir.appendingPathComponent("again_snaps", isDirectory: true)
+        let inbox = tempDir.appendingPathComponent("Inbox", isDirectory: true), music = tempDir.appendingPathComponent("Music", isDirectory: true)
+        for folder in [inbox, music] { try fm.createDirectory(at: folder, withIntermediateDirectories: true) }
+        let places = [(inbox, "1", "1"), (music, "3", "2"), (music, "4", "3"), (music, "5", "4")].map {
+            (old: $0.0.appendingPathComponent($0.1 + ".wav"), new: music.appendingPathComponent($0.2 + ".wav"))
+        }
+        var songs: [Track] = [], sounds: [Data] = []
+        for (number, place) in places.enumerated() {
+            try TestAudioFixtures.writeSineWAV(to: place.old, durationSeconds: 0.1 * Double(number + 1))
+            sounds.append(try Data(contentsOf: place.old))
+            songs.append(Track(filePath: place.old.path, format: .wav, title: "\(number)"))
+            try fm.moveItem(at: place.old, to: place.new)
+        }
+        let id = UUID()
+        let transaction = TagEditTransaction(
+            id: id, operationName: "Organize by Pattern",
+            snapshots: songs.map { TagSnapshot(transactionID: id, trackID: $0.id, filePath: $0.filePath, operationName: "Move", previousTrack: $0) },
+            fileMoves: zip(songs, places).map { FileMoveRecord(trackID: $0.id, sourcePath: $1.old.path, destinationPath: $1.new.path) },
+            writePolicyAtCommit: .canWriteTags, modifiedFilesOnDisk: true
+        )
+        /// As after a new start of the app.
+        func undo() throws -> RestoreTransactionResult {
+            try SafeTagWriter(snapshotDirectory: snapshots).restoreTransactionCollectingErrors(transaction, policy: .canWriteTags)
+        }
+
+        // A file stands where the folder of the first song was, and a new song has the old name of the last one.
+        try fm.removeItem(at: inbox)
+        try Data("in the way".utf8).write(to: inbox)
+        try sounds[0].write(to: places[3].old)
+        let last = music.appendingPathComponent("5 (restored).wav").path
+        let first = try undo()
+        XCTAssertFalse(first.isFinal)
+        XCTAssertEqual(first.restoredTracks.map(\.filePath), [places[1].old.path, places[2].old.path, last])
+
+        try fm.removeItem(at: inbox)
+        // The third time is for an app that ended before the library was saved.
+        for _ in 2...3 {
+            let again = try undo()
+            XCTAssertEqual(again.errors, [])
+            XCTAssertEqual(again.restoredTracks.map(\.id), songs.map(\.id))
+            XCTAssertEqual(again.restoredTracks.map(\.filePath), places.prefix(3).map(\.old.path) + [last])
+            XCTAssertEqual(try again.restoredTracks.map { try Data(contentsOf: URL(fileURLWithPath: $0.filePath)) }, sounds)
+            XCTAssertEqual(try fm.contentsOfDirectory(atPath: music.path).sorted(), ["3.wav", "4.wav", "5 (restored).wav", "5.wav"])
+        }
+
+        // A song that was deleted since does not get the file of the next one.
+        try fm.removeItem(at: places[1].old)
+        XCTAssertEqual(try undo().restoredTracks.map(\.id), [songs[0].id, songs[2].id, songs[3].id])
+
+        SafeTagWriter(snapshotDirectory: snapshots).markTransactionRestored(id)
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: snapshots.path), [], "Nothing is left once the library is saved")
+    }
+
     #if canImport(Darwin)
     /// Locked in the Finder: the edit is refused, and no hidden copy of the song stays behind.
     func testAnEditOfALockedSongLeavesNothingBehind() throws {

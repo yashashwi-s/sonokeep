@@ -638,7 +638,40 @@ public final class SafeTagWriter: Sendable {
     }
 
     /// Marks a persisted transaction manifest on disk as restored so relaunches do not re-surface it as pending.
+    /// Call it when the library has been saved too: then nobody needs to know any more which files are back.
     public func markTransactionRestored(_ transactionID: UUID) {
+        let noteURL = undoneMovesURL(transactionID)
+        if (try? FileManager.default.removeItem(at: noteURL)) != nil { FileOrganizer.pruneEmptyDirectory(noteURL.deletingLastPathComponent()) }
+        markManifestRestored(transactionID)
+    }
+
+    private func undoneMovesURL(_ transactionID: UUID) -> URL {
+        snapshotDirectory.appendingPathComponent(transactionID.uuidString, isDirectory: true).appendingPathComponent("undone-moves.jsonl")
+    }
+
+    /// What `noteUndoneMove` has written: the way back of each file, by the ID of its move.
+    private func undoneMoves(_ transactionID: UUID) -> [UUID: FileMoveRecord] {
+        guard let notes = try? Data(contentsOf: undoneMovesURL(transactionID)) else { return [:] }
+        let moves = notes.split(separator: UInt8(ascii: "\n")).compactMap { try? JSONDecoder().decodeStored(FileMoveRecord.self, from: Data($0)) }
+        return Dictionary(moves.map { ($0.trackID, $0) }, uniquingKeysWith: { _, last in last })
+    }
+
+    /// Written before the next file moves. When an undo is tried again, another song can have the place this one came from.
+    private func noteUndoneMove(_ move: FileMoveRecord, to place: String, of transactionID: UUID) {
+        guard var line = try? JSONEncoder().encode(FileMoveRecord(trackID: move.trackID, sourcePath: move.destinationPath, destinationPath: place)) else { return }
+        line.append(0x0A)
+        let url = undoneMovesURL(transactionID)
+        guard let file = try? FileHandle(forWritingTo: url) else {
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? line.write(to: url)
+            return
+        }
+        defer { try? file.close() }
+        _ = try? file.seekToEnd()
+        try? file.write(contentsOf: line)
+    }
+
+    private func markManifestRestored(_ transactionID: UUID) {
         guard var existing = loadPersistedTransaction(id: transactionID) else { return }
         if !existing.isRestored {
             existing.isRestored = true
@@ -684,9 +717,16 @@ public final class SafeTagWriter: Sendable {
         var notBack: [String: URL] = [:]
         /// Where the songs are now, by their old names. Another song can have had that name as its new one.
         var placeByOldName: [String: String] = [:]
+        let undone = transaction.fileMoves.isEmpty ? [:] : undoneMoves(transaction.id)
         for move in transaction.fileMoves.reversed() {
             let currentURL = URL(fileURLWithPath: move.destinationPath)
             let originalURL = URL(fileURLWithPath: move.sourcePath)
+            if let way = undone[move.trackID], way.sourcePath == move.destinationPath {
+                // Back since an earlier attempt. What has its other name now is another song.
+                remappedPaths[currentURL.path] = way.destinationPath
+                placeByOldName[move.sourcePath] = way.destinationPath
+                continue
+            }
             placeByOldName[move.sourcePath] = originalURL.path
             do {
                 if fm.fileExists(atPath: currentURL.path) && currentURL.path != originalURL.path {
@@ -714,12 +754,14 @@ public final class SafeTagWriter: Sendable {
                         try FileOrganizer.moveItemSafely(from: currentURL, to: originalURL, fileManager: fm)
                         remappedPaths[currentURL.path] = originalURL.path
                     }
+                    noteUndoneMove(move, to: remappedPaths[currentURL.path] ?? originalURL.path, of: transaction.id)
                 } else if Self.isOnMissingDrive(currentURL) {
                     mayWorkLater = true
                     notBack[move.sourcePath] = currentURL
                 } else if fm.fileExists(atPath: originalURL.path) {
                     // Already moved back by an earlier attempt.
                     remappedPaths[currentURL.path] = originalURL.path
+                    noteUndoneMove(move, to: originalURL.path, of: transaction.id)
                 }
             } catch {
                 mayWorkLater = true
@@ -813,7 +855,7 @@ public final class SafeTagWriter: Sendable {
         }
 
         if collectedErrors.isEmpty {
-            markTransactionRestored(transaction.id)
+            markManifestRestored(transaction.id)
         }
 
         return RestoreTransactionResult(
