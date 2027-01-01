@@ -57,6 +57,11 @@ Most random tests run the real code on Linux with stand-ins for Apple's parts. T
 - Putting files in order does not change only the capitals of a folder.
 - iPhone: a library that cannot be opened offers no backup. The Mac does.
 - A second team handed in more on the morning of 31 December, from all five of its parts: speed, iPhone, library, sound, safety. They were read in part on 1 January. Only the repair of the cover crash is in so far. `NEON-CHECK.md` on `claude/neon-check` says what is in each and which to read first.
+- *Ready, but not in:* small repairs that came too late for a full test today. None of them is needed to send the forty-ninth version.
+  - `claude/all-wip-last-ready`: nine, for undo while a drive is away, a library that is still locked, bookmarks of songs with accents, a damaged notes file, a damaged iTunes file and old shortcuts on German and French keyboards. Most are green on other branches, this mixture was never built.
+  - `claude/all-wip-sound-last`: the Mac gives an album with quiet songs 1.4 to 3 dB too much album gain (f09ba469). `LAST-G.md` there names the order and what is not proven.
+  - `claude/all-wip-open`: two phones that change the same tag, playlists above 37,000 songs, a copy of a library that does not open on the iPhone. See `LAST-C.md`.
+  - d2a29fc1 on `claude/all-wip-last` was red: one iPhone test expected other words, and on the Mac the window stood still for 0.9 to 2.5 seconds after some clicks in the speed test with a large library. The versions before and after it passed that test, so a busy test machine is likely, but not proven.
 
 **A decision for the owner:** on the Mac, ReplayGain "Auto" always uses the level of the album, on the iPhone a song on its own uses its own level. The matching change for the Mac is ready (61272b98) but would change the loudness for everybody, so it is not in.
 
@@ -80,8 +85,11 @@ Most random tests run the real code on Linux with stand-ins for Apple's parts. T
 5. App Store build: drop one single song on the window, quit, start, play it.
 6. The theater: jog disc while playing and paused, radio, messages over it, output menu.
 7. Two windows while the library is switched. Year in Review on 1 January.
+8. iPhone simulator: Add Music, press each of the three buttons for files and folders. One file picker too many was taken out, but nobody has pressed them.
+9. iPad simulator: open a playlist from the sidebar and delete it. The window has to stay open.
+10. Mac: change a ListenBrainz token that 1.0.1 saved, start again, and see whether the new one is there.
 
-Nothing here needs an iPhone. Pairing, the first sync and pulled-out headphones on the phone were tried only with the simulator and stand-ins. Somebody with an iPhone could try them before the launch.
+Nothing here needs an iPhone in the hand. Pairing, the first sync and pulled-out headphones on the phone were tried only with the simulator and stand-ins. Somebody with an iPhone could try them before the launch.
 
 ## Other keys and habits than in 1.0.1
 
