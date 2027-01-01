@@ -1781,20 +1781,19 @@ public final class NewMusicInboxService: @unchecked Sendable {
             if move.destinationPath == move.sourcePath { continue }
             let dstExists = fm.fileExists(atPath: move.destinationPath)
             let srcExists = fm.fileExists(atPath: move.sourcePath)
-            if !dstExists && srcExists {
-                // Already reverted on disk during an earlier partial undo attempt.
-                back.insert(move.destinationPath)
-                continue
-            }
-            if !dstExists && !srcExists {
+            if !dstExists {
                 // Only fail and keep the undo record when the drive or library folder itself is away;
                 // a single file deleted or moved by the user must not block undoing this or earlier filings.
+                // What has the old name in the Inbox then is another file, a new download for example.
                 if let missingLocation = unavailableDestinationLocation(
                     for: move.destinationPath,
                     destinationRoot: destinationRoot,
                     fileManager: fm
                 ) {
                     errors.append(SonoKeepError.fileNotFound(missingLocation))
+                } else if srcExists {
+                    // Already reverted on disk during an earlier partial undo attempt.
+                    back.insert(move.destinationPath)
                 }
                 continue
             }
