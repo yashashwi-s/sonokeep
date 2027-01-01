@@ -19035,7 +19035,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add Note at a Time"
+            "value": "Add Note at an Exact Time"
           }
         },
         "es": {
@@ -19870,7 +19870,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Added %lld of the %lld tracks you asked for. The Auto-DJ rules left out the rest."
+            "value": "Added %lld of %lld tracks. No more tracks match the Auto-DJ rules."
           }
         },
         "es": {
@@ -34796,7 +34796,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The devices talk to each other in your own network. No cloud account is needed."
+            "value": "The devices talk to each other on your own network. No cloud account is needed."
           }
         },
         "es": {
@@ -44054,7 +44054,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Small cover with format details in order"
+            "value": "Small cover with clearly arranged format details"
           }
         },
         "es": {
@@ -49376,7 +49376,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Could not reset the hearing dose of today: %@"
+            "value": "Could not reset today’s hearing dose: %@"
           }
         },
         "es": {
@@ -64230,7 +64230,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Drag away from the timeline while you move to go in finer steps."
+            "value": "Drag away from the timeline as you scrub to move in finer steps."
           }
         },
         "es": {
@@ -70227,7 +70227,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enter a field name."
+            "value": "Enter a field key."
           }
         },
         "es": {
@@ -70321,7 +70321,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enter the name or IP address of a Mac in your network, and a port between 1 and 65535."
+            "value": "Enter the name or IP address of a Mac on your network, and a port between 1 and 65535."
           }
         },
         "es": {
@@ -76194,7 +76194,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The file contains too many %@ (maximum %lld)."
+            "value": "The file has too many entries: %@ (maximum %lld)."
           }
         },
         "es": {
@@ -92322,43 +92322,43 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verwendet die Farben und Schriften von %@"
+            "value": "Verwendet die Farben von %@"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uses the colors and fonts of %@"
+            "value": "Uses the colors of %@"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Usa los colores y tipos de letra de %@"
+            "value": "Usa los colores de %@"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reprend les couleurs et les polices de %@"
+            "value": "Reprend les couleurs de %@"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@の色とフォントを使用"
+            "value": "%@の色を使用"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@의 색상과 서체 사용"
+            "value": "%@의 색상 사용"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "沿用“%@”的颜色和字体"
+            "value": "沿用“%@”的颜色"
           }
         }
       }
@@ -96291,7 +96291,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep the preview or go back before you save, duplicate, or delete a profile."
+            "value": "Keep or revert the preview before you save, duplicate, or delete a profile."
           }
         },
         "es": {
@@ -106160,7 +106160,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dark graphite colors without glare"
+            "value": "Dark graphite colors with little glare"
           }
         },
         "es": {
@@ -108347,7 +108347,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Make sure that SonoKeep is open on your Mac, that both devices are in the same Wi-Fi network, and that Local Network is turned on for SonoKeep in Settings."
+            "value": "Make sure that SonoKeep is open on your Mac, that both devices are on the same Wi-Fi network, and that Local Network is turned on for SonoKeep in Settings."
           }
         },
         "es": {
@@ -120726,7 +120726,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nothing measured today yet."
+            "value": "No listening recorded today yet."
           }
         },
         "es": {
@@ -123055,7 +123055,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No songs of “%@” were found in your library."
+            "value": "No songs from “%@” were found in your library."
           }
         },
         "es": {
@@ -129675,7 +129675,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open this address in Safari, Chrome, Firefox, or Edge on any Mac, Windows, or Linux computer in the same Wi-Fi network. The page works only while this screen is open."
+            "value": "Open this address in Safari, Chrome, Firefox, or Edge on any Mac, Windows, or Linux computer on the same Wi-Fi network. The page works only while this screen is open."
           }
         },
         "es": {
@@ -141636,7 +141636,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Playlist not found · Choose again or remove"
+            "value": "Playlist not found · Relink or remove"
           }
         },
         "es": {
@@ -141868,7 +141868,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plays a playlist or saved queue you chose in SonoKeep."
+            "value": "Plays the chosen playlist or saved queue in SonoKeep."
           }
         },
         "es": {
@@ -147477,43 +147477,43 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "LETZTE 7 TAGE"
+            "value": "LETZTE TAGE"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "LAST 7 DAYS"
+            "value": "RECENT DAYS"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "ÚLTIMOS 7 DÍAS"
+            "value": "ÚLTIMOS DÍAS"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "7 DERNIERS JOURS"
+            "value": "DERNIERS JOURS"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "直近7日間の記録"
+            "value": "最近の記録"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "최근 7일 기록"
+            "value": "최근 기록"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "最近 7 天记录"
+            "value": "最近记录"
           }
         }
       }
@@ -152049,7 +152049,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The play count of “%@” was not written"
+            "value": "The rating and play count of “%@” were not written"
           }
         },
         "es": {
@@ -155489,7 +155489,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Replace the .lrc file that is there?"
+            "value": "Replace the existing .lrc file?"
           }
         },
         "es": {
@@ -157757,7 +157757,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Brings back the small player with your paused queue"
+            "value": "Brings back the mini player with your paused queue"
           }
         },
         "es": {
@@ -157803,7 +157803,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Brings back the small player with your paused queue"
+            "value": "Brings back the mini player with your paused queue"
           }
         },
         "es": {
@@ -158125,7 +158125,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Goes on with the last queue in SonoKeep."
+            "value": "Resumes the last queue in SonoKeep."
           }
         },
         "es": {
@@ -163945,7 +163945,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saves the songs and your place in them, so you can go on later."
+            "value": "Saves the songs and your place in them, so you can continue later."
           }
         },
         "es": {
@@ -164176,7 +164176,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Measure the loudness of songs now"
+            "value": "Scan songs for loudness now"
           }
         },
         "es": {
@@ -167752,7 +167752,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Separate conductors with a semicolon. The classical fields are saved only on this device."
+            "value": "Separate conductors with a semicolon. The classical fields are saved on this device."
           }
         },
         "es": {
@@ -178400,7 +178400,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sound Map shows up to 50 tracks (%lld in the queue)"
+            "value": "Sound Map shows up to 50 tracks (%lld in this list)"
           }
         },
         "es": {
@@ -195139,7 +195139,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This also deletes where you got the album."
+            "value": "This also deletes what you entered under “Where Acquired”."
           }
         },
         "es": {
@@ -197283,7 +197283,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeep makes them again from your audio files when it needs them. No music files or playlists are deleted."
+            "value": "SonoKeep makes the small covers again from your audio files when it needs them. No music files or playlists are deleted."
           }
         },
         "es": {
@@ -206119,7 +206119,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Without https, the connection is not encrypted. Use http only in your own network."
+            "value": "Without https, the connection is not encrypted. Use http only on your own network."
           }
         },
         "es": {
@@ -206165,7 +206165,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "iOS may block stations whose address begins with http://, unless they are in your own network. Use https:// if the station offers it."
+            "value": "iOS may block stations whose address begins with http://, unless they are on your own network. Use https:// if the station offers it."
           }
         },
         "es": {
@@ -215707,7 +215707,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "With no rules, the playlist contains every song."
+            "value": "With no rules, every song matches."
           }
         },
         "es": {

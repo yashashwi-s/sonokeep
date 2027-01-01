@@ -9916,7 +9916,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tracks on %@ are offline. They were not deleted."
+            "value": "“%@” is offline. Its tracks were not deleted."
           }
         },
         "es": {
@@ -40242,7 +40242,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Added %lld of the %lld tracks you asked for. The Auto-DJ rules left out the rest."
+            "value": "Added %lld of %lld tracks. No more tracks match the Auto-DJ rules."
           }
         },
         "es": {
@@ -57409,7 +57409,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "CONNECTING"
+            "value": "BUFFERING"
           }
         },
         "es": {
@@ -104158,7 +104158,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The music is turned down by %@ dB to leave room for peaks"
+            "value": "Headroom set to %@ dB to leave room for peaks"
           }
         },
         "es": {
@@ -129313,7 +129313,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The file contains too many %@ (maximum %lld)."
+            "value": "The file has too many entries: %@ (maximum %lld)."
           }
         },
         "es": {
@@ -180962,7 +180962,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add plays of the other copies to the kept one"
+            "value": "Merge plays, ratings, and Loved into the kept copy"
           }
         },
         "es": {
@@ -186821,7 +186821,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Move and rename %@ in “%@”? SonoKeep saves a snapshot, so you can undo this under Snapshots."
+            "value": "Move and rename %@ in “%@”? SonoKeep saves a snapshot, so you can undo this under Snapshots & Undo."
           }
         },
         "es": {
@@ -203223,7 +203223,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not checked yet"
+            "value": "Not scanned yet"
           }
         },
         "es": {
@@ -203452,43 +203452,43 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nicht dieser: %@ überspringen und seltener spielen"
+            "value": "Nicht dieser: %@ überspringen und weniger Ähnliches spielen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not this: skip %@ and play it less often"
+            "value": "Not this: skip %@ and play less like it"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esta no: omitir %@ y ponerla menos"
+            "value": "Esta no: omitir %@ y poner menos música parecida"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pas celui-ci : passer %@ et le proposer moins souvent"
+            "value": "Pas celui-ci : passer %@ et proposer moins de morceaux semblables"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "これは違う：スキップして%@での優先度を下げる"
+            "value": "これは違う：%@をスキップして、似た曲を減らす"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 곡 말고: 건너뛰고 %@ 덜 재생하기"
+            "value": "이 곡 말고: %@ 건너뛰고 비슷한 트랙 덜 재생하기"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "不要这首：跳过“%@”并减少播放"
+            "value": "不要这首：跳过“%@”并减少播放类似曲目"
           }
         }
       }
@@ -204818,7 +204818,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "MUSIC IN ANOTHER PLACE NOW? (OPTIONAL)"
+            "value": "MUSIC MOVED TO A NEW PATH (OPTIONAL)"
           }
         },
         "es": {
@@ -242626,7 +242626,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The play count of “%@” was not written"
+            "value": "The rating and play count of “%@” were not written"
           }
         },
         "es": {
@@ -258806,7 +258806,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Safe Tag Writing (If You Want It)"
+            "value": "Safe Tag Writing (Optional)"
           }
         },
         "es": {
@@ -279737,43 +279737,43 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diesen Titel überspringen und in %@ seltener spielen (⌘⌫)"
+            "value": "Diesen Titel überspringen und in %@ weniger Ähnliches spielen (⌘⌫)"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Skip this track and play it less often in %@ (⌘⌫)"
+            "value": "Skip this track and play less like it in %@ (⌘⌫)"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Omitir esta pista y ponerla menos en %@ (⌘⌫)"
+            "value": "Omitir esta pista y poner menos música parecida en %@ (⌘⌫)"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Passer ce morceau et le proposer moins souvent dans %@ (⌘⌫)"
+            "value": "Passer ce morceau et proposer moins de morceaux semblables dans %@ (⌘⌫)"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "この曲をスキップし、%@での優先度を下げる（⌘Delete）"
+            "value": "この曲をスキップし、%@で似た曲を減らす（⌘Delete）"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 트랙을 건너뛰고 %@에서 덜 나오게 하기(⌘⌫)"
+            "value": "이 트랙을 건너뛰고 %@에서 비슷한 트랙을 덜 재생하기(⌘⌫)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "跳过此曲，并减少在“%@”中播放（⌘⌫）"
+            "value": "跳过此曲，并在“%@”中减少播放类似曲目（⌘⌫）"
           }
         }
       }
@@ -280254,43 +280254,43 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ übersprungen. Der Titel wird seltener gespielt."
+            "value": "%@ übersprungen. Ähnliches kommt seltener."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Skipped %@. It will play less often."
+            "value": "Skipped %@. This station will play less like it."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se ha omitido %@ y sonará menos"
+            "value": "Se ha omitido %@. Sonará menos música parecida."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ passé. Il sera proposé moins souvent."
+            "value": "%@ passé. Les morceaux semblables seront proposés moins souvent."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@をスキップし、優先度を下げました"
+            "value": "%@をスキップしました。似た曲の再生を減らします。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 트랙을 건너뛰었습니다. 앞으로 덜 재생합니다."
+            "value": "%@ 트랙을 건너뛰었습니다. 비슷한 트랙은 덜 재생합니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已跳过“%@”，以后会减少播放。"
+            "value": "已跳过“%@”，以后会减少播放类似曲目。"
           }
         }
       }
@@ -283354,7 +283354,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeep (Connecting to Radio): %@"
+            "value": "SonoKeep (Buffering Radio): %@"
           }
         },
         "es": {
@@ -302593,7 +302593,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Space on the Device"
+            "value": "Space for the Travel Vault"
           }
         },
         "es": {
