@@ -918,6 +918,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     private var sourceIDsToRescan: Set<UUID> = []
     /// Sources that are there, but whose folder macOS did not let SonoKeep read at the last scan.
     @Published internal var unreadableSourceIDs: Set<UUID> = []
+    /// When the library was last written before this start. SonoKeep was running until then and knows every file from before.
+    private var libraryUsedUntil: Date?
+    /// After the start the window, its covers and the first songs come first.
+    internal var pauseBeforeLookingForNewFiles: Duration = .seconds(10)
     /// Sources scanned since SonoKeep was started, whether to the end or not.
     private var sourceIDsScannedSinceStart: Set<UUID> = []
     /// `fileSongs` that move files into the library now.
@@ -2552,8 +2556,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             self.isUsingInMemoryDatabase = true
             self.databaseOpenError = nil
         } else {
+            // Opening writes to the file, so this comes first.
+            let usedUntil = AppState.lastChange(ofLibraryAt: dbURL)
             do {
                 self.database = try LibraryOpening.open(dbURL)
+                self.libraryUsedUntil = usedUntil
                 self.isUsingInMemoryDatabase = false
                 self.databaseOpenError = nil
             } catch {
@@ -3597,6 +3604,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             if activeLibraryGeneration == launchGeneration {
                 if hasMoved { await reloadTracksFromDatabase() }
                 startFolderWatchers()
+                lookForNewFilesLater(generation: launchGeneration)
                 // Audit #5: Run temp-file sweep & case-swap recovery at background priority with a 1-hour minimum age
                 // so startup never blocks walking a NAS or large spinning drive.
                 let startupManagedDirs = self.sources.compactMap { source -> URL? in
@@ -8774,15 +8782,26 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         isMacAppStore: Bool,
         streamingConfig: ScanStreamingConfiguration = .standard
     ) async {
+        await scanSource(source, isMacAppStore: isMacAppStore, streamingConfig: streamingConfig, newSince: nil)
+    }
+
+    /// With `newSince`, for a scan nobody asked for: a file that was there before that day and is not in the library was removed
+    /// from it, and stays away. The songs of the library are treated as in any other scan.
+    private func scanSource(
+        _ source: LibrarySource,
+        isMacAppStore: Bool,
+        streamingConfig: ScanStreamingConfiguration,
+        newSince: Date?
+    ) async {
         if let primary = primaryState {
-            await primary.scanSource(source, isMacAppStore: isMacAppStore, streamingConfig: streamingConfig)
+            await primary.scanSource(source, isMacAppStore: isMacAppStore, streamingConfig: streamingConfig, newSince: newSince)
             return
         }
         guard scanningSourceIDs.insert(source.id).inserted else {
             sourceIDsToRescan.insert(source.id)
             return
         }
-        await performScan(of: source, isMacAppStore: isMacAppStore, streamingConfig: streamingConfig)
+        await performScan(of: source, isMacAppStore: isMacAppStore, streamingConfig: streamingConfig, newSince: newSince)
         scanningSourceIDs.remove(source.id)
         if sourceIDsToRescan.remove(source.id) != nil,
            let current = sources.first(where: { $0.id == source.id }) {
@@ -8837,7 +8856,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     private func performScan(
         of source: LibrarySource,
         isMacAppStore: Bool,
-        streamingConfig: ScanStreamingConfiguration
+        streamingConfig: ScanStreamingConfiguration,
+        newSince: Date?
     ) async {
         isScanning = true
         stoppedSourceIDs.remove(source.id)
@@ -8857,7 +8877,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             if let moved = sources.first(where: { $0.id == source.id }), moved.rootPath != source.rootPath {
                 if moved.watchEnabled { try? folderWatcher.startWatching(source: moved) }
                 runningWork.end(work) // The scan of the new place says itself what it does, and has its own Stop.
-                return await performScan(of: moved, isMacAppStore: isMacAppStore, streamingConfig: streamingConfig)
+                return await performScan(of: moved, isMacAppStore: isMacAppStore, streamingConfig: streamingConfig, newSince: newSince)
             }
             try? await database.markSourceOffline(sourceID: source.id, isOffline: true)
             sources = (try? await database.fetchSources()) ?? sources
@@ -8992,6 +9012,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 var neverRead: (count: Int, rows: [Track], songs: MovedSongs)?
                 let knownWithoutFolder = Set(try await db.fetchScanManifestOfNoSource().values.joined().map(\.id))
                 var adoptedRowIDs = Set<UUID>()
+                // Files that could be a song whose own file is gone, without it being clear which.
+                var unclearPaths = Set<String>()
                 // Tracks of a CUE sheet that no longer lists them, or that was deleted.
                 var unlistedCueRowIDs = Set<UUID>()
                 // Songs marked as away whose files are there again, although this scan has not read them (ID → path).
@@ -9014,6 +9036,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                           row.filePath == found.rows[index].filePath else { return nil }
                     adoptedRowIDs.insert(row.id)
                     return row
+                }
+
+                /// A file without a row that nobody put there since SonoKeep last ran. Never one that may stand for a missing song.
+                func wasRemovedFromLibrary(_ path: String) -> Bool {
+                    guard let newSince, !unclearPaths.contains(path) else { return false }
+                    return !FolderWatcher.hasArrived(path, in: source, after: newSince)
                 }
 
                 func rowMovedInSonoKeep(to url: URL, song: Track, size: Int64?, modified: Date?) async -> Track? {
@@ -9039,7 +9067,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     }
                     guard !ids.isEmpty else { return nil }
                     let rows = (try? await db.fetchTracks(ids: ids, includeBlobs: true)) ?? []
-                    guard let match = Self.rowOfMovedSong(song, nowAt: url, among: rows) else { return nil }
+                    guard let match = Self.rowOfMovedSong(song, nowAt: url, among: rows) else {
+                        unclearPaths.insert(url.path)
+                        return nil
+                    }
                     // Its drive may have been pulled since: then the file is not gone, only away.
                     if let home = otherSources.first(where: { $0.id == match.sourceID }), !FolderWatcher.isSourceOnline(home) { return nil }
                     adoptedRowIDs.insert(match.id)
@@ -9243,6 +9274,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                                     to: URL(fileURLWithPath: ct.filePath), song: ct, size: sizeByKey[ctKey], modified: latestDiskMod
                                 )
                             }
+                            if existing == nil, wasRemovedFromLibrary(ct.filePath), wasRemovedFromLibrary(cueURL.path) { continue }
                             if let existing {
                                 Self.preserveDBMetadata(from: existing, into: &ct, readOnlyMode: policy == .neverModifyFiles)
                                 listedRowIDs.insert(existing.id)
@@ -9346,7 +9378,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         var movedLyrics: [FileMoveRecord] = []
                         if source.managementMode == .managed &&
                            !source.managedPattern.isEmpty &&
-                           policy != .neverModifyFiles, !isKnownFile() {
+                           policy != .neverModifyFiles, newSince == nil, !isKnownFile() {
                             let moves = FileOrganizer.previewOrganize(
                                 tracks: [t],
                                 rootDirectory: URL(fileURLWithPath: source.rootPath),
@@ -9390,6 +9422,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                                 to: nowAt, song: t, size: attrs?.fileSize, modified: attrs?.dateModified
                             )
                         }
+                        if existingTrack == nil, previousRows.isEmpty, wasRemovedFromLibrary(t.filePath) { continue }
                         if let existing = existingTrack {
                             let isUnchanged = Self.isUnchangedFile(t, since: existing)
                             Self.preserveDBMetadata(from: existing, into: &t, readOnlyMode: policy == .neverModifyFiles)
@@ -10360,6 +10393,73 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                       self.database === watchDB else { break }
                 await self.handleFileWatchEvent(event, expectedGeneration: watchGeneration, targetDatabase: watchDB)
             }
+        }
+    }
+
+    private nonisolated static func lastChange(ofLibraryAt url: URL) -> Date? {
+        // What was written last can still be in the file beside it.
+        let files = [url.path, url.path + "-wal"]
+        return files.compactMap { path -> Date? in
+            let attributes = try? FileManager.default.attributesOfItem(atPath: path)
+            return attributes?[.modificationDate] as? Date
+        }.max()
+    }
+
+    /// The watcher only tells about what happens from now on. What came into a folder or went from it while SonoKeep was closed
+    /// is looked for once, some seconds after the start. The look changes nothing: it only says which folders are to be scanned.
+    private func lookForNewFilesLater(generation: UInt64) {
+        guard let usedUntil = libraryUsedUntil else { return }
+        libraryUsedUntil = nil
+        let library = database, startedAt = Date(), pause = pauseBeforeLookingForNewFiles
+        Task(priority: .utility) { [weak self] in
+            try? await Task.sleep(for: pause)
+            for id in self?.sources.map(\.id) ?? [] {
+                guard let source = self?.sourceToLookThrough(id, generation: generation, library: library) else { continue }
+                let hasChanged = await Task.detached(priority: .utility) {
+                    await Self.hasChanged(source, between: usedUntil, and: startedAt, in: library)
+                }.value
+                guard hasChanged, let self,
+                      let current = self.sourceToLookThrough(id, generation: generation, library: library) else { continue }
+                await self.scanSource(
+                    current, isMacAppStore: AppDistribution.isMacAppStore, streamingConfig: .standard, newSince: usedUntil
+                )
+            }
+        }
+    }
+
+    /// Not a folder that is away, not watched or was scanned already, and not one on a server, where looking can take minutes.
+    private func sourceToLookThrough(_ id: UUID, generation: UInt64, library: LibraryDatabase) -> LibrarySource? {
+        guard !isSwitchingLibrary, activeLibraryGeneration == generation, database === library,
+              let source = sources.first(where: { $0.id == id }),
+              source.isOnline, source.watchEnabled, !source.isNetwork, source.lastScanDate != nil,
+              !sourceIDsScannedSinceStart.contains(id), !scanningSourceIDs.contains(id),
+              !isSampleLibrarySource(source) else { return nil }
+        return source
+    }
+
+    /// Whether files came into the folder between the two dates, or the file of a song is gone.
+    nonisolated static func hasChanged(
+        _ source: LibrarySource, between usedUntil: Date, and startedAt: Date, in library: LibraryDatabase
+    ) async -> Bool {
+        guard FolderWatcher.isSourceOnline(source) else { return false }
+        var unknown = FolderWatcher.snapshotSource(source)
+        let files = Set(unknown.keys)
+        var last: Int64? = 0
+        while let rowID = last {
+            guard let part = try? await library.fetchPathsOfSongsThere(sourceID: source.id, after: rowID) else { return false }
+            for path in part.paths {
+                if files.contains(path) {
+                    unknown[path] = nil
+                } else if isGone(path) {
+                    // Not when the drive was pulled meanwhile. Then nothing is deleted.
+                    return FolderWatcher.isSourceOnline(source)
+                }
+            }
+            last = part.last
+        }
+        // What has come since the start, the watcher tells about.
+        return unknown.keys.contains {
+            FolderWatcher.hasArrived($0, in: source, after: usedUntil) && !FolderWatcher.hasArrived($0, in: source, after: startedAt)
         }
     }
 
