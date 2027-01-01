@@ -55,7 +55,11 @@ On this branch, **not for 1.1**, tried on Linux as far as it has no Apple parts 
 | f3de6bbe | a damaged byte in one of the app's own files no longer ends the app at every start | no speed; the notes about edited tags on Linux, the rest only read |
 | 2e9b4f23 | Undo of "Organize by Pattern" in a scan gives each song its own file again | no speed; before, two songs pointed at one file, with plays and playlists of the wrong one. Linux. Small and safe for 1.1 too, but rare |
 
-Older faults seen on the way, not repaired: Undo of such an order run a second time after an error moves files again; a damaged list of linked folders or libraries counts as empty and is written over; a server song of a long playlist with Repeat All can be gone from the cache in the second round.
+Ready, proven on Linux only, waits for a check on a Mac: an Undo of such an order that is run a second time after an error no longer moves files that are back already (2c676eb0 on `claude/next-wip-undo-twice`).
+
+This branch joined with `claude/all` e77ae5f8: no conflicts, 66 of 67 tests of the Core pass on Linux; the last one fails there without these changes too (a file function that Linux has not).
+
+Older faults seen on the way, not repaired: a damaged list of linked folders or libraries counts as empty and is written over; a server song of a long playlist with Repeat All can be gone from the cache in the second round.
 
 Read and decided:
 - `neon-library`, the new way of reading folders: left out. A second drive that goes away in the middle could look like an empty folder, and its songs as missing. The second team's faster comparison is refused: in Croatian, Bosnian and Serbian it sorts "lj" differently, and the library would then be called damaged. Our own form (above) asks the system which letters count as one.
