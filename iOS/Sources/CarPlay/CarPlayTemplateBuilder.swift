@@ -1759,8 +1759,7 @@ public final class CarPlayTemplateBuilder {
             return nil
         }
         let targetKey = AlbumGrouper.canonicalAlbumKey(for: currentTrack)
-        let albums = await loadGroupedAlbums()
-        guard let album = albums.first(where: { $0.id == targetKey }) else {
+        guard let album = try? await router.resolveDatabase().fetchPlayableAlbum(matching: targetKey) else {
             return nil
         }
         return buildAlbumDetailTemplate(album: album, onPresentNowPlaying: onPresentNowPlaying)
