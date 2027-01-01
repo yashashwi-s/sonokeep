@@ -14765,7 +14765,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "대소문자 변형 %1$lld개 · 정리…"
+            "value": "표기 변형 %1$lld개 · 정리…"
           }
         },
         "zh-Hans": {
@@ -19324,7 +19324,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "개별 설정 %lld개"
+            "value": "변경 사항 %lld개"
           }
         },
         "zh-Hans": {
@@ -41062,7 +41062,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "고급 · 스킨 개별 설정"
+            "value": "고급 · 스킨 변경 사항"
           }
         },
         "zh-Hans": {
@@ -41109,7 +41109,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "고급 · 스킨 개별 설정 · Studio Pass"
+            "value": "고급 · 스킨 변경 사항 · Studio Pass"
           }
         },
         "zh-Hans": {
@@ -74108,7 +74108,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "장르 대소문자 변형 %1$lld개 정리"
+            "value": "장르 표기 변형 %1$lld개 정리"
           }
         },
         "zh-Hans": {
