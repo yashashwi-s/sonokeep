@@ -204,7 +204,11 @@ public enum ReplayGainScanner {
             }
             var analysis = BlockAnalysis()
             analysis.samplePeak = samplePeak
-            analysis.truePeak = max(samplePeak, channels.map(\.truePeak.peak).max() ?? 0)
+            analysis.truePeak = channels.reduce(samplePeak) { highest, channel in
+                var follower = channel.truePeak
+                follower.finish()
+                return max(highest, follower.peak)
+            }
             if hops >= 4 {
                 analysis.blockEnergies = (0...(hops - 4)).map { start in
                     energies[start..<(start + 4)].reduce(0, +) / Double(4 * hopFrames)
