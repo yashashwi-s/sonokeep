@@ -62,6 +62,47 @@ final class UndoOnReplacedSongTests: XCTestCase {
         }
     }
 
+    func testMoveUndoRefusesWhenDestinationDriveIsAwayAndNewFileOccupiesOriginalPath() throws {
+        let writer = SafeTagWriter(snapshotDirectory: tempDir.appendingPathComponent("moved_away_snaps", isDirectory: true))
+        let originalURL = tempDir.appendingPathComponent("01 Track.wav")
+        let awayDestination = "/Volumes/Not Connected/01 Track.wav"
+
+        // A brand-new unrelated file now occupies the original path while the moved song's external drive is away.
+        try TestAudioFixtures.writeSineWAV(to: originalURL, durationSeconds: 0.25)
+        let colliderBytes = try Data(contentsOf: originalURL)
+
+        let originalTrack = Track(
+            filePath: originalURL.path,
+            format: .wav,
+            title: "Original Moved Song",
+            artists: ["Original Artist"],
+            album: "Original Album"
+        )
+        let txID = UUID()
+        let snapshot = TagSnapshot(
+            transactionID: txID,
+            trackID: originalTrack.id,
+            filePath: originalURL.path,
+            operationName: "Rename / Move Files",
+            previousTrack: originalTrack,
+            rawTagBackupPath: nil
+        )
+        let moveTx = TagEditTransaction(
+            id: txID,
+            operationName: "Rename / Move Files (1)",
+            snapshots: [snapshot],
+            fileMoves: [FileMoveRecord(trackID: originalTrack.id, sourcePath: originalURL.path, destinationPath: awayDestination)],
+            writePolicyAtCommit: .canWriteTags,
+            modifiedFilesOnDisk: true
+        )
+
+        let result = try writer.restoreTransactionCollectingErrors(moveTx, policy: .canWriteTags)
+        XCTAssertFalse(result.isFinal, "Undo must remain retryable while destination drive is disconnected")
+        XCTAssertFalse(result.errors.isEmpty, "Undo must report an error when destination drive is disconnected")
+        XCTAssertTrue(result.restoredTracks.isEmpty, "Track must not be reported restored while its file is still on the missing drive")
+        XCTAssertEqual(try Data(contentsOf: originalURL), colliderBytes, "Unrelated file at original path must remain untouched")
+    }
+
     #if canImport(Darwin)
     /// Locked in the Finder: the edit is refused, and no hidden copy of the song stays behind.
     func testAnEditOfALockedSongLeavesNothingBehind() throws {
