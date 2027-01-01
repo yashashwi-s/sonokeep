@@ -15,9 +15,9 @@ Work in progress, 1 January, 15:20. The app's own sound code from claude/all run
 | bde1e495 | Neon's faster equalizer (d1fb3345) | lab on x86: differs by at most -130 dB in 1,200 runs, twice as fast with ten bands or more | next version |
 | be58e86f | a DSF that ends inside a byte clicked before the next song (-27 dBFS) | lab, test red before | 1.1 once green, rare |
 
-Right as they are (lab): loudness, range and true peak on the EBU test signals, at 8 to 768 kHz and 1 to 8 channels; the ReplayGain formula in 903,168 combinations and the gain that is heard; the downmix; 60,060 equalizer filters and the drawn curve; crossfeed against the bs2b formulas; mono, balance, swap, width; all 8,850 AutoEQ rows; DSD level, response, noise, length, seeking and joins; every DoP word; the limiter up to 0.45 of the sample rate (white noise above that reaches +0.9 dBTP); ABX chance value, DR value, the Mac signal path in 819,072 combinations (never a false "bit-perfect" or "lossless").
+Right as they are (lab): loudness, range and true peak on the EBU test signals, at 8 to 768 kHz and 1 to 8 channels; the ReplayGain formula in 903,168 combinations and the gain that is heard; the downmix; 60,060 equalizer filters and the drawn curve; crossfeed against the bs2b formulas; mono, balance, swap, width; all 8,850 AutoEQ rows; DSD level, response, noise, length, seeking and joins; every DoP word; room correction from 1 to 131,072 samples; speed with kept and changed pitch; 16-bit dither of conversions; the limiter up to 0.45 of the sample rate (white noise above that reaches +0.9 dBTP); ABX chance value, DR value, the Mac signal path in 819,072 combinations (never a false "bit-perfect" or "lossless").
 
-Still being measured: room correction and resampling; gapless and crossfade.
+Still being measured: gapless and crossfade.
 
 ## Neon's sound work (claude/neon-audio ee7ab7e2): not taken
 
