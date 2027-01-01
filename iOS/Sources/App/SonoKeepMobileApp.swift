@@ -1235,6 +1235,7 @@ private struct MobileDatabaseRecoveryView: View {
 
     @Environment(\.mobileThemePalette) private var palette
     @State private var freeSpaceText: String?
+    @State private var copies: [URL] = []
 
     var body: some View {
         NavigationStack {
@@ -1297,6 +1298,22 @@ private struct MobileDatabaseRecoveryView: View {
                             .foregroundStyle(palette.tertiaryInk)
                             .multilineTextAlignment(.center)
                     }
+
+                    if !copies.isEmpty {
+                        VStack(spacing: 12) {
+                            ShareLink(items: copies) {
+                                Label("Share a Copy of the Library File", systemImage: "square.and.arrow.up")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.large)
+
+                            Text("Save a copy before you delete SonoKeep. Deleting the app also removes this library with its ratings and playlists, and the songs stored in the app. The copy contains no music.")
+                                .font(.caption)
+                                .foregroundStyle(palette.tertiaryInk)
+                                .multilineTextAlignment(.center)
+                        }
+                    }
                 }
                 .padding(.horizontal, 24)
                 .frame(maxWidth: 460)
@@ -1313,6 +1330,10 @@ private struct MobileDatabaseRecoveryView: View {
             if let bytes = values?.volumeAvailableCapacityForImportantUsage {
                 freeSpaceText = fileSizeText(bytes)
             }
+            let library = databaseURL
+            copies = await Task.detached(priority: .userInitiated) {
+                LibraryFileCopy.make(of: library, in: LibraryFileCopy.folder)
+            }.value
         }
     }
 }

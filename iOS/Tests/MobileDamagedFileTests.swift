@@ -267,4 +267,32 @@ final class MobileDamagedFileTests: XCTestCase {
         let chorus = LyricsManager.parseLRC("[00:01.00][00:20.00]<00:01.00>Hey <00:01.50>you").lines
         XCTAssertEqual(chorus.map(\.words.count), [2, 2])
     }
+
+    /// A library that did not open could not be kept in any way. Its files are handed over as they are, and stay there.
+    func testALibraryThatDoesNotOpenCanBeKept() throws {
+        let fm = FileManager.default
+        let folder = fm.temporaryDirectory.appendingPathComponent("LibraryFileCopy-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: folder) }
+        let library = folder.appendingPathComponent("sonokeep-mobile.sqlite")
+        let copies = folder.appendingPathComponent("Copies", isDirectory: true)
+        XCTAssertTrue(LibraryFileCopy.make(of: library, in: copies).isEmpty, "There is nothing to keep")
+
+        let damaged = Data(repeating: 7, count: 9_000)
+        try damaged.write(to: library)
+        try Data("changes".utf8).write(to: URL(fileURLWithPath: library.path + "-wal"))
+        let version = LibraryDatabase.currentSchemaVersion
+        let before = LibraryDatabase.preMigrationBackupURL(for: library, targetVersion: version)
+        try Data("before the update".utf8).write(to: before)
+        XCTAssertThrowsError(try LibraryDatabase(url: library))
+
+        for _ in 1...2 {
+            let made = LibraryFileCopy.make(of: library, in: copies)
+            XCTAssertEqual(made.first?.lastPathComponent, library.lastPathComponent)
+            XCTAssertTrue(made.contains { $0.lastPathComponent == before.lastPathComponent })
+            XCTAssertEqual(try Data(contentsOf: XCTUnwrap(made.first)), damaged)
+        }
+        XCTAssertEqual(try Data(contentsOf: library), damaged, "The library stays as it is")
+        XCTAssertTrue(fm.fileExists(atPath: before.path))
+    }
 }
