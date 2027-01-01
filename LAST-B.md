@@ -1,24 +1,24 @@
 # Part B: the second team's unread work
 
-Branch `claude/next`, based on `claude/all` 92dbad20. State: 1 January, 15:18 Indian time.
+Branch `claude/next`, based on `claude/all` 92dbad20. State: 1 January, 15:50 Indian time.
 
 ## Safe for 1.1, for part A
 
-Each commit can be taken alone with `git cherry-pick`. The most important first. **The check on the Mac and the iPhone runs since 15:18** for 5aa5e436; until it is green, nothing here is proven on a Mac.
+Each line can be taken alone with `git cherry-pick`, all of them also fit on `claude/all-wip-last` (95077346). **Where a line has two commits, take both.** The most important first. Check of 5aa5e436 (everything except the two corrections bcb970f4 and e9844c44): **iPhone green**, Mac still running. The two corrections are proven on Linux only; the second check brings them.
 
 | Commit | What the user gets | Proof so far |
 |---|---|---|
 | 72d7379a | iPhone: the app ended when memory got short, the cover cache was emptied or a cover came from the Mac while another cover was being read. **Take this one.** | The real cache code ran on Linux with stand-ins: the old one ends in all four cases, the new one in none, also not in 107,000 random calls. A second reader could not disprove it. |
-| 3c62e6c3 | Undo of a filing from the Inbox while the library drive is away no longer drops the songs with plays and ratings. | Linux: 5 checks failed before, none after |
+| 3c62e6c3 + bcb970f4 | Undo of a filing from the Inbox while the library drive is away no longer drops the songs with plays and ratings. | Linux: 5 checks failed before, none after |
 | 9d7d8994 | iPhone: an old cover no longer stays when the new one arrives at the same moment. Rare, not urgent. | Linux, old against new |
-| 39ad0727 | Undo of a move no longer takes another file for the song while the drive is away. | Linux: 3 checks failed before, none after |
+| 39ad0727 + e9844c44 | Undo of a move no longer takes another file for the song while the drive is away. | Linux: 3 checks failed before, none after |
 | 919cc47a | The library opens when the app before is still quitting. | Linux: "database is locked" before, opens after |
 | e075a9fb | Bookmarks and loops stay with a song whose accents are written another way. | Linux: 4 checks failed before, none after |
 | adc553f2 | One damaged byte in the album notes no longer ends the app. | test ends the old code, passes now (Linux) |
 | a83bd3a4 | An iTunes file with an absurd number no longer ends the import. | test ends the old code, passes now (Linux) |
 | 993ceb52 | iPhone: an unlinked folder does not come back. Rare, not urgent. | the real file on Linux with imitated bookmarks: 4 of 5 checks failed before, none now |
 
-The repairs of the library, the album notes and the import were not yet read by a second reader who tries to disprove them. That comes after 18:50.
+A second reader tried to disprove every one of them with tests of their own. Two had a fault of their own, which bcb970f4 and e9844c44 repair; the others held. One change stays and is meant: if somebody puts all songs back by hand and then deletes the library folder, Undo of that filing says that the folder is missing, because that looks the same as a drive that is away.
 
 ## Read and left out
 
@@ -41,6 +41,11 @@ On this branch, **not for 1.1**, tried on Linux as far as it has no Apple parts,
 | 4811861f | iPhone: checking songs for damage | 62 ms, now under 1 ms; iOS line only read |
 | b49e2421 | iPhone: names of musicians sorted in the background | 22 ms for 12,000 names; only read |
 | 4cd33ac8 | Mac: Undo of duplicates on a server without a Trash keeps plays, stars and heart | no speed: 10 plays after Undo before, now 15 as it should be; Linux with the real pieces |
+| a7109a2f | Mac: playlist files with "Ä" or "É" in the paths of a large library | 10,000 paths 0.60 s, now 0.28 s; all found instead of three quarters |
+| 88911392 | songs of one album in a large library | 144 ms, now about 37 ms |
+| 86b3d511 | covers in the column browser | 139 ms, now about 74 ms |
+| b4e8506f | the folder page of a large library | 555 ms before, see the commit |
 
 Still open:
-- `neon-speed` and the new scan of `neon-library` are being read.
+- The new scan and the faster comparison of names of `neon-library` are being read.
+- `neon-speed`: most of it gains nothing in a library with 50,000 songs that are not alike; its long sorter and search are left out.
