@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2027-01-01T09:24:25Z",
-  "now": "The last day before the version for Apple: seven runs work side by side, one ticket for each (LAST-1 to LAST-7). The finished version f9f67e2e stays as it is until something better has passed every test.",
+  "updated": "2027-01-01T09:34:49Z",
+  "now": "Thirteen small repairs from the six fresh readers are being tested on the Mac and the iPhone. The finished version f9f67e2e stays as it is until they pass.",
   "limits": {
-    "at": "2027-01-01T09:23:54Z",
-    "window": 4,
+    "at": "2027-01-01T09:34:49Z",
+    "window": 52,
     "reset": "2027-01-01T13:20:00Z",
-    "week": 77
+    "week": 83
   },
   "cards": [
     {
@@ -35,9 +35,9 @@
       "id": "LAST-1",
       "title": "The version for Apple, read once more with fresh eyes",
       "type": "test",
-      "status": "doing",
-      "note": "Six readers go through the finished version as strangers: a first-time user on the Mac, on the iPhone and on the iPad, Apple's reviewer, somebody who updates from the version in the store, and somebody who comes from Windows with 12,000 songs. Only faults that people meet in the first days are repaired. The version on this branch changes only when a new one has passed every test on the Mac and the iPhone.",
-      "updated": "2027-01-01T09:24:25Z",
+      "status": "testing",
+      "note": "Six readers went through the finished version as strangers. They found no crash and no lost music. Thirteen small repairs are being tested right now on the Mac and the iPhone. On the iPad: keys no longer reach the page behind an open window, lyrics being timed are not lost, an upload survives a change of the window's width, and deleting a playlist cannot close the window. On the iPhone: Add Music uses one file picker instead of two, and Play Next in the queue moves the right song. On the Mac: a dropped ZIP gets an answer, covers are found for albums with CD 2 in the name, bookmarks no longer go to the wrong song while the radio plays, and an album filed with the old version can be taken back. Not everything was read; the iPhone's song, album and artist pages and the tag editor are still open. The version on this branch changes only when all tests pass.",
+      "updated": "2027-01-01T09:34:49Z",
       "commits": [],
       "media": [],
       "comments": []
