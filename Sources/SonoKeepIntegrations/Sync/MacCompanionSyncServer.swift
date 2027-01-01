@@ -1360,6 +1360,11 @@ public actor MacCompanionSyncServer: SyncServerHandler {
                         contentSHA256ByID: newHashes
                     )
                 }
+                for (edit, item) in zip(changingEdits, tagEditItems) {
+                    try? await database.noteFieldDates(
+                        of: edit, fields: item.outcome.appliedFields, merged: item.outcome.mergedTrack, peerID: peerID
+                    )
+                }
             }
         }
 

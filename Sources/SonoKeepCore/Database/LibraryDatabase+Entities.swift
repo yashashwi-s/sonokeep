@@ -873,6 +873,8 @@ extension LibraryDatabase {
         Self.bindText(stmt, 1, trackID.uuidString)
 
         let decoder = JSONDecoder()
+        let notes = try fieldDateNotes(trackID: trackID)
+        var lastSaved: Date?
         var times: [String: Date] = [:]
         while sqlite3_step(stmt) == SQLITE_ROW {
             guard let previous = try? decoder.decodeStored(Track.self, from: Data(Self.columnString(stmt, 1).utf8)),
@@ -883,9 +885,72 @@ extension LibraryDatabase {
                 changed.remove(TrackMetadataField.lyrics.rawValue)
             }
             let date = updated.tagsUpdatedAt ?? Date(timeIntervalSince1970: sqlite3_column_double(stmt, 0))
-            for field in changed { times[field] = max(date, times[field] ?? date) }
+            for field in changed {
+                let note = notes.first { abs($0.savedAt.timeIntervalSince(date)) < 0.001 && $0.fields.contains(field) }
+                if note != nil { lastSaved = max(date, lastSaved ?? date) }
+                let edited = note?.editedAt ?? date
+                times[field] = max(edited, times[field] ?? edited)
+            }
         }
+        // No field, but the date of the last edit: by it `mergeTagEdit` sees that no edit of this song is missing here.
+        if let lastSaved { times[""] = lastSaved }
         return times
+    }
+
+    private struct FieldDateNote: Codable {
+        let userEditedFields: Set<String>
+        /// The date of the stored tag edit these fields are a part of, in seconds since 1970.
+        let savedAt: Double
+    }
+
+    private func fieldDateNotes(trackID: UUID) throws -> [(fields: Set<String>, savedAt: Date, editedAt: Date)] {
+        let stmt = try prepare("""
+        SELECT payload_json, updated_at FROM change_log
+        WHERE entity_type = 'track' AND entity_id = ? AND op = 'tagEdit';
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, trackID.uuidString)
+        var notes: [(fields: Set<String>, savedAt: Date, editedAt: Date)] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            let payload = Data(Self.columnString(stmt, 0).utf8)
+            guard let note = try? JSONDecoder().decode(FieldDateNote.self, from: payload) else { continue }
+            let savedAt = Date(timeIntervalSince1970: note.savedAt)
+            notes.append((fields: note.userEditedFields, savedAt: savedAt, editedAt: Self.columnDate(stmt, 1)))
+        }
+        return notes
+    }
+
+    /// A stored tag edit has one date. When a phone sends a title of 10:00 with words of 12:00, the title would count as typed at
+    /// 12:00, and the title typed on another phone at 11:00 would be refused. So the fields that are older than the edit
+    /// just saved get a note with their own date. `merged` is the song as it was to be saved.
+    public func noteFieldDates(of edit: SyncTrackTagEdit, fields: Set<String>, merged: Track, peerID: String) throws {
+        try withTransaction {
+            let stmt = try prepare("""
+            SELECT created_at, updated_track_json FROM tag_snapshots
+            WHERE track_id = ? AND updated_track_json IS NOT NULL AND updated_track_json != ''
+            ORDER BY rowid DESC LIMIT 1;
+            """)
+            defer { sqlite3_finalize(stmt) }
+            Self.bindText(stmt, 1, merged.id.uuidString)
+            guard sqlite3_step(stmt) == SQLITE_ROW,
+                  let saved = try? JSONDecoder().decodeStored(Track.self, from: Data(Self.columnString(stmt, 1).utf8)) else { return }
+            let savedAt = saved.tagsUpdatedAt ?? Date(timeIntervalSince1970: sqlite3_column_double(stmt, 0))
+            // Another edit of the same field on this Mac can be the last one by now. It keeps its date.
+            let others = Track.diffEditableFields(from: merged, to: saved)
+            var fieldsByDate: [Date: Set<String>] = [:]
+            for field in fields.subtracting(others) {
+                let editedAt = edit.earlierFieldDates?[field] ?? edit.updatedAt
+                if editedAt.addingTimeInterval(0.001) < savedAt { fieldsByDate[editedAt, default: []].insert(field) }
+            }
+            for (date, names) in fieldsByDate {
+                let note = FieldDateNote(userEditedFields: names, savedAt: savedAt.timeIntervalSince1970)
+                try appendChangeLog(
+                    entityType: .track, entityID: merged.id.uuidString, op: .tagEdit,
+                    payloadJSON: String(decoding: try JSONEncoder().encode(note), as: UTF8.self),
+                    originDeviceID: peerID, updatedAt: date
+                )
+            }
+        }
     }
 
     private func fetchSnapshots(forTransactionID txID: UUID) throws -> [TagSnapshot] {
