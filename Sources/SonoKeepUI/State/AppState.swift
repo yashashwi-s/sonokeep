@@ -2032,6 +2032,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     var writtenPlayerSettings = KeptPlayerSettings()
     /// The volume is being set from the last session, and not by the listener.
     var isTakingKeptVolume = false
+    /// The volume was taken from the last session, and the listener has not set it since.
+    var isVolumeFromLastTime = false
     /// The chosen output, when it was not connected at the start, until it is used again.
     var outputToComeBack: String?
     /// The volume slider and Mute mean everything that is heard, the radio too.

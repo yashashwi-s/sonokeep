@@ -101,6 +101,41 @@ final class KeptPlayerSettingsRestartTests: XCTestCase {
         XCTAssertEqual(state.playbackEngine.volume, 0.1)
     }
 
+    /// A DAC at full level that is switched on after the start stayed at half the slider, at every start anew. What is bit-perfect
+    /// there was not any more.
+    func testAnOutputSwitchedOnLaterHasItsOwnLevel() async throws {
+        let kept = KeptPlayerSettings(volume: 1, chosenOutputUID: "Test DAC", volumesByOutput: ["Test DAC": 1, "Test Headphones": 0.3])
+        try kept.encoded().write(to: file)
+        let state = start()
+        await state.ensureBootstrapped()
+        XCTAssertEqual(state.volume, KeptPlayerSettings.carefulVolume, "an output that was not heard yet")
+        use(output("Test DAC"), in: state)
+        XCTAssertEqual(state.volume, 1)
+        XCTAssertEqual(state.playbackEngine.volume, 1)
+
+        // Nobody has set the volume yet, so the full level of the DAC does not reach the headphones.
+        use(output("Test Headphones"), in: state)
+        XCTAssertEqual(state.volume, 0.3)
+        state.playbackStatus = .playing
+        state.keepPlayerSettings()
+        state.playbackStatus = .stopped
+        XCTAssertEqual(state.keptPlayerSettings.volume, 1)
+        XCTAssertEqual(state.keptPlayerSettings.volumesByOutput, kept.volumesByOutput)
+
+        // From here on it is the listener's own volume, and it goes along as it always did.
+        state.volume = 0.6
+        use(output("Test DAC"), in: state)
+        XCTAssertEqual(state.volume, 0.6)
+        use(output("Test Headphones"), in: state)
+        XCTAssertEqual(state.volume, 0.6)
+    }
+
+    private func use(_ device: AudioDeviceInfo, in state: AppState) {
+        state.playbackEngine.configureProtectedOutputForTesting(
+            device: device, bitPerfectEnabled: false, isExclusiveModeActive: false, isDoPActive: false
+        )
+    }
+
     func testPickingTheOutputOfTheMacFollowsTheMacAgain() {
         let state = start()
         state.noteChosenOutput(output("Test DAC"))
