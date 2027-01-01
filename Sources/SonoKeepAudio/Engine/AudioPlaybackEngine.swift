@@ -4563,6 +4563,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         }()
         let isOutputRunning = (halOutputStream?.isRunning ?? false) || (avEngine?.isRunning ?? false)
         ringBuffer.reset()
+        // After DSD the fine volume has to be back before the first sample, or the song would start too loud and glide down.
+        renderState.setFineDigitalTrimDb(decFormat.isDoP ? 0.0 : fineDigitalTrimDb)
         renderState.resetForNewStream(
             track: track,
             startSeconds: max(0.0, seconds),
