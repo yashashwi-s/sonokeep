@@ -505,10 +505,10 @@ public enum FormatConverter {
         let chunkFrames = 8192
         let bytesPerFrame = Int(clientASBD.mBytesPerFrame)
         var rawBuffer = [UInt8](repeating: 0, count: chunkFrames * bytesPerFrame)
-        let channelOrder = SurroundChannelOrder.combined(
-            SurroundChannelOrder.toStandard(for: inFile, channels: channels),
-            then: surroundLayout?.order
-        )
+        let toStandard = SurroundChannelOrder.toStandard(for: inFile, channels: channels)
+        // Channels that were put into the app's order go back into the order of the new file.
+        let fileOrder = surroundLayout?.order ?? (toStandard == nil ? nil : SurroundChannelOrder.toWave(channels: channels))
+        let channelOrder = SurroundChannelOrder.combined(toStandard, then: fileOrder)
         var totalWrittenFrames: Int64 = 0
 
         while true {
@@ -775,7 +775,7 @@ public enum FormatConverter {
             if level < 1 {
                 for index in 0..<(framesRead * channels) { floatBuf[index] *= level }
             }
-            if let order = surroundLayout?.order {
+            if let order = surroundLayout?.order ?? SurroundChannelOrder.toWave(channels: channels) {
                 floatBuf.withUnsafeMutableBufferPointer {
                     SurroundChannelOrder.apply(order, to: $0.baseAddress!, frames: framesRead)
                 }

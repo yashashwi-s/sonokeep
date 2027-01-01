@@ -46,6 +46,7 @@ public final class NativeSandboxAudioReader: @unchecked Sendable {
     /// The songs of a chained Opus file, and which of them the decoder is for. The other decoders do this themselves.
     private var opusParts: [NativeOpusDecoder.Part] = []
     private var opusPart = 0
+    private var wavPackOrder: [Int]?
     private var leftOpusDamage = 0
     private var _currentFrame: Int64 = 0
     private var reachedEOF: Bool = false
@@ -102,6 +103,8 @@ public final class NativeSandboxAudioReader: @unchecked Sendable {
                 throw Self.mapCError(err, codec: "WavPack", fileName: url.lastPathComponent)
             }
             self.backend = .wavpack(ptr)
+            self.wavPackOrder = info.channels > 2
+                ? SurroundChannelOrder.toStandard(waveSpeakers: info.channel_mask, channels: Int(info.channels)) : nil
             self.format = Self.makeFormatInfo(from: info, fallbackCodec: "WavPack", decoderName: "SonoKeep Native WavPack")
 
         case .ape:
@@ -188,7 +191,9 @@ public final class NativeSandboxAudioReader: @unchecked Sendable {
         case .wavpack(let ptr):
             var err = SK_CODEC_OK
             let read = sk_wavpack_read_f32(ptr, interleavedBuffer, Int64(maxFrames), &err)
-            return try handleCReadResult(read, err: err, codec: "WavPack")
+            let count = try handleCReadResult(read, err: err, codec: "WavPack")
+            if let wavPackOrder { SurroundChannelOrder.apply(wavPackOrder, to: interleavedBuffer, frames: count) }
+            return count
 
         case .ape(let ptr):
             var err = SK_CODEC_OK

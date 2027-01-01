@@ -37,6 +37,29 @@ public enum SurroundChannelOrder {
         return isKnown && order != Array(order.indices) ? order : nil
     }
 
+    /// For samples in the order of a WAVE file. `speakers` is its channel mask; a file without one is taken for 6.1 or 7.1.
+    static func toStandard(waveSpeakers speakers: UInt32, channels: Int) -> [Int]? {
+        let known = speakers.nonzeroBitCount == channels ? speakers : channels == 7 ? 0x70F : channels == 8 ? 0x63F : 0
+        let labels: [AudioChannelLabel] = [
+            kAudioChannelLabel_Left, kAudioChannelLabel_Right, kAudioChannelLabel_Center, kAudioChannelLabel_LFEScreen,
+            kAudioChannelLabel_LeftSurround, kAudioChannelLabel_RightSurround, kAudioChannelLabel_LeftCenter,
+            kAudioChannelLabel_RightCenter, kAudioChannelLabel_CenterSurround, kAudioChannelLabel_LeftSurroundDirect,
+            kAudioChannelLabel_RightSurroundDirect,
+        ]
+        // Of the old layout with five speakers in front, left and right stay left and right.
+        guard known >> labels.count == 0, known & 0xC0 == 0 else { return nil }
+        return toStandard(labels: labels.indices.filter { known >> $0 & 1 == 1 }.map { labels[$0] })
+    }
+
+    /// The order WAV, AIFF and FLAC files need, given channels in the app's order: the speakers behind come before the sides.
+    static func toWave(channels: Int) -> [Int]? {
+        switch channels {
+        case 7: return [0, 1, 2, 3, 6, 4, 5]
+        case 8: return [0, 1, 2, 3, 6, 7, 4, 5]
+        default: return nil
+        }
+    }
+
     /// The order and layout AAC and Apple Lossless files need, given channels in the app's order.
     static func appleCodecLayout(channels: Int) -> (order: [Int], tag: AudioChannelLayoutTag)? {
         switch channels {
