@@ -774,8 +774,8 @@ public final class SafeTagWriter: Sendable {
         var restoredTracks: [Track] = []
         for (index, snapshot) in transaction.snapshots.reversed().enumerated() {
             onProgress?(index)
-            // A song that was only moved is noted with its old name, one whose tags were written as well with its new one.
-            let oldNamePlace = snapshot.filePath == snapshot.previousTrack.filePath ? placeByOldName[snapshot.filePath] : nil
+            // A song that was only moved is noted with its old name, one whose tags were written as well with its new one. That has a backup.
+            let oldNamePlace = snapshot.rawTagBackupPath == nil && snapshot.filePath == snapshot.previousTrack.filePath ? placeByOldName[snapshot.filePath] : nil
             let resolvedPath = oldNamePlace ?? remappedPaths[snapshot.filePath] ?? snapshot.filePath
             let targetURL = URL(fileURLWithPath: resolvedPath)
             do {
@@ -1050,7 +1050,7 @@ public final class SafeTagWriter: Sendable {
         _ payload: TagRegionBackupPayload, from currentData: Data, at url: URL, ifStill stamp: FileStamp?
     ) throws -> Bool {
         guard let after = payload.after, try tagMark(of: currentData, fileExtension: url.pathExtension, in: payload.kind) != after,
-              let edited = try payload.edited.map({ try JSONDecoder().decode(Track.self, from: $0) }) else { return false }
+              let edited = try payload.edited.map({ try JSONDecoder().decodeStored(Track.self, from: $0) }) else { return false }
         let fileBefore = try payload.kind == .flacHeader ? payload.leadingBytes : restoredFile(payload, from: currentData)
         let (before, picturesBefore) = try MetadataIO.readTrack(data: fileBefore, at: url)
         let (now, picturesNow) = try MetadataIO.readTrack(data: currentData, at: url)
