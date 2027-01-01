@@ -14,7 +14,7 @@ Work in progress, 1 January, 15:20. The app's own sound code from claude/all run
 | 5292691d | one damaged sample in a 32-bit float file kept ringing in the equalizer and crossfeed | lab, test red before | 1.1 once green, rare |
 | bde1e495 | Neon's faster equalizer (d1fb3345) | lab on x86: differs by at most -130 dB in 1,200 runs, twice as fast with ten bands or more | next version |
 | be58e86f | a DSF that ends inside a byte clicked before the next song (-27 dBFS) | lab, test red before | 1.1 once green, rare |
-| e409e05c | a linear-phase room correction file delays the music by up to 0.74 s, but only 0.01 s was counted, so the end of the last song was cut off | delay measured in the lab, test red before; the cut itself is only read | 1.1 once green |
+| e409e05c | a linear-phase room correction file delays the music by up to 0.74 s, but only 0.01 s was counted, so the end of the last song was cut off | delay measured in the lab, test red before; the cut itself is only read. Mac only: the iPhone still does not wait | 1.1 once green |
 | 81a4fa85 | short room correction files made for another sample rate were up to 4 dB off | lab with a stand-in for Apple's converter | next version |
 | 2e580007 | practice speed with changed pitch clicked where music begins or ends at full level (replaces Neon's a56a8f23, which was 8 dB worse at the end at 1.25x) | lab, test red before | next version |
 | 7a67c1d9 | test: Apple's sample rate converter against the standards, 46 pairs from 8 to 768 kHz | needs the Mac check | test only |
@@ -35,6 +35,8 @@ Measuring is finished, the second reader and the Mac check are still to come.
 ## Second reader
 
 Read again by somebody who tried to disprove them, and they hold: 8bd3fbca, 3b8b04d7, f09ba469, f08a4bde, 34382d37. Small things left: a nearly silent song still has its spectrogram drawn 4 dB too bright; a 7.1 WAV that does not name its speakers gets the extra 1.5 dB on the rear pair instead of the sides.
+
+Also read again and not disproved: e409e05c (on the Mac), 5292691d, be58e86f, 81a4fa85, 2e580007, bde1e495, 7a67c1d9. Left with a linear-phase file: pausing in the last 0.74 s, or choosing "stop after this song" late, still loses the tail, and position and title run 0.74 s early.
 
 ## Not measured
 
