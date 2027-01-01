@@ -5807,7 +5807,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                     rState.heardCrossfade.note(
                         isRunning: feeder.isCrossfading,
                         blockStart: ringWriteBefore,
-                        blockFrames: writtenToRing + Int(Double(speedDSP.bufferedInputFrameCount) / max(0.5, appliedRate))
+                        blockFrames: writtenToRing + Int(Double(speedDSP.bufferedInputFrameCount) / max(0.5, appliedRate)),
+                        heard: ring.currentReadFrame
                     )
                     for ev in transitions {
                         let emitRatio = (produced > 0 && writtenToRing > 0)
