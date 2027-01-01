@@ -807,6 +807,7 @@ private struct SonoKeepMainSceneRoot: View {
             nowPlayingState: nowPlayingBridge.state,
             nowPlayingActions: nowPlayingActions,
             playbackClock: playback.clock,
+            isSheetAbove: presentation.activeSheet != nil,
             onDropAudioURLs: { urls in
                 guard container.databaseOpenError == nil else {
                     MobileAudioDropHelper.cleanupStagedDropURLs(urls)
@@ -835,7 +836,13 @@ private struct SonoKeepMainSceneRoot: View {
                     }
                 }
             },
-            onFocusSearch: { isSearching = true },
+            onFocusSearch: {
+                if isSearching {
+                    Task { @MainActor in await place.typeInSearchField() }
+                } else {
+                    isSearching = true
+                }
+            },
             onCompactSheetVisibilityChanged: { isPresented in
                 presentation.handleCompactSheetVisibilityChanged(isPresented)
             },
@@ -912,10 +919,11 @@ private struct SonoKeepMainSceneRoot: View {
                 )
             },
             importHub: {
-                CompactNestedSheetHost(container: container, presentation: presentation) {
+                CompactNestedSheetHost(container: container, presentation: presentation, picksFiles: false) {
                     ImportHubView(
                         importManager: importManager,
                         showSampleMusicOption: !libraryStore.hasSampleMusicImported,
+                        asksForFiles: $presentation.isPickingFilesInsideCompactSheet,
                         onOpenMacSync: {
                             presentation.presentMacSync(isPaired: !syncManager.pairedPeers.isEmpty)
                         }
@@ -1558,15 +1566,20 @@ private struct CompactNestedSheetHost<Content: View>: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.mobileShellLayoutTier) private var shellLayoutTier
     @State private var nestedFileImporterErrorMessage: String?
+    /// False for a page with a file picker of its own. SwiftUI supports only one on the same view: with a second one
+    /// around it, the buttons of "Add Music" can stay without an answer.
+    let picksFiles: Bool
     let content: () -> Content
 
     init(
         container: MobileAppContainer,
         presentation: MobileScenePresentationState,
+        picksFiles: Bool = true,
         @ViewBuilder content: @escaping () -> Content
     ) {
         self.container = container
         self.presentation = presentation
+        self.picksFiles = picksFiles
         self.content = content
     }
 
@@ -1583,20 +1596,8 @@ private struct CompactNestedSheetHost<Content: View>: View {
     var body: some View {
         if !usesCompactNestedHost {
             content()
-        } else {
-            content()
-                .sheet(item: $presentation.compactNestedSheet) { sheet in
-                    UtilitySheetDestinationView(container: container, sheet: sheet)
-                        .mobileTheme(
-                            cosmetics: container.libraryStore?.cosmetics ?? CosmeticPreferences(),
-                            entitlement: container.supporterManager.entitlement
-                        )
-                        .environment(\.nowPlayingLibrary, container.libraryStore)
-                        .environment(\.mobileOpenSubsonicStore, container.openSubsonicStore)
-                        .environment(\.mobileRadioStore, container.radioStore)
-                        .environment(\.mobilePlaybackController, container.playbackController)
-                        .environment(\.mobileSyncManager, container.syncManager)
-                }
+        } else if picksFiles {
+            withNestedSheet
                 .fileImporter(
                     isPresented: $presentation.isPickingFilesInsideCompactSheet,
                     allowedContentTypes: ImportHubView.importableAudioContentTypes + [.folder],
@@ -1630,7 +1631,27 @@ private struct CompactNestedSheetHost<Content: View>: View {
                 } message: {
                     Text(nestedFileImporterErrorMessage ?? "")
                 }
+        } else {
+            withNestedSheet
         }
+    }
+
+    private var withNestedSheet: some View {
+        content()
+            .sheet(item: $presentation.compactNestedSheet) { sheet in
+                UtilitySheetDestinationView(container: container, sheet: sheet)
+                    .mobileTheme(
+                        cosmetics: container.libraryStore?.cosmetics ?? CosmeticPreferences(),
+                        entitlement: container.supporterManager.entitlement
+                    )
+                    .environment(\.nowPlayingLibrary, container.libraryStore)
+                    .environment(\.mobileOpenSubsonicStore, container.openSubsonicStore)
+                    .environment(\.mobileRadioStore, container.radioStore)
+                    .environment(\.mobilePlaybackController, container.playbackController)
+                    .environment(\.mobileSyncManager, container.syncManager)
+                    // A wider iPad window would close this sheet, and with it an upload or a code half typed.
+                    .modifier(HoldsWindowLayout(isActive: UIDevice.current.userInterfaceIdiom == .pad))
+            }
     }
 }
 

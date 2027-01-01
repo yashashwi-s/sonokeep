@@ -231,6 +231,15 @@ extension AppState {
         guard !urls.isEmpty else { return }
         // The files may be on a slow or sleeping drive, so nothing here asks for them on the main thread.
         let dropped = await Task.detached(priority: .userInitiated) { DroppedFiles(urls, isMacAppStore: isMacAppStore) }.value
+        if dropped.inOrder.isEmpty, dropped.playlists.isEmpty, dropped.skippedWMACount == 0, !dropped.others.isEmpty {
+            // Without a word it would look as if SonoKeep had not noticed them.
+            let names = dropped.others.prefix(3).map { "“\($0.lastPathComponent)”" }.formatted(.list(type: .and))
+            showToast(
+                String(localized: "Files Not Added"), detail: String(localized: "SonoKeep has not found any songs it can play in \(names)."),
+                isError: true, durationSeconds: 6.0
+            )
+            return
+        }
 
         var idsByPath: [String: [UUID]] = [:]
         var unreadableCount = 0, skippedWMACount = 0, wasStopped = false

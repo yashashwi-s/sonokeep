@@ -45,6 +45,26 @@ final class FolderFaultTests: XCTestCase {
         XCTAssertTrue(isRead, "\(after.allTracks.count) songs, \(after.sources.count) folders")
     }
 
+    /// The message after a scan counted a song twice whose file was there again: as updated and as unchanged.
+    func testASongThatIsThereAgainIsCountedOnce() async throws {
+        let (app, music) = try folders(songs: 3)
+        let state = await start(app)
+        // Not watched, so nothing but the scan looks at the files.
+        let source = LibrarySource(name: "Music", rootPath: music.path, watchEnabled: false)
+        try await state.database.upsertSource(source)
+        state.sources = [source]
+        await state.scanSource(source)
+        XCTAssertEqual(state.toast?.detail, "Indexed 3 updated (3 total) in Music")
+        var away = try XCTUnwrap(state.allTracks.first)
+        away.isOffline = true
+        try await state.database.upsertTracks([away])
+        state.toast = nil
+        await state.scanSource(source)
+        XCTAssertEqual(state.toast?.detail, "Indexed 1 updated (3 total) in Music")
+        let back = try await state.database.fetchTrack(id: away.id)
+        XCTAssertEqual(back?.isOffline, false)
+    }
+
     func testQuitBeforeTheFirstSongsWereReadDoesNotAskForTheMusicAgain() async throws {
         let (app, music) = try folders(songs: 0)
         let before = await start(app)

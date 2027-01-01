@@ -1060,7 +1060,7 @@ public struct TransportBarView: View {
                 Button("Add Bookmark\(addBookmarkShortcutText)") {
                     Task { _ = await appState.addBookmarkAtCurrentPosition() }
                 }
-                .disabled(appState.currentTrack == nil)
+                .disabled(appState.currentTrack == nil || isRadioLive)
                 Button("Bookmarks… (\(appState.currentTrackBookmarks.count))") {
                     appState.refreshBookmarksForCurrentTrack()
                     setActivePopover(.bookmarks, inOverflow: true)

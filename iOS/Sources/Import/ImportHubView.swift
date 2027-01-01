@@ -35,6 +35,8 @@ public struct ImportHubView: View {
     public let showSampleMusicOption: Bool
     public let showsDoneButton: Bool
     public let onOpenMacSync: (() -> Void)?
+    /// Set when something outside this page asks for the files, such as a key on the iPad. This page's own picker answers.
+    private let asksForFiles: Binding<Bool>
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.mobileThemePalette) private var palette
@@ -58,11 +60,13 @@ public struct ImportHubView: View {
         importManager: MobileImportManager,
         showSampleMusicOption: Bool = true,
         showsDoneButton: Bool = false,
+        asksForFiles: Binding<Bool> = .constant(false),
         onOpenMacSync: (() -> Void)? = nil
     ) {
         self.importManager = importManager
         self.showSampleMusicOption = showSampleMusicOption
         self.showsDoneButton = showsDoneButton
+        self.asksForFiles = asksForFiles
         self.onOpenMacSync = onOpenMacSync
     }
 
@@ -366,6 +370,12 @@ public struct ImportHubView: View {
             allowsMultipleSelection: activeFilePickerMode.allowsMultipleSelection
         ) { result in
             handleFileImporterResult(result, linkFolderIfPossible: activeFilePickerMode.linkFolderIfPossible)
+        }
+        .onChange(of: asksForFiles.wrappedValue, initial: true) { _, asks in
+            guard asks else { return }
+            asksForFiles.wrappedValue = false
+            activeFilePickerMode = .audioFiles
+            isPresentingFileImporter = true
         }
         .onChange(of: importManager.lastRefusalMessage) { _, message in
             guard let message, !message.isEmpty else { return }

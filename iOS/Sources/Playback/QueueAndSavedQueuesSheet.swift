@@ -730,7 +730,12 @@ public struct QueueAndSavedQueuesSheet: View {
             .swipeActions(edge: .leading, allowsFullSwipe: true) {
                 if index > currentIdx + 1 {
                     Button {
-                        controller.moveQueueItem(from: IndexSet(integer: index), to: currentIdx + 1)
+                        // The music may have moved on while the row was open.
+                        guard stillHolds(track, at: index),
+                              QueuePlayNext.isOffered(for: index, current: controller.currentQueueIndex) else { return }
+                        controller.moveQueueItem(
+                            from: IndexSet(integer: index), to: QueuePlayNext.destination(current: controller.currentQueueIndex)
+                        )
                         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                     } label: {
                         Label("Play Next", systemImage: "text.insert")

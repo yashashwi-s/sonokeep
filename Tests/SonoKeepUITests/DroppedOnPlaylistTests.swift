@@ -61,6 +61,23 @@ final class DroppedOnPlaylistTests: XCTestCase {
         XCTAssertEqual(state.toast?.isError, true)
     }
 
+    /// A ZIP from a shop, dropped on the empty library of somebody new: nothing happened, and nothing was said.
+    func testFilesThatAreNoMusicAreNotPassedOverWithoutAWord() async throws {
+        let state = await makeState()
+        let archive = folder.appendingPathComponent("album.zip")
+        try Data("PK".utf8).write(to: archive)
+        await state.importDroppedURLs([archive], isMacAppStore: true)
+        XCTAssertEqual(state.toast?.title, String(localized: "Files Not Added"))
+        XCTAssertEqual(state.toast?.detail?.contains("album.zip"), true)
+
+        // Beside songs they are left out as before.
+        state.toast = nil
+        let song = try writeSong("one.wav", "One")
+        await state.importDroppedURLs([archive, song], isMacAppStore: true)
+        XCTAssertEqual(state.allTracks.map(\.title), ["One"])
+        XCTAssertEqual(state.toast?.title, String(localized: "Imported Tracks"))
+    }
+
     func testADroppedFolderLandsInThePlaylistInItsOrderAndCanBeUndone() async throws {
         let state = await makeState()
         let name = "Evening"

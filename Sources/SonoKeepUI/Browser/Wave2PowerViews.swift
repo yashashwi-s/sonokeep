@@ -1307,7 +1307,8 @@ public struct BookmarksPopoverView: View {
     }
 
     private var canAddBookmarkAtCurrentPosition: Bool {
-        guard let current = appState.currentTrack else { return false }
+        // The station is heard. The bookmark went to the song that was paused for it.
+        guard let current = appState.currentTrack, !appState.isRadioPlayingInMenuBar else { return false }
         return trackFilter == nil || trackFilter?.id == current.id
     }
 
