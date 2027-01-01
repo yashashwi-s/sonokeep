@@ -62,6 +62,8 @@ private final class SwitchedMusicServer: URLProtocol, @unchecked Sendable {
 @MainActor
 final class MobileServerReadTests: XCTestCase {
     private var folder: URL!
+    /// The player holds its servers weakly. In the app they live as long as the app.
+    private var stores: [MobileOpenSubsonicStore] = []
 
     override func setUp() async throws {
         try await super.setUp()
@@ -72,6 +74,7 @@ final class MobileServerReadTests: XCTestCase {
     }
 
     override func tearDown() async throws {
+        stores = []
         SwitchedMusicServer.reset()
         try? FileManager.default.removeItem(at: folder)
         try await super.tearDown()
@@ -111,6 +114,7 @@ final class MobileServerReadTests: XCTestCase {
             userDefaults: defaults, enableSystemIntegration: false, sessionStorageURL: sessionFile
         )
         player.musicServer = store
+        stores.append(store)
         return (store, player)
     }
 
