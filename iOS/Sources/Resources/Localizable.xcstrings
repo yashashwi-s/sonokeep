@@ -4067,7 +4067,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@のメモ %@：%@"
+            "value": "%@の注釈 %@：%@"
           }
         },
         "ko": {
@@ -9337,7 +9337,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld zuletzt hinzugefügt"
+            "value": "%lld neu hinzugefügte"
           }
         },
         "en": {
@@ -17558,7 +17558,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "有効な補正"
+            "value": "適用中の補正"
           }
         },
         "ko": {
@@ -19053,7 +19053,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "再生位置に注釈を追加"
+            "value": "位置を指定して注釈を追加"
           }
         },
         "ko": {
@@ -19806,7 +19806,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已将“%@”添加到队列"
+            "value": "已将 %@ 添加到队列"
           }
         }
       }
@@ -44417,7 +44417,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bypass vergleichen · Lineare Ausgabe"
+            "value": "Bypass-Vergleich · Lineare Ausgabe"
           }
         },
         "en": {
@@ -48266,7 +48266,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "メモを削除できませんでした：%@"
+            "value": "注釈を削除できませんでした：%@"
           }
         },
         "ko": {
@@ -49535,7 +49535,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "メモを保存できませんでした：%@"
+            "value": "注釈を保存できませんでした：%@"
           }
         },
         "ko": {
@@ -54817,7 +54817,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "現在の曲の情報"
+            "value": "再生中の曲の情報"
           }
         },
         "ko": {
@@ -59965,7 +59965,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@のメモを削除"
+            "value": "%@の注釈を削除"
           }
         },
         "ko": {
@@ -64939,7 +64939,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeepで再生中の曲にタイムスタンプ付きブックマークを追加します。"
+            "value": "SonoKeepで再生中の曲の現在の位置にブックマークを追加します。"
           }
         },
         "ko": {
@@ -67174,7 +67174,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@のメモを編集"
+            "value": "%@の注釈を編集"
           }
         },
         "ko": {
@@ -67242,7 +67242,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bearbeite die Auswahl für dieses Gerät auf deinem Mac oder direkt hier. Die jeweils letzte Änderung gilt automatisch."
+            "value": "Wähle hier oder auf deinem Mac, was auf dieses Gerät kommt. Es gilt die letzte Änderung."
           }
         },
         "en": {
@@ -67266,7 +67266,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このデバイスに同期する内容は、Mac側とこのデバイス側のどちらからでも編集でき、最新の変更が自動で反映されます。"
+            "value": "このデバイスに入れる内容は、ここでもMacでも選べます。最後に行った変更が有効になります。"
           }
         },
         "ko": {
@@ -70221,13 +70221,13 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gib einen Feldschlüssel ein."
+            "value": "Gib einen Feldnamen ein."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enter a field key."
+            "value": "Enter a field name."
           }
         },
         "es": {
@@ -72179,7 +72179,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eine Schätzung, wie viel von der sicheren Hörmenge eines Tages du verbraucht hast. 100 % ist die Tagesgrenze; bei der WHO ist das ein Siebtel der Wochengrenze. Berechnet wird die Schätzung aus dem eingestellten Referenz-SPL, der Lautstärke und der Lautheit des Titels. Es wird nichts gemessen, sie ist also nur so gut wie dieser Pegel. Keine medizinische Beratung."
+            "value": "Eine Schätzung, wie viel von der sicheren Hörmenge eines Tages du verbraucht hast. 100 % ist die Tagesgrenze; bei der WHO ist das ein Siebtel der Wochengrenze. Berechnet wird die Schätzung aus dem eingestellten Referenzpegel (SPL), der Lautstärke und der Lautheit des Titels. Es wird nichts gemessen, sie ist also nur so gut wie dieser Pegel. Keine medizinische Beratung."
           }
         },
         "en": {
@@ -72203,7 +72203,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "1日の安全な聴取量のうち、どれだけ使ったかの推定値です。100%が上限で、WHOの場合は1週間分の7分の1です。設定した基準SPL、音量、曲の大きさから計算します。実測はしていないため、精度はその基準次第です。医学的な助言ではありません。"
+            "value": "1日の安全な聴取量のうち、どれだけ使ったかの推定値です。100%が1日の上限で、WHOの場合は1週間の上限の7分の1です。設定した基準音圧（SPL）、音量、曲の音の大きさから計算します。実測はしていないため、精度は設定した基準音圧次第です。医学的な助言ではありません。"
           }
         },
         "ko": {
@@ -72249,7 +72249,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ナイトコンターの基準SPL、ハードウェアの音量、音量の微調整から、NIOSH（85 dB / 8時間）およびWHO-ITU（80 dB / 週40時間）の3 dB交換率モデルで推定します。データはこのデバイスにのみ保存されます。"
+            "value": "ナイトコンターの基準音圧（SPL）、ハードウェアの音量、音量の微調整から、NIOSH（85 dB / 8時間）およびWHO-ITU（80 dB / 週40時間）の3 dB交換率モデルで推定します。データはこのデバイスにのみ保存されます。"
           }
         },
         "ko": {
@@ -74018,7 +74018,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "外部ドライブ"
+            "value": "外付けドライブ"
           }
         },
         "ko": {
@@ -76869,7 +76869,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ファイルと外部ドライブ"
+            "value": "ファイルと外付けドライブ"
           }
         },
         "ko": {
@@ -77961,7 +77961,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ausführung"
+            "value": "Finish"
           }
         },
         "en": {
@@ -84064,7 +84064,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ルールをグループ化（レベル%lld）"
+            "value": "グループのルール（レベル%lld）"
           }
         },
         "ko": {
@@ -85788,7 +85788,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ヘッドルーム %@"
+            "value": "余裕 %@"
           }
         },
         "ko": {
@@ -89881,7 +89881,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "まず曲を読み込んでください。その後は、ここで曲の好きな位置にメモを付けられます。"
+            "value": "まず曲を読み込んでください。その後は、ここで曲の好きな位置に注釈を付けられます。"
           }
         },
         "ko": {
@@ -95103,7 +95103,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このフォルダの曲は、ハート、評価、再生回数とともにライブラリとプレイリストから削除されます。ファイルはフォルダに残ります。フォルダの場所が変わっただけの場合は、代わりに「フォルダをそのままリンク」でもう一度選択してください。すべてそのまま保持されます。"
+            "value": "このフォルダの曲は、お気に入り、評価、再生回数とともにライブラリとプレイリストから削除されます。ファイルはフォルダに残ります。フォルダの場所が変わっただけの場合は、代わりに「フォルダをそのままリンク」でもう一度選択してください。すべてそのまま保持されます。"
           }
         },
         "ko": {
@@ -96099,7 +96099,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Display beim Synchronisieren aktiv lassen"
+            "value": "Bildschirm beim Synchronisieren aktiv lassen"
           }
         },
         "en": {
@@ -96331,7 +96331,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Display beim Synchronisieren aktiv lassen"
+            "value": "Bildschirm beim Synchronisieren aktiv lassen"
           }
         },
         "en": {
@@ -103055,7 +103055,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "シャッフル、クロスフェード、無音スキップ、リピートをオフに固定し、面ごとの再生と通し聴きを記録します。"
+            "value": "セッション中、シャッフル、リピート、クロスフェード、無音スキップはオフのままです。SonoKeepは、再生した面と通し聴きしたアルバムを記録します。"
           }
         },
         "ko": {
@@ -105756,7 +105756,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "現在の曲をSonoKeepのお気に入りに追加しました。"
+            "value": "再生中の曲をSonoKeepのお気に入りに追加しました。"
           }
         },
         "ko": {
@@ -115386,7 +115386,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "ABSENKUNGEN"
+            "value": "MARKIERUNGEN"
           }
         },
         "en": {
@@ -121022,7 +121022,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "この曲のメモはまだありません。聴いて気づいたこと、楽譜の箇所、ブックレットのページなどを書き留められます。"
+            "value": "この曲の注釈はまだありません。聴いて気づいたこと、楽譜の箇所、ブックレットのページなどを書き留められます。"
           }
         },
         "ko": {
@@ -121044,7 +121044,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Noch keine Randnotizen zu diesem Titel. Halte Mastering-Notizen, Partiturstellen oder Seitenverweise im Booklet fest."
+            "value": "Noch keine Randnotizen zu diesem Titel. Halte fest, was du hörst, oder merke dir Partiturstellen und Seiten im Booklet."
           }
         },
         "en": {
@@ -121068,7 +121068,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "この曲にはまだ注釈がありません。マスタリングの気づき、楽譜の箇所、ブックレットのページなどを記録できます。"
+            "value": "この曲にはまだ注釈がありません。聴いて気づいたこと、楽譜の箇所、ブックレットのページなどを書き留められます。"
           }
         },
         "ko": {
@@ -123584,7 +123584,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ReplayGain非対応曲のプリアンプ"
+            "value": "タグのない曲のプリアンプ"
           }
         },
         "ko": {
@@ -124722,7 +124722,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Absenkungen"
+            "value": "Markierungen"
           }
         },
         "en": {
@@ -132639,7 +132639,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kopple SonoKeep auf deinem Mac unter „Mac-Sync“. Danach kannst du die Wiedergabe steuern, Live-Pegel sehen, die Ausgabe wählen und Musik zwischen Geräten übergeben. Die Verbindung ist verschlüsselt."
+            "value": "Kopple dieses Gerät unter „Mac-Sync“ mit SonoKeep auf deinem Mac. Danach kannst du die Wiedergabe steuern, Live-Pegel sehen, die Ausgabe wählen und Musik zwischen Geräten übergeben. Die Verbindung ist verschlüsselt."
           }
         },
         "en": {
@@ -134665,7 +134665,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "低電力モードでは一時停止します。"
+            "value": "低電力モードのため一時停止中です。"
           }
         },
         "ko": {
@@ -134853,7 +134853,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "バックグラウンドでは一時停止します。"
+            "value": "バックグラウンドのため一時停止中です。"
           }
         },
         "ko": {
@@ -136723,7 +136723,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "再生位置にメモを追加（%@）"
+            "value": "再生位置に注釈を追加（%@）"
           }
         },
         "ko": {
@@ -154300,7 +154300,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "現在の曲をお気に入りから削除しました。"
+            "value": "再生中の曲をお気に入りから削除しました。"
           }
         },
         "ko": {
@@ -156390,7 +156390,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「ファイル」や外部ドライブのリンク済みフォルダを再スキャンします。新しいフォルダの読み込みやWi-Fi転送はサイドバーの「音楽を追加」から行えます。"
+            "value": "「ファイル」や外付けドライブのリンク済みフォルダを再スキャンします。新しいフォルダの読み込みやWi-Fi転送はサイドバーの「音楽を追加」から行えます。"
           }
         },
         "ko": {
@@ -162867,7 +162867,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sichere deine aktuelle Warteschlange über die Symbolleiste, um ohne Positionsverlust zwischen mehreren Hörsitzungen zu wechseln."
+            "value": "Sichere deine aktuelle Warteschlange über die Symbolleiste, um zwischen mehreren Hörsitzungen zu wechseln, ohne deine Stelle zu verlieren."
           }
         },
         "en": {
@@ -168466,7 +168466,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ループAを設定"
+            "value": "ループのA点を設定"
           }
         },
         "ko": {
@@ -168512,7 +168512,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ループBを設定"
+            "value": "ループのB点を設定"
           }
         },
         "ko": {
@@ -169553,7 +169553,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Regalausführung"
+            "value": "Regal-Finish"
           }
         },
         "en": {
@@ -171597,7 +171597,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alben zufällig, ein"
+            "value": "Zufallswiedergabe für Alben an"
           }
         },
         "en": {
@@ -171736,7 +171736,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Titel zufällig, ein"
+            "value": "Zufallswiedergabe für Titel an"
           }
         },
         "en": {
@@ -172853,7 +172853,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sechs Hex-Ziffern"
+            "value": "Sechs Hexziffern"
           }
         },
         "en": {
@@ -178511,7 +178511,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "サウンドオン"
+            "value": "消音解除"
           }
         },
         "ko": {
@@ -181351,7 +181351,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "最初の曲"
+            "value": "開始曲"
           }
         },
         "ko": {
@@ -185548,7 +185548,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tiefbass (55 Hz)"
+            "value": "Sub-Bass (55 Hz)"
           }
         },
         "en": {
@@ -198748,7 +198748,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "リスニングインスペクタを切り替え"
+            "value": "リスニングインスペクタの表示／非表示"
           }
         },
         "ko": {
@@ -198841,7 +198841,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeepで現在の曲のお気に入りを切り替える"
+            "value": "SonoKeepで再生中の曲のお気に入りを切り替える"
           }
         },
         "ko": {
@@ -198887,7 +198887,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "歌詞を切り替え"
+            "value": "歌詞の表示／非表示"
           }
         },
         "ko": {
@@ -199073,7 +199073,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "キューを切り替え"
+            "value": "キューの表示／非表示"
           }
         },
         "ko": {
@@ -199306,7 +199306,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ソースを切り替え"
+            "value": "ソースの表示／非表示"
           }
         },
         "ko": {
@@ -199938,7 +199938,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Top %lld der meistgespielten"
+            "value": "%lld meistgespielte"
           }
         },
         "en": {
@@ -217722,7 +217722,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "音楽がデバイスの外に出ることはありません。アカウントも広告も不要です。"
+            "value": "音楽がデバイスの外に出ることはありません。アカウントは不要で、広告もありません。"
           }
         },
         "ko": {
@@ -223045,7 +223045,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@で再生中"
+            "value": "再生中：%@"
           }
         },
         "ko": {

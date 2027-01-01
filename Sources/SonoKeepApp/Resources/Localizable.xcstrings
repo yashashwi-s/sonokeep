@@ -39139,7 +39139,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "試聴、マスタリング、楽譜の箇所、ブックレットのメモを追加…"
+            "value": "試聴、マスタリング、楽譜の箇所、ブックレットの注釈を追加…"
           }
         },
         "ko": {
@@ -51669,7 +51669,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アートワーク対応の書き出し（埋め込みJPEG、600px baseline）"
+            "value": "アートワーク対応の書き出し（埋め込みJPEG、600pxベースライン）"
           }
         },
         "ko": {
@@ -133503,7 +133503,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ausführung"
+            "value": "Finish"
           }
         },
         "es": {
@@ -217932,7 +217932,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "피크 시간"
+            "value": "피크"
           }
         },
         "zh-Hans": {
@@ -219071,7 +219071,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Phantom-Mitte"
+            "value": "Phantommitte"
           }
         },
         "en": {
@@ -223882,7 +223882,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "曲を再生または選択すると、タイムコード付きのメモを記録できます。"
+            "value": "曲を再生または選択すると、タイムコード付きの注釈を記録できます。"
           }
         },
         "ko": {
@@ -274095,7 +274095,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Regalausführung"
+            "value": "Regal-Finish"
           }
         },
         "es": {
@@ -315757,7 +315757,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Höhenglanz"
+            "value": "Brillanz"
           }
         },
         "en": {
