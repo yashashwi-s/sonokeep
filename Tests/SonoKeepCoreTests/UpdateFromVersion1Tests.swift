@@ -465,6 +465,20 @@ final class UpdateFromVersion1Tests: XCTestCase {
         }
     }
 
+    /// The same for a damaged byte: the album notes are a file of their own, which nothing else has checked.
+    func testNotesWithADamagedByteStayAsTheyAre() async throws {
+        for bytes in [[0xC9], [0xFF], [0xC0, 0xAF], [0xED, 0xA0, 0x80]] as [[UInt8]] {
+            let notes = Data("{\"schemaVersion\":1,\"album".utf8) + Data(bytes) + Data("\":\"Café\",\"notes\":[]}".utf8)
+            let file = folder.appendingPathComponent("\(UUID().uuidString).json")
+            try notes.write(to: file)
+            let store = LocalAlbumNotesStore(storageURL: file)
+            _ = await store.exportMarkdown()
+            let isUnread = await store.hasUnreadDiskError
+            XCTAssertTrue(isUnread)
+            XCTAssertEqual(try Data(contentsOf: file), notes)
+        }
+    }
+
     /// Adding up the sizes of the files ended the app at every start.
     func testNumbersNobodyCanBelieveKeepNoLibraryClosed() async throws {
         try run("UPDATE tracks SET file_size = 9223372036854775807, play_count = 9223372036854775807, duration_seconds = 9e999, year = -5;", on: library)
