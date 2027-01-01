@@ -461,6 +461,14 @@ internal final class StreamingStereoResampler: @unchecked Sendable {
     private var outputPCMBuffer: AVAudioPCMBuffer?
     private var converterOutputFormat: AVAudioFormat?
     private var decoderEOF: Bool = false
+    /// Two songs of a gapless album pass through the converter as one. Converted alone, each would end and begin against
+    /// silence, which is a tick where they meet.
+    private var openNext: (() -> (any PCMStreamDecoder)?)?
+    private var followingDecoder: (any PCMStreamDecoder)?
+    private var framesTaken: Int64 = 0
+    private var framesGiven: Int64 = 0
+    /// How many frames after the last one returned the following song begins. Negative: inside the block just returned.
+    private(set) var framesUntilNextSong: Int?
     private var scratchInterleaved: [Float] = []
 
     // Hermite fallback state used only if AVAudioConverter rejects an exotic sample rate
@@ -510,14 +518,23 @@ internal final class StreamingStereoResampler: @unchecked Sendable {
         srcAvailable = 0
         fracPos = 0.0
         decoderEOF = false
+        framesTaken = 0
+        framesGiven = 0
+        framesUntilNextSong = nil
     }
 
+    /// The feeder has told everyone where the following song begins.
+    func forgetNextSong() { framesUntilNextSong = nil }
+
     /// Pulls up to `maxOutputFrames` stereo frames from `decoder`, resampling cleanly with mastering quality if needed.
+    /// - Parameter openNext: asked once `decoder` has nothing more, for a song with the same sample rate that follows
+    ///   without a gap. See `framesUntilNextSong` for where it begins. Without conversion it is never asked.
     func readStereoFrames(
         from decoder: any PCMStreamDecoder,
         left: UnsafeMutablePointer<Float>,
         right: UnsafeMutablePointer<Float>,
-        maxOutputFrames: Int
+        maxOutputFrames: Int,
+        openNext: (() -> (any PCMStreamDecoder)?)? = nil
     ) throws -> Int {
         guard maxOutputFrames > 0 else { return 0 }
 
@@ -553,6 +570,12 @@ internal final class StreamingStereoResampler: @unchecked Sendable {
                 return try readStereoFramesCubicFallback(from: decoder, left: left, right: right, maxOutputFrames: maxOutputFrames)
             }
 
+            self.openNext = openNext
+            followingDecoder = nil
+            defer {
+                self.openNext = nil
+                followingDecoder = nil
+            }
             outBuf.frameLength = AVAudioFrameCount(maxOutputFrames)
             var convertError: NSError?
             var pullError: Error?
@@ -567,26 +590,31 @@ internal final class StreamingStereoResampler: @unchecked Sendable {
                     return nil
                 }
                 let requestFrames = max(1, min(Int(inNumPackets), Int(inBuf.frameCapacity)))
-                let neededFloats = requestFrames * channels
-                if self.scratchInterleaved.count < neededFloats {
-                    self.scratchInterleaved = [Float](repeating: 0, count: neededFloats)
-                }
                 do {
-                    let read = try self.scratchInterleaved.withUnsafeMutableBufferPointer { buf -> Int in
-                        try decoder.readFrames(into: buf.baseAddress!, maxFrames: requestFrames)
+                    var source = self.followingDecoder ?? decoder
+                    var read = try self.readInterleaved(from: source, frames: requestFrames)
+                    if read == 0, self.framesUntilNextSong == nil, let next = self.openNext?() {
+                        self.openNext = nil
+                        self.followingDecoder = next
+                        // The first frame that lies on the following song or behind its beginning.
+                        let begin = (Double(self.framesTaken) * self.outputRate / self.inputRate - 1e-6).rounded(.up)
+                        self.framesUntilNextSong = Int(clamped: begin) - Int(self.framesGiven)
+                        source = next
+                        read = try self.readInterleaved(from: source, frames: requestFrames)
                     }
                     if read == 0 {
                         self.decoderEOF = true
                         outStatus.pointee = .endOfStream
                         return nil
                     }
+                    self.framesTaken += Int64(read)
                     guard let channelData = inBuf.floatChannelData else {
                         outStatus.pointee = .endOfStream
                         return nil
                     }
                     Self.deinterleaveToStereo(
                         interleaved: self.scratchInterleaved,
-                        channels: channels,
+                        channels: max(1, source.format.channels),
                         frames: read,
                         isDoP: false,
                         left: channelData[0],
@@ -615,10 +643,18 @@ internal final class StreamingStereoResampler: @unchecked Sendable {
                 left.update(from: outCh[0], count: produced)
                 right.update(from: outCh[1], count: produced)
             }
+            framesGiven += Int64(produced)
+            if let frames = framesUntilNextSong { framesUntilNextSong = frames - produced }
             return produced
         }
 
         return try readStereoFramesCubicFallback(from: decoder, left: left, right: right, maxOutputFrames: maxOutputFrames)
+    }
+
+    private func readInterleaved(from decoder: any PCMStreamDecoder, frames: Int) throws -> Int {
+        let needed = frames * max(1, decoder.format.channels)
+        if scratchInterleaved.count < needed { scratchInterleaved = [Float](repeating: 0, count: needed) }
+        return try scratchInterleaved.withUnsafeMutableBufferPointer { try decoder.readFrames(into: $0.baseAddress!, maxFrames: frames) }
     }
 
     internal func readStereoFramesCubicFallback(
@@ -887,6 +923,8 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
 
     private var outputSampleRate: Double
     private var loopSeam = LoopSeam()
+    /// The next song is being converted already, but its first frame has not been returned yet. See `framesUntilNextSong`.
+    private var pendingJoin: (finished: Track, startSeconds: Double)?
     private var isCurrentlyCrossfading: Bool = false
     private var crossfadeFramesTotal: Int64 = 0
     private var crossfadeFramesElapsed: Int64 = 0
@@ -1081,6 +1119,7 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
         defer { lock.unlock() }
         try primaryDecoder.seek(toSeconds: seconds)
         primaryResampler.reset()
+        pendingJoin = nil
         loopSeam.reset()
         // Reset preloaded next decoder/resampler back to its intended start frame so partial crossfades never resume mid-track later
         if let nDec = nextDecoder {
@@ -1193,6 +1232,7 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
             let remainingInRequest = maxFrames - totalProduced
             let dstL = left.advanced(by: totalProduced)
             let dstR = right.advanced(by: totalProduced)
+            if loopStartFrame != nil || isCurrentlyCrossfading { announceJoin(afterReading: 0, until: totalProduced, in: &transitions) }
 
             // Sample-accurate A-B loop enforcement (takes precedence over track transition / EOF)
             if let lStart = loopStartFrame, let lEnd = loopEndFrame, lEnd > lStart {
@@ -1459,10 +1499,12 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
                 from: primaryDecoder,
                 left: dstL,
                 right: dstR,
-                maxOutputFrames: cappedRequest
+                maxOutputFrames: cappedRequest,
+                openNext: allowTransitionNow && trimOutFrames == 0 && nextDecoder != nil ? { [unowned self] in openNextForJoin() } : nil
             )
 
             totalProduced += framesRead
+            announceJoin(afterReading: framesRead, until: totalProduced, in: &transitions)
 
             let hitTrimBoundary = trimOutFrames > 0 && primaryDecoder.currentFrame >= effectivePrimaryTotalFrames
             // A short read only ends the track when the decoder agrees: error recovery can hand back a partial block mid-file.
@@ -1485,6 +1527,7 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
                     // Loop immediately to fill the rest of the requested block from the new primary!
                     continue
                 } else {
+                    announceJoin(afterReading: 0, until: totalProduced, in: &transitions)
                     hitFinalEOF = true
                     break
                 }
@@ -1501,8 +1544,36 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
         return nextTrack != nil && nextDecoder != nil && loopStartFrame == nil && atomicAllowTransition.load(ordering: .acquiring)
     }
 
+    /// The converter has taken the last frame of the current song and goes on with the queued one. Called inside a read.
+    private func openNextForJoin() -> (any PCMStreamDecoder)? {
+        guard let next = nextDecoder, next.format.sampleRate == primaryDecoder.format.sampleRate, !next.format.isDoP else { return nil }
+        let finished = primaryTrack
+        pendingJoin = (finished, promoteNextLocked(keepingConverter: true))
+        return next
+    }
+
+    /// Says where the next song began once its first frame has been returned. A song can also end before the converter
+    /// has reached its beginning (`frames` is 0 then). It was played all the same.
+    private func announceJoin(afterReading frames: Int, until end: Int, in transitions: inout [GaplessTransitionEvent]) {
+        guard let join = pendingJoin else { return }
+        let framesToGo = primaryResampler.framesUntilNextSong ?? 0
+        guard framesToGo <= 0 || frames == 0 else { return }
+        transitions.append(
+            GaplessTransitionEvent(
+                frameOffsetInBlock: max(0, end + min(0, framesToGo)),
+                finishedTrack: join.finished,
+                nextTrack: primaryTrack,
+                nextFormat: primaryDecoder.format,
+                wasCrossfaded: false,
+                nextStartSeconds: join.startSeconds
+            )
+        )
+        pendingJoin = nil
+        primaryResampler.forgetNextSong()
+    }
+
     /// Makes the queued track primary and returns how far into it playback already is.
-    private func promoteNextLocked() -> Double {
+    private func promoteNextLocked(keepingConverter: Bool = false) -> Double {
         guard let nTrack = nextTrack, let nDec = nextDecoder, let nRes = nextResampler else { return 0 }
         let startSeconds = Double(nextStartFrame) / max(1.0, nDec.format.sampleRate)
             + Double(crossfadeNextFramesEmitted) / max(1.0, outputSampleRate)
@@ -1520,7 +1591,7 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
         }
         primaryTrack = nTrack
         primaryDecoder = nDec
-        primaryResampler = nRes
+        if !keepingConverter { primaryResampler = nRes }
         nextTrack = nil
         nextDecoder = nil
         nextResampler = nil
