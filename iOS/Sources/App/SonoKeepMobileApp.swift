@@ -186,7 +186,9 @@ final class MobileAppContainer: ObservableObject {
         playback.engine.securityScopedAccessResolver = scopedAccessResolver
         self.playbackController = playback
         radioStore.attach(playback: playback)
-        playback.musicServer = openSubsonicStore
+        // While the library does not open, Play on the headphones would bring back only the songs of the server, and save that
+        // over the whole queue. Trying again attaches it.
+        if openFailureMessage == nil { playback.musicServer = openSubsonicStore }
 
         if let db {
             let library = MobileLibraryStore(
