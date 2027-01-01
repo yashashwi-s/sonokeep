@@ -1,6 +1,6 @@
 # Part B: the second team's unread work
 
-Branch `claude/next`, based on `claude/all` 92dbad20. State: 1 January, 17:30 Indian time. **Everything on this branch is green on the Mac and the iPhone** (acb9c207; after it only this file changed).
+Branch `claude/next`, based on `claude/all` 92dbad20. State: 1 January, 18:52 Indian time, the first run is at work again: random tests of the second team, a second reader for f3de6bbe, 2e9b4f23 and 9d7d8994, this branch together with the newest `claude/all`. **Everything on this branch is green on the Mac and the iPhone** (acb9c207; after it only this file changed).
 
 **For part A and the owner:** `claude/all-wip-last` d2a29fc1 has 3c62e6c3 and 39ad0727, but not bcb970f4 and e9844c44, which belong to them (seen at 17:27). Without the two:
 - Undo of a filing can stay unfinished for ever, and the Undo button of the Inbox then no longer reaches older filings. It needs a pattern without folders, a library folder with nothing else in it, and one song put back by hand.
