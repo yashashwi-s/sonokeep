@@ -1353,6 +1353,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             func takeLost() -> Track? { lock.withLock { defer { lost = nil }; return lost } }
         }
         let collector = TrackCollector()
+        // Read once: each song of the Music app is asked about only once, before it is added.
+        let knownSong = MusicAppSongs.lookup()
 
         let summary = await appleMusicImporter.importLocalSongs(
             progress: { [weak self] status, step, total in
@@ -1361,7 +1363,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             mayGoOn: { [weak self] in await self?.mayGoOn() ?? false },
             hasSong: { [weak self] persistentID in
                 collector.setLost(nil)
-                guard let id = MusicAppSongs.song(for: persistentID),
+                guard let id = knownSong(persistentID),
                       let song = try? await database.fetchTrack(id: id) else { return false }
                 if await self?.hasOwnFile(song) ?? true { return true }
                 collector.setLost(song)
