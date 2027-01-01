@@ -13,6 +13,8 @@ A check was started by mistake on 71ac1c41 at 15:04 and stopped within a minute;
 | Window hesitates during a first scan: with more than 5,000 songs the Albums page is no longer made twice for each batch | newest `perf:`/`fix:` about Albums | only read, test written. A small part only, **the point stays open** | yes, once green |
 | The Mac remembers shuffle, repeat, volume, mute and output | db84e123 | the rules ran on Linux (6 tests), the app part is only read | next version: an output never used before starts at half the slider, people will notice |
 | The Mac remembers the queue, the song and its place, paused (needs a51ebede and db84e123) | afe0817c | 16 tests of the logic and the real app file with stand-ins ran on Linux, nothing built for the Mac | no, next version: a new function |
-| Twice after pairing; two phones, one field; playlist above 37,000 | being worked on | | |
+| A playlist above 35,000 songs syncs, old phone and old Mac go on as before | 124eea1c | the real server and message code ran on Linux with 37,000, 60,000 and 200,000 songs | once green; the sync itself changed little, but next version is the careful choice |
+| Putting files in order changes the capitals of a folder | c3647e43 | see its report | next version |
+| Songs twice after pairing; two phones, one field | being worked on | | |
 
 db4ec67e is a new function with a new path in the player. My advice: next version, unless the owner wants it.
