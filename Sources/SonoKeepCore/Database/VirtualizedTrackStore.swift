@@ -302,13 +302,14 @@ extension LibraryDatabase {
             case .scalar(let c), .jsonArray(let c): colName = c
             }
 
-            // Order tracks with non-empty artwork_hash first, then deterministically by file_path ASC,
-            // so the first row seen for every facet value supplies a consistent (hash, path) from ONE track.
+            // The song of each value with a cover and the first path supplies both (hash, path), or the first path if none has a cover.
+            // With a single MIN, SQLite takes the other columns from the row of the smallest value. So only these rows are sorted.
             let sql = """
-            SELECT \(colName), t.artwork_hash, t.file_path
+            SELECT \(colName), t.artwork_hash, t.file_path,
+                   MIN(CASE WHEN t.artwork_hash != '' THEN '0' ELSE '1' END || t.file_path) AS place
             FROM tracks t\(whereSQL)
-            ORDER BY CASE WHEN t.artwork_hash IS NOT NULL AND t.artwork_hash != '' THEN 0 ELSE 1 END,
-                     t.file_path ASC;
+            GROUP BY \(colName) COLLATE BINARY
+            ORDER BY place;
             """
             let stmt = try prepare(sql)
             defer { sqlite3_finalize(stmt) }
