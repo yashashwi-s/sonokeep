@@ -14,6 +14,10 @@ Work in progress, 1 January, 15:20. The app's own sound code from claude/all run
 | 5292691d | one damaged sample in a 32-bit float file kept ringing in the equalizer and crossfeed | lab, test red before | 1.1 once green, rare |
 | bde1e495 | Neon's faster equalizer (d1fb3345) | lab on x86: differs by at most -130 dB in 1,200 runs, twice as fast with ten bands or more | next version |
 | be58e86f | a DSF that ends inside a byte clicked before the next song (-27 dBFS) | lab, test red before | 1.1 once green, rare |
+| e409e05c | a linear-phase room correction file delays the music by up to 0.74 s, but only 0.01 s was counted, so the end of the last song was cut off | delay measured in the lab, test red before; the cut itself is only read | 1.1 once green |
+| 81a4fa85 | short room correction files made for another sample rate were up to 4 dB off | lab with a stand-in for Apple's converter | next version |
+| 2e580007 | practice speed with changed pitch clicked where music begins or ends at full level (replaces Neon's a56a8f23, which was 8 dB worse at the end at 1.25x) | lab, test red before | next version |
+| 7a67c1d9 | test: Apple's sample rate converter against the standards, 46 pairs from 8 to 768 kHz | needs the Mac check | test only |
 | 4e9f764c | moving the fine volume, or the level of a blind test, ticked; now it glides for 10 ms (Neon 56d7aa96 and 47ccec76 with a shorter test) | lab, test red before; bit-perfect, DSD and 0 dB unchanged to the bit | 1.1 once green |
 | 34cae27c | the limiter slept in the crossfade before a song of about two seconds, up to 2.6 dB over full scale | lab, test red before | 1.1 once green, rare |
 | 52d033ad | a tick between the songs of an album when the output has another sample rate (44.1 kHz music on a 48 kHz output), Mac and iPhone | lab with a stand-in for Apple's converter: now bit-identical to one file | next version: 190 lines in the heart of both players |
