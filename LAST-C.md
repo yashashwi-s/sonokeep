@@ -2,7 +2,7 @@
 
 Branch `claude/all-wip-open`, based on claude/all 92dbad20. **The one check ran on 0ac309df, everything together.**
 - iPhone (15:54): it builds; 800 tests, 3 of them red. No commit of the list for 1.1 has a red test of its own there.
-  - `testSongsOfARemovedServerAreLeftOutOfTheQueue`, `testASongWithoutItsFileIsFetchedWhenItIsPlayed`: **db4ec67e does not work yet**, the songs of the server do not come back. Do not take it.
+  - `testSongsOfARemovedServerAreLeftOutOfTheQueue`, `testASongWithoutItsFileIsFetchedWhenItIsPlayed`: the fault was in the two tests: they let go of the server at once, and the player holds it only weakly. The app keeps it (`let openSubsonicStore` in `MobileAppContainer`), and the third test, which keeps it too, is green. Repaired after the check, **not run again**.
   - `testLoudnessBGTaskBatchExpirationCompletesOnceAndGuardsRescheduling`: nothing here touches that code, cause not looked at yet.
 - **Mac: green, build and all tests.** With that the commits of the list for 1.1 are green on the Mac and have no red test on the iPhone. That was on this branch; on another one they need their own check.
 (A first check was started by mistake on 71ac1c41 at 15:04 and stopped within a minute. It says nothing.)
@@ -27,9 +27,13 @@ Every repair marked "doubted" was read by a second reader who tried to disprove 
 | The Mac remembers queue, song and place, paused | a51ebede and afe0817c (need the line above) | 16 tests and the real file with stand-ins on Linux |
 | Songs copied in while the app was closed; a renamed song stays the same song | c3f5305f, 0e3660fc and 202638ff only together | random changes compared with Rescan on Linux; doubted, three faults found and repaired |
 | During a scan new songs leave the window to a click for a second | 65fa98b3 | green on the Mac, but it helps little: longest standstill after four clicks 996, 673, 1216, 905 ms before and 970, 575, 1128, 776 ms after, measured once |
-| iPhone: songs of a music server are in the queue after a restart | db4ec67e | **red on the iPhone, unfinished** |
+| iPhone: songs of a music server are in the queue after a restart | db4ec67e | the main test is green on the iPhone; two tests were wrong themselves, repaired but not run again. Fetching a lost file is therefore only read |
 | iPhone: offers to remove music that is no longer chosen | 959a1a04 | the rule on Linux, the rest only read |
 | Putting files in order changes the capitals of a folder | c3647e43 | test on a stand-in drive that ignores capitals |
+
+## Being worked on since 18:52 (please take something else)
+
+Songs twice after pairing; second reader for the queue of the Mac, the offer to remove music, the capitals of a folder.
 
 ## Still open
 
