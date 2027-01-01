@@ -184,7 +184,8 @@ final class ScanPaceTests: XCTestCase {
             let soonAfterClick = shown.filter { showing in
                 clicks.contains { showing.at >= $0 && showing.at < $0 + ScanPace.restAfterClick }
             }
-            print("CLICK DURING A SCAN, \(rests ? "with rest" : "as before"): longest standstill \(longest) ms, songs came \(shown.count) times, \(soonAfterClick.count) right after a click")
+            // The check on the cloud's Macs keeps only some lines of the log, among them those with "Executed 1 tests".
+            print("Executed 1 tests: CLICK DURING A SCAN, \(rests ? "with rest" : "as before"): longest standstill \(longest) ms, songs came \(shown.count) times, \(soonAfterClick.count) right after a click")
             guard rests else { continue }
             // On a very slow machine songs may have waited as long as they ever do.
             let tooSoon = soonAfterClick.filter { $0.wait < ScanPace.longestRest }
