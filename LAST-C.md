@@ -31,8 +31,12 @@ Every repair marked "doubted" was read by a second reader who tried to disprove 
 | During a scan new songs leave the window to a click for a second | 65fa98b3 | green on the Mac, but it helps little: longest standstill after four clicks 996, 673, 1216, 905 ms before and 970, 575, 1128, 776 ms after, measured once. Doubted, holds: constant clicking delays new songs by 4 seconds at most. A click while the next songs are being read is missed, as before |
 | iPhone: songs of a music server are in the queue after a restart | db4ec67e, 7944c3ac, caa6942f and 6458b28c only together | the main test is green on the iPhone; two tests were wrong themselves, repaired but not run again. Doubted: two faults found and repaired in the last two commits (a library that does not open lost the library songs of the queue; skipped songs were loaded to the end), not built for the iPhone. Known: of a long album only the next 12 or so songs are kept; queues saved by name still leave out server songs; from about 170 server songs the queue shows only after the library |
 | iPhone: offers to remove music that is no longer chosen | 959a1a04 and c4265e1f only together | the first one is green on the iPhone; doubted. The second one, after the check and only parsed, offers nothing when a smart playlist, "most played" or "recently added" is chosen |
-| Songs twice after pairing become one | 19fe3e3d | the real library and server code on Linux: plays 7 and 3 give 10 on both sides, 12 doubtful cases stay two rows; the iPhone part is only parsed. Known: the joined song has one file, so confirming a removal later removes the listener's own file |
+| Songs twice after pairing become one | 19fe3e3d and 7f37bee6 only together | the real library and server code on Linux: plays 7 and 3 give 10 on both sides, 12 doubtful cases stay two rows; doubted with 250 random histories, one fault found and repaired (a removal could take the listener's own file). The iPhone part is only parsed |
 | Putting files in order changes the capitals of a folder | c3647e43 and d8505888 only together | c3647e43 is green on the Mac; doubted, one fault on case-sensitive drives repaired after the check (tested on Linux) |
+
+## First thing to do next
+
+One check on real Macs for this branch. Nothing after 0ac309df was built, neither the later repairs of this list nor the repaired tests nor the forty-ninth version joined in. A reader looked for compile errors in the state of 18:58 and found none.
 
 ## Still open
 
