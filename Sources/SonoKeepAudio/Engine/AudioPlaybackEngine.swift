@@ -470,6 +470,11 @@ internal final class StreamingStereoResampler: @unchecked Sendable {
     /// How many frames after the last one returned the following song begins. Negative: inside the block just returned.
     private(set) var framesUntilNextSong: Int?
     private var scratchInterleaved: [Float] = []
+    /// At the end Apple's converter still holds about 575 frames of the song, but returns no more than 4,096 for them.
+    /// Raised to more than seven times its rate (48 to 384 kHz), a song lost its last milliseconds. There it gets silence
+    /// after the song instead of being told the end, and the sound is cut at the right length.
+    private let endsWithSilence: Bool
+    private var framesInAll: Int64 { Int64(clamped: (Double(framesTaken) * outputRate / inputRate).rounded()) }
 
     // Hermite fallback state used only if AVAudioConverter rejects an exotic sample rate
     private var srcLeft: [Float] = []
@@ -487,6 +492,7 @@ internal final class StreamingStereoResampler: @unchecked Sendable {
         self.outputRate = max(1.0, outputRate)
         self.isIdentity = abs(self.inputRate - self.outputRate) < 1.0
         self.step = self.inputRate / self.outputRate
+        self.endsWithSilence = self.outputRate > self.inputRate * 6
 
         if !self.isIdentity,
            let inFmt = AVAudioFormat(
@@ -561,6 +567,7 @@ internal final class StreamingStereoResampler: @unchecked Sendable {
         }
 
         if let conv = converter, let inBuf = inputPCMBuffer, let outFmt = converterOutputFormat {
+            if endsWithSilence, decoderEOF, framesGiven >= framesInAll { return 0 }
             // AVAudioConverter fills up to outputPCMBuffer.frameCapacity (ignoring smaller frameLength),
             // so frameCapacity must match maxOutputFrames exactly to avoid over-producing past the caller's buffer.
             if outputPCMBuffer == nil || Int(outputPCMBuffer!.frameCapacity) != maxOutputFrames {
@@ -585,11 +592,8 @@ internal final class StreamingStereoResampler: @unchecked Sendable {
                     outStatus.pointee = .endOfStream
                     return nil
                 }
-                if self.decoderEOF {
-                    outStatus.pointee = .endOfStream
-                    return nil
-                }
                 let requestFrames = max(1, min(Int(inNumPackets), Int(inBuf.frameCapacity)))
+                if self.decoderEOF { return self.end(inBuf, frames: requestFrames, outStatus) }
                 do {
                     var source = self.followingDecoder ?? decoder
                     var read = try self.readInterleaved(from: source, frames: requestFrames)
@@ -604,8 +608,7 @@ internal final class StreamingStereoResampler: @unchecked Sendable {
                     }
                     if read == 0 {
                         self.decoderEOF = true
-                        outStatus.pointee = .endOfStream
-                        return nil
+                        return self.end(inBuf, frames: requestFrames, outStatus)
                     }
                     self.framesTaken += Int64(read)
                     guard let channelData = inBuf.floatChannelData else {
@@ -638,7 +641,8 @@ internal final class StreamingStereoResampler: @unchecked Sendable {
                 throw SonoKeepError.audioEngineError(String(localized: "Sample rate conversion failed: \(err.localizedDescription)"))
             }
 
-            let produced = min(Int(outBuf.frameLength), maxOutputFrames)
+            var produced = min(Int(outBuf.frameLength), maxOutputFrames)
+            if endsWithSilence, decoderEOF { produced = min(produced, max(0, Int(framesInAll - framesGiven))) }
             if produced > 0, let outCh = outBuf.floatChannelData {
                 left.update(from: outCh[0], count: produced)
                 right.update(from: outCh[1], count: produced)
@@ -649,6 +653,20 @@ internal final class StreamingStereoResampler: @unchecked Sendable {
         }
 
         return try readStereoFramesCubicFallback(from: decoder, left: left, right: right, maxOutputFrames: maxOutputFrames)
+    }
+
+    /// What the converter gets when the song has nothing more.
+    private func end(
+        _ buffer: AVAudioPCMBuffer, frames: Int, _ status: UnsafeMutablePointer<AVAudioConverterInputStatus>
+    ) -> AVAudioBuffer? {
+        guard endsWithSilence, let channels = buffer.floatChannelData else {
+            status.pointee = .endOfStream
+            return nil
+        }
+        for channel in 0..<2 { channels[channel].update(repeating: 0, count: frames) }
+        buffer.frameLength = AVAudioFrameCount(frames)
+        status.pointee = .haveData
+        return buffer
     }
 
     private func readInterleaved(from decoder: any PCMStreamDecoder, frames: Int) throws -> Int {

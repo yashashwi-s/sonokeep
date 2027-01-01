@@ -68,7 +68,9 @@ final class ResamplingStandardTests: XCTestCase {
 
     /// A pulse that begins with the first sample of the song and one that ends with the last. Each is as short as the band
     /// allows: a Gauss curve that has fallen to the noise limit at the edge of the band, and at the first and last sample.
+    /// One short message at the end: the results keep only the last lines, and a message for each pair hid other failures.
     func testStartEndAndLengthAreRightToTheSample() throws {
+        var wrong: [String] = []
         for pair in Self.pairs {
             let fall = (-2 * log(pow(10, Self.noiseLimit / 20))).squareRoot()
             let width = fall / (2 * .pi * edge(min(pair.from, pair.to)))
@@ -84,10 +86,10 @@ final class ResamplingStandardTests: XCTestCase {
             let input = pulses(pair.from, frames)
             let out = try converted(left: input, right: input, pair)
             let wantedLength = Double(frames) * pair.to / pair.from
-            XCTAssertLessThanOrEqual(
-                abs(Double(out.left.count) - wantedLength), 1, "\(name(pair)): \(out.left.count) samples instead of \(wantedLength)"
-            )
-            XCTAssertEqual(out.left, out.right, name(pair))
+            if abs(Double(out.left.count) - wantedLength) > 1 {
+                wrong.append("\(name(pair)): \(out.left.count) samples instead of \(wantedLength)")
+            }
+            if out.left != out.right { wrong.append("\(name(pair)): left and right differ") }
 
             let half = out.left.count / 2
             for (place, centre, samples, first) in [
@@ -102,11 +104,12 @@ final class ResamplingStandardTests: XCTestCase {
                 // The integral of the squared curve: 0.25 x width x square root of pi.
                 let level = 10 * log10(max(energy, 1e-30) / pair.to / (0.25 * width * Double.pi.squareRoot()))
                 let delay = moment / max(energy, 1e-30) - centre * pair.to
-                let result = "\(name(pair)), \(place): level off by \(level) dB, \(delay) samples late"
-                XCTAssertLessThanOrEqual(abs(level), Self.levelLimit, result)
-                XCTAssertLessThanOrEqual(abs(delay), 0.5, result)
+                if abs(level) > Self.levelLimit || abs(delay) > 0.5 {
+                    wrong.append("\(name(pair)), \(place): level off by \(level) dB, \(delay) samples late")
+                }
             }
         }
+        XCTAssertTrue(wrong.isEmpty, "\(wrong.count) wrong, the first: \(wrong.prefix(8).joined(separator: "; "))")
     }
 
     // MARK: - Helpers
