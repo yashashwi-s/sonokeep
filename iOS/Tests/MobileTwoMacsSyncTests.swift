@@ -250,6 +250,39 @@ final class MobileTwoMacsSyncTests: XCTestCase {
         XCTAssertEqual(afterAQuietSync, 1, "A sync without news sends nothing")
     }
 
+    /// A song that was on the phone before pairing showed twice. It becomes one song, except while the player has it, and its file stays.
+    func testASongFromBeforePairingBecomesOneWithTheSameSongOfTheMac() async throws {
+        let home = SmallMac(name: "Home", folder: folder), onMac = UUID()
+        try await home.put(onMac, file: "a", plays: 7)
+        let file = folder.appendingPathComponent("Imported.flac"), data = Data("a".utf8)
+        try data.write(to: file)
+        let own = Track(
+            filePath: file.path, fileSize: Int64(data.count), format: .flac, title: "Song", contentSHA256: SyncSHA256.hashData(data)
+        )
+        try await database.upsertTracks([own])
+        for minute in 0..<3 {
+            let time = Date(timeIntervalSinceNow: Double(minute - 10) * 60)
+            try await database.recordPlay(trackID: own.id, durationPlayed: 30, playedAt: time)
+        }
+        let listener = try await start(home)
+        try await pair(home, listener)
+
+        manager.songsOfPlayer = { [own.id] }
+        try await sync(home, listener)
+        var here = try await database.fetchTracks(ids: [own.id, onMac])
+        XCTAssertEqual(here.count, 2, "The player still has the song")
+
+        manager.songsOfPlayer = { [] }
+        for _ in 0..<3 { try await sync(home, listener) }
+        here = try await database.fetchTracks(ids: [own.id, onMac])
+        XCTAssertEqual(here.map(\.id), [onMac])
+        XCTAssertEqual(here.first?.filePath, file.path)
+        XCTAssertEqual(here.first?.playCount, 10)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        let counted = await home.plays(onMac)
+        XCTAssertEqual(counted, 10)
+    }
+
     /// Tags written into the files on the Mac, or a better master: each time the old file stayed on the phone for good, where
     /// nobody could see or delete it.
     func testAReplacedFileLeavesThePhoneUnlessAnotherSongNeedsIt() async throws {

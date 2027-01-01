@@ -211,6 +211,7 @@ final class MobileAppContainer: ObservableObject {
             library.attachPlaybackController(playback)
             importer.isSyncing = { [weak sync] in sync?.isActivelySyncing ?? false }
             sync.playerTakesFile = { [weak playback] song in playback?.takeNewFile(of: song) ?? true }
+            sync.songsOfPlayer = { [weak playback] in playback?.songsInUse ?? [] }
             library.beforeTracksDeleted = { [weak sync] ids in await sync?.settlePlaylists(beforeRemoving: ids) }
             library.onTracksDeleted = { [weak playback, weak sync, weak library, weak importer] deletedIDs in
                 if let library, library.tracks.allSatisfy({ deletedIDs.contains($0.id) }) {
@@ -331,6 +332,7 @@ final class MobileAppContainer: ObservableObject {
             library.attachPlaybackController(playback)
             importer.isSyncing = { [weak sync] in sync?.isActivelySyncing ?? false }
             sync.playerTakesFile = { [weak playback] song in playback?.takeNewFile(of: song) ?? true }
+            sync.songsOfPlayer = { [weak playback] in playback?.songsInUse ?? [] }
             library.beforeTracksDeleted = { [weak sync] ids in await sync?.settlePlaylists(beforeRemoving: ids) }
             library.onTracksDeleted = { [weak playback, weak sync, weak library, weak importer] deletedIDs in
                 if let library, library.tracks.allSatisfy({ deletedIDs.contains($0.id) }) {
