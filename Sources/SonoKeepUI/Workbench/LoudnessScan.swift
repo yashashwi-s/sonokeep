@@ -109,14 +109,14 @@ final class LoudnessScan: ObservableObject {
         for songs in groups {
             if mustEnd() { break }
             var measured: [Row] = []
-            var loudness: [(lufs: Double, seconds: Double)] = []
+            var loudness: [[Double]] = []
             for track in songs {
                 if mustEnd() { break }
                 status = mode == .track
                     ? String(localized: "Scanning \(track.displayTitle)…")
                     : String(localized: "Scanning \"\(track.album.isEmpty ? String(localized: "Single") : track.album)\" · \(track.displayTitle)…")
                 do {
-                    let dr = try await DynamicRangeScanner.scanTrack(
+                    let (dr, loudnessBlocks) = try await DynamicRangeScanner.scanAlbumTrack(
                         at: URL(fileURLWithPath: track.filePath), startSeconds: track.cueStartSeconds, endSeconds: track.cueEndSeconds
                     )
                     if mustEnd() { break }
@@ -130,7 +130,7 @@ final class LoudnessScan: ObservableObject {
                         trackGainDb: Self.inHundredths(ReplayGainScanner.gain(forLUFS: dr.integratedLUFS)),
                         trackPeak: dr.peakDb > -120.0 ? pow(10.0, dr.peakDb / 20.0) : 0.0
                     ))
-                    loudness.append((lufs: dr.integratedLUFS, seconds: track.effectiveDurationSeconds))
+                    if mode == .album { loudness.append(loudnessBlocks) }
                 } catch {
                     if mustEnd() { break }
                     onError(String(localized: "Could not scan \(track.displayTitle): \(UserFacingErrorFormatter.format(error, fallback: "Loudness analysis failed."))"))
