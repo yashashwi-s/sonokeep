@@ -25,16 +25,16 @@ Every repair marked "doubted" was read by a second reader who tried to disprove 
 | Point | Commits | Proof so far |
 |---|---|---|
 | The Mac remembers shuffle, repeat, volume, mute, output | db84e123 and 9ece47c3 | logic on Linux; doubted, one fault found and repaired. An output never used before starts at half the slider |
-| The Mac remembers queue, song and place, paused | a51ebede and afe0817c (need the line above) | 16 tests and the real file with stand-ins on Linux |
+| The Mac remembers queue, song and place, paused | a51ebede and afe0817c (need the line above), then eec5a27e | the first two are green on the Mac; doubted, one rare fault (the queue of a second library whose drive was away at the start) repaired in the last commit, shown on Linux, not built for the Mac |
 | Songs copied in while the app was closed; a renamed song stays the same song | c3f5305f, 0e3660fc and 202638ff only together | random changes compared with Rescan on Linux; doubted, three faults found and repaired |
 | During a scan new songs leave the window to a click for a second | 65fa98b3 | green on the Mac, but it helps little: longest standstill after four clicks 996, 673, 1216, 905 ms before and 970, 575, 1128, 776 ms after, measured once |
 | iPhone: songs of a music server are in the queue after a restart | db4ec67e | the main test is green on the iPhone; two tests were wrong themselves, repaired but not run again. Fetching a lost file is therefore only read |
-| iPhone: offers to remove music that is no longer chosen | 959a1a04 | the rule on Linux, the rest only read |
-| Putting files in order changes the capitals of a folder | c3647e43 | test on a stand-in drive that ignores capitals |
+| iPhone: offers to remove music that is no longer chosen | 959a1a04 | its tests are green on the iPhone; doubted. Known: with a smart playlist, "most played" or "recently added" chosen and one of several drives away from the Mac, it can offer songs that are still wanted. Repair that first |
+| Putting files in order changes the capitals of a folder | c3647e43 and d8505888 only together | c3647e43 is green on the Mac; doubted, one fault on case-sensitive drives repaired after the check (tested on Linux) |
 
 ## Being worked on since 18:52 (please take something else)
 
-Songs twice after pairing; second reader for the queue of the Mac, the offer to remove music, the capitals of a folder.
+Songs twice after pairing.
 
 ## Still open
 

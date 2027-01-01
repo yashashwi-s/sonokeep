@@ -559,7 +559,8 @@ public enum FileOrganizer {
                 let folder = NSString.path(withComponents: Array(new[...index]))
                 guard seen.insert(folder.lowercased()).inserted,
                       let names = try? fm.contentsOfDirectory(atPath: parent),
-                      names.contains(old[index]), !names.contains(new[index]) else { continue }
+                      names.contains(old[index]), !names.contains(new[index]),
+                      fm.fileExists(atPath: folder) else { continue } // Otherwise this drive keeps the two apart.
                 let moved = movedSongs ?? Set(moves.map { $0.destinationPath.lowercased() })
                 movedSongs = moved
                 let songFormats = AudioFormat.directDistributionSupportedExtensions

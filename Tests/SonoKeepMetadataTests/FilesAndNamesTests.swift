@@ -81,6 +81,21 @@ final class FilesAndNamesTests: XCTestCase {
         }
     }
 
+    /// On a drive that keeps "Beatles" and "beatles" apart, an undo that found none of its songs gave the folder of other songs
+    /// the other name, and the library did not find those any more.
+    func testAnUndoWithoutItsSongsLeavesTheFolderOfOthersAlone() throws {
+        let other = folder.appendingPathComponent("beatles/Help/Other.mp3")
+        try fm.createDirectory(at: other.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("other".utf8).write(to: other)
+        let gone = FileMoveRecord(
+            trackID: UUID(), sourcePath: folder.appendingPathComponent("Beatles/Help/One.mp3").path,
+            destinationPath: folder.appendingPathComponent("beatles/Help/One.mp3").path
+        )
+        XCTAssertThrowsError(try FileOrganizer.undoMoves([gone]))
+        XCTAssertEqual(try names(in: folder), ["beatles"])
+        XCTAssertEqual(try Data(contentsOf: other), Data("other".utf8))
+    }
+
     /// Two albums, each one file with its sheet, lay in one folder and went into two. The sheets stayed behind, and without
     /// them an album is one long song for every other player.
     func testSheetsGoWithTheirAlbums() throws {

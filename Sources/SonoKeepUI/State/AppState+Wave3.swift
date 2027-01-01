@@ -1552,6 +1552,7 @@ extension AppState {
             }
             restoreSessionViewState(from: destPrefs)
             await restoreIsolatedLibrarySession(from: targetDir)
+            await takeKeptQueue(ifNewerThan: targetDir.appendingPathComponent("library-session.json"))
             recomputeDisplayedTracks()
             if destVirtualized {
                 refreshResolvedSelectedTracksIfNeeded()

@@ -156,6 +156,38 @@ final class KeptQueueRestartTests: XCTestCase {
         XCTAssertNil(second.currentTrack)
     }
 
+    /// The drive of the library was away at the start, so the main library opened and the other one came back by a switch.
+    /// The queue from the last Quit was empty then, and a few seconds later its file was deleted.
+    func testTheQueueOfALibraryThatWasAwayComesBackWithTheSwitch() async throws {
+        let first = start()
+        await first.ensureBootstrapped()
+        let other = try first.createNewLibrary(name: "Other")
+        let isOpen = await first.switchLibrary(to: other).succeeded
+        XCTAssertTrue(isOpen)
+        let songs = MacRobot.songs(4)
+        try await first.database.upsertTracks(songs)
+        await first.reloadTracksFromDatabase()
+        first.queueManager.replaceQueue(songs.map(\.id), startAt: 2, tracksByID: first.tracksByID)
+        first.syncQueueSnapshot()
+        first.wait(in: songs[2], at: 40)
+        quit(first)
+
+        let directory = URL(fileURLWithPath: other.directoryPath, isDirectory: true)
+        let away = folder.appendingPathComponent("Away", isDirectory: true)
+        try FileManager.default.moveItem(at: directory, to: away)
+        let second = start()
+        await second.ensureBootstrapped()
+        XCTAssertEqual(second.activeLibraryDirectory.standardizedFileURL.path, folder.standardizedFileURL.path)
+        try FileManager.default.moveItem(at: away, to: directory)
+        let isBack = await second.switchLibrary(to: other).succeeded
+        XCTAssertTrue(isBack)
+        XCTAssertEqual(second.queueTrackIDs, songs.map(\.id))
+        XCTAssertEqual(second.queueCurrentIndex, 2)
+        XCTAssertEqual(second.currentTrack?.id, songs[2].id)
+        XCTAssertEqual(second.playbackProgress.currentTimeSeconds, 40)
+        XCTAssertEqual(second.playbackStatus, .stopped)
+    }
+
     func testADamagedFileIsIgnored() async throws {
         let (first, songs) = try await startWithQueue(songs: 5, at: 1)
         let file = queueFile(of: first)
