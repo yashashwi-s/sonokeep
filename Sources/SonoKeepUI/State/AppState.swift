@@ -466,6 +466,23 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published public var openListeningJournalNonce: UInt64 = 0
     @Published public var openLyricsSyncStudioNonce: UInt64 = 0
     internal var handledLyricsSyncStudioNonce: UInt64 = 0
+    // Kept here and not in the pages: a page is made anew at every visit and would take an old request for a new one.
+    private var handledIntegrityVerifierNonce: UInt64 = 0
+    private var handledListeningJournalNonce: UInt64 = 0
+
+    /// Whether Library Health was asked to open on the audio check. True once for each request.
+    func takeIntegrityVerifierRequest() -> Bool {
+        guard openIntegrityVerifierNonce != handledIntegrityVerifierNonce else { return false }
+        handledIntegrityVerifierNonce = openIntegrityVerifierNonce
+        return true
+    }
+
+    /// Whether the queue page was asked to open on the history. True once for each request.
+    func takeListeningJournalRequest() -> Bool {
+        guard openListeningJournalNonce != handledListeningJournalNonce else { return false }
+        handledListeningJournalNonce = openListeningJournalNonce
+        return true
+    }
     @Published public var availableAudioUnits: [AudioUnitComponentDescriptor] = []
     @Published public var isDiscoveringAudioUnits: Bool = false
     @Published public var audioUnitSlots: [AudioUnitChainSlot] = []
@@ -9191,7 +9208,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                             replacedRows[whole.id] = existingFingerprints.first(where: { CanonicalPath.key($0.filePath) == key })?.id
                         }
                         let offlineIDs = existingFingerprints.filter { $0.isOffline || $0.sourceID == nil }.map(\.id)
+                        // Counted when they are saved.
+                        var returnedCount = 0
                         if !offlineIDs.isEmpty, let fetched = try? await db.fetchTracks(ids: offlineIDs) {
+                            returnedCount = fetched.count
                             for var existing in fetched {
                                 existing.isOffline = false
                                 if existing.sourceID == nil { existing.sourceID = source.id }
@@ -9199,7 +9219,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                                 try await flushIfBatchThresholdReached()
                             }
                         }
-                        skippedUnchangedCount += existingFingerprints.count
+                        skippedUnchangedCount += existingFingerprints.count - returnedCount
                         try await flushIfBatchThresholdReached()
                         continue
                     }
@@ -9297,9 +9317,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                            var existing = try? await db.fetchTrack(id: fp.id) {
                             existing.isOffline = false
                             if existing.sourceID == nil { existing.sourceID = source.id }
+                            // Counted when it is saved.
                             pendingBatch.append(existing)
+                        } else {
+                            skippedUnchangedCount += 1
                         }
-                        skippedUnchangedCount += 1
                         // New songs from before wait for their turn, and thousands of unchanged ones may follow.
                         try await flushIfBatchThresholdReached()
                         continue

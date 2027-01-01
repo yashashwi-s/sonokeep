@@ -9,6 +9,8 @@ struct DroppedFiles: Sendable {
     private(set) var cueSheets: [URL] = []
     private(set) var playlists: [URL] = []
     private(set) var skippedWMACount = 0
+    /// Files that are no music, such as a ZIP archive.
+    private(set) var others: [URL] = []
     /// Folders, songs and CUE sheets as they were dropped.
     private(set) var inOrder: [URL] = []
 
@@ -59,6 +61,8 @@ struct DroppedFiles: Sendable {
                 inOrder.append(url)
             } else if AudioFormat.isUnsupportedInMacAppStore(fileExtension: ext, isMacAppStore: isMacAppStore) {
                 skippedWMACount += 1
+            } else {
+                others.append(url)
             }
         }
         // An open folder in a Finder list can be dropped together with its own files.

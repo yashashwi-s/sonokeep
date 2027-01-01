@@ -781,17 +781,17 @@ public final class MobileArtworkCache: @unchecked Sendable {
     private func forgetInMemory(_ sanitized: String) {
         tintCache.removeObject(forKey: sanitized as NSString)
         let prefix = "\(sanitized)@"
-        let (keysToEvict, oldSampleKey, tasksToCancel): (Set<String>, String, [Task<UIImage?, Never>]) = stateQueue.sync {
+        // Cancelled further down, never in here: cancelling a task runs the cancel handler of the image it waits for at
+        // once, and that one needs `stateQueue` as well.
+        let (keysToEvict, oldSampleKey, tasksToCancel, edgeTask, tintTask): (
+            Set<String>, String, [Task<UIImage?, Never>], Task<EdgeSampleBox?, Never>?, Task<UIColor?, Never>?
+        ) = stateQueue.sync {
             _ = missingHashes.remove(sanitized)
             hashGenerationBySanitizedHash[sanitized, default: 0] &+= 1
             let oldKey = "\(sanitized)|v\(ArtworkEdgeInk.recipeVersion)|g\(globalEdgeInkVersion)|h\(edgeInkVersionBySanitizedHash[sanitized, default: 0])"
             edgeInkVersionBySanitizedHash[sanitized, default: 0] += 1
-            if let task = inFlightEdgeSamples.removeValue(forKey: sanitized) {
-                task.cancel()
-            }
-            if let tintTask = inFlightTints.removeValue(forKey: sanitized) {
-                tintTask.cancel()
-            }
+            let cancelledEdge = inFlightEdgeSamples.removeValue(forKey: sanitized)
+            let cancelledTint = inFlightTints.removeValue(forKey: sanitized)
             var cancelledLoads: [Task<UIImage?, Never>] = []
             let matchingLoadKeys = inFlightLoads.keys.filter { $0.hasPrefix(prefix) }
             for loadKey in matchingLoadKeys {
@@ -806,9 +806,13 @@ public final class MobileArtworkCache: @unchecked Sendable {
             return (
                 cachedKeysBySanitizedHash.removeValue(forKey: sanitized) ?? [],
                 oldKey,
-                cancelledLoads
+                cancelledLoads,
+                cancelledEdge,
+                cancelledTint
             )
         }
+        edgeTask?.cancel()
+        tintTask?.cancel()
         for task in tasksToCancel {
             task.cancel()
         }
@@ -822,17 +826,18 @@ public final class MobileArtworkCache: @unchecked Sendable {
         memoryCache.removeAllObjects()
         tintCache.removeAllObjects()
         edgeSampleCache.removeAllObjects()
-        stateQueue.sync {
+        // Cancelled outside of `stateQueue`, see `forgetInMemory`.
+        let tasksToCancel: [Task<EdgeSampleBox?, Never>] = stateQueue.sync {
             cachedKeysBySanitizedHash.removeAll()
             edgeInkKeysBySanitizedHash.removeAll()
             edgeInkCache.removeAllObjects()
             edgeInkVersionBySanitizedHash.removeAll()
             globalEdgeInkVersion += 1
-            for task in inFlightEdgeSamples.values {
-                task.cancel()
-            }
+            let tasks = Array(inFlightEdgeSamples.values)
             inFlightEdgeSamples.removeAll()
+            return tasks
         }
+        for task in tasksToCancel { task.cancel() }
     }
 
     public func clearMissingCache() {

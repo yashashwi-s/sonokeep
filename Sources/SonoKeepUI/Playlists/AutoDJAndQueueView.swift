@@ -651,7 +651,6 @@ public struct PlayQueueView: View {
     }
 
     @State private var activeTab: QueueTab = .upNext
-    @State private var handledJournalNonce: UInt64 = 0
     @State private var queueEntries: [QueueRow] = []
     @StateObject private var queueLength = QueueLength()
     @State private var selectedEntryID: QueueRow.ID?
@@ -689,10 +688,7 @@ public struct PlayQueueView: View {
         .background(palette.background)
         .onAppear {
             syncQueueEntries(from: appState.queueTrackIDs)
-            if appState.openListeningJournalNonce != handledJournalNonce {
-                handledJournalNonce = appState.openListeningJournalNonce
-                activeTab = .history
-            }
+            if appState.takeListeningJournalRequest() { activeTab = .history }
             Task { await appState.refreshSavedListeningSessions() }
         }
         .onDisappear {
@@ -700,9 +696,8 @@ public struct PlayQueueView: View {
             jumpTask = nil
             queueLength.stop()
         }
-        .onChange(of: appState.openListeningJournalNonce) { _, newValue in
-            handledJournalNonce = newValue
-            activeTab = .history
+        .onChange(of: appState.openListeningJournalNonce) { _, _ in
+            if appState.takeListeningJournalRequest() { activeTab = .history }
         }
         .onChange(of: appState.queueTrackIDs) { _, newIDs in
             syncQueueEntries(from: newIDs)
