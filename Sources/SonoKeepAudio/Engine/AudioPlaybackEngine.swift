@@ -3954,6 +3954,13 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         }
     }
 
+    /// The output chosen before the app was quit is not connected now. Until it is back the Mac's own stands in for it, as
+    /// after unplugging.
+    public func waitForOutputDevice(uid: String) {
+        guard pinnedOutputDeviceUID == nil else { return }
+        pinnedOutputDeviceUID = uid
+    }
+
     /// Unpins any user-selected device so playback automatically follows the macOS system default output.
     public func useSystemDefaultOutputDevice() {
         pinnedOutputDeviceUID = nil

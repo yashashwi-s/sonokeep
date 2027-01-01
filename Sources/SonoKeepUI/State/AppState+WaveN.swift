@@ -2071,6 +2071,7 @@ public extension AppState {
             do {
                 try playbackEngine.selectOutputDevice(uid: device.uid, settings: settings)
                 self.activeOutputDevice = device
+                noteChosenOutput(device)
                 if !liveDevices.isEmpty {
                     self.outputDevices = liveDevices
                 }

@@ -1995,6 +1995,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 playbackEngine.volume = volume
                 turnRadioToAppVolume()
                 syncNightContourInputsToEngine()
+                noteVolumeSet()
             }
         }
     }
@@ -2009,6 +2010,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
         }
     }
+    /// Shuffle, repeat, the volume and the chosen output for the next start, and what of it is in the file.
+    var keptPlayerSettings = KeptPlayerSettings()
+    var writtenPlayerSettings = KeptPlayerSettings()
+    /// The volume is being set from the last session, and not by the listener.
+    var isTakingKeptVolume = false
+    /// The chosen output, when it was not connected at the start, until it is used again.
+    var outputToComeBack: String?
     /// The volume slider and Mute mean everything that is heard, the radio too.
     private func turnRadioToAppVolume() {
         internetRadioPlayer.appVolume = isMuted ? 0 : AudioPlaybackEngine.perceptualVolumeToLinear(volume)
@@ -2642,6 +2650,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         self.playbackEngine.volume = self.volume
         playbackEngine.setLibraryID(musicLibraryID)
         wireSubsystems()
+        takeKeptPlayerSettings()
         self.bootstrapTask = Task { [weak self] in
             guard let self else { return }
             await self.performBootstrap()
@@ -3490,6 +3499,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             playbackEngine.playbackSpeedRate = preferences.playbackSpeedRate
             playbackEngine.preservePitchOnSpeedChange = preferences.preservePitchOnSpeedChange
             recomputeAutoEQRouting()
+            await takeKeptOutput()
 
             await reloadTracksFromDatabase()
             reviewPromptManager.updateLibraryTrackCount(nonSampleTrackCount)
@@ -3776,6 +3786,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             .dropFirst()
             .sink { [weak self] dev in
                 guard let self else { return }
+                self.noteOutputChange(to: dev?.uid)
                 if self.activeOutputDevice?.uid != dev?.uid {
                     self.activeOutputDevice = dev
                     self.loadFineTrimForActiveOutputDeviceIfStored()
@@ -11468,6 +11479,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         do {
             try playbackEngine.selectOutputDevice(uid: device.uid, settings: settings)
             self.activeOutputDevice = device
+            noteChosenOutput(device)
             syncRadioOutputDevice()
             recomputeAutoEQRouting()
             // Picking an output is a request to hear it, so a silent one is named again.
