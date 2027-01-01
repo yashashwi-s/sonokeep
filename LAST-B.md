@@ -4,7 +4,7 @@ Branch `claude/next`, based on `claude/all` 92dbad20. State: 1 January, 16:00 In
 
 ## Safe for 1.1, for part A
 
-Each line can be taken alone with `git cherry-pick`, all of them also fit on `claude/all-wip-last` (95077346). **Where a line has two commits, take both.** The most important first. Check of 5aa5e436 (everything except the two corrections bcb970f4 and e9844c44): **iPhone green**, Mac still running. The two corrections are proven on Linux only; the second check brings them.
+Each line can be taken alone with `git cherry-pick`, all of them also fit on `claude/all-wip-last` (95077346). **Where a line has two commits, take both.** The most important first. Check of 5aa5e436 (everything except the two corrections bcb970f4 and e9844c44): **iPhone green**, Mac still running. The two corrections are in the second check, acb9c207, begun at 16:00 with everything below as well (branch `claude/next-wip-check`).
 
 | Commit | What the user gets | Proof so far |
 |---|---|---|
