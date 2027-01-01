@@ -1906,7 +1906,6 @@ static SKCodecError wp_build_index(SKWavPackDecoder *dec) {
     bool got_stream_info = false;
     int32_t first_group_channels = 0;
     int32_t info_channels = 0;
-    uint32_t info_mask = 0;
     int32_t sample_rate = 0;
     int32_t bit_depth = 0;
     int64_t header_total_samples = -1;
@@ -1976,7 +1975,6 @@ static SKCodecError wp_build_index(SKWavPackDecoder *dec) {
 
                 if (meta.has_channel_info) {
                     info_channels = meta.total_channels;
-                    info_mask = meta.channel_mask;
                 }
 
                 if (hdr.flags & WP_FLOAT_DATA) {
@@ -2030,7 +2028,6 @@ static SKCodecError wp_build_index(SKWavPackDecoder *dec) {
 
     dec->info.sample_rate = sample_rate;
     dec->info.channels = channels;
-    dec->info.channel_mask = info_mask;
     dec->info.bit_depth = bit_depth;
     dec->info.is_float = (dec->first_flags & WP_FLOAT_DATA) ? 1 : 0;
     if (header_total_samples >= 0) {

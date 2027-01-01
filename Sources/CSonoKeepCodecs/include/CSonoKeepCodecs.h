@@ -27,7 +27,6 @@ typedef struct {
     int64_t total_frames;
     char codec_name[32];
     int32_t is_float; /* the file stores floating-point samples */
-    uint32_t channel_mask; /* WavPack: which speakers the channels are for, as in a WAVE file; 0 if the file does not say */
 } SKCodecInfo;
 
 typedef struct SKVorbisDecoder SKVorbisDecoder;
