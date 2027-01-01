@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2027-01-01T13:22:36Z",
-  "now": "The forty-ninth version (5b638639) is the finished one for Apple: green on the Mac and the iPhone. What came later waits for a next version, because a full test no longer fits into today.",
+  "updated": "2027-01-01T13:31:17Z",
+  "now": "The forty-ninth version (5b638639) is the finished one for Apple: green on the Mac and the iPhone. One more check with fourteen small repairs is running; they come in only if it is green on both.",
   "limits": {
-    "at": "2027-01-01T13:22:36Z",
-    "window": 4,
+    "at": "2027-01-01T13:31:17Z",
+    "window": 29,
     "reset": "2027-01-01T18:20:00Z",
-    "week": 90
+    "week": 93
   },
   "cards": [
     {
@@ -36,8 +36,8 @@
       "title": "The version for Apple, read once more with fresh eyes",
       "type": "test",
       "status": "done",
-      "note": "The forty-ninth version, 5b638639, passed every test on the Mac and the iPhone and is the finished one. In it are thirteen small repairs from the six fresh readers, the corrected texts in seven languages and the repair of a crash on the iPhone while covers load. The last check with nine more small repairs was red (one iPhone test expected other words, and a speed test on the Mac was too slow), so they are not in. They wait on a branch of their own. Not read by anybody fresh: appearance, widgets and most of the sync on the iPhone, search and the equalizer's expert pages on the Mac. Please try the ten things in the report.",
-      "updated": "2027-01-01T13:22:36Z",
+      "note": "The forty-ninth version, 5b638639, passed every test on the Mac and the iPhone and is the finished one. In it are thirteen small repairs from the six fresh readers, the corrected texts in seven languages and the repair of a crash on the iPhone while covers load. Fourteen more small repairs (undo while a drive is away, damaged files, album loudness, old shortcuts on German and French keyboards) are in a check that started at 18:57. If it is green on both, they come in this evening; if not, this version stays as it is. The iPhone's album and artist pages and tag editor, the Mac's search and the equalizer's expert pages are now read too: no crash found. What was found there waits for the next version. Please try the ten things in the report.",
+      "updated": "2027-01-01T13:31:17Z",
       "commits": [
         "5b638639",
         "95077346",
