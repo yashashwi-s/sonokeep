@@ -104,6 +104,35 @@ final class UndoOnReplacedSongTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: originalURL), colliderBytes, "Unrelated file at original path must remain untouched")
     }
 
+    /// The song is there, only its old place cannot be made. One message says so, and none calls the song missing.
+    func testAMoveThatCannotGoBackDoesNotCallTheSongMissing() throws {
+        let writer = SafeTagWriter(snapshotDirectory: tempDir.appendingPathComponent("no_way_back_snaps", isDirectory: true))
+        let current = tempDir.appendingPathComponent("here.wav")
+        try TestAudioFixtures.writeSineWAV(to: current, durationSeconds: 0.25)
+        let blocker = tempDir.appendingPathComponent("blocker")
+        try Data([1]).write(to: blocker)
+        let original = blocker.appendingPathComponent("song.wav")
+        let track = Track(filePath: original.path, format: .wav, title: "Song", artists: ["Artist"], album: "Album")
+        let txID = UUID()
+        let moveTx = TagEditTransaction(
+            id: txID,
+            operationName: "Rename / Move Files (1)",
+            snapshots: [TagSnapshot(
+                transactionID: txID, trackID: track.id, filePath: original.path,
+                operationName: "Rename / Move Files", previousTrack: track, rawTagBackupPath: nil
+            )],
+            fileMoves: [FileMoveRecord(trackID: track.id, sourcePath: original.path, destinationPath: current.path)],
+            writePolicyAtCommit: .canWriteTags,
+            modifiedFilesOnDisk: true
+        )
+
+        let result = try writer.restoreTransactionCollectingErrors(moveTx, policy: .canWriteTags)
+        XCTAssertFalse(result.isFinal)
+        XCTAssertEqual(result.errors.count, 1, "\(result.errors)")
+        XCTAssertTrue(result.restoredTracks.isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: current.path))
+    }
+
     #if canImport(Darwin)
     /// Locked in the Finder: the edit is refused, and no hidden copy of the song stays behind.
     func testAnEditOfALockedSongLeavesNothingBehind() throws {

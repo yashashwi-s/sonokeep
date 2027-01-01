@@ -739,6 +739,8 @@ public final class SafeTagWriter: Sendable {
                 guard fm.fileExists(atPath: targetURL.path), notBack[snapshot.filePath] == nil else {
                     let missingURL = notBack[snapshot.filePath] ?? targetURL
                     if Self.isOnMissingDrive(missingURL) { mayWorkLater = true }
+                    // A song that is still where it was is not missing. Why it could not go back is already said above.
+                    if notBack[snapshot.filePath] != nil, fm.fileExists(atPath: missingURL.path) { continue }
                     collectedErrors.append("\(targetURL.lastPathComponent): \(SonoKeepError.fileNotFound(missingURL.path).localizedDescription)")
                     continue
                 }
