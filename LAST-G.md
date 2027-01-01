@@ -11,7 +11,20 @@ Work in progress, 1 January, 15:20. The app's own sound code from claude/all run
 | f08a4bde | a peak in the last 16 samples of a song was missed, by up to 3 dB | lab, test | 1.1 once green |
 | 34382d37 | Neon's weights for 6.1 and 7.1 (33c308b5) are right: 7.1 measured 0.44 dB too loud | lab, test | 1.1 once green |
 | b8346f25 | WavPack with 6.1 or 7.1 channels: speakers were swapped | decoder in the lab, the rest only read | next version |
+| 5292691d | one damaged sample in a 32-bit float file kept ringing in the equalizer and crossfeed | lab, test red before | 1.1 once green, rare |
+| bde1e495 | Neon's faster equalizer (d1fb3345) | lab on x86: differs by at most -130 dB in 1,200 runs, twice as fast with ten bands or more | next version |
+| be58e86f | a DSF that ends inside a byte clicked before the next song (-27 dBFS) | lab, test red before | 1.1 once green, rare |
 
-Right as they are (lab): loudness, range and true peak on the EBU test signals, at 8 to 768 kHz and 1 to 8 channels; the ReplayGain formula in 903,168 combinations and the gain that is heard; the downmix; the limiter up to 0.45 of the sample rate (white noise above that reaches +0.9 dBTP); ABX chance value, DR value, the Mac signal path in 819,072 combinations (never a false "bit-perfect" or "lossless").
+Right as they are (lab): loudness, range and true peak on the EBU test signals, at 8 to 768 kHz and 1 to 8 channels; the ReplayGain formula in 903,168 combinations and the gain that is heard; the downmix; 60,060 equalizer filters and the drawn curve; crossfeed against the bs2b formulas; mono, balance, swap, width; all 8,850 AutoEQ rows; DSD level, response, noise, length, seeking and joins; every DoP word; the limiter up to 0.45 of the sample rate (white noise above that reaches +0.9 dBTP); ABX chance value, DR value, the Mac signal path in 819,072 combinations (never a false "bit-perfect" or "lossless").
 
-Still being measured: equalizer and crossfeed; DSD and DoP; room correction and resampling; gapless and crossfade.
+Still being measured: room correction and resampling; gapless and crossfade.
+
+## Neon's sound work (claude/neon-audio ee7ab7e2): not taken
+
+- **b2f727cc (faster DSD decoder) must not be joined as it is.** When a DFF gets shorter while it plays, 7 of 8 tries ended in a crash on Linux. Today's code plays the same files to the end.
+- c3cf170f (50 kHz filter for very fast DSD) does what it says, but nothing audible was wrong, and DSD512 costs four to five times as much processor time; DSD1024 would stutter.
+- b566a0cd (faster Equalizer APO import) is right, but 1,100 more lines save 0.4 ms per import.
+
+## Not measured
+
+- The original bs2b program was not run beside the app, only its formulas were. Crossfeed while its strength changes, in protected output and with "not a number" was not measured.
