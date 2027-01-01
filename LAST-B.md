@@ -18,7 +18,7 @@ Each line can be taken alone with `git cherry-pick`, all of them also fit on `cl
 | a83bd3a4 | An iTunes file with an absurd number no longer ends the import. | test ends the old code, passes now (Linux) |
 | 993ceb52 | iPhone: an unlinked folder does not come back. Rare, not urgent. | the real file on Linux with imitated bookmarks: 4 of 5 checks failed before, none now |
 
-A second reader tried to disprove every one of them with tests of their own. Two had a fault of their own, which bcb970f4 and e9844c44 repair; the others held. One change stays and is meant: if somebody puts all songs back by hand and then deletes the library folder, Undo of that filing says that the folder is missing, because that looks the same as a drive that is away.
+A second reader tried to disprove them with tests of their own, except 9d7d8994, which only its maker tested. Two had a fault of their own, which bcb970f4 and e9844c44 repair; the others held. One change stays and is meant: if somebody puts all songs back by hand and then deletes the library folder, Undo of that filing says that the folder is missing, because that looks the same as a drive that is away.
 
 ## Read and left out
 
@@ -41,10 +41,11 @@ On this branch, **not for 1.1**, tried on Linux as far as it has no Apple parts,
 | 4811861f | iPhone: checking songs for damage | 62 ms, now under 1 ms; iOS line only read |
 | b49e2421 | iPhone: names of musicians sorted in the background | 22 ms for 12,000 names; only read |
 | 4cd33ac8 | Mac: Undo of duplicates on a server without a Trash keeps plays, stars and heart | no speed: 10 plays after Undo before, now 15 as it should be; Linux with the real pieces |
-| a7109a2f | Mac: playlist files with "Ä" or "É" in the paths of a large library | 10,000 paths 0.60 s, now 0.28 s; all found instead of three quarters |
-| 88911392 | songs of one album in a large library | 144 ms, now about 37 ms |
-| 86b3d511 | covers in the column browser | 139 ms, now about 74 ms |
-| b4e8506f | the folder page of a large library | 555 ms before, see the commit |
+| a7109a2f | Mac: playlist files with "Ä" or "É" in the paths of a large library | 10,000 paths 0.60 s, now 0.19 s; all found instead of three quarters |
+| 88911392 | songs of one album in a large library | 144 ms, now 20 ms |
+| 86b3d511 | covers in the column browser | 139 ms, now about 100 ms |
+| b4e8506f | the folder page of a large library | 555 ms, now 239 ms |
+| eaba85b9 | album or album artist sorted from Z to A, far down the list | 113 ms, now 2.4 ms |
 
 Still open:
 - The new scan and the faster comparison of names of `neon-library` are being read.
