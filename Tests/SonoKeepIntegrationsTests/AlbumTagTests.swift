@@ -576,4 +576,72 @@ final class AlbumTagTests: XCTestCase {
         )
         XCTAssertEqual(AlbumTagMatcher.fit(release, to: try onlyGroup([song])).places[song.id], 2)
     }
+
+    // MARK: - What a third reader found
+
+    func testACorrectedDateReachesAYearThatWasRightBefore() async throws {
+        var newer = Self.kindOfBlue
+        newer.date = "1997-03-25"
+        let tracks = songs(Self.blue) { song, _ in song.year = 1997 }
+        var (_, plan) = try await bestPlan(Service([newer]), try onlyGroup(tracks))
+        plan.setShared(.releaseDate, value: "1959-08-17")
+        let written = plan.applied(to: tracks)
+        XCTAssertEqual(Set(written.map(\.releaseDate)), ["1959-08-17"])
+        XCTAssertEqual(Set(written.map(\.year)), [1959], "The library would say 1997 and the file 1959")
+        XCTAssertEqual(plan.sharedFields.first { $0.field == .year }?.newValue, "1959", "And the window shows it")
+
+        // The album keeps its older year, so the year is not ticked. The corrected date would leave it behind.
+        let older = songs(Self.blue) { song, _ in song.year = 1959 }
+        (_, plan) = try await bestPlan(Service([newer]), try onlyGroup(older))
+        plan.setShared(.releaseDate, value: "1960-01-02")
+        XCTAssertEqual(Set(plan.applied(to: older).map(\.year)), [1960])
+    }
+
+    func testACorrectedYearKeepsTheWholeDateOfThatYear() async throws {
+        var newer = Self.kindOfBlue
+        (newer.date, newer.title) = ("1997-03-25", "Kind of Blue (Remastered)")
+        let tracks = songs(Self.blue) { song, _ in (song.year, song.releaseDate) = (1959, "1959-08-17") }
+        var (_, plan) = try await bestPlan(Service([newer]), try onlyGroup(tracks))
+        for typed in ["199", "19", "195", "1959"] { plan.setShared(.year, value: typed) }
+        XCTAssertEqual(Set(plan.applied(to: tracks).map(\.releaseDate)), ["1959-08-17"])
+        for typed in ["195", "1997"] { plan.setShared(.year, value: typed) }
+        XCTAssertEqual(Set(plan.applied(to: tracks).map(\.releaseDate)), ["1997-03-25"], "Typed back, it is the date of the release again")
+    }
+
+    func testALongerTakeDoesNotGetTheNameOfAnotherSong() async throws {
+        let list: [(String, Double)] = [("So What", 562), ("Interlude One", 60), ("All Blues", 693), ("Interlude Two", 75), ("Flamenco Sketches", 566), ("Freddie Freeloader", 589)]
+        var release = Self.kindOfBlue
+        release.discs = [list]
+        // The fourth song is not there, and the second has 15 seconds of silence at its end.
+        let tracks = songs(list) { song, place in if place == 1 { song.durationSeconds = 75 } }.filter { $0.trackNumber != 4 }
+        let group = try onlyGroup(tracks)
+        let (fit, plan) = try await bestPlan(Service([release]), group)
+        XCTAssertEqual(fit.places[tracks[1].id], 1)
+        XCTAssertEqual(plan.applied(to: tracks)[1].title, "Interlude One")
+        XCTAssertFalse(fit.isSure(for: group))
+    }
+
+    func testAYearThatWasEditedSinceTheSearchIsNotReplacedByTheDate() async throws {
+        var newer = Self.kindOfBlue
+        newer.date = "1997-03-25"
+        let tracks = songs(Self.blue)
+        let (_, plan) = try await bestPlan(Service([newer]), try onlyGroup(tracks))
+        var now = tracks
+        now[0].year = 1959
+        let written = try XCTUnwrap(plan.applied(to: now).first)
+        XCTAssertEqual(written.year, 1959)
+        XCTAssertNotEqual(written.releaseDate, "1997-03-25", "A file keeps the date, and it would say 1997")
+    }
+
+    func testAnEditedDateThatTheReleaseDoesNotNameStays() async throws {
+        var newer = Self.kindOfBlue
+        newer.date = "1997-03-25"
+        let tracks = songs(Self.blue) { song, place in song.year = place == 4 ? nil : 1959 }
+        var (_, plan) = try await bestPlan(Service([newer]), try onlyGroup(tracks))
+        plan.setShared(.releaseDate, value: "1959-08-17")
+        XCTAssertEqual(plan.sharedFields.first { $0.field == .releaseDate }?.oldValues, [""], "No song has the date of the release")
+        var now = tracks
+        now[4].releaseDate = "1959-08-18"
+        XCTAssertEqual(plan.applied(to: now).last?.releaseDate, "1959-08-18")
+    }
 }
