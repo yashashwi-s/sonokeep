@@ -691,9 +691,14 @@ public final class SpectralIntegrityAnalyzer: Sendable {
             hasUnexplainedWall: hasUnexplainedWall
         )
 
+        // Apple's normalized Hann window reads a full-scale tone as +4.26 dB. The limits above are set for that scale;
+        // the picture and the level under the pointer show dBFS.
+        let windowGainDb: Float = 4.26
+        let shownFramesDb = allFramesDb.map { frame in frame.map { max(floorDb, $0 - windowGainDb) } }
+
         let image: CGImage? = renderSpectrogram
             ? renderSpectrogramImage(
-                framesDb: allFramesDb,
+                framesDb: shownFramesDb,
                 nyquistHz: nyquist,
                 effectiveCutoffHz: effectiveCutoffHz,
                 verdict: verdict,
@@ -714,7 +719,7 @@ public final class SpectralIntegrityAnalyzer: Sendable {
             framesAnalyzed: framesAnalyzed,
             summarySentence: summarySentence,
             spectrogramImage: image,
-            cachedFramesDb: allFramesDb,
+            cachedFramesDb: shownFramesDb,
             renderedOptions: options,
             columnTimeRanges: columnTimeRanges
         )
