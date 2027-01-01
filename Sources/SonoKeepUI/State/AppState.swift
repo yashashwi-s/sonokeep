@@ -940,6 +940,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     private var libraryUsedUntil: Date?
     /// After the start the window, its covers and the first songs come first.
     internal var pauseBeforeLookingForNewFiles: Duration = .seconds(10)
+    /// By how much the clock can have been wrong, here or on another computer that used the drive.
+    internal var clockDoubtInScan: TimeInterval = 86_400
     /// Sources scanned since SonoKeep was started, whether to the end or not.
     private var sourceIDsScannedSinceStart: Set<UUID> = []
     /// `fileSongs` that move files into the library now.
@@ -8923,6 +8925,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let subsequentBatchSize = streamingConfig.subsequentBatchSize
         let throttleSeconds = streamingConfig.uiRefreshThrottleSeconds
         let pace = scanPace
+        let clockDoubt = clockDoubtInScan
         let readAttempts = Self.libraryReadAttempts
         let offlineChunkSize = 500
 
@@ -9129,6 +9132,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         unclearPaths.insert(url.path)
                         return nil
                     }
+                    if Self.isCertainlyAnother(song, than: match, nowAt: url, in: source, clockDoubt: clockDoubt) { return nil }
                     // Its drive may have been pulled since: then the file is not gone, only away.
                     if let home = otherSources.first(where: { $0.id == match.sourceID }), !FolderWatcher.isSourceOnline(home) { return nil }
                     adoptedRowIDs.insert(match.id)
@@ -10153,6 +10157,23 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             matches = matches.filter { $0.title == song.title && $0.trackNumber == song.trackNumber }
         }
         return matches.count == 1 ? matches.first : nil
+    }
+
+    /// Whether the file at `url`, although as large and as old, is certainly not the one of `row` under a new name. It had its name
+    /// before the row came into the library, and so nobody renamed it since. In doubt it is not certain, and the row is kept.
+    nonisolated static func isCertainlyAnother(
+        _ song: Track, than row: Track, nowAt url: URL, in source: LibrarySource, clockDoubt: TimeInterval
+    ) -> Bool {
+        // A title edited only in the library says nothing about the file. Without a volume the row was never read from a file here.
+        guard !source.isNetwork, song.cueTrackNumber == nil, row.cueTrackNumber == nil,
+              song.title != row.title, !row.userEditedFields.contains(TrackMetadataField.title.rawValue),
+              let volume = row.volumeUUID, volume == song.volumeUUID,
+              // With the same name it can be in a folder that was renamed, and a file does not notice that.
+              CanonicalPath.key((row.filePath as NSString).lastPathComponent) != CanonicalPath.key(url.lastPathComponent),
+              // A clock that was wrong.
+              row.dateAdded <= Date(), !FolderWatcher.isChanged(url.path, after: Date()),
+              FolderWatcher.isChanged(url.path, after: song.dateModified.addingTimeInterval(-1)) else { return false }
+        return FolderWatcher.hadItsName(url.path, in: source, at: row.dateAdded.addingTimeInterval(-clockDoubt))
     }
 
     /// Rows that stand for the same song of the same file (superfluous ID → remaining ID).
