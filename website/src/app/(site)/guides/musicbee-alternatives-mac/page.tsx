@@ -63,7 +63,7 @@ export default function MusicBeeAlternativesGuidePage() {
             ratings you gave over the years can still make the move.
           </p>
           <p className="article-meta">
-            By the developer of SonoKeep. Last checked {longDate(updatedOn(path))}, partly from the makers’ pages as they appear in search results.
+            I make SonoKeep, so it comes first here. The facts about the other apps were last checked {longDate(updatedOn(path))}, partly from the makers’ pages as they appear in search results.
           </p>
           <GetSonoKeep />
         </div>

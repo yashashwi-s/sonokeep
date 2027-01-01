@@ -173,6 +173,7 @@ export const FEATURES: { id: string; name: string; items: Feature[] }[] = [
 export const GUIDES = [
   ["/guides/play-flac-on-mac", "How to play FLAC files on a Mac", "Why the Music app refuses them, what already works in the Finder, and how to keep a FLAC library without converting."],
   ["/guides/move-music-library-to-mac", "Move your playlists and ratings", "Export from Apple Music, MusicBee, foobar2000 or Swinsian and check every change before it reaches your new library."],
+  ["/guides/leave-sonokeep", "How to leave SonoKeep", "Take your playlists, ratings and play counts to another player. No account to close, nothing to cancel."],
   ["/guides/check-lossless-audio-mac", "Is this FLAC really lossless?", "Read a spectrogram, know what a cutoff at 16 or 20 kHz means, and when not to trust it."],
   ["/guides/copy-music-to-sd-card-usb-mac", "Copy music to an SD card or USB drive", "Playlists that still work in the car, names that FAT32 accepts and smaller copies for a small card."],
   ["/guides/musicbee-alternatives-mac", "MusicBee alternatives for Mac", "Bring your playlists and ratings from Windows, and see eight Mac players side by side."],

@@ -22,7 +22,7 @@ const HTML_PAGES = [
   { file: "changelog.html", canonical: "https://sonokeep.com/changelog", subpage: true, isGuide: false, hasFaq: false },
   { file: "press-kit.html", canonical: "https://sonokeep.com/press-kit", subpage: true, isGuide: false, hasFaq: false },
   { file: "guides.html", canonical: "https://sonokeep.com/guides", subpage: true, isGuide: false, hasFaq: false },
-  ...["play-flac-on-mac", "move-music-library-to-mac", "check-lossless-audio-mac", "copy-music-to-sd-card-usb-mac"].map((slug) => ({
+  ...["play-flac-on-mac", "move-music-library-to-mac", "leave-sonokeep", "check-lossless-audio-mac", "copy-music-to-sd-card-usb-mac"].map((slug) => ({
     file: `guides/${slug}.html`, canonical: `https://sonokeep.com/guides/${slug}`, subpage: true, isGuide: true, hasFaq: false
   })),
   { file: "guides/bit-perfect-mac.html", canonical: "https://sonokeep.com/guides/bit-perfect-mac", subpage: true, isGuide: true, hasFaq: false },
@@ -113,7 +113,6 @@ function assertFooterCrossLinks(html, label) {
   assert.equal(html.includes("Also by Yashashwi"), true, `Missing Also by Yashashwi footer label in ${label}`);
   for (const href of [
     "https://tryarras.tech",
-    "https://brimdrop.vercel.app",
     "https://yashashwi.me",
     "/changelog",
     "/guides",
@@ -609,6 +608,7 @@ assert.equal(featuresHtml.includes("Up to 384 kHz PCM and DSD128 DoP"), true, "f
 for (const guidePath of [
   "/guides/play-flac-on-mac",
   "/guides/move-music-library-to-mac",
+  "/guides/leave-sonokeep",
   "/guides/check-lossless-audio-mac",
   "/guides/copy-music-to-sd-card-usb-mac",
   "/guides/bit-perfect-mac",

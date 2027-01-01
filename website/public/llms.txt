@@ -51,6 +51,7 @@
 - [All guides](https://sonokeep.com/guides)
 - [How to play FLAC files on a Mac](https://sonokeep.com/guides/play-flac-on-mac): Quick Look, a player that reads FLAC, or lossless conversion to ALAC
 - [Move playlists, ratings and play counts to a new Mac player](https://sonokeep.com/guides/move-music-library-to-mac): from Apple Music, iTunes, MusicBee, foobar2000 and Swinsian
+- [How to leave SonoKeep](https://sonokeep.com/guides/leave-sonokeep): exporting playlists, ratings, play counts and tags to use in another player
 - [Is your FLAC really lossless?](https://sonokeep.com/guides/check-lossless-audio-mac): reading a spectrogram, and when not to trust it
 - [Copy music and playlists to an SD card or USB drive](https://sonokeep.com/guides/copy-music-to-sd-card-usb-mac): for cars, portable players and Rockbox iPods
 - [MusicBee alternatives for Mac](https://sonokeep.com/guides/musicbee-alternatives-mac): moving from MusicBee with playlists and ratings, and eight Mac players side by side

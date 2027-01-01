@@ -38,8 +38,6 @@ export function SiteFooter() {
         <p className="footer-family">
           <span>Also by Yashashwi:</span>
           <a href="https://tryarras.tech">Arras</a>
-          <span aria-hidden="true">&middot;</span>
-          <a href="https://brimdrop.vercel.app">Brimdrop</a>
         </p>
         <LanguageLinks />
       </div>

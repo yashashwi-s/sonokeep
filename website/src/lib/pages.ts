@@ -9,6 +9,7 @@ export const PAGES: Record<string, string> = {
   "/guides": "2026-12-23",
   "/guides/play-flac-on-mac": "2026-12-23",
   "/guides/move-music-library-to-mac": "2026-12-23",
+  "/guides/leave-sonokeep": "2027-01-01",
   "/guides/check-lossless-audio-mac": "2026-12-23",
   "/guides/copy-music-to-sd-card-usb-mac": "2026-12-23",
   "/guides/musicbee-alternatives-mac": "2027-01-01",

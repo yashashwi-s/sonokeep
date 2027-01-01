@@ -156,5 +156,4 @@ The Apache-2.0 license does not grant trademark rights to the SonoKeep name or i
 ## Also by Yashashwi
 
 - [Arras](https://tryarras.tech): Native macOS personal workspace and productivity tool.
-- [Brimdrop](https://brimdrop.vercel.app): Minimalist desktop utility by Yashashwi.
 - [yashashwi.me](https://yashashwi.me): Portfolio, notes, and other software projects.
