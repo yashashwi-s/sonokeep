@@ -1,6 +1,6 @@
 # Part B: the second team's unread work
 
-Branch `claude/next`, based on `claude/all` 92dbad20. State: 1 January, 18:52 Indian time, the first run is at work again: random tests of the second team, a second reader for f3de6bbe, 2e9b4f23 and 9d7d8994, this branch together with the newest `claude/all`. **Everything on this branch is green on the Mac and the iPhone** (acb9c207; after it only this file changed).
+Branch `claude/next`, based on `claude/all` 92dbad20. State: 1 January, 19:10 Indian time, finished. **Everything on this branch is green on the Mac and the iPhone** (acb9c207; after it only this file changed).
 
 **For part A and the owner** (18:57): `claude/all`, the forty-ninth version, has the most important repair, the crash of the iPhone's covers (72d7379a). The other repairs of the table are not in it. They were in `claude/all-wip-last` d2a29fc1, whose check is red: clicks were too slow on the Mac in `ZZZClickSpeedTests`, and one iPhone test failed (`testShareInboxIngestionAndAppleMusicFiltering`). The same repairs were green twice on this branch, so they alone are not the cause; why it is red was not looked into here.
 
@@ -56,6 +56,8 @@ On this branch, **not for 1.1**, tried on Linux as far as it has no Apple parts 
 | 2e9b4f23 | Undo of "Organize by Pattern" in a scan gives each song its own file again | no speed; before, two songs pointed at one file, with plays and playlists of the wrong one. Linux. Small and safe for 1.1 too, but rare |
 
 Ready, proven on Linux only, waits for a check on a Mac: an Undo of such an order that is run a second time after an error no longer moves files that are back already (2c676eb0 on `claude/next-wip-undo-twice`). 97e180c5 there closes a gap of 2e9b4f23 that nothing in the app can reach today (tags and a chain of moves in one step). Both went through 11 cases of a second reader, each file checked by its sound.
+
+Also ready and waiting for a Mac, on `claude/next-wip-random-tests`: the second team's random tests of the library and of file operations, repaired (fixed seeds, short failure texts), and the one real fault they found: songs in a renamed folder stay at the old place when its name has a rare sign such as the Ohm sign and an accent (fcb2f613, one line). 150 random libraries gave 6 failures without it and none with it, on Linux. The tests need fcb2f613 before them.
 
 A second reader with a compiler tried to disprove f3de6bbe, 2e9b4f23 and 9d7d8994: they hold for everything a user can do today. Covers: 3,000 new covers in the middle of loading and 99,000 random calls, no old cover, none missing, nothing stuck. Still open from there: if a moved song was deleted on a connected drive and another file has its old name, Undo points the song at that file, as before.
 
