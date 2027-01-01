@@ -2100,7 +2100,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ archivos dañados o truncados"
+            "value": "%@ archivos dañados o incompletos"
           }
         },
         "fr": {
@@ -3839,7 +3839,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ variantes de mayúsculas"
+            "value": "%@ variantes de escritura"
           }
         },
         "fr": {
@@ -5437,7 +5437,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ filtros"
+            "value": "%@ bandas"
           }
         },
         "fr": {
@@ -5578,7 +5578,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ cambios de tramas"
+            "value": "%@ cambios"
           }
         },
         "fr": {
@@ -5672,7 +5672,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ variantes de mayúsculas de género"
+            "value": "%@ variantes de escritura de género"
           }
         },
         "fr": {
@@ -6142,7 +6142,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ ya está asignado a «%@» (%@). Si lo sustituyes, se borrará la función rápida del comando anterior."
+            "value": "%@ ya está asignado a «%@» (%@). Si lo sustituyes, ese comando se queda sin función rápida."
           }
         },
         "fr": {
@@ -6866,7 +6866,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ pistas locales"
+            "value": "%@ pistas en tu biblioteca"
           }
         },
         "fr": {
@@ -9452,7 +9452,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ emisiones"
+            "value": "%@ emisoras"
           }
         },
         "fr": {
@@ -10251,7 +10251,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ pistas virtuales"
+            "value": "%@ pistas"
           }
         },
         "fr": {
@@ -10862,7 +10862,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ · %@ · En memoria"
+            "value": "%@ · %@ · Temporal"
           }
         },
         "fr": {
@@ -16955,7 +16955,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%#@tracks@ en %#@albums@ · 100 %% sin conexión y privado"
+            "value": "%#@tracks@ en %#@albums@ · en este Mac"
           },
           "substitutions": {
             "albums": {
@@ -19898,13 +19898,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld filtro de resonancia añadido al EQ paramétrico"
+                  "value": "%lld banda añadida al EQ paramétrico"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld filtros de resonancia añadidos al EQ paramétrico"
+                  "value": "%lld bandas añadidas al EQ paramétrico"
                 }
               }
             }
@@ -24097,7 +24097,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 archivo dañado o truncado"
+            "value": "1 archivo dañado o incompleto"
           }
         },
         "fr": {
@@ -24802,7 +24802,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 variante de mayúsculas"
+            "value": "1 variante de escritura"
           }
         },
         "fr": {
@@ -25507,7 +25507,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 filtro"
+            "value": "1 banda"
           }
         },
         "fr": {
@@ -25648,7 +25648,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 cambio de trama"
+            "value": "1 cambio"
           }
         },
         "fr": {
@@ -25742,7 +25742,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 variante de mayúsculas de género"
+            "value": "1 variante de escritura de género"
           }
         },
         "fr": {
@@ -26071,7 +26071,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 pista local"
+            "value": "1 pista en tu biblioteca"
           }
         },
         "fr": {
@@ -27481,7 +27481,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 emisión"
+            "value": "1 emisora"
           }
         },
         "fr": {
@@ -27857,7 +27857,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 pista virtual"
+            "value": "1 pista"
           }
         },
         "fr": {
@@ -28045,7 +28045,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "1. Perfil del dispositivo de salida (salvo que dé prioridad al género)"
+            "value": "1. Regla del dispositivo de salida (salvo que elijas «Priorizar género»)"
           }
         },
         "fr": {
@@ -30535,7 +30535,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "3. Preajuste manual de reserva guardado"
+            "value": "3. Preajuste manual"
           }
         },
         "fr": {
@@ -31851,7 +31851,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Una biblioteca musical serena y local, y un reproductor bit-perfect para macOS."
+            "value": "Una biblioteca musical serena y un reproductor bit-perfect para el Mac. Tu música se queda contigo."
           }
         },
         "fr": {
@@ -32509,7 +32509,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Puentes musicales A → B, cuadrante de ambiente y energía, álbum del día y créditos conectados"
+            "value": "Viajes de una canción a otra, mapa de ambiente y energía, álbum del día y créditos"
           }
         },
         "fr": {
@@ -36120,7 +36120,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ruta activa:"
+            "value": "Regla activa:"
           }
         },
         "fr": {
@@ -44176,7 +44176,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Todos los operadores"
+            "value": "Todas las condiciones"
           }
         },
         "fr": {
@@ -46988,7 +46988,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aniversarios y recuerdos de este día"
+            "value": "Álbumes con un aniversario o un recuerdo en esta fecha"
           }
         },
         "fr": {
@@ -49518,7 +49518,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tintas de archivo y estudio · Studio Pass"
+            "value": "Más colores · Studio Pass"
           }
         },
         "fr": {
@@ -51147,7 +51147,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Carátula extraída"
+            "value": "Carátula guardada"
           }
         },
         "fr": {
@@ -54563,7 +54563,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Laboratorio DSP para audiófilos"
+            "value": "Laboratorio DSP"
           }
         },
         "fr": {
@@ -54797,7 +54797,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Probar tono"
+            "value": "Reproducir tono"
           }
         },
         "fr": {
@@ -65240,7 +65240,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sin pausa: pistas de una hoja CUE"
+            "value": "Sin fundido: las dos pistas están en una misma hoja CUE"
           }
         },
         "fr": {
@@ -65569,7 +65569,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Caché: %@"
+            "value": "Archivos convertidos: %@"
           }
         },
         "fr": {
@@ -66065,7 +66065,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cancelar la transferencia por Wi-Fi en curso"
+            "value": "Cancelar la sincronización por Wi-Fi"
           }
         },
         "fr": {
@@ -72305,7 +72305,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elige una carpeta que contenga una base de datos library.sqlite de SonoKeep."
+            "value": "Elige una carpeta que contenga una biblioteca de SonoKeep (library.sqlite)."
           }
         },
         "fr": {
@@ -74607,7 +74607,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Borrar caché"
+            "value": "Borrar archivos convertidos"
           }
         },
         "fr": {
@@ -76158,7 +76158,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Caché AAC 256 borrada"
+            "value": "Archivos convertidos (AAC 256) borrados"
           }
         },
         "fr": {
@@ -82184,7 +82184,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Condicional: if(condición, valorSí, valorNo)"
+            "value": "Si la condición se cumple, el primer valor; si no, el segundo"
           }
         },
         "fr": {
@@ -83392,7 +83392,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ha fallado la comprobación de la cabecera del contenedor"
+            "value": "El principio del archivo está dañado"
           }
         },
         "fr": {
@@ -84584,7 +84584,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "IR de convolución quitada"
+            "value": "Archivo de convolución quitado"
           }
         },
         "fr": {
@@ -84671,7 +84671,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Error en la IR de convolución"
+            "value": "Archivo de convolución no cargado"
           }
         },
         "fr": {
@@ -84718,7 +84718,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "IR de convolución cargada"
+            "value": "Archivo de convolución cargado"
           }
         },
         "fr": {
@@ -85141,7 +85141,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "URL copiada"
+            "value": "Enlace copiado"
           }
         },
         "fr": {
@@ -85611,7 +85611,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copiar URL de %@"
+            "value": "Copiar enlace: %@"
           }
         },
         "fr": {
@@ -85751,7 +85751,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copiar URL de pantalla"
+            "value": "Copiar enlace de la pantalla"
           }
         },
         "fr": {
@@ -86738,7 +86738,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reproducción en formato entero con CoreAudio HAL, modo exclusivo, cambio de frecuencia de muestreo por hardware y DSD DoP v1.1."
+            "value": "Reproducción bit-perfect, modo exclusivo, cambio automático de frecuencia de muestreo y DSD (DoP v1.1)."
           }
         },
         "fr": {
@@ -86973,7 +86973,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los datos comprimidos del ZIP están dañados"
+            "value": "El archivo ZIP está dañado"
           }
         },
         "fr": {
@@ -87114,7 +87114,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Archivos dañados o truncados"
+            "value": "Archivos dañados o incompletos"
           }
         },
         "fr": {
@@ -88242,7 +88242,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se ha podido extraer la carátula a la carpeta."
+            "value": "No se ha podido guardar la carátula en la carpeta."
           }
         },
         "fr": {
@@ -88618,7 +88618,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se han podido importar las pistas virtuales CUE."
+            "value": "No se han podido importar las pistas de la hoja CUE."
           }
         },
         "fr": {
@@ -92754,7 +92754,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Crear copia de seguridad de la base de datos"
+            "value": "Crear copia de seguridad de la biblioteca"
           }
         },
         "fr": {
@@ -92801,7 +92801,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Crear copia de seguridad de la base de datos ahora"
+            "value": "Crear copia de seguridad de la biblioteca ahora"
           }
         },
         "fr": {
@@ -98291,7 +98291,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Base de datos optimizada"
+            "value": "Biblioteca optimizada"
           }
         },
         "fr": {
@@ -98432,7 +98432,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Error de la base de datos: %@"
+            "value": "Error de la biblioteca: %@"
           }
         },
         "fr": {
@@ -98479,7 +98479,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Base de datos optimizada a las %@."
+            "value": "Biblioteca optimizada a las %@."
           }
         },
         "fr": {
@@ -98902,7 +98902,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Error de decodificación: %@"
+            "value": "No se ha podido leer el audio: %@"
           }
         },
         "fr": {
@@ -99278,7 +99278,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se decodifica bien. Las etiquetas o la carátula han cambiado desde el %@; el audio, no."
+            "value": "Se reproduce bien. Las etiquetas o la carátula han cambiado desde el %@; el audio, no."
           }
         },
         "fr": {
@@ -99325,7 +99325,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se decodifica bien. El archivo es el mismo que el %@."
+            "value": "Se reproduce bien. El archivo es el mismo que el %@."
           }
         },
         "fr": {
@@ -99513,7 +99513,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reducir el tamaño del texto de la interfaz y las tablas"
+            "value": "Reducir todo el texto"
           }
         },
         "fr": {
@@ -99701,7 +99701,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Adelantar 0,25 segundos el punto %@ del bucle"
+            "value": "Mover el punto %@ del bucle 0,25 segundos hacia atrás"
           }
         },
         "fr": {
@@ -104258,7 +104258,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "CoreAudio HAL directo y modo exclusivo"
+            "value": "DAC USB y modo exclusivo"
           }
         },
         "fr": {
@@ -108700,7 +108700,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Módulo «%@» duplicado en la ranura del panel."
+            "value": "«%@» aparece dos veces en un mismo panel."
           }
         },
         "fr": {
@@ -108747,7 +108747,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "ID de columna «%@» duplicado o vacío."
+            "value": "El ID de columna «%@» está vacío o se usa dos veces."
           }
         },
         "fr": {
@@ -108935,7 +108935,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "ID de pestaña duplicado en la ranura del panel."
+            "value": "La misma pestaña aparece dos veces en un mismo panel."
           }
         },
         "fr": {
@@ -115260,7 +115260,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Activar IR de convolución"
+            "value": "Activar convolución"
           }
         },
         "fr": {
@@ -115589,7 +115589,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Activar EQ manual de reserva"
+            "value": "Usar preajuste manual"
           }
         },
         "fr": {
@@ -115683,7 +115683,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Activar la compensación isofónica del contorno nocturno"
+            "value": "Activar Contorno nocturno (más graves y agudos a bajo volumen)"
           }
         },
         "fr": {
@@ -116153,7 +116153,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Activar el preajuste manual de reserva del ecualizador"
+            "value": "Usar el preajuste manual del ecualizador"
           }
         },
         "fr": {
@@ -116435,7 +116435,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cifrado directo por Wi-Fi local o de dispositivo a dispositivo. No necesitas una cuenta en la nube."
+            "value": "La sincronización está cifrada y va directamente de tu Mac al dispositivo por Wi-Fi. No necesitas una cuenta en la nube."
           }
         },
         "fr": {
@@ -119289,7 +119289,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Canjear token"
+            "value": "Completar inicio de sesión"
           }
         },
         "fr": {
@@ -119336,7 +119336,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Canjeando…"
+            "value": "Iniciando sesión…"
           }
         },
         "fr": {
@@ -121016,7 +121016,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Este no es el tipo de archivo correcto (se esperaba %@, se encontró %@)."
+            "value": "Este no es el tipo de archivo correcto (se esperaba %@, se ha encontrado %@)."
           }
         },
         "fr": {
@@ -121063,7 +121063,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se esperaba una clave de 32 bytes (256 bits), pero tiene %lld bytes."
+            "value": "La clave de enlace no tiene la longitud correcta (%lld bytes en lugar de 32)."
           }
         },
         "fr": {
@@ -121204,7 +121204,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los perfiles de dispositivo de salida tienen prioridad sobre las reglas de género, salvo que elijas «Priorizar género»."
+            "value": "Las reglas de dispositivo de salida tienen prioridad sobre las reglas de género, salvo que elijas «Priorizar género»."
           }
         },
         "fr": {
@@ -121573,7 +121573,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Exportar informe de integridad de audio (CSV)"
+            "value": "Exportar resultados (CSV)"
           }
         },
         "fr": {
@@ -123590,7 +123590,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Exportar registro verificable del comparador ABX"
+            "value": "Exportar registro ABX"
           }
         },
         "fr": {
@@ -123637,7 +123637,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Exportar registro verificable…"
+            "value": "Exportar registro…"
           }
         },
         "fr": {
@@ -125422,7 +125422,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "URL externa bloqueada"
+            "value": "Enlace externo bloqueado"
           }
         },
         "fr": {
@@ -125563,7 +125563,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Extraer la carátula a la carpeta de la pista"
+            "value": "Guardar la carátula en la carpeta de la pista"
           }
         },
         "fr": {
@@ -125610,7 +125610,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Extraer a carpeta (%@)"
+            "value": "Guardar en carpeta (%@)"
           }
         },
         "fr": {
@@ -125657,7 +125657,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Extraído: %@."
+            "value": "Guardado: %@."
           }
         },
         "fr": {
@@ -125986,7 +125986,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "FFmpeg restablecido"
+            "value": "FFmpeg quitado"
           }
         },
         "fr": {
@@ -129554,7 +129554,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se ha detenido el traslado de archivos: %@"
+            "value": "Los archivos se han devuelto a su sitio: %@"
           }
         },
         "fr": {
@@ -129601,7 +129601,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se ha encontrado el archivo en el disco"
+            "value": "No se ha encontrado el archivo"
           }
         },
         "fr": {
@@ -134776,7 +134776,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ir al campo de búsqueda de la biblioteca"
+            "value": "Buscar en la biblioteca"
           }
         },
         "fr": {
@@ -147447,7 +147447,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Curvas isofónicas ISO 226:2023, dosis auditiva NIOSH/OMS, LED de saturación y ajuste fino del DAC"
+            "value": "Más graves y agudos a bajo volumen, dosis auditiva, indicador de saturación y ajuste fino del volumen"
           }
         },
         "fr": {
@@ -147964,7 +147964,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La imagen mide 0 píxeles"
+            "value": "La imagen está vacía"
           }
         },
         "fr": {
@@ -150491,7 +150491,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Base de datos en memoria"
+            "value": "Biblioteca temporal"
           }
         },
         "fr": {
@@ -152560,7 +152560,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aumentar el tamaño del texto de la interfaz y las tablas"
+            "value": "Aumentar todo el texto"
           }
         },
         "fr": {
@@ -152748,7 +152748,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Retrasar 0,25 segundos el punto %@ del bucle"
+            "value": "Mover el punto %@ del bucle 0,25 segundos hacia delante"
           }
         },
         "fr": {
@@ -156055,7 +156055,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Firma AIFF no válida (se esperaba «FORM»)"
+            "value": "No es un archivo AIFF (falta «FORM»)"
           }
         },
         "fr": {
@@ -156149,7 +156149,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Firma DSDIFF no válida (se esperaba «FRM8»)"
+            "value": "No es un archivo DSDIFF (falta «FRM8»)"
           }
         },
         "fr": {
@@ -156196,7 +156196,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Firma DSF no válida (se esperaba «DSD »)"
+            "value": "No es un archivo DSF (falta «DSD »)"
           }
         },
         "fr": {
@@ -156243,7 +156243,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Firma FLAC no válida (se esperaba «fLaC», se ha encontrado «%@»)"
+            "value": "No es un archivo FLAC (se esperaba «fLaC», se ha encontrado «%@»)"
           }
         },
         "fr": {
@@ -156337,7 +156337,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Firma de Monkey's Audio no válida (se esperaba «MAC »)"
+            "value": "No es un archivo de Monkey’s Audio (falta «MAC »)"
           }
         },
         "fr": {
@@ -156384,7 +156384,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Firma de contenedor Ogg no válida (se esperaba «OggS»)"
+            "value": "No es un archivo Ogg (falta «OggS»)"
           }
         },
         "fr": {
@@ -156525,7 +156525,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Firma WAV no válida (se esperaba «RIFF»)"
+            "value": "No es un archivo WAV (falta «RIFF»)"
           }
         },
         "fr": {
@@ -156572,7 +156572,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Firma WavPack no válida (se esperaba «wvpk»)"
+            "value": "No es un archivo WavPack (falta «wvpk»)"
           }
         },
         "fr": {
@@ -160873,7 +160873,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La operación del llavero ha fallado con OSStatus %@."
+            "value": "El llavero ha devuelto el error %@."
           }
         },
         "fr": {
@@ -160920,7 +160920,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La operación del llavero ha fallado con el estado %@."
+            "value": "El llavero ha devuelto el error %@."
           }
         },
         "fr": {
@@ -162423,7 +162423,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last.fm autorizado"
+            "value": "Sesión iniciada en Last.fm"
           }
         },
         "fr": {
@@ -162658,7 +162658,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Error al canjear el token de Last.fm"
+            "value": "No se ha podido iniciar sesión en Last.fm"
           }
         },
         "fr": {
@@ -164773,7 +164773,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Biblioteca íntegra"
+            "value": "La biblioteca está en orden"
           }
         },
         "fr": {
@@ -164820,7 +164820,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Advertencia de integridad de la biblioteca"
+            "value": "Problemas en la biblioteca"
           }
         },
         "fr": {
@@ -165095,7 +165095,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solo biblioteca mantiene los cambios en SonoKeep. Si activas la escritura en archivos, SonoKeep guarda una instantánea antes de cambiar las etiquetas."
+            "value": "Solo biblioteca mantiene los cambios en SonoKeep. Si activas la escritura segura de etiquetas, SonoKeep guarda una instantánea antes de cambiar las etiquetas."
           }
         },
         "fr": {
@@ -165283,7 +165283,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El modo Solo biblioteca está activado. Desactívalo en Ajustes para trasladar archivos a la papelera."
+            "value": "El modo Solo biblioteca está activado. Activa la escritura segura de etiquetas en Ajustes ▸ General para trasladar archivos a la papelera."
           }
         },
         "fr": {
@@ -165377,7 +165377,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Modo Solo biblioteca: los cambios se guardan en la base de datos de SonoKeep y nunca modifican los archivos de audio en disco."
+            "value": "Modo Solo biblioteca: los cambios se guardan en la biblioteca de SonoKeep y nunca modifican los archivos de audio."
           }
         },
         "fr": {
@@ -166128,7 +166128,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Falta la base de datos (library.sqlite) en %@. Usa Nueva biblioteca para crear una."
+            "value": "Falta el archivo de la biblioteca (library.sqlite) en %@. Usa Nueva biblioteca para crear una."
           }
         },
         "fr": {
@@ -166457,7 +166457,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Coincidencia de metadatos"
+            "value": "Etiquetas parecidas"
           }
         },
         "fr": {
@@ -168684,7 +168684,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Emisiones en directo"
+            "value": "Emisoras en directo"
           }
         },
         "fr": {
@@ -168777,7 +168777,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "URL de la pantalla de salón copiada"
+            "value": "Enlace de la pantalla de salón copiado"
           }
         },
         "fr": {
@@ -168824,7 +168824,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Código QR de la pantalla web del salón"
+            "value": "Código QR de la pantalla de salón"
           }
         },
         "fr": {
@@ -170416,7 +170416,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Localiza picos de resonancia del canal auditivo, desequilibrios entre canales y pérdidas de subgraves por mal sellado con tonos de prueba sin chasquidos."
+            "value": "Reproduce tonos de prueba suaves para encontrar frecuencias que tus auriculares realzan demasiado, diferencias entre izquierda y derecha y falta de graves profundos."
           }
         },
         "fr": {
@@ -173610,7 +173610,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Joyas favoritas y muy valoradas"
+            "value": "Favoritas y muy valoradas que escuchas poco"
           }
         },
         "fr": {
@@ -176140,7 +176140,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El servidor de sincronización del Mac ya no está en marcha."
+            "value": "La sincronización del Mac ya no está en marcha."
           }
         },
         "fr": {
@@ -176938,7 +176938,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reserva manual"
+            "value": "Preajuste manual"
           }
         },
         "fr": {
@@ -176985,7 +176985,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reserva manual (prioridad 3)"
+            "value": "Preajuste manual (prioridad 3)"
           }
         },
         "fr": {
@@ -177032,7 +177032,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Preajuste manual de reserva"
+            "value": "Preajuste manual"
           }
         },
         "fr": {
@@ -179071,7 +179071,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Busca pistas afines en este Mac con huellas de audio calculadas en el dispositivo (analizadas: %@ de %@)."
+            "value": "Elegidas por cómo suenan las pistas (analizadas: %@ de %@)."
           }
         },
         "fr": {
@@ -185041,7 +185041,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cuadrante de ambiente y energía"
+            "value": "Ambiente y energía"
           }
         },
         "fr": {
@@ -185182,7 +185182,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Panel del cuadrante de ambiente y energía"
+            "value": "Panel de ambiente y energía"
           }
         },
         "fr": {
@@ -185793,7 +185793,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unidades montadas:"
+            "value": "Unidades conectadas:"
           }
         },
         "fr": {
@@ -189840,7 +189840,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La conversión nativa con CoreAudio ha fallado (%@) y ffmpeg no está instalado"
+            "value": "La conversión ha fallado (%@) y FFmpeg no está instalado"
           }
         },
         "fr": {
@@ -189981,7 +189981,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Decodificado sin errores (%@ frames)"
+            "value": "Sin errores de principio a fin (%@ muestras)"
           }
         },
         "fr": {
@@ -193974,7 +193974,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ninguna IR cargada"
+            "value": "Ningún archivo cargado"
           }
         },
         "fr": {
@@ -199437,7 +199437,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aún no has sincronizado ningún reproductor ni carpeta."
+            "value": "Aún no has sincronizado nada."
           }
         },
         "fr": {
@@ -201451,7 +201451,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aún no se han detectado líneas Filter válidas."
+            "value": "Aún no se han encontrado líneas de EQ."
           }
         },
         "fr": {
@@ -204824,7 +204824,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "CAMBIAR RUTAS, OPCIONAL (DE WINDOWS A MACOS)"
+            "value": "MÚSICA MOVIDA A UNA RUTA NUEVA (OPCIONAL)"
           }
         },
         "fr": {
@@ -205993,7 +205993,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sonido parecido, según el análisis en el dispositivo (%lld %%)"
+            "value": "Sonido parecido (%lld %%)"
           }
         },
         "fr": {
@@ -210083,7 +210083,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Puente OpenSubsonic (opcional)"
+            "value": "Servidor OpenSubsonic"
           }
         },
         "fr": {
@@ -211023,7 +211023,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Operador"
+            "value": "Condición"
           }
         },
         "fr": {
@@ -211352,7 +211352,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Optimizar base de datos"
+            "value": "Optimizar biblioteca"
           }
         },
         "fr": {
@@ -212243,7 +212243,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Error al organizar"
+            "value": "No se han podido organizar los archivos"
           }
         },
         "fr": {
@@ -213277,7 +213277,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El dispositivo de salida no admite un formato entero con signo de 24 bits verificado para DoP"
+            "value": "Este dispositivo de salida no admite el formato de 24 bits que necesita DoP."
           }
         },
         "fr": {
@@ -214074,7 +214074,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Retícula de fósforo verde P31 con trazo ámbar"
+            "value": "Pantalla de fósforo verde con trazo ámbar"
           }
         },
         "fr": {
@@ -216376,7 +216376,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Banda paramétrica %lld, %@"
+            "value": "Banda %lld, %@"
           }
         },
         "fr": {
@@ -221822,7 +221822,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reproducir joyas ocultas de álbumes"
+            "value": "Reproducir joyas ocultas (pistas que escuchas poco)"
           }
         },
         "fr": {
@@ -222997,7 +222997,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reproducir emisión"
+            "value": "Reproducir emisora"
           }
         },
         "fr": {
@@ -225379,7 +225379,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se reproduce un archivo comprimido con pérdida."
+            "value": "El propio archivo está en un formato con pérdida."
           }
         },
         "fr": {
@@ -229071,7 +229071,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se ha conservado el archivo existente de la unidad en %@; en su lugar se ha escrito %@."
+            "value": "Ya hay otro archivo en la unidad en %@; el nuevo se ha guardado como %@."
           }
         },
         "fr": {
@@ -229118,7 +229118,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se ha conservado la lista existente de la unidad en %@; en su lugar se ha escrito %@."
+            "value": "Ya hay otra lista en la unidad en %@; la nueva se ha guardado como %@."
           }
         },
         "fr": {
@@ -229165,7 +229165,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sin pausa: pistas seguidas del álbum"
+            "value": "Sin fundido: álbum sin pausas"
           }
         },
         "fr": {
@@ -232218,7 +232218,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Prioridad 1: el perfil del dispositivo de salida «%@» desactiva expresamente el EQ en este dispositivo. Tu preajuste manual (%@) se conserva."
+            "value": "Prioridad 1: la regla de la salida «%@» desactiva el EQ. Tu preajuste manual (%@) se conserva."
           }
         },
         "fr": {
@@ -232265,7 +232265,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Prioridad 1: el perfil del dispositivo de salida «%@» ha seleccionado «%@», con prioridad sobre las reglas de género y la reserva manual (%@)."
+            "value": "Prioridad 1: la regla de la salida «%@» ha elegido «%@», con prioridad sobre las reglas de género y el preajuste manual (%@)."
           }
         },
         "fr": {
@@ -238817,7 +238817,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Base de datos Library.sqlite de Swinsian 3 (solo lectura)"
+            "value": "La biblioteca de Swinsian 3 (Library.sqlite)"
           }
         },
         "fr": {
@@ -239192,7 +239192,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lee Library.sqlite en modo de solo lectura (valoraciones, reproducciones, favoritas, listas)."
+            "value": "Lee valoraciones, reproducciones, canciones favoritas y listas de Library.sqlite. El archivo de Swinsian no se modifica."
           }
         },
         "fr": {
@@ -239333,7 +239333,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Listo para controlarse desde el iPhone o el iPad en el puerto %@"
+            "value": "Listo para SonoKeep Remote en el puerto %@"
           }
         },
         "fr": {
@@ -239380,7 +239380,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Listo para tu colección local"
+            "value": "Listo para tu música"
           }
         },
         "fr": {
@@ -240219,7 +240219,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vuelve a conectar carpetas no disponibles, recupera instantáneas, verifica la base de datos y contacta con soporte."
+            "value": "Vuelve a conectar carpetas, deshaz cambios de etiquetas, comprueba tu biblioteca y contacta con soporte."
           }
         },
         "fr": {
@@ -242302,7 +242302,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se puede convertir sobre el mismo archivo de origen: %@"
+            "value": "La conversión habría reemplazado el archivo original, así que no se ha escrito nada: %@"
           }
         },
         "fr": {
@@ -242349,7 +242349,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se puede convertir sobre el mismo archivo de origen: %@"
+            "value": "La conversión habría reemplazado el archivo original, así que no se ha escrito nada: %@"
           }
         },
         "fr": {
@@ -242632,7 +242632,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se han escrito las estadísticas de reproducción de «%@»"
+            "value": "No se han escrito la valoración ni las reproducciones de «%@»"
           }
         },
         "fr": {
@@ -242867,7 +242867,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Coincidencia de expresión regular o grupo de captura"
+            "value": "Parte del texto que coincide con una expresión regular"
           }
         },
         "fr": {
@@ -246714,7 +246714,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quitar banda paramétrica %lld"
+            "value": "Quitar banda %lld"
           }
         },
         "fr": {
@@ -248453,7 +248453,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vuelve a abrir el asistente de configuración o carga la biblioteca de ejemplo sin conexión."
+            "value": "Vuelve a abrir el asistente de configuración o carga la biblioteca de ejemplo."
           }
         },
         "fr": {
@@ -249205,7 +249205,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sustituir asignación"
+            "value": "Sustituir función rápida"
           }
         },
         "fr": {
@@ -250990,7 +250990,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Restablecer todos los ajustes propios"
+            "value": "Restablecer todo"
           }
         },
         "fr": {
@@ -256337,7 +256337,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Renovar"
+            "value": "Nuevo token"
           }
         },
         "fr": {
@@ -256807,7 +256807,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Operador de la regla"
+            "value": "Condición de la regla"
           }
         },
         "fr": {
@@ -257558,7 +257558,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "DESFASE DE MUESTRAS"
+            "value": "DESFASE"
           }
         },
         "fr": {
@@ -259094,7 +259094,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Expulsar %@ con seguridad"
+            "value": "Expulsar %@"
           }
         },
         "fr": {
@@ -263677,7 +263677,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Perfil guardado · esperando reconexión"
+            "value": "Ajustes guardados · esperando al dispositivo"
           }
         },
         "fr": {
@@ -265863,7 +265863,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Categoría de contenido"
+            "value": "Qué elegir"
           }
         },
         "fr": {
@@ -268161,7 +268161,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hueco de la pista de partida, vacío"
+            "value": "Ninguna pista de partida elegida"
           }
         },
         "fr": {
@@ -274020,7 +274020,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sin pausa: pistas de un mismo archivo"
+            "value": "Sin fundido: las dos pistas están en un mismo archivo"
           }
         },
         "fr": {
@@ -274395,7 +274395,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Interludio corto respetado"
+            "value": "Sin fundido: interludio corto"
           }
         },
         "fr": {
@@ -279279,7 +279279,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seis controles de tono para el día a día. Pulsa Aplicar al EQ para oírlos: cada uno añade un filtro a tu EQ y, si hace falta, el nivel baja un poco para que los realces no distorsionen. Restablecer a 0 dB los quita."
+            "value": "Seis controles de tono para el día a día. Pulsa Aplicar al EQ para oírlos: cada uno añade una banda a tu EQ y, si hace falta, el nivel baja un poco para que los realces no distorsionen. Restablecer a 0 dB los quita."
           }
         },
         "fr": {
@@ -290024,7 +290024,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Iniciar servidor LAN"
+            "value": "Iniciar servidor"
           }
         },
         "fr": {
@@ -293024,7 +293024,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Detener emisión"
+            "value": "Detener emisora"
           }
         },
         "fr": {
@@ -294058,7 +294058,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "URL de la emisión (https://…)"
+            "value": "Dirección de la emisora (https://…)"
           }
         },
         "fr": {
@@ -294199,7 +294199,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Error de la emisión: %@"
+            "value": "Error de la emisora: %@"
           }
         },
         "fr": {
@@ -297907,7 +297907,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cambiar entre %lld ediciones locales agrupadas"
+            "value": "Cambiar entre las %lld ediciones de este álbum"
           }
         },
         "fr": {
@@ -299874,7 +299874,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Estudio de letras sincronizadas (.lrc)"
+            "value": "Estudio de letras sincronizadas"
           }
         },
         "fr": {
@@ -301753,7 +301753,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Etiquetar desde el nombre de archivo (patrón «%@»)"
+            "value": "Etiquetar desde el nombre de archivo «%@»"
           }
         },
         "fr": {
@@ -302599,7 +302599,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Límite de almacenamiento"
+            "value": "Espacio para la Bóveda de viaje"
           }
         },
         "fr": {
@@ -304808,7 +304808,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se ha podido leer la base de datos de la biblioteca."
+            "value": "No se ha podido leer el archivo de la biblioteca."
           }
         },
         "fr": {
@@ -306861,7 +306861,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esto también elimina de este Mac los datos de adquisición."
+            "value": "Esto también elimina tu nota sobre la procedencia del álbum."
           }
         },
         "fr": {
@@ -308660,7 +308660,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Puente tímbrico"
+            "value": "Sonido parecido"
           }
         },
         "fr": {
@@ -310680,7 +310680,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Intercambio de token"
+            "value": "Completar inicio de sesión"
           }
         },
         "fr": {
@@ -313775,7 +313775,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se ha detectado un salto en la numeración o un número de pista duplicado"
+            "value": "Faltan números de pista o están repetidos"
           }
         },
         "fr": {
@@ -316532,7 +316532,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los datos comprimidos del ZIP están incompletos"
+            "value": "El archivo ZIP está incompleto"
           }
         },
         "fr": {
@@ -321597,7 +321597,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Formato de archivo no reconocido (se esperaba %@, se ha encontrado %@)."
+            "value": "Este no es el tipo de archivo correcto (se esperaba %@, se ha encontrado %@)."
           }
         },
         "fr": {
@@ -322060,7 +322060,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esquema de URL no compatible: %@ (se esperaba sonokeep://)"
+            "value": "SonoKeep no puede abrir este tipo de enlace: %@ (debe empezar por sonokeep://)"
           }
         },
         "fr": {
@@ -322107,7 +322107,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Método de compresión ZIP %1$@ no compatible para «%2$@»"
+            "value": "SonoKeep no reconoce la compresión ZIP (%1$@) de «%2$@»"
           }
         },
         "fr": {
@@ -323040,7 +323040,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se permiten hasta 4 comandos distintos y aptos en la barra de herramientas."
+            "value": "Elige hasta 4 comandos distintos para la barra de herramientas."
           }
         },
         "fr": {
@@ -329857,7 +329857,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Semanal (168 horas)"
+            "value": "Cada semana"
           }
         },
         "fr": {
@@ -330555,7 +330555,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se ha podido iniciar el servidor de sincronización Wi-Fi"
+            "value": "No se ha podido iniciar la sincronización por Wi-Fi"
           }
         },
         "fr": {
@@ -334079,7 +334079,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tus favoritas más escuchadas"
+            "value": "Las pistas que más escuchas"
           }
         },
         "fr": {
@@ -334173,7 +334173,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El archivo ZIP está dañado en «%1$@» (CRC-32 esperado %2$@, obtenido %3$@)"
+            "value": "«%1$@» está dañado dentro del archivo ZIP (suma de comprobación esperada %2$@, obtenida %3$@)"
           }
         },
         "fr": {
@@ -334314,7 +334314,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El contenido del ZIP ocupa mucho más de lo previsto (posible bomba ZIP)"
+            "value": "El archivo ZIP ocuparía un tamaño sospechoso, así que no se ha descomprimido"
           }
         },
         "fr": {
@@ -334408,7 +334408,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Al archivo ZIP «%@» le falta la parte final"
+            "value": "El archivo ZIP «%@» está dañado o incompleto"
           }
         },
         "fr": {
@@ -334549,7 +334549,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "«%@» está comprimido de forma sospechosa dentro del ZIP (posible bomba ZIP)"
+            "value": "«%@» ocuparía un tamaño sospechoso al descomprimirse, así que no se ha extraído del ZIP"
           }
         },
         "fr": {
@@ -334596,7 +334596,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El archivo ZIP intenta salir de la carpeta (Zip-Slip): «%@»"
+            "value": "El archivo ZIP contiene una ruta no segura: «%@»"
           }
         },
         "fr": {
@@ -334690,7 +334690,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El archivo ZIP usa una ruta no segura: «%@»"
+            "value": "El archivo ZIP contiene una ruta no segura: «%@»"
           }
         },
         "fr": {
@@ -334761,7 +334761,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIP 文件在“%@”处已损坏"
+            "value": "ZIP 归档在“%@”处已损坏"
           }
         }
       }
@@ -334831,7 +334831,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Archivo de 0 bytes"
+            "value": "El archivo está vacío"
           }
         },
         "fr": {
@@ -336522,7 +336522,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se necesita ffmpeg para el ajuste permanente de ganancia"
+            "value": "Se necesita FFmpeg para cambiar permanentemente el volumen de un archivo"
           }
         },
         "fr": {
@@ -336569,7 +336569,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Error en el ajuste permanente de ganancia con ffmpeg: %@"
+            "value": "FFmpeg no ha podido cambiar el volumen del archivo: %@"
           }
         },
         "fr": {
@@ -336616,7 +336616,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se ha encontrado ffmpeg en PATH ni en /opt/homebrew/bin; instala ffmpeg para codificar %@."
+            "value": "No se ha encontrado FFmpeg. Instálalo para convertir a %@."
           }
         },
         "fr": {
@@ -343452,7 +343452,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Indexando créditos"
+            "value": "Leyendo créditos"
           }
         },
         "fr": {
@@ -346134,7 +346134,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "«%@» se eliminará en este Mac y en los dispositivos iOS enlazados la próxima vez que se sincronicen por Wi-Fi."
+            "value": "«%@» se eliminará en este Mac, y en tu iPhone y tu iPad la próxima vez que se sincronicen."
           }
         },
         "fr": {
@@ -348108,7 +348108,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Consola de tono de 6 bandas, importar y exportar texto de EqualizerAPO, barrido de resonancias del oído"
+            "value": "Seis controles de tono, importación y exportación de EqualizerAPO y búsqueda de resonancias del oído"
           }
         },
         "fr": {
