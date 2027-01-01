@@ -37073,43 +37073,43 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keine Aussage möglich. Oberhalb von %@ gibt es keine Musik, sie läuft aber allmählich aus statt abrupt abzubrechen, wie bei leisen oder akustischen Hi-Res-Aufnahmen."
+            "value": "Keine Aussage möglich. Oberhalb von %@ gibt es kaum noch Klang, er läuft aber allmählich aus statt abrupt abzubrechen, wie bei leisen oder akustischen Hi-Res-Aufnahmen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Can’t tell. There is no music above %@, but it fades gradually instead of stopping sharply, as quiet or acoustic hi-res recordings do."
+            "value": "Can’t tell. There is hardly any sound above %@, but it fades gradually instead of stopping sharply, as quiet or acoustic hi-res recordings do."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se puede saber. No hay música por encima de %@, pero se desvanece poco a poco en lugar de cortarse de golpe, como en las grabaciones Hi-Res suaves o acústicas."
+            "value": "No se puede saber. Apenas hay sonido por encima de %@, pero se desvanece poco a poco en lugar de cortarse de golpe, como en las grabaciones Hi-Res suaves o acústicas."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Impossible à dire. Il n’y a pas de musique au-dessus de %@, mais elle s’atténue progressivement au lieu de s’arrêter net, comme dans les enregistrements Hi-Res calmes ou acoustiques."
+            "value": "Impossible à dire. Il n’y a presque plus de son au-dessus de %@, mais il s’atténue progressivement au lieu de s’arrêter net, comme dans les enregistrements Hi-Res calmes ou acoustiques."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "判定できません。%@より上に音楽成分はありませんが、急に途切れずになだらかに減衰しています。静かな曲やアコースティックのハイレゾ録音に見られる特徴です。"
+            "value": "判定できません。%@より上に音はほとんどありませんが、急に途切れずになだらかに減衰しています。静かな曲やアコースティックのハイレゾ録音に見られる特徴です。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "판단할 수 없습니다. %@ 위로는 음악이 없지만, 갑자기 끊기지 않고 서서히 사라집니다. 조용하거나 어쿠스틱한 고해상도 녹음에서 흔한 모습입니다."
+            "value": "판단할 수 없습니다. %@ 위로는 소리가 거의 없지만, 갑자기 끊기지 않고 서서히 사라집니다. 조용하거나 어쿠스틱한 고해상도 녹음에서 흔한 모습입니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法判断。%@ 以上没有音乐内容，但频谱是逐渐衰减，而不是突然截止。安静或原声的高解析度录音常是如此。"
+            "value": "无法判断。%@ 以上几乎没有声音，但频谱是逐渐衰减，而不是突然截止。安静或原声的高解析度录音常是如此。"
           }
         }
       }
@@ -86886,43 +86886,43 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hi-Res-Audio (%@) mit echtem Inhalt bis %@, mehr als eine CD speichern kann."
+            "value": "Hi-Res-Audio (%@) mit Klang bis %@, mehr als eine CD speichern kann."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hi-res %@ audio with real content up to %@, above what a CD can hold."
+            "value": "Hi-res %@ audio with sound up to %@, above what a CD can hold."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Audio Hi-Res %@ con contenido real hasta %@, por encima de lo que cabe en un CD."
+            "value": "Audio Hi-Res %@ con sonido hasta %@, por encima de lo que cabe en un CD."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Audio Hi-Res %@ avec un contenu réel jusqu’à %@, au-delà de ce qu’un CD peut contenir."
+            "value": "Audio Hi-Res %@ avec du son jusqu’à %@, au-delà de ce qu’un CD peut contenir."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@のハイレゾ音源で、%@まで実際の信号があります。CDに収まる範囲を超えています。"
+            "value": "%@のハイレゾ音源で、%@まで音があります。CDに収まる範囲を超えています。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 고해상도 오디오이며 실제 신호가 %2$@까지 있습니다. CD에 담을 수 있는 범위를 넘습니다."
+            "value": "%1$@ 고해상도 오디오이며 소리가 %2$@까지 있습니다. CD에 담을 수 있는 범위를 넘습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 高解析度音频，实际内容延伸至 %@，超出 CD 所能容纳的范围。"
+            "value": "%@ 高解析度音频，声音延伸至 %@，超出 CD 所能容纳的范围。"
           }
         }
       }
@@ -145758,43 +145758,43 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vermutlich hochgerechnet: Der Klang endet an der Grenze einer CD"
+            "value": "Vermutlich hochgerechnet: Der Klang endet früh, wie bei einer Datei in geringerer Qualität"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Probably upsampled: the sound stops at the limit of a CD"
+            "value": "Probably upsampled: the sound stops early, as in a file of lower quality"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Probablemente sobremuestreado: el sonido se corta en el límite de un CD"
+            "value": "Probablemente sobremuestreado: el sonido se corta pronto, como en un archivo de menor calidad"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Probablement suréchantillonné : le son s’arrête à la limite d’un CD"
+            "value": "Probablement suréchantillonné : le son s’arrête tôt, comme dans un fichier de qualité inférieure"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "おそらくアップサンプリング：音がCDの上限で途切れます"
+            "value": "おそらくアップサンプリング：より低い品質のファイルのように、音が早めに途切れます"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "업샘플링된 것으로 보임: 소리가 CD의 한계에서 끊김"
+            "value": "업샘플링된 것으로 보임: 더 낮은 음질의 파일처럼 소리가 일찍 끊김"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "很可能经过升频：声音在 CD 的上限处截止"
+            "value": "很可能经过升频：声音过早截止，与较低音质的文件一样"
           }
         }
       }
@@ -186480,43 +186480,43 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verdacht auf unechtes Hi-Res-Audio %@ (%@). Der Klang bricht bei %@ abrupt ab, wie bei einer Datei in CD-Qualität, die auf eine höhere Rate umgewandelt wurde."
+            "value": "Verdacht auf unechtes Hi-Res-Audio %@ (%@). Der Klang bricht bei %@ abrupt ab, wie bei einer Datei in geringerer Qualität, die auf eine höhere Rate umgewandelt wurde."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Suspected fake hi-res %@ audio (%@). The sound stops sharply at %@, as it does when a CD-quality file is converted to a higher rate."
+            "value": "Suspected fake hi-res %@ audio (%@). The sound stops sharply at %@, as it does when a file of lower quality is converted to a higher rate."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Posible falso Hi-Res %@ (%@). El sonido se corta bruscamente en %@, como ocurre al convertir un archivo con calidad de CD a una frecuencia superior."
+            "value": "Posible falso Hi-Res %@ (%@). El sonido se corta bruscamente en %@, como ocurre al convertir un archivo de menor calidad a una frecuencia superior."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Faux audio Hi-Res %@ suspecté (%@). Le son s’arrête net à %@, comme lorsqu’un fichier de qualité CD est converti à une fréquence supérieure."
+            "value": "Faux audio Hi-Res %@ suspecté (%@). Le son s’arrête net à %@, comme lorsqu’un fichier de qualité inférieure est converti à une fréquence supérieure."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "偽のハイレゾ%@音源の疑いがあります（%@）。CD品質のファイルを高いレートに変換した場合のように、%@で音が急に途切れています。"
+            "value": "偽のハイレゾ%@音源の疑いがあります（%@）。より低い品質のファイルを高いレートに変換した場合のように、%@で音が急に途切れています。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "가짜 고해상도 %@ 오디오로 의심됩니다(%@). CD 음질 파일을 더 높은 샘플 레이트로 변환했을 때처럼 소리가 %@에서 갑자기 끊깁니다."
+            "value": "가짜 고해상도 %@ 오디오로 의심됩니다(%@). 더 낮은 음질의 파일을 더 높은 샘플 레이트로 변환했을 때처럼 소리가 %@에서 갑자기 끊깁니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "疑似假高解析度 %@ 音频（%@）。频谱在 %@ 处突然截止，与 CD 音质文件转换为更高采样率时一样。"
+            "value": "疑似假高解析度 %@ 音频（%@）。频谱在 %@ 处突然截止，与较低音质的文件转换为更高采样率时一样。"
           }
         }
       }
