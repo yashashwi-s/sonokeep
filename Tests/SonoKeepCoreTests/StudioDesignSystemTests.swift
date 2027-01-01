@@ -1408,7 +1408,7 @@ final class StudioDesignSystemTests: XCTestCase {
         XCTAssertEqual(try shown("\(2) of \(12_000) tracks", in: "fr"), "2 pistes sur " + number(12_000, in: "fr"))
         XCTAssertEqual(try shown("\(1) hours \(2) minutes \(1) seconds", in: "en"), "1 hour 2 minutes 1 second")
         XCTAssertEqual(try shown("\(2) hours \(1) minutes \(0) seconds", in: "de"), "2 Stunden 1 Minute 0 Sekunden")
-        XCTAssertEqual(try shown("\(1) local tracks across \(1) albums · 100% offline & private", in: "en"), "1 local track across 1 album · 100% offline & private")
+        XCTAssertEqual(try shown("\(1) local tracks across \(1) albums · 100% offline & private", in: "en"), "1 local track across 1 album · on this Mac")
     }
 
     func testMovementNamesDropTheNumberShownBesideThem() {

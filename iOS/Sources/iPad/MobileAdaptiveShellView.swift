@@ -264,6 +264,8 @@ public struct MobileAdaptiveShellView<
     public let nowPlayingState: IPadNowPlayingState
     public let nowPlayingActions: IPadNowPlayingActions
     public let playbackClock: MobilePlaybackClock?
+    /// The app shows one of its own sheets over this window, such as pairing with a Mac.
+    private let isSheetAbove: Bool
 
     public let onDropAudioURLs: ([URL]) -> Void
     public let onDropTracksToPlaylist: ([UUID], UUID) -> Void
@@ -313,6 +315,7 @@ public struct MobileAdaptiveShellView<
     @Environment(\.mobileSyncManager) private var syncManager
     @Environment(\.musicWorkspace) private var music
     @Environment(\.presentMusicWorkspace) private var presentMusicWorkspace
+    @Environment(\.showsMusicWorkspace) private var showsMusicWorkspace
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var sceneLibrary: MobileLibraryStore
 
@@ -362,6 +365,7 @@ public struct MobileAdaptiveShellView<
         nowPlayingState: IPadNowPlayingState = .empty,
         nowPlayingActions: IPadNowPlayingActions = IPadNowPlayingActions(),
         playbackClock: MobilePlaybackClock? = nil,
+        isSheetAbove: Bool = false,
         onDropAudioURLs: @escaping ([URL]) -> Void = { _ in },
         onDropTracksToPlaylist: @escaping ([UUID], UUID) -> Void = { _, _ in },
         onImportFromFiles: @escaping () -> Void = {},
@@ -393,6 +397,7 @@ public struct MobileAdaptiveShellView<
         self.nowPlayingState = nowPlayingState
         self.nowPlayingActions = nowPlayingActions
         self.playbackClock = playbackClock
+        self.isSheetAbove = isSheetAbove
         self.onDropAudioURLs = onDropAudioURLs
         self.onDropTracksToPlaylist = onDropTracksToPlaylist
         self.onImportFromFiles = onImportFromFiles
@@ -429,6 +434,7 @@ public struct MobileAdaptiveShellView<
                         workspace.forgetClosedSheets()
                     }
                 }
+                .modifier(HoldsPagesBelowSheet(isOpen: isSheetAbove || showsMusicWorkspace, workspace: workspace))
                 .environment(workspace)
                 .environment(\.nowPlayingLibrary, library)
                 .environment(\.mobileShellLayoutTier, tier)

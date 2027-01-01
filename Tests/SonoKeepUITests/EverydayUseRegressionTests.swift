@@ -944,4 +944,22 @@ final class EverydayUseRegressionTests: XCTestCase {
             }
         }
     }
+
+    /// The queue opened on the history at every later visit once the Listening Journal had been chosen in the menu, and Library
+    /// Health on the audio check, without looking for anything in the library.
+    func testAPageOpensOnWhatTheMenuAskedForOnlyOnce() {
+        let state = AppState(inMemory: true)
+        XCTAssertFalse(state.takeListeningJournalRequest())
+        XCTAssertFalse(state.takeIntegrityVerifierRequest())
+        for _ in 0..<2 {
+            state.openListeningJournal()
+            XCTAssertEqual(state.destination, .playQueue)
+            XCTAssertTrue(state.takeListeningJournalRequest())
+            XCTAssertFalse(state.takeListeningJournalRequest(), "The next visit is an ordinary one")
+            state.openAudioIntegrityVerifier()
+            XCTAssertEqual(state.destination, .libraryHealth)
+            XCTAssertTrue(state.takeIntegrityVerifierRequest())
+            XCTAssertFalse(state.takeIntegrityVerifierRequest(), "The next visit is an ordinary one")
+        }
+    }
 }

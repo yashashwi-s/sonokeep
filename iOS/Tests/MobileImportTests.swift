@@ -945,7 +945,7 @@ final class MobileImportTests: XCTestCase {
             failed: 0
         )
         XCTAssertTrue(summaryText.contains("Imported 1 song"))
-        XCTAssertTrue(summaryText.contains("Skipped 3 streaming or DRM-protected items"))
+        XCTAssertTrue(summaryText.contains("Skipped 3 streaming or protected songs"))
         XCTAssertFalse(summaryText.contains("storage space"))
 
         let fullText = AppleMusicAppImporter.formatSummaryMessage(

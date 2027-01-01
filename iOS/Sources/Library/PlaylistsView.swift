@@ -445,6 +445,7 @@ public struct ManualPlaylistDetailView: View {
     @ObservedObject private var store: MobileLibraryStore
     @StateObject private var change = LibraryChange()
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.isSidebarPage) private var isSidebarPage
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private struct SortRequest: Equatable {
@@ -806,8 +807,9 @@ public struct ManualPlaylistDetailView: View {
                 .confirmationDialog("Delete \"\(playlist.name)\"?", isPresented: $confirmingDelete, titleVisibility: .visible) {
                     Button("Delete \"\(playlist.name)\"", role: .destructive) {
                         change.perform(String(localized: "Couldn't delete this playlist")) {
+                            let goesBack = !isSidebarPage // the sidebar chooses the next page itself
                             try await store.deleteManualPlaylist(id: playlist.id)
-                            dismiss()
+                            if goesBack { dismiss() }
                         }
                     }
                     Button("Cancel", role: .cancel) {}
@@ -864,6 +866,7 @@ public struct SmartPlaylistDetailView: View {
     @ObservedObject private var store: MobileLibraryStore
     @StateObject private var change = LibraryChange()
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.isSidebarPage) private var isSidebarPage
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var showingEditor = false
@@ -997,8 +1000,9 @@ public struct SmartPlaylistDetailView: View {
                 .confirmationDialog("Delete \"\(playlist.name)\"?", isPresented: $confirmingDelete, titleVisibility: .visible) {
                     Button("Delete \"\(playlist.name)\"", role: .destructive) {
                         change.perform(String(localized: "Couldn't delete this smart playlist")) {
+                            let goesBack = !isSidebarPage // the sidebar chooses the next page itself
                             try await store.deleteSmartPlaylist(id: playlist.id)
-                            dismiss()
+                            if goesBack { dismiss() }
                         }
                     }
                     Button("Cancel", role: .cancel) {}

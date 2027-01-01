@@ -19,6 +19,29 @@ final class WindowPlace {
               let window = scene.keyWindow ?? scene.windows.first else { return true }
         return window.rootViewController?.presentedViewController != nil
     }
+
+    /// Puts the keyboard back into the search field of this window. After Return, or a tap on a song that was found, the
+    /// search is still on, so asking SwiftUI for it once more changes nothing.
+    func typeInSearchField() async {
+        // The page may only be opening, or the player closing.
+        for _ in 0..<8 {
+            try? await Task.sleep(for: .milliseconds(100))
+            guard let scene = session?.scene as? UIWindowScene else { return }
+            for window in scene.windows {
+                guard let field = Self.searchField(in: window) else { continue }
+                if field.isFirstResponder || field.becomeFirstResponder() { return }
+            }
+        }
+    }
+
+    static func searchField(in view: UIView) -> UISearchTextField? {
+        guard !view.isHidden else { return nil }
+        if let field = view as? UISearchTextField { return field }
+        for child in view.subviews {
+            if let field = searchField(in: child) { return field }
+        }
+        return nil
+    }
 }
 
 /// Whether a page is still on screen when something that was started there ends. SwiftUI does not say it, and a page
