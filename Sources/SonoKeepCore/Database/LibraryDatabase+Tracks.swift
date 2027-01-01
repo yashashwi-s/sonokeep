@@ -4673,7 +4673,10 @@ extension LibraryDatabase {
         var nodes: [Place: MutableNode] = [:]
 
         for track in tracks {
-            let place = Place(folder: (track.filePath as NSString).deletingLastPathComponent, sourceID: track.sourceID)
+            // Cutting off the file name here is much faster than the system's way. Only a path that ends with "/" needs that.
+            let cut = track.filePath.utf8.last == 0x2F ? nil : track.filePath.utf8.lastIndex(of: 0x2F)
+            let folder = cut.map { String(track.filePath[...$0]) } ?? (track.filePath as NSString).deletingLastPathComponent
+            let place = Place(folder: folder, sourceID: track.sourceID)
             if let known = nodes[place] {
                 known.directCount += 1
                 if track.isOffline { known.offlineCount += 1 }
