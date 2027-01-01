@@ -590,6 +590,7 @@ public struct MasterFingerprintAnalyzer: Sendable {
             }
 
             // BroadcastLoudnessDetector floors silent TP at -96 dBTP; fall back to samplePeakDBFS below that floor.
+            loudnessDetector.finishTruePeaks()
             let rawTruePeak = Double(loudnessDetector.truePeakDBTP)
             let truePeakDBTP: Double
             if samplePeak <= MasterFingerprintAnalyzer.levelFloorLinear {
