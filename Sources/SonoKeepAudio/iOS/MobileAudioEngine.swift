@@ -3025,6 +3025,12 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     /// Pre-opens `track` on the dedicated background preload queue so the active stream
     /// transitions gaplessly without ever contending with the active PCM decode loop.
     public func preloadNextTrack(_ track: Track?) {
+        preloadNextTrack(track, triesAgain: true)
+    }
+
+    /// - Parameter triesAgain: a song that could not be opened is asked for once more. Its file may have been away
+    ///   only for that moment, and nobody else would ask for it before the playing song is over.
+    private func preloadNextTrack(_ track: Track?, triesAgain: Bool) {
         requestedNextSong = track
         guard let stream = activeStreamBox.current() else { return }
         let request = changeWantedNextSong()
@@ -3059,7 +3065,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         let transitionConfig = self.transitionIntelligenceSettings
         stream.chooseCrossfade(enabled: crossfadeEnabled, durationSeconds: crossfadeDurationSeconds)
         let accessResolver = self.securityScopedAccessResolver
-        preloadQueue.async {
+        preloadQueue.async { [weak self] in
             guard wantedNextSong.load(ordering: .acquiring) == request else { return }
             let nextAccessLease = accessResolver?(track.filePath)
             var leaseTransferredToStream = false
@@ -3140,6 +3146,13 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                 wakeCondition.unlock()
             } catch {
                 stream.clearPreloadedNext()
+                guard triesAgain else { return }
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .seconds(1))
+                    // Another song, a stop or a practice loop came meanwhile.
+                    guard let self, self.wantedNextSong.load(ordering: .acquiring) == request else { return }
+                    self.preloadNextTrack(self.songToFollow, triesAgain: false)
+                }
             }
         }
     }
