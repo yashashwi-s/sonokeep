@@ -34,7 +34,7 @@ Every repair marked "doubted" was read by a second reader who tried to disprove 
 
 ## Being worked on since 18:52 (please take something else)
 
-Songs twice after pairing; second reader for the queue of the Mac.
+Songs twice after pairing.
 
 ## Still open
 
