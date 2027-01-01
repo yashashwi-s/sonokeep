@@ -3111,6 +3111,11 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             let existingPendingIDs = Set(pendingDeletions.map(\.trackID))
             for protectedID in decision.protectedFromSilentDelete where !existingPendingIDs.contains(protectedID) {
                 guard let track = localTracksByID[protectedID] else { continue }
+                // The listener's own file, from before pairing. It would go with this row, the only one that still has it.
+                if !Self.hasFileOfASync(track) {
+                    let rows = try await database.fetchTracks(filePath: track.filePath)
+                    if rows.count < 2 { continue }
+                }
                 pendingDeletions.append(MobilePendingDeletion(
                     trackID: track.id,
                     title: track.displayTitle,
@@ -3280,6 +3285,14 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         return unchosen.count
     }
 
+    /// A sync names its files after their content. A file that was put on this device in another way has another name.
+    nonisolated static func hasFileOfASync(_ song: Track) -> Bool {
+        let name = URL(fileURLWithPath: song.filePath).deletingPathExtension().lastPathComponent
+        if name.hasSuffix("-aac256") || name == song.contentSHA256 { return true }
+        // The content can have changed since, for example by tags that were written into the file.
+        return name.count == 64 && name.allSatisfy { $0.isHexDigit }
+    }
+
     /// Of `songs`, which the Mac no longer lists, those that a sync brought here and that are not chosen any more. A song
     /// that is still chosen can be missing because its drive is not connected to the Mac. Files that were on this device
     /// before have other names, and a sync with the same music uses them: they are never offered.
@@ -3305,12 +3318,15 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     /// Mac with the next sync. One that is in the queue of the player waits for a later sync.
     private func joinOwnCopies(from peerID: String) async -> Bool {
         guard let inPlayer = songsOfPlayer?() else { return false }
+        // Removed on the Mac, and the answer is still open. Joined now, the answer would take the listener's own file.
+        let asked = Set(pendingDeletions.map(\.trackID))
         let fromMac = persistedState.peerMetadata[peerID]?.syncedTrackIDs ?? []
         var ofRemovedMacs = Set<UUID>()
         for mac in (persistedState.removedMacs ?? [:]).values { ofRemovedMacs.formUnion(mac.trackIDs ?? []) }
         guard let found = try? await database.ownCopiesOfMacSongs(from: peerID) else { return false }
         let pairs = found.filter { own, macs in
             fromMac.contains(macs) && !fromMac.contains(own) && !ofRemovedMacs.contains(own) && !inPlayer.contains(own)
+                && !asked.contains(macs)
         }
         guard !pairs.isEmpty else { return false }
         // First the entries of the playlists, on the disk too: when the app ends in between, the next sync corrects them, but not
