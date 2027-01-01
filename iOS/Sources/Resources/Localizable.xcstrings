@@ -162632,6 +162632,52 @@
         }
       }
     },
+    "Save a copy before you delete SonoKeep. Deleting the app also removes this library with its ratings and playlists, and the songs stored in the app. The copy contains no music.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sichere eine Kopie, bevor du SonoKeep löschst. Mit der App verschwinden auch diese Mediathek mit ihren Bewertungen und Playlists und die Titel, die in der App gespeichert sind. Die Kopie enthält keine Musik."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save a copy before you delete SonoKeep. Deleting the app also removes this library with its ratings and playlists, and the songs stored in the app. The copy contains no music."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda una copia antes de eliminar SonoKeep. Al eliminar la app también se borran esta biblioteca, con sus valoraciones y listas, y las canciones guardadas en la app. La copia no contiene música."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrez une copie avant de supprimer SonoKeep. Supprimer l’app efface aussi cette bibliothèque, avec ses notes et ses listes de lecture, ainsi que les morceaux stockés dans l’app. La copie ne contient pas de musique."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeepを削除する前に、コピーを保存してください。Appを削除すると、このライブラリの評価とプレイリスト、App内に保存されている曲も削除されます。コピーに音楽は含まれません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep을 삭제하기 전에 사본을 저장하세요. 앱을 삭제하면 별점과 플레이리스트가 담긴 이 라이브러리와 앱에 저장된 노래도 삭제됩니다. 사본에는 음악이 포함되지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除 SonoKeep 之前，请先保存一份副本。删除 App 会同时删除此资料库及其评分和播放列表，以及存储在 App 中的歌曲。副本不包含音乐。"
+          }
+        }
+      }
+    },
     "Save a position in Now Playing to return to it here.": {
       "localizations": {
         "de": {
@@ -169127,6 +169173,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "分享歌曲文件"
+          }
+        }
+      }
+    },
+    "Share a Copy of the Library File": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopie der Mediathek-Datei teilen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share a Copy of the Library File"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartir una copia del archivo de biblioteca"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partager une copie du fichier de bibliothèque"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ライブラリファイルのコピーを共有"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "라이브러리 파일 사본 공유"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享资料库文件的副本"
           }
         }
       }
