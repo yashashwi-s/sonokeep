@@ -286,7 +286,7 @@ public actor MusicBrainzClient {
             terms.append("artist:\"\(Self.escapeLucenePhrase(artist))\"")
         }
         if let album = album?.trimmingCharacters(in: .whitespacesAndNewlines), !album.isEmpty {
-            terms.append("release:\"\(Self.escapeLucenePhrase(album))\"")
+            terms.append("release:\"\(Self.escapeLucenePhrase(Self.albumToAskFor(album)))\"")
         }
         guard !terms.isEmpty else {
             return []
@@ -395,7 +395,7 @@ public actor MusicBrainzClient {
             terms.append("barcode:\(Self.escapeLucene(barcode))")
         }
         if let album = album?.trimmingCharacters(in: .whitespacesAndNewlines), !album.isEmpty {
-            terms.append("release:\"\(Self.escapeLucenePhrase(album))\"")
+            terms.append("release:\"\(Self.escapeLucenePhrase(Self.albumToAskFor(album)))\"")
         }
         if let artist = artist?.trimmingCharacters(in: .whitespacesAndNewlines), !artist.isEmpty {
             terms.append("artist:\"\(Self.escapeLucenePhrase(artist))\"")
@@ -647,6 +647,11 @@ public actor MusicBrainzClient {
             out.append(ch)
         }
         return out
+    }
+
+    /// "The Wall (CD 2)" is one release called "The Wall" there, and a search for the whole name finds nothing.
+    private static func albumToAskFor(_ album: String) -> String {
+        AlbumGrouper.stripDiscSuffix(from: album).baseTitle
     }
 
     internal static func escapeLucenePhrase(_ value: String) -> String {
