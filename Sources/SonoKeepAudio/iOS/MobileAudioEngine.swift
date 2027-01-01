@@ -128,6 +128,8 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
     private var loopEndFrame: Int64?
     private var loopStartSeconds: Double = 0.0
     private var loopSeam = LoopSeam()
+    /// The next song is being converted already, but its first frame has not been returned yet. See `framesUntilNextSong`.
+    private var pendingJoin: (finished: Track, startSeconds: Double)?
 
     // Bounded scratch buffers for crossfade overlap blending (~32 KB total)
     private var scratchPrimaryL: [Float] = []
@@ -360,6 +362,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
         try primaryDecoder.seek(toSeconds: clamped)
         loopSeam.reset()
         primaryResampler.reset()
+        pendingJoin = nil
         primaryOutputFramesProduced = Int64((clamped * outputSampleRate).rounded())
         endFadeStartFrame = nil
         endFadeGain = 1.0
@@ -424,6 +427,8 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
             let remainingInRequest = maxFrames - totalProduced
             let dstL = left.advanced(by: totalProduced)
             let dstR = right.advanced(by: totalProduced)
+
+            if loopStartFrame != nil || crossfadeActive { announceJoin(afterReading: 0, until: totalProduced, in: &transitions) }
 
             // Sample-accurate B-exclusive practice loop enforcement (suppresses crossfade and preload handoff)
             if let lStart = loopStartFrame, let lEnd = loopEndFrame, lEnd > lStart {
@@ -722,7 +727,9 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                 from: primaryDecoder,
                 left: dstL,
                 right: dstR,
-                maxOutputFrames: chunkRequest
+                maxOutputFrames: chunkRequest,
+                openNext: !stopAtEndOfCurrentTrack && trimOutFrames == 0 && nextDecoder != nil
+                    ? { [unowned self] in openNextForJoin() } : nil
             )
 
             let hitTrimBoundary = trimOutFrames > 0 && primaryDecoder.currentFrame >= effectivePrimaryTotalFrames
@@ -739,49 +746,27 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                 }
                 totalProduced += readCount
                 primaryOutputFramesProduced += Int64(readCount)
+                announceJoin(afterReading: readCount, until: totalProduced, in: &transitions)
                 if !hitTrimBoundary {
                     continue
                 }
             }
+            announceJoin(afterReading: 0, until: totalProduced, in: &transitions)
 
             if primaryFileWentAway { throw SonoKeepError.fileNotFound(primaryTrack.filePath) }
 
             // Primary track reached exact EOF or trimmed trailing silence boundary!
-            if !stopAtEndOfCurrentTrack,
-               let nTrack = nextTrack,
-               let nDec = nextDecoder,
-               let nRes = nextResampler {
+            if !stopAtEndOfCurrentTrack, nextTrack != nil, nextDecoder != nil, nextResampler != nil {
                 // TRUE GAPLESS PROMOTION: zero silence frames, immediate continuation!
-                let oldDecoder = primaryDecoder
-                let oldRelease = primaryAccessRelease
-                let finished = primaryTrack
-                let promotedStartSeconds = Double(nextStartFrame) / max(1.0, nDec.format.sampleRate)
-                primaryTrack = nTrack
-                hasOutdatedNextSong = true
-                primaryDecoder = nDec
-                primaryResampler = nRes
-                primaryAccessRelease = nextAccessRelease
-                primaryOutputFramesProduced = outputFrames(of: nextStartFrame, in: nDec)
-                nextTrack = nil
-                nextDecoder = nil
-                nextResampler = nil
-                nextAccessRelease = nil
-                nextTransitionPlan = nil
-                nextStartFrame = 0
-                loopStartFrame = nil
-                loopEndFrame = nil
-                loopStartSeconds = 0.0
-                oldDecoder.close()
-                oldRelease?()
-
+                let join = promoteNextLocked()
                 transitions.append(
                     MobileGaplessTransition(
                         frameOffsetInBlock: totalProduced,
-                        finishedTrack: finished,
+                        finishedTrack: join.finished,
                         nextTrack: primaryTrack,
                         nextFormat: primaryDecoder.format,
                         wasCrossfaded: false,
-                        nextStartSeconds: promotedStartSeconds
+                        nextStartSeconds: join.startSeconds
                     )
                 )
                 continue
@@ -792,6 +777,62 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
         }
 
         return (totalProduced, transitions, hitFinalEOF)
+    }
+
+    /// Makes the queued song the current one, after the last frame of the one before.
+    private func promoteNextLocked(keepingConverter: Bool = false) -> (finished: Track, startSeconds: Double) {
+        guard let nTrack = nextTrack, let nDec = nextDecoder, let nRes = nextResampler else { return (primaryTrack, 0) }
+        let oldDecoder = primaryDecoder
+        let oldRelease = primaryAccessRelease
+        let finished = primaryTrack
+        let startSeconds = Double(nextStartFrame) / max(1.0, nDec.format.sampleRate)
+        primaryTrack = nTrack
+        hasOutdatedNextSong = true
+        primaryDecoder = nDec
+        if !keepingConverter { primaryResampler = nRes }
+        primaryAccessRelease = nextAccessRelease
+        primaryOutputFramesProduced = outputFrames(of: nextStartFrame, in: nDec)
+        nextTrack = nil
+        nextDecoder = nil
+        nextResampler = nil
+        nextAccessRelease = nil
+        nextTransitionPlan = nil
+        nextStartFrame = 0
+        loopStartFrame = nil
+        loopEndFrame = nil
+        loopStartSeconds = 0.0
+        oldDecoder.close()
+        oldRelease?()
+        return (finished, startSeconds)
+    }
+
+    /// The converter has taken the last frame of the current song and goes on with the queued one. Called inside a read.
+    private func openNextForJoin() -> (any PCMStreamDecoder)? {
+        guard !primaryFileWentAway, nextTrack != nil, nextResampler != nil, let next = nextDecoder,
+              next.format.sampleRate == primaryDecoder.format.sampleRate else { return nil }
+        pendingJoin = promoteNextLocked(keepingConverter: true)
+        return next
+    }
+
+    /// Says where the next song began once its first frame has been returned. A song can also end before the converter
+    /// has reached its beginning (`frames` is 0 then). It was played all the same.
+    private func announceJoin(afterReading frames: Int, until end: Int, in transitions: inout [MobileGaplessTransition]) {
+        guard let join = pendingJoin else { return }
+        let framesToGo = primaryResampler.framesUntilNextSong ?? 0
+        primaryOutputFramesProduced = Int64((join.startSeconds * outputSampleRate).rounded()) - Int64(framesToGo)
+        guard framesToGo <= 0 || frames == 0 else { return }
+        transitions.append(
+            MobileGaplessTransition(
+                frameOffsetInBlock: max(0, end + min(0, framesToGo)),
+                finishedTrack: join.finished,
+                nextTrack: primaryTrack,
+                nextFormat: primaryDecoder.format,
+                wasCrossfaded: false,
+                nextStartSeconds: join.startSeconds
+            )
+        )
+        pendingJoin = nil
+        primaryResampler.forgetNextSong()
     }
 
     /// How long the two songs overlap: at most 45 % of either, or a short next song would be over before it can be heard.
