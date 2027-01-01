@@ -13,6 +13,10 @@ final class ScanPaceTests: XCTestCase {
         var isMade: CheckedContinuation<Void, Never>?
     }
 
+    @MainActor private final class Showings {
+        var all: [(at: TimeInterval, wait: TimeInterval)] = []
+    }
+
     override func setUp() async throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepPace-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -36,6 +40,156 @@ final class ScanPaceTests: XCTestCase {
         XCTAssertFalse(pace.isDue(after: ScanPace.longestPause - 0.1, shortest: 0.9))
         XCTAssertTrue(pace.isDue(after: ScanPace.longestPause, shortest: 0.9))
         XCTAssertTrue(pace.isDue(after: 0, shortest: 0), "without a pause every batch is shown")
+    }
+
+    func testSongsThatAreDueLeaveTheWindowToAClick() {
+        let pace = ScanPace()
+        pace.noteClick(at: 100)
+        XCTAssertFalse(pace.isDue(after: 0.5, shortest: 0.9, now: 102), "the pause between two parts stays")
+        XCTAssertFalse(pace.isDue(after: 0.9, shortest: 0.9, now: 100.1))
+        XCTAssertFalse(pace.isDue(after: 1.7, shortest: 0.9, now: 100.9))
+        XCTAssertTrue(pace.isDue(after: 1.8, shortest: 0.9, now: 101))
+        XCTAssertTrue(pace.isDue(after: 0, shortest: 0, now: 100.1), "without a pause every batch is shown")
+        pace.noteClick(at: 102)
+        pace.finished(work: 0.01)
+        XCTAssertFalse(pace.isDue(after: 1, shortest: 0.9, now: 102.5), "the end of the last showing does not forget the click")
+    }
+
+    func testTheListAClickAskedForIsNotBegunAgain() {
+        let pace = ScanPace()
+        pace.noteClick(at: 100, asksForList: true)
+        pace.noteClick(at: 100.2, asksForList: true)
+        pace.listIsThere(at: 100.3)
+        XCTAssertFalse(pace.isDue(after: 2, shortest: 0.9, now: 102), "the second list is not there yet")
+        XCTAssertTrue(pace.isDue(after: 0.9 + ScanPace.longestRest, shortest: 0.9, now: 102), "but songs do not wait for ever")
+        pace.listIsThere(at: 102.5)
+        XCTAssertFalse(pace.isDue(after: 2.5, shortest: 0.9, now: 102.6), "the list is being drawn")
+        XCTAssertTrue(pace.isDue(after: 3.4, shortest: 0.9, now: 103.5))
+    }
+
+    /// A minute of a scan that reads a song every 20 milliseconds, with a click every so often. Returns when songs were shown.
+    private func showings(clickEvery pause: TimeInterval?) -> (shown: [TimeInterval], clicks: [TimeInterval]) {
+        let pace = ScanPace()
+        pace.finished(work: 0.25)
+        var shown: [TimeInterval] = [0], clicks: [TimeInterval] = []
+        for step in 1...3_000 {
+            let now = Double(step) * 0.02
+            if let pause, now - (clicks.last ?? 0) >= pause {
+                clicks.append(now)
+                pace.noteClick(at: now)
+            }
+            if pace.isDue(after: now - shown[shown.count - 1], shortest: 0.9, now: now) { shown.append(now) }
+        }
+        return (shown, clicks)
+    }
+
+    func testClicksDoNotKeepTheSongsAway() {
+        let quiet = showings(clickEvery: nil).shown
+        XCTAssertGreaterThanOrEqual(quiet.count, 29, "nobody clicks: every two seconds as before")
+
+        let busy = showings(clickEvery: 0.5).shown
+        let waits = zip(busy.dropFirst(), busy).map { $0 - $1 }
+        XCTAssertGreaterThanOrEqual(busy.count, 11)
+        XCTAssertLessThanOrEqual(waits.max() ?? 99, 2 + ScanPace.longestRest + 0.05)
+
+        let calm = showings(clickEvery: 3.1)
+        let disturbed = calm.clicks.filter { click in calm.shown.contains { $0 >= click && $0 < click + 0.95 } }
+        XCTAssertEqual(disturbed, [], "no songs come right after a click")
+        XCTAssertGreaterThanOrEqual(calm.shown.count, 19)
+    }
+
+    func testAPageAnAlbumAndASongTellTheScanOfTheClick() async {
+        let state = AppState(appDataDirectory: folder, inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.ensureBootstrapped()
+        let second = state.makeSecondaryBrowserState()
+        let model = AlbumGridViewModel()
+        let pace = state.scanPace
+        @MainActor func isHeldBack(by click: () -> Void) async -> Bool {
+            let isFree = await eventually { pace.isDue(after: 1, shortest: 0.9) }
+            XCTAssertTrue(isFree)
+            let before = ScanPace.now()
+            click()
+            return !pace.isDue(after: 1, shortest: 0.9, now: before)
+        }
+        state.destination = .allTracks
+        let withoutScan = await isHeldBack { state.destination = .genres }
+        XCTAssertFalse(withoutScan)
+        state.isScanning = true
+        let page = await isHeldBack { state.destination = .artists }
+        XCTAssertTrue(page)
+        let samePage = await isHeldBack { state.destination = .artists }
+        XCTAssertFalse(samePage)
+        let song = await isHeldBack { state.selectedTrackIDs = [UUID()] }
+        XCTAssertTrue(song)
+        let album = await isHeldBack { model.scheduleExpandAlbum(nil, appState: state) }
+        XCTAssertTrue(album)
+        let otherWindow = await isHeldBack { second.destination = .folders }
+        XCTAssertTrue(otherWindow)
+        state.isScanning = false
+    }
+
+    /// Clicks on pages in the real window while songs arrive, once as before and once with the rest after a click. The times are
+    /// only printed, because they say nothing about a shared machine. What is checked is that no songs arrive right after a click.
+    func testHowLongTheWindowStandsStillAfterAClickDuringAScan() async throws {
+        let songs = MacRobot.songs(4_000)
+        for rests in [false, true] {
+            let robot = try await MacRobot(tracks: Array(songs[..<3_000]))
+            let state = robot.state
+            state.isScanning = true
+            // Nobody tells a pace of its own about the clicks.
+            let pace = rests ? state.scanPace : ScanPace()
+            let showings = Showings()
+            let scan = Task { @MainActor in
+                var next = 3_000
+                var last = ScanPace.now()
+                while !Task.isCancelled, next < songs.count {
+                    let wait = ScanPace.now() - last
+                    if pace.isDue(after: wait, shortest: 0.9) {
+                        last = ScanPace.now()
+                        showings.all.append((at: last, wait: wait))
+                        let batch = Array(songs[next..<min(next + 60, songs.count)])
+                        next += 60
+                        pace.show(in: state) {
+                            state.publishIncrementalScanBatch(batch, refreshedStats: nil, isFirstPlayableBatch: false)
+                        }
+                    }
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+            }
+            var clicks: [TimeInterval] = []
+            var longest: [Int] = []
+            let pages: [SidebarDestination] = [.artists, .allTracks, .albums, .genres]
+            for page in pages {
+                await robot.settle(0.7)
+                let click = ScanPace.now()
+                clicks.append(click)
+                state.destination = page
+                var standstill: TimeInterval = 0
+                var last = click
+                repeat {
+                    await robot.settle(0.001)
+                    let now = ScanPace.now()
+                    standstill = max(standstill, now - last)
+                    last = now
+                } while last < click + ScanPace.restAfterClick
+                longest.append(Int(standstill * 1_000))
+            }
+            scan.cancel()
+            await scan.value
+            state.isScanning = false
+            await state.finishMakingLists()
+            robot.close()
+
+            let shown = showings.all
+            let soonAfterClick = shown.filter { showing in
+                clicks.contains { showing.at >= $0 && showing.at < $0 + ScanPace.restAfterClick }
+            }
+            print("CLICK DURING A SCAN, \(rests ? "with rest" : "as before"): longest standstill \(longest) ms, songs came \(shown.count) times, \(soonAfterClick.count) right after a click")
+            guard rests else { continue }
+            // On a very slow machine songs may have waited as long as they ever do.
+            let tooSoon = soonAfterClick.filter { $0.wait < ScanPace.longestRest }
+            XCTAssertEqual(tooSoon.count, 0, "\(shown), \(clicks)")
+        }
     }
 
     func testTheNextSongsWaitUntilTheLastOnesAreOnScreen() async {
