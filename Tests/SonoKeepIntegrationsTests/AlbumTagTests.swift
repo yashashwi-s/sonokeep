@@ -290,6 +290,33 @@ final class AlbumTagTests: XCTestCase {
         XCTAssertEqual(fit.release.id, Self.releaseID)
     }
 
+    func testAdditionsInNamesDoNotMatter() async throws {
+        let tracks = songs(Self.blue, album: "Kind of Blue (Remastered) [320 kbps]") { song, _ in song.title += " (Remastered 2009)" }
+        let group = try onlyGroup(tracks), service = Service([Self.kindOfBlue])
+        let (fit, _) = try await bestPlan(service, group)
+        XCTAssertEqual(tracks.map { fit.places[$0.id] }, [0, 1, 2, 3, 4])
+        XCTAssertTrue(fit.isSure(for: group))
+        XCTAssertEqual(AlbumTagGrouper.withoutAdditions("(What's the Story) Morning Glory?"), "Morning Glory?")
+        XCTAssertEqual(AlbumTagGrouper.withoutAdditions("[Untitled]"), "[Untitled]")
+    }
+
+    func testWhatWasFoundStaysWhenTheServiceStopsAnswering() async throws {
+        let other = Service.Release(id: Self.otherID, title: "Kind of Blue", artist: "Miles Davis", date: "1997", discs: [Self.blue + [("Take 2", 300)]])
+        let group = try onlyGroup(songs(Self.blue + [("My Demo", 50)]))
+        let busy = LockedBox(false)
+        let service = Service([Self.kindOfBlue, other])
+        let http = MockHTTPClient { request in
+            let asksForRelease = request.url?.path.contains("/release/") == true
+            if busy.value { return HTTPResponse(statusCode: 503) }
+            if asksForRelease { busy.withValue { $0 = true } }
+            return try await service.http.send(request)
+        }
+        let matcher = AlbumTagMatcher(client: MusicBrainzClient(httpClient: http, minRequestInterval: 0, sleepHandler: { _ in }))
+        let choices = try await matcher.choices(for: group)
+        XCTAssertEqual(choices.count, 2)
+        XCTAssertNotNil(choices.first?.fit)
+    }
+
     // MARK: - Groups
 
     func testWhichSongsBelongTogether() {
@@ -304,6 +331,9 @@ final class AlbumTagTests: XCTestCase {
             return song
         }
         XCTAssertEqual(AlbumTagGrouper.groups(of: songs(Self.blue) + flac).map(\.tracks.count), [5, 5])
+        // One album between loose songs takes none of them in
+        let loose = songs((0..<20).map { ("Loose \($0)", 200) }, in: "/M/mix", album: "", artist: "")
+        XCTAssertEqual(AlbumTagGrouper.groups(of: songs(Self.blue, in: "/M/mix") + loose).map(\.tracks.count), [5, 20])
         // Part 1 and part 2 are two albums, disc 1 and disc 2 are one
         XCTAssertEqual(AlbumTagGrouper.withoutDisc("Hits [CD 2]"), "Hits")
         XCTAssertEqual(AlbumTagGrouper.withoutDisc("Hits, Vol. 2"), "Hits, Vol. 2")
