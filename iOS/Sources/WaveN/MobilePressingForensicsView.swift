@@ -654,10 +654,11 @@ public struct MobilePressingForensicsView: View {
                 }
             }
 
-            let unverified = allTracks.filter { latestVerifiedAtByTrackID[$0.id] == nil }
+            // Stops at the fifth song. Copying every one not checked yet held up the page in a large library.
+            let unverified = Array(allTracks.lazy.filter { latestVerifiedAtByTrackID[$0.id] == nil }.prefix(5))
             let batch: [Track]
             if unverified.count >= 5 {
-                batch = Array(unverified.prefix(5))
+                batch = unverified
             } else {
                 let oldestVerified = allTracks
                     .filter { latestVerifiedAtByTrackID[$0.id] != nil }
