@@ -556,7 +556,8 @@ final class MobileNeonPlaybackBatteryTests: XCTestCase {
         let expRec = Recorder()
         let (expWork, expire) = MobileLoudnessBackgroundScanner.runBackgroundProcessingBatch(
             maxTracks: 150,
-            expirationUnwindLimit: .seconds(30),
+            // Part 2 tests the limit. Here it must not come first: on a busy machine work of the lowest priority can wait over 30 s.
+            expirationUnwindLimit: .seconds(600),
             scan: { _ in
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .milliseconds(10))
