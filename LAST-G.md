@@ -14,10 +14,13 @@ Work in progress, 1 January, 15:20. The app's own sound code from claude/all run
 | 5292691d | one damaged sample in a 32-bit float file kept ringing in the equalizer and crossfeed | lab, test red before | 1.1 once green, rare |
 | bde1e495 | Neon's faster equalizer (d1fb3345) | lab on x86: differs by at most -130 dB in 1,200 runs, twice as fast with ten bands or more | next version |
 | be58e86f | a DSF that ends inside a byte clicked before the next song (-27 dBFS) | lab, test red before | 1.1 once green, rare |
+| 4e9f764c | moving the fine volume, or the level of a blind test, ticked; now it glides for 10 ms (Neon 56d7aa96 and 47ccec76 with a shorter test) | lab, test red before; bit-perfect, DSD and 0 dB unchanged to the bit | 1.1 once green |
+| 34cae27c | the limiter slept in the crossfade before a song of about two seconds, up to 2.6 dB over full scale | lab, test red before | 1.1 once green, rare |
+| 52d033ad | a tick between the songs of an album when the output has another sample rate (44.1 kHz music on a 48 kHz output), Mac and iPhone | lab with a stand-in for Apple's converter: now bit-identical to one file | next version: 190 lines in the heart of both players |
 
-Right as they are (lab): loudness, range and true peak on the EBU test signals, at 8 to 768 kHz and 1 to 8 channels; the ReplayGain formula in 903,168 combinations and the gain that is heard; the downmix; 60,060 equalizer filters and the drawn curve; crossfeed against the bs2b formulas; mono, balance, swap, width; all 8,850 AutoEQ rows; DSD level, response, noise, length, seeking and joins; every DoP word; room correction from 1 to 131,072 samples; speed with kept and changed pitch; 16-bit dither of conversions; the limiter up to 0.45 of the sample rate (white noise above that reaches +0.9 dBTP); ABX chance value, DR value, the Mac signal path in 819,072 combinations (never a false "bit-perfect" or "lossless").
+Right as they are (lab): loudness, range and true peak on the EBU test signals, at 8 to 768 kHz and 1 to 8 channels; the ReplayGain formula in 903,168 combinations and the gain that is heard; the downmix; 60,060 equalizer filters and the drawn curve; crossfeed against the bs2b formulas; mono, balance, swap, width; all 8,850 AutoEQ rows; DSD level, response, noise, length, seeking and joins; every DoP word; room correction from 1 to 131,072 samples; speed with kept and changed pitch; 16-bit dither of conversions; gapless at the same rate in about 9,000 joins per player, mono and stereo bit-identical; the crossfade curve, also with ReplayGain; volume and mute without steps; the limiter up to 0.45 of the sample rate (white noise above that reaches +0.9 dBTP); ABX chance value, DR value, the Mac signal path in 819,072 combinations (never a false "bit-perfect" or "lossless").
 
-Still being measured: gapless and crossfade.
+Measuring is finished, the second reader and the Mac check are still to come.
 
 ## Neon's sound work (claude/neon-audio ee7ab7e2): not taken
 
@@ -32,3 +35,4 @@ Read again by somebody who tried to disprove them, and they hold: 8bd3fbca, 3b8b
 ## Not measured
 
 - The original bs2b program was not run beside the app, only its formulas were. Crossfeed while its strength changes, in protected output and with "not a number" was not measured.
+- The join of two MP3 or AAC files (Apple's reader removes their padding), the start and end trimming of Opus, and CUE parts. No test covers the join of two MP3 or AAC files.
