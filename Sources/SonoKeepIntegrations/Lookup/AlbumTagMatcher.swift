@@ -35,11 +35,13 @@ public enum AlbumTagGrouper {
             }
         }
 
-        // Songs without an album tag belong to the album of their folder, when there is only one.
+        // A few songs without an album tag belong to the album of their folder, when there is only one. Many of them are
+        // a folder of loose songs that one album happens to lie in.
         let placesByFolder = Dictionary(grouping: buckets.indices, by: { buckets[$0].folder })
         for places in placesByFolder.values where places.count == 2 {
             guard let bare = places.first(where: { buckets[$0].album.isEmpty }),
-                  let named = places.first(where: { !buckets[$0].album.isEmpty }) else { continue }
+                  let named = places.first(where: { !buckets[$0].album.isEmpty }),
+                  buckets[bare].tracks.count <= buckets[named].tracks.count else { continue }
             buckets[named].tracks += buckets[bare].tracks
             buckets[bare].tracks = []
         }
@@ -124,6 +126,12 @@ public enum AlbumTagGrouper {
         album.replacingOccurrences(
             of: #"[\s,;:-]*[(\[]?\b(cd|dis[ck])[\s._-]*\d{1,2}[)\]]?\s*$"#, with: "", options: [.regularExpression, .caseInsensitive]
         ).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// "So What (Remastered 2009) [FLAC]" is "So What". Nothing but such an addition stays as it is.
+    static func withoutAdditions(_ name: String) -> String {
+        let bare = name.replacingOccurrences(of: #"\s*[(\[][^)\]]*[)\]]"#, with: "", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
+        return bare.isEmpty ? name : bare
     }
 
     /// "Miles Davis - Kind of Blue (1959) [FLAC]" names both, "Kind of Blue" only the album.
@@ -213,6 +221,7 @@ public struct AlbumTagMatcher: Sendable {
         var summaries: [MusicBrainzReleaseSummary] = []
         var fits: [AlbumTagFit] = []
         var looked: Set<String> = []
+        var problem: Error?
 
         func look(at id: String) async throws {
             guard looked.insert(id).inserted else { return }
@@ -238,18 +247,29 @@ public struct AlbumTagMatcher: Sendable {
         }
         func lookAtTheBest() async throws {
             for summary in Self.ranked(summaries, for: group).prefix(Self.releasesLookedAt) {
-                try await look(at: summary.id)
+                do {
+                    try await look(at: summary.id)
+                } catch {
+                    try Task.checkCancellation()
+                    if Self.isAnswer(error) { continue }
+                    // What was found before the service stopped answering is still good.
+                    problem = error
+                    break
+                }
                 // Nothing fits better than this, so the other editions need no request.
                 if let fit = fits.last, fit.isComplete(for: group), fit.score >= 0.93 { break }
             }
         }
 
         try await search(group.album, group.artist)
-        if summaries.isEmpty, !group.artist.isEmpty { try await search(group.album, "") }
+        let bare = AlbumTagGrouper.withoutAdditions(group.album)
+        if summaries.isEmpty, bare != group.album { try await search(bare, group.artist) }
+        if summaries.isEmpty, !group.artist.isEmpty { try await search(bare, "") }
         try await lookAtTheBest()
+        if fits.isEmpty, let problem { throw problem }
 
         // A wrong name of the album, or none: the songs themselves know which releases they are on.
-        if !fits.contains(where: { $0.score >= 0.6 }) {
+        if problem == nil, !fits.contains(where: { $0.score >= 0.6 }) {
             for summary in try await releasesWithSongs(of: group) where !summaries.contains(where: { $0.id == summary.id }) {
                 summaries.append(summary)
                 try await look(at: summary.id)
@@ -344,7 +364,10 @@ public struct AlbumTagMatcher: Sendable {
     }
 
     private static func nameFit(title: String, artists: [String], _ group: AlbumTagGroup) -> Double {
-        let album = AutoTagMatcher.normalizedLevenshteinSimilarity(title, group.album)
+        let album = max(
+            AutoTagMatcher.normalizedLevenshteinSimilarity(title, group.album),
+            0.95 * AutoTagMatcher.normalizedLevenshteinSimilarity(AlbumTagGrouper.withoutAdditions(title), AlbumTagGrouper.withoutAdditions(group.album))
+        )
         guard !group.artist.isEmpty else { return album }
         let artist = ([artists.joined(separator: " ")] + artists).map { AutoTagMatcher.normalizedLevenshteinSimilarity($0, group.artist) }.max() ?? 0
         return album * 0.6 + artist * 0.4
@@ -369,12 +392,17 @@ public struct AlbumTagMatcher: Sendable {
             return AlbumTagGrouper.saysNothing(title) ? [] : letters(title)
         }
         let wanted = places.map { letters($0.title) }
+        let bareTitles = songs.map { letters(AlbumTagGrouper.withoutAdditions(AlbumTagGrouper.plainTitle(of: $0))) }
+        let bareWanted = places.map { letters(AlbumTagGrouper.withoutAdditions($0.title)) }
         // Numbers that go on over both discs: song 13 is the first one of the second disc.
         let runsOn = release.discTotal > 1 && !songs.contains { (AlbumTagGrouper.disc(of: $0) ?? 1) > 1 }
 
         let pairs = songs.indices.map { song in
-            places.indices.map { place in
-                pair(songs[song], titles[song], with: places[place], wanted[place], countedThrough: runsOn ? place + 1 : nil)
+            places.indices.map { place -> Double in
+                // "So What (Remastered)" is nearly as good as "So What".
+                let names = titles[song].isEmpty ? 0
+                    : max(alike(titles[song], wanted[place]), 0.95 * alike(bareTitles[song], bareWanted[place]))
+                return pair(songs[song], names: titles[song].isEmpty ? nil : names, with: places[place], countedThrough: runsOn ? place + 1 : nil)
             }
         }
         var found: [UUID: Int] = [:]
@@ -391,12 +419,14 @@ public struct AlbumTagMatcher: Sendable {
 
     private static func letters(_ title: String) -> [Character] { Array(AutoTagMatcher.normalizeForComparison(title)) }
 
-    private static func pair(
-        _ song: Track, _ title: [Character], with place: MusicBrainzReleaseTrack, _ wanted: [Character], countedThrough: Int?
-    ) -> Double {
+    private static func alike(_ a: [Character], _ b: [Character]) -> Double {
+        if a.isEmpty || b.isEmpty { return 0 }
+        return a == b ? 1 : 1 - Double(AutoTagMatcher.levenshteinDistance(a, b)) / Double(max(a.count, b.count))
+    }
+
+    /// 0 to 1. `names` is nil for a song without a title.
+    private static func pair(_ song: Track, names: Double?, with place: MusicBrainzReleaseTrack, countedThrough: Int?) -> Double {
         if let id = song.musicBrainzRecordingID, !id.isEmpty, id == place.recordingID { return 1 }
-        let names = title.isEmpty || wanted.isEmpty ? 0
-            : title == wanted ? 1 : max(0, 1 - Double(AutoTagMatcher.levenshteinDistance(title, wanted)) / Double(max(title.count, wanted.count)))
         let number = AlbumTagGrouper.number(of: song)
         let disc = AlbumTagGrouper.disc(of: song)
         let position: Double
@@ -407,10 +437,10 @@ public struct AlbumTagMatcher: Sendable {
         } else {
             position = 0.5
         }
-        guard let length = place.durationSeconds, length > 0, song.effectiveDurationSeconds > 0 else { return names * 0.7 + position * 0.3 }
+        guard let length = place.durationSeconds, length > 0, song.effectiveDurationSeconds > 0 else { return (names ?? 0) * 0.7 + position * 0.3 }
         let lengths = max(0, min(1, 1 - (abs(length - song.effectiveDurationSeconds) - 2) / 10))
         // "Track 5" is no wrong title but none at all, so the length and the place decide.
-        return title.isEmpty ? lengths * 0.6 + position * 0.4 : names * 0.5 + lengths * 0.3 + position * 0.2
+        return names.map { $0 * 0.5 + lengths * 0.3 + position * 0.2 } ?? lengths * 0.6 + position * 0.4
     }
 
     /// The pairs with the largest sum (the Hungarian method).

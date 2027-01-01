@@ -167,7 +167,7 @@ final class AlbumTagSession: ObservableObject {
     func choose(_ releaseID: String, for id: UUID) async {
         guard let album = albums.first(where: { $0.id == id }), album.chosenID != releaseID else { return }
         edit(id) {
-            ($0.chosenID, $0.plan, $0.isTicked) = (releaseID, nil, false)
+            ($0.chosenID, $0.plan, $0.isTicked, $0.state) = (releaseID, nil, false, .found)
             ($0.cover, $0.coverNote, $0.isFetchingCover) = (nil, nil, false)
         }
         if let fit = album.choices.first(where: { $0.id == releaseID })?.fit {
