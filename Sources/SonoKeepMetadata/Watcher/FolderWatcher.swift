@@ -876,6 +876,24 @@ public final class FolderWatcher: @unchecked Sendable {
         snapshotSourceChecked(source).snapshot
     }
 
+    /// Whether a file came into the music folder after `date`, by itself or with a folder around it, or was written since. A song
+    /// from years ago keeps its own date when it is copied or moved, so the day it was added counts as well.
+    public static func hasArrived(_ path: String, in source: LibrarySource, after date: Date) -> Bool {
+        let root = URL(fileURLWithPath: source.rootPath).standardizedFileURL.path
+        let keys: Set<URLResourceKey> = [.addedToDirectoryDateKey, .attributeModificationDateKey, .contentModificationDateKey]
+        guard let file = try? URL(fileURLWithPath: path).resourceValues(forKeys: keys) else { return false }
+        if let modified = file.contentModificationDate, modified > date { return true }
+        // Not every drive knows when a file was added.
+        if let added = file.addedToDirectoryDate ?? file.attributeModificationDate, added > date { return true }
+        var folder = (path as NSString).deletingLastPathComponent
+        while folder.hasPrefix(root + "/") {
+            let values = try? URL(fileURLWithPath: folder).resourceValues(forKeys: [.addedToDirectoryDateKey])
+            if let added = values?.addedToDirectoryDate, added > date { return true }
+            folder = (folder as NSString).deletingLastPathComponent
+        }
+        return false
+    }
+
     private static func isDisconnectError(_ error: Error) -> Bool {
         let ns = error as NSError
         if ns.domain == NSPOSIXErrorDomain {

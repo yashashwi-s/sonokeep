@@ -65,6 +65,49 @@ final class FolderFaultTests: XCTestCase {
         XCTAssertEqual(back?.isOffline, false)
     }
 
+    /// The watcher only tells about what happens while SonoKeep runs.
+    func testWhatChangedWhileSonoKeepWasClosedIsFoundAndARenamedSongStaysTheSame() async throws {
+        let (app, music) = try folders(songs: 4)
+        let before = await start(app)
+        await before.addSource(url: music)
+        let renamed = try XCTUnwrap(before.allTracks.first { $0.title == "Song 1" })
+        await before.setTrackRating(trackID: renamed.id, rating: 80)
+        // Its file stays on disk. Nobody asks for it at the next start.
+        let removed = try XCTUnwrap(before.allTracks.first { $0.title == "Song 3" })
+        await before.removeTracksFromLibrary([removed.id])
+        await before.waitForPendingSavesForTesting()
+        before.folderWatcher.stopAll()
+        before.database.closeSynchronously()
+
+        func startAgain() async -> AppState {
+            let state = AppState(appDataDirectory: app, inMemory: false, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+            state.pauseBeforeLookingForNewFiles = .zero
+            await state.ensureBootstrapped()
+            let database = state.database
+            addTeardownBlock { database.closeSynchronously() }
+            return state
+        }
+        let unchanged = await startAgain()
+        let firstScan = try XCTUnwrap(unchanged.sources.first?.lastScanDate)
+        try await Task.sleep(for: .milliseconds(800))
+        XCTAssertEqual(unchanged.sources.first?.lastScanDate, firstScan, "nothing to scan")
+        unchanged.folderWatcher.stopAll()
+        unchanged.database.closeSynchronously()
+
+        try FileManager.default.removeItem(at: music.appendingPathComponent("song0.wav"))
+        let newPlace = music.appendingPathComponent("renamed.wav")
+        try FileManager.default.moveItem(at: music.appendingPathComponent("song1.wav"), to: newPlace)
+        try TestFixtures.writeTaggedWAV(to: music.appendingPathComponent("new.wav"), title: "New")
+        let after = await startAgain()
+        let isFound = await eventually { Set(after.allTracks.filter { !$0.isOffline }.map(\.title)) == ["Song 1", "Song 2", "New"] }
+        XCTAssertTrue(isFound, "\(after.allTracks.map { ($0.title, $0.isOffline) })")
+        let song = try await after.database.fetchTrack(id: renamed.id)
+        XCTAssertEqual(song?.rating, 80)
+        XCTAssertEqual(song?.isOffline, false)
+        XCTAssertEqual(song?.filePath, newPlace.path)
+        XCTAssertFalse(after.allTracks.contains { $0.title == "Song 3" }, "removed from the library")
+    }
+
     func testQuitBeforeTheFirstSongsWereReadDoesNotAskForTheMusicAgain() async throws {
         let (app, music) = try folders(songs: 0)
         let before = await start(app)

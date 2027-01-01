@@ -1181,6 +1181,27 @@ extension LibraryDatabase {
         try fetchScanManifest(sourceID: nil, comparison: "IS")
     }
 
+    /// The files of the songs of a music folder that are not marked as away, a part at a time, so that whatever else is asked of
+    /// the library goes in between. Goes on after `rowID`; `last` is nil at the end.
+    public func fetchPathsOfSongsThere(sourceID: UUID, after rowID: Int64 = 0, limit: Int = 5_000) throws -> (paths: [String], last: Int64?) {
+        let stmt = try prepare("""
+        SELECT rowid, file_path FROM tracks
+        WHERE source_id = ? AND is_offline = 0 AND rowid > ?
+        ORDER BY rowid LIMIT ?;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, sourceID.uuidString)
+        sqlite3_bind_int64(stmt, 2, rowID)
+        sqlite3_bind_int64(stmt, 3, Int64(limit))
+        var paths: [String] = []
+        var last: Int64?
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            last = Self.columnInt64(stmt, 0)
+            paths.append(Self.columnString(stmt, 1))
+        }
+        return (paths, last)
+    }
+
     /// How many songs belong to no music folder.
     public func countTracksOfNoSource() throws -> Int {
         let stmt = try prepare("SELECT COUNT(*) FROM tracks WHERE source_id IS NULL;")
