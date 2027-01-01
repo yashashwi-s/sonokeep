@@ -167,8 +167,12 @@ public final class LinkedFoldersStore: @unchecked Sendable {
             keepsFoldersOpen && openFolders[id].map { $0.url != url || Date().timeIntervalSince($0.since) > 60 } ?? true
         }
         guard isDue, url.startAccessingSecurityScopedResource() else { return }
-        let previous = lock.withLock { openFolders.updateValue((url, Date()), forKey: id) }
-        previous?.url.stopAccessingSecurityScopedResource()
+        // The folder can have been unlinked in the meantime. Then nobody would close it any more.
+        let toClose = lock.withLock { () -> URL? in
+            guard records.contains(where: { $0.id == id }) else { return url }
+            return openFolders.updateValue((url, Date()), forKey: id)?.url
+        }
+        toClose?.stopAccessingSecurityScopedResource()
     }
 
     /// Acquires a balanced security-scoped resource lease for the linked folder containing `filePath`,
@@ -501,8 +505,15 @@ public final class LinkedFoldersStore: @unchecked Sendable {
             }
             if let refreshed { updatedRecord.bookmarkData = refreshed }
         }
-        // Playback looks songs up by this path, so it has to follow a renamed or moved folder at once.
-        if updatedRecord != record { upsert(updatedRecord) }
+        // Playback looks songs up by this path, so it has to follow a renamed or moved folder at once. Only these two
+        // values: `record` can be old, and the folder can have been scanned or unlinked in the meantime.
+        if updatedRecord != record {
+            change { records in
+                guard let idx = records.firstIndex(where: { $0.id == updatedRecord.id }) else { return }
+                records[idx].rootPath = updatedRecord.rootPath
+                records[idx].bookmarkData = updatedRecord.bookmarkData
+            }
+        }
         keepOpen(url, id: record.id)
 
         return ResolvedLinkedFolder(record: updatedRecord, url: url, wasStale: isStale)
