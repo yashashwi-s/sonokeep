@@ -30,6 +30,7 @@ That expression, and the two slowest ones in the window, are split up since then
 **Not proven: the window, and writing to real files with one Undo.** Before anybody joins this branch it needs a full check on the Mac and the iPhone.
 
 ## Open
+- No second reader has tried to disprove it: the meter allowed no new subagents. The writer's own second look found five faults, which are repaired.
 - Only MusicBrainz is asked for whole albums. Discogs and AcoustID stay in the window for single songs.
 - A song that was paired with the wrong place on the release can be left out or corrected by hand, but not moved to another place.
 - It is on the Mac only, as Auto-Tag always was.
