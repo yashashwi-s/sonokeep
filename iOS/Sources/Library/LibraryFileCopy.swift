@@ -8,12 +8,16 @@ enum LibraryFileCopy {
         FileManager.default.temporaryDirectory.appendingPathComponent("LibraryCopy", isDirectory: true)
     }
 
-    /// The library, its latest changes, which stand in a file of their own, and what an update saved before it changed anything.
+    /// The library, its latest changes, which stand in a file of their own, what an update saved before it changed anything, and
+    /// each old file that was kept when its rows went into a new one: rows that fitted nowhere are only there.
     static func files(of library: URL) -> [URL] {
-        var files: [URL] = [library, URL(fileURLWithPath: library.path + "-wal")]
+        var files: [URL] = ["", "-wal", "-journal"].map { URL(fileURLWithPath: library.path + $0) }
         for version in 5...LibraryDatabase.currentSchemaVersion {
             files.append(LibraryDatabase.preMigrationBackupURL(for: library, targetVersion: version))
         }
+        let folder = library.deletingLastPathComponent(), old = library.deletingPathExtension().lastPathComponent + ".before-repair"
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        files += names.filter { $0.hasPrefix(old) && $0.hasSuffix(".sqlite") }.sorted().map { folder.appendingPathComponent($0) }
         return files.filter { file in
             let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize
             return (size ?? 0) > 0
