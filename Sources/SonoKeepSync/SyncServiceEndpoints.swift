@@ -1101,23 +1101,33 @@ public actor SyncClientSession {
         let first = try await requestChangeLog(SyncChangeLogRequestMessage(
             afterSeq: afterSeq,
             limit: limit,
-            snapshotCursor: (fullSnapshot || afterSeq == 0) ? "" : nil
+            snapshotCursor: (fullSnapshot || afterSeq == 0) ? "" : nil,
+            acceptsPlaylistParts: true
         ))
-        guard var cursor = first.nextSnapshotCursor else { return first }
-
+        var nextCursor = first.nextSnapshotCursor
         var tracks = first.tracks
         var playlistSnapshots = first.playlistSnapshots
-        while true {
+        while let cursor = nextCursor {
             try Task.checkCancellation()
             let page = try await requestChangeLog(SyncChangeLogRequestMessage(
                 afterSeq: afterSeq,
                 limit: limit,
-                snapshotCursor: cursor
+                snapshotCursor: cursor,
+                acceptsPlaylistParts: true
             ))
             tracks.append(contentsOf: page.tracks)
             playlistSnapshots.append(contentsOf: page.playlistSnapshots)
             guard let next = page.nextSnapshotCursor, next > cursor else { break }
-            cursor = next
+            nextCursor = next
+        }
+        let wholeSnapshots = SyncPlaylistSnapshot.joined(playlistSnapshots)
+        let snapshotsByID = Dictionary(wholeSnapshots.map { ($0.playlistID, $0) }, uniquingKeysWith: { first, _ in first })
+        // The Mac leaves out the songs of a long playlist, because they are in its entries already.
+        let manualPlaylists = first.manualPlaylists.map { playlist -> ManualPlaylist in
+            guard playlist.trackIDs.isEmpty, let snapshot = snapshotsByID[playlist.id] else { return playlist }
+            var whole = playlist
+            whole.trackIDs = snapshot.liveTrackIDs
+            return whole
         }
         // Keep the first page's position in the change log, so edits made on the Mac while the pages were
         // arriving are picked up by the next request.
@@ -1126,10 +1136,11 @@ public actor SyncClientSession {
             latestSeq: first.latestSeq,
             hasMore: first.hasMore,
             tracks: tracks,
-            manualPlaylists: first.manualPlaylists,
+            manualPlaylists: manualPlaylists,
             smartPlaylists: first.smartPlaylists,
             studioCustomisation: first.studioCustomisation,
-            playlistSnapshots: playlistSnapshots
+            playlistSnapshots: wholeSnapshots,
+            leftOutByLimit: first.leftOutByLimit
         )
     }
 

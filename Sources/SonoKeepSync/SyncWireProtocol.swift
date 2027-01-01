@@ -459,15 +459,18 @@ public struct SyncChangeLogRequestMessage: Codable, Sendable, Hashable {
     /// Asks for the full scoped snapshot, split into pages: `""` for the first page, then each response's
     /// `nextSnapshotCursor`. `nil` keeps the original unpaged behavior.
     public let snapshotCursor: String?
+    /// The device joins a playlist that comes in several parts. Older versions do not send it and get every playlist whole.
+    public let acceptsPlaylistParts: Bool?
 
-    public init(afterSeq: Int64, limit: Int = 2000, snapshotCursor: String? = nil) {
+    public init(afterSeq: Int64, limit: Int = 2000, snapshotCursor: String? = nil, acceptsPlaylistParts: Bool? = nil) {
+        self.acceptsPlaylistParts = acceptsPlaylistParts
         self.afterSeq = afterSeq
         self.limit = max(1, min(Self.maxLimit, limit))
         self.snapshotCursor = snapshotCursor
     }
 
     private enum CodingKeys: String, CodingKey {
-        case afterSeq, limit, snapshotCursor
+        case afterSeq, limit, snapshotCursor, acceptsPlaylistParts
     }
 
     /// Decodes through the clamping initializer, because the values come from another device.
@@ -476,7 +479,8 @@ public struct SyncChangeLogRequestMessage: Codable, Sendable, Hashable {
         self.init(
             afterSeq: try c.decode(Int64.self, forKey: .afterSeq),
             limit: try c.decode(Int.self, forKey: .limit),
-            snapshotCursor: try c.decodeIfPresent(String.self, forKey: .snapshotCursor)
+            snapshotCursor: try c.decodeIfPresent(String.self, forKey: .snapshotCursor),
+            acceptsPlaylistParts: try c.decodeIfPresent(Bool.self, forKey: .acceptsPlaylistParts)
         )
     }
 }
@@ -848,6 +852,54 @@ public extension SyncPlaylistSnapshot {
             originDeviceID: renamed ? editorID : originDeviceID,
             entries: next
         )
+    }
+}
+
+public extension SyncPlaylistSnapshot {
+    /// Entries in one message. One takes up to 270 bytes, and a message holds 8 MiB.
+    static let maxEntriesInPart = 15_000
+
+    /// A long playlist in pieces that each fit into a message. All entries of a song stay together: merging takes an entry
+    /// that only one side has for the same one as an entry of that song on the other side.
+    func parts(maxEntries: Int = maxEntriesInPart) -> [SyncPlaylistSnapshot] {
+        guard entries.count > maxEntries else { return [self] }
+        var order: [UUID] = []
+        var entriesBySong: [UUID: [SyncPlaylistEntry]] = [:]
+        for entry in entries {
+            if entriesBySong[entry.trackID] == nil { order.append(entry.trackID) }
+            entriesBySong[entry.trackID, default: []].append(entry)
+        }
+        var parts: [SyncPlaylistSnapshot] = []
+        var part = self
+        part.entries = []
+        for song in order {
+            let more = entriesBySong[song] ?? []
+            if !part.entries.isEmpty, part.entries.count + more.count > maxEntries {
+                parts.append(part)
+                part.entries = []
+            }
+            part.entries.append(contentsOf: more)
+        }
+        parts.append(part)
+        return parts
+    }
+
+    /// The playlists of several messages, each whole again.
+    static func joined(_ pieces: [SyncPlaylistSnapshot]) -> [SyncPlaylistSnapshot] {
+        var whole: [SyncPlaylistSnapshot] = []
+        var places: [UUID: Int] = [:]
+        var known: [UUID: Set<UUID>] = [:]
+        for piece in pieces {
+            guard let place = places[piece.playlistID] else {
+                places[piece.playlistID] = whole.count
+                whole.append(piece)
+                continue
+            }
+            var ids = known[piece.playlistID] ?? Set(whole[place].entries.map(\.entryID))
+            for entry in piece.entries where ids.insert(entry.entryID).inserted { whole[place].entries.append(entry) }
+            known[piece.playlistID] = ids
+        }
+        return whole
     }
 }
 

@@ -2141,7 +2141,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
             emitArray(src.ratingUpdates) { SyncMutationPushMessage(batchID: UUID(), originDeviceID: src.originDeviceID, ratingUpdates: $0) }
             emitArray(src.lovedUpdates) { SyncMutationPushMessage(batchID: UUID(), originDeviceID: src.originDeviceID, lovedUpdates: $0) }
-            emitArray(src.playlistSnapshots) { SyncMutationPushMessage(batchID: UUID(), originDeviceID: src.originDeviceID, playlistSnapshots: $0) }
+            // A playlist that is too long for one message goes in parts. Any Mac joins them, because it merges entry by entry.
+            emitArray(src.playlistSnapshots.flatMap { $0.parts() }) { SyncMutationPushMessage(batchID: UUID(), originDeviceID: src.originDeviceID, playlistSnapshots: $0) }
             emitArray(src.deletedManualPlaylistIDs) { SyncMutationPushMessage(batchID: UUID(), originDeviceID: src.originDeviceID, deletedManualPlaylistIDs: $0) }
             emitArray(src.smartPlaylists) { SyncMutationPushMessage(batchID: UUID(), originDeviceID: src.originDeviceID, smartPlaylists: $0) }
             emitArray(src.deletedSmartPlaylistIDs) { SyncMutationPushMessage(batchID: UUID(), originDeviceID: src.originDeviceID, deletedSmartPlaylistIDs: $0) }
