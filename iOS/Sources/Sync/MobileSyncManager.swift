@@ -297,6 +297,8 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
     var sidecarMarks: [String]?
     /// How far the Mac had counted its changes, also when a sync was cut before those were fetched.
     var latestNumberOnMac: Int64?
+    /// Other music was chosen since the last full list from this Mac, so that list shows what may leave this device.
+    var looksForUnchosenSongs: Bool?
 
     init() {}
 
@@ -306,6 +308,7 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
         case syncedTrackIDs, lastSyncedStudioAppearanceAt, tracksToRetry, removedOnDeviceTrackIDs, lastChange, lastSelection
         case missingHashTrackIDs, lastMissingHashFullPullAt
         case syncedPlayBaselineByTrackID, acknowledgedStatChangeIDs, sidecarMarks, latestNumberOnMac
+        case looksForUnchosenSongs
     }
 
     init(from decoder: Decoder) throws {
@@ -331,6 +334,7 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
         acknowledgedStatChangeIDs = try c.decodeIfPresent(Set<UUID>.self, forKey: .acknowledgedStatChangeIDs) ?? []
         sidecarMarks = try? c.decodeIfPresent([String].self, forKey: .sidecarMarks)
         latestNumberOnMac = try? c.decodeIfPresent(Int64.self, forKey: .latestNumberOnMac)
+        looksForUnchosenSongs = try? c.decodeIfPresent(Bool.self, forKey: .looksForUnchosenSongs)
     }
 }
 
@@ -1523,6 +1527,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         }
 
         let deleteSet = Set(decision.allowedToDelete)
+        await settlePlaylists(beforeRemoving: deleteSet)
         let leftover = try await database.deleteMobileTracks(
             ids: decision.allowedToDelete, managedDirectory: scheduler.musicDirectoryURL
         )
@@ -1941,6 +1946,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
             if meta.lastSyncedScope.map({ Self.selectsSameMusic($0, resp.scope) }) != true {
                 meta.needsFullScopePull = true
+                if meta.lastSyncedScope != nil { meta.looksForUnchosenSongs = true }
                 // Other music chosen on the Mac asks for deleted music back. Going on with an interrupted sync does not, and
                 // a choice made here has done so already.
                 let chosenHere = meta.hasUnpushedScopeChange
@@ -3116,6 +3122,18 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
         }
 
+        if includeFullScope, persistedState.peerMetadata[peer.peerID]?.looksForUnchosenSongs == true {
+            persistedState.peerMetadata[peer.peerID]?.looksForUnchosenSongs = false
+            // A Mac that did not send its whole list says nothing about the songs that are missing in it.
+            if presentRemoteIDs.subtracting(leftOutByLimit).count >= matchedTrackCount {
+                let offered = try await offerUnchosenSongs(
+                    of: peer, listedByMac: presentRemoteIDs, playlists: Array(remoteManualPlaylistsByID.values),
+                    activePeerIDs: activePeerIDs
+                )
+                newlyQueuedCount += offered
+            }
+        }
+
         // 4. Merge manual playlists via SyncMergeEngine.mergePlaylist & apply remote manual playlist deletes.
         var playlistsChangedCount = 0
         var remoteDeletedManualIDs = Set<UUID>()
@@ -3222,6 +3240,61 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             playlistsChangedCount: playlistsChangedCount,
             studioApplied: studioApplied
         )
+    }
+
+    /// Less music was chosen than before. Asks whether the copies of the other songs may leave this device.
+    private func offerUnchosenSongs(
+        of peer: SyncPeerRecord, listedByMac: Set<UUID>, playlists: [ManualPlaylist], activePeerIDs: Set<String>
+    ) async throws -> Int {
+        let asked = Set(pendingDeletions.map(\.trackID))
+        let missing = (persistedState.peerMetadata[peer.peerID]?.syncedTrackIDs ?? [])
+            .subtracting(listedByMac)
+            .subtracting(asked)
+            .filter { owningPeerIDs(forTrackID: $0, activePeerIDs: activePeerIDs) == [peer.peerID] }
+        guard !missing.isEmpty else { return 0 }
+        let songs = try await database.fetchTracks(ids: Array(missing))
+        let allPlaylists = try await database.fetchManualPlaylists() + playlists
+        let scope = peer.scope
+        let chosenPlaylists = allPlaylists.filter { scope.manualPlaylistIDs.contains($0.id) }
+        let inPlaylists = Set(chosenPlaylists.flatMap(\.trackIDs))
+        let musicFolder = scheduler.musicDirectoryURL
+        let isListEmpty = listedByMac.isEmpty
+        let unchosen = await Task.detached(priority: .userInitiated) {
+            Self.unchosenSongs(
+                in: songs, scope: scope, inChosenPlaylists: inPlaylists, isListEmpty: isListEmpty, musicFolder: musicFolder
+            )
+        }.value
+        for song in unchosen {
+            pendingDeletions.append(MobilePendingDeletion(
+                trackID: song.id, title: song.displayTitle, artist: song.artistDisplay, album: song.album,
+                fileSizeBytes: song.fileSize
+            ))
+        }
+        guard !unchosen.isEmpty else { return 0 }
+        persistedState.pendingDeletions = pendingDeletions
+        savePersistedStateInBackground()
+        return unchosen.count
+    }
+
+    /// Of `songs`, which the Mac no longer lists, those that a sync brought here and that are not chosen any more. A song
+    /// that is still chosen can be missing because its drive is not connected to the Mac. Files that were on this device
+    /// before have other names, and a sync with the same music uses them: they are never offered.
+    nonisolated static func unchosenSongs(
+        in songs: [Track], scope: SyncScopeConfiguration, inChosenPlaylists: Set<UUID>, isListEmpty: Bool, musicFolder: URL
+    ) -> [Track] {
+        guard !scope.syncEntireLibrary else { return [] }
+        let hasLists = !scope.smartPlaylistIDs.isEmpty || (scope.includeMostPlayedCount ?? 0) > 0
+            || (scope.includeRecentlyAddedCount ?? 0) > 0
+        // Nobody here knows what belongs to these lists. Without a single song, the Mac has no music at hand.
+        if isListEmpty, hasLists { return [] }
+        let folder = musicFolder.standardizedFileURL.path
+        return songs.filter { song in
+            let file = URL(fileURLWithPath: song.filePath).standardizedFileURL
+            guard file.deletingLastPathComponent().path == folder else { return false }
+            let name = file.deletingPathExtension().lastPathComponent
+            guard name.hasSuffix("-aac256") || name == song.contentSHA256 else { return false }
+            return !scope.includes(track: song, manualPlaylistTrackIDs: inChosenPlaylists)
+        }
     }
 
     /// While a song was removed on the Mac, it did not take changes to it from here. When Undo brings it back there, those

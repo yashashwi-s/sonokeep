@@ -18,6 +18,8 @@ private actor SmallMac: SyncServerHandler {
     private var removed: [UUID: Track] = [:]
     private var backup: (songs: [UUID: Track], changes: [ChangeLogEntry]) = ([:], [])
     private(set) var pushes = 0
+    /// What the phone is to have, and the songs that belong to it. Without it, everything.
+    private var choice: (scope: SyncScopeConfiguration, songs: Set<UUID>)?
     /// Plays and notes. A test puts an older backup in its place.
     private var history: LibraryDatabase?
     private(set) var playsSent: [Int] = []
@@ -32,6 +34,13 @@ private actor SmallMac: SyncServerHandler {
 
     func plays(_ id: UUID) -> Int { songs[id]?.playCount ?? -1 }
     func loseNextAnswer() { losesNextAnswer = true }
+    func choose(_ scope: SyncScopeConfiguration, songs: Set<UUID>) { choice = (scope, songs) }
+    private var chosenSongs: [Track] { songs.values.filter { choice?.songs.contains($0.id) ?? true } }
+    private var scopeAnswer: SyncScopeResponseMessage {
+        SyncScopeResponseMessage(
+            scope: choice?.scope ?? SyncScopeConfiguration(syncEntireLibrary: true), matchedTrackCount: chosenSongs.count
+        )
+    }
     func rating(_ id: UUID) -> Int { songs[id]?.rating ?? -1 }
     func setHistory(_ new: LibraryDatabase?) { history = new }
     /// An edit that stays in the library, because the Mac never changes files.
@@ -95,10 +104,10 @@ private actor SmallMac: SyncServerHandler {
         )
     }
     func handleScopeGet(_ req: SyncScopeGetMessage, fromPeerID: String) async throws -> SyncScopeResponseMessage {
-        SyncScopeResponseMessage(scope: SyncScopeConfiguration(syncEntireLibrary: true), matchedTrackCount: songs.count)
+        scopeAnswer
     }
     func handleScopeUpdate(_ req: SyncScopeUpdateMessage, fromPeerID: String) async throws -> SyncScopeResponseMessage {
-        SyncScopeResponseMessage(scope: SyncScopeConfiguration(syncEntireLibrary: true), matchedTrackCount: songs.count)
+        scopeAnswer
     }
     func handleChangeLog(_ req: SyncChangeLogRequestMessage, fromPeerID: String) async throws -> SyncChangeLogResponseMessage {
         let entries = Array(changes.filter { $0.seq > req.afterSeq }.prefix(req.limit))
@@ -106,7 +115,7 @@ private actor SmallMac: SyncServerHandler {
         let everything = req.afterSeq == 0 || req.snapshotCursor != nil
         return SyncChangeLogResponseMessage(
             entries: entries, latestSeq: Int64(changes.count),
-            tracks: songs.values.filter { everything || changed.contains($0.id.uuidString) }
+            tracks: chosenSongs.filter { everything || changed.contains($0.id.uuidString) }
         )
     }
     func handleMutationPush(_ req: SyncMutationPushMessage, fromPeerID: String) async throws -> SyncMutationAckMessage {
@@ -439,6 +448,64 @@ final class MobileTwoMacsSyncTests: XCTestCase {
         try await sync(home, listener)
         let after = await home.pushes
         XCTAssertEqual(after, pushes, "They are sent once more, not at every sync")
+    }
+
+    /// The phone kept everything for ever when less music was chosen. It offers to remove the rest, once, and never the
+    /// files that were on the phone before.
+    func testSongsThatAreNoLongerChosenAreOfferedForRemoval() async throws {
+        let home = SmallMac(name: "Home", folder: folder)
+        let chosen = UUID(), other = UUID(), third = UUID(), sameAsOwn = UUID()
+        try await home.put(chosen, file: "a", plays: 0)
+        try await home.put(other, file: "other", plays: 0)
+        try await home.put(third, file: "third", plays: 0)
+        try await home.put(sameAsOwn, file: "own", plays: 0)
+        let ownFile = folder.appendingPathComponent("Own.flac"), ownData = Data("own".utf8)
+        try ownData.write(to: ownFile)
+        let own = Track(
+            id: UUID(), filePath: ownFile.path, fileSize: Int64(ownData.count), format: .flac, title: "Own",
+            contentSHA256: SyncSHA256.hashData(ownData)
+        )
+        try await database.upsertTrack(own)
+        let listener = try await start(home)
+        try await pair(home, listener)
+        try await sync(home, listener)
+        XCTAssertEqual(manager.pendingDeletions.count, 0)
+
+        await home.choose(SyncScopeConfiguration(albumKeys: ["another album"]), songs: [chosen])
+        try await sync(home, listener)
+        XCTAssertEqual(Set(manager.pendingDeletions.map(\.trackID)), [other, third])
+        XCTAssertEqual(manager.pendingDeletions.reduce(0) { $0 + $1.fileSizeBytes }, 10)
+        let before = try await database.fetchOrderedTrackIDs(onlineOnly: false)
+        XCTAssertTrue(Set(before).isSuperset(of: [other, third, own.id]), "Nothing goes by itself")
+
+        manager.dismissPendingDeletions([third])
+        try await sync(home, listener)
+        XCTAssertEqual(manager.pendingDeletions.map(\.trackID), [other], "A song that is kept is not asked about again")
+        _ = try await manager.confirmPendingDeletions([other])
+        let after = Set(try await database.fetchOrderedTrackIDs(onlineOnly: false))
+        XCTAssertEqual(after, Set(before).subtracting([other]))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: ownFile.path))
+        let plays = await home.plays(other)
+        XCTAssertEqual(plays, 0, "The Mac still has it")
+    }
+
+    /// A drive that is not connected to the Mac takes its songs off the list, but they are still chosen.
+    func testASongThatIsStillChosenIsNeverOfferedForRemoval() {
+        let music = folder.appendingPathComponent("Music")
+        func song(_ artist: String) -> Track {
+            Track(filePath: music.appendingPathComponent("\(artist).flac").path, format: .flac, title: "Song", artists: [artist],
+                  album: "Album", contentSHA256: artist)
+        }
+        let songs = [song("Abba"), song("Blur"), song("Cure")]
+        func offered(_ scope: SyncScopeConfiguration, isListEmpty: Bool = false) -> [String?] {
+            MobileSyncManager.unchosenSongs(
+                in: songs, scope: scope, inChosenPlaylists: [songs[2].id], isListEmpty: isListEmpty, musicFolder: music
+            ).map(\.contentSHA256)
+        }
+        XCTAssertEqual(offered(SyncScopeConfiguration(artistNames: ["Abba"])), ["Blur"])
+        XCTAssertEqual(offered(SyncScopeConfiguration(syncEntireLibrary: true)), [])
+        XCTAssertEqual(offered(SyncScopeConfiguration(includeMostPlayedCount: 25), isListEmpty: true), [])
+        XCTAssertEqual(offered(SyncScopeConfiguration(), isListEmpty: true), ["Abba", "Blur"])
     }
 
     /// A song brings the comment along that was typed on the Mac. The phone's first own edit does not send it back as a new one:

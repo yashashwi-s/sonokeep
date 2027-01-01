@@ -366,22 +366,9 @@ public struct MacSyncDetailView: View {
 
     private var pendingRemovalsSection: some View {
         Section {
-            ForEach(syncManager.pendingDeletions) { item in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(item.title)
-                        .font(.body)
-                    HStack {
-                        Text(item.artist)
-                            .foregroundStyle(.secondary)
-                        Spacer(minLength: 8)
-                        if item.fileSizeBytes > 0 {
-                            Text(formattedByteCount(item.fileSizeBytes))
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
-                        }
-                    }
-                    .font(.caption)
-                }
+            LabeledContent("Size") {
+                Text(formattedByteCount(syncManager.pendingDeletions.reduce(0) { $0 + max(0, $1.fileSizeBytes) }))
+                    .monospacedDigit()
             }
 
             let buttons = typeSize.isAccessibilitySize
@@ -404,6 +391,24 @@ public struct MacSyncDetailView: View {
                 .mobilePointerHover(.highlight)
             }
             .padding(.vertical, 4)
+
+            ForEach(syncManager.pendingDeletions) { item in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.title)
+                        .font(.body)
+                    HStack {
+                        Text(item.artist)
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 8)
+                        if item.fileSizeBytes > 0 {
+                            Text(formattedByteCount(item.fileSizeBytes))
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        }
+                    }
+                    .font(.caption)
+                }
+            }
         } header: {
             Text("No Longer Selected (\(syncManager.pendingDeletions.count))")
         } footer: {
