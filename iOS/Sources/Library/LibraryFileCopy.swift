@@ -8,20 +8,23 @@ enum LibraryFileCopy {
         FileManager.default.temporaryDirectory.appendingPathComponent("LibraryCopy", isDirectory: true)
     }
 
-    /// The library, its latest changes, which stand in a file of their own, what an update saved before it changed anything, and
-    /// each old file that was kept when its rows went into a new one: rows that fitted nowhere are only there.
+    /// The library, its latest changes, which stand in a file of their own, and what an update saved before it changed anything.
     static func files(of library: URL) -> [URL] {
         var files: [URL] = ["", "-wal", "-journal"].map { URL(fileURLWithPath: library.path + $0) }
         for version in 5...LibraryDatabase.currentSchemaVersion {
             files.append(LibraryDatabase.preMigrationBackupURL(for: library, targetVersion: version))
         }
-        let folder = library.deletingLastPathComponent(), old = library.deletingPathExtension().lastPathComponent + ".before-repair"
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        files += names.filter { $0.hasPrefix(old) && $0.hasSuffix(".sqlite") }.sorted().map { folder.appendingPathComponent($0) }
         return files.filter { file in
             let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize
             return (size ?? 0) > 0
         }
+    }
+
+    /// Each old file that was kept when its rows went into a new one: rows that fitted nowhere are only there.
+    static func filesKeptAtRepairs(of library: URL) -> [URL] {
+        let folder = library.deletingLastPathComponent(), old = library.deletingPathExtension().lastPathComponent + ".before-repair"
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return names.filter { $0.hasPrefix(old) && $0.hasSuffix(".sqlite") }.sorted().map { folder.appendingPathComponent($0) }
     }
 
     /// Makes the copies and returns them. Empty when there is no library, or not enough room for all of it: half a library
@@ -37,6 +40,11 @@ enum LibraryFileCopy {
                 let copy = folder.appendingPathComponent(file.lastPathComponent)
                 try fm.copyItem(at: file, to: copy)
                 copies.append(copy)
+            }
+            // One of these that can't be read, or has no room, must not take the library away.
+            for file in filesKeptAtRepairs(of: library) {
+                let copy = folder.appendingPathComponent(file.lastPathComponent)
+                if (try? fm.copyItem(at: file, to: copy)) != nil { copies.append(copy) } else { try? fm.removeItem(at: copy) }
             }
             return copies
         } catch {

@@ -288,6 +288,10 @@ final class MobileDamagedFileTests: XCTestCase {
         let kept = ["sonokeep-mobile.before-repair-2.sqlite", "sonokeep-mobile.before-repair.sqlite"]
         for name in kept { try Data(name.utf8).write(to: folder.appendingPathComponent(name)) }
         try Data("another library".utf8).write(to: folder.appendingPathComponent("other.before-repair.sqlite"))
+        // One that can't be copied takes nothing else away.
+        let broken = folder.appendingPathComponent("sonokeep-mobile.before-repair-3.sqlite")
+        try Data("unreadable".utf8).write(to: broken)
+        try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: broken.path)
         XCTAssertThrowsError(try LibraryDatabase(url: library))
 
         for _ in 1...2 {
