@@ -881,7 +881,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         guard let data = try? Data(contentsOf: url) else { return nil }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        guard let snapshot = try? decoder.decode(MobileOpenSubsonicOfflineCatalogSnapshot.self, from: data),
+        guard let snapshot = try? decoder.decodeStored(MobileOpenSubsonicOfflineCatalogSnapshot.self, from: data),
               snapshot.serverProfileID == profileID else { return nil }
         return snapshot
     }
@@ -1558,7 +1558,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         let url = cacheManifestURL
         guard FileManager.default.fileExists(atPath: url.path),
               let data = try? Data(contentsOf: url),
-              let decoded = try? JSONDecoder().decode([String: String].self, from: data) else {
+              let decoded = try? JSONDecoder().decodeStored([String: String].self, from: data) else {
             return
         }
         for (stem, songID) in decoded where stemToSongIDManifest[stem] == nil {

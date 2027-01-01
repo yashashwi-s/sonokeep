@@ -532,4 +532,25 @@ final class MetadataSafetyFixesTests: XCTestCase {
         let recovered = writer.loadPersistedTransaction(id: txID)
         XCTAssertEqual(recovered?.snapshots.count, 2, "Crash recovery must merge WAL snapshots into transaction.json")
     }
+
+    /// Foundation ends the app over a damaged byte in the name of a field, and these notes are read at every start.
+    func testADamagedByteInTheNotesOfAnEditCostsOnlyItsLine() throws {
+        let folder = tempDir.appendingPathComponent("snaps")
+        let writer = SafeTagWriter(snapshotDirectory: folder)
+        let songs = ["A", "B"].map { Track(filePath: "/Music/\($0).flac", title: $0) }
+        let edit = TagEditTransaction(operationName: "Edit", snapshots: []), broken = TagEditTransaction(operationName: "Broken", snapshots: [])
+        try writer.persistTransactionManifest(edit)
+        try writer.persistTransactionManifest(broken)
+        let damaged = Data("{\"snap".utf8) + Data([0xC9]) + Data("shot\":1}".utf8), newline = Data("\n".utf8)
+        try damaged.write(to: writer.transactionManifestURL(for: broken.id))
+        let lines = try songs.map { try JSONEncoder().encode(TagSnapshot(transactionID: edit.id, trackID: $0.id, filePath: $0.filePath, operationName: "Edit", previousTrack: $0)) }
+        let journal = writer.transactionWALURL(for: edit.id)
+        try (lines[0] + newline + damaged + newline + lines[1] + newline).write(to: journal)
+
+        let loaded = writer.loadPersistedTransactions()
+        XCTAssertEqual(loaded.map(\.id), [edit.id])
+        XCTAssertEqual(loaded.first?.snapshots.map(\.previousTrack.title), ["A", "B"])
+        XCTAssertNil(writer.loadPersistedTransaction(id: broken.id))
+        XCTAssertEqual(try Data(contentsOf: writer.transactionManifestURL(for: broken.id)), damaged)
+    }
 }

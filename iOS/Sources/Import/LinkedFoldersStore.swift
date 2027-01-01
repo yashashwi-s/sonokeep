@@ -543,7 +543,7 @@ public final class LinkedFoldersStore: @unchecked Sendable {
     private static func loadFromDiskWithModDate(url: URL) -> (records: [LinkedFolderRecord], modDate: Date?) {
         let modDate = modificationDate(of: url)
         guard let data = try? Data(contentsOf: url) else { return ([], nil) }
-        return ((try? JSONDecoder().decode([LinkedFolderRecord].self, from: data)) ?? [], modDate)
+        return ((try? JSONDecoder().decodeStored([LinkedFolderRecord].self, from: data)) ?? [], modDate)
     }
 
     private static func saveToDisk(_ records: [LinkedFolderRecord], url: URL) {

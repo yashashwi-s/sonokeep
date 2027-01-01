@@ -993,12 +993,12 @@ public final class PortableFolderSyncEngine: Sendable {
         var manifest: PortableSyncManifest?
         for name in [PortableSyncManifest.filename, PortableSyncManifest.copyFilename] where manifest == nil {
             guard let data = try? Data(contentsOf: destinationURL.appendingPathComponent(name)),
-                  var decoded = try? decoder.decode(PortableSyncManifest.self, from: data) else { continue }
+                  var decoded = try? decoder.decodeStored(PortableSyncManifest.self, from: data) else { continue }
             // Version 1.0 keeps only the list of the last target when it writes, and it does not know the second copy.
             // The lists of the others are still in there.
             if decoded.otherProfiles == nil, name == PortableSyncManifest.filename,
                let data = try? Data(contentsOf: destinationURL.appendingPathComponent(PortableSyncManifest.copyFilename)),
-               let copy = try? decoder.decode(PortableSyncManifest.self, from: data) {
+               let copy = try? decoder.decodeStored(PortableSyncManifest.self, from: data) {
                 decoded.otherProfiles = copy.otherProfileStates(excluding: decoded.profileID)
             }
             manifest = decoded.withSafePathsOnly()
@@ -1011,7 +1011,7 @@ public final class PortableFolderSyncEngine: Sendable {
             let lines = journalData.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: true)
             var coverSet = Set(manifest?.coverPaths ?? [])
             for rawLine in lines {
-                guard let event = try? decoder.decode(PortableSyncJournalEvent.self, from: Data(rawLine)) else {
+                guard let event = try? decoder.decodeStored(PortableSyncJournalEvent.self, from: Data(rawLine)) else {
                     // Ignore a truncated trailing line from a mid-write power loss / SIGKILL.
                     continue
                 }

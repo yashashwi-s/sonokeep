@@ -162,7 +162,7 @@ public final class MobileSyncCheckpointStore: Sendable {
         guard let data = try? Data(contentsOf: checkpointURL) else { return nil }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .millisecondsSince1970
-        return try? decoder.decode(MobileSyncCheckpoint.self, from: data)
+        return try? decoder.decodeStored(MobileSyncCheckpoint.self, from: data)
     }
 
     public func clear() {

@@ -1989,7 +1989,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
     private static func loadPlaylistSnapshots(in dir: URL) -> [UUID: SyncPlaylistSnapshot] {
         let url = dir.appendingPathComponent("playlist-sync-snapshots.json")
         guard let data = try? Data(contentsOf: url),
-              let array = try? JSONDecoder().decode([SyncPlaylistSnapshot].self, from: data) else {
+              let array = try? JSONDecoder().decodeStored([SyncPlaylistSnapshot].self, from: data) else {
             return [:]
         }
         return Dictionary(array.map { ($0.playlistID, $0) }, uniquingKeysWith: { first, _ in first })

@@ -217,7 +217,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         try? FileManager.default.createDirectory(at: artworkCacheDirectoryURL, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: shareInboxDirectoryURL, withIntermediateDirectories: true)
         if let data = try? Data(contentsOf: receiptURL) {
-            latestReceipt = try? JSONDecoder().decode(MobileImportReceipt.self, from: data)
+            latestReceipt = try? JSONDecoder().decodeStored(MobileImportReceipt.self, from: data)
         }
         retryableFileCount = stagedFiles(in: retryDirectory).count
 

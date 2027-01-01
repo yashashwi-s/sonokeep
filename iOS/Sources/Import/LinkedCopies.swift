@@ -1,4 +1,5 @@
 import Foundation
+import SonoKeepCore
 
 /// Files in linked folders with music that the library has from somewhere else. They get no song of their own, so without
 /// this note every look at the folder would read all of them again, from the first byte to the last.
@@ -26,7 +27,7 @@ struct LinkedCopies: Sendable {
 
     private func stored() -> [String: [String: Copy]] {
         guard let data = try? Data(contentsOf: file) else { return [:] }
-        return (try? JSONDecoder().decode([String: [String: Copy]].self, from: data)) ?? [:]
+        return (try? JSONDecoder().decodeStored([String: [String: Copy]].self, from: data)) ?? [:]
     }
 
     /// Size and date of a file, as they are compared in every scan.
