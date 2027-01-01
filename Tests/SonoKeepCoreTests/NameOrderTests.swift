@@ -61,4 +61,27 @@ final class NameOrderTests: XCTestCase {
         XCTAssertEqual(String(cString: sqlite3_column_text(check, 0)), "ok")
         sqlite3_finalize(check)
     }
+
+    /// Plain letters and numbers are compared without the system. One pair in another order would make a library look damaged.
+    func testPlainOrderIsTheOneOfTheSystem() {
+        let parts = (0x20..<0x7F).map { String(UnicodeScalar(UInt8($0))) }
+            + ["\0", "\t", "\u{7F}", "007", "10", "2", "lj", "nj", "ch", "aa", "Lj", "é", "e\u{301}", "\u{301}", "ß", "æ", "０", "日", "я", "😀"]
+        var numbers = SeededNumbers(state: 7), answered = 0
+        func name(_ most: Int) -> String { (0..<Int.random(in: 0...most, using: &numbers)).map { _ in parts.randomElement(using: &numbers)! }.joined() }
+        func check(_ a: String, _ b: String) {
+            guard let order = Array(a.utf8).withUnsafeBufferPointer({ a in Array(b.utf8).withUnsafeBufferPointer { NameOrder.plainOrder(a, $0) } })
+            else { return }
+            answered += 1
+            XCTAssertEqual(Int(order), NameOrder.compare(a, b).rawValue, "\(a.debugDescription) and \(b.debugDescription)")
+        }
+        for _ in 0..<20_000 {
+            let start = name(3)
+            check(name(4), name(4))
+            check(start + name(3), start + name(3))
+            check(start + name(2), start.uppercased() + name(2))
+        }
+        let letters = (UInt8(ascii: "a")...UInt8(ascii: "z")).map { String(UnicodeScalar($0)) }
+        for first in letters { for second in letters { for other in letters { check(first + second, first + other) } } }
+        XCTAssertTrue(answered == 0 || answered > 20_000, "All or nothing, as the language has it: \(answered)")
+    }
 }
