@@ -264,7 +264,8 @@ public actor LibraryDatabase {
     private static func configureConnection(_ handle: OpaquePointer, isInMemory: Bool) throws {
         try registerMacLocalizedCollation(on: handle)
 
-        var pragmas: [String] = []
+        // First of all: the next line already asks for the file, and a copy of the app that is just quitting may still have it.
+        var pragmas = ["PRAGMA busy_timeout = 5000;"]
         if !isInMemory {
             pragmas.append("PRAGMA journal_mode = WAL;")
             pragmas.append("PRAGMA journal_size_limit = 67108864;")
@@ -275,8 +276,7 @@ public actor LibraryDatabase {
             "PRAGMA foreign_keys = ON;",
             "PRAGMA temp_store = MEMORY;",
             "PRAGMA mmap_size = 268435456;",
-            "PRAGMA cache_size = -32768;",
-            "PRAGMA busy_timeout = 5000;"
+            "PRAGMA cache_size = -32768;"
         ])
 
         for pragma in pragmas {

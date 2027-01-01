@@ -1,3 +1,4 @@
+import SQLite3
 import XCTest
 @testable import SonoKeepCore
 
@@ -5,6 +6,28 @@ import XCTest
 final class LibrarySafetyRegressionTests: XCTestCase {
 
     // MARK: - Database
+
+    /// The app was opened again while the one before was still quitting: "database is locked" came at once.
+    func testOpeningWaitsForAnotherConnectionThatIsJustClosing() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepWait-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("library.sqlite")
+        try await LibraryDatabase(url: url).close()
+
+        struct Other: @unchecked Sendable { var handle: OpaquePointer? }
+        var other = Other()
+        XCTAssertEqual(sqlite3_open_v2(url.path, &other.handle, SQLITE_OPEN_READWRITE | SQLITE_OPEN_FULLMUTEX, nil), SQLITE_OK)
+        // The whole file is locked, as it is for a moment when the last connection closes.
+        XCTAssertEqual(sqlite3_exec(other.handle, "PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE; COMMIT;", nil, nil, nil), SQLITE_OK)
+        let closing = other, closed = expectation(description: "closed")
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) {
+            sqlite3_close_v2(closing.handle)
+            closed.fulfill()
+        }
+        let opened = Result { try LibraryDatabase(url: url) }
+        await fulfillment(of: [closed], timeout: 10)
+        try await opened.get().close()
+    }
 
     /// Moving or deleting a file must not change how its path is matched.
     func testPathMatchingDoesNotDependOnTheFileExisting() {
