@@ -26,6 +26,7 @@ private final class PracticeSinc {
     private var left = [Float](repeating: 0, count: 31)
     private var right = [Float](repeating: 0, count: 31)
     private var phase = 31.0
+    private var hasBegun = false
 
     init(_ ratio: Double) {
         self.ratio = ratio
@@ -45,12 +46,26 @@ private final class PracticeSinc {
         }
     }
 
+    /// What the filter sees beyond the first or last sample: the music turned around that sample, so that value and slope go
+    /// on. Silence there was a click when the music begins or ends at full level (-22 dBFS at double speed).
+    private static func continued(_ samples: ArraySlice<Float>, atEnd: Bool) -> [Float] {
+        guard let first = samples.indices.first, let last = samples.indices.last else { return [] }
+        return (1...33).map { step in
+            atEnd ? 2 * samples[last] - samples[max(first, last - step)] : 2 * samples[first] - samples[min(last, first + step)]
+        }
+    }
+
     func feed(_ l: ArraySlice<Float>, _ r: ArraySlice<Float>, finish: Bool) -> StereoExcerpt {
+        if !hasBegun, !l.isEmpty {
+            hasBegun = true
+            left = Self.continued(l, atEnd: false).prefix(31).reversed()
+            right = Self.continued(r, atEnd: false).prefix(31).reversed()
+        }
         left.append(contentsOf: l)
         right.append(contentsOf: r)
-        if finish {
-            left.append(contentsOf: repeatElement(0, count: 32))
-            right.append(contentsOf: repeatElement(0, count: 32))
+        if finish, hasBegun {
+            left.append(contentsOf: Self.continued(left[...], atEnd: true))
+            right.append(contentsOf: Self.continued(right[...], atEnd: true))
         }
         var a = [Float](), b = [Float]()
         table.withUnsafeBufferPointer { coefficients in
