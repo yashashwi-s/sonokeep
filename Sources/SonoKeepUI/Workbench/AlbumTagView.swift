@@ -260,10 +260,10 @@ struct AlbumTagView: View {
     static func label(for choice: AlbumTagChoice) -> String {
         let release = choice.summary
         let label = [release.recordLabel, release.catalogNumber].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
-        return [
-            release.title, release.artists.joined(separator: ", "), release.date ?? "", release.country ?? "", label,
-            release.trackCount.map { countText($0, "song") } ?? ""
-        ].filter { !$0.isEmpty }.joined(separator: " · ")
+        let count: String = release.trackCount.map { countText($0, "song") } ?? ""
+        let artists: String = release.artists.joined(separator: ", ")
+        let parts: [String] = [release.title, artists, release.date ?? "", release.country ?? "", label, count]
+        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     private func coverCard(for album: AlbumTagSession.Album) -> some View {
@@ -350,6 +350,9 @@ struct AlbumTagView: View {
     ) -> some View {
         let track = song.track
         let found = place.flatMap { release.tracks.indices.contains($0) ? release.tracks[$0] : nil }
+        let known: [Double] = [track.effectiveDurationSeconds, found?.durationSeconds ?? 0].filter { $0 > 0 }
+        let lengths: String = known.map { WorkbenchFormatters.duration($0) }.joined(separator: " → ")
+        let title: String = (track.trackNumber.map { "\($0). " } ?? "") + track.displayTitle
         let items = (song.changes?.items ?? []).filter { !sharedIDs.contains("\($0.entry.field.rawValue)-\($0.entry.customKey ?? "")") }
         return VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -359,13 +362,13 @@ struct AlbumTagView: View {
                 .toggleStyle(.checkbox)
                 .labelsHidden()
                 .disabled(song.changes == nil)
-                Text(verbatim: "\(track.trackNumber.map { "\($0). " } ?? "")\(track.displayTitle)")
+                Text(verbatim: title)
                     .font(.caption.weight(.semibold))
                     .lineLimit(1)
                     .help(track.filePath)
                 Spacer(minLength: 6)
                 // The lengths side by side: the best sign that it is the same recording.
-                Text([track.effectiveDurationSeconds, found?.durationSeconds ?? 0].filter { $0 > 0 }.map(WorkbenchFormatters.duration).joined(separator: " → "))
+                Text(verbatim: lengths)
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(palette.secondaryInk)
                     .fixedSize()

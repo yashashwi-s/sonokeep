@@ -18,13 +18,16 @@ Branch `claude/all-wip-album-tags`, made from claude/all 92dbad20. **For the nex
 |---|---|---|
 | Finding the release: 20 tests, among them one song missing, two discs, a compilation, wrong titles, Japanese and Cyrillic, 300 albums, service busy, cancelled | on Linux, the real code | green |
 | The search of the window: 6 tests | on Linux, with stand-ins for SwiftUI and the app | green |
-| Writing with real files and one Undo: 2 tests | needs a Mac | see "The check" |
-| The window itself | only its types were checked on Linux | see "The check" |
+| Writing with real files and one Undo: 2 tests | needs a Mac | **never ran** |
+| The window itself | only its types were checked on Linux, with stand-ins | **never shown**  |
 
 The answers in the tests have the form of MusicBrainz' answers but were written by hand. Nobody has tried it against the real service.
 
 ## The check
-Started with the commit that adds this file. Its result will be written here.
+The one check this part may start ran on fca45d84. **It was red: the Mac build stopped, so no test ran on a Mac.**
+The only error named was one expression in the test with 300 albums (AlbumTagTests.swift), too long for the Mac's compiler. It named none in the app's own code.
+That expression, and the two slowest ones in the window, are split up since then. This was built and tested on Linux only.
+**Not proven: the window, and writing to real files with one Undo.** Before anybody joins this branch it needs a full check on the Mac and the iPhone.
 
 ## Open
 - Only MusicBrainz is asked for whole albums. Discogs and AcoustID stay in the window for single songs.
