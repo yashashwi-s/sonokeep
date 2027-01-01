@@ -80,7 +80,7 @@ final class GaplessConversionTests: XCTestCase {
         #else
         let players = [false]
         #endif
-        for (from, to) in [(44_100.0, 48_000.0), (96_000, 48_000), (48_000, 44_100)] {
+        for (from, to) in [(44_100.0, 48_000.0), (96_000, 48_000), (48_000, 44_100), (48_000, 384_000)] {
             let music = (0..<60_000).map { frame -> Float in
                 let time = Double(frame) / from
                 return Float(0.4 * cos(2 * Double.pi * 70 * time) + 0.1 * sin(2 * Double.pi * 3_000 * time))
