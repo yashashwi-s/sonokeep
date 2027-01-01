@@ -102,6 +102,8 @@ public struct MusicBrainzReleaseDetail: Codable, Sendable, Hashable, Identifiabl
     public let discTotal: Int
     public let tracks: [MusicBrainzReleaseTrack]
     public let coverArtURL: String
+    /// Many editions have no picture of their own. The archive then has the one of the album.
+    public let albumCoverArtURL: String?
 
     public init(
         id: String,
@@ -116,7 +118,8 @@ public struct MusicBrainzReleaseDetail: Codable, Sendable, Hashable, Identifiabl
         catalogNumber: String? = nil,
         genres: [String] = [],
         discTotal: Int = 1,
-        tracks: [MusicBrainzReleaseTrack] = []
+        tracks: [MusicBrainzReleaseTrack] = [],
+        albumCoverArtURL: String? = nil
     ) {
         self.id = id
         self.title = title
@@ -131,6 +134,7 @@ public struct MusicBrainzReleaseDetail: Codable, Sendable, Hashable, Identifiabl
         self.genres = genres
         self.discTotal = discTotal
         self.tracks = tracks
+        self.albumCoverArtURL = albumCoverArtURL
         self.coverArtURL = "https://coverartarchive.org/release/\(id)/front-500"
     }
 
@@ -518,7 +522,8 @@ public actor MusicBrainzClient {
             catalogNumber: label?.catalogNumber,
             genres: releaseGenres,
             discTotal: discTotal,
-            tracks: tracks
+            tracks: tracks,
+            albumCoverArtURL: decoded.releaseGroup?.id.map { "https://coverartarchive.org/release-group/\($0)/front-1200" }
         )
     }
 

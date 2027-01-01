@@ -211,8 +211,10 @@ public final class AutoTagMatcher: Sendable {
 
     /// Exact Levenshtein edit distance between two strings (after normalization if desired).
     public static func levenshteinDistance(_ lhs: String, _ rhs: String) -> Int {
-        let a = Array(lhs)
-        let b = Array(rhs)
+        levenshteinDistance(Array(lhs), Array(rhs))
+    }
+
+    static func levenshteinDistance(_ a: [Character], _ b: [Character]) -> Int {
         if a.isEmpty { return b.count }
         if b.isEmpty { return a.count }
 
@@ -464,7 +466,9 @@ public final class AutoTagMatcher: Sendable {
                 oldValue: trimmedOld,
                 newValue: rawNew
             )
-            let isSelected = includedFields.map { $0.contains(field) } ?? !(isNewPressing && [.year, .releaseDate].contains(field))
+            // "Jazz" says enough. The long list of a service replaces it only when the listener ticks it.
+            let keepsGenre = field == .genre && !trimmedOld.isEmpty
+            let isSelected = includedFields.map { $0.contains(field) } ?? !(keepsGenre || isNewPressing && [.year, .releaseDate].contains(field))
             items.append(SelectableTagDiffItem(entry: entry, isSelected: isSelected))
         }
 
