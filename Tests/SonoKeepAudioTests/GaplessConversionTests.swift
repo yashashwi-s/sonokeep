@@ -100,4 +100,29 @@ final class GaplessConversionTests: XCTestCase {
             }
         }
     }
+
+    /// A section from A to B lasts as long as it does in the song. The converter reads ahead, and the sound it still held
+    /// was thrown away at B: each pass was about 18 ms too short at 44.1 to 48 kHz (with a stand-in for Apple's converter).
+    func testARepeatedSectionKeepsItsLengthAtAnotherRate() throws {
+        for (from, to) in [(44_100.0, 48_000.0), (96_000, 44_100), (8_000, 48_000), (48_000, 384_000)] {
+            let music = (0..<Int(from)).map { Float(0.4 * sin(2 * Double.pi * 200 * Double($0) / from)) }
+            #if os(iOS)
+            let reader = MobileGaplessDecoderStream(track: track(0), decoder: MemorySong(music[...], rate: from), outputSampleRate: to)
+            #else
+            let reader = GaplessStreamFeeder(track: track(0), decoder: MemorySong(music[...], rate: from), outputSampleRate: to)
+            #endif
+            reader.setLoopRange(startSeconds: 0.25, endSeconds: 0.5)
+            var left = [Float](repeating: 0, count: 4_096), right = left
+            var wraps: [Int] = [], frames = 0
+            while wraps.count < 4, frames < Int(to * 3) {
+                let result = try reader.readStereoFrames(left: &left, right: &right, maxFrames: 4_096)
+                wraps += result.transitions.filter(\.isLoopWrap).map { frames + $0.frameOffsetInBlock }
+                frames += result.frames
+            }
+            XCTAssertEqual(wraps.count, 4, "\(from) to \(to) Hz")
+            for (begin, end) in zip(wraps, wraps.dropFirst()) {
+                XCTAssertEqual(Double(end - begin) / to, 0.25, accuracy: 2 / min(from, to), "\(from) to \(to) Hz")
+            }
+        }
+    }
 }

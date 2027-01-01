@@ -529,6 +529,11 @@ internal final class StreamingStereoResampler: @unchecked Sendable {
         framesUntilNextSong = nil
     }
 
+    /// The frame of the song that is heard next. The converter reads ahead, so the decoder is already up to 575 frames further.
+    func framesHeard(of decoder: any PCMStreamDecoder) -> Int64 {
+        decoder.currentFrame - framesTaken + Int64(clamped: (Double(framesGiven) * inputRate / outputRate).rounded(.down))
+    }
+
     /// The feeder has told everyone where the following song begins.
     func forgetNextSong() { framesUntilNextSong = nil }
 
@@ -1254,7 +1259,7 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
 
             // Sample-accurate A-B loop enforcement (takes precedence over track transition / EOF)
             if let lStart = loopStartFrame, let lEnd = loopEndFrame, lEnd > lStart {
-                if primaryDecoder.currentFrame >= lEnd {
+                if primaryResampler.framesHeard(of: primaryDecoder) >= lEnd {
                     try primaryDecoder.seek(toFrame: lStart)
                     primaryResampler.reset()
                     loopSeam.wrapped(sampleRate: outputSampleRate)
@@ -1271,7 +1276,7 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
                     )
                 }
 
-                let inputRemaining = max(1, lEnd - primaryDecoder.currentFrame)
+                let inputRemaining = max(1, lEnd - primaryResampler.framesHeard(of: primaryDecoder))
                 let maxFramesBeforeB: Int
                 if primaryResampler.isIdentity || primaryDecoder.format.isDoP {
                     maxFramesBeforeB = Int(min(Int64(remainingInRequest), inputRemaining))
@@ -1306,7 +1311,7 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
                     consecutiveZeroLoopReads = 0
                 }
 
-                if primaryDecoder.currentFrame >= lEnd || framesRead < maxFramesBeforeB {
+                if primaryResampler.framesHeard(of: primaryDecoder) >= lEnd || framesRead < maxFramesBeforeB {
                     try primaryDecoder.seek(toFrame: lStart)
                     primaryResampler.reset()
                     loopSeam.wrapped(sampleRate: outputSampleRate)
