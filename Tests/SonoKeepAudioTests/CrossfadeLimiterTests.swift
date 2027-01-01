@@ -111,4 +111,19 @@ final class CrossfadeLimiterTests: XCTestCase {
         XCTAssertTrue(fade.isAudible(at: 264_191))
         XCTAssertFalse(fade.isAudible(at: 264_192))
     }
+
+    /// Around a song of two seconds the reader is in the second fade before the first has been heard. The first was forgotten
+    /// then: the limiter slept and two loud songs clipped.
+    func testTheFadeBeforeAVeryShortSongIsNotForgotten() {
+        let fade = HeardFade()
+        fade.note(isRunning: true, blockStart: 10_000, blockFrames: 5_000, heard: 2_000)
+        fade.note(isRunning: false, blockStart: 15_000, blockFrames: 5_000, heard: 2_000)
+        fade.note(isRunning: true, blockStart: 30_000, blockFrames: 5_000, heard: 4_000)
+        fade.note(isRunning: false, blockStart: 35_000, blockFrames: 5_000, heard: 4_000)
+        for (end, isInside) in [(10_000, false), (12_000, true), (19_000, true), (31_000, true), (40_000, true), (41_000, false)] {
+            XCTAssertEqual(fade.touches(blockEndingAt: UInt64(end), frames: 500), isInside, "block that ends at \(end)")
+        }
+        fade.note(isRunning: true, blockStart: 90_000, blockFrames: 5_000, heard: 60_000)
+        XCTAssertFalse(fade.touches(blockEndingAt: 70_000, frames: 500), "the fades before are long over")
+    }
 }

@@ -8,11 +8,14 @@ final class HeardFade: Sendable {
         to.store(.max, ordering: .releasing)
     }
 
-    func note(isRunning: Bool, blockStart: UInt64, blockFrames: Int) {
+    /// - Parameter heard: the frames already played. Around a very short song the next fade is read before this one is over
+    ///   for the ear. Then both count as one, or the limiter would sleep through the first.
+    func note(isRunning: Bool, blockStart: UInt64, blockFrames: Int, heard: UInt64 = .max) {
         let isNoted = from.load(ordering: .relaxed) != .max && to.load(ordering: .relaxed) == .max
         if isRunning, !isNoted {
+            let isLastFadeOver = heard >= to.load(ordering: .relaxed)
             to.store(.max, ordering: .releasing)
-            from.store(blockStart, ordering: .releasing)
+            if isLastFadeOver || from.load(ordering: .relaxed) == .max { from.store(blockStart, ordering: .releasing) }
         } else if !isRunning, isNoted {
             to.store(blockStart &+ UInt64(max(0, blockFrames)), ordering: .releasing)
         }

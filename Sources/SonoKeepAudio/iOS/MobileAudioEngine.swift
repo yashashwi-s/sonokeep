@@ -1088,12 +1088,12 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
 
     /// Called by the decoder after every block it has read, with the place of that block in the ring.
     func noteCrossfade(isRunning: Bool, blockStart: UInt64, blockFrames: Int) {
-        crossfade.note(isRunning: isRunning, blockStart: blockStart, blockFrames: blockFrames)
+        crossfade.note(isRunning: isRunning, blockStart: blockStart, blockFrames: blockFrames, heard: renderedRingFrame.load(ordering: .acquiring))
     }
 
     /// The same for the sleep timer's fade at the end of a song.
     func noteEndOfSongFade(isRunning: Bool, blockStart: UInt64, blockFrames: Int) {
-        endOfSongFade.note(isRunning: isRunning, blockStart: blockStart, blockFrames: blockFrames)
+        endOfSongFade.note(isRunning: isRunning, blockStart: blockStart, blockFrames: blockFrames, heard: renderedRingFrame.load(ordering: .acquiring))
     }
 
     /// Whether the overlap of two songs is what is heard now.
