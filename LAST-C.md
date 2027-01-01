@@ -1,6 +1,6 @@
 # Part C: the open list (1 January)
 
-Branch `claude/all-wip-open`, based on claude/all 92dbad20. **The one check ran on 0ac309df, everything together.**
+Branch `claude/all-wip-open`. The forty-ninth version (claude/all 82f6dddb) is joined since 18:58, by merge; the syntax of the changed files and all texts were checked, **this mixture was not built on a Mac**. **The one check ran on 0ac309df, before that, based on 92dbad20.**
 - iPhone (15:54): it builds; 800 tests, 3 of them red. No commit of the list for 1.1 has a red test of its own there.
   - `testSongsOfARemovedServerAreLeftOutOfTheQueue`, `testASongWithoutItsFileIsFetchedWhenItIsPlayed`: the fault was in the two tests: they let go of the server at once, and the player holds it only weakly. The app keeps it (`let openSubsonicStore` in `MobileAppContainer`), and the third test, which keeps it too, is green. Repaired after the check, **not run again**.
   - `testLoudnessBGTaskBatchExpirationCompletesOnceAndGuardsRescheduling`: nothing here touches that code. By reading: the work runs at the lowest priority and has 30 seconds; the test machine was so busy (108 seconds for this class) that the limit came first. Most likely the machine, not proven.
@@ -13,9 +13,10 @@ Every repair marked "doubted" was read by a second reader who tried to disprove 
 | Point | Commits | Proof so far |
 |---|---|---|
 | iPhone: a library that does not open can be shared as a copy | 71ac1c41 | copying ran on Linux, the page is only read; doubted |
+| The same copy also holds the old files that were kept at a repair (needs the line above) | 6bb3e76a | the real code on Linux, before: three files left out, after: all there. Not built for the iPhone, came after the check |
 | Two phones change the same tag: the newest edit stays | bc42f017 | both tests failed before and pass on Linux; 5,400 random rounds without a loss; doubted with three phones, 300 histories: 0 wrong, 48 without the repair |
 | A playlist above about 35,000 songs syncs, old phones and old Macs as before | 124eea1c | 37,000, 60,000 and 200,000 songs on Linux; doubted with 142 cut pushes, nothing lost |
-| Message after a scan: "added or updated", a song that is back counts once | 0738954d | the real scan on Linux: 6 before, 5 after; doubted |
+| Message after a scan: "added or updated", a song that is back counts once (**is in the forty-ninth version**) | 0738954d | the real scan on Linux: 6 before, 5 after; doubted |
 | Albums page above 5,000 songs is made once for each part of a scan, not twice | 7d842627 | only read; doubted |
 | iPhone: a next song that could not be opened is tried once more | ce08050e | a model with the real functions; doubted. The cause of the one red test is **not** proven |
 
