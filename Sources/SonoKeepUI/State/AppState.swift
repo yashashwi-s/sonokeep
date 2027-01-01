@@ -9072,8 +9072,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 func wasRemovedFromLibrary(_ path: String) -> Bool {
                     guard let newSince, !unclearPaths.contains(path) else { return false }
                     if FolderWatcher.hasArrived(path, in: source, after: newSince) { return false }
-                    guard FolderWatcher.isChanged(path, after: newSince) else { return true }
-                    // Another program may have changed its name and its tags and kept its date. Then a song is gone elsewhere.
+                    // SonoKeep can have been closed again before it had looked. Then the last whole scan is what counts.
+                    let scanned = min(newSince, source.lastScanDate ?? newSince)
+                    // Another program may have changed its name and its tags and kept its date.
+                    let mayBeNew = FolderWatcher.isChanged(path, after: scanned) || FolderWatcher.hasArrived(path, in: source, after: scanned)
+                    guard mayBeNew else { return true }
+                    // If it is a song of the library, that one is gone from its old place.
                     if goneRowIDs == nil {
                         let gone = manifest.values.joined().filter { !$0.isOffline && Self.isGone($0.filePath) }
                         goneRowIDs = Set(gone.map(\.id))

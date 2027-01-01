@@ -138,6 +138,11 @@ final class FolderFaultTests: XCTestCase {
         try date(file, 0)
         try FileManager.default.moveItem(at: file, to: music.appendingPathComponent("renamed.wav"))
 
+        // Closed again before it has looked.
+        let short = await start(app)
+        short.folderWatcher.stopAll()
+        short.database.closeSynchronously()
+
         let after = await startAndLook(app)
         let isFound = await eventually { Set(after.allTracks.filter { !$0.isOffline }.map(\.title)) == ["Song 1 with a longer title"] }
         XCTAssertTrue(isFound, "\(after.allTracks.map { ($0.title, $0.isOffline) })")
