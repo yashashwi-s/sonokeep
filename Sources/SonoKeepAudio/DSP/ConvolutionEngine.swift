@@ -833,12 +833,23 @@ public final class ConvolutionEngine: @unchecked Sendable {
         }
     }
 
-    private static let resamplePadding = 64
+    /// Silence put before and after an impulse while it is converted, for its ringing: at least 64 samples of the slower rate,
+    /// and so many that the impulse still begins on a whole frame. Half a frame off, mixing with the dry signal took up to
+    /// 1 dB off the treble.
+    static func resamplePadding(from sourceRate: Double, to targetRate: Double) -> Int {
+        var (divisor, rest) = (max(1, Int(sourceRate.rounded())), max(1, Int(targetRate.rounded())))
+        let source = divisor
+        while rest > 0 { (divisor, rest) = (rest, divisor % rest) }
+        let wholeStep = source / divisor
+        let least = Int((64 * max(1, sourceRate / targetRate)).rounded(.up))
+        let padding = (least + wholeStep - 1) / wholeStep * wholeStep
+        return padding <= 2_560 ? padding : least // an odd rate such as 44,056 Hz
+    }
 
     /// Frames a converted impulse starts later than the original: the part of its ringing before sample 0 that is kept.
     static func resampleLead(from sourceRate: Double, to targetRate: Double) -> Int {
         guard abs(sourceRate - targetRate) > 1.0 else { return 0 }
-        return Int((Double(resamplePadding) * targetRate / sourceRate).rounded())
+        return Int((Double(resamplePadding(from: sourceRate, to: targetRate)) * targetRate / sourceRate).rounded())
     }
 
     /// Converts an impulse response to the playback rate with the same mastering-grade converter used for music.
@@ -849,7 +860,8 @@ public final class ConvolutionEngine: @unchecked Sendable {
     /// frames of the result hold all of it.
     static func resample(_ original: [Float], from sourceRate: Double, to targetRate: Double) -> [Float] {
         guard !original.isEmpty, abs(sourceRate - targetRate) > 1.0 else { return original }
-        let samples = [Float](repeating: 0, count: resamplePadding) + original
+        let silence = [Float](repeating: 0, count: resamplePadding(from: sourceRate, to: targetRate))
+        let samples = silence + original + silence
         let outputCount = max(1, Int((Double(samples.count) * targetRate / sourceRate).rounded()))
         guard let inputFormat = AVAudioFormat(standardFormatWithSampleRate: sourceRate, channels: 1),
               let outputFormat = AVAudioFormat(standardFormatWithSampleRate: targetRate, channels: 1),
@@ -876,8 +888,7 @@ public final class ConvolutionEngine: @unchecked Sendable {
         }
         guard error == nil, output.frameLength > 0 else { return original }
         let converted = UnsafeBufferPointer(start: output.floatChannelData![0], count: Int(output.frameLength))
-        let start = Int((Double(resamplePadding) * targetRate / sourceRate).rounded())
-        return Array(converted.dropFirst(min(converted.count - 1, start - resampleLead(from: sourceRate, to: targetRate))))
+        return Array(converted)
     }
 
     /// Computes normalized peak magnitude buckets (`0...1`) for plotting an impulse response in SwiftUI.
