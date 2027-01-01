@@ -373,6 +373,49 @@ final class AlbumTagTests: XCTestCase {
         XCTAssertEqual(plan.applied(to: rated).first?.rating, 100)
     }
 
+    func testSpacesInANumberDoNotEraseIt() async throws {
+        let tracks = songs(Self.blue) { song, _ in (song.year, song.trackTotal) = (1999, 9) }
+        var (_, plan) = try await bestPlan(Service([Self.kindOfBlue]), try onlyGroup(tracks))
+        plan.setShared(.year, value: "1970 ")
+        plan.setShared(.trackTotal, value: " 10")
+        plan.setShared(.albumArtist, value: " ; ")
+        let written = plan.applied(to: tracks)
+        XCTAssertEqual(Set(written.map(\.year)), [1970])
+        XCTAssertEqual(Set(written.map(\.trackTotal)), [10])
+        XCTAssertFalse(plan.sharedFields.contains { $0.field == .albumArtist && $0.isSelected }, "Nothing but a separator is no name")
+    }
+
+    func testAFieldShownForTheAlbumIsTickedForAllOrNone() async throws {
+        let tracks = songs(Self.blue) { song, place in song.genres = place == 2 ? [] : ["Jazz"] }
+        let (_, plan) = try await bestPlan(Service([Self.kindOfBlue]), try onlyGroup(tracks))
+        XCTAssertNil(plan.sharedFields.first { $0.field == .genre }, "One song would get it and four not, so it stands under each song")
+        for field in plan.sharedFields {
+            let ticks = plan.songs.compactMap { $0.changes?.items.first { $0.entry.field == field.field && $0.entry.customKey == field.customKey }?.isSelected }
+            XCTAssertEqual(Set(ticks), [field.isSelected])
+        }
+    }
+
+    func testAnotherSongInTheSamePlaceIsNotSure() async throws {
+        var list = Self.blue
+        list[4].0 = "Whiskey Lullaby"
+        let group = try onlyGroup(songs(list))
+        let (fit, _) = try await bestPlan(Service([Self.kindOfBlue]), group)
+        XCTAssertFalse(fit.isSure(for: group), "Same number and length, but a different title: somebody should look")
+    }
+
+    func testAnAlbumInDiscsKeepsItsOriginalYear() async throws {
+        var edition = Self.kindOfBlue
+        edition.date = "1997-03-25"
+        let tracks = songs(Self.blue, album: "Kind of Blue (Disc 1)") { song, place in song.year = place == 3 ? nil : 1959 }
+        let (_, plan) = try await bestPlan(Service([edition]), try onlyGroup(tracks))
+        XCTAssertEqual(plan.applied(to: tracks).map(\.year), Array(repeating: 1959, count: 5))
+    }
+
+    func testTwoAlbumsWithOneNameInOneFolder() {
+        let queen = songs(Self.blue, in: "/M/all", album: "Greatest Hits", artist: "Queen"), abba = songs(Self.blue, in: "/M/all", album: "Greatest Hits", artist: "ABBA")
+        XCTAssertEqual(AlbumTagGrouper.groups(of: queen + abba).map(\.artist), ["Queen", "ABBA"])
+    }
+
     func testASimpleGenreStaysInTheSingleSongWindowToo() {
         let matcher = AutoTagMatcher()
         let found = AutoTagCandidate(sourceName: "MusicBrainz", confidence: 1, title: "So What", genres: ["Modal Jazz", "Cool Jazz"])

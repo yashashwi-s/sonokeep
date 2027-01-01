@@ -117,7 +117,7 @@ final class LargeLibrarySheetTests: XCTestCase {
         XCTAssertTrue(robot.state.isVirtualizedLibraryMode)
         XCTAssertTrue(robot.state.tracksByID.isEmpty)
         await robot.show()
-        robot.state.activeSheet = .autoTagTracks([songs[3].id, songs[4].id])
+        robot.state.activeSheet = .autoTagTracks([songs[3].id])
         await robot.settle(1.5)
         var views = [robot.window.attachedSheet?.contentView].compactMap { $0 }, hasSongPage = false
         while let view = views.popLast() {
