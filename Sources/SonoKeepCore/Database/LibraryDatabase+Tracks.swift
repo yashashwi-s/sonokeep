@@ -1371,31 +1371,37 @@ extension LibraryDatabase {
     /// work accurately in virtualized mode even when `allTracks` is empty. A path that belongs to several songs, as in an
     /// album with a CUE sheet, is left out, because the path alone does not say which one is meant.
     public func fetchTrackIDsByLowercasedPaths(_ lowercasedPaths: [String]) throws -> [String: UUID] {
-        let unique = Array(Set(lowercasedPaths.filter { !$0.isEmpty }))
-        guard !unique.isEmpty else { return [:] }
-        var result: [String: UUID] = [:]
-        var shared = Set<String>()
-        result.reserveCapacity(unique.count)
-        let chunkSize = 400
-        var offset = 0
-        while offset < unique.count {
-            let chunk = Array(unique[offset..<min(offset + chunkSize, unique.count)])
-            let placeholders = Array(repeating: "?", count: chunk.count).joined(separator: ", ")
-            let sql = "SELECT id, file_path FROM tracks WHERE LOWER(file_path) IN (\(placeholders));"
-            let stmt = try prepare(sql)
-            defer { sqlite3_finalize(stmt) }
-            for (idx, path) in chunk.enumerated() {
-                Self.bindText(stmt, Int32(idx + 1), path)
-            }
-            while sqlite3_step(stmt) == SQLITE_ROW {
-                if let uuid = UUID(uuidString: Self.columnString(stmt, 0)) {
-                    let key = Self.columnString(stmt, 1).lowercased()
-                    if result.updateValue(uuid, forKey: key) != nil { shared.insert(key) }
-                }
-            }
-            offset += chunkSize
+        let wanted = Set(lowercasedPaths.filter { !$0.isEmpty })
+        guard !wanted.isEmpty else { return [:] }
+        // One pass over the index of the paths. SQLite's own LOWER leaves "Ä" as it is, so the letters are made small here. That takes
+        // long, so it is done only for paths with the same digits, spaces and signs as a wanted one. No change of letters touches those.
+        func withoutLetters(_ path: some Sequence<UInt8>) -> Int {
+            path.reduce(0) { 0x20...0x3A ~= $1 ? $0 &* 31 &+ Int($1) : $0 }
         }
-        for key in shared { result[key] = nil }
+        let marks = Set(wanted.map { withoutLetters($0.utf8) })
+        var rowOfPath: [String: Int64] = [:]
+        var shared = Set<String>()
+        let paths = try prepare("SELECT rowid, file_path FROM tracks;")
+        defer { sqlite3_finalize(paths) }
+        while sqlite3_step(paths) == SQLITE_ROW {
+            guard let text = sqlite3_column_text(paths, 1) else { continue }
+            let bytes = UnsafeBufferPointer(start: text, count: strlen(UnsafeRawPointer(text).assumingMemoryBound(to: CChar.self)))
+            guard marks.contains(withoutLetters(bytes)) else { continue }
+            let key = Self.columnString(paths, 1).lowercased()
+            guard wanted.contains(key) else { continue }
+            if rowOfPath.updateValue(sqlite3_column_int64(paths, 0), forKey: key) != nil { shared.insert(key) }
+        }
+        for key in shared { rowOfPath[key] = nil }
+
+        var result: [String: UUID] = [:]
+        result.reserveCapacity(rowOfPath.count)
+        let ids = try prepare("SELECT id FROM tracks WHERE rowid = ?;")
+        defer { sqlite3_finalize(ids) }
+        for (key, row) in rowOfPath {
+            sqlite3_reset(ids)
+            sqlite3_bind_int64(ids, 1, row)
+            if sqlite3_step(ids) == SQLITE_ROW { result[key] = UUID(uuidString: Self.columnString(ids, 0)) }
+        }
         return result
     }
 
