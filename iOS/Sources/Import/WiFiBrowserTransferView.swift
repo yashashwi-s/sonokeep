@@ -14,6 +14,8 @@ public struct WiFiBrowserTransferView: View {
     @State private var isViewActive = false
     @State private var shouldRestartOnForeground = false
     @State private var idleTimerToken = UUID()
+    @State private var presence = PagePresence()
+    @Environment(IPadWorkspacePresentation.self) private var workspace: IPadWorkspacePresentation?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.mobileThemePalette) private var palette
@@ -253,15 +255,42 @@ public struct WiFiBrowserTransferView: View {
                 break
             }
         }
+        .onAppear { presence.appeared() }
         .onDisappear {
-            isViewActive = false
-            shouldRestartOnForeground = false
-            manualStartTask?.cancel()
-            manualStartTask = nil
-            copyResetTask?.cancel()
-            copyResetTask = nil
-            SharedIdleTimerCoordinator.shared.release(token: idleTimerToken)
-            importManager.hideWiFiTransfer(in: idleTimerToken)
+            presence.disappeared()
+            if let workspace, workspace.isPlayerOpen {
+                closeUnlessPlayerLeaves(workspace)
+            } else {
+                close()
+            }
+        }
+    }
+
+    private func close() {
+        isViewActive = false
+        shouldRestartOnForeground = false
+        manualStartTask?.cancel()
+        manualStartTask = nil
+        copyResetTask?.cancel()
+        copyResetTask = nil
+        SharedIdleTimerCoordinator.shared.release(token: idleTimerToken)
+        importManager.hideWiFiTransfer(in: idleTimerToken)
+    }
+
+    /// On iPad the full-screen player only lies over this page, and an upload goes on below it. Keys and links can choose
+    /// another page from there. Then this one does not come back, and the connection ends as always.
+    private func closeUnlessPlayerLeaves(_ workspace: IPadWorkspacePresentation) {
+        let presence = presence
+        Task { @MainActor in
+            var checksWithoutPlayer = 0
+            while presence.isLeft {
+                if checksWithoutPlayer >= 10 || UIApplication.shared.applicationState == .background {
+                    close()
+                    return
+                }
+                checksWithoutPlayer = workspace.isPlayerOpen ? 0 : checksWithoutPlayer + 1
+                try? await Task.sleep(for: .milliseconds(200))
+            }
         }
     }
 
