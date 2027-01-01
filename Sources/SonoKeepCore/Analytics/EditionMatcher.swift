@@ -221,6 +221,58 @@ public enum EditionMatcher {
         }
     }
 
+    /// The first of `tracks` that has another edition in `library`: the first one for which `findCandidates` finds anything.
+    /// Goes through the library once, and not once for every song of the album.
+    public static func firstWithAnotherEdition(among tracks: [Track], in library: [Track]) -> Track? {
+        // The places of the songs by everything that can make two songs the same recording.
+        var byRecording: [String: [Int]] = [:]
+        var byISRC: [String: [Int]] = [:]
+        var byFingerprint: [String: [Int]] = [:]
+        var byArtist: [String: [Int]] = [:]
+        let titles = tracks.map { EditionTitleNormalizer.normalize($0.title) }
+        let durations = tracks.map(\.effectiveDurationSeconds)
+        for (place, track) in tracks.enumerated() {
+            if let key = normalizedIdentifier(track.musicBrainzRecordingID) { byRecording[key, default: []].append(place) }
+            if let key = normalizedISRC(track.isrc) { byISRC[key, default: []].append(place) }
+            if let key = track.audioFingerprint, !key.isEmpty { byFingerprint[key, default: []].append(place) }
+            let artist = artistKey(track)
+            if durations[place] > 0, !titles[place].isEmpty, !artist.isEmpty { byArtist[artist, default: []].append(place) }
+        }
+
+        var first = tracks.count
+        var placesByArtistName: [String: [Int]] = [:]
+        for candidate in library {
+            if first == 0 || Task.isCancelled { break }
+            func look(_ places: [Int]?, _ isSame: (Int) -> Bool = { _ in true }) {
+                guard let place = places?.first(where: { $0 < first && tracks[$0].id != candidate.id && isSame($0) }) else { return }
+                first = place
+            }
+            if !byRecording.isEmpty, let key = normalizedIdentifier(candidate.musicBrainzRecordingID) { look(byRecording[key]) }
+            if !byISRC.isEmpty, let key = normalizedISRC(candidate.isrc) { look(byISRC[key]) }
+            if !byFingerprint.isEmpty, let key = candidate.audioFingerprint { look(byFingerprint[key]) }
+
+            let duration = candidate.effectiveDurationSeconds
+            guard !byArtist.isEmpty, duration > 0 else { continue }
+            let name = candidate.primaryArtist.isEmpty ? candidate.albumArtistDisplay : candidate.primaryArtist
+            let places: [Int]
+            if let known = placesByArtistName[name] {
+                places = known
+            } else {
+                places = byArtist[EditionTitleNormalizer.normalizeArtist(name)] ?? []
+                placesByArtistName[name] = places
+            }
+            guard !places.isEmpty else { continue }
+            var title: String?
+            look(places) { place in
+                guard abs(duration - durations[place]) <= titleDurationToleranceSeconds else { return false }
+                let known = title ?? EditionTitleNormalizer.normalize(candidate.title)
+                title = known
+                return known == titles[place]
+            }
+        }
+        return tracks.indices.contains(first) ? tracks[first] : nil
+    }
+
     /// Pairs tracks of two album editions by recording ID, then disc/track position, then
     /// normalized title. Bonus tracks without a partner are listed in `unpairedFromA/B`.
     public static func pairAlbums(editionA: [Track], editionB: [Track]) -> AlbumEditionPairing {

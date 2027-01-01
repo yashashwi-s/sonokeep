@@ -423,15 +423,7 @@ public struct AlbumDetailView: View {
                 guard !Task.isCancelled else { return (nil, nil) }
                 let report = CreditsGraphEngine.explore(for: firstTrack, in: libraryTracks, maxPerSection: 12)
                 guard !Task.isCancelled else { return (nil, nil) }
-                var anchor: Track? = nil
-                for candidate in albumTracks {
-                    if Task.isCancelled { return (nil, nil) }
-                    if !EditionMatcher.findCandidates(for: candidate, in: libraryTracks).isEmpty {
-                        anchor = candidate
-                        break
-                    }
-                }
-                return (report, anchor)
+                return (report, EditionMatcher.firstWithAnotherEdition(among: albumTracks, in: libraryTracks))
             }
             let (computedCredits, computedAnchor) = await withTaskCancellationHandler {
                 await worker.value
