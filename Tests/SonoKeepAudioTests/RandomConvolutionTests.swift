@@ -124,4 +124,23 @@ final class RandomConvolutionTests: XCTestCase {
             XCTAssertEqual(left[70_000...].map(abs).max()!, 0.5, accuracy: 0.01, "\(taps) taps at \(source) Hz, played at \(target) Hz")
         }
     }
+
+    /// The page shows this delay, and the player waits so long before it closes the output after the last song.
+    func testTheDelayShownIsTheDelayHeard() throws {
+        for (taps, peak) in [(1, 0), (4_096, 7), (4_097, 2_048), (65_536, 32_767)] {
+            var impulse = [Float](repeating: 0, count: taps)
+            impulse[peak] = 1
+            let engine = ConvolutionEngine(sampleRate: 44_100)
+            engine.updateSettings(ConvolutionSettings(isEnabled: true, impulseFilePath: "memory://impulse.wav", autoNormalizeGain: false))
+            try engine.loadRawImpulse(left: impulse, sampleRate: 44_100)
+            engine.reset()
+            var left = [Float](repeating: 0, count: 40_000), right = left
+            left[100] = 1
+            right[100] = 1
+            var dice = Dice(state: 1)
+            play(engine, &left, &right, dice: &dice)
+            let heard = try XCTUnwrap(left.firstIndex { $0 > 0.5 }) - 100
+            XCTAssertEqual(engine.latencyMilliseconds * 44.1, Double(heard), accuracy: 0.01, "\(taps) taps with the peak at \(peak)")
+        }
+    }
 }

@@ -99,6 +99,8 @@ public final class ConvolutionEngine: @unchecked Sendable {
         private var primedBlocks: Int = 0
         /// How many frames a converted impulse starts late; the dry signal waits as long. See `ConvolutionEngine.resample`.
         private let lead: Int
+        /// Frames from the start of the filter to its main peak. A linear-phase filter has it in the middle.
+        let framesToPeak: Int
         private let waitingLeft: UnsafeMutablePointer<Float>
         private let waitingRight: UnsafeMutablePointer<Float>
         private var waitingIndex: Int = 0
@@ -181,6 +183,7 @@ public final class ConvolutionEngine: @unchecked Sendable {
                 if level > peak { (peak, peakFrame) = (level, frame) }
             }
             blocksToPrime = 2 + peakFrame / B
+            framesToPeak = max(0, peakFrame - lead)
 
             // Forward FFT (2x) of the signal, forward FFT (2x) of the impulse and the inverse (N) leave a factor of 4N.
             // Folding its inverse into the impulse spectra makes a unit impulse an exact identity.
@@ -430,15 +433,18 @@ public final class ConvolutionEngine: @unchecked Sendable {
         return loadedInfo
     }
 
-    /// Latency of the block-wise convolution (`blockSize` frames), plus the lead of an impulse converted to another rate.
+    /// How much later the music is heard: the block-wise convolution (`blockSize` frames), the lead of an impulse converted to
+    /// another rate, and the way to the main peak of the filter. The last one is 0.74 s for 65,536 linear-phase taps at 44.1 kHz;
+    /// left out, the output closed that much too early and the end of the last song was cut off.
     public var latencyMilliseconds: Double {
         os_unfair_lock_lock(&lock)
         let active = settings.isEffectivelyActive && kernel != nil && !isProtectedBypassed
         let sr = currentSampleRate
         let lead = Self.resampleLead(from: sourceSampleRate, to: sr)
+        let secondsToPeak = Double(kernel?.framesToPeak ?? 0) / max(8_000, kernelSampleRate)
         os_unfair_lock_unlock(&lock)
         guard active, sr > 0 else { return 0 }
-        return Double(Self.blockSize + lead) / sr * 1000.0
+        return (Double(Self.blockSize + lead) / sr + secondsToPeak) * 1000.0
     }
 
     public func setProtectedOutputBypass(_ bypassed: Bool) {
