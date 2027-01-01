@@ -894,6 +894,27 @@ public final class FolderWatcher: @unchecked Sendable {
         return false
     }
 
+    /// Whether anything about the file was changed after `date`, such as its name. Also true when the drive does not say.
+    public static func isChanged(_ path: String, after date: Date) -> Bool {
+        let values = try? URL(fileURLWithPath: path).resourceValues(forKeys: [.attributeModificationDateKey])
+        guard let changed = values?.attributeModificationDate else { return true }
+        return changed > date
+    }
+
+    /// Whether the file certainly has the name and the place it had at `date`, and so have the folders around it.
+    public static func isWhereItWas(_ path: String, in source: LibrarySource, at date: Date) -> Bool {
+        let root = URL(fileURLWithPath: source.rootPath).standardizedFileURL.path
+        let file = try? URL(fileURLWithPath: path).resourceValues(forKeys: [.addedToDirectoryDateKey])
+        // A drive that does not know when a file was added may not notice a new name either.
+        guard file?.addedToDirectoryDate != nil, !hasArrived(path, in: source, after: date) else { return false }
+        var place = path
+        while place.hasPrefix(root + "/") {
+            if isChanged(place, after: date) { return false }
+            place = (place as NSString).deletingLastPathComponent
+        }
+        return true
+    }
+
     private static func isDisconnectError(_ error: Error) -> Bool {
         let ns = error as NSError
         if ns.domain == NSPOSIXErrorDomain {
