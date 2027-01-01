@@ -565,9 +565,10 @@ enum RemovedLinkedSongs {
         let linked = tracks.filter { $0.sourceID != nil && !$0.filePath.isEmpty }
         guard !linked.isEmpty else { return }
         var all = stored(in: defaults)
+        var known = all.mapValues(Set.init)
         for track in linked {
             let path = URL(fileURLWithPath: track.filePath).resolvingSymlinksInPath().standardizedFileURL.path
-            guard let folder = track.sourceID?.uuidString, all[folder]?.contains(path) != true else { continue }
+            guard let folder = track.sourceID?.uuidString, known[folder, default: []].insert(path).inserted else { continue }
             all[folder, default: []].append(path)
         }
         defaults.set(all, forKey: key)
