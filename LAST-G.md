@@ -55,7 +55,11 @@ Also read again and not disproved: e409e05c (on the Mac), 5292691d, be58e86f, 81
 - **Opus:** 112 files from 1 to 131,077 samples, mono and stereo, packets of 2.5 to 60 ms: every length is right to the sample, and 896 jumps give the same sound as playing through. The longest file was also decoded by hand with the reference library 1.5.2 and is identical to the bit. Apple's Opus converter was replaced by that library, keeping back the first 120 frames as the code expects.
 - **CUE parts:** 2.7 million positions (every one up to 100 minutes, six sample rates) fall on the right sample. Songs that follow each other share the same number, so nothing is lost or doubled between them. The reading of the file itself is only read.
 
+**Second reader, evening:** tried to disprove 5de2b580 (about 1,100 runs with the real readers of both players) and 9ce5574c (about 650 loops, also set in the middle of a song, after a join, a crossfade or a jump). Neither was disproved. All of it ran with a stand-in for Apple's converter.
+
 ## Open
 
+- **5de2b580 and 9ce5574c have never been built on a Mac.** They need a full check first, together with 7a67c1d9 and the two new cases in GaplessConversionTests.
+- A loop jumps back early when a decoder gives a short block in the middle of a song, without conversion too. By reading, that can happen where a damaged AAC file is repaired and where two Opus parts meet. Old. The loop should go on until the block is full or nothing more comes.
 - The join of two MP3 or AAC files: Apple's reader removes their padding, this needs a Mac. No test covers it.
 - iPhone with a linear-phase room correction file: the end of the last song is still cut off, by up to 0.74 s. Two places in MobileAudioEngine.swift end the song as soon as the buffer is empty: the render function (`streamCompleted`) and the timer that asks for the position. Both have to wait for `atomicDelayFrames`. Next version.
