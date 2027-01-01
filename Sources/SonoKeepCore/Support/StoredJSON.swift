@@ -10,7 +10,7 @@ extension JSONDecoder {
         return try decode(type, from: data)
     }
 
-    /// Whether each text has only signs and escapes that JSON knows.
+    /// Whether each text has only signs and escapes that JSON knows, and all of it is UTF-8.
     static func hasReadableTexts(_ data: Data) -> Bool {
         data.withUnsafeBytes { bytes in
             func number(at start: Int) -> UInt32? {
@@ -22,10 +22,11 @@ extension JSONDecoder {
                 }
                 return value
             }
-            var index = 0, isInText = false
+            var index = 0, isInText = false, isASCII = true
             while index < bytes.count {
                 let byte = bytes[index]
                 index += 1
+                if byte >= 0x80 { isASCII = false }
                 guard isInText else {
                     isInText = byte == UInt8(ascii: "\"")
                     continue
@@ -51,7 +52,7 @@ extension JSONDecoder {
                     index += 6
                 }
             }
-            return !isInText
+            return !isInText && (isASCII || String(bytes: bytes, encoding: .utf8) != nil)
         }
     }
 }
