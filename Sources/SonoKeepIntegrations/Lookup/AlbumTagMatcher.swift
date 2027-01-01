@@ -446,7 +446,7 @@ public struct AlbumTagMatcher: Sendable {
 
     /// 0 to 1. `names` is nil for a song without a title.
     private static func pair(_ song: Track, names: Double?, with place: MusicBrainzReleaseTrack, countedThrough: Int?) -> Double {
-        if let id = song.musicBrainzRecordingID, !id.isEmpty, id == place.recordingID { return 1 }
+        let isSameRecording = song.musicBrainzRecordingID.map { !$0.isEmpty && $0 == place.recordingID } ?? false
         let number = AlbumTagGrouper.number(of: song)
         let disc = AlbumTagGrouper.disc(of: song)
         let position: Double
@@ -457,10 +457,14 @@ public struct AlbumTagMatcher: Sendable {
         } else {
             position = 0.5
         }
+        // A release can have one recording twice. Then the number decides.
+        if isSameRecording { return 0.9 + 0.1 * position }
         guard let length = place.durationSeconds, length > 0, song.effectiveDurationSeconds > 0 else { return (names ?? 0) * 0.7 + position * 0.3 }
         let lengths = max(0, min(1, 1 - (abs(length - song.effectiveDurationSeconds) - 2) / 10))
         // "Track 5" is no wrong title but none at all, so the length and the place decide.
-        return names.map { $0 * 0.5 + lengths * 0.3 + position * 0.2 } ?? lengths * 0.6 + position * 0.4
+        let worth = names.map { $0 * 0.5 + lengths * 0.3 + position * 0.2 } ?? lengths * 0.6 + position * 0.4
+        // Twelve seconds apart is another take, whatever the title says: somebody has to look at it.
+        return lengths == 0 ? min(worth, 0.59) : worth
     }
 
     /// The pairs with the largest sum (the Hungarian method).
@@ -525,12 +529,14 @@ public struct AlbumTagPlan: Sendable, Hashable {
         // The album keeps the year it has. A song without one gets that year, and not the one of a newer edition.
         let keepsYear = ownYear.map { $0 < fit.release.year ?? 0 } ?? false
             && AutoTagMatcher.normalizeForComparison(group.album) == AutoTagMatcher.normalizeForComparison(fit.release.title)
+        // A collection has the years of its songs, and none of them is the year of a song without one.
+        let years = group.tracks.compactMap(\.year), isOneYear = years.filter { $0 == ownYear }.count * 2 > years.count
         songs = group.tracks.map { track in
             guard let place = fit.places[track.id], candidates.indices.contains(place) else {
                 return AlbumSongPlan(track: track, changes: nil, isIncluded: false)
             }
             var candidate = candidates[place]
-            if keepsYear, track.year == nil {
+            if keepsYear, isOneYear, track.year == nil {
                 candidate.year = ownYear
                 candidate.releaseDate = nil
             }
@@ -592,6 +598,16 @@ public struct AlbumTagPlan: Sendable, Hashable {
 
     /// Ticks or corrects a field in every song that has it. An emptied field is left alone, never erased.
     public mutating func setShared(_ field: TagField, customKey: String? = nil, selected: Bool? = nil, value: String? = nil) {
+        // The songs that had the value of the release already get the corrected one too, or the album falls apart.
+        if value != nil, [.album, .albumArtist, .genre, .year, .releaseDate, .recordLabel, .catalogNumber, .barcode, .discTotal].contains(field),
+           let known = songs.lazy.compactMap({ $0.changes?.items.first { $0.entry.field == field }?.entry }).first {
+            for index in songs.indices where songs[index].changes?.items.contains(where: { $0.entry.field == field }) == false {
+                let track = songs[index].track
+                songs[index].changes?.items.append(SelectableTagDiffItem(entry: TagDiffEntry(
+                    trackID: track.id, trackDisplayTitle: track.displayTitle, filePath: track.filePath, field: field, oldValue: known.newValue, newValue: known.newValue
+                ), isSelected: false))
+            }
+        }
         for index in songs.indices { songs[index].set(field, customKey: customKey, selected: selected, value: value) }
     }
 
@@ -608,7 +624,19 @@ public struct AlbumTagPlan: Sendable, Hashable {
     /// The chosen changes on top of the songs as the library has them now.
     public func applied(to tracks: [Track]) -> [Track] {
         let planned = Dictionary(changedSongs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return tracks.compactMap { planned[$0.id]?.changes?.applySelected(to: $0) }
+        let matcher = AutoTagMatcher()
+        return tracks.compactMap { row in
+            guard let song = planned[row.id], var changes = song.changes else { return nil }
+            if row != song.track {
+                // A field that was edited since the search: nobody has seen that value here, so it stays.
+                func values(_ track: Track) -> [String: String] {
+                    Dictionary(matcher.buildDiffPlan(for: track, candidate: changes.candidate).items.map { ($0.id, $0.entry.oldValue) }, uniquingKeysWith: { first, _ in first })
+                }
+                let (shown, now) = (values(song.track), values(row))
+                changes.items.removeAll { shown[$0.id] != now[$0.id] }
+            }
+            return changes.applySelected(to: row)
+        }
     }
 }
 
@@ -619,6 +647,11 @@ extension AlbumSongPlan {
         if let value { item.entry.newValue = value }
         item.isSelected = (selected ?? (value != nil || item.isSelected)) && Self.isUsable(item.entry.newValue, for: field)
         changes?.items[index] = item
+        // A file keeps only the date, and the year is its beginning. So a corrected year also has to reach the date, and the other way round.
+        guard value != nil, item.isSelected, field == .year || field == .releaseDate,
+              let other = changes?.items.firstIndex(where: { $0.entry.field == (field == .year ? .releaseDate : .year) }) else { return }
+        let year = String(item.entry.newValue.trimmingCharacters(in: .whitespacesAndNewlines).prefix(4))
+        if Self.isUsable(year, for: .year), changes?.items[other].entry.newValue.hasPrefix(year) == false { changes?.items[other].entry.newValue = year }
     }
 
     /// Nothing, or a word where a number belongs, would erase the field.

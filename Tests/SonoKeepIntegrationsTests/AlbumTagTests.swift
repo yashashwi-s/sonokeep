@@ -498,4 +498,82 @@ final class AlbumTagTests: XCTestCase {
             XCTAssertEqual(sum(turned, AlbumTagMatcher.bestPairs(turned)), best(worth), accuracy: 1e-9)
         }
     }
+
+    // MARK: - What a second reader found
+
+    func testACorrectionReachesTheSongsThatWereRightAlready() async throws {
+        let tracks = songs(Self.blue) { song, place in song.album = place < 3 ? "Kind of Blue" : "Kind Of Blue" }
+        var (_, plan) = try await bestPlan(Service([Self.kindOfBlue]), try onlyGroup(tracks))
+        for typed in ["Kind of Blu", "Kind of Blue (Mono)"] { plan.setShared(.album, value: typed) }
+        XCTAssertEqual(Set(plan.applied(to: tracks).map(\.album)), ["Kind of Blue (Mono)"], "Or the album falls apart")
+        XCTAssertEqual(plan.sharedFields.first { $0.field == .album }?.songCount, 5)
+    }
+
+    func testACorrectedYearReachesTheDateAndTheOtherWayRound() async throws {
+        var newer = Self.kindOfBlue
+        newer.date = "1997-03-25"
+        let tracks = songs(Self.blue)
+        var (_, plan) = try await bestPlan(Service([newer]), try onlyGroup(tracks))
+        for typed in ["199", "19", "195", "1959"] { plan.setShared(.year, value: typed) }
+        var written = plan.applied(to: tracks)
+        XCTAssertEqual(Set(written.map(\.year)), [1959])
+        XCTAssertEqual(Set(written.map(\.releaseDate)), ["1959"], "A file keeps the date, and the year is its beginning")
+        plan.setShared(.releaseDate, value: "1960-01-02")
+        written = plan.applied(to: tracks)
+        XCTAssertEqual(Set(written.map(\.year)), [1960])
+        XCTAssertEqual(Set(written.map(\.releaseDate)), ["1960-01-02"])
+    }
+
+    func testAYearAloneDoesNotReplaceTheWholeDate() async throws {
+        var release = Self.kindOfBlue
+        release.date = "1959"
+        let tracks = songs(Self.blue) { song, _ in (song.year, song.releaseDate) = (1959, "1959-08-17") }
+        let (_, plan) = try await bestPlan(Service([release]), try onlyGroup(tracks))
+        XCTAssertEqual(Set(plan.applied(to: tracks).map(\.releaseDate)), ["1959-08-17"])
+    }
+
+    func testAnotherTakeOfASongIsNotTicked() async throws {
+        let tracks = songs(Self.blue) { song, place in
+            if place == 2 { (song.title, song.durationSeconds) = ("Blue in Green (Live)", 600) }
+        }
+        let group = try onlyGroup(tracks)
+        let (fit, _) = try await bestPlan(Service([Self.kindOfBlue]), group)
+        XCTAssertFalse(fit.isSure(for: group), "Minutes longer than the one on the release")
+    }
+
+    func testWhatWasEditedSinceTheSearchStays() async throws {
+        let tracks = songs(Self.blue) { song, place in if place == 0 { song.title = "So Wat" } }
+        let (_, plan) = try await bestPlan(Service([Self.kindOfBlue]), try onlyGroup(tracks))
+        XCTAssertEqual(plan.applied(to: tracks).first?.title, "So What")
+        var now = tracks
+        now[0].title = "So What (my take)"
+        XCTAssertEqual(plan.applied(to: now).first?.title, "So What (my take)", "Nobody has seen this value in the window")
+        now = tracks
+        now[0].rating = 5
+        XCTAssertEqual(plan.applied(to: now).first?.title, "So What", "A rating has nothing to do with the title")
+    }
+
+    func testACollectionDoesNotLendTheYearOfOneSongToAnother() async throws {
+        let release = Service.Release(id: Self.releaseID, title: "Summer Hits", artist: "Various Artists", date: "1999-05-01", discs: [Self.blue])
+        let years: [Int?] = [1977, 1983, 1969, 1991, nil]
+        let tracks = songs(Self.blue, in: "/M/Summer Hits", album: "Summer Hits") { song, place in
+            song.year = years[place]
+            song.artists = ["Singer \(place)"]
+        }
+        let (_, plan) = try await bestPlan(Service([release]), try onlyGroup(tracks))
+        XCTAssertNotEqual(plan.applied(to: tracks).last?.year, 1977)
+    }
+
+    func testARecordingThatIsTwiceOnAReleaseKeepsItsNumber() throws {
+        let places = [3, 5, 12].map { number in
+            MusicBrainzReleaseTrack(
+                discNumber: 1, discTotal: 1, trackNumber: number, trackTotalOnDisc: 12, title: "Theme", artists: ["A"], recordingID: "theme", durationSeconds: 60
+            )
+        }
+        let release = MusicBrainzReleaseDetail(id: Self.releaseID, title: "X", albumArtists: ["A"], tracks: places)
+        let song = Track(
+            filePath: "/M/X/12 Theme.mp3", durationSeconds: 60, title: "Theme", artists: ["A"], album: "X", trackNumber: 12, musicBrainzRecordingID: "theme"
+        )
+        XCTAssertEqual(AlbumTagMatcher.fit(release, to: try onlyGroup([song])).places[song.id], 2)
+    }
 }

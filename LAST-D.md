@@ -16,9 +16,9 @@ Branch `claude/all-wip-album-tags`, joined with claude/all 82f6dddb (the forty-n
 ## How it was proven
 | What | Where | Result |
 |---|---|---|
-| Finding the release and the plan: 25 tests, among them one song missing, two discs, a compilation, wrong titles, Japanese and Cyrillic, 300 albums, service busy, cancelled | on Linux, the real code | green |
-| The search of the window: 7 tests | on Linux, with stand-ins for SwiftUI and the app | green |
-| The same tests, and writing real files with one Undo (2 tests) | on a real Mac, commit 5a1c3a4d | green |
+| Finding the release and the plan: 32 tests (25 of them in the green check), among them one song missing, two discs, a compilation, wrong titles, Japanese and Cyrillic, 300 albums, service busy, cancelled | on Linux, the real code | green |
+| The search of the window: 8 tests (7 of them in the green check) | on Linux, with stand-ins for SwiftUI and the app | green |
+| The 32 tests that existed then, and writing real files with one Undo (2 tests) | on a real Mac, commit 5a1c3a4d | green |
 | The iPhone tests | on the same commit | green |
 | The window itself | it builds on the Mac | **never shown to anybody, no picture taken** |
 
@@ -45,7 +45,18 @@ Repaired, but only read: a cover added after the search is not replaced. Found r
 - Seven sentences in German, Spanish, French and Chinese read better now.
 - The column with the new values was called "create new" in Korean and nearly so in Japanese. It has its own words now, in all three windows that have it. An album that was written says "Saved".
 
+- A third reader found seven more faults. Each has a test that failed before and passes now, on Linux:
+  - another take of a song, minutes longer, was ticked as the one on the release
+  - a corrected year did not reach the release date, and a file keeps the date
+  - a title edited elsewhere after the search was overwritten
+  - a corrected album name reached only the songs that were wrong before, so the album fell apart
+  - in a collection, a song without a year got the year of another song
+  - "1959" replaced "1959-08-17", in the window for single songs too
+  - a recording that is twice on a release could get the wrong number
+
 ## Open
+- After an Undo the window shows no differences until the songs are loaded again. Only read.
+- Thousands of loose songs in one folder take long to compare with a release (5,000 songs: 14 seconds in a slow test build), and Cancel waits for it.
 - Only MusicBrainz is asked for whole albums. Discogs and AcoustID stay in the window for single songs.
 - A song that was paired with the wrong place on the release can be left out or corrected by hand, but not moved to another place.
 - It is on the Mac only, as Auto-Tag always was.
