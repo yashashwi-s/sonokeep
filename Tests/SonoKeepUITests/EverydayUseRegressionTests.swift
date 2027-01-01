@@ -962,4 +962,16 @@ final class EverydayUseRegressionTests: XCTestCase {
             XCTAssertFalse(state.takeIntegrityVerifierRequest(), "The next visit is an ordinary one")
         }
     }
+
+    /// "Analyze Library" on the Radio page opened Library Health, where nothing analyzes how songs sound.
+    func testTheRadioCanAnalyzeTheLibrary() async throws {
+        let (state, _) = try await makeState(songs: 2)
+        state.startSonicLibraryAnalysis()
+        XCTAssertTrue(state.isAnalyzingSonicLibrary)
+        XCTAssertEqual(state.sonicAnalysisTotal, 2)
+        let isDone = await eventually { !state.isAnalyzingSonicLibrary }
+        XCTAssertTrue(isDone)
+        XCTAssertFalse(state.isScanning)
+        XCTAssertNotNil(state.toast, "These files do not exist, and that is said")
+    }
 }

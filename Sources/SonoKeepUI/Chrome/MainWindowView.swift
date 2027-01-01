@@ -1096,12 +1096,7 @@ public struct MainWindowView: View {
             case .hiResAndFormats:
                 FormatsAndHiResView()
             case .radio:
-                SonicRadioView(
-                    initialSeedTrack: appState.activeRadioSeedTrack,
-                    onAnalyzeLibrary: {
-                        appState.destination = .libraryHealth
-                    }
-                )
+                SonicRadioView(initialSeedTrack: appState.activeRadioSeedTrack)
                 // The mixer has two columns that need more.
                 .scrollsSideways(below: appState.radioWorkspaceMode == .mixer ? 664 : 620)
             case .insights(let tab):
