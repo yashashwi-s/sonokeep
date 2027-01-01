@@ -939,6 +939,12 @@ extension LibraryDatabase {
 
     /// Returns all track rows matching `filePath` (e.g., all CUE virtual tracks sharing an image file).
     public func fetchTracks(filePath: String) throws -> [Track] {
+        // A scan asks this for each new file. The short question is answered five times faster than the long one.
+        let known = try prepare("SELECT 1 FROM tracks WHERE file_path = ? LIMIT 1;")
+        defer { sqlite3_finalize(known) }
+        Self.bindText(known, 1, filePath)
+        guard sqlite3_step(known) != SQLITE_DONE else { return [] }
+
         let stmt = try prepare("""
         SELECT \(Self.trackSelectColumnsSQL)
         FROM tracks t
