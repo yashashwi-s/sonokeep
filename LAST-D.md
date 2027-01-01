@@ -1,6 +1,6 @@
 # Part D: tags and covers for whole albums
 
-Branch `claude/all-wip-album-tags`, made from claude/all 92dbad20. **For the next version. Nothing here is meant for 1.1.**
+Branch `claude/all-wip-album-tags`, joined with claude/all 82f6dddb (the forty-ninth version). **For the next version. Nothing here is meant for 1.1.**
 
 ## What it does
 - Auto-Tag has a switch: Albums or Songs. With several songs chosen it starts with Albums. Also new: "Auto-Tag Album…" in the menu of an album.
@@ -18,16 +18,16 @@ Branch `claude/all-wip-album-tags`, made from claude/all 92dbad20. **For the nex
 |---|---|---|
 | Finding the release and the plan: 25 tests, among them one song missing, two discs, a compilation, wrong titles, Japanese and Cyrillic, 300 albums, service busy, cancelled | on Linux, the real code | green |
 | The search of the window: 7 tests | on Linux, with stand-ins for SwiftUI and the app | green |
-| Writing with real files and one Undo: 2 tests | needs a Mac | **never ran** |
-| The window itself | only its types were checked on Linux, with stand-ins | **never shown**  |
+| The same tests, and writing real files with one Undo (2 tests) | on a real Mac, commit 5a1c3a4d | green |
+| The iPhone tests | on the same commit | green |
+| The window itself | it builds on the Mac | **never shown to anybody, no picture taken** |
 
 The answers in the tests have the form of MusicBrainz' answers but were written by hand. Nobody has tried it against the real service.
 
 ## The check
-The one check this part may start ran on fca45d84. **It was red: the Mac build stopped, so no test ran on a Mac.**
-The only error named was one expression in the test with 300 albums (AlbumTagTests.swift), too long for the Mac's compiler. It named none in the app's own code. The iPhone half was green on the same commit, but the album tests are not part of it.
-That expression, and the two slowest ones in the window, are split up since then. This was built and tested on Linux only.
-**Not proven: the window, and writing to real files with one Undo.** Before anybody joins this branch it needs a full check on the Mac and the iPhone.
+The first check (fca45d84) was red: one expression in a test was too long for the Mac's compiler. That is repaired.
+**The newest check, 5a1c3a4d on claude/all-wip-try-album, is green on the Mac and the iPhone.**
+What came after it was tested on Linux only: claude/all joined in, and the evening's repairs below. Before this branch is joined it needs one more check.
 
 ## The second reader
 Somebody who had not written it tried to disprove it, and proved faults that are repaired now, each with a test that failed before:
@@ -39,6 +39,11 @@ Somebody who had not written it tried to disprove it, and proved faults that are
 - "Greatest Hits" of two artists in one folder was taken for one album
 
 Repaired, but only read: a cover added after the search is not replaced. Found right by reading only: one Undo for everything, no file touched in read-only mode.
+
+## The evening of 1 January (after the green check)
+- A new search during the download of a cover left the album without any cover, and its button stayed grey. Repaired, with a test that failed before.
+- Seven sentences in German, Spanish, French and Chinese read better now.
+- The column with the new values was called "create new" in Korean and nearly so in Japanese. It has its own words now, in all three windows that have it. An album that was written says "Saved".
 
 ## Open
 - Only MusicBrainz is asked for whole albums. Discogs and AcoustID stay in the window for single songs.
