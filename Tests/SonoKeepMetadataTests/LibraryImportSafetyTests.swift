@@ -40,6 +40,23 @@ final class LibraryImportSafetyTests: XCTestCase {
 
     // MARK: - Songs
 
+    /// A sample rate that is too large to double ended the app in the middle of the import.
+    func testNumbersNobodyCanBelieveInALibraryFileStopNoImport() throws {
+        let keys = ["Sample Rate", "Bit Rate", "Total Time", "Size", "Rating", "Play Count", "Skip Count", "Year", "BPM", "Track Number", "Bit Depth"]
+        for key in keys {
+            for number in [Int.max, Int.min, Int.max / 2 + 1] {
+                var wave: [String: Any] = [
+                    "Track ID": 1, "Name": "A", "Kind": "WAV audio file", "Sample Rate": 96_000, "Bit Rate": 4_608, "Location": "file:///Music/a.wav",
+                ]
+                wave[key] = number
+                let file = try PropertyListSerialization.data(fromPropertyList: ["Tracks": ["1": wave]], format: .xml, options: 0)
+                let tracks = try ITunesLibraryImporter.importLibrary(data: file).tracks
+                XCTAssertEqual(tracks.map(\.title), ["A"], "\(key) \(number)")
+                if !["Sample Rate", "Bit Rate", "Bit Depth"].contains(key) { XCTAssertEqual(tracks.map(\.bitDepth), [24], key) }
+            }
+        }
+    }
+
     func testUnratedSongsInTheOtherPlayerKeepTheirRatingHere() {
         var mine = song("A", rating: 80, plays: 7)
         mine.isLoved = true
