@@ -5449,7 +5449,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "フィルタ%@個"
+            "value": "バンド%@個"
           }
         },
         "ko": {
@@ -5590,7 +5590,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "フレームの変更%@件"
+            "value": "変更%@件"
           }
         },
         "ko": {
@@ -6361,7 +6361,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@はこのビルドでは使用できません。"
+            "value": "%@はこのバージョンでは使用できません。"
           }
         },
         "ko": {
@@ -6878,7 +6878,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ローカルの曲%@曲"
+            "value": "ライブラリの曲%@曲"
           }
         },
         "ko": {
@@ -9464,7 +9464,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ストリーム%@件"
+            "value": "ステーション%@件"
           }
         },
         "ko": {
@@ -10263,7 +10263,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "仮想トラック%@曲"
+            "value": "%@曲"
           }
         },
         "ko": {
@@ -10874,7 +10874,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ · %@ · メモリ上"
+            "value": "%@ · %@ · 一時的"
           }
         },
         "ko": {
@@ -15749,7 +15749,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld件のfoo_playcount項目はライブラリのパスと一致しませんでした。"
+            "value": "%lld件のfoo_playcount項目は、ライブラリにないファイルのものです。"
           }
         },
         "ko": {
@@ -19318,7 +19318,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld件を上書き"
+            "value": "変更%lld件"
           }
         },
         "ko": {
@@ -19931,7 +19931,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "パラメトリックEQに共振フィルタを%lld個追加しました"
+            "value": "パラメトリックEQにバンドを%lld個追加しました"
           }
         },
         "ko": {
@@ -25519,7 +25519,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "フィルタ1個"
+            "value": "バンド1個"
           }
         },
         "ko": {
@@ -25660,7 +25660,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "フレームの変更1件"
+            "value": "変更1件"
           }
         },
         "ko": {
@@ -26083,7 +26083,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ローカルの曲1曲"
+            "value": "ライブラリの曲1曲"
           }
         },
         "ko": {
@@ -27493,7 +27493,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ストリーム1件"
+            "value": "ステーション1件"
           }
         },
         "ko": {
@@ -27869,7 +27869,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "仮想トラック1曲"
+            "value": "1曲"
           }
         },
         "ko": {
@@ -28057,7 +28057,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "1. 出力デバイスのプロファイル（「ジャンルに任せる」の場合を除く）"
+            "value": "1. 出力デバイスのルール（「ジャンルに任せる」の場合を除く）"
           }
         },
         "ko": {
@@ -29419,7 +29419,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "完全にオフラインで処理します。Discogsから書き出したコレクションCSVをドロップすると、ローカルのバーコード、カタログ番号、タイトルと照合します。"
+            "value": "オフラインで使えます。DiscogsからコレクションをCSVで書き出して、ここにドロップしてください。バーコード、カタログ番号、タイトルで照合します。"
           }
         },
         "ko": {
@@ -30547,7 +30547,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "3. 保存された手動の代替プリセット"
+            "value": "3. 手動プリセット"
           }
         },
         "ko": {
@@ -35098,7 +35098,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "AcoustIDの検索には、空でないフィンガープリント、正の再生時間、APIキーが必要です"
+            "value": "AcoustIDの検索には、フィンガープリント、曲の長さ、APIキーが必要です"
           }
         },
         "ko": {
@@ -35380,7 +35380,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "音響フィンガープリントにはChromaprintヘルパーが必要です。MusicBrainzとDiscogsの検索はなくても使えます。"
+            "value": "音から曲を認識するには、Chromaprintプログラムが必要です。MusicBrainzとDiscogsの検索はなくても使えます。"
           }
         },
         "ko": {
@@ -35991,7 +35991,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "有効なヘッドフォンAutoEQ：%@"
+            "value": "ヘッドフォン補正：%@"
           }
         },
         "ko": {
@@ -40633,7 +40633,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "関連カタログ"
+            "value": "関連アーティスト"
           }
         },
         "ko": {
@@ -41056,7 +41056,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "詳細 · 親スキンと上書き"
+            "value": "詳細 · スキンのカスタマイズ"
           }
         },
         "ko": {
@@ -41103,7 +41103,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "詳細 · 親スキンと上書き · Studio Pass"
+            "value": "詳細 · スキンのカスタマイズ · Studio Pass"
           }
         },
         "ko": {
@@ -44188,7 +44188,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "すべての演算子"
+            "value": "すべての条件"
           }
         },
         "ko": {
@@ -49530,7 +49530,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アーカイブ＆スタジオインク · Studio Pass"
+            "value": "その他のカラー · Studio Pass"
           }
         },
         "ko": {
@@ -51159,7 +51159,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アートワークを抽出しました"
+            "value": "アートワークを保存しました"
           }
         },
         "ko": {
@@ -54341,7 +54341,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "フレーム%@に非有限のPCMサンプルがあります"
+            "value": "フレーム%@に無効なサンプルがあります"
           }
         },
         "ko": {
@@ -54575,7 +54575,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "オーディオマニア向けDSPラボ"
+            "value": "DSPラボ"
           }
         },
         "ko": {
@@ -58461,7 +58461,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "整ったアーカイブ風の構成で見せるバランスの良いアートワークステージ"
+            "value": "アートワークと文字をバランスよく表示"
           }
         },
         "ko": {
@@ -59535,7 +59535,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "バイナリ.fplプレイリストとfoo_playcountのXML統計"
+            "value": "プレイリスト（.fpl）とfoo_playcountの再生回数（XML）"
           }
         },
         "ko": {
@@ -60052,7 +60052,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ビット単位で正確なハイレゾFLAC/DSDフォルダ同期、1000pxアートワークとPlaylists/*.m3u8付き"
+            "value": "ハイレゾFLAC/DSDファイルを無変換でコピー、1000pxのアートワーク、Playlistsフォルダ付き"
           }
         },
         "ko": {
@@ -65252,7 +65252,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "CUEシートの区切りを維持"
+            "value": "フェードなし：2曲とも同じCUEシートの曲です"
           }
         },
         "ko": {
@@ -65299,7 +65299,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "CUEシートにTRACKエントリがありません"
+            "value": "CUEシートにトラックがありません"
           }
         },
         "ko": {
@@ -65581,7 +65581,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "キャッシュ：%@"
+            "value": "変換済みファイル：%@"
           }
         },
         "ko": {
@@ -67346,7 +67346,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "カーオーディオ対応のファイル名、AAC/MP3、ルートのプレイリスト"
+            "value": "カーオーディオで読めるファイル名、AAC/MP3、プレイリストは最上位フォルダに"
           }
         },
         "ko": {
@@ -72505,7 +72505,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "歌詞スタジオで歌詞を同期する曲を選択してください。"
+            "value": "先に曲を選択してください。ここで歌詞のタイミングを合わせられます。"
           }
         },
         "ko": {
@@ -72599,7 +72599,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "読み込む前にプレビューする外部ライブラリまたはプレイリストの書き出しファイルを選択してください。"
+            "value": "ほかのプレーヤーから書き出したライブラリまたはプレイリストを選択してください。読み込む前にすべての変更を確認できます。"
           }
         },
         "ko": {
@@ -74619,7 +74619,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "キャッシュを消去"
+            "value": "変換済みファイルを削除"
           }
         },
         "ko": {
@@ -76170,7 +76170,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "AAC 256キャッシュを消去しました"
+            "value": "変換済みファイル（AAC 256）を削除しました"
           }
         },
         "ko": {
@@ -76545,7 +76545,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "出力ボタンをクリックすると、有効な処理段階をすべて確認できます。ビットパーフェクトは、排他モードと物理フォーマットの一致が確認され、EQとReplayGainがバイパスされている場合にのみ点灯します。"
+            "value": "出力ボタンをクリックすると、音が通るすべての段階を確認できます。ビットパーフェクトは、排他モードがオンで、DACがファイルと同じフォーマットで動作し、EQとReplayGainがオフの場合にのみ点灯します。"
           }
         },
         "ko": {
@@ -76921,7 +76921,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "クリックしてエンジンの詳細とライブラリ解析オプションを表示"
+            "value": "クリックして、ラジオの選曲方法の確認とライブラリの解析を行う"
           }
         },
         "ko": {
@@ -79252,7 +79252,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "カラーランプ"
+            "value": "カラー"
           }
         },
         "ko": {
@@ -79716,7 +79716,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "チェーン全体のレイテンシ：%@ ms（%lldサンプル）"
+            "value": "すべてのエフェクトの合計遅延：%@ ms（%lldサンプル）"
           }
         },
         "ko": {
@@ -83404,7 +83404,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "コンテナヘッダの整合性チェックに失敗しました"
+            "value": "ファイルの先頭部分が破損しています"
           }
         },
         "ko": {
@@ -86656,7 +86656,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "基本メタデータ"
+            "value": "基本タグ"
           }
         },
         "ko": {
@@ -86750,7 +86750,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "CoreAudio HALの整数再生、排他モード、ハードウェアのサンプルレート切り替え、DSD DoP v1.1。"
+            "value": "ビットパーフェクト再生、排他モード、サンプルレートの自動切り替え、DSD（DoP v1.1）。"
           }
         },
         "ko": {
@@ -86985,7 +86985,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIP内のDEFLATEストリームが破損しています"
+            "value": "ZIPファイルが破損しています"
           }
         },
         "ko": {
@@ -88254,7 +88254,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アートワークをフォルダに抽出できませんでした。"
+            "value": "アートワークをフォルダに保存できませんでした。"
           }
         },
         "ko": {
@@ -88865,7 +88865,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "プレイリストファイルを照合できませんでした。"
+            "value": "プレイリストファイルを読み取れませんでした。"
           }
         },
         "ko": {
@@ -92766,7 +92766,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "データベースのバックアップを作成"
+            "value": "ライブラリのバックアップを作成"
           }
         },
         "ko": {
@@ -92813,7 +92813,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "今すぐデータベースをバックアップ"
+            "value": "今すぐライブラリをバックアップ"
           }
         },
         "ko": {
@@ -96753,7 +96753,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "デコード正常"
+            "value": "再生OK"
           }
         },
         "ko": {
@@ -96800,7 +96800,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "DEFLATE圧縮に失敗しました"
+            "value": "データを圧縮できませんでした"
           }
         },
         "ko": {
@@ -98303,7 +98303,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "データベースを最適化しました"
+            "value": "ライブラリを最適化しました"
           }
         },
         "ko": {
@@ -98444,7 +98444,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "データベースエラー：%@"
+            "value": "ライブラリエラー：%@"
           }
         },
         "ko": {
@@ -98491,7 +98491,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@にデータベースを最適化しました。"
+            "value": "%@にライブラリを最適化しました。"
           }
         },
         "ko": {
@@ -98914,7 +98914,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "デコードに失敗しました：%@"
+            "value": "オーディオを読み取れませんでした：%@"
           }
         },
         "ko": {
@@ -99243,7 +99243,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "デコード正常（%lld）"
+            "value": "再生OK（%lld）"
           }
         },
         "ko": {
@@ -99290,7 +99290,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "デコード正常。%@以降、タグかアートワークは変わりましたが、音声は変わっていません。"
+            "value": "再生OK。%@以降、タグかアートワークは変わりましたが、音声は変わっていません。"
           }
         },
         "ko": {
@@ -99337,7 +99337,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "デコード正常。ファイルは%@の時点から変わっていません。"
+            "value": "再生OK。ファイルは%@の時点から変わっていません。"
           }
         },
         "ko": {
@@ -103191,7 +103191,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "検出されたカットオフ"
+            "value": "音の上限周波数"
           }
         },
         "ko": {
@@ -103284,7 +103284,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "検出されたカットオフ"
+            "value": "音はここまで"
           }
         },
         "ko": {
@@ -104176,7 +104176,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "デジタルヘッドルームを%@ dBに設定しました"
+            "value": "ピークに余裕を持たせるため、ヘッドルームを%@ dBに設定しました"
           }
         },
         "ko": {
@@ -104270,7 +104270,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "CoreAudio HAL直接出力と排他モード"
+            "value": "USB DACと排他モード"
           }
         },
         "ko": {
@@ -106894,7 +106894,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ドキュメント名は1〜80文字にしてください。"
+            "value": "名前は1〜80文字にしてください。"
           }
         },
         "ko": {
@@ -108242,7 +108242,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "2ストリームの等パワーオーバーラップが有効"
+            "value": "2曲を等パワーで重ねます"
           }
         },
         "ko": {
@@ -110730,7 +110730,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ビットパーフェクト／保護された出力ではEQはバイパスされます。"
+            "value": "この出力ではEQはバイパスされます。"
           }
         },
         "ko": {
@@ -114755,7 +114755,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "空（表示タイトルを使用）"
+            "value": "空（タイトルを表示）"
           }
         },
         "ko": {
@@ -114990,7 +114990,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "空のチェーン · DSP負荷なし"
+            "value": "エフェクトは追加されていません"
           }
         },
         "ko": {
@@ -115601,7 +115601,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "手動の代替EQを有効にする"
+            "value": "手動プリセットを使用"
           }
         },
         "ko": {
@@ -115695,7 +115695,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ナイトコンターの等ラウドネス補正を有効にする"
+            "value": "ナイトコンターをオンにする（小音量時に低音と高音を補強）"
           }
         },
         "ko": {
@@ -116165,7 +116165,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "イコライザの手動代替プリセットを有効にする"
+            "value": "イコライザの手動プリセットを使用"
           }
         },
         "ko": {
@@ -116400,7 +116400,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "暗号化されたZIPアーカイブには対応していません：%@"
+            "value": "パスワード付きのZIPファイルには対応していません：%@"
           }
         },
         "ko": {
@@ -118173,7 +118173,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "二重盲検ABXセッション中はイコライザがロックされます。"
+            "value": "ABXブラインドテスト中はイコライザがロックされます。"
           }
         },
         "ko": {
@@ -119301,7 +119301,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "トークンを交換"
+            "value": "サインインを完了"
           }
         },
         "ko": {
@@ -119348,7 +119348,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "交換中…"
+            "value": "サインイン中…"
           }
         },
         "ko": {
@@ -121075,7 +121075,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "32バイト（256ビット）のPSKが必要ですが、%lldバイトを受信しました。"
+            "value": "ペアリングキーの長さが正しくありません（32バイトのところ%lldバイト）。"
           }
         },
         "ko": {
@@ -121216,7 +121216,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "出力デバイスのプロファイルは、「ジャンルに任せる」に設定しない限りジャンルのルールより優先されます。"
+            "value": "出力デバイスのルールは、「ジャンルに任せる」に設定しない限りジャンルのルールより優先されます。"
           }
         },
         "ko": {
@@ -121585,7 +121585,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "オーディオ整合性監査のCSVを書き出す"
+            "value": "結果をCSVで書き出す"
           }
         },
         "ko": {
@@ -123602,7 +123602,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "検証可能なABX比較ログを書き出す"
+            "value": "ABXログを書き出す"
           }
         },
         "ko": {
@@ -123649,7 +123649,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "検証可能なログを書き出す…"
+            "value": "ログを書き出す…"
           }
         },
         "ko": {
@@ -125575,7 +125575,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アートワークを曲のフォルダに抽出"
+            "value": "アートワークを曲のフォルダに保存"
           }
         },
         "ko": {
@@ -125622,7 +125622,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "フォルダに抽出（%@）"
+            "value": "フォルダに保存（%@）"
           }
         },
         "ko": {
@@ -125669,7 +125669,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@を抽出しました。"
+            "value": "%@を保存しました。"
           }
         },
         "ko": {
@@ -125810,7 +125810,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "FAT32対応のファイル名（予約文字を除去し、パスの長さを制限）"
+            "value": "FAT32カード向けのファイル名（使えない文字を置き換え、長いパスを短縮）"
           }
         },
         "ko": {
@@ -125857,7 +125857,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "FAT32対応のSDカード差分同期"
+            "value": "新規または変更された項目だけを、FAT32カード向けのファイル名でコピー"
           }
         },
         "ko": {
@@ -128160,7 +128160,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "高解像度のアートワーク（>= 1000px）を取得して再度埋め込みます。"
+            "value": "1000px以上のアートワークを取得して埋め込みます。"
           }
         },
         "ko": {
@@ -129613,7 +129613,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ディスク上にファイルが見つかりません"
+            "value": "ファイルが見つかりません"
           }
         },
         "ko": {
@@ -131930,7 +131930,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "スペクトルの整合性で絞り込む（suspect、upsampled、lossy、hires、lossless）"
+            "value": "チェック結果で絞り込む（suspect、upsampled、lossy、hires、lossless）"
           }
         },
         "ko": {
@@ -132353,7 +132353,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ライブラリをスペクトルの整合性で絞り込む"
+            "value": "ライブラリをチェック結果で絞り込む"
           }
         },
         "ko": {
@@ -135305,7 +135305,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rockbox向けの/Playlists/*.m3u8とcover.jpgを含むフォルダ同期"
+            "value": "Rockbox向けのフォルダ（Playlistsフォルダとcover.jpg付き）"
           }
         },
         "ko": {
@@ -137915,7 +137915,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "全面プリントと下部の細い仕様欄"
+            "value": "額装した大きなプリントと、その下の細い技術情報"
           }
         },
         "ko": {
@@ -143199,7 +143199,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ヘッドフォンクロスフィードのボード周波数特性"
+            "value": "ヘッドフォンクロスフィードの周波数特性"
           }
         },
         "ko": {
@@ -144788,7 +144788,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "800pxのベースラインJPEGアートワークと相対パスのプレイリストを含むハイレゾFLAC/DSD同期"
+            "value": "ハイレゾFLAC/DSDファイル、800pxのJPEGアートワーク、プレイリスト"
           }
         },
         "ko": {
@@ -147459,7 +147459,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ISO 226:2023の等ラウドネス曲線、NIOSH/WHOの聴取量、クリップLED、DAC音量の微調整"
+            "value": "小音量時の低音と高音の補強、聴取量、クリップLED、音量の微調整"
           }
         },
         "ko": {
@@ -147976,7 +147976,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "画像の寸法がゼロです"
+            "value": "画像が空です"
           }
         },
         "ko": {
@@ -150503,7 +150503,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "インメモリデータベース"
+            "value": "一時的なライブラリ"
           }
         },
         "ko": {
@@ -152854,7 +152854,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "USBドライブへのフォルダ差分同期"
+            "value": "新規または変更された項目だけをUSBドライブにコピー"
           }
         },
         "ko": {
@@ -153772,7 +153772,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "重複を避けるため、行内の技術情報バッジは自動的に非表示になります。"
+            "value": "タイトルの横には、フォーマットを重複して表示しません。"
           }
         },
         "ko": {
@@ -153819,7 +153819,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "トークン%@を挿入"
+            "value": "%@を挿入"
           }
         },
         "ko": {
@@ -153866,7 +153866,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "トークン%@を挿入（%@）"
+            "value": "%@を挿入（%@）"
           }
         },
         "ko": {
@@ -154477,7 +154477,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このEQプロファイルが有効な理由を確認"
+            "value": "このイコライザ設定が有効な理由"
           }
         },
         "ko": {
@@ -155832,7 +155832,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "整合性：非可逆圧縮ソースの可能性大、カットオフは%lldキロヘルツ"
+            "value": "整合性：元は非可逆ファイルの可能性大、音の上限は%lldキロヘルツ"
           }
         },
         "ko": {
@@ -155879,7 +155879,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "インタラクティブEQカーブ、コンボリューションIR、ステレオマトリクス、スイートフェード、無音トリマー"
+            "value": "EQカーブ、コンボリューション、ステレオマトリクス、スイートフェード、無音トリマー"
           }
         },
         "ko": {
@@ -156067,7 +156067,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "無効なAIFFシグネチャ（「FORM」が必要）"
+            "value": "AIFFファイルではありません（「FORM」がありません）"
           }
         },
         "ko": {
@@ -156161,7 +156161,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "無効なDSDIFFシグネチャ（「FRM8」が必要）"
+            "value": "DSDIFFファイルではありません（「FRM8」がありません）"
           }
         },
         "ko": {
@@ -156208,7 +156208,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "無効なDSFシグネチャ（「DSD 」が必要）"
+            "value": "DSFファイルではありません（「DSD 」がありません）"
           }
         },
         "ko": {
@@ -156255,7 +156255,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "無効なFLACシグネチャ（「fLaC」が必要ですが「%@」が見つかりました）"
+            "value": "FLACファイルではありません（「fLaC」が必要ですが「%@」が見つかりました）"
           }
         },
         "ko": {
@@ -156349,7 +156349,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "無効なMonkey's Audioシグネチャ（「MAC 」が必要）"
+            "value": "Monkey's Audioファイルではありません（「MAC 」がありません）"
           }
         },
         "ko": {
@@ -156396,7 +156396,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "無効なOggコンテナのシグネチャ（「OggS」が必要）"
+            "value": "Oggファイルではありません（「OggS」がありません）"
           }
         },
         "ko": {
@@ -156490,7 +156490,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "無効なPCMオーディオ形式"
+            "value": "オーディオ形式が無効です"
           }
         },
         "ko": {
@@ -156537,7 +156537,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "無効なWAVシグネチャ（「RIFF」が必要）"
+            "value": "WAVファイルではありません（「RIFF」がありません）"
           }
         },
         "ko": {
@@ -156584,7 +156584,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "無効なWavPackシグネチャ（「wvpk」が必要）"
+            "value": "WavPackファイルではありません（「wvpk」がありません）"
           }
         },
         "ko": {
@@ -156631,7 +156631,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIPのセントラルディレクトリの署名が無効です"
+            "value": "ZIPファイルが破損しています：目次を読み取れません"
           }
         },
         "ko": {
@@ -159805,7 +159805,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%3$@の残すコピーを%1$@（%2$@）に設定しました。"
+            "value": "%3$@は%1$@（%2$@）を残します。"
           }
         },
         "ko": {
@@ -160275,7 +160275,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アルバム内の曲順を保つ"
+            "value": "アルバムをシャッフルし、アルバム内の曲順は保つ"
           }
         },
         "ko": {
@@ -160885,7 +160885,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "キーチェーンの操作がOSStatus %@で失敗しました。"
+            "value": "キーチェーンでエラー%@が発生しました。"
           }
         },
         "ko": {
@@ -161260,7 +161260,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "保持ピーク"
+            "value": "最大ピーク"
           }
         },
         "ko": {
@@ -162670,7 +162670,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last.fmのトークン交換に失敗しました"
+            "value": "Last.fmにサインインできませんでした"
           }
         },
         "ko": {
@@ -165107,7 +165107,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「ライブラリのみ」では編集内容がSonoKeep内に保持されます。ファイルへの書き込みを有効にすると、SonoKeepはタグを変更する前にスナップショットを保存します。"
+            "value": "「ライブラリのみ」では編集内容がSonoKeep内に保持されます。「安全なタグ書き込み」をオンにすると、SonoKeepはタグを変更する前にスナップショットを保存します。"
           }
         },
         "ko": {
@@ -165295,7 +165295,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「ライブラリのみ」モードがオンです。ファイルをゴミ箱に入れるには、設定で切り替えてください。"
+            "value": "「ライブラリのみ」モードがオンです。ファイルをゴミ箱に入れるには、設定 ▸ 一般で「安全なタグ書き込み」をオンにしてください。"
           }
         },
         "ko": {
@@ -165389,7 +165389,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「ライブラリのみ」モード：編集内容はSonoKeepのライブラリデータベースに保存され、ディスク上のオーディオファイルは変更されません。"
+            "value": "「ライブラリのみ」モード：編集内容はSonoKeepのライブラリに保存され、オーディオファイルは変更されません。"
           }
         },
         "ko": {
@@ -166140,7 +166140,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ライブラリデータベース（library.sqlite）が%@にありません。「新規ライブラリ」で作成してください。"
+            "value": "ライブラリファイル（library.sqlite）が%@にありません。「新規ライブラリ」で作成してください。"
           }
         },
         "ko": {
@@ -166469,7 +166469,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ライブラリのメタデータが一致"
+            "value": "似ているタグ"
           }
         },
         "ko": {
@@ -168883,7 +168883,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "インパルスを読み込む（.wav）…"
+            "value": "インパルス応答を読み込む（.wav）…"
           }
         },
         "ko": {
@@ -170106,7 +170106,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "AccurateRipに接続せずにローカルのチェックサムを計算しました"
+            "value": "チェックサムはこのMacで計算したもので、AccurateRipとは照合していません"
           }
         },
         "ko": {
@@ -170428,7 +170428,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "レイズドコサインによるクリックノイズのない診断トーンで、外耳道の共振ピーク、左右の音量差、密閉不足によるサブベースの減衰を見つけます。"
+            "value": "小さなテスト音を再生して、イヤフォンで強く聞こえすぎる音域、左右の差、重低音の不足を見つけます。"
           }
         },
         "ko": {
@@ -171698,7 +171698,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ロスレスコンテナ（%@、スペクトル確認待ち）"
+            "value": "ロスレス形式（%@、スペクトルは未確認）"
           }
         },
         "ko": {
@@ -171980,7 +171980,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "非可逆圧縮の%@音源で、実効カットオフ周波数は%@です。"
+            "value": "非可逆の%@オーディオで、音は%@までです。"
           }
         },
         "ko": {
@@ -172308,7 +172308,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ラウドネス＆ダイナミックレンジスキャナ（-18 LUFS / TT DR14）"
+            "value": "ラウドネスとダイナミックレンジ（−18 LUFS / DR14）"
           }
         },
         "ko": {
@@ -175635,7 +175635,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "MUSIC/ルート、600pxのベースラインJPEGアートワーク、Walkman対応の相対パスM3U8プレイリスト"
+            "value": "MUSICフォルダ、600pxのJPEGアートワーク、Walkmanで使えるプレイリスト"
           }
         },
         "ko": {
@@ -176950,7 +176950,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "手動の代替"
+            "value": "手動プリセット"
           }
         },
         "ko": {
@@ -176997,7 +176997,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "手動の代替（優先度3）"
+            "value": "手動プリセット（優先度3）"
           }
         },
         "ko": {
@@ -177044,7 +177044,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "手動の代替プリセット"
+            "value": "手動プリセット"
           }
         },
         "ko": {
@@ -177702,7 +177702,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "マスターバイパス"
+            "value": "すべてバイパス"
           }
         },
         "ko": {
@@ -177749,7 +177749,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "マスターバイパス中 · %@を一時停止中"
+            "value": "すべてバイパス中 · %@を一時停止中"
           }
         },
         "ko": {
@@ -178895,7 +178895,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "曲ごとにデバイスを合わせます。次の曲から適用されます。"
+            "value": "デバイスのサンプルレートを曲ごとに合わせます。次の曲から適用されます。"
           }
         },
         "ko": {
@@ -179083,7 +179083,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "デバイス上のオーディオフィンガープリントで、このMac内の近い曲を選びます（%2$@曲中%1$@曲を解析済み）。"
+            "value": "曲の音の特徴から選びます（%2$@曲中%1$@曲を解析済み）。"
           }
         },
         "ko": {
@@ -180980,7 +180980,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "再生統計を残すコピーに統合"
+            "value": "再生回数、評価、お気に入りを残すコピーに統合"
           }
         },
         "ko": {
@@ -181543,7 +181543,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "DoP DSD出力ではメーターを使用できません"
+            "value": "DSD出力（DoP）中はメーターを使用できません"
           }
         },
         "ko": {
@@ -185053,7 +185053,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ムードとエネルギーの4象限"
+            "value": "ムードとエネルギー"
           }
         },
         "ko": {
@@ -186839,7 +186839,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@を「%2$@」内に移動して名前を変更しますか？スナップショットが記録されるので、「スナップショット」から取り消せます。"
+            "value": "%1$@を「%2$@」内に移動して名前を変更しますか？スナップショットが記録されるので、「スナップショットと取り消し」から取り消せます。"
           }
         },
         "ko": {
@@ -189852,7 +189852,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "macOS標準のCoreAudioでの変換に失敗し（%@）、ffmpegもインストールされていません"
+            "value": "変換に失敗し（%@）、FFmpegもインストールされていません"
           }
         },
         "ko": {
@@ -189993,7 +189993,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ネイティブコーデックで正常にデコードしました（%@フレーム）"
+            "value": "最初から最後までエラーなし（%@サンプル）"
           }
         },
         "ko": {
@@ -193986,7 +193986,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "IRが読み込まれていません"
+            "value": "ファイルが読み込まれていません"
           }
         },
         "ko": {
@@ -196570,7 +196570,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "変更は検出されませんでした。"
+            "value": "変更はありません。"
           }
         },
         "ko": {
@@ -199449,7 +199449,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ポータブル機器への同期はまだ実行されていません。"
+            "value": "まだ同期していません。"
           }
         },
         "ko": {
@@ -199590,7 +199590,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "選択したフォルダに、移動したファイルは見つかりませんでした。"
+            "value": "見つからないファイルは、これらのフォルダにありません。"
           }
         },
         "ko": {
@@ -200241,7 +200241,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "スナップショットはまだ記録されていません。"
+            "value": "スナップショットはまだありません。"
           }
         },
         "ko": {
@@ -201087,7 +201087,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "曲が読み込まれていません。"
+            "value": "表示する曲がありません。"
           }
         },
         "ko": {
@@ -201463,7 +201463,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "有効なFilter行はまだ検出されていません。"
+            "value": "EQの行はまだ見つかっていません。"
           }
         },
         "ko": {
@@ -201832,7 +201832,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "引き継ぎ対象の曲は、このMacのライブラリにありません。"
+            "value": "これらの曲は、どれもこのMacのライブラリにありません。"
           }
         },
         "ko": {
@@ -204836,7 +204836,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "パスの置き換え（任意、WINDOWSからMACOS）"
+            "value": "音楽を新しいパスに移動した場合（任意）"
           }
         },
         "ko": {
@@ -206005,7 +206005,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "デバイス上のサウンド一致（%lld%%）"
+            "value": "似ている音（%lld%%）"
           }
         },
         "ko": {
@@ -207996,7 +207996,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "曲に合わせてタップし、歌詞を同期するスタジオを開く（.lrc）"
+            "value": "同期歌詞スタジオを開き、タップで行のタイミングを合わせる"
           }
         },
         "ko": {
@@ -208325,7 +208325,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ラウドネス、ダイナミクス、スペクトル、音量を揃えたA/Bを比較するマスター差分を開く"
+            "value": "ラウドネス、ダイナミクス、スペクトルを比較し、音量を揃えて両者を切り替え"
           }
         },
         "ko": {
@@ -210095,7 +210095,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "OpenSubsonicブリッジ（任意）"
+            "value": "OpenSubsonicサーバ"
           }
         },
         "ko": {
@@ -211035,7 +211035,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "演算子"
+            "value": "条件"
           }
         },
         "ko": {
@@ -211364,7 +211364,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "データベースを最適化"
+            "value": "ライブラリを最適化"
           }
         },
         "ko": {
@@ -211693,7 +211693,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "新しいパスの接頭部（任意、例：/Volumes/Music）"
+            "value": "新しいパスの先頭部分（例：/Volumes/Music）"
           }
         },
         "ko": {
@@ -211787,7 +211787,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "古いパスの接頭部（任意、例：/Volumes/OldDrive）"
+            "value": "古いパスの先頭部分（変わった場合、例：/Volumes/OldDrive）"
           }
         },
         "ko": {
@@ -213289,7 +213289,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "出力デバイスが、DoPに必要な24ビット符号付き整数フォーマットに対応していることを確認できません"
+            "value": "この出力デバイスは、DoPに必要な24ビットフォーマットに対応していません。"
           }
         },
         "ko": {
@@ -216388,7 +216388,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "パラメトリックバンド%lld、%@"
+            "value": "バンド%lld、%@"
           }
         },
         "ko": {
@@ -223009,7 +223009,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ストリームを再生"
+            "value": "ステーションを再生"
           }
         },
         "ko": {
@@ -225391,7 +225391,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "非可逆圧縮のソースファイルを再生中です。"
+            "value": "ファイル自体が非可逆形式です。"
           }
         },
         "ko": {
@@ -229177,7 +229177,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アルバムのギャップレスなつながりを維持"
+            "value": "フェードなし：ギャップレスのアルバム"
           }
         },
         "ko": {
@@ -232230,7 +232230,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "優先度1：出力デバイス「%@」のプロファイルは、このデバイスのEQを明示的にオフにしています。手動プリセット（%@）は保持されます。"
+            "value": "優先度1：出力デバイス「%@」のルールがEQをオフにしています。手動プリセット（%@）は保持されます。"
           }
         },
         "ko": {
@@ -232277,7 +232277,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "優先度1：出力デバイス「%@」のプロファイルが「%@」を選択し、ジャンルのルールと手動の代替（%@）より優先されます。"
+            "value": "優先度1：出力デバイス「%@」のルールが「%@」を選択し、ジャンルのルールと手動プリセット（%@）より優先されます。"
           }
         },
         "ko": {
@@ -232935,7 +232935,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "テストモード"
+            "value": "テスト音"
           }
         },
         "ko": {
@@ -238171,7 +238171,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "生タグインスペクタは、ディスク上のオーディオファイルからコンテナのフレーム（ID3v2、Vorbis Comments、MP4アトム、APEv2、RIFF）をそのまま読み取ります。"
+            "value": "生タグインスペクタは、オーディオファイルに書き込まれているタグ（ID3v2、Vorbis Comments、MP4アトム、APEv2、RIFF）をそのまま表示します。"
           }
         },
         "ko": {
@@ -239345,7 +239345,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ポート%@でiPhone/iPadリモートの準備ができました"
+            "value": "ポート%@でSonoKeep Remoteの準備ができました"
           }
         },
         "ko": {
@@ -242314,7 +242314,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "元ファイルを上書きすることになるため、CoreAudioで変換しませんでした：%@"
+            "value": "元のファイルを上書きすることになるため、何も書き込みませんでした：%@"
           }
         },
         "ko": {
@@ -242644,7 +242644,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「%@」の再生統計は書き込みませんでした"
+            "value": "「%@」の評価と再生回数は書き込みませんでした"
           }
         },
         "ko": {
@@ -242879,7 +242879,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "正規表現の一致またはキャプチャグループ"
+            "value": "正規表現に一致するテキストの一部"
           }
         },
         "ko": {
@@ -250532,7 +250532,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "報告されたレイテンシ（%lldサンプル）がドライ補正バッファを超えています。ウェット100%%に固定しました。"
+            "value": "レイテンシ（%lldサンプル）が長すぎるため、ドライ信号をミックスできません。ウェット100%%に固定しました。"
           }
         },
         "ko": {
@@ -250861,7 +250861,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@の上書きをリセット"
+            "value": "%@の色をリセット"
           }
         },
         "ko": {
@@ -250955,7 +250955,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@を親スキンに戻す"
+            "value": "%@をスキン本来の色に戻す"
           }
         },
         "ko": {
@@ -251002,7 +251002,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "すべての上書きをリセット"
+            "value": "すべての変更をリセット"
           }
         },
         "ko": {
@@ -256819,7 +256819,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ルールの演算子"
+            "value": "ルールの条件"
           }
         },
         "ko": {
@@ -257617,7 +257617,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "置換済み"
+            "value": "変更された名前"
           }
         },
         "ko": {
@@ -264841,7 +264841,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "同じWi-Fi上のテレビ、iPad、ノートパソコンでスキャンするか、ブラウザでURLを開くと、アートワークのフルスクリーン表示、同期歌詞、信号経路、ライブLUFSを利用できます。"
+            "value": "同じWi-Fi上のテレビ、iPad、ノートパソコンでスキャンするか、ブラウザでアドレスを開くと、大きなアートワーク、同期歌詞、信号経路、ライブラウドネスが表示されます。"
           }
         },
         "ko": {
@@ -266157,7 +266157,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "スクロブルのキューを送信しました"
+            "value": "オフラインキューを送信しました"
           }
         },
         "ko": {
@@ -268173,7 +268173,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "起点の曲の枠、空"
+            "value": "起点の曲は選択されていません"
           }
         },
         "ko": {
@@ -274032,7 +274032,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "同一ファイル内のつながりを維持"
+            "value": "フェードなし：2曲とも同じファイルの曲です"
           }
         },
         "ko": {
@@ -274407,7 +274407,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "短い間奏曲を維持"
+            "value": "フェードなし：短い間奏曲"
           }
         },
         "ko": {
@@ -278586,7 +278586,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "二重盲検ABX中は信号経路が非表示です（⌥⌘O）"
+            "value": "ABXブラインドテスト中は信号経路が非表示です（⌥⌘O）"
           }
         },
         "ko": {
@@ -278633,7 +278633,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "二重盲検ABXセッション中は信号経路を非表示にします"
+            "value": "ABXブラインドテスト中は信号経路が非表示です"
           }
         },
         "ko": {
@@ -279291,7 +279291,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "よく使う6つの音質調整です。「EQに適用」を押すと聴けます。それぞれがEQにフィルタを1つ追加し、ブーストで歪まないように必要に応じて音量を少し下げます。「フラットにリセット」で取り除けます。"
+            "value": "よく使う6つの音質調整です。「EQに適用」を押すと聴けます。それぞれがEQにバンドを1つ追加し、ブーストで歪まないように必要に応じて音量を少し下げます。「フラットにリセット」で取り除けます。"
           }
         },
         "ko": {
@@ -284594,7 +284594,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeepはこの断片化されたM4Aファイルを再生できますが、タグは書き込みません。編集内容はライブラリに残ります。"
+            "value": "SonoKeepはこのM4Aファイルを再生できますが、タグは書き込めません。編集内容はライブラリに残ります。"
           }
         },
         "ko": {
@@ -286426,7 +286426,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ソースの保存に失敗しました"
+            "value": "フォルダの設定を保存できませんでした"
           }
         },
         "ko": {
@@ -286520,7 +286520,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "二重盲検ABXセッション中は、ソースフォーマット、ビットレート、サンプルレートは表示されません。"
+            "value": "ABXブラインドテスト中は、フォーマット、ビットレート、サンプルレートは表示されません。"
           }
         },
         "ko": {
@@ -287265,7 +287265,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "スペクトルの整合性はまだスキャンされていません。"
+            "value": "この曲のスペクトルはまだ確認されていません。"
           }
         },
         "ko": {
@@ -287500,7 +287500,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "スペクトログラムのカラーランプ"
+            "value": "スペクトログラムのカラー"
           }
         },
         "ko": {
@@ -287735,7 +287735,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「視差効果を減らす」に対応した回転ターンテーブル"
+            "value": "回転するレコード。「視差効果を減らす」がオンのときは静止します"
           }
         },
         "ko": {
@@ -290036,7 +290036,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "LANサーバを開始"
+            "value": "サーバを開始"
           }
         },
         "ko": {
@@ -293036,7 +293036,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ストリームを停止"
+            "value": "ステーションを停止"
           }
         },
         "ko": {
@@ -294070,7 +294070,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ストリームURL（https://…）"
+            "value": "ステーションのアドレス（https://…）"
           }
         },
         "ko": {
@@ -294211,7 +294211,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ストリームエラー：%@"
+            "value": "ステーションのエラー：%@"
           }
         },
         "ko": {
@@ -294258,7 +294258,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ストリームを読み込めませんでした。"
+            "value": "ステーションを読み込めませんでした。"
           }
         },
         "ko": {
@@ -294352,7 +294352,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ストリームからデコード可能なフレームが得られませんでした"
+            "value": "ファイルからオーディオを読み取れませんでした"
           }
         },
         "ko": {
@@ -300685,7 +300685,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "トークン"
+            "value": "フィールド"
           }
         },
         "ko": {
@@ -304820,7 +304820,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ライブラリのデータベースを読み取れませんでした。"
+            "value": "ライブラリのファイルを読み取れませんでした。"
           }
         },
         "ko": {
@@ -308061,7 +308061,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このリソースは使用中です。しばらくしてからもう一度お試しください。"
+            "value": "このファイルまたはデバイスは使用中です。しばらくしてからもう一度お試しください。"
           }
         },
         "ko": {
@@ -308672,7 +308672,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "音色の橋渡し"
+            "value": "似ている音"
           }
         },
         "ko": {
@@ -310692,7 +310692,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "トークンの交換"
+            "value": "サインインを完了"
           }
         },
         "ko": {
@@ -314665,7 +314665,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「%@」で%lld曲を復元しました（エラー%lld件）：%@"
+            "value": "「%@」の取り消しで%lld曲を復元しました（エラー%lld件）：%@"
           }
         },
         "ko": {
@@ -316544,7 +316544,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIP内のDEFLATEストリームが途切れています"
+            "value": "ZIPファイルが不完全です"
           }
         },
         "ko": {
@@ -318656,7 +318656,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ストリームに接続できません。"
+            "value": "ステーションに接続できませんでした。"
           }
         },
         "ko": {
@@ -321609,7 +321609,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "認識できないファイル形式です（想定：%@、実際：%@）。"
+            "value": "ファイルの種類が違います（必要な種類：%@、実際の種類：%@）。"
           }
         },
         "ko": {
@@ -321656,7 +321656,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@のオーディオヘッダが認識できないか破損しています"
+            "value": "%@を読み取れませんでした。ファイルが破損しているか、オーディオファイルではない可能性があります。"
           }
         },
         "ko": {
@@ -322072,7 +322072,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "未対応のURLスキーム：%@（sonokeep://が必要）"
+            "value": "SonoKeepではこの種類のリンクを開けません：%@（sonokeep://で始まる必要があります）"
           }
         },
         "ko": {
@@ -334185,7 +334185,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「%1$@」のZIP CRC-32が一致しません（期待値%2$@、実際%3$@）"
+            "value": "ZIPファイル内の「%1$@」が破損しています（チェックサム：期待値%2$@、実際%3$@）"
           }
         },
         "ko": {
@@ -334232,7 +334232,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIPのセントラルディレクトリの範囲がアーカイブの長さを超えています"
+            "value": "ZIPファイルが破損しています：目次が合いません"
           }
         },
         "ko": {
@@ -334279,7 +334279,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIPのセントラルディレクトリのエントリが途切れています"
+            "value": "ZIPファイルが破損しています：目次が不完全です"
           }
         },
         "ko": {
@@ -334326,7 +334326,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIPのDEFLATEストリームが安全な展開上限を超えました（ZIP爆弾の可能性）"
+            "value": "ZIPファイルの展開後のサイズが異常に大きくなるため、展開しませんでした"
           }
         },
         "ko": {
@@ -334373,7 +334373,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIPアーカイブ「%@」は展開後の安全上限8 GBを超えています"
+            "value": "ZIPファイル「%@」は、展開すると上限の8 GBを超えます"
           }
         },
         "ko": {
@@ -334420,7 +334420,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIPアーカイブ「%@」にセントラルディレクトリの終端がありません"
+            "value": "ZIPファイル「%@」は破損しているか不完全です"
           }
         },
         "ko": {
@@ -334467,7 +334467,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIPアーカイブ「%@」が小さすぎます"
+            "value": "ZIPファイル「%@」は破損しています：サイズが小さすぎます"
           }
         },
         "ko": {
@@ -334514,7 +334514,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIPエントリ「%@」は安全上限4 GBを超えています"
+            "value": "ZIPファイル内の「%@」は上限の4 GBを超えています"
           }
         },
         "ko": {
@@ -334561,7 +334561,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIPエントリ「%@」が安全な圧縮率を超えています（ZIP爆弾の可能性）"
+            "value": "ZIPファイル内の「%@」は、展開後のサイズが異常に大きくなるため、展開しませんでした"
           }
         },
         "ko": {
@@ -334608,7 +334608,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIPエントリがディレクトリトラバーサル（Zip-Slip）を試みています：「%@」"
+            "value": "ZIPファイルに安全でないパスが含まれています：「%@」"
           }
         },
         "ko": {
@@ -334655,7 +334655,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIPエントリが展開先ディレクトリの外を指しています：「%@」"
+            "value": "ZIPファイルに展開先フォルダの外を指すパスが含まれています：「%@」"
           }
         },
         "ko": {
@@ -334702,7 +334702,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIPエントリが安全でない絶対パスを使っています：「%@」"
+            "value": "ZIPファイルに安全でないパスが含まれています：「%@」"
           }
         },
         "ko": {
@@ -334843,7 +334843,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "0バイトのファイル"
+            "value": "ファイルが空です"
           }
         },
         "ko": {
@@ -336534,7 +336534,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "恒久的なゲイン調整にはffmpegが必要です"
+            "value": "ファイルの音量を恒久的に変更するには、FFmpegが必要です"
           }
         },
         "ko": {
@@ -336581,7 +336581,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ffmpegでの恒久的なゲイン調整に失敗しました：%@"
+            "value": "FFmpegでファイルの音量を変更できませんでした：%@"
           }
         },
         "ko": {
@@ -336628,7 +336628,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "PATHと/opt/homebrew/binにffmpegが見つかりません。%@にエンコードするにはffmpegをインストールしてください。"
+            "value": "FFmpegが見つかりませんでした。%@に変換するには、FFmpegをインストールしてください。"
           }
         },
         "ko": {
@@ -348120,7 +348120,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "6バンドのトーンコンソール、EqualizerAPOテキストの読み込みと書き出し、耳の共鳴スイープ"
+            "value": "6つの音質調整、EqualizerAPOの読み込みと書き出し、耳の共鳴の検出"
           }
         },
         "ko": {
