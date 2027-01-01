@@ -1266,13 +1266,8 @@ public final class CarPlayTemplateBuilder {
         for album in albums {
             let key = AlbumGrouper.normalizeGroupingToken(album.albumArtist)
             guard !key.isEmpty else { continue }
-            if var existing = grouped[key] {
-                existing.albums.append(album)
-                existing.trackCount += album.trackCount
-                grouped[key] = existing
-            } else {
-                grouped[key] = (album.albumArtist, [album], album.trackCount)
-            }
+            grouped[key, default: (album.albumArtist, [], 0)].albums.append(album)
+            grouped[key]?.trackCount += album.trackCount
         }
 
         let sortedArtists = grouped.values.sorted {
@@ -1395,12 +1390,8 @@ public final class CarPlayTemplateBuilder {
                 let cleaned = AlbumGrouper.cleanDisplayString(raw)
                 guard !cleaned.isEmpty else { continue }
                 let key = AlbumGrouper.normalizeGroupingToken(cleaned)
-                if var entry = bucket[key] {
-                    entry.tracks.append(track)
-                    bucket[key] = entry
-                } else {
-                    bucket[key] = (cleaned, [track])
-                }
+                // Added in place. Taken out and put back, the songs of a large genre were copied for each new one.
+                bucket[key, default: (cleaned, [])].tracks.append(track)
             }
         }
         let sorted = bucket.values.sorted {
