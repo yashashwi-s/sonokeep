@@ -2,15 +2,13 @@
 
 Branch `claude/next`, based on `claude/all` 92dbad20. State: 1 January, 18:52 Indian time, the first run is at work again: random tests of the second team, a second reader for f3de6bbe, 2e9b4f23 and 9d7d8994, this branch together with the newest `claude/all`. **Everything on this branch is green on the Mac and the iPhone** (acb9c207; after it only this file changed).
 
-**For part A and the owner:** `claude/all-wip-last` d2a29fc1 has 3c62e6c3 and 39ad0727, but not bcb970f4 and e9844c44, which belong to them (seen at 17:27). Without the two:
-- Undo of a filing can stay unfinished for ever, and the Undo button of the Inbox then no longer reaches older filings. It needs a pattern without folders, a library folder with nothing else in it, and one song put back by hand.
-- Undo of a move while the drive is away names a file as missing that is there.
+**For part A and the owner** (18:57): `claude/all`, the forty-ninth version, has the most important repair, the crash of the iPhone's covers (72d7379a). The other repairs of the table are not in it. They were in `claude/all-wip-last` d2a29fc1, whose check is red: clicks were too slow on the Mac in `ZZZClickSpeedTests`, and one iPhone test failed (`testShareInboxIngestionAndAppleMusicFiltering`). The same repairs were green twice on this branch, so they alone are not the cause; why it is red was not looked into here.
 
-No song and no play is lost in either case. Both commits are small, fit on d2a29fc1 and were green here, together with the rest of this branch. Together with the other commits of part A they have not been built.
+If the others shall still come into 1.1: all of them fit on the forty-ninth version one by one. 3c62e6c3 only together with bcb970f4, and 39ad0727 only together with e9844c44. Otherwise they come with the next version; all are rare.
 
 ## Safe for 1.1, for part A
 
-Each line can be taken alone with `git cherry-pick`, all of them also fit on `claude/all-wip-last` (95077346). **Where a line has two commits, take both.** The most important first. Check of 5aa5e436 (everything except the two corrections bcb970f4 and e9844c44): **green on the Mac and the iPhone.** The second check, acb9c207, has the two corrections and everything below: **green on both as well.**
+Each line can be taken alone with `git cherry-pick`, all of them also fit on `claude/all` e77ae5f8, where 72d7379a is in already. **Where a line has two commits, take both.** The most important first. Check of 5aa5e436 (everything except the two corrections bcb970f4 and e9844c44): **green on the Mac and the iPhone.** The second check, acb9c207, has the two corrections and everything below: **green on both as well.**
 
 | Commit | What the user gets | Proof so far |
 |---|---|---|
