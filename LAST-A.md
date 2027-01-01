@@ -17,7 +17,12 @@ Here are small repairs on top of it. They were collected on `claude/all-wip-last
 | iPhone: Previous on a widget while the radio plays | see its commit |
 | iPhone: a long album note was cut off without a word; now Save waits until it fits | only read |
 
+**Came after the check of 7f534a67 had started, so not in it.** They wait for the next version: a search finds "Don’t" when "Don't" is typed, and a copied "Artist - Title" (43bab8f8); curly quotation marks keep words together in a search (86c7a313). Both ran on Linux with tests that failed before, never on a Mac. 3db6dba3 is not in that check either.
+
 ## Left out on purpose
 - e409e05c (end of the last song with a linear-phase room correction file): while nothing plays, the page would show the delay of the old file after a new one is chosen. It needs `(nextKernel ?? kernel)?.framesToPeak` first. Next version.
 - iPhone, next version: a heart or star that cannot be saved gives only a vibration on album and artist pages, no words. After the last music of an artist is removed, the page stays as "Artist Not Found".
 - A shortcut chosen on one keyboard layout and updated while another one is in use can land on another key. Version 1.0 did not store the layout.
+- Mac search, next version: the help says `artist:` also finds album artists, it does not (`albumartist:` does). "oresund" does not find "Øresund". A lone `OR` or `()` shows the whole library.
+- Mac, next version: a second built-in equalizer preset that is changed overwrites the earlier "Custom" one without a word. Dragging a tab in Customize onto the one below does nothing, the arrows work. Both only read.
+- iPad, next version: ⌘← while the radio plays sends the paused song back to its beginning, as the widget did.
