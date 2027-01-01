@@ -1,6 +1,6 @@
 # Part G: sound, measured once more
 
-Work in progress, 1 January, 15:20. The app's own sound code from claude/all runs on Linux and is compared with references written from the published standards. Nothing below has run on a Mac yet.
+1 January. The app's own sound code from claude/all runs on Linux and is compared with references written from the published standards.
 
 | Commit here | What | Proof so far | For |
 |---|---|---|---|
@@ -24,7 +24,7 @@ Work in progress, 1 January, 15:20. The app's own sound code from claude/all run
 
 Right as they are (lab): loudness, range and true peak on the EBU test signals, at 8 to 768 kHz and 1 to 8 channels; the ReplayGain formula in 903,168 combinations and the gain that is heard; the downmix; 60,060 equalizer filters and the drawn curve; crossfeed against the bs2b formulas; mono, balance, swap, width; all 8,850 AutoEQ rows; DSD level, response, noise, length, seeking and joins; every DoP word; room correction from 1 to 131,072 samples; speed with kept and changed pitch; 16-bit dither of conversions; gapless at the same rate in about 9,000 joins per player, mono and stereo bit-identical; the crossfade curve, also with ReplayGain; volume and mute without steps; the limiter up to 0.45 of the sample rate (white noise above that reaches +0.9 dBTP); ABX chance value, DR value, the Mac signal path in 819,072 combinations (never a false "bit-perfect" or "lossless").
 
-Measuring is finished, the second reader and the Mac check are still to come.
+**Check of d842ec6b, everything above together:** iPhone green (792 tests, 0 failures, 2 skipped). The Mac was still running at 16:28; its result will be at refs/cloud-results/d842ec6baace598c7cb7fdc421e073a50b67bded/mac.
 
 ## Neon's sound work (claude/neon-audio ee7ab7e2): not taken
 
@@ -36,7 +36,7 @@ Measuring is finished, the second reader and the Mac check are still to come.
 
 Read again by somebody who tried to disprove them, and they hold: 8bd3fbca, 3b8b04d7, f09ba469, f08a4bde, 34382d37. Small things left: a nearly silent song still has its spectrogram drawn 4 dB too bright; a 7.1 WAV that does not name its speakers gets the extra 1.5 dB on the rear pair instead of the sides.
 
-Also read again and not disproved: e409e05c (on the Mac), 5292691d, be58e86f, 81a4fa85, 2e580007, bde1e495, 7a67c1d9, 34cae27c, 52d033ad and 4e9f764c. The last one needs the commit "after a DSD song the fine volume" too, or a song after a DSD song starts too loud for 10 ms. Left with a linear-phase file: pausing in the last 0.74 s, or choosing "stop after this song" late, still loses the tail, and position and title run 0.74 s early.
+Also read again and not disproved: e409e05c (on the Mac), 5292691d, be58e86f, 81a4fa85, 2e580007, bde1e495, 7a67c1d9, 34cae27c, 52d033ad and 4e9f764c. The last one needs d842ec6b too, or a song after a DSD song starts too loud for 10 ms. Left with a linear-phase file: pausing in the last 0.74 s, or choosing "stop after this song" late, still loses the tail, and position and title run 0.74 s early.
 
 ## Not measured
 
