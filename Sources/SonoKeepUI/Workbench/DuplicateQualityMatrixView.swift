@@ -74,6 +74,41 @@ public struct TrashedDuplicateUndoBatch: Identifiable, Sendable {
         self.previousGroups = previousGroups
         self.library = library
     }
+
+    /// A server without a Trash deletes files for good. Undo leaves the songs of these `deletedPaths` out, and the kept
+    /// song keeps their plays, rating, heart and places in playlists. Nil when nothing can come back.
+    func leavingOut(_ deletedPaths: Set<String>, choices: [DuplicateTrashPlan.Choice]) -> TrashedDuplicateUndoBatch? {
+        let goneIDs = Set(removedTracks.filter { deletedPaths.contains($0.filePath) }.map(\.id))
+        guard !goneIDs.isEmpty else { return self }
+        let returning = removedTracks.filter { !goneIDs.contains($0.id) }
+        guard !returning.isEmpty else { return nil }
+        let returningIDs = Set(returning.map(\.id))
+
+        var keptByID = Dictionary(previousKeptTracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for kept in DuplicateTrashPlan.mergingPlayStats(choices, keptNow: keptByID, removedIDs: goneIDs).after {
+            keptByID[kept.id] = kept
+        }
+        let kept = DuplicateTrashPlan.mergingPlayStats(choices, keptNow: keptByID, removedIDs: returningIDs)
+        let keptByGone = keptByRemoved.filter { goneIDs.contains($0.key) }
+        let playlists = previousPlaylists.filter { $0.trackIDs.contains(where: returningIDs.contains) }.map { playlist in
+            var playlist = playlist
+            playlist.trackIDs = DuplicateUndoSessionStore.replacing(keptByGone, in: playlist.trackIDs)
+            return playlist
+        }
+        return TrashedDuplicateUndoBatch(
+            id: id,
+            trashedAt: trashedAt,
+            restoredFilePairs: restoredFilePairs,
+            removedTracks: returning,
+            previousKeptTracks: kept.before,
+            mergedKeptTracks: kept.after,
+            previousPlaylists: playlists,
+            keptByRemoved: keptByRemoved.filter { returningIDs.contains($0.key) },
+            // One copy alone is no duplicate.
+            previousGroups: previousGroups.filter { $0.trackIDs.filter { !goneIDs.contains($0) }.count > 1 },
+            library: library
+        )
+    }
 }
 
 /// Decides which duplicates can go to Trash without taking other tracks with them.
@@ -472,7 +507,7 @@ public final class DuplicateUndoSessionStore: ObservableObject {
 
     /// The entries of a playlist after duplicates were removed: the kept song stands where its copy stood, unless it is
     /// in the playlist already.
-    static func replacing(_ keptByRemoved: [UUID: UUID], in entries: [UUID]) -> [UUID] {
+    nonisolated static func replacing(_ keptByRemoved: [UUID: UUID], in entries: [UUID]) -> [UUID] {
         let before = Set(entries)
         var stoodFor: [UUID: UUID] = [:]
         return entries.compactMap { entry in
@@ -1569,8 +1604,8 @@ public struct DuplicateQualityMatrixView: View {
             keptByRemoved: keptByRemoved,
             previousGroups: previousGroups,
             library: appState.openLibraryKey
-        )
-        sessionStore.add(batch, appState: appState, undoManager: undoManager)
+        ).leavingOut(deletedPaths, choices: choices)
+        if let batch { sessionStore.add(batch, appState: appState, undoManager: undoManager) }
 
         if let saveError {
             errorBanner = "\(String(localized: "Save Failed")): \(saveError) \(String(localized: "Press ⌘Z to undo."))"

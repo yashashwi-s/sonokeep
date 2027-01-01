@@ -98,4 +98,59 @@ final class TrashUndoPerLibraryTests: XCTestCase {
         XCTAssertTrue(store.canUndo(in: state))
         XCTAssertTrue(state.allTracks.isEmpty, "The entries come back together with their files")
     }
+
+    /// A server has no Trash and deletes a file for good. Undo brought its song back without a file, and took its plays, its
+    /// stars and its heart from the song that was kept.
+    func testUndoLeavesOutWhatAServerDeletedForGood() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepTrash-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let state = AppState(appDataDirectory: folder, inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.ensureBootstrapped()
+        let original = folder.appendingPathComponent("local.wav"), trashed = folder.appendingPathComponent("trashed.wav")
+        try TestFixtures.writeTaggedWAV(to: trashed, title: "Song", durationSeconds: 0.05)
+        let kept = Track(filePath: "/Music/kept.flac", title: "Song", rating: 40, playCount: 10, skipCount: 1)
+        let gone = Track(filePath: "/Volumes/Server/copy.mp3", title: "Song", rating: 80, playCount: 5, skipCount: 2, isLoved: true)
+        let local = Track(filePath: original.path, title: "Song", rating: 100, playCount: 3, skipCount: 1)
+        let other = Track(filePath: "/Music/other.flac", title: "Other")
+        try await state.database.upsertTracks([kept, gone, local, other])
+        let onlyGone = ManualPlaylist(name: "Server", trackIDs: [other.id, gone.id])
+        let both = ManualPlaylist(name: "Both", trackIDs: [gone.id, other.id, local.id])
+        for playlist in [onlyGone, both] { try await state.database.upsertManualPlaylist(playlist) }
+        await state.reloadTracksFromDatabase()
+
+        // As the page does it after the files went.
+        let choice = DuplicateTrashPlan.Choice(keptID: kept.id, duplicates: [gone, local])
+        let removedIDs: Set<UUID> = [gone.id, local.id]
+        let merged = DuplicateTrashPlan.mergingPlayStats([choice], keptNow: [kept.id: kept], removedIDs: removedIDs)
+        try await state.database.upsertTracks(merged.after)
+        await state.removeTracksFromLibrary(removedIDs, undoable: false)
+        let keptByRemoved = [gone.id: kept.id, local.id: kept.id]
+        for var playlist in [onlyGone, both] {
+            playlist.trackIDs = DuplicateUndoSessionStore.replacing(keptByRemoved, in: playlist.trackIDs)
+            try await state.database.upsertManualPlaylist(playlist)
+        }
+        let all = TrashedDuplicateUndoBatch(
+            restoredFilePairs: [(originalURL: original, trashedURL: trashed)], removedTracks: [gone, local],
+            previousKeptTracks: merged.before, mergedKeptTracks: merged.after, previousPlaylists: [onlyGone, both],
+            keptByRemoved: keptByRemoved, previousGroups: [], library: state.openLibraryKey
+        )
+        XCTAssertNil(all.leavingOut([gone.filePath, local.filePath], choices: [choice]), "Nothing can come back")
+
+        let store = DuplicateUndoSessionStore()
+        store.add(try XCTUnwrap(all.leavingOut([gone.filePath], choices: [choice])), appState: state, undoManager: nil)
+        let result = await store.undoLastTrashBatch(appState: state)
+        XCTAssertNil(result.error)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: original.path))
+        XCTAssertEqual(Set(state.allTracks.map(\.id)), [kept.id, local.id, other.id])
+        let song = try XCTUnwrap(state.tracksByID[kept.id])
+        XCTAssertEqual(song.playCount, 15)
+        XCTAssertEqual(song.skipCount, 3)
+        XCTAssertEqual(song.rating, 80)
+        XCTAssertTrue(song.isLoved)
+        let server = try await state.database.fetchManualPlaylist(id: onlyGone.id)
+        XCTAssertEqual(server?.trackIDs, [other.id, kept.id])
+        let mixed = try await state.database.fetchManualPlaylist(id: both.id)
+        XCTAssertEqual(mixed?.trackIDs, [kept.id, other.id, local.id])
+    }
 }
