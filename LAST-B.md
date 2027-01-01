@@ -4,7 +4,7 @@ Branch `claude/next`, based on `claude/all` 92dbad20. State: 1 January, 15:18 In
 
 ## Safe for 1.1, for part A
 
-Each commit can be taken alone with `git cherry-pick`, except that the third needs the first. The most important first. **The check on the Mac and the iPhone runs since 15:18** for the commit that holds this file; until it is green, nothing here is proven on a Mac.
+Each commit can be taken alone with `git cherry-pick`, except that the third needs the first. The most important first. **The check on the Mac and the iPhone runs since 15:18** for 5aa5e436; until it is green, nothing here is proven on a Mac.
 
 | Commit | What the user gets | Proof so far |
 |---|---|---|
@@ -29,6 +29,18 @@ The repairs of the library, the album notes and the import were not yet read by 
 
 ## Still to come, for the next version
 
-- Ready and waiting: seven changes for speed on the iPhone (`claude/next-wip-mobile`, `claude/next-wip-mobile2`).
+On this branch, **not for 1.1**, tried on Linux as far as it has no Apple parts, not yet on a Mac:
+
+| Commit | What the user gets | Measured with 50,000 songs on Linux |
+|---|---|---|
+| aafb595b | iPhone: removing a large linked folder no longer stands still | 11.2 s, now 0.9 s |
+| 561c4254 | iPhone: looking for new songs in the Music app | 300 songs 58 s, now 50,000 in 0.2 s |
+| 8efdfe30 | CarPlay: genres with thousands of songs | 8,000 songs 12.8 s, now 0.01 s |
+| 4cd54a2b | Siri and CarPlay find one album | 2.0 s, now 0.03 s; the same album in 12 random libraries |
+| 8e7ec1f2 | iPhone: album page, other editions | 0.94 s, now 0.07 s; the same song in 1,500 random libraries |
+| 4811861f | iPhone: checking songs for damage | 62 ms, now under 1 ms; iOS line only read |
+| b49e2421 | iPhone: names of musicians sorted in the background | 22 ms for 12,000 names; only read |
+
+Still open:
 - `neon-speed` and the new scan of `neon-library` are being read.
 - Undo of removed duplicates on a server without a Trash: the fault is real, the repair needs a smaller form.
