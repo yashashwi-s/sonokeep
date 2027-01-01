@@ -130,6 +130,32 @@ final class SearchQueryParserTests: XCTestCase {
         XCTAssertFalse(badPhrase.matches(track: f.miles))
     }
 
+    func testApostrophesAndACopiedDashFindTheSong() async throws {
+        let db = try LibraryDatabase.inMemory()
+        var curly = Track(filePath: "/music/1.flac", title: "Don\u{2019}t Stop")
+        curly.artists = ["Some Band"]
+        var straight = Track(filePath: "/music/2.flac", title: "Can't Wait")
+        straight.artists = ["Some Band"]
+        try await db.upsertTracks([curly, straight])
+
+        let expected: [(query: String, song: UUID)] = [
+            ("don't stop", curly.id), ("title:\"don't stop\"", curly.id), ("don\u{2019}t", curly.id),
+            ("can\u{2019}t", straight.id), ("can't", straight.id),
+            ("Some Band - Can't Wait", straight.id), ("Some Band \u{2013} Don\u{2019}t Stop", curly.id)
+        ]
+        for (text, song) in expected {
+            let query = SearchQueryParser.parse(text)
+            let found = try await db.searchTrackIDs(query: query)
+            XCTAssertEqual(found, [song], text)
+            let playlist = query.toSmartPlaylist(name: "Found")
+            let listed = SmartPlaylistEvaluator().evaluate(playlist, tracks: [curly, straight]).map(\.id)
+            XCTAssertEqual(listed, [song], text)
+        }
+        XCTAssertTrue(SearchQueryParser.parse("band -stop").matches(track: straight))
+        XCTAssertFalse(SearchQueryParser.parse("band -stop").matches(track: curly))
+        XCTAssertTrue(SearchQueryParser.parse("\" - \"").matches(track: Track(filePath: "/music/a - b.flac")))
+    }
+
     func testAllFieldScopesNumericRangesAndStarRatingShorthand() {
         let f = makeFixtures()
         let vEngine = VirtualTagEngine.shared

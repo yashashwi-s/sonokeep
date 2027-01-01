@@ -247,8 +247,7 @@ public enum SearchTextMatcher: Sendable, Hashable {
         switch self {
         case .contains(let needle):
             if needle.isEmpty { return true }
-            return PlainText.contains(text, needle)
-                ?? (text.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) != nil)
+            return PlainText.isFound(needle, in: text)
         case .regex(let spec):
             return spec.matches(text)
         }
@@ -1598,6 +1597,9 @@ public enum SearchQueryParser {
                 tokens.append(.orOp)
             case "NOT":
                 tokens.append(.notOp)
+            case "-", "\u{2013}", "\u{2014}":
+                // "Artist - Title", as people copy it: the dash between the words is not a word to look for.
+                break
             default:
                 if !rawWord.isEmpty {
                     tokens.append(.word(rawWord))

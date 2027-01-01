@@ -10,6 +10,25 @@ enum PlainText {
         }
     }
 
+    /// Whether the text has the needle in it, ignoring case and accents. Music tags write "Don’t" where the keyboard
+    /// writes "Don't", so both apostrophes count as the same sign.
+    static func isFound(_ needle: String, in text: String) -> Bool {
+        if let answer = contains(text, needle) { return answer }
+        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+        guard needle.unicodeScalars.contains(where: isApostrophe) else { return text.range(of: needle, options: options) != nil }
+        return straightApostrophes(text).range(of: straightApostrophes(needle), options: options) != nil
+    }
+
+    private static func isApostrophe(_ scalar: Unicode.Scalar) -> Bool {
+        scalar == "'" || scalar == "\u{2018}" || scalar == "\u{2019}"
+    }
+
+    private static func straightApostrophes(_ text: String) -> String {
+        var scalars = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars { scalars.append(isApostrophe(scalar) ? "'" : scalar) }
+        return String(scalars)
+    }
+
     /// The same for bytes as SQLite holds them and a needle from `lowercasedBytes`.
     static func contains(_ text: UnsafeBufferPointer<UInt8>, lowercased needle: [UInt8]) -> Bool? {
         guard isPlain(text) else { return nil }
