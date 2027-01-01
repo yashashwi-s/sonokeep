@@ -682,9 +682,12 @@ public final class SafeTagWriter: Sendable {
         var remappedPaths: [String: String] = [:]
         /// Old names of songs that did not come back, and where they still are. A file that has such a name now is another one.
         var notBack: [String: URL] = [:]
+        /// Where the songs are now, by their old names. Another song can have had that name as its new one.
+        var placeByOldName: [String: String] = [:]
         for move in transaction.fileMoves.reversed() {
             let currentURL = URL(fileURLWithPath: move.destinationPath)
             let originalURL = URL(fileURLWithPath: move.sourcePath)
+            placeByOldName[move.sourcePath] = originalURL.path
             do {
                 if fm.fileExists(atPath: currentURL.path) && currentURL.path != originalURL.path {
                     try fm.createDirectory(at: originalURL.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -704,6 +707,7 @@ public final class SafeTagWriter: Sendable {
                         let safeRestoreURL = Self.nonCollidingRestoredURL(for: originalURL, fileManager: fm)
                         try FileOrganizer.moveItemSafely(from: currentURL, to: safeRestoreURL, fileManager: fm)
                         remappedPaths[originalURL.path] = safeRestoreURL.path
+                        placeByOldName[move.sourcePath] = safeRestoreURL.path
                         remappedPaths[currentURL.path] = safeRestoreURL.path
                     } else {
                         // Back to another drive it is a copy, which must not stay there half done.
@@ -728,7 +732,9 @@ public final class SafeTagWriter: Sendable {
         var restoredTracks: [Track] = []
         for (index, snapshot) in transaction.snapshots.reversed().enumerated() {
             onProgress?(index)
-            let resolvedPath = remappedPaths[snapshot.filePath] ?? snapshot.filePath
+            // A song that was only moved is noted with its old name, one whose tags were written as well with its new one.
+            let oldNamePlace = snapshot.filePath == snapshot.previousTrack.filePath ? placeByOldName[snapshot.filePath] : nil
+            let resolvedPath = oldNamePlace ?? remappedPaths[snapshot.filePath] ?? snapshot.filePath
             let targetURL = URL(fileURLWithPath: resolvedPath)
             do {
                 guard fm.fileExists(atPath: targetURL.path), notBack[snapshot.filePath] == nil else {

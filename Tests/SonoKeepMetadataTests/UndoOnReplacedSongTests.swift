@@ -104,6 +104,42 @@ final class UndoOnReplacedSongTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: originalURL), colliderBytes, "Unrelated file at original path must remain untouched")
     }
 
+    /// A music folder in order by pattern: the first song makes room for the second one, which gets its old name. Undo put the
+    /// files back and then pointed both songs at the same one.
+    func testUndoOfSongsThatTookEachOthersNames() throws {
+        let music = tempDir.appendingPathComponent("Music", isDirectory: true)
+        try FileManager.default.createDirectory(at: music, withIntermediateDirectories: true)
+        var songs: [Track] = [], sounds: [Data] = [], moves: [FileMoveRecord] = []
+        for number in 1...3 {
+            let file = music.appendingPathComponent("0\(number + 1) Interlude.wav")
+            try TestAudioFixtures.writeSineWAV(to: file, durationSeconds: 0.1 * Double(number))
+            sounds.append(try Data(contentsOf: file))
+            songs.append(Track(filePath: file.path, format: .wav, title: "Interlude", trackNumber: number))
+        }
+        // One song after the other, as the scan does it.
+        for song in songs {
+            moves += try FileOrganizer.executeMoves(
+                FileOrganizer.previewOrganize(tracks: [song], rootDirectory: music, pattern: "%track:02d% %title%"), preserveAlbumSidecars: false
+            )
+        }
+        XCTAssertEqual(moves.map { URL(fileURLWithPath: $0.destinationPath).lastPathComponent }, ["01 Interlude.wav", "02 Interlude.wav", "03 Interlude.wav"])
+
+        let id = UUID()
+        let transaction = TagEditTransaction(
+            id: id, operationName: "Organize by Pattern",
+            snapshots: songs.map {
+                TagSnapshot(transactionID: id, trackID: $0.id, filePath: $0.filePath, operationName: "Organize by Pattern", previousTrack: $0)
+            },
+            fileMoves: moves, writePolicyAtCommit: .canWriteTags, modifiedFilesOnDisk: true
+        )
+        let writer = SafeTagWriter(snapshotDirectory: tempDir.appendingPathComponent("chain_snaps", isDirectory: true))
+        let result = try writer.restoreTransactionCollectingErrors(transaction, policy: .canWriteTags)
+        XCTAssertEqual(result.errors, [])
+        XCTAssertEqual(result.restoredTracks.map(\.id), songs.map(\.id))
+        XCTAssertEqual(result.restoredTracks.map(\.filePath), songs.map(\.filePath))
+        XCTAssertEqual(try songs.map { try Data(contentsOf: URL(fileURLWithPath: $0.filePath)) }, sounds)
+    }
+
     #if canImport(Darwin)
     /// Locked in the Finder: the edit is refused, and no hidden copy of the song stays behind.
     func testAnEditOfALockedSongLeavesNothingBehind() throws {
