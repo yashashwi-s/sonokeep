@@ -469,7 +469,9 @@ public final class AutoTagMatcher: Sendable {
             )
             // "Jazz" says enough. The long list of a service replaces it only when the listener ticks it.
             let keepsGenre = field == .genre && !trimmedOld.isEmpty
-            let isSelected = includedFields.map { $0.contains(field) } ?? !(keepsGenre || isNewPressing && [.year, .releaseDate].contains(field))
+            // "1959" says less than "1959-08-17".
+            let keepsDate = field == .releaseDate && trimmedOld.hasPrefix(rawNew)
+            let isSelected = includedFields.map { $0.contains(field) } ?? !(keepsGenre || keepsDate || isNewPressing && [.year, .releaseDate].contains(field))
             items.append(SelectableTagDiffItem(entry: entry, isSelected: isSelected))
         }
 
