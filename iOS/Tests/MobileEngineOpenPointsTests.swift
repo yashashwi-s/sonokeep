@@ -200,6 +200,26 @@ final class MobileEngineOpenPointsTests: XCTestCase {
         XCTAssertTrue(isTwoNext)
     }
 
+    /// The file of the next song is moved in the moment it is being opened. It is asked for again at its new place.
+    @MainActor
+    func testANextSongThatIsMovedWhileItOpensStillFollows() async throws {
+        let one = try writeSong("One"), two = try writeSong("Two")
+        let newPath = folder.appendingPathComponent("Two moved.wav").path
+        let gate = Gate()
+        let engine = makeEngine(gate)
+        defer { engine.stop() }
+        gate.hold(two)
+        try await engine.play(track: one, nextTrack: two)
+        let isOpening = await eventually { gate.opened.contains(two.filePath) }
+        XCTAssertTrue(isOpening)
+        try FileManager.default.moveItem(atPath: two.filePath, toPath: newPath)
+        engine.songFileDidMove(from: two.filePath, to: newPath)
+        gate.letGo(two)
+        let isReady = await eventually { engine.decoderStream?.preloadedNextTrack?.filePath == newPath }
+        XCTAssertTrue(isReady)
+        XCTAssertEqual(gate.opened, [one.filePath, two.filePath, newPath], "It is asked for once more, not again and again")
+    }
+
     /// Skipping 15 seconds ahead shortly before the end lands on the last moment, where the next song already begins.
     @MainActor
     func testJumpingToTheLastMomentShowsTheNextSong() async throws {
