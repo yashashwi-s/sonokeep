@@ -411,15 +411,19 @@ public enum DynamicRangeScanner {
             sampleCount += count
         }
 
-        func finish() -> DynamicRangeResult {
-            guard sampleCount > 0 else { return .silent(channels: channels) }
+        func finish() -> DynamicRangeResult { finishWithBlocks().result }
+
+        /// The blocks are what `ReplayGainScanner.albumLUFS` needs of each song.
+        func finishWithBlocks() -> (result: DynamicRangeResult, loudnessBlocks: [Double]) {
+            guard sampleCount > 0 else { return (.silent(channels: channels), []) }
             let dynamicRange = dynamics.finalize()
             let peakDb = linearToDb(peak)
             // AES-17 RMS, sqrt(2 * mean(x^2)): a full-scale sine reads 0 dBFS.
             let rmsDb = linearToDb(sqrt(2.0 * sumOfSquares / Double(sampleCount)))
-            let measured = loudness.finish().trackResult.integratedLUFS
+            let blocks = loudness.finish()
+            let measured = blocks.trackResult.integratedLUFS
             let integratedLUFS = measured.isFinite ? measured : -70.0
-            return DynamicRangeResult(
+            let result = DynamicRangeResult(
                 drScore: max(0, Int(clamped: dynamicRange.dr.rounded())),
                 channelDRs: dynamicRange.perChannelDR.map(roundToTwoDecimals),
                 peakDb: roundToTwoDecimals(peakDb),
@@ -427,6 +431,7 @@ public enum DynamicRangeScanner {
                 integratedLUFS: roundToTwoDecimals(integratedLUFS),
                 peakToLoudnessRatio: peak > silenceFloorLinear ? roundToTwoDecimals(peakDb - integratedLUFS) : 0.0
             )
+            return (result, blocks.blockEnergies)
         }
     }
 
@@ -438,6 +443,13 @@ public enum DynamicRangeScanner {
     public static func scanTrack(
         at url: URL, startSeconds: Double? = nil, endSeconds: Double? = nil
     ) async throws -> DynamicRangeResult {
+        try await scanAlbumTrack(at: url, startSeconds: startSeconds, endSeconds: endSeconds).result
+    }
+
+    /// The same for a song of an album, with its loudness blocks for `ReplayGainScanner.albumLUFS`.
+    public static func scanAlbumTrack(
+        at url: URL, startSeconds: Double? = nil, endSeconds: Double? = nil
+    ) async throws -> (result: DynamicRangeResult, loudnessBlocks: [Double]) {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw SonoKeepError.fileNotFound(url.path)
         }
@@ -448,7 +460,7 @@ public enum DynamicRangeScanner {
             if levels == nil { levels = LevelAccumulator(sampleRate: sampleRate, channels: channels) }
             levels!.consume(samples, frameCount: frameCount)
         }
-        return levels?.finish() ?? .silent(channels: 0)
+        return levels?.finishWithBlocks() ?? (.silent(channels: 0), [])
     }
 
     /// Scans all tracks in an album and computes per-track DR14/PLR results, official album DR score
