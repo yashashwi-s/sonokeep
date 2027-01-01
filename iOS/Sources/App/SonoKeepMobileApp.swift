@@ -923,6 +923,7 @@ private struct SonoKeepMainSceneRoot: View {
                     ImportHubView(
                         importManager: importManager,
                         showSampleMusicOption: !libraryStore.hasSampleMusicImported,
+                        asksForFiles: $presentation.isPickingFilesInsideCompactSheet,
                         onOpenMacSync: {
                             presentation.presentMacSync(isPaired: !syncManager.pairedPeers.isEmpty)
                         }
