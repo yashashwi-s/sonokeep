@@ -17,14 +17,20 @@
 | e409e05c | a linear-phase room correction file delays the music by up to 0.74 s, but only 0.01 s was counted, so the end of the last song was cut off | delay measured in the lab, test red before; the cut itself is only read. Mac only: the iPhone still does not wait | 1.1 once green |
 | 81a4fa85 | short room correction files made for another sample rate were up to 4 dB off | lab with a stand-in for Apple's converter | next version |
 | 2e580007 | practice speed with changed pitch clicked where music begins or ends at full level (replaces Neon's a56a8f23, which was 8 dB worse at the end at 1.25x) | lab, test red before | next version |
-| 7a67c1d9 | test: Apple's sample rate converter against the standards, 46 pairs from 8 to 768 kHz | needs the Mac check | test only |
+| 7a67c1d9 | test: Apple's sample rate converter against the standards, 46 pairs from 8 to 768 kHz | red on the Mac, see below | test only, do not take yet |
 | 4e9f764c | moving the fine volume, or the level of a blind test, ticked; now it glides for 10 ms (Neon 56d7aa96 and 47ccec76 with a shorter test) | lab, test red before; bit-perfect, DSD and 0 dB unchanged to the bit | 1.1 once green |
 | 34cae27c | the limiter slept in the crossfade before a song of about two seconds, up to 2.6 dB over full scale | lab, test red before | 1.1 once green, rare |
 | 52d033ad | a tick between the songs of an album when the output has another sample rate (44.1 kHz music on a 48 kHz output), Mac and iPhone | lab with a stand-in for Apple's converter: now bit-identical to one file | next version: 190 lines in the heart of both players |
 
 Right as they are (lab): loudness, range and true peak on the EBU test signals, at 8 to 768 kHz and 1 to 8 channels; the ReplayGain formula in 903,168 combinations and the gain that is heard; the downmix; 60,060 equalizer filters and the drawn curve; crossfeed against the bs2b formulas; mono, balance, swap, width; all 8,850 AutoEQ rows; DSD level, response, noise, length, seeking and joins; every DoP word; room correction from 1 to 131,072 samples; speed with kept and changed pitch; 16-bit dither of conversions; gapless at the same rate in about 9,000 joins per player, mono and stereo bit-identical; the crossfade curve, also with ReplayGain; volume and mute without steps; the limiter up to 0.45 of the sample rate (white noise above that reaches +0.9 dBTP); ABX chance value, DR value, the Mac signal path in 819,072 combinations (never a false "bit-perfect" or "lossless").
 
-**Check of d842ec6b, everything above together:** iPhone green (792 tests, 0 failures, 2 skipped). The Mac was still running at 16:28; its result will be at refs/cloud-results/d842ec6baace598c7cb7fdc421e073a50b67bded/mac.
+**Check of d842ec6b, everything above together.** iPhone: green, 792 tests, 0 failures, 2 skipped. Mac: builds, but the tests are **red**.
+
+- The failures that can be seen are all in one new test, testStartEndAndLengthAreRightToTheSample in 7a67c1d9. It found a real loss: when music is raised to at least eight times its rate (48 to 384 or 768 kHz, 44.1 to 384 or 768 kHz), the last 1 to 50 ms of a song played on its own are missing. The converter code was the same before, so this is not new. With 44.1 or 48 kHz music it needs an output at 384 kHz or more, with 8 or 11 kHz recordings one at 96 kHz or more. Whether our code or Apple's converter drops it is not known. At the other pairs length and timing are right, and noise and folding are right at all 46.
+- **What cannot be seen:** the result file keeps only its last 80 lines, and this test filled them. Failures in SonoKeepAudioTests files that come earlier in the alphabet (A to Q, among them crossfade, DSD, gapless and loudness) would have been cut off. The tests of the other parts of the app show no failure.
+- So nothing here is proven green on the Mac. "1.1 once green" still stands open and needs a check by part A. Leave 7a67c1d9 out of it, or its long messages hide the rest again.
+
+**For part A:** these fit onto claude/all-wip-last d2a29fc1 without a conflict, in this order: f09ba469 f08a4bde 34382d37 5292691d be58e86f e409e05c 4e9f764c d842ec6b 34cae27c. The one that matters most is f09ba469 (album gain). If only a few can go in: f09ba469, e409e05c, and 4e9f764c with d842ec6b. 8bd3fbca and 3b8b04d7 are there already.
 
 ## Neon's sound work (claude/neon-audio ee7ab7e2): not taken
 
