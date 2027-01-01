@@ -355,6 +355,8 @@ targets:
         group: Decoder
       - path: ../Tests/SonoKeepAudioTests/PhoneCutFadeTests.swift
         group: Decoder
+      - path: ../Tests/SonoKeepAudioTests/GaplessConversionTests.swift
+        group: Decoder
     settings:
       base:
         # Intentionally matches macOS bundle ID so one App Store purchase covers Mac, iPhone, and iPad.

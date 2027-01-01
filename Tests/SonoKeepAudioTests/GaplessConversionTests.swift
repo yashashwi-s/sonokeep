@@ -39,25 +39,29 @@ final class GaplessConversionTests: XCTestCase {
     private func play(_ songs: [ArraySlice<Float>], from: Double, to: Double, onPhone: Bool, block: Int) throws -> (sound: [Float], begins: [Int]) {
         let decoders = songs.map { MemorySong($0, rate: from) }
         let mac = GaplessStreamFeeder(track: track(0), decoder: decoders[0], outputSampleRate: to)
+        #if os(iOS)
         let phone = MobileGaplessDecoderStream(track: track(0), decoder: decoders[0], outputSampleRate: to)
+        #endif
         var sound: [Float] = [], begins: [Int] = [], queued = 0
         func queueNext() {
             queued += 1
             guard queued < songs.count else { return }
-            if onPhone {
-                phone.setPreloadedNext(track: track(queued), decoder: decoders[queued])
-            } else {
-                mac.setNext(track: track(queued), decoder: decoders[queued])
-            }
+            #if os(iOS)
+            if onPhone { return phone.setPreloadedNext(track: track(queued), decoder: decoders[queued]) }
+            #endif
+            mac.setNext(track: track(queued), decoder: decoders[queued])
         }
         queueNext()
         var left = [Float](repeating: 0, count: block), right = left
         while true {
-            let offsets: [Int], frames: Int, isOver: Bool
+            var offsets: [Int] = [], frames = 0, isOver = true
+            #if os(iOS)
             if onPhone {
                 let result = try phone.readStereoFrames(left: &left, right: &right, maxFrames: block)
                 (frames, isOver, offsets) = (result.frames, result.reachedEOF, result.transitions.map(\.frameOffsetInBlock))
-            } else {
+            }
+            #endif
+            if !onPhone {
                 let result = try mac.readStereoFrames(left: &left, right: &right, maxFrames: block)
                 (frames, isOver, offsets) = (result.frames, result.reachedEOF, result.transitions.map(\.frameOffsetInBlock))
             }
@@ -71,6 +75,11 @@ final class GaplessConversionTests: XCTestCase {
     }
 
     func testAnAlbumSoundsLikeOneFile() throws {
+        #if os(iOS)
+        let players = [false, true]
+        #else
+        let players = [false]
+        #endif
         for (from, to) in [(44_100.0, 48_000.0), (96_000, 48_000), (48_000, 44_100)] {
             let music = (0..<60_000).map { frame -> Float in
                 let time = Double(frame) / from
@@ -78,7 +87,7 @@ final class GaplessConversionTests: XCTestCase {
             }
             let cuts = [0, 20_017, 41_003, music.count]
             let songs = zip(cuts, cuts.dropFirst()).map { music[$0..<$1] }
-            for onPhone in [false, true] {
+            for onPhone in players {
                 let whole = try play([music[...]], from: from, to: to, onPhone: onPhone, block: 2_048).sound
                 for block in [512, 4_096] {
                     let name = "\(onPhone ? "iPhone" : "Mac"), \(from) to \(to) Hz, blocks of \(block)"
