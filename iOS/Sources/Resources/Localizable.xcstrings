@@ -3226,7 +3226,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Stunden bei %@."
+            "value": "%@ Stunden, %@."
           }
         },
         "en": {
@@ -3250,13 +3250,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%2$@で%1$@時間。"
+            "value": "再生時間は%1$@時間、%2$@。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%2$@ 동안 %1$@시간."
+            "value": "%2$@, 총 %1$@시간."
           }
         },
         "zh-Hans": {
@@ -11168,6 +11168,53 @@
         }
       }
     },
+    "clash": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reibung"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "clash"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "choque"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dissonance"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不協和"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "충돌"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "冲突"
+          }
+        }
+      }
+    },
     "Expression cannot be empty": {
       "extractionState": "manual",
       "localizations": {
@@ -11544,6 +11591,147 @@
         }
       }
     },
+    "relative": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "parallel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "relative"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "relativa"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "relative"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平行調"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "나란한조"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关系调"
+          }
+        }
+      }
+    },
+    "SonoKeep plays RF64 WAV files but doesn't write tags into them. Your edits stay in the library.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep spielt RF64-WAV-Dateien ab, schreibt aber keine Tags hinein. Deine Änderungen bleiben in der Mediathek."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep plays RF64 WAV files but doesn't write tags into them. Your edits stay in the library."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep reproduce archivos WAV RF64, pero no escribe etiquetas en ellos. Tus cambios se quedan en la biblioteca."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep lit les fichiers WAV RF64, mais n’y écrit pas de tags. Vos modifications restent dans la bibliothèque."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeepはRF64形式のWAVファイルを再生できますが、タグは書き込みません。編集内容はライブラリに残ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep은 RF64 WAV 파일을 재생하지만 태그를 쓰지는 않습니다. 편집한 내용은 라이브러리에 남습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep 可以播放 RF64 WAV 文件，但不会向其中写入标签。你的编辑会保留在资料库中。"
+          }
+        }
+      }
+    },
+    "SonoKeep plays this fragmented M4A file but doesn't write tags into it. Your edits stay in the library.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep spielt diese fragmentierte M4A-Datei ab, schreibt aber keine Tags hinein. Deine Änderungen bleiben in der Mediathek."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep plays this fragmented M4A file but doesn't write tags into it. Your edits stay in the library."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep reproduce este archivo M4A fragmentado, pero no escribe etiquetas en él. Tus cambios se quedan en la biblioteca."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep lit ce fichier M4A fragmenté, mais n’y écrit pas de tags. Vos modifications restent dans la bibliothèque."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeepはこの断片化されたM4Aファイルを再生できますが、タグは書き込みません。編集内容はライブラリに残ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep은 이 조각화된 M4A 파일을 재생하지만 태그를 쓰지는 않습니다. 편집한 내용은 라이브러리에 남습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep 可以播放这个分段的 M4A 文件，但不会向其中写入标签。你的编辑会保留在资料库中。"
+          }
+        }
+      }
+    },
     "The needles show the average level; 0 VU is −18 dBFS. Sample Peak shows the highest point, held for one second, and OVER lights up from −0.1 dBFS. In the goniometer a tall line is mono and a wide cloud is wide stereo. Phase correlation is +1 when left and right are the same; below 0 the sound can vanish in mono. Loudness follows the standards ITU-R BS.1770-4 and EBU R128.": {
       "localizations": {
         "de": {
@@ -11585,7 +11773,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "指针显示平均电平，0 VU 为 −18 dBFS。采样峰值显示最高点并保持一秒，达到 −0.1 dBFS 时 OVER 亮起。在矢量示波器中，竖直的长线是单声道，宽阔的云状是宽立体声。左右相同时相位相关为 +1，低于 0 时声音在单声道下可能消失。响度遵循 ITU-R BS.1770-4 和 EBU R128 标准。"
+            "value": "指针显示平均电平，0 VU 为 −18 dBFS。采样峰值显示最高点并保持一秒，达到 −0.1 dBFS 时“过载”亮起。在矢量示波器中，竖直的长线是单声道，宽阔的云状是宽立体声。左右相同时相位相关为 +1，低于 0 时声音在单声道下可能消失。响度遵循 ITU-R BS.1770-4 和 EBU R128 标准。"
           }
         }
       }
@@ -24886,7 +25074,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "付けたピンをフィルタに変えます。今使っている出力のイコライザに追加するか、EqualizerAPOなど他のイコライザAppで読める.txtファイルとして書き出します。"
+            "value": "付けたピンをフィルタに変えます。今使っている出力のイコライザに追加するか、EqualizerAPOなどほかのイコライザアプリで読める.txtファイルとして書き出します。"
           }
         },
         "ko": {
@@ -25597,7 +25785,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "应用至输出均衡器"
+            "value": "应用到输出均衡器"
           }
         }
       }
@@ -28811,7 +28999,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "资料库来源在线，但在原来的位置找不到音频文件。"
+            "value": "文件所在的文件夹已连接，但文件已不在原来的位置。"
           }
         }
       }
@@ -29475,7 +29663,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "X ist heimlich entweder A oder B, und Y ist das andere. Hör so oft du willst und sag dann, was X ist. Am Ende siehst du dein Ergebnis und wie wahrscheinlich es ist, durch bloßes Raten genauso gut abzuschneiden."
+            "value": "X ist insgeheim entweder A oder B, und Y ist jeweils das andere. Hör zu, so oft du willst, und sag dann, was X ist. Am Ende siehst du dein Ergebnis und wie wahrscheinlich es ist, durch bloßes Raten genauso gut abzuschneiden."
           }
         },
         "en": {
@@ -33360,7 +33548,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Volume transmis au bit près"
+            "value": "Volume non modifié (bit-perfect)"
           }
         },
         "ja": {
@@ -33686,7 +33874,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Test à l’aveugle de ces éditions"
+            "value": "Tester ces éditions à l’aveugle"
           }
         },
         "ja": {
@@ -37695,7 +37883,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Classe l’état d’écoute"
+            "value": "Classe les morceaux selon leur état d’écoute"
           }
         },
         "ja": {
@@ -39941,7 +40129,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选择在列表中轻扫歌曲时执行的操作。在你自己的播放列表中，向左轻扫会将歌曲从播放列表中移除。在 iPad 上，宽表格以及艺人和流派页面不支持轻扫，请使用歌曲旁边的菜单。你也可以配合旁白使用这些操作。"
+            "value": "选择在列表中轻扫歌曲时执行的操作。在你自己的播放列表中，向左轻扫会将歌曲从播放列表中移除。在 iPad 上，宽表格以及艺人和流派页面不支持轻扫，请使用歌曲旁边的菜单。你也可以配合“旁白”使用这些操作。"
           }
         }
       }
@@ -45870,7 +46058,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hoja de contacto"
+            "value": "Hoja de contactos"
           }
         },
         "fr": {
@@ -47209,7 +47397,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eingebettetes Vordercover von anderen Titeln des Albums kopieren."
+            "value": "Das vordere Cover von einem anderen Titel desselben Albums kopieren."
           }
         },
         "en": {
@@ -47221,7 +47409,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copia la portada incrustada de otras pistas del álbum."
+            "value": "Copia la portada de otra pista del mismo álbum."
           }
         },
         "fr": {
@@ -47245,7 +47433,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "从同一专辑的其他曲目拷贝内嵌的封面。"
+            "value": "从同一专辑的其他曲目拷贝封面。"
           }
         }
       }
@@ -55423,7 +55611,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fuentes instaladas personalizadas"
+            "value": "Tipos de letra instalados"
           }
         },
         "fr": {
@@ -55458,7 +55646,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eigene Voreinstellung"
+            "value": "Eigenes Preset"
           }
         },
         "en": {
@@ -60749,7 +60937,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Signale quand l’égaliseur ou d’autres effets rendent la musique plus forte que le maximum du son numérique, et la baisse d’un toucher. Le réglage fin baisse le volume par pas de 0,5 dB, pour les écouteurs trop forts même à bas volume. Il est enregistré pour chaque appareil de sortie."
+            "value": "Signale quand l’égaliseur ou d’autres effets rendent la musique plus forte que le maximum du son numérique, et permet de la baisser d’un toucher. Le réglage fin baisse le volume par pas de 0,5 dB, pour les écouteurs trop forts même à bas volume. Il est enregistré pour chaque appareil de sortie."
           }
         },
         "ja": {
@@ -63523,7 +63711,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tippe doppelt, um ein Band hinzuzufügen oder seinen Pegel auf null zu setzen. Ziehe einen Punkt für Frequenz und Pegel, ziehe zwei Finger auf oder zu für Q oder halte für Filtertypen gedrückt."
+            "value": "Tippe doppelt, um ein Band hinzuzufügen oder seinen Gain auf null zu setzen. Ziehe einen Punkt für Frequenz und Gain, ziehe zwei Finger auf oder zu für Q oder halte für Filtertypen gedrückt."
           }
         },
         "en": {
@@ -63897,7 +64085,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ziehe ein Band nach oben oder unten, um den Pegel anzupassen."
+            "value": "Ziehe ein Band nach oben oder unten, um den Gain anzupassen."
           }
         },
         "en": {
@@ -66349,7 +66537,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "进行双盲 ABX 测试或私密试听时，听感匹配测试音与输出均衡器应用将暂时停用。"
+            "value": "盲测或私密试听期间，听感匹配测试音和输出均衡器的更改会暂停。"
           }
         }
       }
@@ -81923,7 +82111,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "조용한 테스트음을 재생합니다. 단일음, 좁은 대역의 노이즈, 가운데에서 들려야 하는 소리, 깊은 저음입니다. 이어폰이 지나치게 크게 내는 음과 좌우 음량 차이를 찾는 데 도움이 됩니다."
+            "value": "조용한 테스트 톤을 재생합니다. 단일음, 좁은 대역의 노이즈, 가운데에서 들려야 하는 소리, 깊은 저음입니다. 이어폰이 지나치게 크게 내는 음과 좌우 음량 차이를 찾는 데 도움이 됩니다."
           }
         },
         "zh-Hans": {
@@ -81952,7 +82140,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Al compartir, crea Markdown sencillo o JSON estructurado para que puedas llevarte tus notas a donde quieras."
+            "value": "Comparte tus notas como Markdown o JSON para que puedas leerlas en otras apps."
           }
         },
         "fr": {
@@ -81970,7 +82158,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "공유할 때 일반 Markdown이나 JSON으로 만들어지므로 감상 메모를 어디서나 사용할 수 있습니다."
+            "value": "메모를 Markdown이나 JSON으로 공유하므로 다른 앱에서도 읽을 수 있습니다."
           }
         },
         "zh-Hans": {
@@ -84397,7 +84585,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "별 5개 중 반 개."
+            "value": "5점 만점에 0.5점."
           }
         },
         "zh-Hans": {
@@ -88326,7 +88514,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gehörrichtige Kompensation nach ISO 226:2023, Hördosis, Übersteuerungsschutz und feine DAC-Lautstärke"
+            "value": "Gehörrichtige Lautstärke nach ISO 226:2023, Hördosis, Clipping-Schutz und DAC-Feinabgleich"
           }
         },
         "en": {
@@ -91183,7 +91371,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "범위 내"
+            "value": "근처에 있음"
           }
         },
         "zh-Hans": {
@@ -92040,7 +92228,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Den Künstler eintragen, den alle Titel eines Albums gemeinsam haben (Gäste zählen nicht), sonst „Various Artists“."
+            "value": "Trage den Künstler ein, den alle Titel eines Albums gemeinsam haben (Gäste zählen nicht), sonst „Various Artists“."
           }
         },
         "en": {
@@ -92934,7 +93122,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No hay suficiente audio para el análisis espectral."
+            "value": "La pista es demasiado corta para un análisis espectral."
           }
         },
         "fr": {
@@ -94236,7 +94424,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "„%@“ ist keine gültige Farbe. Gib sechs Hex-Ziffern ein."
+            "value": "„%@“ ist keine gültige Farbe. Gib sechs Hexziffern ein."
           }
         },
         "en": {
@@ -94483,7 +94671,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tema no válido: %@"
+            "value": "El tema de este archivo no es válido: %@"
           }
         },
         "fr": {
@@ -95216,7 +95404,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Start der Reise"
+            "value": "Start der Klangreise"
           }
         },
         "en": {
@@ -100537,7 +100725,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Datos de ListenBrainz no válidos: %@"
+            "value": "ListenBrainz no puede aceptar estos datos: %@"
           }
         },
         "fr": {
@@ -100549,7 +100737,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ListenBrainzのデータが無効です：%@"
+            "value": "ListenBrainzがこのデータを受け付けません：%@"
           }
         },
         "ko": {
@@ -100561,7 +100749,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "ListenBrainz 数据无效：%@"
+            "value": "ListenBrainz 无法接受此数据：%@"
           }
         }
       }
@@ -104708,7 +104896,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lautheitsanpassung nicht möglich: Es fehlt ein gemessener Master-Fingerabdruck, und mindestens einer der beiden Titel hat keine ReplayGain-Tags. Pegelunterschiede können die Blindergebnisse verfälschen."
+            "value": "Lautheitsabgleich nicht möglich: Es fehlt ein gemessener Master-Fingerabdruck, und mindestens einer der beiden Titel hat keine ReplayGain-Tags. Pegelunterschiede können das Ergebnis des Blindtests verfälschen."
           }
         },
         "en": {
@@ -104720,7 +104908,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Igualación de sonoridad no disponible: falta una huella de máster medida y al menos una de las dos pistas no tiene etiquetas ReplayGain. Las diferencias de nivel pueden sesgar los resultados a ciegas."
+            "value": "No se puede igualar la sonoridad: falta una huella de máster medida y al menos una de las dos pistas no tiene etiquetas ReplayGain. Las diferencias de nivel pueden influir en el resultado."
           }
         },
         "fr": {
@@ -104732,13 +104920,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ラウドネス一致を利用できません：測定済みのマスターフィンガープリントが揃っておらず、少なくとも片方の曲にReplayGainタグがありません。音量差がブラインドテストの結果に影響する可能性があります。"
+            "value": "ラウドネスを合わせることができません：測定済みのマスターフィンガープリントが揃っておらず、少なくとも片方の曲にReplayGainタグがありません。音量差がブラインドテストの結果に影響する可能性があります。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "라우드니스 매칭을 사용할 수 없음: 측정된 마스터 지문이 갖춰지지 않았고, 두 트랙 중 하나 이상에 ReplayGain 태그가 없습니다. 음량 차이로 인해 블라인드 결과가 왜곡될 수 있습니다."
+            "value": "라우드니스를 맞출 수 없습니다. 두 트랙 모두에 측정된 마스터 지문이나 ReplayGain 태그가 있어야 합니다. 음량 차이가 블라인드 테스트 결과에 영향을 줄 수 있습니다."
           }
         },
         "zh-Hans": {
@@ -108785,7 +108973,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Medido: %1$@. No ha sido posible: %2$@."
+            "value": "Medidas: %1$@. No se han podido medir: %2$@."
           }
         },
         "fr": {
@@ -108831,7 +109019,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Medido: %@."
+            "value": "Medidas: %@."
           }
         },
         "fr": {
@@ -109923,7 +110111,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "艺人和标题匹配（忽略写法差异），时长相差不超过 %lld 秒"
+            "value": "艺人和标题相同，时长相差不超过 %lld 秒"
           }
         }
       }
@@ -112412,7 +112600,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Faltan los datos del álbum con el ID %@"
+            "value": "El servidor no ha enviado datos del álbum %@"
           }
         },
         "fr": {
@@ -112436,7 +112624,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "缺少 ID %@ 的专辑数据"
+            "value": "服务器没有返回专辑 %@ 的数据"
           }
         }
       }
@@ -112552,7 +112740,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Faltan los datos de la lista con el ID %@"
+            "value": "El servidor no ha enviado datos de la lista %@"
           }
         },
         "fr": {
@@ -112576,7 +112764,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "缺少 ID %@ 的播放列表数据"
+            "value": "服务器没有返回播放列表 %@ 的数据"
           }
         }
       }
@@ -113124,7 +113312,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "モノ"
+            "value": "モノラル"
           }
         },
         "ko": {
@@ -120312,7 +120500,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No hay carátula incrustada en estas pistas ni en otras del mismo álbum."
+            "value": "Ni estas pistas ni las demás de sus álbumes tienen carátula."
           }
         },
         "fr": {
@@ -120336,7 +120524,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这些曲目及其同专辑曲目中均未找到内嵌封面。"
+            "value": "这些曲目和同专辑的其他曲目都没有封面。"
           }
         }
       }
@@ -120359,7 +120547,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se ha encontrado carátula incrustada ni una imagen junto a los archivos"
+            "value": "No se ha encontrado ninguna carátula en los archivos ni en su carpeta"
           }
         },
         "fr": {
@@ -120383,7 +120571,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未找到内嵌封面，文件夹中也没有封面图像"
+            "value": "文件及其文件夹中都未找到封面"
           }
         }
       }
@@ -127091,7 +127279,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Klangtreffer auf dem Gerät (%lld %%)"
+            "value": "Klangliche Übereinstimmung (%lld %%)"
           }
         },
         "en": {
@@ -136825,7 +137013,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "松石板色"
+            "value": "青松石板色"
           }
         }
       }
@@ -139187,7 +139375,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "État de lecture"
+            "value": "État d’écoute"
           }
         },
         "ja": {
@@ -142797,7 +142985,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Posiblemente sobremuestreado"
+            "value": "Posible sobremuestreo"
           }
         },
         "fr": {
@@ -145055,7 +145243,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Priorität 1: Das Profil für das Ausgabegerät „%@“ hat „%@“ gewählt und überschreibt Genreregeln und den manuellen Ersatz (%@)."
+            "value": "Priorität 1: Das Profil für das Ausgabegerät „%@“ hat „%@“ gewählt. Es hat Vorrang vor Genreregeln und dem manuellen Preset (%@)."
           }
         },
         "en": {
@@ -145394,7 +145582,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La escucha privada está ocupada. Inténtalo de nuevo."
+            "value": "La escucha privada está ocupada. Inténtalo de nuevo dentro de un momento."
           }
         },
         "fr": {
@@ -147734,13 +147922,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "プレイリスト“%@”は、もう一方のプレーヤーの内容に置き換わります。取り除かれる曲：%lld曲"
+            "value": "プレイリスト「%@」は、もう一方のプレーヤーの内容に置き換わります。取り除かれる曲：%lld曲"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "플레이리스트 ‘%@’이(가) 다른 플레이어의 내용으로 바뀝니다. 빠지는 노래: %lld곡"
+            "value": "플레이리스트 “%@”이(가) 다른 플레이어의 내용으로 바뀝니다. 빠지는 노래: %lld곡"
           }
         },
         "zh-Hans": {
@@ -147781,13 +147969,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "スマートプレイリスト“%@”には、もう一方のプレーヤーのルールが適用されます。"
+            "value": "スマートプレイリスト「%@」には、もう一方のプレーヤーのルールが適用されます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "스마트 플레이리스트 ‘%@’에 다른 플레이어의 규칙이 적용됩니다."
+            "value": "스마트 플레이리스트 “%@”에 다른 플레이어의 규칙이 적용됩니다."
           }
         },
         "zh-Hans": {
@@ -148952,7 +149140,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "破損したファイルは再リッピングするか、バックアップから復元してください。"
+            "value": "破損したファイルは、CDから取り込み直すか、バックアップから復元してください。"
           }
         },
         "ko": {
@@ -150507,7 +150695,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verringere den Pegel der Bänder für mehr Headroom."
+            "value": "Verringere den Gain der Bänder für mehr Headroom."
           }
         },
         "en": {
@@ -151631,7 +151819,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se ha preparado la instantánea para revertir «%@» (%@)"
+            "value": "No se ha preparado ninguna instantánea de «%@» (%@)"
           }
         },
         "fr": {
@@ -158300,7 +158488,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gestaltung der Hüllenrückseite"
+            "value": "Gestaltung der Cover-Rückseite"
           }
         },
         "en": {
@@ -158685,7 +158873,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se ha podido comprobar la instantánea para revertir «%@»; el archivo no se ha modificado."
+            "value": "No se ha podido comprobar la instantánea de «%@». El archivo no se ha modificado."
           }
         },
         "fr": {
@@ -158896,7 +159084,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "ABX 盲测或私密试听进行时，无法更改输出均衡器。"
+            "value": "盲测或私密试听期间，无法更改输出均衡器。"
           }
         }
       }
@@ -159561,7 +159749,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "SONIC · auf dem Gerät · %@ analysiert"
+            "value": "KLANGRADIO · auf dem Gerät · %@ analysiert"
           }
         },
         "en": {
@@ -172966,7 +173154,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "自動選曲で除外"
+            "value": "自動再生でスキップ"
           }
         },
         "ko": {
@@ -176064,7 +176252,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Songs mit Kopierschutz (.m4p) lassen sich nur in der App „Musik“ abspielen."
+            "value": "Titel mit Kopierschutz (.m4p) lassen sich nur in der App „Musik“ abspielen."
           }
         },
         "en": {
@@ -177870,7 +178058,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "排序专辑"
+            "value": "专辑排序"
           }
         }
       }
@@ -179583,7 +179771,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アーティスト/タイトルを分割"
+            "value": "アーティスト／タイトルを分割"
           }
         },
         "ko": {
@@ -184168,7 +184356,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Studio automatique · Graphite · liste de pistes épurée · aucune barre latérale · Barre classique avec bouton de sortie"
+            "value": "Studio automatique · Graphite · liste de pistes épurée · aucune barre latérale · Barre classique avec bouton de sortie audio"
           }
         },
         "ja": {
@@ -185512,7 +185700,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se han podido enviar tus escuchas. Comprueba tu conexión a internet y tus claves. SonoKeep conserva las escuchas hasta que se envíen."
+            "value": "No se han podido enviar tus escuchas. Comprueba tu conexión a Internet y tus claves. SonoKeep conserva las escuchas hasta que se envíen."
           }
         },
         "fr": {
@@ -190098,7 +190286,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "不支持为%@写入标签"
+            "value": "不支持为 %@ 写入标签"
           }
         }
       }
@@ -200239,7 +200427,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "最も聴いたアルバム：%2$@の%1$@。"
+            "value": "最も聴いたアルバム：%2$@「%1$@」。"
           }
         },
         "ko": {
@@ -201403,7 +201591,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La piste doit avoir un artiste et un titre pour Now Playing"
+            "value": "La piste doit avoir un artiste et un titre pour être signalée comme en cours d’écoute"
           }
         },
         "ja": {
@@ -201450,7 +201638,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La piste doit avoir un artiste et un titre pour Now Playing"
+            "value": "La piste doit avoir un artiste et un titre pour être signalée comme en cours d’écoute"
           }
         },
         "ja": {
@@ -203445,7 +203633,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "余分な空白の除去、文字の統一、スマートなタイトル表記、URLやリッピングのコメント削除、並べ替え用タグの生成"
+            "value": "余分な空白の除去、文字の統一、スマートなタイトル表記、URLやCD取り込みソフトのコメントの削除、並べ替え用タグの生成"
           }
         },
         "ko": {
@@ -210431,13 +210619,13 @@
                   "one": {
                     "stringUnit": {
                       "state": "translated",
-                      "value": "L’affinité des métadonnées est utilisée pendant l’analyse sonore sur l’appareil (%arg piste analysée sur %2$lld)."
+                      "value": "Choix d’après les tags jusqu’à la fin de l’analyse sonore (%arg piste analysée sur %2$lld)."
                     }
                   },
                   "other": {
                     "stringUnit": {
                       "state": "translated",
-                      "value": "L’affinité des métadonnées est utilisée pendant l’analyse sonore sur l’appareil (%arg pistes analysées sur %2$lld)."
+                      "value": "Choix d’après les tags jusqu’à la fin de l’analyse sonore (%arg pistes analysées sur %2$lld)."
                     }
                   }
                 }
@@ -211194,7 +211382,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "曲が異なるマスタリングに由来するか確認するか、同じ条件で再リッピングしてください。"
+            "value": "曲が異なるマスタリングに由来するかを確認するか、同じ条件で取り込み直してください。"
           }
         },
         "ko": {
@@ -218213,7 +218401,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIP-Eintrag versucht Verzeichnisausbruch (Zip-Slip): „%@“"
+            "value": "ZIP-Eintrag will außerhalb des Zielordners schreiben (Zip-Slip): „%@“"
           }
         },
         "en": {
@@ -218366,7 +218554,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El archivo ZIP contiene datos no válidos en «%@»"
+            "value": "El archivo ZIP está dañado en «%@»"
           }
         },
         "fr": {
@@ -223797,7 +223985,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "信号分析"
+            "value": "ホールドベンチ"
           }
         },
         "ko": {
@@ -223885,7 +224073,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Montre le son du morceau en cours sous forme de courbe en direct. « Figer » arrête un instant pour que vous puissiez le mesurer. Lancez un morceau pour commencer."
+            "value": "Montre le son du morceau en cours sous forme de courbe en direct. « Figer » arrête la courbe pour que vous puissiez mesurer cet instant. Lancez un morceau pour commencer."
           }
         },
         "ja": {
@@ -226000,7 +226188,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un enregistrement. Deux masters. Écoutez à volume égal."
+            "value": "Un enregistrement. Deux masters. Écoutez à niveau égalisé."
           }
         },
         "ja": {
@@ -229703,7 +229891,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "«%@» contiene otra grabación desde esta edición. El archivo no se ha modificado."
+            "value": "Después de este cambio, «%@» ha pasado a contener otra grabación. El archivo se ha dejado como estaba."
           }
         },
         "fr": {
@@ -231058,7 +231246,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "⚠ POSIBLEMENTE SOBREMUESTREADO · %@ kHz"
+            "value": "⚠ POSIBLE SOBREMUESTREO · %@ kHz"
           }
         },
         "fr": {
@@ -231954,7 +232142,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac이 범위 내에 있을 때 자동 동기화"
+            "value": "Mac이 가까이 있을 때 자동 동기화"
           }
         },
         "zh-Hans": {
@@ -232154,7 +232342,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein Radiosender ist angehalten. Das geht nur mit Titeln. Spiele zuerst einen Titel ab."
+            "value": "Ein Radiosender ist pausiert. Das geht nur mit Titeln. Spiele zuerst einen Titel ab."
           }
         },
         "en": {
@@ -232317,7 +232505,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "判断できません。音は%@で急に途切れています。MP3やAACから作られたファイルに見られますが、ラジオや古いデジタル機器による本物の録音でも同じことが起こります。"
+            "value": "判定できません。音は%@で急に途切れています。MP3やAACから作られたファイルに見られますが、ラジオや古いデジタル機器による本物の録音でも同じことが起こります。"
           }
         },
         "ko": {
@@ -232405,7 +232593,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les titres DSD sont convertis en PCM sur iPhone et iPad pour l’écoute à l’aveugle à sonie égale."
+            "value": "Les morceaux DSD sont convertis en PCM sur iPhone et iPad pour l’écoute à l’aveugle à niveau égalisé."
           }
         },
         "ja": {
@@ -233363,7 +233551,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "文件是无损的，但 SonoKeep 在途中改变了声音。列表会显示具体方式。"
+            "value": "文件是无损的，但 SonoKeep 在播放过程中处理了声音。列表会说明具体做了什么。"
           }
         }
       }

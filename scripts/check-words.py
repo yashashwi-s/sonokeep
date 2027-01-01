@@ -2,7 +2,7 @@
 """Checks the texts of both apps without a Mac.
 
     python3 scripts/check-words.py            the files as they are here
-    python3 scripts/check-words.py COMMIT     also compares them with a commit: same keys in the same order, only texts changed
+    python3 scripts/check-words.py COMMIT     also compares them with a commit: no key gone, same order, no language lost
 
 Valid JSON, all seven languages filled, the same placeholders as in English, singular and plural alike, and no words that
 Apple refuses. Ends with an error when something is wrong."""
@@ -71,7 +71,8 @@ for name in FILES:
             problems.append(f'{name}: {key!r}: {error}')
     if len(sys.argv) > 1:
         before = json.loads(subprocess.run(['git', 'show', f'{sys.argv[1]}:{name}'], cwd=ROOT, capture_output=True, check=True).stdout)['strings']
-        if list(before) != list(strings): problems.append(f'{name}: the keys or their order changed')
+        if list(before) != [k for k in strings if k in before]: problems.append(f'{name}: a key is gone or the order changed')
+        for key in strings.keys() - before.keys(): print(f'new in {name}: {key!r}')
         for key in before.keys() & strings.keys():
             old, new = dict(before[key]), dict(strings[key])
             a, b = old.get('localizations', {}), new.get('localizations', {})
