@@ -56,12 +56,28 @@ Most random tests run the real code on Linux with stand-ins for Apple's parts. T
 - iPhone: One iPhone test was red once in three runs of the same code: the next song was not ready within 30 seconds after a jump. It did not come back in 150 tries, also with the machine fully busy (0.4 seconds at worst). The cause is not proven; at worst there would be a gap before the next song.
 - Putting files in order does not change only the capitals of a folder.
 - iPhone: a library that cannot be opened offers no backup. The Mac does.
-- A second team handed in more on the morning of 31 December, from all five of its parts: speed, iPhone, library, sound, safety. They were read in part on 1 January. Only the repair of the cover crash is in so far. `NEON-CHECK.md` on `claude/neon-check` says what is in each and which to read first.
-- *Ready, but not in:* small repairs that came too late for a full test today. None of them is needed to send the forty-ninth version.
-  - `claude/all-wip-last-ready`: nine, for undo while a drive is away, a library that is still locked, bookmarks of songs with accents, a damaged notes file, a damaged iTunes file and old shortcuts on German and French keyboards. Five more came on top, among them the album gain from the next line. A full check of them, 7f534a67, started at 18:57 on 1 January; its result was not known when this was written. `LAST-A.md` there says what is in it and what came later.
-  - `claude/all-wip-sound-last`: the Mac gives an album with quiet songs 1.4 to 3 dB too much album gain (f09ba469). `LAST-G.md` there names the order and what is not proven.
-  - `claude/all-wip-open`: two phones that change the same tag, playlists above 37,000 songs, a copy of a library that does not open on the iPhone. See `LAST-C.md`.
-  - d2a29fc1 on `claude/all-wip-last` was red: one iPhone test expected other words, and on the Mac the window stood still for 0.9 to 2.5 seconds after some clicks in the speed test with a large library. Two versions checked shortly before it (95077346 and 5b638639) passed that test, so a busy test machine is likely, but not proven.
+- *Ready, but not in:* fourteen small repairs, `claude/all-wip-last`. Undo while a drive is away, a library that is still locked, bookmarks of songs with accents, a damaged notes or iTunes file, old shortcuts on German and French keyboards, too much album gain on the Mac, Previous on a widget while the radio plays.
+  - Their check 7f534a67 was **green on the Mac and red on the iPhone**, by one test of 796: `testADownloadGoesOnWhenTheAppIsBack`. None of the repairs touches that code, and the test was green in the checks before. It gave a lost connection a fixed 0.4 seconds to arrive, which a busy machine can miss. That is the likely reason, read in the code, not proven.
+  - The test now waits for the lost connection itself. Nothing else changed. **The new check, 760d02fe, started at 20:48 on 1 January; its result was not known when this was written.** All of the repairs were read by a second reader. Green on both: this commit can be merged. Red: the forty-ninth version stays, and nothing is missing for Apple.
+
+## What the parts left for the next version (1 January, 20:50)
+
+"Green" means built and tested on the Mac and the iPhone. None of this is in the finished version unless it says so.
+
+| Part | Branch | What is there | State |
+|---|---|---|---|
+| B, the second team's work | `claude/next` | faster removal of large folders, the Music app's new songs, CarPlay, Siri and album pages on the iPhone; rare repairs of Undo | **green** (acb9c207), only notes came after it |
+| B, later | `claude/next-wip-undo-twice`, `claude/next-wip-random-tests` | Undo run a second time after an error; songs in a renamed folder with a rare sign in its name | untested on a Mac, tried on Linux |
+| C, the open list | `claude/all-wip-open` | two phones that change the same tag, playlists above 37,000 songs, a copy of a library that does not open on the iPhone; the Mac remembers queue and volume; songs copied in while the app was closed | 0ac309df: **green on the Mac, red on the iPhone** by three tests. The faults were in the tests and are repaired, not run again. The newest state is untested |
+| D, tags for whole albums | `claude/all-wip-album-tags` | Auto-Tag for an album or a selection, with one Undo | 5a1c3a4d **green**. About a dozen repairs after it are untested on a Mac. Nobody has seen the window |
+| E, every word | `claude/all-wip-words` | about 2,050 more corrections in the translations; the first round is in the finished version | untested, only the texts were checked by script |
+| F, the website | `claude/website` | all pages rewritten and checked against the app | builds, and its own check passes. Not live, waits for the owner's yes |
+| G, sound | `claude/all-wip-sound-last` | rare clicks, the end of a song lost when the output runs much faster, 6.1 and 7.1 loudness, repeat from A to B, a faster equalizer | d842ec6b: **red on the Mac** because a new test found the lost end of a song, green on the iPhone. The repair came after it and is untested |
+| A, what came too late | `claude/all-wip-last-ready`, `claude/all-wip-last-search` | search with other apostrophes and quotation marks, a sync that ended at a file the Mac cannot send, long album notes; Undo for the equalizer's sliders | untested |
+
+Each branch has a file `LAST-` with its letter (`claude/all-wip-words` also `LAST-E-NEXT.md`) that names the commits. What the second team handed in is listed in `NEON-CHECK.md` on `claude/neon-check`. An earlier check of part A, d2a29fc1, failed the speed test for clicks on the Mac; 7f534a67, which holds the same repairs, passed it.
+
+**Look at this before the website goes live:** versions 1.0 and 1.0.1 can remove lyrics stored inside a song file when they write its tags (read in the code, not tried on a Mac). 1.1 writes only what changed. The guide for leaving SonoKeep that is already on main says to turn that writing on and has no warning; the new pages have one.
 
 **A decision for the owner:** on the Mac, ReplayGain "Auto" always uses the level of the album, on the iPhone a song on its own uses its own level. The matching change for the Mac is ready (61272b98) but would change the loudness for everybody, so it is not in.
 

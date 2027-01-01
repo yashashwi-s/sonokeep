@@ -1,7 +1,7 @@
 {
   "area": "all",
-  "updated": "2027-01-01T13:31:17Z",
-  "now": "The forty-ninth version (5b638639) is the finished one for Apple: green on the Mac and the iPhone. One more check with fourteen small repairs is running; they come in only if it is green on both.",
+  "updated": "2027-01-01T15:25:00Z",
+  "now": "The finished version is ready for Apple; one last check of small repairs is running.",
   "limits": {
     "at": "2027-01-01T13:31:17Z",
     "window": 29,
@@ -36,12 +36,13 @@
       "title": "The version for Apple, read once more with fresh eyes",
       "type": "test",
       "status": "done",
-      "note": "The forty-ninth version, 5b638639, passed every test on the Mac and the iPhone and is the finished one. In it are thirteen small repairs from the six fresh readers, the corrected texts in seven languages and the repair of a crash on the iPhone while covers load. Fourteen more small repairs (undo while a drive is away, damaged files, album loudness, old shortcuts on German and French keyboards) are in a check that started at 18:57. If it is green on both, they come in this evening; if not, this version stays as it is. The iPhone's album and artist pages and tag editor, the Mac's search and the equalizer's expert pages are now read too: no crash found. What was found there waits for the next version. Please try the ten things in the report.",
-      "updated": "2027-01-01T13:31:17Z",
+      "note": "The forty-ninth version passed every test on the Mac and the iPhone and is ready for Apple. Fourteen more small repairs passed on the Mac, but one iPhone test failed, most likely because the test itself was too impatient; it is corrected and the check runs again tonight. If it passes they can come in, if not, this version stays as it is.",
+      "updated": "2027-01-01T15:25:00Z",
       "commits": [
         "5b638639",
         "95077346",
-        "0df4ca36"
+        "0df4ca36",
+        "760d02fe"
       ],
       "media": [],
       "comments": []
@@ -51,8 +52,8 @@
       "title": "Read what the second team handed in on 31 December",
       "type": "test",
       "status": "done",
-      "note": "The work of the second team was read. The most important repair, a crash on the iPhone while covers load, is in the finished version. The other good ones are green on the Mac and the iPhone on their own branch and wait for the next version. What could have lost something was left out.",
-      "updated": "2027-01-01T13:22:36Z",
+      "note": "All the work of the second team was read, and its most important repair, a crash on the iPhone while covers load, is in the finished version. The other good parts, mostly more speed on the iPhone, passed all tests on their own and wait for the next version. What could have lost something was left out.",
+      "updated": "2027-01-01T15:25:00Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -62,8 +63,8 @@
       "title": "Work through the list of open points in the report",
       "type": "bug",
       "status": "testing",
-      "note": "The wrong message after a scan is repaired in the finished version. Ready on their own branch: two phones that change the same tag, very long playlists, a copy of a library that does not open on the iPhone. The queue and volume the Mac forgets and songs copied in while the app was closed are written for the next version. The window still hesitates a little during a first scan.",
-      "updated": "2027-01-01T13:22:36Z",
+      "note": "The wrong message after a scan is repaired in the finished version. For the next version are written: two phones that change the same tag, very long playlists, a Mac that remembers its queue and volume, and songs copied in while the app was closed. They passed on the Mac; on the iPhone three tests were wrong themselves and have to run again.",
+      "updated": "2027-01-01T15:25:00Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -73,8 +74,8 @@
       "title": "Right tags and covers for a whole album at once",
       "type": "feature",
       "status": "testing",
-      "note": "Auto-Tag for whole albums is written, for the next version. Finding the right release passed its tests on Linux. Its one check on the Mac stopped at a test that the compiler refused; that is repaired but not checked again. The window was never shown, and writing to real files with one Undo never ran on a Mac.",
-      "updated": "2027-01-01T13:22:36Z",
+      "note": "Finding the right tags and covers for a whole album is written, for the next version. It passed all tests on the Mac and the iPhone this afternoon, but the corrections made after that still need a test. Nobody has seen its window yet.",
+      "updated": "2027-01-01T15:25:00Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -84,8 +85,8 @@
       "title": "Every word in the app, in seven languages",
       "type": "polish",
       "status": "done",
-      "note": "Every text of both apps was read in seven languages and corrected, and the result is in the finished version, which passed all tests. Nobody has seen the new texts on a screen yet. Worth a look for their length: Sound & EQ, Duplicates, Travel Vault and the Studio on the iPhone.",
-      "updated": "2027-01-01T13:22:36Z",
+      "note": "Every text of both apps was read in seven languages and corrected, and that is in the finished version, which passed all tests. About 2,000 more small corrections to the translations wait for the next version. Nobody has seen the new texts on a screen yet, so please look at their length in Sound & EQ, Duplicates, Travel Vault and the Studio on the iPhone.",
+      "updated": "2027-01-01T15:25:00Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -95,8 +96,8 @@
       "title": "The website's words against the app",
       "type": "polish",
       "status": "you",
-      "note": "The compare page and all other pages are rewritten, and every claim about SonoKeep was read against the code. All 40 pages were measured from phone to very wide screen, light and dark. Nothing is live. It waits for your yes; until then the old pages stay. What to try before is in the notes on the website's branch.",
-      "updated": "2027-01-01T13:22:36Z",
+      "note": "The compare page and all other pages are rewritten and were checked against the app. Nothing is live: it waits for your yes, and until then the old pages stay. Please look first at the warning about lyrics inside song files, which the old pages do not have.",
+      "updated": "2027-01-01T15:25:00Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -106,8 +107,8 @@
       "title": "The sound, measured once more by a stranger",
       "type": "test",
       "status": "testing",
-      "note": "Most of the sound is right: loudness, true peak, equalizer curves and more agree with a new reference. Two corrections are in the finished version: six sentences that said too much, and the spectrogram that showed levels 4.3 dB too high. Found too late for 1.1: albums with quiet songs get 1.4 to 3 dB too much album gain from the Mac's own scan, and some rare clicks. The repairs are written, but their check on the Mac was red because of a new test, so they are not proven there.",
-      "updated": "2027-01-01T13:22:36Z",
+      "note": "Most of the sound agrees with a new, independent reference, and two corrections are in the finished version. The repair for albums that play 1.4 to 3 dB too loud after the Mac's own scan is in the check that runs tonight. Rare clicks and a lost last moment of some songs are repaired for the next version, but that is not tested on a Mac yet.",
+      "updated": "2027-01-01T15:25:00Z",
       "commits": [],
       "media": [],
       "comments": []
