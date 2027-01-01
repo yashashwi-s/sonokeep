@@ -826,7 +826,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private var playWriteTask: Task<Void, Never>?
     private var savedQueueWriteTask: Task<Void, Never>?
     private var restoreTask: Task<Void, Never>?
-    private var playbackGeneration = 0
+    private var playbackGeneration = 0 {
+        // Nobody waits for that song any more. Skipping through ten of them would load all ten.
+        didSet { serverFetch?.cancel() }
+    }
+    private var serverFetch: Task<Track?, any Error>?
     private var flowArrangeGeneration = 0
     private var activeAuditionSnapshot: MobilePlaybackAuditionSnapshot? = nil
     private var activeAuditionShuffleMode: ShuffleMode = .off
@@ -4802,7 +4806,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         let time = MobileBackgroundTime("Song from a server")
         defer { time.end() }
         do {
-            let answer = try await server.fetchAgain(track)
+            let fetch = Task { try await server.fetchAgain(track) }
+            serverFetch = fetch
+            let answer = try await fetch.value
             guard generation == playbackGeneration, queue.indices.contains(currentQueueIndex),
                   queue[currentQueueIndex].id == track.id else { return .overtaken }
             guard let fetched = answer, FileManager.default.fileExists(atPath: fetched.filePath) else {
