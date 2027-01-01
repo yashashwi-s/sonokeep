@@ -1,6 +1,6 @@
 # Report of the cloud runs for SonoKeep 1.1
 
-Branch `claude/all`. **Green on Mac and iPhone: f9f67e2e, the forty-eighth version (1 January).** After it only this report and the board changed.
+Branch `claude/all`. **Green on Mac and iPhone: 5b638639, the forty-ninth version (1 January).** After it only this report and the board changed.
 Every line under "Proven" was built and run. What was only read says so.
 
 ## What changed for the user
@@ -19,6 +19,10 @@ Every line under "Proven" was built and run. What was only read says so.
 - *Undo* also works after a music folder was removed. CUE sheets and lyrics files go along when songs are moved.
 - *Covers and Auto-Tag:* a busy MusicBrainz is no longer called "no covers", and a well known song gets its original album first, not the year of a new pressing.
 - *During the first scan* the song list stays at its beginning.
+- *Every text of both apps* was read in all seven languages, and corrected where it was wrong, stiff or said something the app does not do.
+- *New in the forty-ninth version, iPhone:* the app no longer ends when memory gets short, the cover cache is emptied or a cover comes from the Mac while another one is being read. Add Music has one file picker, and Play Next in the queue moves the right song.
+- *iPad:* keys leave the page behind an open window alone, lyrics being timed are not lost, Command-F works again after Return, an upload survives a wider window, and deleting a playlist cannot close the window.
+- *Mac:* a dropped ZIP gets an answer, covers are found for albums with "CD 2" in the name, a bookmark no longer goes to the song that was paused for the radio, and an album filed with version 1.0 can be taken back. The queue and Library Health open on the page the menu asked for only once. The message after a scan is right, and the spectrogram no longer shows levels 4.3 dB too high.
 - *Paused,* the player wakes the Mac 4 to 5 times a second instead of 66 (measured in the lab, not on a Mac).
 
 ## What was proven, and how
@@ -46,14 +50,13 @@ Most random tests run the real code on Linux with stand-ins for Apple's parts. T
 
 - During a first scan the window hesitates for a quarter to three quarters of a second when you click, longer on a slow Mac.
 - Songs copied into a folder while SonoKeep is closed are found with Rescan, as in 1.0.1. A first solution called renamed songs missing and was taken out.
-- The message after a scan says "updated" for new songs in English, and counts the songs of a drive that came back twice. Only the message is wrong, not the library.
 - The Mac app forgets the queue, shuffle, repeat, its volume and the chosen output when it is quit, as in 1.0.1.
 - iPhone: songs from a music server are gone from the queue after a restart. Songs that were on the phone before pairing can show twice. Choosing less music does not offer to remove what is there.
 - If two phones change the same field of a song between two syncs, one change is lost. A playlist above about 37,000 songs does not sync.
 - iPhone: One iPhone test was red once in three runs of the same code: the next song was not ready within 30 seconds after a jump. It did not come back in 150 tries, also with the machine fully busy (0.4 seconds at worst). The cause is not proven; at worst there would be a gap before the next song.
 - Putting files in order does not change only the capitals of a folder.
 - iPhone: a library that cannot be opened offers no backup. The Mac does.
-- A second team handed in more on the morning of 31 December, from all five of its parts: speed, iPhone, library, sound, safety. All five are green on Mac and iPhone but unread, so they wait for the next version. `NEON-CHECK.md` on `claude/neon-check` says what is in each and which to read first.
+- A second team handed in more on the morning of 31 December, from all five of its parts: speed, iPhone, library, sound, safety. They were read in part on 1 January. Only the repair of the cover crash is in so far. `NEON-CHECK.md` on `claude/neon-check` says what is in each and which to read first.
 
 **A decision for the owner:** on the Mac, ReplayGain "Auto" always uses the level of the album, on the iPhone a song on its own uses its own level. The matching change for the Mac is ready (61272b98) but would change the loudness for everybody, so it is not in.
 
@@ -61,6 +64,7 @@ Most random tests run the real code on Linux with stand-ins for Apple's parts. T
 
 - About 150 repairs came in between the evening of 30 December and the morning of the 31st. Nearly all were read by a second reader who tried to disprove them, but nobody has lived with them.
 - The parts touched most: the scan, the import, drives that come and go, the queue on the Mac, the sync.
+- The forty-ninth version has about 18 more repairs and some thousand changed texts. It was built and tested, but nobody has seen the new texts on a screen. Look at the length in Sound & EQ, Workbench ▸ Duplicates, Travel Vault and the Studio on the iPhone.
 - Four repairs came in on 1 January, after the release builds below: covers, Auto-Tag, the song list, and the album page, which did not build with Xcode 27.3 on the owner's Mac. The test machines have an older Xcode, so only a build on that Mac proves the last one.
 - The release build of the Mac app for the store was made on 31 December for both kinds of Mac, with the store's sandbox. It opened its window and ran for 20 seconds without a crash, nothing more was tried with it.
 - The release build of the iPhone app for real devices, with widgets and the share sheet, was built on 31 December. It was not started anywhere.
