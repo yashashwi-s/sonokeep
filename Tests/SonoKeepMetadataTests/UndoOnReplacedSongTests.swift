@@ -99,6 +99,7 @@ final class UndoOnReplacedSongTests: XCTestCase {
         let result = try writer.restoreTransactionCollectingErrors(moveTx, policy: .canWriteTags)
         XCTAssertFalse(result.isFinal, "Undo must remain retryable while destination drive is disconnected")
         XCTAssertFalse(result.errors.isEmpty, "Undo must report an error when destination drive is disconnected")
+        XCTAssertTrue(result.errors.allSatisfy { $0.contains(awayDestination) }, "It names the place that is missing, not the file that is there")
         XCTAssertTrue(result.restoredTracks.isEmpty, "Track must not be reported restored while its file is still on the missing drive")
         XCTAssertEqual(try Data(contentsOf: originalURL), colliderBytes, "Unrelated file at original path must remain untouched")
     }

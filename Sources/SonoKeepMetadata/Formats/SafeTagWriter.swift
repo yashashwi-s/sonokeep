@@ -685,8 +685,8 @@ public final class SafeTagWriter: Sendable {
 
         // 1. Reverse any file moves in reverse chronological order without ever deleting an unrelated file
         var remappedPaths: [String: String] = [:]
-        /// Old names of songs that did not come back. A file that has such a name now is another one.
-        var notBack = Set<String>()
+        /// Old names of songs that did not come back, and where they still are. A file that has such a name now is another one.
+        var notBack: [String: URL] = [:]
         for move in transaction.fileMoves.reversed() {
             let currentURL = URL(fileURLWithPath: move.destinationPath)
             let originalURL = URL(fileURLWithPath: move.sourcePath)
@@ -717,14 +717,14 @@ public final class SafeTagWriter: Sendable {
                     }
                 } else if Self.isOnMissingDrive(currentURL) {
                     mayWorkLater = true
-                    notBack.insert(move.sourcePath)
+                    notBack[move.sourcePath] = currentURL
                 } else if fm.fileExists(atPath: originalURL.path) {
                     // Already moved back by an earlier attempt.
                     remappedPaths[currentURL.path] = originalURL.path
                 }
             } catch {
                 mayWorkLater = true
-                notBack.insert(move.sourcePath)
+                notBack[move.sourcePath] = currentURL
                 collectedErrors.append(String(localized: "Move undo failed for \(currentURL.lastPathComponent): \(error.localizedDescription)"))
             }
         }
@@ -736,9 +736,10 @@ public final class SafeTagWriter: Sendable {
             let resolvedPath = remappedPaths[snapshot.filePath] ?? snapshot.filePath
             let targetURL = URL(fileURLWithPath: resolvedPath)
             do {
-                guard fm.fileExists(atPath: targetURL.path), !notBack.contains(snapshot.filePath) else {
-                    if Self.isOnMissingDrive(targetURL) { mayWorkLater = true }
-                    collectedErrors.append("\(targetURL.lastPathComponent): \(SonoKeepError.fileNotFound(targetURL.path).localizedDescription)")
+                guard fm.fileExists(atPath: targetURL.path), notBack[snapshot.filePath] == nil else {
+                    let missingURL = notBack[snapshot.filePath] ?? targetURL
+                    if Self.isOnMissingDrive(missingURL) { mayWorkLater = true }
+                    collectedErrors.append("\(targetURL.lastPathComponent): \(SonoKeepError.fileNotFound(missingURL.path).localizedDescription)")
                     continue
                 }
 
