@@ -2,31 +2,33 @@
 
 **STATUS:** Version 1.1 for Mac, iPhone, and iPad is coming January 18, 2027. Version 1.0 for Mac is on the Mac App Store, and the source is on GitHub.
 
-**SonoKeep 1.1.0** brings your owned music library across Mac, iPhone, and iPad without a streaming subscription or cloud account. Play the music you own as a wall of albums or a fast song list, carry over playlists, ratings, and play counts from Apple Music, MusicBee, foobar2000, or Swinsian 3, and sync directly over local Wi-Fi between your Mac and your iPhone or iPad.
+**SonoKeep 1.1.0** brings the music you own to Mac, iPhone and iPad, without a streaming subscription or a cloud account. Browse it as a wall of albums or a fast song list. Bring your playlists, ratings and play counts from Apple Music, MusicBee, foobar2000 or Swinsian 3, and sync directly between your Mac and your iPhone or iPad over your own Wi-Fi.
 
-Built in native Swift, AppKit, SwiftUI, CoreAudio HAL, and SQLite FTS5 with zero third-party SwiftPM packages and zero external binaries, SonoKeep supports macOS 14.0 Sonoma or later (Universal `arm64` Apple Silicon + `x86_64` Intel, `41 MB` installed / `17 MB` download) and iOS/iPadOS 17.0 or later.
+SonoKeep runs on macOS 14.0 Sonoma or later, on Apple Silicon and Intel Macs (version 1.0: `12 MB` download, `41 MB` installed), and on iOS and iPadOS 17.0 or later.
 
-### Mac, iPhone, and iPad Over Open Direct Wi-Fi Sync (`SKS2`)
+### Your Mac, iPhone and iPad, in Sync Over Your Own Wi-Fi
 
-SonoKeep 1.1 pairs your Mac directly with your iPhone and iPad over local Wi-Fi using the open `SKS2` TLS sync protocol (`docs/SKS2_PROTOCOL.md`). Choose entire libraries, albums, artists, or playlists, set a device space limit up to 512 GB, keep original lossless files or transcode to AAC 256/320 or 16-bit/44.1 kHz ALAC, and sync play counts, ratings, edits, and Studio customisations back and forth with zero cloud servers.
+Choose the whole library or only some albums, artists or playlists, and set a limit of up to 512 GB. Send the original files, or smaller AAC copies to save space. Play counts, ratings, edits and the look of the app sync both ways over an encrypted connection, without a cloud server. The sync protocol, `SKS2`, is open and documented (`docs/SKS2_PROTOCOL.md`).
 
-On iPhone and iPad (`iOS/iPadOS 17.0+`), listeners get customizable Home shelves, saved queues, synced LRC lyrics, per-output 10-band EQ, typo-tolerant fuzzy search, Local Album Notes, Home Screen widgets, PIN-protected browser Wi-Fi transfer, and a dedicated iPad split workspace with persistent playback controls.
+On iPhone and iPad you can arrange the Home screen, save queues, follow synced lyrics, set a 10-band EQ for each output and keep notes about your albums. Search finds the song even with a typo. Music can also be sent from a browser on your Wi-Fi, protected by a PIN. There are Home Screen widgets, and the iPad has a split layout that keeps the playback controls in view.
 
-### Redesigned Mac Settings, Customisation Studio, Mixtapes & Album Notes
+### Mixtapes, Album Notes and Settings You Can Search
 
-SonoKeep 1.1 overhauls macOS Settings with live search (`⌘F`), full keyboard navigation, and unified Themes and Accents synced across all three Apple platforms (Paper, Graphite Dark, Studio, and Studio Mono, plus 5 accents with WCAG AA contrast in Light and Dark appearances).
+**Digital Mixtape** turns a playlist into a folder you can hand to someone, with the music, the cover and liner notes. **Streaming Playlist Matcher** reads a playlist exported from a streaming service (CSV, TXT, M3U or M3U8) and finds the songs you already own. **Local Album Notes** is a private place for your own liner notes on Mac, iPhone and iPad, with Markdown export.
 
-New curation tools include **Digital Mixtape** (bundle a curated playlist with cover art and liner notes into a portable folder), **Streaming Playlist Matcher** (import exported CSV, TXT, M3U, or M3U8 playlists and match songs against tracks you already own locally), and **Local Album Notes** (private on-device liner notes on Mac, iPhone, and iPad with Markdown export).
+On the Mac, `⌘F` now searches all settings. The four themes (Paper, Graphite Dark, Studio and Studio Mono) and 5 accents look the same on all three devices.
 
-### Serious Sound & File Safety by Default
+### Good Sound, and Files That Stay as They Are
 
-SonoKeep reads your folders where they are and leaves audio files untouched by default. Edited tags and covers stay intact in SonoKeep through rescans, while opt-in Safe Tag Writing saves an atomic `.sktagbak` backup before writing to disk so every edit is undoable.
+SonoKeep reads your folders where they are and does not change your files. Edited tags and covers stay in SonoKeep. If you switch on Safe Tag Writing, it saves a backup before it writes to a file, so you can undo the edit.
 
-On Mac, the sandboxed audio engine decodes 12 built-in formats in-process with zero FFmpeg (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, and APE), supports CoreAudio HAL Exclusive Mode with automatic per-track sample-rate switching up to 384 kHz PCM and DSD64/128 over DoP v1.1, and scales across 500,000-track catalogs (`20.1 ms` cold open, `0.55 ms` median search, `18.8 MiB` catalog-store RAM on Apple M2 8 GB).
+On the Mac, SonoKeep plays 12 built-in formats: FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack and APE. With a USB DAC, Exclusive Mode sends the music out unchanged and sets the sample rate to match each track, up to 384 kHz. DSD64 and DSD128 files play over DoP when DSD over PCM is switched on too. EQ and ReplayGain have no effect then.
+
+Large collections stay quick. On an Apple M2 with 8 GB of memory, a library of 500,000 tracks opens in `20.1 ms`, a broad search typically takes `0.55 ms`, and the song list needs `18.8 MiB` of memory. These figures were measured on the library itself, without the app window.
 
 ### Pricing & Open Source
 
-SonoKeep is free on Mac, iPhone, and iPad with no account and no subscription. Full source code is available under Apache-2.0 on GitHub.
+SonoKeep is free on Mac, iPhone, and iPad with no account and no subscription. The full source code is on GitHub under the Apache-2.0 license.
 
 It's your music. Keep it.
 

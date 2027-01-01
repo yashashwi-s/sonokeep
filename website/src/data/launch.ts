@@ -41,8 +41,8 @@ export const FPL_ANSWER = say(
   "SonoKeep opens them. It also reads M3U8 and XSPF playlists.",
 );
 export const FIDELIA_KIND = say(
-  "Fidelia 2 plays Qobuz with a separate account and has slots for Audio Unit plug-ins. SonoKeep has neither. Its equalizer, headphone profiles and crossfeed are built in.",
-  "Fidelia 2 plays Qobuz with a separate account. SonoKeep plays the files you own and has no streaming services.",
+  "Fidelia 2 plays Qobuz with a separate account and has slots for Audio Unit plug-ins. SonoKeep plays the files you own, and its equalizer, headphone profiles and crossfeed are built in.",
+  "Fidelia 2 plays Qobuz with a separate account. SonoKeep plays the files you own.",
 );
 export const FOOBAR_CLOSING = say(
   "Save your favorite playlist as M3U8 and play it with the covers in view.",

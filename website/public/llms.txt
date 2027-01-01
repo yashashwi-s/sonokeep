@@ -6,7 +6,7 @@
 
 - What it is: a local music player for Mac with a library, playlists, tag editing and hi-res output. It isn't a streaming service and doesn't play Spotify, Apple Music or YouTube.
 - Price: free. No account, no ads, no subscription.
-- Runs on: macOS 14.0 Sonoma or later, on Apple silicon and Intel Macs (Universal, 41 MB installed, 12 MB download). On macOS 14 and 15, version 1.0.1 is needed (sent to Apple for review on December 23, 2026).
+- Runs on: macOS 14.0 Sonoma or later, on Apple silicon and Intel Macs (Universal, 41 MB installed, 12 MB download). On macOS 14 and 15 it has to be version 1.0.1 or newer, which is on the Mac App Store since January 1, 2027.
 - iPhone and iPad: apps for iOS/iPadOS 17.0+ are coming January 18, 2027. They aren't on the App Store yet.
 - Languages: version 1.0 is in English. Version 1.1 adds German, Spanish, French, Japanese, Korean and Simplified Chinese.
 - Get it: https://apps.apple.com/app/sonokeep/id6843581481
@@ -21,11 +21,11 @@
 
 - Plays 12 built-in formats: FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, APE. Also CUE sheets and M3U, PLS and XSPF playlists.
 - Reads music folders where they are, including external drives. Nothing is written to a file unless the owner turns on Safe Tag Writing, which saves a backup of the old tags first.
-- Imports playlists, ratings, play counts and dates added from Apple Music, MusicBee, foobar2000 and Swinsian 3, with a preview of every change.
+- Imports playlists, ratings, play counts and dates added from Apple Music, MusicBee, foobar2000 and Swinsian 3, with a preview before anything is saved.
 - Finds music by search, cover, column browser or folder, with smart playlists and a separate view for classical works and movements.
-- Edits tags and covers, one or many at a time. Finds duplicates and checks with a spectrogram whether a "lossless" file was made from an MP3.
+- Edits tags and covers, one or many at a time. Finds duplicates and shows a spectrogram, which can give clues that a "lossless" file was made from an MP3.
 - Sends music to a USB DAC at each song's own sample rate, up to 384 kHz PCM and DSD128 over DoP, with exclusive (Hog) mode. Also gapless playback, crossfade, ReplayGain, a 10-band and a parametric equalizer, and headphone profiles.
-- Copies albums and playlists to SD cards, USB drives, portable players, car drives and iPods running Rockbox.
+- Copies playlists or the whole library to SD cards, USB drives, portable players, car drives and iPods running Rockbox.
 - Works offline. Lyrics, cover and tag lookups, and Last.fm or ListenBrainz scrobbling are optional and off until used.
 - Tested with a catalog of 500,000 tracks on an Apple M2 with 8 GB: 20.1 ms to open the catalog, 0.55 ms median search, 18.8 MiB of memory for the track list.
 

@@ -6,7 +6,7 @@ import { RIVALS, comparisonPath, type RivalId } from "@/data/compare";
 import { AVAILABILITY_SHORT } from "@/data/launch";
 import { MATCHUPS } from "@/data/matchups";
 import { longDate, updatedOn } from "@/lib/pages";
-import { buildJsonLdGraph, buildPageMetadata, SITE_URL } from "@/lib/seo";
+import { buildJsonLdGraph, buildPageMetadata, say, SITE_URL } from "@/lib/seo";
 
 const path = "/guides/musicbee-alternatives-mac";
 const OTHERS: RivalId[] = ["swinsian", "foobar", "petrichor", "colibri", "doppler", "roon", "audirvana"];
@@ -95,21 +95,17 @@ export default function MusicBeeAlternativesGuidePage() {
             <p>
               Save a ZIP from Bandcamp or Qobuz in a folder that your inbox
               watches, and click Extract &amp; Stage. SonoKeep shows the folder
-              and file name each song will get by your own rule. Turn on Safe
-              Tag Writing first, because filing moves files. Then approve the
+              and file name each song will get by your own rule. To allow moves, turn on Safe Tag Writing in Settings. Then approve the
               move, and undo it with ⌘Z if you change your mind.
             </p>
             <h3>Your files stay as they are</h3>
             <p>
-              Corrections to titles and covers are kept in SonoKeep’s library.
-              If you want them in the files too, turn on Safe Tag Writing. It
-              saves the old tags before each edit.
+              {say("Corrections to titles and artists are kept in SonoKeep’s library. If you want them in the files too, or want to add covers, turn on Safe Tag Writing.", "Corrections to titles and covers are kept in SonoKeep’s library. If you want them in the files too, turn on Safe Tag Writing.")} It saves the old tags before each edit.
             </p>
             <h3>Twelve formats are built in</h3>
             <p>
               SonoKeep plays MP3, AAC, ALAC, FLAC, WAV, AIFF, Ogg Vorbis, Opus,
-              WavPack, APE, DSF and DFF, but not WMA. With a USB DAC, it can follow the
-              sample rate of each song.
+              WavPack, APE, DSF and DFF. If you have WMA files, convert them in MusicBee before you move. With a USB DAC, SonoKeep can follow the sample rate of each song.
             </p>
             <p>
               Skins, plug-ins and panel layouts don’t come over from Windows.
@@ -133,14 +129,9 @@ export default function MusicBeeAlternativesGuidePage() {
             rows={["migration", "inbox", "edits", "browser", "looks", "flac", "cost", "portable", "platform"]} />
           <p className="article-meta">A dash means we found nothing about it on the maker’s pages. All 17 players are in the <Link href="/compare">full comparison</Link>.</p>
           <article className="prose">
-            <h2>Start with one playlist</h2>
+            <h2>Bring your library over</h2>
             <p>
-              Export it from MusicBee as M3U8 and copy its songs to your Mac. Add
-              the folder in SonoKeep, then choose Workbench ▸ Import &amp; Export
-              and import the playlist file. To bring the whole library later, first
-              remove this folder in Settings ▸ Sources with “Remove Source &amp;
-              Delete From Library”, so no song appears twice. Your music files
-              stay where they are.
+              Turn on the iTunes XML export in MusicBee, then copy that file and your music to the Mac. In SonoKeep, choose File ▸ Import Library… ▸ MusicBee… and pick the file. Enter where your music was in Windows, such as C:\Music, and where it is on the Mac now. Look at the preview, apply the import, and only then add your music folder. Your music files aren’t changed.
             </p>
             <GetSonoKeep note={AVAILABILITY_SHORT} />
           </article>

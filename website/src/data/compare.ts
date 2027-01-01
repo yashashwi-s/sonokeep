@@ -1,3 +1,4 @@
+import { say } from "@/lib/seo";
 import { DEVICES, DEVICES_DETAIL, PORTABLE, PORTABLE_DETAIL, STREAMING_DETAIL } from "./launch";
 
 export type PlayerId =
@@ -64,7 +65,7 @@ export const COMPARE_ROWS = [
     explanation: "SonoKeep plays MP3, AAC, ALAC (Apple Lossless), FLAC, WAV, AIFF, Ogg Vorbis, Opus, WavPack, APE, DSF and DFF. All twelve are built in on the Mac. It plays the file you have, so no quality is lost in a conversion. WMA files don’t play, and neither do songs with copy protection, such as downloads from a subscription and some early iTunes purchases.",
     capability: "Formats",
     values: {
-      sonokeep: "Yes. MP3, AAC, FLAC, Ogg, Opus, WavPack, APE and DSD.",
+      sonokeep: "Yes. MP3, AAC, ALAC, FLAC, Ogg, Opus, WavPack, APE and DSD.",
       "apple-music": "No FLAC import. Apple Lossless works.",
       swinsian: "Yes. FLAC, Ogg, Opus, WavPack and APE.",
       fidelia: "FLAC, ALAC, MP3, AAC, WAV, AIFF, Ogg, Opus, DSD",
@@ -86,10 +87,10 @@ export const COMPARE_ROWS = [
   {
     id: "edits",
     question: "What happens to my files when I fix a title?",
-    explanation: "SonoKeep reads your music where it is, on your Mac, an external drive or a NAS. Your corrections are kept in its own library. If you turn on Safe Tag Writing, the edits you make from then on also go into the files. SonoKeep saves a .sktagbak backup of the old tags before each one and keeps the latest 50, so you can go back. Edits to single tracks of a CUE sheet always stay in the library. Keep a separate backup of your music as well.",
+    explanation: `SonoKeep reads your music where it is, on your Mac, an external drive or a NAS. Your corrections are kept in its own library. If you turn on Safe Tag Writing, the edits you make from then on also go into the files. SonoKeep saves a .sktagbak backup of the old tags before each one and keeps up to 50 of them, so you can go back.${say(" Version 1.0 can remove lyrics stored inside a file when it writes to it, so wait for version 1.1 if yours have any.", "")} Edits to single tracks of a CUE sheet always stay in the library. Keep a separate backup of your music as well.`,
     capability: "Editing and your files",
     values: {
-      sonokeep: "Nothing, unless you ask. Then it backs up the old tags.",
+      sonokeep: "Files stay as they are unless you ask. Old tags are backed up.",
       "apple-music": "Can update tags in local files",
       swinsian: "Writes to the file. Can be turned off.",
       fidelia: "Writes to its library and to the file",
@@ -111,7 +112,7 @@ export const COMPARE_ROWS = [
   {
     id: "migration",
     question: "Can I bring my playlists and ratings?",
-    explanation: "SonoKeep imports playlists, ratings, play counts and dates added from Apple Music, MusicBee, foobar2000 and Swinsian 3. It can only bring what the old app exports, and you need the music files themselves, so songs from a streaming subscription can’t come along. Check the preview before you apply it.",
+    explanation: "SonoKeep imports playlists, ratings, play counts and dates added from Apple Music, MusicBee, foobar2000 and Swinsian 3. They are matched to the music files you own, so songs from a streaming subscription stay with the subscription. You see a preview before you apply the import.",
     capability: "Moving in",
     values: {
       sonokeep: "Yes, from Apple Music, MusicBee, foobar2000 and Swinsian 3.",
@@ -122,7 +123,7 @@ export const COMPARE_ROWS = [
       roon: "iTunes playlists (XML) and M3U",
       audirvana: "M3U playlists. Music app sync on Mac.",
       foobar: "",
-      musicbee: "iTunes",
+      musicbee: "iTunes and Windows Media Player",
       doppler: "Apple Music songs, playlists and play counts",
       colibri: "",
       "melody-haven": "",
@@ -136,7 +137,7 @@ export const COMPARE_ROWS = [
   {
     id: "inbox",
     question: "Can it put new downloads in the right folder?",
-    explanation: "SonoKeep watches a folder you choose and unpacks a ZIP download, for example from Bandcamp or Qobuz, with one click. You set the rule for folder and file names, check the result and approve the move. Because filing moves files, Safe Tag Writing has to be on. ⌘Z undoes a move in the same session.",
+    explanation: "SonoKeep watches a folder you choose and unpacks a ZIP download, for example from Bandcamp or Qobuz, with one click. You set the rule for folder and file names, check the result and approve the move. To allow moves, turn on Safe Tag Writing in Settings. ⌘Z undoes a move in the same session.",
     capability: "New downloads",
     values: {
       sonokeep: "Yes. You can check every new path before anything moves.",
@@ -153,7 +154,7 @@ export const COMPARE_ROWS = [
       "melody-haven": "",
       petrichor: "Watches folders, never moves files",
       tonal: "",
-      vespertine: "",
+      vespertine: "Watches folders. Can copy music into its own folder.",
       trove: "",
       "sonora-hifi": "Watches folders. Filing not stated.",
     },
@@ -236,7 +237,7 @@ export const COMPARE_ROWS = [
   {
     id: "scale",
     question: "Will it cope with a really big collection?",
-    explanation: "We tested a catalog of 500,000 tracks on an Apple M2 with 8 GB of memory. Half of the broad searches took 0.55 milliseconds or less, and 95 percent took no more than 2.28. For the other players, the table shows what their makers say.",
+    explanation: "We tested a catalog of 500,000 tracks on an Apple M2 with 8 GB of memory. 95 of 100 broad searches took no more than 2.28 milliseconds. For the other players, the table shows what their makers say.",
     capability: "Library size",
     values: {
       sonokeep: "Yes. Tested with 500,000 tracks on an 8 GB Mac.",
@@ -301,7 +302,7 @@ export const COMPARE_ROWS = [
       doppler: "",
       colibri: "",
       "melody-haven": "",
-      petrichor: "",
+      petrichor: "Composer list. Works not stated.",
       tonal: "Yes, with a web editor for credits",
       vespertine: "",
       trove: "Composer list. Works not stated.",
@@ -386,16 +387,16 @@ export const COMPARE_ROWS = [
   {
     id: "dsd",
     question: "Can I play my DSD albums?",
-    explanation: "DoP is a way of sending DSD to a DAC over a normal connection. The DAC has to accept DoP at 176.4 kHz for DSD64 and 352.8 kHz for DSD128. Turn on Exclusive Mode and DSD over PCM for it in SonoKeep. Leave DSD over PCM off for any other DAC. SonoKeep then converts the music to PCM, so your DSD albums play there too.",
+    explanation: "Your DSD albums play through any output, because SonoKeep converts them to PCM for it. If your DAC understands DoP (DSD over PCM), it can get the original DSD signal. Turn on Exclusive Mode and DSD over PCM for that. The DAC has to accept 176.4 kHz for DSD64 and 352.8 kHz for DSD128.",
     capability: "DSD",
     values: {
-      sonokeep: "Yes. DSF and DFF files, up to DSD128 over DoP.",
+      sonokeep: "Yes, through any output. Up to DSD128 over DoP.",
       "apple-music": "No",
       swinsian: "Yes (DSF)",
       fidelia: "Yes, up to DSD512, with DoP",
       pine: "Yes, with SACD ISO and DoP",
       roon: "Yes, DoP and native",
-      audirvana: "Yes, with DoP on the Mac",
+      audirvana: "Yes, with SACD ISO, and DoP on the Mac",
       foobar: "",
       musicbee: "Yes (DSF)",
       doppler: "Not among its listed formats",

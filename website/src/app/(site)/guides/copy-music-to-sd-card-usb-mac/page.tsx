@@ -1,12 +1,12 @@
 import { Guide, GuideTable, guideMetadata, type GuideInfo } from "@/components/Guide";
-import { LAUNCH } from "@/lib/seo";
+import { LAUNCH, say } from "@/lib/seo";
 
 const info: GuideInfo = {
   path: "/guides/copy-music-to-sd-card-usb-mac",
   title: "Copy Music and Playlists to an SD Card or USB Drive on Mac",
   heading: "Copy music and playlists to an SD card or USB drive",
   crumb: "SD cards and USB drives",
-  description: "For the car, a portable player or a Rockbox iPod: how to put albums and playlists on a card from a Mac so that the playlists still work when you get there.",
+  description: "For the car, a portable player or a Rockbox iPod: how to put your music on a card from a Mac so that the playlists still work when you get there.",
   datePublished: "2026-12-23",
 };
 export const metadata = guideMetadata(info);
@@ -29,15 +29,17 @@ export default function CopyMusicGuide() {
         Many car stereos and older players only read cards in the FAT32
         format. Your player’s manual says which ones it takes. To see what you
         have, select the card in the Finder and press <kbd>⌘I</kbd>. If you
-        need to change it, use Disk Utility and choose MS-DOS (FAT).{" "}
+        need to change it, open Disk Utility, choose View ▸ Show All
+        Devices, select the card itself and erase it as MS-DOS (FAT) with the
+        scheme Master Boot Record.{" "}
         <strong>Formatting erases everything on the card.</strong>
       </p>
 
       <h2>2. Set up the card once</h2>
       <ol>
-        <li>Connect the card or drive, then open <strong>Devices</strong> in the SonoKeep sidebar.</li>
-        <li>Click <strong>Choose Sync Folder or Drive…</strong> and pick it.</li>
-        <li>Pick what it’s for. That sets sensible defaults, and you can change each of them.</li>
+        <li>Connect the card or drive, then click <strong>Portable &amp; Folder Sync</strong> under Devices in the SonoKeep sidebar.</li>
+        <li>Click <strong>Choose Sync Folder or Drive…</strong> and pick it. For a second card, click <strong>Add Device</strong>.</li>
+        <li>Under Options, set <strong>Device preset</strong> to what it’s for. That sets sensible defaults, and you can change each of them.</li>
       </ol>
       <GuideTable
         label="What each choice is for"
@@ -52,14 +54,15 @@ export default function CopyMusicGuide() {
 
       <h2>3. Choose the music and copy</h2>
       <ol>
-        <li>Tick the playlists you want, or the whole library if it fits.</li>
+        <li>Tick the playlists you want, or the whole library if it fits. To copy a single album, put it in a playlist first. Smart playlists aren’t in the list.</li>
         <li>Decide what happens to big files: keep the originals, turn hi-res into CD quality, or turn lossless files into AAC at 256 or 320 kbps.</li>
-        <li>Look at the plan. It lists what will be copied, converted and left alone, and warns you if the card is too small.</li>
+        <li>Look at the plan. It counts the songs to copy, to convert and to leave alone, and warns you if the card is too small.</li>
         <li>Click <strong>Sync Now</strong>, and <strong>Eject Safely</strong> when it’s done.</li>
       </ol>
       <p>
         Next time, only new and changed songs are copied. If you unselect a
-        playlist, SonoKeep can remove the songs it put there itself. It never
+        playlist, its songs stay on the card unless you turn on the option to
+        remove them. SonoKeep never
         deletes other files on the card.
       </p>
 
@@ -73,8 +76,7 @@ export default function CopyMusicGuide() {
       <h2>The same thing for an iPhone</h2>
       <p>
         An iPhone isn’t a drive, so this doesn’t work there. SonoKeep for iPhone
-        and iPad will copy albums and playlists from your Mac over Wi-Fi. It’s
-        coming {LAUNCH}.
+        and iPad {say(`will copy music and playlists from your Mac over Wi-Fi. It’s coming ${LAUNCH}.`, "copies music and playlists from your Mac over Wi-Fi.")}
       </p>
     </Guide>
   );

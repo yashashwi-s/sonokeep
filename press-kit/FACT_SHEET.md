@@ -3,7 +3,7 @@
 ## Overview
 
 - **Product Name:** SonoKeep
-- **Title:** SonoKeep: Your Music Library, Back on Your Mac, iPhone & iPad
+- **Title:** SonoKeep: Music Player
 - **Headline:** Your music. Yours to keep.
 - **Intro:** Play the music you own across Mac, iPhone, and iPad, as a wall of albums or a fast song list. Bring your playlists, ratings, and play counts from the app you use now, and sync directly over local Wi-Fi without a cloud account. No subscription, and your files stay untouched unless you say so.
 - **Category:** Music / Audio (macOS, iOS, iPadOS)
@@ -12,51 +12,50 @@
 - **Price:** Free on Mac, iPhone, and iPad. No account and no subscription.
 - **Availability:** Version 1.0 is on the Mac App Store. Version 1.1 for Mac, iPhone, and iPad is coming January 18, 2027.
 - **Platforms & Minimum OS:**
-  - macOS 14.0 Sonoma or later (Universal: Apple Silicon `arm64` & Intel `x86_64`, `minos 14.0` on both slices)
+  - macOS 14.0 Sonoma or later (Apple Silicon and Intel)
   - iPhone & iPad: iOS 17.0 / iPadOS 17.0 or later
 - **License:** Apache-2.0 (open source; trademark rights to the SonoKeep name and icon are reserved)
-- **Universal Bundle Identifier:** `audio.sonokeep.mac` (macOS, iOS & iPadOS)
+- **Bundle Identifier:** `audio.sonokeep.mac` (macOS, iOS & iPadOS)
 - **Closing Line:** It's your music. Keep it.
 
 ## What's New in 1.1.0
 
-- **iPhone & iPad Apps (iOS/iPadOS 17.0+):** Native SwiftUI companion apps sharing the SQLite catalog and audio engine, with customizable Home shelves, saved queues, synced LRC lyrics, per-output 10-band EQ, typo-tolerant fuzzy search, tag editor, Local Album Notes, Home Screen widgets, and an adaptive iPad split layout with persistent playback controls.
-- **Direct Wi-Fi Sync (`SKS2` Open Protocol):** Local-network TLS pairing and incremental delta sync between Mac, iPhone, and iPad with zero cloud accounts, per-device transcoding (original lossless, AAC 256/320, or 16/44.1 ALAC), configurable space limits up to 512 GB, and bidirectional metadata, play count, and playlist updates (`docs/SKS2_PROTOCOL.md`).
-- **Redesigned Mac Settings & Appearance:** Searchable Settings window (`⌘F`) with keyboard navigation, unified color and theme tokens across all three platforms (Paper, Graphite Dark, Studio, Studio Mono; 5 accents), adaptive WCAG AA Light/Dark button contrast, and SonoKeep Charter + Star on GitHub links.
-- **Digital Mixtape:** Package any playlist into a self-contained portable mixtape folder with cover art, liner notes, and relative playlists.
-- **Streaming Playlist Matcher:** Import exported playlist files (CSV, TXT, M3U, M3U8) and match songs against your local music library with interactive match review.
-- **Local Album Notes:** Write private liner notes per album on Mac, iPhone, and iPad, stored strictly locally with Markdown archive export.
-- **Building on 1.1.0 Foundations:** One-screen setup with play while scanning, unified customisable layouts (`^⌘1` to `^⌘4`), read-only edit preservation across rescans, Album Grid arrow navigation, and 50k/200k SQLite-backed Album scaling.
+- **iPhone and iPad apps (iOS and iPadOS 17.0 or later):** The same library on all three devices. Arrange the Home screen, save queues, follow synced lyrics, set a 10-band EQ for each output and edit tags. Search finds the song even with a typo. There are Home Screen widgets, and the iPad has a split layout that keeps the playback controls in view.
+- **Direct Wi-Fi sync:** Mac, iPhone and iPad sync over an encrypted connection on your own Wi-Fi, without a cloud account. Send original files or smaller AAC copies and set a limit of up to 512 GB. Tags, play counts and playlists sync both ways. The protocol, `SKS2`, is open (`docs/SKS2_PROTOCOL.md`).
+- **Mac Settings and themes:** Search all settings with `⌘F`. The four themes (Paper, Graphite Dark, Studio, Studio Mono) and 5 accents look the same on all three devices.
+- **Digital Mixtape:** Turn a playlist into a folder you can hand to someone, with the music, the cover and liner notes.
+- **Streaming Playlist Matcher:** Open a playlist exported from a streaming service (CSV, TXT, M3U, M3U8) and find the songs you already own. You review the matches.
+- **Local Album Notes:** Write your own liner notes for an album on Mac, iPhone or iPad. They stay private and can be exported as Markdown text.
+- **First start and browsing:** Set up on one screen and play the first songs while SonoKeep reads the rest. Save your own layouts, or switch between the 4 built-in ones with `⌃⌘1` to `⌃⌘4`.
 
-## Technical Architecture
+## Size and Speed
 
-- **Stack:** Native Swift, AppKit (`NSTableView`), SwiftUI, CoreAudio HAL, Network.framework TLS (`SKS2`), and on-disk SQLite WAL with FTS5 full-text search.
-- **App Size (Universal macOS Build):** `41 MB` installed `.app` bundle, `12 MB` download from the Mac App Store, with zero third-party SwiftPM packages (links only Apple system frameworks and system `libsqlite3`) and zero external binaries.
-- **Sandbox & Security:** Runs under macOS App Sandbox with 5 entitlements (`app-sandbox`, `files.user-selected.read-write`, `files.bookmarks.app-scope`, `network.client`, and `network.server` for sync, Remote Control and the local music server, which are off until you turn them on).
-- **Large-Library Benchmarks (On-Disk SQLite WAL + FTS5):**
-  - **Mac Virtualized Catalog Store (500,000 tracks on disk, Apple M2 8 GB):** `20.1 ms` cold DB open + stats, `0.55 ms` median broad FTS5 search (`2.28 ms` p95), `18.8 MiB` steady catalog-store footprint in virtualized All Tracks mode (lazy page cache, 0 idle sockets).
-  - **Mac SQLite Album Scaling:** Fast SQLite-backed Album queries at 50,000 and 200,000 tracks.
-  - **iOS/iPadOS 50,000-Track Budgets:** Sub-100 ms cold DB open, sub-15 ms p95 fuzzy search, and fast delta sync over `SKS2`.
-  - **Idle network sockets:** `0`.
+- **Size on the Mac (version 1.0):** `12 MB` to download, `41 MB` installed.
+- **Built with:** Swift and Apple's own frameworks, with an SQLite library on your disk. No third-party code packages, no helper programs.
+- **Sandbox:** SonoKeep runs in the macOS App Sandbox and only sees the folders you choose. Sync, Remote Control and the local music server are off until you turn them on.
+- **Speed with 500,000 tracks (Apple M2, 8 GB):** The library opens in `20.1 ms`, a broad search typically takes `0.55 ms` (95 of 100 finish within `2.28 ms`) and the song list needs `18.8 MiB` of memory. Measured on the library itself, without the app window.
 
 ## Key Capabilities
 
-- **Serious Sound When You Want It:** Exclusive Mode for USB DACs, automatic per-track hardware sample-rate switching up to 384 kHz PCM, native DSD64/DSD128 over PCM (DoP v1.1), 10-band graphic and parametric EQ, AutoEQ headphone profiles, Bauer crossfeed, ReplayGain 2.0, and live Signal Path verification. Leave them alone and it just plays.
-- **Your Files Stay Yours:** SonoKeep reads your folders where they are and does not change them. Edited tags and covers stay in SonoKeep through rescans and file changes. If you choose to write tags with Safe Tag Writing, it saves a `.sktagbak` backup first so you can undo the edit. CUE sub-track edits always stay library-only.
-- **Bring Your History With You:** Import playlists, ratings, play counts, and Date Added from Apple Music, MusicBee, foobar2000 (`.fpl` and `foo_playcount`), and Swinsian 3, or match exported streaming playlists against local files with Streaming Playlist Matcher. What carries over depends on what your old app can share.
-- **Library Curation, Mixtapes & Portable Sync:** Multi-pane Column Browser (`⇧⌘B`), dedicated Classical Works and Movements view, single-file and multi-file CUE sheets, Digital Mixtape export, Local Album Notes, Tag Workbench, New Music Inbox (with atomic rollback undo), in-process FFT Spectrogram (`⇧⌘Y`), quality-aware Duplicate Matrix, open-source DR14-compatible Dynamic Range score (Pleasurize Music Foundation algorithm, not officially certified by PMF or MAAT Digital, and does not use the trademarked DR logo), opt-in AccurateRip & offline EAC/XLD `.log` parsing, local Year in Review, Collection Insights, on-device Sonic Radio, Digital Booklets (`⌥⌘B`), Direct Wi-Fi Sync (`SKS2`) for iPhone and iPad, and Portable Sync for DAPs, SD cards, USB drives, car drives, and Rockbox iPods.
+- **Sound:** Bit-perfect playback to a USB DAC in Exclusive Mode, with the sample rate set to match each track, up to 384 kHz. DSD64 and DSD128 over DoP, with Exclusive Mode and DSD over PCM switched on; EQ and ReplayGain have no effect then. For everything else there is a graphic and a parametric EQ, AutoEQ headphone profiles, crossfeed and ReplayGain 2.0. Signal Path shows what happens to the sound. Leave it all alone and it just plays.
+- **Your files:** SonoKeep reads your folders where they are and does not change them. Edited tags and covers stay in SonoKeep. If you switch on Safe Tag Writing, it saves a `.sktagbak` backup before it writes to a file, so you can undo the edit. Edits to the tracks of a CUE sheet always stay in SonoKeep.
+- **Your history:** Bring playlists, ratings, play counts and Date Added from Apple Music, MusicBee, foobar2000 (`.fpl` and `foo_playcount`) and Swinsian 3, with a preview first. What carries over depends on what your old app can share.
+- **Finding music:** Column Browser (`⇧⌘B`), a view for classical works and movements, CUE sheets, and Sonic Radio, which plays songs that sound alike.
+- **Looking after it:** New Music Inbox for downloads, with undo; Tag Workbench for editing many tags at once; a spectrogram (`⇧⌘Y`) that helps you spot fake lossless files; duplicate search that ranks the better copy first; and checks for CD rips with AccurateRip (if you switch it on) or EAC and XLD `.log` files.
+- **Dynamic Range:** An open-source score compatible with DR14. It uses the Pleasurize Music Foundation algorithm, is not certified by PMF or MAAT Digital, and does not use the trademarked DR logo.
+- **Looking back:** Year in Review, Collection Insights and PDF booklets (`⌥⌘B`), all on your own Mac.
+- **Music to go:** Portable Sync copies playlists or the whole library to portable players, SD cards, USB drives, car drives and Rockbox iPods. iPhone and iPad sync over Wi-Fi.
 
-## Supported Formats (Mac App Store Edition: 12 Built-In Formats + Playlists & CUE)
+## Supported Formats on the Mac
 
-- **12 Built-In Formats (Zero External Binaries):** FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, and Monkey's Audio (APE).
-- **Zero External Binaries:** The Mac App Store edition does not bundle or run FFmpeg, `fpcalc`, or Discord IPC.
-- **Playlists & Disc Sheets:** M3U, M3U8, PLS, XSPF, single-file and multi-file CUE sheets.
+- **12 built-in formats:** FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack and Monkey's Audio (APE). Nothing else to install.
+- **Playlists and disc sheets:** M3U, M3U8, PLS, XSPF and CUE sheets, for one file or several.
 
 ## Privacy Summary
 
-- Offline by default with zero accounts, zero analytics, zero ad SDKs, zero crash telemetry, and zero idle network connections.
-- All library metadata, playlists, ratings, play counts, and `.sktagbak` rollback snapshots stay strictly local on the user's Mac.
-- Optional connected features (Last.fm and ListenBrainz scrobbling, manual MusicBrainz/Discogs/Cover Art Archive/LRCLIB lookups, opt-in AccurateRip verification, and local-network AirPlay/OpenHome/Cast renderer discovery) are off by default or run only on direct user action.
+- Offline by default. No account, no analytics, no ads, no crash reporting.
+- The library, playlists, ratings, play counts and tag backups stay on the user's own devices. Sync copies what the user chooses between paired devices over the local network.
+- Everything that uses the internet or looks for other devices is off by default or runs only when you ask, for example scrobbling to Last.fm and ListenBrainz, lookups at MusicBrainz, Discogs, Cover Art Archive and LRCLIB, AccurateRip, and the search for AirPlay, OpenHome and Cast speakers.
 
 ## Links
 

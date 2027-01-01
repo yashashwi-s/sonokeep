@@ -9,20 +9,26 @@ export const SUPPORT_EMAIL = "yashashwisinghania@gmail.com";
 export const APP_STORE_ID = "6843581481";
 export const APP_STORE_URL = `https://apps.apple.com/app/sonokeep/id${APP_STORE_ID}`;
 
-// What the Mac App Store has today, for the structured data. Pages say "1.0".
-export const MAC_VERSION = "1.0.0";
+
+
 // SonoKeep 1.1 for Mac, iPhone and iPad. If the date moves, change it here and
 // in public/llms.txt, public/site.webmanifest and press-kit/*.md.
 export const LAUNCH_DATE = "2027-01-18";
 export const LAUNCH = longDate(LAUNCH_DATE);
-// Version 1.0.0 closes right after opening on macOS 14 and 15. Turn this to true
-// when 1.0.1 is on the Mac App Store.
-export const FIXED_ON_SONOMA: boolean = false;
-// Turn this to true on launch day. The comparison pages and the two comparing
-// guides then speak of the iPhone and iPad apps in the present (src/data/launch.ts).
+// Version 1.0.0 closes right after opening on macOS 14 and 15. True since 1.0.1
+// is on the Mac App Store (January 1, 2027).
+export const FIXED_ON_SONOMA: boolean = true;
+// Turn this to true on launch day. Every page then speaks of version 1.1 and the
+// iPhone and iPad apps in the present. By hand on that day: public/llms.txt,
+// press-kit/*.md and the dates in src/lib/pages.ts (see LAST-F.md).
 export const LAUNCHED: boolean = false;
 // The sentence before launch day and the one after it.
 export const say = <T,>(before: T, after: T): T => LAUNCHED ? after : before;
+// The same for version 1.0.1. Whoever has 1.1 is past that too.
+export const sayFixed = <T,>(before: T, after: T): T => FIXED_ON_SONOMA || LAUNCHED ? after : before;
+
+// What the Mac App Store has today, for the structured data. Pages say "1.0".
+export const MAC_VERSION = say(sayFixed("1.0.0", "1.0.1"), "1.1.0");
 
 // One overview page per language. English is the default and has no prefix.
 export const LOCALES = [
@@ -177,15 +183,15 @@ export function buildJsonLdGraph({
     alternateName: "SonoKeep: Music Player",
     url: `${SITE_URL}/`,
     applicationCategory: "MultimediaApplication",
-    operatingSystem: "macOS 14.0 or later",
+    operatingSystem: say("macOS 14.0 or later", "macOS 14.0 or later, iOS 17.0 or later, iPadOS 17.0 or later"),
     softwareVersion: MAC_VERSION,
-    description: "A free, open-source music player and library organizer for Mac. It plays the music files you own, offline and without an account.",
+    description: "A free, open-source music player and library organizer for " + say("Mac", "Mac, iPhone and iPad") + ". It plays the music files you own, offline and without an account.",
     featureList: [
       "Plays FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack and APE",
       "Imports playlists, ratings and play counts from Apple Music, MusicBee, foobar2000 and Swinsian 3",
       "Edits tags and artwork without changing the audio files by default",
       "Bit-perfect USB DAC output with automatic sample-rate switching, and DSD over DoP",
-      "Copies music and playlists to SD cards, USB drives and portable players",
+      "Copies playlists or the whole library to SD cards, USB drives and portable players",
       "Works offline without an account",
     ],
     isAccessibleForFree: true,

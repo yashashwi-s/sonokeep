@@ -1,6 +1,6 @@
 import Link from "@/components/IntentLink";
 import { Guide, GuideTable, guideMetadata, type GuideInfo } from "@/components/Guide";
-import { APP_STORE_URL, LAUNCH } from "@/lib/seo";
+import { APP_STORE_URL, LAUNCH, say, sayFixed } from "@/lib/seo";
 
 const info: GuideInfo = {
   path: "/guides/play-flac-on-mac",
@@ -36,7 +36,7 @@ export default function PlayFlacGuide() {
       <h2>Keep a whole FLAC collection</h2>
       <p>A player with a library reads your folder and shows it as albums, artists and songs. In SonoKeep it goes like this:</p>
       <ol>
-        <li>Get <a href={APP_STORE_URL}>SonoKeep from the Mac App Store</a>. On macOS 14 and 15 you need version 1.0.1. If the store still shows 1.0.0, the update is waiting for Apple’s review (<Link href="/support">why</Link>).</li>
+        <li>Get <a href={APP_STORE_URL}>SonoKeep from the Mac App Store</a>. {sayFixed(<>On macOS 14 and 15 you need version 1.0.1. If the store still shows 1.0.0, the update is waiting for Apple’s review (<Link href="/support">why</Link>).</>, null)}</li>
         <li>Choose <strong>File ▸ Add Music Folder…</strong> and pick the folder with your FLAC files. An external drive works too.</li>
         <li>Pick an album and press play.</li>
       </ol>
@@ -53,7 +53,7 @@ export default function PlayFlacGuide() {
         accepts it. Two things to watch:
       </p>
       <ul>
-        <li><strong>Pick a converter that copies the tags.</strong> We tried <code>afconvert</code>, the converter that comes with macOS. The sound was identical, but the title, artist and album were gone. The free app XLD is a common choice that keeps them.</li>
+        <li><strong>Pick a converter that copies the tags.</strong> We tried <code>afconvert</code>, the converter that comes with macOS. The sound was identical, but the title, artist and album were gone. SonoKeep’s own converter (Workbench ▸ CUE Sheet Editor &amp; Format Converter) keeps them, and so does the free app XLD.</li>
         <li><strong>Keep the FLAC files</strong> until you’ve checked the result. Converting to MP3 or AAC instead makes smaller files, but some of the sound is thrown away for good.</li>
       </ul>
 
@@ -77,7 +77,7 @@ export default function PlayFlacGuide() {
       <p>
         The same rule applies: Apple’s Music app won’t take FLAC, and other
         players will. SonoKeep for iPhone and iPad plays FLAC and copies albums
-        from your Mac over Wi-Fi. It’s coming {LAUNCH}.
+        from your Mac over Wi-Fi. {say(`It’s coming ${LAUNCH}.`, "It’s free too.")}
       </p>
     </Guide>
   );

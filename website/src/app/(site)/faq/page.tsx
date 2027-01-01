@@ -2,12 +2,12 @@ import Link from "@/components/IntentLink";
 import { FaqAccordion } from "@/components/FaqAccordion";
 import { JsonLd } from "@/components/JsonLd";
 import { ALL_FAQS, FAQ_SECTIONS } from "@/data/faqs";
-import { buildJsonLdGraph, buildPageMetadata, SITE_URL } from "@/lib/seo";
+import { buildJsonLdGraph, buildPageMetadata, say, SITE_URL } from "@/lib/seo";
 
 export const metadata = buildPageMetadata({
   title: "SonoKeep FAQ: Price, Formats, iPhone, DACs and Privacy",
   description:
-    "Is SonoKeep free? Which formats does it play, does it change your files, when does the iPhone app arrive, and what does it send over the internet? Short answers.",
+    "Is SonoKeep free? Which formats does it play, does it change your files, " + say("when does the iPhone app arrive", "does it run on the iPhone") + ", and what does it send over the internet? Short answers.",
   path: "/faq",
 });
 

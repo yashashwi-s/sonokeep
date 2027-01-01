@@ -12,6 +12,11 @@ assert.ok(
   "Missing website/out/ directory. Run `npm run build` in website/ before `node verify.mjs`."
 );
 
+// The two switches of src/lib/seo.ts decide which version the pages speak of.
+const SEO_SOURCE = fs.readFileSync(path.join(SRC_DIR, "lib/seo.ts"), "utf8");
+const isOn = (name) => SEO_SOURCE.includes(`export const ${name}: boolean = true`);
+const MAC_VERSION = isOn("LAUNCHED") ? "1.1.0" : isOn("FIXED_ON_SONOMA") ? "1.0.1" : "1.0.0";
+
 const HTML_PAGES = [
   { file: "index.html", canonical: "https://sonokeep.com/", subpage: false, isGuide: false, hasFaq: true, expectedFaqCount: 8 },
   { file: "features.html", canonical: "https://sonokeep.com/features", subpage: true, isGuide: false, hasFaq: false },
@@ -376,8 +381,8 @@ for (const page of HTML_PAGES) {
   ]);
 
   const software = parsedLd["@graph"].find((n) => n["@type"] === "SoftwareApplication");
-  assert.equal(software.softwareVersion, "1.0.0");
-  assert.equal(software.operatingSystem, "macOS 14.0 or later", `OperatingSystem mismatch in JSON-LD of ${page.file}`);
+  assert.equal(software.softwareVersion, MAC_VERSION);
+  assert.ok(software.operatingSystem.startsWith("macOS 14.0 or later"), `OperatingSystem mismatch in JSON-LD of ${page.file}`);
   assert.equal(software.offers.price, "0", `Missing free offer in ${page.file}`);
   assert.equal(software.offers.availability, "https://schema.org/InStock", `Missing store availability in ${page.file}`);
   assert.equal(software.downloadUrl, "https://apps.apple.com/app/sonokeep/id6843581481", `Missing Mac App Store downloadUrl in ${page.file}`);
@@ -425,8 +430,8 @@ for (const id of ["iphone", "ipad", "mac", "availability", "listen"]) {
   assert.ok(indexHtml.includes(`href="/#${id}"`) || indexHtml.includes(`href="#${id}"`), `Missing #${id} link`);
 }
 for (const text of [
-  "open SKS2 protocol", "SonoKeep for Mac is on the Mac App Store now", "Download on the Mac App Store", "iOS & iPadOS 17.0+",
-  "Watch full film", "Play your own file", "12 built-in formats", "macOS 14 Sonoma",
+  "open SKS2 protocol", "SonoKeep for Mac is on the Mac App Store now", "Download on the Mac App Store", "iOS 17 or iPadOS 17",
+  "Watch full film", "Play your own file", "12 built-in formats", "macOS 14 or later",
   "20.1 ms", "0.55 ms", "18.8 MiB",
 ]) assert.ok(indexText.includes(text), `Missing homepage detail: ${text}`);
 assert.ok(indexHtml.includes('href="https://apps.apple.com/app/sonokeep/id6843581481"'), "Missing Mac App Store link on homepage");
@@ -578,7 +583,7 @@ pass("privacy.html, faq.html, support.html (shortcuts + local diagnostics), chan
 // 9. Compare (all 17 players!) & Features honesty
 const compareHtml = fs.readFileSync(path.join(OUT_DIR, "compare.html"), "utf8");
 const featuresHtml = fs.readFileSync(path.join(OUT_DIR, "features.html"), "utf8");
-for (const term of ["Record Rack", "SKS3", "Studio Link", "Sound Map", "Reference Lab", "OpenSubsonic", "Edition Compare"]) {
+for (const term of ["Record Rack", "SKS3", "Studio Link", "Sound Map", "goniometer", "OpenSubsonic", "Edition Compare"]) {
   assert.ok(featuresHtml.includes(term), "Missing feature " + term);
 }
 for (const image of ["rack", "map", "lines", "flow", "reel", "meters", "scope", "eq", "compare", "rehearsal", "folio"]) {
@@ -641,7 +646,7 @@ assert.equal(locMatches.length, HTML_PAGES.length, `Expected ${HTML_PAGES.length
 for (const page of HTML_PAGES) {
   assert.ok(sitemap.includes(`<loc>${page.canonical}</loc>`), `sitemap.xml missing URL ${page.canonical}`);
 }
-assert.ok(sitemap.includes("<lastmod>2026-12-21</lastmod>"), "sitemap.xml missing <lastmod>2026-12-21</lastmod>");
+assert.ok(sitemap.includes("<lastmod>2027-01-01</lastmod>"), "sitemap.xml missing <lastmod>2027-01-01</lastmod>");
 assert.equal(sitemap.includes("<lastmod>2026-12-06</lastmod>"), false, "sitemap.xml still contains stale 2026-12-06 lastmod");
 assert.ok(sitemap.includes("<image:image>"), "sitemap.xml missing image:image tags");
 

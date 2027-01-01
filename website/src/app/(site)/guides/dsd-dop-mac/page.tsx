@@ -6,11 +6,11 @@ export const metadata = buildPageMetadata({
   title: "How to Play DSD Files on a Mac: DSF, DFF and DoP | SonoKeep",
   ogTitle: "How to Play DSD Files on a Mac: DSF, DFF and DoP",
   description:
-    "The Music app doesn’t play DSF or DFF files. What does, how DoP carries DSD64 and DSD128 to a DAC, which sample rates it needs, and what happens with EQ on.",
+    "The Music app doesn’t play DSF or DFF files. What does, how DoP carries DSD64 and DSD128 to a DAC, which sample rates it needs, and why EQ has no effect.",
   ogDescription:
     "How DoP v1.1 streams 1-bit DSD64 and DSD128 from .dsf and .dff files to USB DACs on macOS using 176.4 kHz and 352.8 kHz PCM carriers.",
   twitterDescription:
-    "DSF vs DFF, 0x05/0xFA DoP v1.1 markers, 176.4/352.8 kHz PCM carriers, and why EQ switches transparently to 64-bit float PCM.",
+    "DSF vs DFF, 0x05/0xFA DoP v1.1 markers, 176.4/352.8 kHz PCM carriers, and why EQ and volume have no effect on DoP.",
   path: "/guides/dsd-dop-mac",
   type: "article",
 });
@@ -53,11 +53,11 @@ export default function DsdDopMacGuidePage() {
           </h1>
           <p className="lead">
             How <code>.dsf</code> and <code>.dff</code> files reach a USB DAC as
-            unmodified 1-bit DSD on macOS, and why EQ or ReplayGain switches
-            transparently to 64-bit float PCM.
+            unmodified 1-bit DSD on macOS, and why EQ, ReplayGain and
+            SonoKeep&apos;s volume have no effect on it.
           </p>
           <p className="article-meta">
-            Updated December 23, 2026 &middot; Applies to macOS 14.0 Sonoma or
+            Updated January 1, 2027 &middot; Applies to macOS 14.0 Sonoma or
             later (Universal: Apple Silicon &amp; Intel)
           </p>
         </div>
@@ -174,7 +174,7 @@ export default function DsdDopMacGuidePage() {
               </table>
             </div>
 
-            <h2>Why EQ, ReplayGain, and software volume switch to 64-bit float PCM</h2>
+            <h2>Why EQ, ReplayGain and volume have no effect on DoP</h2>
             <p>
               DoP v1.1 relies on every single bit in the 24-bit carrier arriving
               completely untouched. If macOS software volume or an EQ filter
@@ -193,27 +193,24 @@ export default function DsdDopMacGuidePage() {
               </li>
             </ul>
             <p>
-              To prevent bursts of static while still letting you use room or
-              headphone correction, SonoKeep inspects your DSP state before
-              streaming:
+              So SonoKeep leaves the DSD data alone while DoP is playing. Your
+              settings decide what the DAC gets:
             </p>
             <ul>
               <li>
                 <strong>
-                  DSP off + DoP-capable USB DAC in Exclusive Hog Mode:
+                  DSD over PCM, Bit-Perfect Mode and Exclusive / Hog Mode on:
                 </strong>{" "}
-                SonoKeep streams bit-exact DoP v1.1 at 176.4 kHz (DSD64) or
-                352.8 kHz (DSD128).
+                SonoKeep sends DoP v1.1 at 176.4 kHz (DSD64) or 352.8 kHz
+                (DSD128). EQ, ReplayGain and SonoKeep&apos;s volume have no
+                effect, even if they are on.
               </li>
               <li>
                 <strong>
-                  Parametric EQ or ReplayGain 2.0 enabled (or output lacks DoP
-                  support):
+                  DSD over PCM off, or a device that can&apos;t take the rate:
                 </strong>{" "}
-                SonoKeep transparently decodes DSD into a 64-bit floating-point
-                PCM pipeline, applies your EQ or ReplayGain cleanly with zero
-                marker corruption, and outputs PCM at your DAC&apos;s supported
-                rate.
+                SonoKeep converts DSD to PCM. EQ, ReplayGain and volume work as
+                usual. To use EQ with a DSD album, turn DSD over PCM off.
               </li>
             </ul>
 
@@ -225,13 +222,16 @@ export default function DsdDopMacGuidePage() {
                 manual.
               </li>
               <li>
-                Enable <strong>Exclusive Hog Mode</strong> and{" "}
-                <strong>Automatic sample-rate switching</strong> in
-                SonoKeep&apos;s output popover.
+                Open Settings ▸ Audio in SonoKeep, select your DAC and turn on{" "}
+                <strong>Bit-Perfect Mode</strong>,{" "}
+                <strong>Exclusive / Hog Mode</strong> and{" "}
+                <strong>DSD over PCM (DoP v1.1)</strong>. The last one is off at
+                first.
               </li>
               <li>
-                Bypass Parametric EQ and ReplayGain, and adjust listening level
-                using your DAC or amplifier&apos;s hardware volume control.
+                Start the album again, because the switches count from the next
+                start. Set the volume on your DAC or amplifier. SonoKeep&apos;s
+                own volume has no effect on DoP.
               </li>
             </ol>
           </article>

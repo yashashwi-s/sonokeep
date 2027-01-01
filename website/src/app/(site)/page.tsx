@@ -1,3 +1,4 @@
+import { AVAILABILITY } from "@/data/launch";
 import "./collection.css";
 import { PictureTour } from "@/components/PictureTour";
 import Link from "@/components/IntentLink";
@@ -6,12 +7,12 @@ import { AppPreview } from "@/components/AppPreview";
 import { FaqAccordion } from "@/components/FaqAccordion";
 import { JsonLd } from "@/components/JsonLd";
 import { HOME_FAQS } from "@/data/faqs";
-import { APP_STORE_URL, buildJsonLdGraph, buildPageMetadata, GITHUB_URL, homeAlternates, LAUNCH } from "@/lib/seo";
+import { APP_STORE_URL, buildJsonLdGraph, buildPageMetadata, GITHUB_URL, homeAlternates, LAUNCH, say } from "@/lib/seo";
 
 const title = "SonoKeep: Music Player for Mac, iPhone and iPad";
 export const metadata = buildPageMetadata({
   title,
-  description: `A free music player for the files you own. Play FLAC, MP3 and hi-res audio and tidy a huge library offline on your Mac. iPhone and iPad arrive ${LAUNCH}.`,
+  description: `A free music player for the files you own. Play FLAC, MP3 and hi-res audio and tidy a huge library offline on your Mac${say(`. iPhone and iPad arrive ${LAUNCH}`, ", iPhone and iPad")}.`,
   path: "/",
   languages: homeAlternates(),
 });
@@ -40,7 +41,7 @@ export default function HomePage() {
             <p>Pull a record off the shelf. Flip it over for the liner notes, compare two pressings or follow the drummer to another album in your collection.</p>
             <Link href="/features#record-rack">Browse the collection ↗</Link>
             <Link href="/changelog#latest">What’s new ↗</Link>
-            <p className="source-note">Record Rack and Studio Link are coming {LAUNCH} in version 1.1. The Mac App Store has 1.0 today.</p>
+            <p className="source-note">{say(`Record Rack and Studio Link are coming ${LAUNCH} in version 1.1. The Mac App Store has 1.0 today.`, "Record Rack and Studio Link are new in version 1.1.")}</p>
           </div>
         </div>
       </section>
@@ -53,7 +54,7 @@ export default function HomePage() {
           <section id="ipad" aria-labelledby="ipad-title"><AppPreview device="ipad" /></section>
         </div>
       </div>
-      <PictureTour id="tools" title={<>Take a<br /> <em>closer listen.</em></>} intro={`Four tools for the music you already own. Coming ${LAUNCH}.`}
+      <PictureTour id="tools" title={<>Take a<br /> <em>closer listen.</em></>} intro={`Four tools for the music you already own.${say(` Coming ${LAUNCH}.`, "")}`}
         label="Listening tools" views={TOOLS} link={["/features#collecting", "Explore the tools"]} />
       <section className="section section-surface" id="scale" aria-labelledby="scale-title">
         <div className="wrap">
@@ -89,14 +90,14 @@ export default function HomePage() {
         <div className="wrap closing-inner">
           <img className="closing-logo" src="/assets/icon-512.png" alt="" loading="lazy" width="140" height="140" />
           <h2 id="closing-title">Get SonoKeep. <em>Free.</em></h2>
-          <p>SonoKeep for Mac is on the Mac App Store now.<br />iPhone and iPad are coming {LAUNCH}. The source for both is on GitHub.</p>
+          <p>SonoKeep for Mac is on the Mac App Store now.<br />{say(`iPhone and iPad are coming ${LAUNCH}.`, "The iPhone and iPad apps are on the App Store.")} The source for both is on GitHub.</p>
           <div className="closing-actions">
             <a className="btn discover" href={APP_STORE_URL}>Download on the Mac App Store</a>
             <a className="text-link" href="#listen">Try the web player</a>
             <a className="text-link" href={GITHUB_URL + "#building--testing"}>Build from source</a>
             <Link className="text-link" href="/changelog">Release notes</Link>
           </div>
-          <p className="release-info">macOS 14 Sonoma+ (Apple Silicon &amp; Intel) · iOS &amp; iPadOS 17.0+ · Open source · No account or subscription</p>
+          <p className="release-info">{AVAILABILITY} Runs on Apple silicon and Intel Macs. Open source.</p>
         </div>
       </section>
     </>

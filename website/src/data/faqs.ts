@@ -1,13 +1,13 @@
-import { LAUNCH, type FaqEntry } from "@/lib/seo";
+import { LAUNCH, say, sayFixed, type FaqEntry } from "@/lib/seo";
 
 const what: FaqEntry = {
   question: "What is SonoKeep?",
-  answer: `SonoKeep is a free music player and library organizer for Mac. It plays the music files you own, such as FLAC, MP3, ALAC and WAV, from folders on your Mac, an external drive or a NAS. It works offline and needs no account. Apps for iPhone and iPad are coming ${LAUNCH}.`,
+  answer: `SonoKeep is a free music player and library organizer for ${say("Mac", "Mac, iPhone and iPad")}. It plays the music files you own, such as FLAC, MP3, ALAC and WAV, from folders on your Mac, an external drive or a NAS. It works offline and needs no account.${say(` Apps for iPhone and iPad are coming ${LAUNCH}.`, "")}`,
 };
 
 const devices: FaqEntry = {
   question: "Can I get SonoKeep on iPhone or iPad?",
-  answer: `SonoKeep for Mac is on the Mac App Store now. The iPhone and iPad apps are coming ${LAUNCH} and need iOS 17 or iPadOS 17 or later. They sync with your Mac over your own Wi-Fi, without a cloud account, using the open SKS2 protocol. The source is already on GitHub if you want to build them yourself.`,
+  answer: `${say(`SonoKeep for Mac is on the Mac App Store now. The iPhone and iPad apps are coming ${LAUNCH} and need`, "Yes. SonoKeep for Mac is on the Mac App Store now, and the iPhone and iPad apps are on the App Store. They need")} iOS 17 or iPadOS 17 or later. They sync with your Mac over your own Wi-Fi, without a cloud account, using the open SKS2 protocol. The source is on GitHub if you want to build them yourself.`,
 };
 
 const browserPlayer: FaqEntry = {
@@ -24,7 +24,7 @@ export const HOME_FAQS: FaqEntry[] = [
   what, price, devices, browserPlayer,
   {
     question: "Will SonoKeep move my music or change my files?",
-    answer: "Your folders stay where they are. On Mac, edits to tags and artwork stay in your library by default. If you choose to write tags to disk, SonoKeep saves a backup first.",
+    answer: "Your folders stay where they are. " + say("On Mac, edits to tags stay in your library by default. To add covers or write tags to your files, turn on Safe Tag Writing.", "On Mac, edits to tags and covers stay in your library by default. To write them to your files, turn on Safe Tag Writing.") + " SonoKeep saves a backup first.",
   },
   {
     question: "Can I bring my old playlists and ratings?",
@@ -32,11 +32,11 @@ export const HOME_FAQS: FaqEntry[] = [
   },
   {
     question: "How can I change the look of the player?",
-    answer: `On Mac, pick one of four themes and four layouts, set the text size and save a layout of your own. Version 1.1, coming ${LAUNCH}, adds accent colors, a sidebar you can reorder, row spacing and a Settings window you can search. On iPhone and iPad you can rearrange the Home shelves and use the same themes.`,
+    answer: `On Mac, pick one of four themes and four layouts, set the text size and save a layout of your own. ${say(`Version 1.1, coming ${LAUNCH}, adds`, "You can also choose")} accent colors, a sidebar you can reorder, row spacing and a Settings window you can search. ${say("The iPhone and iPad apps will have the same themes, and you can rearrange their Home shelves.", "On iPhone and iPad you can rearrange the Home shelves and use the same themes.")}`,
   },
   {
     question: "Can I use an external DAC?",
-    answer: "Yes. On Mac, Exclusive Mode can match your DAC to each track’s sample rate. With processing off, supported DACs can also play DSD64 and DSD128 over DoP.",
+    answer: "Yes. Pick it as the output, and SonoKeep switches it to the sample rate of each song. Exclusive / Hog Mode keeps other apps off the DAC while you listen. If your DAC supports DoP, it can also play DSD64 and DSD128 files without conversion.",
   },
 ];
 
@@ -53,24 +53,24 @@ export const FAQ_SECTIONS: {
   },
   {
     id: "faq-audio-h2",
-    heading: "Audio engine and USB DACs",
+    heading: "Sound and DACs",
     items: [
       {
-        question: "How does SonoKeep achieve bit-perfect playback on macOS?",
+        question: "How do I get bit-perfect playback?",
         answer:
-          "SonoKeep uses CoreAudio HAL Exclusive Hog Mode to acquire exclusive ownership of your selected USB DAC and automatically switches its hardware nominal sample rate to match each track. When EQ and ReplayGain are off, audio frames stream directly without macOS mixer scaling or sample-rate conversion.",
+          "Bit-perfect means that the DAC gets exactly the samples in the file. Choose your DAC in the output picker and turn on Bit-Perfect Mode and Exclusive / Hog Mode. In Settings ▸ Audio, set ReplayGain to Off. Leave the equalizer, headphone profile and crossfeed off and the volume at 100%. SonoKeep switches the DAC to the sample rate of each song, and the Signal Path tells you if something still changes the sound.",
       },
       {
         question:
-          "How does DSD64/128 DoP v1.1 playback work, and what happens if I turn on EQ?",
+          "Can I play DSD files, and can my DAC get the original signal?",
         answer:
-          "SonoKeep packs 1-bit DSD64 and DSD128 data from .dsf and .dff files into DoP v1.1 frames with intact markers. Because any digital gain or EQ change breaks DoP markers, enabling Parametric EQ or ReplayGain transparently switches the pipeline to 64-bit float PCM processing.",
+          "Yes. DSF and DFF files play on any Mac, converted to PCM, and the equalizer works as usual. If your DAC understands DSD over PCM (DoP v1.1), turn on Exclusive / Hog Mode and DSD over PCM in Settings ▸ Audio. The DAC then gets the original DSD64 or DSD128 signal of a stereo recording. The equalizer, ReplayGain and SonoKeep’s volume have no effect while that is on.",
       },
       {
         question:
-          "Why can I not change software volume during bit-perfect playback?",
+          "Why is the volume slider locked?",
         answer:
-          "Digital software attenuation alters sample bit values and breaks bit-exact delivery as well as DoP markers for DSD. Use your USB DAC or amplifier hardware volume control when running in bit-perfect mode.",
+          "Turning the volume down in software changes the samples, so playback would no longer be bit-perfect. While SonoKeep has the DAC to itself, use the volume control on your DAC or amplifier. If SonoKeep’s own volume was lower before, press ⌘↑ until it is at 100%.",
       },
     ],
   },
@@ -82,28 +82,28 @@ export const FAQ_SECTIONS: {
       {
         question: "Which formats can I play on Mac?",
         answer:
-          "The Mac App Store edition plays 12 built-in formats decoded in-process inside the sandbox with zero external binaries: FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, and APE. It does not bundle or run FFmpeg, fpcalc, or Discord IPC.",
+          "SonoKeep has 12 built-in formats: MP3, AAC, FLAC, ALAC (Apple Lossless), WAV, AIFF, Ogg Vorbis, Opus, WavPack, APE, and DSD as DSF or DFF. You don’t need to install anything else. WMA files and songs with copy protection don’t play.",
       },
       {
         question: "How fast is SonoKeep on a 500,000-track library?",
         answer:
-          "Measured on an Apple M2 (8 GB) in the Release build against a 500,000-track SQLite WAL and FTS5 catalog backed by VirtualizedTrackStore: cold library open takes 20.1 ms, broad search runs in 0.55 ms median (2.28 ms p95), and the catalog store holds steady at 18.8 MiB physical memory, with SQLite-backed album scaling across 50,000 and 200,000-track libraries. The Universal app is 41 MB installed (17 MB download).",
+          "We tested a catalog of 500,000 tracks on an Apple M2 with 8 GB of memory. It opened in 20.1 ms. Half of the broad searches took 0.55 ms or less, and 95 percent took no more than 2.28 ms. The track list used 18.8 MiB of memory. The app itself is 41 MB installed.",
       },
       {
         question: "Does SonoKeep copy or reorganize my music folders?",
         answer:
-          "Not unless you say so. SonoKeep reads your folders where they are, in read-only mode by default. When you want to file new downloads, the optional New Music Inbox moves albums by your own folder rule as a tracked move with rollback undo.",
+          "Not unless you say so. SonoKeep reads your folders where they are. If you want help with new downloads, the New Music Inbox can move them into folders by your own rule. Safe Tag Writing has to be on for that. You can check every new path first, and ⌘Z undoes a move in the same session.",
       },
       {
-        question: "How does read-only mode and Safe Tag Writing protect my files?",
+        question: "What happens to my files when I edit tags?",
         answer:
-          "In read-only mode, your audio files are never touched. Edited tags and covers are kept in SonoKeep’s own library. If you choose to write tags to disk with Safe Tag Writing, SonoKeep saves an atomic .sktagbak backup first so every edit is undoable.",
+          "Nothing, unless you want it. " + say("Your edits stay in SonoKeep’s own library. If you want them in the files too, or want to add covers, turn on Safe Tag Writing in Settings.", "Your edits and covers stay in SonoKeep’s own library. If you want them in the files too, turn on Safe Tag Writing in Settings.") + " SonoKeep saves the old tags in a .sktagbak backup before each change and keeps up to 50 of these, so you can bring them back." + say(" Version 1.0 can remove lyrics stored inside a file when it writes to it, so wait for version 1.1 if yours have any.", "") + " Keep a separate backup of your music as well.",
       },
       {
         question:
-          "Can I customize the sidebar, columns, row density, and layouts?",
+          "Can I change how SonoKeep looks?",
         answer:
-          `Today you can switch between four layouts, save your own, choose table columns and set the text size. From version 1.1, coming ${LAUNCH}, you can also show, hide and reorder sidebar items, pick Compact, Standard or Comfortable row spacing, set the right side panel to Queue, Lyrics, Artwork/Inspector or None, and search Settings with ⌘F.`,
+          `${say("Today you", "You")} can pick one of four themes and four layouts, save a layout of your own, choose table columns and set the text size. ${say(`From version 1.1, coming ${LAUNCH}, you`, "You")} can also show, hide and reorder sidebar items, pick Compact, Standard or Comfortable row spacing, show the queue, lyrics, the cover or nothing on the right, and search Settings with ⌘F.`,
       },
     ],
   },
@@ -115,19 +115,19 @@ export const FAQ_SECTIONS: {
       {
         question: "Which Macs and macOS versions does SonoKeep support?",
         answer:
-          "SonoKeep ships as a Universal binary for Apple silicon and Intel Macs with macOS 14.0 Sonoma or later. On macOS 14 and 15 you need version 1.0.1, because version 1.0.0 closes right after opening on those two. If the App Store still shows 1.0.0, the update is waiting for Apple’s review.",
+          "Any Mac with macOS 14.0 Sonoma or later. It is a Universal binary, so it runs on Apple silicon and Intel." + sayFixed(" On macOS 14 and 15 you need version 1.0.1, because version 1.0.0 closes right after opening there. If the App Store still shows 1.0.0, the update is waiting for Apple’s review.", ""),
       },
       {
         question:
           "Does SonoKeep integrate with Apple Music, Spotify, Qobuz, or Tidal?",
         answer:
-          "No. SonoKeep plays the files you own and does not connect to streaming subscriptions. It can import playlists, ratings and play counts from the Music app, but songs from an Apple Music subscription only play in Apple’s app.",
+          "No. SonoKeep plays the files you own and does not connect to streaming subscriptions. It can import playlists, ratings and play counts from the Music app, but songs from an Apple Music subscription don’t play in SonoKeep.",
       },
       {
         question:
-          "Does SonoKeep collect analytics, telemetry, or crash reports?",
+          "Does SonoKeep collect anything about me?",
         answer:
-          "No. SonoKeep is offline by default with zero third-party SwiftPM packages, zero analytics trackers, zero accounts, and zero idle network sockets. Network access is optional. It includes metadata and artwork lookups, the output picker, Last.fm or ListenBrainz scrobbling, OpenSubsonic, paired displays and direct sync with your devices.",
+          "No. There is no account, no tracking and no crash reporting. SonoKeep is offline by default. It goes online only for things you use: looking up tags, covers or lyrics, checking a rip, finding speakers when you open the output picker or the audio settings, and Last.fm or ListenBrainz if you use them." + say("", " The same goes for internet radio, your own OpenSubsonic server, a paired display and sync with your iPhone and iPad."),
       },
     ],
   },

@@ -6,7 +6,9 @@ import {
   buildJsonLdGraph,
   buildPageMetadata,
   GITHUB_URL,
-  LAUNCH,
+    LAUNCH,
+  say,
+
   SITE_URL,
   SUPPORT_EMAIL,
 } from "@/lib/seo";
@@ -42,7 +44,7 @@ export default function PressKitPage() {
           </nav>
           <h1 id="press-h1">SonoKeep Press Kit.</h1>
           <p className="lead">
-            Direct links to high-resolution app artwork, the launch film, screenshots from all three apps, verified Mac specifications and press contact details.
+            The app icon, launch film and screenshots to download, the facts about SonoKeep, and who to ask.
           </p>
         </div>
       </section>
@@ -52,7 +54,7 @@ export default function PressKitPage() {
           <div>
             <h2 id="media-heading"><em>Yours.</em></h2>
             <p>A 46.5-second silent tour of SonoKeep on Mac, iPhone and iPad. Made with Mac screenshots, simulator captures and animated app renders. The album transfer illustrates Wi-Fi sync.</p>
-            <p>The film shows version 1.1, coming {LAUNCH}. <Link href="/changelog#latest">Read what’s new</Link>.</p>
+            <p>The film shows version 1.1{say(`, coming ${LAUNCH}`, "")}. <Link href="/changelog#latest">Read what’s new</Link>.</p>
             <div className="cta-row">
               <a href="/film/yours.mp4" download className="btn btn-secondary">Download film</a>
               <a href="/film/yours-portrait.mp4" download className="btn btn-secondary">Vertical film</a>
@@ -75,8 +77,7 @@ export default function PressKitPage() {
           <div className="section-header">
             <h2 id="assets-h2">Brand assets and screenshots</h2>
             <p>
-              All PNG files below are approved for editorial, review, and
-              directory publication without modification.
+              You may use these images in articles, reviews and app directories. Please don’t alter them.
             </p>
           </div>
 
@@ -84,7 +85,7 @@ export default function PressKitPage() {
             <article className="feature-item">
               <h3>App Icon (1024 x 1024 PNG)</h3>
               <p>
-                Full-resolution macOS squircle icon with transparent background.
+                The Mac app icon on a transparent background.
               </p>
               <div className="cta-row">
                 <a
@@ -99,8 +100,7 @@ export default function PressKitPage() {
             <article className="feature-item">
               <h3>Social Card (1200 x 630 PNG)</h3>
               <p>
-                Editorial Open Graph and social preview card featuring the
-                SonoKeep logo and all three devices.
+                A wide image for link previews and posts, with the SonoKeep logo and all three devices.
               </p>
               <div className="cta-row">
                 <a className="btn btn-secondary" href="/assets/og-image.png">
@@ -110,10 +110,9 @@ export default function PressKitPage() {
             </article>
 
             <article className="feature-item">
-              <h3>Dark Appearance Hero (2908 x 1814 PNG)</h3>
+              <h3>Mac screenshot, dark (2908 x 1814 PNG)</h3>
               <p>
-                Retina macOS desktop window in Dark appearance showing the
-                Gallery album view, Now Playing, and Up Next.
+                Albums in the Gallery view, the song that is playing and what comes next, in Dark appearance.
               </p>
               <div className="cta-row">
                 <a
@@ -126,10 +125,9 @@ export default function PressKitPage() {
             </article>
 
             <article className="feature-item">
-              <h3>Light Appearance Hero (2908 x 1814 PNG)</h3>
+              <h3>Mac screenshot, light (2908 x 1814 PNG)</h3>
               <p>
-                Retina macOS desktop window in Light appearance showing the
-                Gallery album view, Now Playing, and Up Next.
+                Albums in the Gallery view, the song that is playing and what comes next, in Light appearance.
               </p>
               <div className="cta-row">
                 <a
@@ -153,7 +151,7 @@ export default function PressKitPage() {
           <div className="section-header">
             <h2 id="facts-h2">Fact sheet</h2>
             <p>
-              These facts describe version 1.1, coming {LAUNCH} for Mac, iPhone and iPad. The Mac App Store has version 1.0 today.
+              {say(`These facts describe version 1.1, coming ${LAUNCH} for Mac, iPhone and iPad. The Mac App Store has version 1.0 today.`, "These facts describe version 1.1 for Mac, iPhone and iPad.")}
             </p>
           </div>
 
@@ -165,8 +163,7 @@ export default function PressKitPage() {
           >
             <table className="data-table">
               <caption>
-                Product specifications and benchmarks for SonoKeep
-                1.1.0
+                Facts about SonoKeep 1.1.0
               </caption>
               <thead>
                 <tr>
@@ -194,8 +191,7 @@ export default function PressKitPage() {
                 <tr>
                   <th scope="row">Category</th>
                   <td>
-                    Local Music Library Manager &amp; Bit-Perfect USB DAC Audio
-                    Player
+                    Music player and library for Mac, iPhone and iPad
                   </td>
                 </tr>
                 <tr>
@@ -210,27 +206,19 @@ export default function PressKitPage() {
                   <th scope="row">Pricing &amp; Distribution</th>
                   <td>
                     Free on Mac, iPhone, and iPad with no account or
-                    subscription. Mac App Store now, iPhone and iPad App Store
-                    from {LAUNCH}.
+                    subscription. {say(`Mac App Store now, iPhone and iPad App Store from ${LAUNCH}.`, "On the App Store for all three.")}
                   </td>
                 </tr>
                 <tr>
-                  <th scope="row">iPhone, iPad &amp; SKS2 Wi-Fi Sync</th>
+                  <th scope="row">iPhone, iPad &amp; Wi-Fi Sync</th>
                   <td>
-                    Native iOS 17.0+ and iPadOS 17.0+ apps with direct
-                    local-network TLS pairing and incremental delta sync over
-                    the open <code>SKS2</code> protocol (up to 512 GB custom
-                    limits, lossless or AAC/ALAC transcoding, bidirectional play
-                    counts and edits). Coming to the App Store on {LAUNCH}.
+                    Apps for iPhone and iPad that sync directly with the Mac over an encrypted local Wi-Fi connection, using the open <code>SKS2</code> protocol. Original files or smaller AAC copies, with a limit of up to 512 GB if you set one. Play counts and edits go both ways.
                   </td>
                 </tr>
                 <tr>
-                  <th scope="row">1.1 Curation &amp; Settings</th>
+                  <th scope="row">New on the Mac in 1.1</th>
                   <td>
-                    Searchable Mac Settings window (<code>⌘F</code>), Digital
-                    Mixtape export, Streaming Playlist Matcher (CSV, TXT, M3U,
-                    M3U8), and Local Album Notes across Mac, iPhone, and iPad
-                    with Markdown archive export.
+                    Digital Mixtape turns a playlist into a folder with cover and liner notes. Streaming Playlist Matcher finds the songs you own from an exported playlist (CSV, TXT, M3U, M3U8). Local Album Notes holds your own liner notes, also on iPhone and iPad. Settings can be searched (<code>⌘F</code>).
                   </td>
                 </tr>
                 <tr>
@@ -241,62 +229,39 @@ export default function PressKitPage() {
                   </td>
                 </tr>
                 <tr>
-                  <th scope="row">Architecture &amp; Size</th>
+                  <th scope="row">Size &amp; Build</th>
                   <td>
-                    Native Swift Universal binary (<code>arm64</code> +{" "}
-                    <code>x86_64</code>), zero third-party SwiftPM packages, 41
-                    MB installed (12 MB download)
+                    41 MB installed (12 MB download) in version 1.0. Written in Swift for Apple Silicon and Intel Macs, without third-party code packages.
                   </td>
                 </tr>
                 <tr>
-                  <th scope="row">Layouts &amp; Customisation</th>
+                  <th scope="row">Layouts</th>
                   <td>
-                    Show, hide, and reorder sidebar items (Folders visible by
-                    default); Compact, Standard, and Comfortable row density;
-                    per-layout columns; right side panel (Queue, Lyrics,
-                    Artwork/Inspector, None); named layouts (Save, Rename,
-                    Duplicate, Delete, Reset; <code>^⌘1</code> to{" "}
-                    <code>^⌘4</code> for the 4 built-ins)
+                    Choose what the sidebar shows, how tall the rows are, which columns you see and what sits beside the music: queue, lyrics, artwork or nothing. Save your own layouts, or switch between the 4 built-in ones with <code>⌃⌘1</code> to <code>⌃⌘4</code>.
                   </td>
                 </tr>
                 <tr>
-                  <th scope="row">Audio Engine</th>
+                  <th scope="row">Sound on the Mac</th>
                   <td>
-                    CoreAudio HAL, Exclusive Mode for USB DACs, automatic
-                    per-track sample-rate switching (up to 384 kHz PCM), native
-                    DSD64/128 via DoP v1.1, parametric EQ, headphone profiles,
-                    and ReplayGain 2.0
+                    Bit-perfect playback to a USB DAC in Exclusive Mode, with the sample rate set to match each track (up to 384 kHz). DSD64 and DSD128 over DoP, with Exclusive Mode and DSD over PCM switched on; EQ and ReplayGain have no effect then. Parametric EQ, headphone profiles and ReplayGain for everything else.
                   </td>
                 </tr>
                 <tr>
-                  <th scope="row">Audio Formats (Mac App Store)</th>
+                  <th scope="row">Audio Formats on the Mac</th>
                   <td>
-                    12 built-in formats decoded in-process inside the sandbox
-                    with zero external binaries: FLAC, ALAC, MP3, AAC, WAV,
-                    AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, APE (does not run
-                    FFmpeg, <code>fpcalc</code>, or Discord IPC)
+                    12 built-in formats: FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack and APE. Nothing else to install.
                   </td>
                 </tr>
                 <tr>
-                  <th scope="row">
-                    500k-Track Benchmarks (Apple M2, 8 GB, Release Build)
-                  </th>
+                  <th scope="row">Speed with 500,000 Tracks (Apple M2, 8 GB)</th>
                   <td>
-                    Virtualized SQLite WAL + FTS5 catalog (
-                    <code>VirtualizedTrackStore</code> headless benchmark): 20.1
-                    ms cold library open, 0.55 ms median broad search (2.28 ms
-                    p95), and 18.8 MiB steady catalog store physical memory,
-                    with 50k/200k SQLite-backed Album scaling.
+                    The library opens in 20.1 ms and a broad search typically takes 0.55 ms. The song list needs 18.8 MiB of memory. Measured on the library itself, without the app window.
                   </td>
                 </tr>
                 <tr>
-                  <th scope="row">File Safety &amp; Privacy</th>
+                  <th scope="row">Your Files &amp; Privacy</th>
                   <td>
-                    Read-only by default; edited tags and covers stay in
-                    SonoKeep through rescans and file changes; opt-in Safe Tag
-                    Writing saves a <code>.sktagbak</code> backup first so every
-                    edit is undoable; offline by default with zero telemetry,
-                    zero accounts, and zero idle sockets
+                    SonoKeep only reads your files unless you choose otherwise. {say("Edited tags stay in SonoKeep. If you switch on Safe Tag Writing, which new covers need, it saves", "Edited tags and covers stay in SonoKeep. If you switch on Safe Tag Writing, it saves")} a backup before it writes to a file, so you can undo the edit. Works offline, no account, no tracking.
                   </td>
                 </tr>
               </tbody>
@@ -314,8 +279,7 @@ export default function PressKitPage() {
           <div className="section-header">
             <h2 id="boiler-h2">Boilerplate descriptions</h2>
             <p>
-              Ready-to-use copy for articles, newsletters, and software
-              directories.
+              Text you can use as it is in articles, newsletters and app directories.
             </p>
           </div>
 
@@ -323,7 +287,7 @@ export default function PressKitPage() {
             <div className="split-col">
               <h3>Short description</h3>
               <div className="quote-box">
-                SonoKeep is a free, open-source Mac player for the music you own. The iPhone and iPad apps, coming {LAUNCH}, sync directly over Wi-Fi without a cloud account.
+                {say(`SonoKeep is a free, open-source Mac player for the music you own. The iPhone and iPad apps, coming ${LAUNCH}, sync directly over Wi-Fi without a cloud account.`, "SonoKeep is a free, open-source player for the music you own, on Mac, iPhone and iPad. The three sync directly over Wi-Fi without a cloud account.")}
               </div>
             </div>
 
@@ -338,7 +302,7 @@ export default function PressKitPage() {
                 plays 12 built-in formats, works offline without an account, and
                 doesn’t write to a file unless you ask it to. For listeners with
                 a USB DAC there is bit-perfect output, DSD and a parametric EQ.
-                Version 1.1, coming {LAUNCH}, adds apps for iPhone and iPad that
+                Version 1.1{say(`, coming ${LAUNCH},`, "")} adds apps for iPhone and iPad that
                 sync over your own Wi-Fi, plus Record Rack, which shows your
                 albums by their spines.
               </div>
@@ -357,8 +321,7 @@ export default function PressKitPage() {
             <div className="split-col">
               <h2 id="contact-h2">Press and review inquiries</h2>
               <p>
-                For interviews, technical verification, review builds, or
-                high-resolution custom screenshots, email{" "}
+                For interviews, technical questions, review builds or other screenshots, email{" "}
                 <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
               </p>
               <div className="cta-row">
@@ -374,9 +337,9 @@ export default function PressKitPage() {
             <div className="split-col">
               <h2>Source code &amp; release notes</h2>
               <p>
-                Inspect the full Apache-2.0 source code on{" "}
+                Read the full source code (Apache-2.0) on{" "}
                 <a href={GITHUB_URL}>GitHub</a>, read the{" "}
-                <Link href="/changelog">1.1.0 Changelog</Link>, or review our{" "}
+                <Link href="/changelog">1.1.0 Changelog</Link>, or see our{" "}
                 <Link href="/privacy">Privacy Policy</Link>.
               </p>
             </div>

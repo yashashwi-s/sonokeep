@@ -1,6 +1,6 @@
 import Link from "@/components/IntentLink";
 import { Guide, GuideTable, guideMetadata, type GuideInfo } from "@/components/Guide";
-import { GITHUB_URL } from "@/lib/seo";
+import { GITHUB_URL, say } from "@/lib/seo";
 
 const info: GuideInfo = {
   path: "/guides/leave-sonokeep",
@@ -28,7 +28,7 @@ export default function LeaveSonoKeepGuide() {
       <h2>1. Save your playlists</h2>
       <p>
         Control-click a playlist in the sidebar and choose{" "}
-        <strong>Export M3U8…</strong>. It works for smart playlists too. Most
+        <strong>Export M3U8…</strong>. It works for smart playlists too.{say(" If you have more than 10,000 songs, open the playlist first and wait until you see its songs. Otherwise the file can be empty.", "")} Most
         players can open an M3U8 file.
       </p>
       <p>
@@ -70,19 +70,24 @@ export default function LeaveSonoKeepGuide() {
         <strong>Safe Tag Writing</strong> and turn on{" "}
         <strong>Write Ratings &amp; Play Counts to Audio File Tags</strong>.
         From then on, new ratings are saved inside your MP3 and FLAC files as
-        well, where other players can read them. Ratings you gave earlier
-        aren’t added to the files, so keep the CSV for those.
+        well, where other players can read them. An older rating is added the next time you play, skip or edit the song, so keep the CSV for the rest.
       </p>
+      {say(<p>
+        <strong>Do your files contain lyrics?</strong> Then wait for version 1.1
+        before you turn this on. Version 1.0 can remove lyrics stored inside a
+        song when it writes to the file.
+      </p>, null)}
 
       <h2>4. Delete the app</h2>
       <p>
-        Move SonoKeep to the Trash. Your music folders stay where they are. If
+        Move SonoKeep to the Trash. Your music folders stay where they are. SonoKeep’s own library stays on your Mac too, in your home folder under Library/<wbr />Containers/<wbr />audio.<wbr />sonokeep.mac. Finder’s Go ▸ Go to Folder… takes you there. Delete that folder as well if you’re sure you won’t come back. If
         you connected Last.fm or ListenBrainz, you can remove the access on
         their websites too.
       </p>
 
       <h2>What doesn’t come along</h2>
       <ul>
+        {say(<li>Lyrics you saved only in SonoKeep. The CSV just says whether a song has any.</li>, null)}
         <li>The rules of a smart playlist. The export is a list of the songs in it that day.</li>
         <li>The day-by-day listening history. You get the totals and the last date for each song.</li>
         <li>Equalizer and other sound settings, and how you set up the window.</li>

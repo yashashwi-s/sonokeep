@@ -1402,6 +1402,17 @@ summary::-webkit-details-marker {
   color: var(--ink);
 }
 
+/* Fingers need 44 points. The buttons in the header keep their size and only
+   take taps around them; footer links get taller lines. */
+@media (pointer: coarse) {
+  .icon-btn { position: relative; }
+  .icon-btn::after { content: ""; position: absolute; inset: -5px; }
+  .footer-links { row-gap: 0; }
+  .footer-links a { min-height: 44px; }
+  .footer-family { row-gap: 0; }
+  .footer-family a { display: inline-flex; align-items: center; min-height: 44px; }
+}
+
 /* ==========================================================================
    Reduced Motion
    ========================================================================== */

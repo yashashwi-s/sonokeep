@@ -1,4 +1,4 @@
-import { LAUNCH } from "@/lib/seo";
+import { LAUNCH, say } from "@/lib/seo";
 import { STUDIO } from "./studio";
 
 export interface Feature {
@@ -21,8 +21,8 @@ export const FEATURES: { id: string; name: string; items: Feature[] }[] = [
         benefit: "Point SonoKeep at your music folders, then import your history from your old player.",
         details: [
           "Import from Apple Music, MusicBee, foobar2000 or Swinsian 3. Playlists, ratings, play counts and dates added depend on what the source can export. You’ll need local audio files for the songs.",
-          "From foobar2000, bring M3U8 or XSPF playlists and foo_playcount data. You see every change before you apply it.",
-          `Coming ${LAUNCH}: start listening while the scan runs, import foobar2000’s own .fpl playlists, and match exported CSV, TXT, M3U or M3U8 playlists against songs you already own.`,
+          "From foobar2000, bring M3U8 or XSPF playlists and foo_playcount data. You see a preview before you apply it.",
+          say(`Coming ${LAUNCH}: start listening while the scan runs, import foobar2000’s own .fpl playlists, and match exported CSV, TXT, M3U or M3U8 playlists against songs you already own.`, "Start listening while the scan runs, import foobar2000’s own .fpl playlists, and match exported CSV, TXT, M3U or M3U8 playlists against songs you already own."),
         ],
         guide: { href: "/guides/move-music-library-to-mac", label: "Move your library step by step" },
       },
@@ -30,7 +30,7 @@ export const FEATURES: { id: string; name: string; items: Feature[] }[] = [
         id: "browse", title: "Find a song when you forget its name",
         benefit: "Start with the genre, narrow it to an artist and pick the album. Or browse the same folders you use in Finder.",
         details: [
-          "Press ⇧⌘B for the Column Browser. Filter by Genre, Composer, Album Artist, Album or Year. Type in a column to narrow the choices in the next one. Open another tab with ⌘T.",
+          "Press ⇧⌘B for the Column Browser. Filter by Genre, Composer, Album Artist, Album or Year. Pick an entry and the next columns show only what fits. Start typing to find a name in a long column. Open another tab with ⌘T.",
           "Smart Playlists update as your library changes. The example below uses sample tracks. Pick a genre to see the list change.",
         ],
       },
@@ -47,7 +47,7 @@ export const FEATURES: { id: string; name: string; items: Feature[] }[] = [
         benefit: "Keep a wall of covers for browsing and a tight song list for sorting. Switch between them without rebuilding your view.",
         details: [
           "Switch between the four built-in layouts with ⌃⌘1 through ⌃⌘4, or save your own. Pick a theme: Paper, Graphite, Studio or Studio Mono. Adjust text across four sizes with ⌘= and ⌘-, or open a digital booklet with ⌥⌘B.",
-          `Coming ${LAUNCH}: reorder or hide sidebar items, set Compact, Standard or Comfortable row spacing, choose what sits on the right, pick an accent color and search Settings with ⌘F. Private album notes can be exported as Markdown.`,
+          say(`Coming ${LAUNCH}: reorder or hide sidebar items, set Compact, Standard or Comfortable row spacing, choose what sits on the right, pick an accent color and search Settings with ⌘F. Private album notes can be exported as Markdown.`, "Reorder or hide sidebar items, set Compact, Standard or Comfortable row spacing, choose what sits on the right, pick an accent color and search Settings with ⌘F. Private album notes can be exported as Markdown."),
         ],
       },
     ],
@@ -57,7 +57,7 @@ export const FEATURES: { id: string; name: string; items: Feature[] }[] = [
     items: [
       {
         id: "tag-workbench", title: "Fix a typo without changing the recording",
-        benefit: "Correct titles, reunite albums split across artist names or fill in missing covers. By default, the changes live in SonoKeep.",
+        benefit: "Correct titles, reunite albums split across artist names or fill in missing covers. " + say("By default, tag changes live in SonoKeep. To add covers, turn on Safe Tag Writing.", "By default, the changes live in SonoKeep.") + "",
         details: [
           "Tags are the names, credits and other details stored with a track. Open the Inspector with ⌥⌘I or preview a batch edit in Tag Workbench. Library edits leave the files alone.",
           "Opt into Safe Tag Writing to change the files themselves. SonoKeep saves a .sktagbak snapshot before each write so you can roll it back. Back up your music separately too.",
@@ -67,8 +67,8 @@ export const FEATURES: { id: string; name: string; items: Feature[] }[] = [
         id: "inbox", title: "File a new download in the right place",
         benefit: "Drop a Bandcamp or Qobuz ZIP into a watched folder. See where every song will go before you move anything.",
         details: [
-          "New Music Inbox stages archives and folders. Build destination paths with rules such as {albumartist}/{year} - {album}/{disc}{track:02} {title}. Review the paths, then approve the move.",
-          "The session log tracks filing operations. Use ⌘Z to undo a move in that session.",
+          "New Music Inbox stages archives and folders. Build destination paths with rules such as {albumartist}/{year} - {album}/{disc}{track:02} {title}. Review the paths, turn on Safe Tag Writing in Settings and approve the move.",
+          "Undo a move with ⌘Z or the Undo button.",
         ],
       },
       {
@@ -97,7 +97,7 @@ export const FEATURES: { id: string; name: string; items: Feature[] }[] = [
         benefit: "Open a FLAC download, an old MP3 or a lossless CD rip directly. All 12 formats are built in on Mac.",
         details: [
           "FLAC, ALAC (Apple Lossless), MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack and APE decode in the app without a separate FFmpeg installation.",
-          "DSF and DFF can carry DSD audio. For DSD64 or DSD128 output over DoP v1.1, the converter must accept a 176.4 or 352.8 kHz carrier respectively.",
+          "DSF and DFF can carry DSD audio. For DSD64 or DSD128 output over DoP v1.1, the converter must accept a 176.4 or 352.8 kHz carrier respectively. Turn on Exclusive / Hog Mode and DSD over PCM in Settings ▸ Audio. The equalizer, ReplayGain and SonoKeep’s volume have no effect while DoP is active.",
         ],
         guide: { href: "/guides/dsd-dop-mac", label: "Check your setup for DSD playback" },
       },
@@ -106,7 +106,7 @@ export const FEATURES: { id: string; name: string; items: Feature[] }[] = [
         benefit: "Your Mac’s speakers work as usual. If you use a USB audio converter, SonoKeep can switch its settings to match the recording.",
         details: [
           "A digital-to-analog converter (DAC) turns digital samples into sound. Exclusive Hog Mode requests sole use of a compatible output through CoreAudio HAL, keeping system sounds out of that device.",
-          "Up to 384 kHz PCM and DSD128 DoP on supported hardware. For bit-perfect PCM, use a matching sample rate, integer output and no volume or sound processing. Check the live Signal Path for resampling or changes to the samples.",
+          "Up to 384 kHz PCM and DSD128 DoP on supported hardware. For bit-perfect playback, turn on Bit-Perfect Mode and Exclusive / Hog Mode, set ReplayGain to Off in Settings ▸ Audio (it starts on Auto), leave the equalizer, headphone profile and crossfeed off and keep the volume at 100%. The Signal Path shows whether anything still changes the samples.",
         ],
         guide: { href: "/guides/bit-perfect-mac", label: "Verify bit-perfect output" },
       },
@@ -156,11 +156,11 @@ export const FEATURES: { id: string; name: string; items: Feature[] }[] = [
       },
       {
         id: "portable-sync", title: "Fill a car USB drive or a portable player",
-        benefit: "Choose the music you want to take. Make smaller copies for a card or drive while keeping the originals on your Mac.",
+        benefit: "Choose playlists or take your whole library. Make smaller copies for a card or drive while keeping the originals on your Mac.",
         details: [
           "Portable Sync handles mounted music players, SD cards, USB drives and Rockbox iPods. Choose AAC at 256 or 320 kbps or 16-bit, 44.1 kHz ALAC. Export FAT32-safe names, cover.jpg and relative .m3u8 playlists.",
           "A .sonokeep-sync-manifest.json file tracks previous copies so unchanged files can be skipped.",
-          `Coming ${LAUNCH}: Direct Wi-Fi Sync with iPhone and iPad over the open SKS2 protocol, and Digital Mixtape, which exports a playlist as a folder with cover art and liner notes.`,
+          say(`Coming ${LAUNCH}: Direct Wi-Fi Sync with iPhone and iPad over the open SKS2 protocol, and Digital Mixtape, which exports a playlist as a folder with cover art and liner notes.`, "Direct Wi-Fi Sync with iPhone and iPad over the open SKS2 protocol, and Digital Mixtape, which exports a playlist as a folder with cover art and liner notes."),
         ],
         guide: { href: "/guides/copy-music-to-sd-card-usb-mac", label: "Copy music to an SD card or USB drive" },
       },
@@ -172,7 +172,7 @@ export const FEATURES: { id: string; name: string; items: Feature[] }[] = [
 // Listed on /guides and at the end of the features page.
 export const GUIDES = [
   ["/guides/play-flac-on-mac", "How to play FLAC files on a Mac", "Why the Music app refuses them, what already works in the Finder, and how to keep a FLAC library without converting."],
-  ["/guides/move-music-library-to-mac", "Move your playlists and ratings", "Export from Apple Music, MusicBee, foobar2000 or Swinsian and check every change before it reaches your new library."],
+  ["/guides/move-music-library-to-mac", "Move your playlists and ratings", "Export from Apple Music, MusicBee, foobar2000 or Swinsian and see a preview before anything reaches your new library."],
   ["/guides/leave-sonokeep", "How to leave SonoKeep", "Take your playlists, ratings and play counts to another player. No account to close, nothing to cancel."],
   ["/guides/check-lossless-audio-mac", "Is this FLAC really lossless?", "Read a spectrogram, know what a cutoff at 16 or 20 kHz means, and when not to trust it."],
   ["/guides/copy-music-to-sd-card-usb-mac", "Copy music to an SD card or USB drive", "Playlists that still work in the car, names that FAT32 accepts and smaller copies for a small card."],

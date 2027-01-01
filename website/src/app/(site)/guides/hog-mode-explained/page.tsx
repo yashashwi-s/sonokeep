@@ -57,7 +57,7 @@ export default function HogModeGuidePage() {
             Mode.
           </p>
           <p className="article-meta">
-            Updated December 23, 2026 &middot; Applies to macOS 14.0 Sonoma or
+            Updated January 1, 2027 &middot; Applies to macOS 14.0 Sonoma or
             later (Universal: Apple Silicon &amp; Intel)
           </p>
         </div>
@@ -172,14 +172,13 @@ export default function HogModeGuidePage() {
 
             <h2>Troubleshooting: another app holds the USB DAC</h2>
             <p>
-              If SonoKeep reports that Exclusive Hog Mode could not acquire your
-              DAC, another process already holds{" "}
-              <code>kAudioDevicePropertyHogMode</code> (commonly another
-              audiophile player, a DAW such as Logic Pro or Ableton Live, or a
-              browser tab with active WebAudio output).
+              If another app already holds your DAC, SonoKeep keeps playing in
+              shared mode. You can see it in the signal path: the output line
+              doesn&apos;t say <strong>Exclusive / Hog Mode</strong>. Usually it
+              is another music player with an exclusive mode of its own.
             </p>
             <p>
-              Quit the competing audio app, re-select your DAC in
+              Quit the other player, select your DAC again in
               SonoKeep&apos;s output popover, and resume playback. If you run
               into a DAC-specific firmware quirk, check the{" "}
               <Link href="/support">Support page</Link> or export a local

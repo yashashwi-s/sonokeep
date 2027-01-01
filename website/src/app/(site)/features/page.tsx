@@ -4,11 +4,11 @@ import { FeatureIndex } from "@/components/FeatureIndex";
 import "./features.css";
 import { JsonLd } from "@/components/JsonLd";
 import { GUIDES } from "@/data/features";
-import { buildJsonLdGraph, buildPageMetadata, LAUNCH, SITE_URL } from "@/lib/seo";
+import { buildJsonLdGraph, buildPageMetadata, LAUNCH, say, SITE_URL } from "@/lib/seo";
 
 export const metadata = buildPageMetadata({
   title: "SonoKeep Features: Library, Tag Editor and FLAC Playback on Mac",
-  description: "What SonoKeep does on a Mac today: 12 audio formats, tag editing with undo, library import, an equalizer and DAC output. Plus what is coming in version 1.1.",
+  description: "What SonoKeep does on a Mac today: 12 audio formats, tag editing with undo, library import, an equalizer and DAC output. Plus what " + say("is coming", "is new") + " in version 1.1.",
   path: "/features",
 });
 
@@ -37,7 +37,7 @@ export default function FeaturesPage() {
         </div>
       </section>
       <div className="wrap build-note">
-        <p>SonoKeep 1.0 for Mac is on the Mac App Store now. Version 1.1 and the iPhone and iPad apps are coming {LAUNCH}, and this page says which feature belongs to which. The source is already on GitHub.</p>
+        <p>{say(`SonoKeep 1.0 for Mac is on the Mac App Store now. Version 1.1 and the iPhone and iPad apps are coming ${LAUNCH}, and this page says which feature belongs to which. The source is already on GitHub.`, "SonoKeep 1.1 for Mac, iPhone and iPad is on the App Store now. The source is on GitHub.")}</p>
         <Link href="/changelog#latest">See what’s new ↗</Link>
       </div>
       <FeatureIndex />
@@ -49,7 +49,7 @@ export default function FeaturesPage() {
           </div>
           <div>
             <h2 id="mobile-title">Away from <em>your Mac.</em></h2>
-            <p>Coming {LAUNCH}. Choose what fits with Travel Vault, then sync music, playlists and notes over local Wi-Fi. No cloud account needed.</p>
+            <p>{say(`Coming ${LAUNCH}. `, "")}Travel Vault works out what fits. Then sync music, playlists and notes over local Wi-Fi. No cloud account needed.</p>
             <Link href="/#iphone">Explore iPhone</Link>
             <p>Pin an album for offline listening, set the EQ for your headphones and find it again on the Lock Screen.</p>
             <Link href="/#ipad">Explore iPad</Link>

@@ -57,7 +57,7 @@ export default function BitPerfectMacGuidePage() {
             files to your USB DAC.
           </p>
           <p className="article-meta">
-            Updated December 23, 2026 &middot; Applies to macOS 14.0 Sonoma or
+            Updated January 1, 2027 &middot; Applies to macOS 14.0 Sonoma or
             later (Universal: Apple Silicon &amp; Intel)
           </p>
         </div>
@@ -74,7 +74,7 @@ export default function BitPerfectMacGuidePage() {
                 hardware nominal sample rate per track, (2) Exclusive Hog Mode
                 so macOS does not mix system sounds or apply software volume
                 scaling, and (3) zero active DSP (no software EQ, ReplayGain, or
-                digital attenuation). When all three hold, PCM up to 384 kHz and
+                digital attenuation). When all three hold, stereo PCM up to 24 bits and 384 kHz and
                 DSD64/128 via DoP v1.1 reach your USB DAC bit-for-bit intact.
               </p>
             </div>
@@ -136,7 +136,7 @@ export default function BitPerfectMacGuidePage() {
               </li>
             </ol>
 
-            <h2>When bit-perfect mode intentionally yields to DSP</h2>
+            <h2>EQ, ReplayGain and volume change the bits</h2>
             <p>
               Any mathematical operation applied to audio samples changes their
               bit values. That includes software volume reduction, ReplayGain
@@ -144,24 +144,26 @@ export default function BitPerfectMacGuidePage() {
               claiming &ldquo;bit-perfect EQ&rdquo; is contradicting basic
               arithmetic.
             </p>
-            <p>In SonoKeep, the signal path is explicit and transparent:</p>
+            <p>This is what SonoKeep does:</p>
             <ul>
               <li>
                 <strong>
-                  DSP bypassed (EQ off, ReplayGain off, hardware volume):
+                  EQ off, ReplayGain off, volume at 100%:
                 </strong>{" "}
-                PCM frames up to 384 kHz and DSD64/128 DoP v1.1 frames pass
-                untouched to CoreAudio HAL.
+                With Bit-Perfect Mode and Exclusive / Hog Mode on, stereo PCM up
+                to 24 bits and 384 kHz reaches the DAC unchanged.
               </li>
               <li>
                 <strong>
-                  DSP active (10-band Parametric EQ or ReplayGain 2.0 enabled):
+                  EQ or ReplayGain on:
                 </strong>{" "}
-                SonoKeep processes audio in a 64-bit floating-point pipeline for
-                headroom and precision before delivering clean PCM to your DAC.
-                For DSD files, enabling EQ or ReplayGain transparently switches
-                from DoP to 64-bit float PCM so DoP markers are never corrupted
-                into white noise.
+                SonoKeep calculates the change in 64-bit floating point and sends
+                the result to your DAC as PCM. It is no longer bit-perfect.
+              </li>
+              <li>
+                <strong>DSD over DoP:</strong> EQ, ReplayGain and
+                SonoKeep&apos;s volume have no effect. The DSD data goes to the
+                DAC unchanged, and you set the volume on the DAC or amplifier.
               </li>
             </ul>
 
@@ -176,10 +178,16 @@ export default function BitPerfectMacGuidePage() {
                 rate (via an OLED screen or color-coded LED).
               </li>
               <li>
-                In SonoKeep&apos;s output popover, select your USB DAC and
-                enable <strong>Exclusive Hog Mode</strong> and{" "}
-                <strong>Automatic sample-rate switching</strong>. Confirm
-                Parametric EQ and ReplayGain are bypassed.
+                Turn your DAC or amplifier down and set SonoKeep&apos;s volume to
+                100%. Do this first, because Exclusive Mode locks the slider.
+              </li>
+              <li>
+                Open Settings ▸ Audio and select your USB DAC. Turn on{" "}
+                <strong>Bit-Perfect Mode</strong>,{" "}
+                <strong>Exclusive / Hog Mode</strong> and{" "}
+                <strong>Auto Sample-Rate Switching</strong>. Set ReplayGain to{" "}
+                <strong>Off</strong> on the same page (it starts on Auto). Turn off the equalizer, headphone
+                profile and crossfeed.
               </li>
               <li>
                 Play a 44.1 kHz FLAC track and confirm the DAC displays{" "}
@@ -190,7 +198,8 @@ export default function BitPerfectMacGuidePage() {
                 switches immediately without opening Audio MIDI Setup.
               </li>
               <li>
-                Play a{" "}
+                Turn on <strong>DSD over PCM (DoP v1.1)</strong> in Settings ▸
+                Audio and play a{" "}
                 <Link href="/guides/dsd-dop-mac">
                   DSD64 (.dsf or .dff) track over DoP v1.1
                 </Link>
@@ -253,9 +262,8 @@ export default function BitPerfectMacGuidePage() {
                 <Link href="/features">Explore SonoKeep Features</Link>
               </h3>
               <p>
-                CoreAudio HAL, 12 built-in formats, Safe Tag Writing rollback
-                snapshots, Classical Works, CUE sheets, and 500k-track SQLite
-                WAL performance.
+                Twelve formats, tags you can put back, a view for classical music
+                and everything else SonoKeep does.
               </p>
             </article>
           </div>
