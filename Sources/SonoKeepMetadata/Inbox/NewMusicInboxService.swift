@@ -1847,10 +1847,14 @@ public final class NewMusicInboxService: @unchecked Sendable {
         var undoneBatch: [InboxFilingTransaction] = []
         var partlyUndone: [InboxFilingTransaction] = []
         var collectedErrors: [Error] = []
+        // Before the first album goes back: the last song that leaves can take the empty library folder with it.
+        var withoutFile = Set<String>()
+        for tx in batch {
+            withoutFile.formUnion(Self.placesWithoutFile(tx.sidecarMoves + tx.trackMoves, destinationRoot: tx.destinationRoot))
+        }
         for tx in batch.reversed() {
             // Looked up once for the whole album, before the first file moves.
             let places = Self.restorePlaces(for: tx.sidecarMoves + tx.trackMoves, fileManager: .default)
-            let withoutFile = Self.placesWithoutFile(tx.sidecarMoves + tx.trackMoves, destinationRoot: tx.destinationRoot)
             let sidecars = Self.undoMovesResiliently(
                 tx.sidecarMoves, places: places, withoutFile: withoutFile, destinationRoot: tx.destinationRoot, policy: policy
             )
