@@ -682,4 +682,51 @@ final class NewMusicInboxServiceTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: inboxDir.appendingPathComponent("01 First (2).wav")), Data("orig-song-1".utf8))
         XCTAssertEqual(try Data(contentsOf: inboxDir.appendingPathComponent("01 First (2).lrc")), Data("orig-lrc-1".utf8))
     }
+
+    func testUndoRefusesToDropRecordWhenDriveVanishedAndNewFileArrivedAtInboxPath() throws {
+        let fm = FileManager.default
+        let root = try TestAudioFixtures.makeTempDirectory(prefix: "InboxUndoVanishedCollider")
+        defer { try? fm.removeItem(at: root) }
+
+        let inboxDir = root.appendingPathComponent("Inbox/Album", isDirectory: true)
+        let driveMount = root.appendingPathComponent("ExternalDrive", isDirectory: true)
+        let hiddenDrive = root.appendingPathComponent("HiddenDrive", isDirectory: true)
+        try fm.createDirectory(at: inboxDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: driveMount, withIntermediateDirectories: true)
+
+        let song = inboxDir.appendingPathComponent("01 Track.wav")
+        try Data("filed-original".utf8).write(to: song)
+
+        let track = Track(filePath: song.path, format: .wav, title: "Track", artists: ["Art"], album: "Alb", albumArtists: ["Art"], trackNumber: 1)
+        let group = InboxAlbumGroup(
+            artist: "Art",
+            album: "Alb",
+            sourceDirectory: inboxDir,
+            tracks: [InboxTrackItem(track: track, sourceURL: song, proposedDestinationURL: song)]
+        )
+
+        let service = NewMusicInboxService()
+        let filed = try service.fileIntoLibrary(groups: [group], libraryRoot: driveMount, organizePattern: "%album%/%title%")
+        let tx = try XCTUnwrap(filed.first)
+
+        // External library drive vanishes AND a brand-new download arrives at the original Inbox path.
+        try fm.moveItem(at: driveMount, to: hiddenDrive)
+        try Data("brand-new-download".utf8).write(to: song)
+
+        // Undo MUST fail because the destination library drive is away, and MUST keep the undo record!
+        XCTAssertThrowsError(try service.undoLastFiling())
+        XCTAssertEqual(service.undoStackCount, 1)
+
+        // Also verify undoTransaction(id:) refuses while the drive is away.
+        XCTAssertThrowsError(try service.undoTransaction(id: tx.id))
+        XCTAssertEqual(service.undoStackCount, 1)
+
+        // Once the drive returns, Undo succeeds without overwriting the new download, restoring side-by-side!
+        try fm.moveItem(at: hiddenDrive, to: driveMount)
+        let undone = try service.undoLastFiling()
+        XCTAssertEqual(undone.count, 1)
+        XCTAssertEqual(service.undoStackCount, 0)
+        XCTAssertEqual(try Data(contentsOf: song), Data("brand-new-download".utf8))
+        XCTAssertEqual(try Data(contentsOf: inboxDir.appendingPathComponent("01 Track (2).wav")), Data("filed-original".utf8))
+    }
 }
