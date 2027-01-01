@@ -1,6 +1,6 @@
 # Report of the cloud runs for SonoKeep 1.1
 
-Branch `claude/all`. **Green on Mac and iPhone: 5b638639, the forty-ninth version (1 January).** After it only this report and the board changed.
+Branch `claude/all`. **Green on Mac and iPhone: 760d02fe, the fiftieth version (1 January, evening).** It is merged here; after it only this report and the board changed. The forty-ninth, 5b638639, was green too and is the one to go back to.
 Every line under "Proven" was built and run. What was only read says so.
 
 ## What changed for the user
@@ -23,6 +23,13 @@ Every line under "Proven" was built and run. What was only read says so.
 - *New in the forty-ninth version, iPhone:* the app no longer ends when memory gets short, the cover cache is emptied or a cover comes from the Mac while another one is being read. Add Music has one file picker, and Play Next in the queue moves the right song.
 - *iPad:* keys leave the page behind an open window alone, lyrics being timed are not lost, Command-F works again after Return, an upload survives a wider window, and deleting a playlist cannot close the window.
 - *Mac:* a dropped ZIP gets an answer, covers are found for albums with "CD 2" in the name, a bookmark no longer goes to the song that was paused for the radio, and an album filed with version 1.0 can be taken back. The queue and Library Health open on the page the menu asked for only once. The message after a scan is right, and the spectrogram no longer shows levels 4.3 dB too high.
+- *New in the fiftieth version, fourteen small repairs:*
+  - Undo of a move or a filing keeps the songs when their drive is away, names the place that is missing and does not take another file for the song.
+  - Opening a library waits while the app that had it open is still quitting. Bookmarks and loops stay with songs whose names have accents.
+  - A damaged album note, or an iTunes or Music library with an impossible number, no longer ends the app.
+  - A shortcut chosen in version 1.0 stays on its key on German, French and other keyboards.
+  - Albums measured by the Mac's own loudness scan no longer play 1.4 to 3 dB too loud.
+  - iPhone: Previous on a widget leaves the paused song alone while the radio plays.
 - *Paused,* the player wakes the Mac 4 to 5 times a second instead of 66 (measured in the lab, not on a Mac).
 
 ## What was proven, and how
@@ -56,11 +63,8 @@ Most random tests run the real code on Linux with stand-ins for Apple's parts. T
 - iPhone: One iPhone test was red once in three runs of the same code: the next song was not ready within 30 seconds after a jump. It did not come back in 150 tries, also with the machine fully busy (0.4 seconds at worst). The cause is not proven; at worst there would be a gap before the next song.
 - Putting files in order does not change only the capitals of a folder.
 - iPhone: a library that cannot be opened offers no backup. The Mac does.
-- *Ready, but not in:* fourteen small repairs, `claude/all-wip-last`. Undo while a drive is away, a library that is still locked, bookmarks of songs with accents, a damaged notes or iTunes file, old shortcuts on German and French keyboards, too much album gain on the Mac, Previous on a widget while the radio plays.
-  - Their check 7f534a67 was **green on the Mac and red on the iPhone**, by one test of 796: `testADownloadGoesOnWhenTheAppIsBack`. None of the repairs touches that code, and the test was green in the checks before. It gave a lost connection a fixed 0.4 seconds to arrive, which a busy machine can miss. That is the likely reason, read in the code, not proven.
-  - The test now waits for the lost connection itself. Nothing else changed. **The new check, 760d02fe, started at 20:48 on 1 January; its result was not known when this was written.** All of the repairs were read by a second reader. Green on both: this commit can be merged. Red: the forty-ninth version stays, and nothing is missing for Apple.
 
-## What the parts left for the next version (1 January, 20:50)
+## What the parts left for the next version (1 January, 22:40)
 
 "Green" means built and tested on the Mac and the iPhone. None of this is in the finished version unless it says so.
 
@@ -75,7 +79,7 @@ Most random tests run the real code on Linux with stand-ins for Apple's parts. T
 | G, sound | `claude/all-wip-sound-last` | rare clicks, the end of a song lost when the output runs much faster, 6.1 and 7.1 loudness, repeat from A to B, a faster equalizer | d842ec6b: **red on the Mac** because a new test found the lost end of a song, green on the iPhone. The repair came after it and is untested |
 | A, what came too late | `claude/all-wip-last-ready`, `claude/all-wip-last-search` | search with other apostrophes and quotation marks, a sync that ended at a file the Mac cannot send, long album notes; Undo for the equalizer's sliders | untested |
 
-Each branch has a file `LAST-` with its letter (`claude/all-wip-words` also `LAST-E-NEXT.md`) that names the commits. What the second team handed in is listed in `NEON-CHECK.md` on `claude/neon-check`. An earlier check of part A, d2a29fc1, failed the speed test for clicks on the Mac; 7f534a67, which holds the same repairs, passed it.
+Each branch has a file `LAST-` with its letter (`claude/all-wip-words` also `LAST-E-NEXT.md`) that names the commits. What the second team handed in is listed in `NEON-CHECK.md` on `claude/neon-check`. Two earlier checks of the same repairs were red: d2a29fc1 in the speed test for clicks on the Mac, and 7f534a67 in one iPhone test for a download. That test gave a lost connection a fixed 0.4 seconds to arrive; it now waits for the loss itself, and 760d02fe passed both.
 
 **Look at this before the website goes live:** versions 1.0 and 1.0.1 can remove lyrics stored inside a song file when they write its tags (read in the code, not tried on a Mac). 1.1 writes only what changed. The guide for leaving SonoKeep that is already on main says to turn that writing on and has no warning; the new pages have one.
 
@@ -85,6 +89,7 @@ Each branch has a file `LAST-` with its letter (`claude/all-wip-words` also `LAS
 
 - About 150 repairs came in between the evening of 30 December and the morning of the 31st. Nearly all were read by a second reader who tried to disprove them, but nobody has lived with them.
 - The parts touched most: the scan, the import, drives that come and go, the queue on the Mac, the sync.
+- The fiftieth version has fourteen more repairs. Every one was read by a second reader and the whole was built and tested, but nobody has used it. The keyboard shortcuts were not tried on a real German or French keyboard.
 - The forty-ninth version has about 18 more repairs and some thousand changed texts. It was built and tested, but nobody has seen the new texts on a screen. Look at the length in Sound & EQ, Workbench ▸ Duplicates, Travel Vault and the Studio on the iPhone.
 - Four repairs came in on 1 January, after the release builds below: covers, Auto-Tag, the song list, and the album page, which did not build with Xcode 27.3 on the owner's Mac. The test machines have an older Xcode, so only a build on that Mac proves the last one.
 - The release build of the Mac app for the store was made on 31 December for both kinds of Mac, with the store's sandbox. It opened its window and ran for 20 seconds without a crash, nothing more was tried with it.

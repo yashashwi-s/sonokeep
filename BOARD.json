@@ -1,7 +1,7 @@
 {
   "area": "all",
-  "updated": "2027-01-01T15:25:00Z",
-  "now": "The finished version is ready for Apple; one last check of small repairs is running.",
+  "updated": "2027-01-01T17:10:00Z",
+  "now": "The fiftieth version passed all tests and is ready for Apple; nothing is running.",
   "limits": {
     "at": "2027-01-01T13:31:17Z",
     "window": 29,
@@ -36,8 +36,8 @@
       "title": "The version for Apple, read once more with fresh eyes",
       "type": "test",
       "status": "done",
-      "note": "The forty-ninth version passed every test on the Mac and the iPhone and is ready for Apple. Fourteen more small repairs passed on the Mac, but one iPhone test failed, most likely because the test itself was too impatient; it is corrected and the check runs again tonight. If it passes they can come in, if not, this version stays as it is.",
-      "updated": "2027-01-01T15:25:00Z",
+      "note": "The fiftieth version passed every test on the Mac and the iPhone tonight and is ready for you to prepare for Apple. It has fourteen more small repairs, for example for Undo while a drive is away, albums that played too loud, and old shortcuts on German and French keyboards. Nobody has used it by hand yet, so please go through the short list in the report first.",
+      "updated": "2027-01-01T17:10:00Z",
       "commits": [
         "5b638639",
         "95077346",
@@ -64,7 +64,7 @@
       "type": "bug",
       "status": "testing",
       "note": "The wrong message after a scan is repaired in the finished version. For the next version are written: two phones that change the same tag, very long playlists, a Mac that remembers its queue and volume, and songs copied in while the app was closed. They passed on the Mac; on the iPhone three tests were wrong themselves and have to run again.",
-      "updated": "2027-01-01T15:25:00Z",
+      "updated": "2027-01-01T17:10:00Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -75,7 +75,7 @@
       "type": "feature",
       "status": "testing",
       "note": "Finding the right tags and covers for a whole album is written, for the next version. It passed all tests on the Mac and the iPhone this afternoon, but the corrections made after that still need a test. Nobody has seen its window yet.",
-      "updated": "2027-01-01T15:25:00Z",
+      "updated": "2027-01-01T17:10:00Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -107,8 +107,8 @@
       "title": "The sound, measured once more by a stranger",
       "type": "test",
       "status": "testing",
-      "note": "Most of the sound agrees with a new, independent reference, and two corrections are in the finished version. The repair for albums that play 1.4 to 3 dB too loud after the Mac's own scan is in the check that runs tonight. Rare clicks and a lost last moment of some songs are repaired for the next version, but that is not tested on a Mac yet.",
-      "updated": "2027-01-01T15:25:00Z",
+      "note": "Most of the sound agrees with a new, independent reference. Three corrections are in the finished version, also the one for albums that played 1.4 to 3 dB too loud after the Mac's own scan. Rare clicks and a lost last moment of some songs are repaired for the next version, but that is not tested on a Mac yet.",
+      "updated": "2027-01-01T17:10:00Z",
       "commits": [],
       "media": [],
       "comments": []
