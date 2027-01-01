@@ -1764,6 +1764,16 @@ public final class NewMusicInboxService: @unchecked Sendable {
         return places
     }
 
+    /// The library places without a file although the library is there. Asked before the first file moves back: when the last
+    /// one leaves, its empty folder goes too, and that can be the library folder itself. It would look like a drive that is away.
+    private static func placesWithoutFile(_ moves: [FileMoveRecord], destinationRoot: String?) -> Set<String> {
+        let fm = FileManager.default
+        return Set(moves.map(\.destinationPath).filter {
+            !fm.fileExists(atPath: $0)
+                && unavailableDestinationLocation(for: $0, destinationRoot: destinationRoot, fileManager: fm) == nil
+        })
+    }
+
     /// P1-A: Undoes a list of file moves resiliently, skipping entries already reverted on disk,
     /// restoring beside colliding files that arrived in the Inbox again, and collecting any
     /// remaining per-file failures instead of wedging the undo stack on the first error.
@@ -1771,6 +1781,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
     private static func undoMovesResiliently(
         _ moves: [FileMoveRecord],
         places: [String: String],
+        withoutFile: Set<String>,
         destinationRoot: String?,
         policy: TagWritePolicy
     ) -> (errors: [Error], back: Set<String>) {
@@ -1785,7 +1796,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
                 // Only fail and keep the undo record when the drive or library folder itself is away;
                 // a single file deleted or moved by the user must not block undoing this or earlier filings.
                 // What has the old name in the Inbox then is another file, a new download for example.
-                if let missingLocation = unavailableDestinationLocation(
+                if !withoutFile.contains(move.destinationPath), let missingLocation = unavailableDestinationLocation(
                     for: move.destinationPath,
                     destinationRoot: destinationRoot,
                     fileManager: fm
@@ -1839,11 +1850,12 @@ public final class NewMusicInboxService: @unchecked Sendable {
         for tx in batch.reversed() {
             // Looked up once for the whole album, before the first file moves.
             let places = Self.restorePlaces(for: tx.sidecarMoves + tx.trackMoves, fileManager: .default)
+            let withoutFile = Self.placesWithoutFile(tx.sidecarMoves + tx.trackMoves, destinationRoot: tx.destinationRoot)
             let sidecars = Self.undoMovesResiliently(
-                tx.sidecarMoves, places: places, destinationRoot: tx.destinationRoot, policy: policy
+                tx.sidecarMoves, places: places, withoutFile: withoutFile, destinationRoot: tx.destinationRoot, policy: policy
             )
             let songs = Self.undoMovesResiliently(
-                tx.trackMoves, places: places, destinationRoot: tx.destinationRoot, policy: policy
+                tx.trackMoves, places: places, withoutFile: withoutFile, destinationRoot: tx.destinationRoot, policy: policy
             )
             let txErrors = sidecars.errors + songs.errors
             collectedErrors.append(contentsOf: txErrors)
@@ -1895,11 +1907,12 @@ public final class NewMusicInboxService: @unchecked Sendable {
         }
 
         let places = Self.restorePlaces(for: tx.sidecarMoves + tx.trackMoves, fileManager: .default)
+        let withoutFile = Self.placesWithoutFile(tx.sidecarMoves + tx.trackMoves, destinationRoot: tx.destinationRoot)
         let sidecars = Self.undoMovesResiliently(
-            tx.sidecarMoves, places: places, destinationRoot: tx.destinationRoot, policy: policy
+            tx.sidecarMoves, places: places, withoutFile: withoutFile, destinationRoot: tx.destinationRoot, policy: policy
         )
         let songs = Self.undoMovesResiliently(
-            tx.trackMoves, places: places, destinationRoot: tx.destinationRoot, policy: policy
+            tx.trackMoves, places: places, withoutFile: withoutFile, destinationRoot: tx.destinationRoot, policy: policy
         )
         let txErrors = sidecars.errors + songs.errors
 
