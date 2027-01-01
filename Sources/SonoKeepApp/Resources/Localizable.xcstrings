@@ -349845,7 +349845,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Busca la edición que encaja con todas las canciones de un álbum. No se escribe nada hasta que lo aplicas."
+            "value": "Busca la edición que encaja con todas las canciones de un álbum. No se escribe nada hasta que la apliques."
           }
         },
         "fr": {
@@ -349892,7 +349892,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "MusicBrainz permite una petición por segundo. Tardará unos %@."
+            "value": "MusicBrainz permite una petición por segundo. Tardará aproximadamente %@."
           }
         },
         "fr": {
@@ -350039,7 +350039,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pas dans votre sélection : %@"
+            "value": "Pas dans votre sélection : %@"
           }
         },
         "ja": {
@@ -350057,7 +350057,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "不在你的选择中：%@"
+            "value": "不在所选内容中：%@"
           }
         }
       }
@@ -350303,7 +350303,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "MusicBrainz hat mehrmals hintereinander nicht geantwortet, darum wurde die Suche angehalten. Suche die übrigen Alben später noch einmal."
+            "value": "MusicBrainz hat mehrmals hintereinander nicht geantwortet, darum wurde die Suche angehalten. Suche später noch einmal nach den übrigen Alben."
           }
         },
         "en": {
@@ -350368,7 +350368,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Non inclus, car les fichiers ne sont pas disponibles pour le moment : %@"
+            "value": "Non inclus, car les fichiers ne sont pas disponibles pour le moment : %@"
           }
         },
         "ja": {
@@ -350397,7 +350397,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieses Album konnte nicht gesucht werden. Versuche es noch einmal."
+            "value": "Dieses Album konnte nicht nachgeschlagen werden. Versuche es noch einmal."
           }
         },
         "en": {
