@@ -2086,6 +2086,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
     internal private(set) var queueMutationRevision: UInt64 = 0
+    /// The queue of the last session was looked for. Before that the one of now must not take its place in the file.
+    var hasTakenKeptQueue = false
+    /// What is in the file of the queue, or on its way there.
+    var writtenQueue: (url: URL, queue: KeptQueue)?
     private var cachedQueueTrackIDSet: Set<UUID>?
     private var albumShuffleMetaTask: Task<Void, Never>?
     private var albumShuffleMetaGeneration: UInt64 = 0
@@ -2670,6 +2674,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         playbackEngine.setLibraryID(musicLibraryID)
         wireSubsystems()
         takeKeptPlayerSettings()
+        keepQueueAfterChanges()
         self.bootstrapTask = Task { [weak self] in
             guard let self else { return }
             await self.performBootstrap()
@@ -3521,6 +3526,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             await takeKeptOutput()
 
             await reloadTracksFromDatabase()
+            await takeKeptQueue()
             reviewPromptManager.updateLibraryTrackCount(nonSampleTrackCount)
             reviewPromptManager.recordAppActiveDay()
             AppCommandBridge.shared.delegate = self
@@ -3615,6 +3621,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             let hasMoved = await foldersFound.value
             if activeLibraryGeneration == launchGeneration {
                 if hasMoved { await reloadTracksFromDatabase() }
+                readWaveformOfWaitingSong()
                 startFolderWatchers()
                 // Audit #5: Run temp-file sweep & case-swap recovery at background priority with a 1-hour minimum age
                 // so startup never blocks walking a NAS or large spinning drive.
@@ -5638,7 +5645,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     /// Puts `track` on the player without playing it. Play goes on at `seconds`.
-    private func wait(in track: Track, at seconds: Double) {
+    func wait(in track: Track, at seconds: Double) {
         if let currentTrack { saveListeningState(of: currentTrack) }
         playbackCommandCount &+= 1
         cancelFadeOutAndStop(restoreVolume: true)

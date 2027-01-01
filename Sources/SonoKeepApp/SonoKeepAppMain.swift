@@ -338,6 +338,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
         }
         floatingMiniPlayerController?.close()
         appState?.savePlaceBeforeQuit()
+        appState?.keepQueue(atQuit: true)
         appState?.playbackEngine.shutDownForTermination()
         appState?.folderWatcher.stopAll()
         appState?.networkRendererDiscovery.stopDiscovery()
