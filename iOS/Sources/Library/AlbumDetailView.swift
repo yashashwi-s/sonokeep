@@ -1064,6 +1064,27 @@ private struct MobileAlbumNoteEditorSheet: View {
             && acquiredNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    /// The store keeps no more than this and cuts off the rest without a word.
+    private var isTooLong: Bool {
+        Self.length(noteText) > LocalAlbumNotesStore.maxNoteLength
+            || Self.length(acquiredNote) > LocalAlbumNotesStore.maxAcquiredNoteLength
+    }
+
+    private static func length(_ text: String) -> Int {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).count
+    }
+
+    /// "4,213 / 4,000", only when a text is too long to be saved.
+    @ViewBuilder
+    private func excess(of text: String, limit: Int) -> some View {
+        let length = Self.length(text)
+        if length > limit {
+            Text(verbatim: "\(length.formatted()) / \(limit.formatted())")
+                .font(.footnote.monospacedDigit())
+                .foregroundStyle(.red)
+        }
+    }
+
     init(
         album: GroupedAlbum,
         notesStore: LocalAlbumNotesStore,
@@ -1097,6 +1118,7 @@ private struct MobileAlbumNoteEditorSheet: View {
                 Section("Where Acquired") {
                     TextField("Record shop, Bandcamp, gift...", text: $acquiredNote, axis: .vertical)
                         .accessibilityLabel("Where acquired")
+                    excess(of: acquiredNote, limit: LocalAlbumNotesStore.maxAcquiredNoteLength)
                 }
 
                 Section("Personal Notes") {
@@ -1115,6 +1137,7 @@ private struct MobileAlbumNoteEditorSheet: View {
                                 .accessibilityHidden(true)
                         }
                     }
+                    excess(of: noteText, limit: LocalAlbumNotesStore.maxNoteLength)
                 }
 
                 if existingRecord != nil {
@@ -1138,7 +1161,7 @@ private struct MobileAlbumNoteEditorSheet: View {
                         else { saveNote(note: noteText, acquired: acquiredNote, failureTitle: String(localized: "Couldn't save this note")) }
                     }
                     .fontWeight(.semibold)
-                    .disabled(!hasEdits)
+                    .disabled(!hasEdits || isTooLong)
                 }
             }
             .confirmationDialog("Discard your note changes?", isPresented: $confirmDiscard, titleVisibility: .visible) {
