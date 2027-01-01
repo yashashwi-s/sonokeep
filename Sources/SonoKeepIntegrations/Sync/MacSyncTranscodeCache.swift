@@ -290,7 +290,7 @@ public actor MacSyncTranscodeCache {
         let metaURL = sidecarURL(forSourceSHA256: sourceContentSHA256)
         let exportedHash: String
         if let metaData = try? Data(contentsOf: metaURL),
-           let sidecar = try? JSONDecoder().decode(CacheSidecarMetadata.self, from: metaData),
+           let sidecar = try? JSONDecoder().decodeStored(CacheSidecarMetadata.self, from: metaData),
            sidecar.byteSize == diskSize,
            !sidecar.exportedContentSHA256.isEmpty {
             exportedHash = sidecar.exportedContentSHA256

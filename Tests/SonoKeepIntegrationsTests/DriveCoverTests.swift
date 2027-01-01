@@ -109,4 +109,26 @@ final class DriveCoverTests: XCTestCase {
         try Data(line.replacingOccurrences(of: "SIZE", with: "\(own.count)").utf8).write(to: journal)
         XCTAssertEqual(engine.readManifest(at: drive)?.coverPaths, ["Music/Artist/Album/cover.jpg"])
     }
+
+    /// Foundation ends the app over a damaged byte in the name of a field. The second copy of the list takes over, and in the
+    /// journal only the damaged line is passed over.
+    func testADamagedByteInTheListOfTheDrive() async throws {
+        let profile = profile()
+        try await sync(profile, [try song(cover: Self.red)])
+        let known = try XCTUnwrap(engine.readManifest(at: drive)).entries
+        XCTAssertEqual(known.count, 1)
+        let damaged = Data("{\"pro".utf8) + Data([0xC9]) + Data("file\":1}".utf8)
+        try damaged.write(to: drive.appendingPathComponent(PortableSyncManifest.filename))
+        XCTAssertEqual(engine.readManifest(at: drive)?.entries.keys.sorted(), known.keys.sorted())
+
+        try damaged.write(to: drive.appendingPathComponent(PortableSyncManifest.copyFilename))
+        XCTAssertNil(engine.readManifest(at: drive))
+        let size = try Data(contentsOf: coverOnDrive).count
+        let line = """
+        {"kind":"upsert","profileID":"\(profile.id.uuidString)","deviceKind":"usbDrive","trackID":"\(UUID().uuidString)",\
+        "coverPath":"Music/Artist/Album/cover.jpg","coverSize":\(size),"timestamp":"2026-12-29T10:00:00Z"}
+        """
+        try (damaged + Data("\n\(line)\n".utf8)).write(to: drive.appendingPathComponent(PortableSyncManifest.journalFilename))
+        XCTAssertEqual(engine.readManifest(at: drive)?.coverPaths, ["Music/Artist/Album/cover.jpg"])
+    }
 }

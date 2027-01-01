@@ -1395,7 +1395,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         let decoder = JSONDecoder()
         let fileSnapshot: MobileImplicitSessionSnapshot? = fileURL.flatMap { url in
             guard let fileData = try? Data(contentsOf: url) else { return nil }
-            return try? decoder.decode(MobileImplicitSessionSnapshot.self, from: fileData)
+            return try? decoder.decodeStored(MobileImplicitSessionSnapshot.self, from: fileData)
         }
         let defaultsSnapshot: MobileImplicitSessionSnapshot? = defaultsData.flatMap { data in
             try? decoder.decode(MobileImplicitSessionSnapshot.self, from: data)

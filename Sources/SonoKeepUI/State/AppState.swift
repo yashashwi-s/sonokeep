@@ -2502,7 +2502,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if !inMemory {
             let catalogURL = resolvedDir.appendingPathComponent("libraries.json")
             if let data = try? Data(contentsOf: catalogURL),
-               let doc = try? JSONDecoder().decode(LibraryCatalogDocument.self, from: data),
+               let doc = try? JSONDecoder().decodeStored(LibraryCatalogDocument.self, from: data),
                !doc.entries.isEmpty {
                 initialCatalogEntries = doc.entries
                 if let active = doc.entries.first(where: { $0.id == doc.activeLibraryID }) {

@@ -588,17 +588,12 @@ public final class SafeTagWriter: Sendable {
 
     private func mergeWALSnapshots(into tx: TagEditTransaction, txDir: URL, decoder: JSONDecoder) -> TagEditTransaction {
         let walURL = txDir.appendingPathComponent("snapshots.wal.jsonl")
-        guard let walData = try? Data(contentsOf: walURL), !walData.isEmpty,
-              let text = String(data: walData, encoding: .utf8) else {
-            return tx
-        }
+        guard let walData = try? Data(contentsOf: walURL) else { return tx }
         var merged = tx
         var existingIDs = Set(tx.snapshots.map(\.id))
-        for rawLine in text.split(separator: "\n", omittingEmptySubsequences: true) {
-            guard let lineData = rawLine.data(using: .utf8),
-                  let snap = try? decoder.decode(TagSnapshot.self, from: lineData) else {
-                continue
-            }
+        // A damaged line costs only itself, not what was noted about the other files.
+        for line in walData.split(separator: UInt8(ascii: "\n")) {
+            guard let snap = try? decoder.decodeStored(TagSnapshot.self, from: Data(line)) else { continue }
             if existingIDs.insert(snap.id).inserted {
                 merged.snapshots.append(snap)
             }
@@ -612,7 +607,7 @@ public final class SafeTagWriter: Sendable {
         let url = txDir.appendingPathComponent("transaction.json")
         let decoder = JSONDecoder()
         guard let data = try? Data(contentsOf: url),
-              let tx = try? decoder.decode(TagEditTransaction.self, from: data) else {
+              let tx = try? decoder.decodeStored(TagEditTransaction.self, from: data) else {
             return nil
         }
         return mergeWALSnapshots(into: tx, txDir: txDir, decoder: decoder)
@@ -634,7 +629,7 @@ public final class SafeTagWriter: Sendable {
         for entry in entries {
             let manifestURL = entry.appendingPathComponent("transaction.json")
             guard let data = try? Data(contentsOf: manifestURL),
-                  let tx = try? decoder.decode(TagEditTransaction.self, from: data) else {
+                  let tx = try? decoder.decodeStored(TagEditTransaction.self, from: data) else {
                 continue
             }
             loaded.append(mergeWALSnapshots(into: tx, txDir: entry, decoder: decoder))

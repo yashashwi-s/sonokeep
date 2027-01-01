@@ -979,9 +979,9 @@ public final class MobileIntentRouter: ObservableObject {
                 try? FileManager.default.removeItem(at: coordinatedURL)
                 return
             }
-            if let batch = try? JSONDecoder().decode([PendingWidgetCommand].self, from: data) {
+            if let batch = try? JSONDecoder().decodeStored([PendingWidgetCommand].self, from: data) {
                 drainedCommands = batch
-            } else if let single = try? JSONDecoder().decode(PendingWidgetCommand.self, from: data) {
+            } else if let single = try? JSONDecoder().decodeStored(PendingWidgetCommand.self, from: data) {
                 drainedCommands = [single]
             }
             try? FileManager.default.removeItem(at: coordinatedURL)
@@ -989,9 +989,9 @@ public final class MobileIntentRouter: ObservableObject {
 
         if coordinatorError != nil && drainedCommands.isEmpty && FileManager.default.fileExists(atPath: url.path) {
             if let data = try? Data(contentsOf: url) {
-                if let batch = try? JSONDecoder().decode([PendingWidgetCommand].self, from: data) {
+                if let batch = try? JSONDecoder().decodeStored([PendingWidgetCommand].self, from: data) {
                     drainedCommands = batch
-                } else if let single = try? JSONDecoder().decode(PendingWidgetCommand.self, from: data) {
+                } else if let single = try? JSONDecoder().decodeStored(PendingWidgetCommand.self, from: data) {
                     drainedCommands = [single]
                 }
             }

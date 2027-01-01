@@ -1,9 +1,9 @@
 import Foundation
 
 extension JSONDecoder {
-    /// For what stands in the library. A broken name in half-written JSON does not make the system's decoder throw, it ends the app
+    /// For what stands in the library or in a file of its own. A broken name in half-written JSON does not make the system's decoder throw, it ends the app
     /// ("try!" in Foundation), and that at every start. Such JSON is refused here like any other that can't be read.
-    func decodeStored<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
+    public func decodeStored<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
         guard Self.hasReadableTexts(data) else {
             throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "A text in the JSON is broken."))
         }

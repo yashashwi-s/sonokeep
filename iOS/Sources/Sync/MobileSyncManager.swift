@@ -4381,7 +4381,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         guard let data = try? Data(contentsOf: url) else { return nil }
         let dec = JSONDecoder()
         dec.dateDecodingStrategy = .millisecondsSince1970
-        return try? dec.decode(MobilePersistedSyncState.self, from: data)
+        return try? dec.decodeStored(MobilePersistedSyncState.self, from: data)
     }
 
     /// Returns when the state is on disk. For when iOS may end the app right after.

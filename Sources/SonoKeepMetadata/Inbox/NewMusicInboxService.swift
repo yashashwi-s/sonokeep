@@ -933,7 +933,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
         self.journalURL = journalURL
         if let journalURL,
            let raw = try? Data(contentsOf: journalURL),
-           let decoded = try? JSONDecoder().decode(SessionState.self, from: raw) {
+           let decoded = try? JSONDecoder().decodeStored(SessionState.self, from: raw) {
             var state = decoded
             // What did not move any more is still in the Inbox.
             state.batches = state.batches.map { $0.compactMap(Self.whatMoved) }.filter { !$0.isEmpty }
