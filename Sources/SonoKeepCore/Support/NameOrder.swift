@@ -29,6 +29,8 @@ public enum NameOrder {
         }
         let small = (UInt8(ascii: "a")...UInt8(ascii: "z")).map { String(UnicodeScalar($0)) }, large = small.map { $0.uppercased() }
         return isRising(["0", "1", "2", "9", "10", "a", "a0", "a2", "a10", "ab"]) && isRising(["9", "A"])
+            // In Greenlandic "K'" is a letter that stands at "q".
+            && (small + large).allSatisfy { isRising([$0 + "'z", $0 + "0"]) && isRising(["'" + $0, "0"]) }
             && zip(small, large).allSatisfy { isRising([$0 + "a", $1 + "b"]) && isRising([$1 + "a", $0 + "b"]) }
             && [(small, small), (large, small), (large, large)].allSatisfy { first, second in
                 isRising(first.flatMap { letter in [letter] + second.map { letter + $0 } })
