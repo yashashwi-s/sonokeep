@@ -3,7 +3,7 @@
 Branch `claude/all-wip-open`. The forty-ninth version (claude/all 82f6dddb) is joined since 18:55, by merge; the syntax of the changed files and all texts were checked, **this mixture was not built on a Mac**. **The one check ran on 0ac309df, before that, based on 92dbad20.**
 - iPhone (15:54): it builds; 800 tests, 3 of them red. No commit of the list for 1.1 has a red test of its own there.
   - `testSongsOfARemovedServerAreLeftOutOfTheQueue`, `testASongWithoutItsFileIsFetchedWhenItIsPlayed`: the fault was in the two tests: they let go of the server at once, and the player holds it only weakly. The app keeps it (`let openSubsonicStore` in `MobileAppContainer`), and the third test, which keeps it too, is green. Repaired after the check, **not run again**.
-  - `testLoudnessBGTaskBatchExpirationCompletesOnceAndGuardsRescheduling`: nothing here touches that code. By reading: the work runs at the lowest priority and has 30 seconds; the test machine was so busy (108 seconds for this class) that the limit came first. Most likely the machine, not proven.
+  - `testLoudnessBGTaskBatchExpirationCompletesOnceAndGuardsRescheduling`: the fault is in the test. It gave work of the lowest priority 30 seconds, and the limit came first. A model with the real function gives the same single red check when the work starts 31 seconds late. Repaired in 37aadfd2, **not run again**. That the machine was so late is inferred, not measured.
 - **Mac: green, build and all tests.** With that the commits of the list for 1.1 are green on the Mac and have no red test on the iPhone. That was on this branch; on another one they need their own check.
 (A first check was started by mistake on 71ac1c41 at 15:04 and stopped within a minute. It says nothing.)
 Every repair marked "doubted" was read by a second reader who tried to disprove it.
@@ -41,7 +41,7 @@ One check on real Macs for this branch. Nothing after 0ac309df was built, neithe
 ## Still open
 
 - **The window hesitates during a first scan.** The two commits above are only a part. What remains is macOS drawing each part, and a click that reads an album waits for the scan's saving (up to 0.19 s here).
-- The cause of the iPhone test that was once red.
+- **The cause of the iPhone test that was once red** (next song after a jump) is not found. Jumping itself is ruled out as far as a model with the real functions can show (5,000 rounds). Two causes are left: opening the song failed once, which ce08050e repairs, or opening it took more than 30 seconds, which it does not. If it comes back, let the test print the error and the time of opening.
 - iPhone: a damaged library can be saved, but not repaired on the phone, because the phone makes no regular backups.
 - iPhone: the page of a library that does not open says the file was not changed. On Linux, with a damaged beginning, the failed opening wrote the latest changes from the file beside it into the library. Seen once with plain SQLite, not with the app.
 - A removed song comes back at a Rescan the user asks for. That looks intended: the alert says its file stays on disk. With files of equal size and date it can still take the row of a deleted song when a date is in doubt, for example when a library was copied and added on the same day.
