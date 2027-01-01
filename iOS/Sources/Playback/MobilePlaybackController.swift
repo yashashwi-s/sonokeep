@@ -4234,6 +4234,21 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
     }
 
+    /// Every song the player would miss when its row were gone, with those that Undo in the queue brings back.
+    var songsInUse: Set<UUID> {
+        var songs = Set(queue.map(\.id))
+        if let playing = currentTrack { songs.insert(playing.id) }
+        if let held = activeAuditionSnapshot {
+            songs.formUnion(held.queue.map(\.id))
+            if let track = held.track { songs.insert(track.id) }
+        }
+        for step in undoStack + redoStack {
+            songs.formUnion(step.trackIDs)
+            songs.formUnion(step.leaving.map(\.id))
+        }
+        return songs
+    }
+
     /// A sync brought another file for this song. Returns `false` while the one before is played or ready to follow: it has to
     /// be opened again when the output changes.
     func takeNewFile(of song: Track) -> Bool {
