@@ -690,11 +690,15 @@ public final class MobileArtworkCache: @unchecked Sendable {
             if let existing = inFlightTints[sanitized] {
                 return existing
             }
+            // Another one means that a new cover came, and that the work under `sanitized` is not this one any more.
+            let generation = hashGenerationBySanitizedHash[sanitized, default: 0]
             let created = Task.detached(priority: .utility) { [weak self] () -> UIColor? in
                 guard let self else { return nil }
                 defer {
                     self.stateQueue.sync {
-                        _ = self.inFlightTints.removeValue(forKey: sanitized)
+                        if self.hashGenerationBySanitizedHash[sanitized, default: 0] == generation {
+                            _ = self.inFlightTints.removeValue(forKey: sanitized)
+                        }
                     }
                 }
                 guard let thumb = await self.loadImage(
@@ -707,7 +711,10 @@ public final class MobileArtworkCache: @unchecked Sendable {
                 guard let extracted = Self.extractSubtleDominantColor(from: cgImage) else {
                     return nil
                 }
-                self.tintCache.setObject(extracted, forKey: sanitized as NSString)
+                self.stateQueue.sync {
+                    guard self.hashGenerationBySanitizedHash[sanitized, default: 0] == generation else { return }
+                    self.tintCache.setObject(extracted, forKey: sanitized as NSString)
+                }
                 return extracted
             }
             inFlightTints[sanitized] = created
@@ -779,7 +786,6 @@ public final class MobileArtworkCache: @unchecked Sendable {
 
     /// Also for a cover that has just arrived from the Mac. Until then the song had none, or the old one of its file was shown.
     private func forgetInMemory(_ sanitized: String) {
-        tintCache.removeObject(forKey: sanitized as NSString)
         let prefix = "\(sanitized)@"
         // Cancelled further down, never in here: cancelling a task runs the cancel handler of the image it waits for at
         // once, and that one needs `stateQueue` as well.
@@ -816,6 +822,7 @@ public final class MobileArtworkCache: @unchecked Sendable {
         for task in tasksToCancel {
             task.cancel()
         }
+        tintCache.removeObject(forKey: sanitized as NSString)
         edgeSampleCache.removeObject(forKey: oldSampleKey as NSString)
         for key in keysToEvict {
             memoryCache.removeObject(forKey: key as NSString)
@@ -1047,7 +1054,7 @@ public final class MobileArtworkCache: @unchecked Sendable {
         if FileManager.default.fileExists(atPath: thumbURL.path),
            let decoded = await decodeDownscaledFromURL(thumbURL, maxPixelSize: maxPixelSize) {
             guard isStillCurrent() else { return nil }
-            storeInMemory(decoded, forKey: memoryKey)
+            storeInMemory(decoded, forKey: memoryKey, hash: sanitizedEffective, generation: startGeneration)
             return decoded
         }
         guard isStillCurrent() else { return nil }
@@ -1058,7 +1065,7 @@ public final class MobileArtworkCache: @unchecked Sendable {
            let decoded = await decodeDownscaledFromURL(originalURL, maxPixelSize: maxPixelSize) {
             guard isStillCurrent() else { return nil }
             writeThumbnailToDisk(decoded, to: thumbURL)
-            storeInMemory(decoded, forKey: memoryKey)
+            storeInMemory(decoded, forKey: memoryKey, hash: sanitizedEffective, generation: startGeneration)
             return decoded
         }
         guard isStillCurrent() else { return nil }
@@ -1073,7 +1080,7 @@ public final class MobileArtworkCache: @unchecked Sendable {
                 if let decoded = await decodeDownscaledFromData(cached.data, maxPixelSize: maxPixelSize) {
                     guard isStillCurrent() else { return nil }
                     writeThumbnailToDisk(decoded, to: thumbURL)
-                    storeInMemory(decoded, forKey: memoryKey)
+                    storeInMemory(decoded, forKey: memoryKey, hash: sanitizedEffective, generation: startGeneration)
                     return decoded
                 }
             }
@@ -1103,7 +1110,7 @@ public final class MobileArtworkCache: @unchecked Sendable {
                 if let decoded = await decodeDownscaledFromData(data, maxPixelSize: maxPixelSize) {
                     guard isStillCurrent() else { return nil }
                     if isKept { writeThumbnailToDisk(decoded, to: thumbURL) }
-                    storeInMemory(decoded, forKey: memoryKey)
+                    storeInMemory(decoded, forKey: memoryKey, hash: sanitizedEffective, generation: startGeneration)
                     return decoded
                 }
             }
@@ -1132,16 +1139,15 @@ public final class MobileArtworkCache: @unchecked Sendable {
         }
     }
 
-    private func storeInMemory(_ image: UIImage, forKey key: String) {
+    /// Not when another cover came for `sanitized` since: the old one would stay until the app is started again.
+    private func storeInMemory(_ image: UIImage, forKey key: String, hash sanitized: String, generation: Int) {
         let cost = Self.estimatedByteCost(for: image)
-        memoryCache.setObject(image, forKey: key as NSString, cost: cost)
-        if let atIdx = key.firstIndex(of: "@") {
-            let sanitized = String(key[..<atIdx])
-            stateQueue.sync {
-                cachedKeysBySanitizedHash[sanitized, default: []].insert(key)
-                if cachedKeysBySanitizedHash.count > 2_048 {
-                    pruneEvictedCachedKeysLocked()
-                }
+        stateQueue.sync {
+            guard hashGenerationBySanitizedHash[sanitized, default: 0] == generation else { return }
+            memoryCache.setObject(image, forKey: key as NSString, cost: cost)
+            cachedKeysBySanitizedHash[sanitized, default: []].insert(key)
+            if cachedKeysBySanitizedHash.count > 2_048 {
+                pruneEvictedCachedKeysLocked()
             }
         }
     }
