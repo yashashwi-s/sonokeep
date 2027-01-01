@@ -13,7 +13,7 @@ Every repair marked "doubted" was read by a second reader who tried to disprove 
 | Point | Commits | Proof so far |
 |---|---|---|
 | iPhone: a library that does not open can be shared as a copy | 71ac1c41 | copying ran on Linux, the page is only read; doubted |
-| The same copy also holds the old files that were kept at a repair (needs the line above) | 6bb3e76a | the real code on Linux, before: three files left out, after: all there. Not built for the iPhone, came after the check |
+| The same copy also holds the old files that were kept at a repair (needs the line above) | 6bb3e76a and 739abcb5 only together | the real code on Linux, before: three files left out, after: all there; doubted, one fault found (an unreadable old file stopped the whole copy) and repaired. Not built for the iPhone, came after the check |
 | Two phones change the same tag: the newest edit stays | bc42f017 | both tests failed before and pass on Linux; 5,400 random rounds without a loss; doubted with three phones, 300 histories: 0 wrong, 48 without the repair |
 | A playlist above about 35,000 songs syncs, old phones and old Macs as before | 124eea1c | 37,000, 60,000 and 200,000 songs on Linux; doubted with 142 cut pushes, nothing lost |
 | Message after a scan: "added or updated", a song that is back counts once (**is in the forty-ninth version**) | 0738954d | the real scan on Linux: 6 before, 5 after; doubted |
