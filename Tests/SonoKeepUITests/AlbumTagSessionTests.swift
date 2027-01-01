@@ -137,6 +137,28 @@ final class AlbumTagSessionTests: XCTestCase {
         XCTAssertEqual(session.albums.last?.state, .found)
     }
 
+    func testASearchDuringACoverDownloadStillGetsTheNewCover() async throws {
+        let (service, session) = await start(1)
+        let id = try XCTUnwrap(session.albums.first?.id)
+        var again: Task<Void, Never>?
+        service.instead = { [weak session] url in
+            guard url.contains("coverartarchive.org"), url.contains(AlbumTagService.id(0)) else { return nil }
+            await MainActor.run {
+                guard again == nil, let session else { return }
+                session.search(id, album: "Album 7", artist: "")
+                again = session.task
+            }
+            return nil
+        }
+        session.search()
+        let first = session.task
+        await first?.value
+        await again?.value
+        XCTAssertEqual(session.albums[0].plan?.release.title, "Album 7")
+        XCTAssertFalse(session.albums[0].isFetchingCover)
+        XCTAssertEqual(session.albums[0].cover?.data, AlbumTagService.picture)
+    }
+
     func testAReleaseThatFailedCanBePickedAgainAndASearchStartsAfresh() async throws {
         let (service, session) = await start(1)
         session.search()

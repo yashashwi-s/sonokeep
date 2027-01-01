@@ -168,7 +168,7 @@ struct AlbumTagView: View {
         case .failed(let reason):
             Text(reason).font(.caption2).foregroundStyle(palette.criticalTextColor).lineLimit(3)
         case .applied:
-            Label("Applied", systemImage: "checkmark").font(.caption2).foregroundStyle(palette.secondaryInk)
+            Label("Saved", systemImage: "checkmark").font(.caption2).foregroundStyle(palette.secondaryInk)
         case .found:
             if let fit = album.fit { ConfidenceScoreBar(score: fit.score) }
         }
@@ -328,7 +328,7 @@ struct AlbumTagView: View {
                     Color.clear.frame(width: 18, height: 1)
                     Text("Field").frame(width: 96, alignment: .leading)
                     Text("Current").frame(maxWidth: .infinity, alignment: .leading)
-                    Text("New").frame(maxWidth: .infinity, alignment: .leading)
+                    Text("New Value").frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(palette.secondaryInk)

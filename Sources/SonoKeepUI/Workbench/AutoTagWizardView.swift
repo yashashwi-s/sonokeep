@@ -512,7 +512,7 @@ public struct AutoTagWizardView: View {
                                 Text("").frame(width: 18)
                                 Text("Field").frame(width: 96, alignment: .leading)
                                 Text("Current").frame(maxWidth: .infinity, alignment: .leading)
-                                Text("New").frame(maxWidth: .infinity, alignment: .leading)
+                                Text("New Value").frame(maxWidth: .infinity, alignment: .leading)
                             }
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(palette.secondaryInk)
