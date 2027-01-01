@@ -31,6 +31,15 @@ final class SpectralFairnessTests: XCTestCase {
         )
     }
 
+    /// The spectrogram names levels in dBFS, so the loudest possible tone is 0 dB and not 4 dB.
+    func testTheSpectrogramReadsAFullScaleToneAsZero() {
+        let tone = (0..<88_200).map { Float(sin(2 * Double.pi * 1000 * Double($0) / 44_100)) }
+        let result = SpectralIntegrityAnalyzer().analyzePCM(
+            interleavedSamples: tone, channels: 1, sampleRate: 44_100, renderSpectrogram: false
+        )
+        XCTAssertEqual(result.cachedFramesDb.flatMap { $0 }.max() ?? -120, 0, accuracy: 0.3)
+    }
+
     /// Restored old records, radio (15 kHz), and early digital masters or 320 kbps files (20 kHz): it could be either.
     func testAWallThatHonestRecordingsHaveIsNoAccusation() {
         for rate in [44_100.0, 48_000] {
