@@ -1827,7 +1827,7 @@ public struct EQAndDSPView: View {
     }
 
     @discardableResult
-    private func persistLiveEQPresetNow(actionName: String = String(localized: "Edit Equalizer"), registerUndo: Bool = false) -> EQPreset? {
+    private func persistLiveEQPresetNow(actionName: String = String(localized: "Edit Equalizer"), registerUndo: Bool = true) -> EQPreset? {
         appState.commitRoutedEQEdit(
             preampDb: preampDb,
             graphicGainsDb: graphicGains,
