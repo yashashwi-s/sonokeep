@@ -156,6 +156,18 @@ final class SearchQueryParserTests: XCTestCase {
         XCTAssertTrue(SearchQueryParser.parse("\" - \"").matches(track: Track(filePath: "/music/a - b.flac")))
     }
 
+    func testCurlyQuotationMarksKeepWordsTogether() {
+        var track = Track(filePath: "/music/1.flac", title: "7\u{201D} Version", album: "Kind of Blue")
+        track.artists = ["Some Band"]
+        for query in ["album:\u{201C}Kind of Blue\u{201D}", "album:\u{201D}Kind of Blue\u{201D}", "\u{201C}Kind of Blue\u{201D} band",
+                      "\u{201E}Kind of Blue\u{201C}", "album:\u{201C}Kind of", "7\u{201D} Version", "\"7\u{201D} Version\"", "/7\u{201D}/",
+                      "-album:\u{201C}Blue of Kind\u{201D}"] {
+            XCTAssertTrue(SearchQueryParser.parse(query).matches(track: track), query)
+        }
+        XCTAssertFalse(SearchQueryParser.parse("album:\u{201C}Blue of Kind\u{201D}").matches(track: track))
+        XCTAssertFalse(SearchQueryParser.parse("\u{201C}Blue of Kind\u{201D}").matches(track: track))
+    }
+
     func testAllFieldScopesNumericRangesAndStarRatingShorthand() {
         let f = makeFixtures()
         let vEngine = VirtualTagEngine.shared
