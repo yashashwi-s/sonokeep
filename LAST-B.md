@@ -60,3 +60,13 @@ Older faults seen on the way, not repaired: Undo of such an order run a second t
 Read and decided:
 - `neon-library`, the new way of reading folders: left out. A second drive that goes away in the middle could look like an empty folder, and its songs as missing. The second team's faster comparison is refused: in Croatian, Bosnian and Serbian it sorts "lj" differently, and the library would then be called damaged. Our own form (above) asks the system which letters count as one.
 - `neon-speed`: most of it gains nothing in a library with 50,000 songs that are not alike; its long sorter and search are left out.
+
+## The second run, 1 January, from 18:52
+
+This run had no Swift compiler, so nothing here was built. It is reading, the merge itself and the results of older checks.
+
+**For part A: the repairs of the table "Safe for 1.1" fit on the forty-ninth version.** Taken with `git cherry-pick` one after the other on `claude/all` 48c8c6fd, all without a conflict, in this order: 3c62e6c3, bcb970f4, 39ad0727, e9844c44, 919cc47a, e075a9fb, adc553f2, a83bd3a4, 9d7d8994, 993ceb52, f3de6bbe, 2e9b4f23. In this combination they were **not built and not tested**, a check has to say it. Of the table only 72d7379a is in the forty-ninth version so far. `claude/all-wip-last` d2a29fc1 has six more of them, still without bcb970f4 and e9844c44.
+
+- **This whole branch and `claude/all`** join without a conflict too. Both changed the Inbox service, `AppState.swift` and the cover cache. In the joined Inbox service both changes stand side by side, and the cover cache is the one of this branch. Only read.
+- **Read once more by a stranger to the code, no fault found:** f3de6bbe, 2e9b4f23, 9d7d8994, and of the speed changes 176654f3, eaba85b9, a7109a2f and 88911392. Looked for: songs without an album at the end of a list from Z to A (the column is never empty), paths with letters that grow or shrink when made small, a standstill in the cover cache, several songs of one file in Undo.
+- **The try branch f175f494 was red on the Mac, green on the iPhone.** One test failed: `testColouredWaveformAndLettersShow`, "Letters beside the albums stays after Undo". acb9c207, which holds everything of f175f494 and a little more, passed the same test. Two Mac checks of 25 December failed at the same step in another way (nothing seen at all). That speaks for a page that was not ready yet when the test took its picture, not for a fault of this part. It is not proven, and the test was not changed.
