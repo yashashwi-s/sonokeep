@@ -49,4 +49,34 @@ final class LargeLibraryLookupSpeedTests: XCTestCase {
         }
         await database.close()
     }
+
+    func testEveryValueShowsTheCoverOfTheSameSong() async throws {
+        let database = try LibraryDatabase(url: folder.appendingPathComponent("library.sqlite"))
+        let sources = [LibrarySource(name: "A", rootPath: "/A"), LibrarySource(name: "B", rootPath: "/B")]
+        for source in sources { try await database.upsertSource(source) }
+        try await database.upsertTracks(songs(700, sources: [nil, sources[0].id, sources[1].id]))
+        let all = try await database.fetchAllTracks()
+        let fields: [(BrowserPaneField, (Track) -> [String])] = [
+            (.genre, { $0.genres }), (.albumArtist, { [$0.albumArtistDisplay] }), (.artist, { $0.artists }), (.album, { [$0.album] }), (.year, { _ in [] })
+        ]
+        for source in [nil, sources[0].id, UUID()] {
+            let found = try await database.fetchFacetRepresentativeArtwork(fields: fields.map(\.0), sourceID: source)
+            for (pane, (field, values)) in zip(found, fields) {
+                var expected: [String: (hash: String?, path: String?)] = [:]
+                func cover(_ song: Track) -> String? { song.artworkHash?.isEmpty == false ? song.artworkHash : nil }
+                let inOrder = all.filter { source == nil || $0.sourceID == source }.sorted { a, b in
+                    (cover(a) == nil) == (cover(b) == nil) ? a.filePath.utf8.lexicographicallyPrecedes(b.filePath.utf8) : cover(a) != nil
+                }
+                for song in inOrder {
+                    for value in values(song) where !PlainText.isBlank(value) && expected[value] == nil { expected[value] = (cover(song), song.filePath) }
+                }
+                XCTAssertEqual(Set(pane.keys), Set(expected.keys), "\(field)")
+                for (value, song) in expected {
+                    XCTAssertEqual(pane[value]?.hash, song.hash, "\(field) \(value)")
+                    XCTAssertEqual(pane[value]?.path, song.path, "\(field) \(value)")
+                }
+            }
+        }
+        await database.close()
+    }
 }
