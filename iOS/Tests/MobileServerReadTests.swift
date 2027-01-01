@@ -92,6 +92,170 @@ final class MobileServerReadTests: XCTestCase {
         return store
     }
 
+    private func newDefaults() throws -> UserDefaults {
+        try XCTUnwrap(UserDefaults(suiteName: "MobileServerReadTests-\(UUID().uuidString)"))
+    }
+
+    /// The servers and the player as the app makes them at its start, with what was saved before.
+    private func startApp(
+        _ defaults: UserDefaults, library: LibraryDatabase
+    ) -> (store: MobileOpenSubsonicStore, player: MobilePlaybackController) {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [SwitchedMusicServer.self]
+        let store = MobileOpenSubsonicStore(
+            userDefaults: defaults, cacheDirectory: folder.appendingPathComponent("Server", isDirectory: true),
+            urlSession: URLSession(configuration: config), networkClassProvider: { .wifi }, loadsSavedCatalog: false
+        )
+        let player = MobilePlaybackController(
+            database: library, engine: MobileAudioEngine(enableAudioSession: false), musicDirectoryURL: folder,
+            userDefaults: defaults, enableSystemIntegration: false, sessionStorageURL: sessionFile
+        )
+        player.musicServer = store
+        return (store, player)
+    }
+
+    private var sessionFile: URL { folder.appendingPathComponent("implicit-session.json") }
+
+    /// Starts a queue of a song from the first server, one of the library and one of a second server, and closes the app
+    /// while the last one plays. Returns the two servers.
+    private func leaveAQueue(_ defaults: UserDefaults, library: LibraryDatabase) async throws -> (first: UUID, second: UUID) {
+        let (store, player) = startApp(defaults, library: library)
+        let first = try store.addOrUpdateProfile(
+            name: "First", serverURL: "https://first.example.com", username: "listener", password: "secret"
+        )
+        let one = try await store.downloadSongForOffline(try song("one", suffix: "wav"))
+        let second = try store.addOrUpdateProfile(
+            name: "Second", serverURL: "https://second.example.com", username: "listener", password: "secret"
+        )
+        let two = try await store.downloadSongForOffline(try song("two", suffix: "wav"))
+        let file = folder.appendingPathComponent("Library.wav")
+        try FileManager.default.copyItem(at: URL(fileURLWithPath: one.filePath), to: file)
+        let own = Track(filePath: file.path, format: .wav, sampleRate: 8_000, bitDepth: 16, channels: 1,
+                        durationSeconds: 1, title: "Library", artists: ["Artist"], album: "Album")
+        try await library.upsertTracks([own])
+        await player.play(tracks: [one, own, two], startingAt: 2)
+        player.pausePlayback()
+        player.checkpointSession()
+        await player.waitForSavedSession()
+        player.stopPlayback()
+        await player.waitForSavedSession()
+        return (first.id, second.id)
+    }
+
+    /// Songs from a music server were gone from the queue after the app was started again.
+    func testSongsFromAServerAreInTheQueueAfterARestart() async throws {
+        let defaults = try newDefaults()
+        let library = try LibraryDatabase.inMemory()
+        _ = try await leaveAQueue(defaults, library: library)
+
+        // What is written down tells which songs these are, and nothing with which somebody else could sign in.
+        let saved = try String(contentsOf: sessionFile, encoding: .utf8)
+        XCTAssertTrue(saved.contains("serverSongs"))
+        for secret in ["secret", "listener", "example.com", "http", "password", "token", "salt"] {
+            XCTAssertFalse(saved.contains(secret), secret)
+        }
+
+        SwitchedMusicServer.isOff = true
+        let asked = SwitchedMusicServer.songRequests
+        let (store, player) = startApp(defaults, library: library)
+        defer { player.stopPlayback() }
+        await player.restoreLastSessionIfNeeded()
+        XCTAssertEqual(player.queue.map(\.title), ["one", "Library", "two"])
+        XCTAssertEqual(player.currentQueueIndex, 2)
+        XCTAssertEqual(player.currentTrack?.title, "two")
+        XCTAssertEqual(player.playbackStatus, .paused)
+        XCTAssertNil(player.lastPlaybackError)
+        XCTAssertEqual(SwitchedMusicServer.songRequests, asked, "Nothing is asked of a server at the start")
+        XCTAssertFalse(store.isServerInUse)
+    }
+
+    /// A song whose server was removed is left out, and the others keep their order and the place.
+    func testSongsOfARemovedServerAreLeftOutOfTheQueue() async throws {
+        let defaults = try newDefaults()
+        let library = try LibraryDatabase.inMemory()
+        let servers = try await leaveAQueue(defaults, library: library)
+        startApp(defaults, library: library).store.deleteProfile(servers.first)
+
+        let (_, player) = startApp(defaults, library: library)
+        defer { player.stopPlayback() }
+        await player.restoreLastSessionIfNeeded()
+        XCTAssertEqual(player.queue.map(\.title), ["Library", "two"])
+        XCTAssertEqual(player.currentQueueIndex, 1)
+        XCTAssertEqual(player.currentTrack?.title, "two")
+    }
+
+    /// The file of a song can be gone after a restart. The queue shows it all the same, and Play fetches it again.
+    func testASongWithoutItsFileIsFetchedWhenItIsPlayed() async throws {
+        let defaults = try newDefaults()
+        let library = try LibraryDatabase.inMemory()
+        _ = try await leaveAQueue(defaults, library: library)
+        try FileManager.default.removeItem(at: folder.appendingPathComponent("Server", isDirectory: true))
+
+        SwitchedMusicServer.isOff = true
+        let asked = SwitchedMusicServer.songRequests
+        let (_, player) = startApp(defaults, library: library)
+        defer { player.stopPlayback() }
+        await player.restoreLastSessionIfNeeded()
+        XCTAssertEqual(player.queue.map(\.title), ["one", "Library", "two"])
+        XCTAssertEqual(player.currentTrack?.title, "two")
+        XCTAssertNil(player.lastPlaybackError, "The start of the app is no moment for an error")
+        XCTAssertEqual(SwitchedMusicServer.songRequests, asked)
+
+        player.resumePlayback()
+        let isSaid = await eventually { player.lastPlaybackError != nil }
+        XCTAssertTrue(isSaid)
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertEqual(player.currentTrack?.title, "two")
+
+        SwitchedMusicServer.isOff = false
+        player.resumePlayback()
+        let isPlaying = await eventually { player.playbackStatus == .playing }
+        XCTAssertTrue(isPlaying)
+        XCTAssertNil(player.lastPlaybackError)
+        player.pausePlayback()
+
+        // The other song comes from the server that is not selected.
+        await player.playQueueIndex(0)
+        XCTAssertEqual(player.currentTrack?.title, "one")
+        XCTAssertNil(player.lastPlaybackError)
+        player.pausePlayback()
+        let path = try XCTUnwrap(player.queue.first?.filePath)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: path))
+    }
+
+    /// A queue saved by an older version has no songs of a server in it, and an older version reads the new one.
+    func testTheSavedQueueOfAnotherVersionIsRead() throws {
+        struct OlderSession: Codable {
+            let queueTrackIDs: [UUID]
+            let currentQueueIndex: Int
+            let elapsedSeconds: Double
+            let isShuffleEnabled: Bool
+            let repeatMode: RepeatMode
+            let activeSavedQueueID: UUID?
+            let queueSourceLabel: String?
+            let updatedAt: Date
+            var originalPositions: [Int]?
+            var shuffleMode: ShuffleMode?
+        }
+        let older = OlderSession(
+            queueTrackIDs: [UUID(), UUID()], currentQueueIndex: 1, elapsedSeconds: 7, isShuffleEnabled: false,
+            repeatMode: .all, activeSavedQueueID: nil, queueSourceLabel: "Album",
+            updatedAt: Date(timeIntervalSinceReferenceDate: 1_000)
+        )
+        let read = MobilePlaybackController.loadImplicitSessionSnapshot(
+            fileURL: nil, defaultsData: try JSONEncoder().encode(older)
+        )
+        XCTAssertEqual(read?.queueTrackIDs, older.queueTrackIDs)
+        XCTAssertEqual(read?.currentQueueIndex, 1)
+        XCTAssertNil(read?.serverSongs)
+
+        var newer = try XCTUnwrap(read)
+        newer.serverSongs = [MobileSavedServerSong(serverID: UUID(), fileName: "one.flac", song: try song("one"))]
+        let data = try JSONEncoder().encode(newer)
+        XCTAssertEqual(try JSONDecoder().decode(MobileImplicitSessionSnapshot.self, from: data), newer)
+        XCTAssertEqual(try JSONDecoder().decode(OlderSession.self, from: data).queueTrackIDs, older.queueTrackIDs)
+    }
+
     private func song(_ id: String, suffix: String = "flac") throws -> OpenSubsonicSong {
         let json = #"{"id":"\#(id)","title":"\#(id)","album":"Album","artist":"Artist","duration":1,"suffix":"\#(suffix)"}"#
         return try JSONDecoder().decode(OpenSubsonicSong.self, from: Data(json.utf8))
