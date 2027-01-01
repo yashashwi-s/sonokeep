@@ -30,16 +30,12 @@ Every repair marked "doubted" was read by a second reader who tried to disprove 
 | During a scan new songs leave the window to a click for a second | 65fa98b3 | green on the Mac, but it helps little: longest standstill after four clicks 996, 673, 1216, 905 ms before and 970, 575, 1128, 776 ms after, measured once |
 | iPhone: songs of a music server are in the queue after a restart | db4ec67e | the main test is green on the iPhone; two tests were wrong themselves, repaired but not run again. Fetching a lost file is therefore only read |
 | iPhone: offers to remove music that is no longer chosen | 959a1a04 and c4265e1f only together | the first one is green on the iPhone; doubted. The second one, after the check and only parsed, offers nothing when a smart playlist, "most played" or "recently added" is chosen |
+| Songs twice after pairing become one | 19fe3e3d | the real library and server code on Linux: plays 7 and 3 give 10 on both sides, 12 doubtful cases stay two rows; the iPhone part is only parsed. Known: the joined song has one file, so confirming a removal later removes the listener's own file |
 | Putting files in order changes the capitals of a folder | c3647e43 and d8505888 only together | c3647e43 is green on the Mac; doubted, one fault on case-sensitive drives repaired after the check (tested on Linux) |
-
-## Being worked on since 18:52 (please take something else)
-
-Songs twice after pairing.
 
 ## Still open
 
 - **The window hesitates during a first scan.** The two commits above are only a part. What remains is macOS drawing each part, and a click that reads an album waits for the scan's saving (up to 0.19 s here).
-- **Songs twice after pairing.** Cause found by reading: the phone had exactly the same file, the sync uses it, but saves a second row for it. Joining the rows is possible without deleting a file, but must first be proven for plays and the queue. Next version.
 - The cause of the iPhone test that was once red.
 - iPhone: a damaged library can be saved, but not repaired on the phone, because the phone makes no regular backups.
 - With files of equal size and date a removed song can come back at a Rescan, as today.
