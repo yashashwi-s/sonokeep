@@ -55,7 +55,9 @@ On this branch, **not for 1.1**, tried on Linux as far as it has no Apple parts 
 | f3de6bbe | a damaged byte in one of the app's own files no longer ends the app at every start | no speed; the notes about edited tags on Linux, the rest only read |
 | 2e9b4f23 | Undo of "Organize by Pattern" in a scan gives each song its own file again | no speed; before, two songs pointed at one file, with plays and playlists of the wrong one. Linux. Small and safe for 1.1 too, but rare |
 
-Ready, proven on Linux only, waits for a check on a Mac: an Undo of such an order that is run a second time after an error no longer moves files that are back already (2c676eb0 on `claude/next-wip-undo-twice`).
+Ready, proven on Linux only, waits for a check on a Mac: an Undo of such an order that is run a second time after an error no longer moves files that are back already (2c676eb0 on `claude/next-wip-undo-twice`). 97e180c5 there closes a gap of 2e9b4f23 that nothing in the app can reach today (tags and a chain of moves in one step). Both went through 11 cases of a second reader, each file checked by its sound.
+
+A second reader with a compiler tried to disprove f3de6bbe, 2e9b4f23 and 9d7d8994: they hold for everything a user can do today. Covers: 3,000 new covers in the middle of loading and 99,000 random calls, no old cover, none missing, nothing stuck. Still open from there: if a moved song was deleted on a connected drive and another file has its old name, Undo points the song at that file, as before.
 
 This branch joined with `claude/all` e77ae5f8: no conflicts, 66 of 67 tests of the Core pass on Linux; the last one fails there without these changes too (a file function that Linux has not).
 
