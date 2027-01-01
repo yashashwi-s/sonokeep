@@ -369,6 +369,31 @@ final class LibrarySafetyRegressionTests: XCTestCase {
         XCTAssertEqual(loopAfterMove?.trackPath, movedPath)
     }
 
+    func testDirectoryRenameRewritesCompatPlusDecomposableMixedPath() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let source = LibrarySource(name: "Music", rootPath: "/Volumes/LocalMusic")
+        try await db.upsertSource(source)
+
+        // Stored path combines compatibility U+2126 (Ω) with NFD Japanese voiced kana (か + U+3099).
+        let track = Track(
+            sourceID: source.id,
+            filePath: "/Volumes/LocalMusic/Ohm \u{2126}/Rock/か\u{3099}っこう/17.flac",
+            title: "CompatMixed"
+        )
+        try await db.upsertTrack(track)
+
+        // Rename passes compatibility U+2126 (Ω) with NFC がっこう.
+        let moved = try await db.updateTrackPathsForDirectoryRename(
+            sourceID: source.id,
+            oldPrefix: "/Volumes/LocalMusic/Ohm \u{2126}/Rock/がっこう",
+            newPrefix: "/Volumes/LocalMusic/Ohm \u{2126}/Rock/Renamed"
+        )
+        XCTAssertEqual(moved, 1)
+
+        let stored = try await db.fetchTrack(id: track.id)
+        XCTAssertEqual(stored?.filePath, "/Volumes/LocalMusic/Ohm \u{2126}/Rock/Renamed/17.flac")
+    }
+
     func testDirectoryRenameRelocateAndOfflineMatchUnicodeFormsAndPrivatePrefix() async throws {
         let db = try LibraryDatabase.inMemory()
         let cafeNFD = "/Volumes/Drive/Cafe\u{0301}"
