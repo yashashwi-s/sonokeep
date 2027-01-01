@@ -139,6 +139,25 @@ final class LookupServicesTests: XCTestCase {
         XCTAssertEqual(found.map(\.trackNumber), [3, 3, 3])
     }
 
+    /// Many tags of PCs name the disc in the album. No release has that name, so no cover and no song was found.
+    func testTheNumberOfADiscIsNoPartOfTheAlbumAskedFor() async throws {
+        let http = MockHTTPClient { request in
+            MockHTTPClient.jsonResponse(#"{"releases":[],"recordings":[]}"#, url: request.url)
+        }
+        let client = MusicBrainzClient(httpClient: http, minRequestInterval: 0)
+        for album in ["The Wall (CD 2)", "The Wall [Disc 1]", "The Wall - CD1", "The Wall"] {
+            _ = try await client.searchReleases(album: album, artist: "Pink Floyd")
+            _ = try await client.searchRecordings(title: "Hey You", album: album)
+        }
+        _ = try await client.searchReleases(album: "CD 2")
+        let asked = http.recordedRequests.compactMap { request in
+            request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }?.queryItems?.first { $0.name == "query" }?.value
+        }
+        XCTAssertEqual(asked.count, 9)
+        XCTAssertTrue(asked.prefix(8).allSatisfy { $0.contains("release:\"The Wall\"") }, asked.joined(separator: " | "))
+        XCTAssertEqual(asked.last, "release:\"CD 2\"")
+    }
+
     func testMusicBrainzIsAskedAgainWhenItIsBusy() async throws {
         let answers = LockedBox<[Int]>([503, 503, 200])
         let waits = LockedBox<[TimeInterval]>([])

@@ -2910,11 +2910,20 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
                 onSelectRadio: { routeMainWindow(to: .radio) },
                 onSelectJournal: { routeMainWindow(to: .listeningJournal) },
                 onFocusSearch: { routeMainWindow(to: .search) },
+                // A sheet belongs to the panel below it. Another panel would close it, and lines that are being set in
+                // time would be lost.
                 onOpenCommandPalette: {
+                    guard !workspace.hasOpenSheet else { return }
                     activeWindowSheet = (activeWindowSheet == .commandPalette) ? nil : .commandPalette
                 },
-                onToggleInspector: { cyclePanel() },
-                onOpenAudioLab: actions.onOpenEQ,
+                onToggleInspector: {
+                    guard !workspace.hasOpenSheet else { return }
+                    cyclePanel()
+                },
+                onOpenAudioLab: {
+                    guard !workspace.hasOpenSheet else { return }
+                    actions.onOpenEQ()
+                },
                 onToggleLove: {
                     if let track = state.currentTrack { actions.onToggleLove(track) }
                 },
@@ -2927,9 +2936,11 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
                     openWindow(id: MobileWindowID.nowPlaying)
                 },
                 onToggleLyrics: {
+                    guard !workspace.hasOpenSheet else { return }
                     selectedPanel = selectedPanel == .lyrics ? .upNext : .lyrics
                 },
                 onToggleQueue: {
+                    guard !workspace.hasOpenSheet else { return }
                     NotificationCenter.default.post(name: .sonoKeepMobileToggleQueue, object: windowID)
                 },
                 onOpenSettings: { routeMainWindow(to: .settings) },
@@ -2984,6 +2995,7 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
                     }
                 },
                 onJumpToPlayingTrack: {
+                    guard !workspace.hasOpenSheet else { return }
                     selectedPanel = .upNext
                     NotificationCenter.default.post(name: .sonoKeepMobileJumpToPlayingTrack, object: windowID)
                 }

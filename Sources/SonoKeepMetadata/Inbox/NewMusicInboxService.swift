@@ -938,9 +938,20 @@ public final class NewMusicInboxService: @unchecked Sendable {
             // What did not move any more is still in the Inbox.
             state.batches = state.batches.map { $0.compactMap(Self.whatMoved) }.filter { !$0.isEmpty }
             state.allTransactions = state.allTransactions.compactMap(Self.whatMoved)
+            // Version 1.0 had one library and did not name it. It is the one in the folder of this journal.
+            let onlyLibrary = journalURL.deletingLastPathComponent().standardizedFileURL.path
+            state.batches = state.batches.map { $0.map { Self.named($0, library: onlyLibrary) } }
+            state.allTransactions = state.allTransactions.map { Self.named($0, library: onlyLibrary) }
             let loaded = state
             stateLock.withLock { $0 = loaded }
         }
+    }
+
+    private static func named(_ filing: InboxFilingTransaction, library: String) -> InboxFilingTransaction {
+        guard filing.library == nil else { return filing }
+        var named = filing
+        named.library = library
+        return named
     }
 
     /// The part of a filing that was carried out before the app ended. Nil when nothing was.
