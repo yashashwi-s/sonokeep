@@ -81,7 +81,13 @@ enum MusicAppSongs {
     }
 
     static func song(for persistentID: UInt64, defaults: UserDefaults = .standard) -> UUID? {
-        (defaults.dictionary(forKey: key)?[String(persistentID)] as? String).flatMap(UUID.init(uuidString:))
+        lookup(defaults: defaults)(persistentID)
+    }
+
+    /// The list as it is now, for asking about many songs: every look into the settings reads all of it.
+    static func lookup(defaults: UserDefaults = .standard) -> @Sendable (UInt64) -> UUID? {
+        let all = defaults.dictionary(forKey: key) as? [String: String] ?? [:]
+        return { all[String($0)].flatMap(UUID.init(uuidString:)) }
     }
 }
 
