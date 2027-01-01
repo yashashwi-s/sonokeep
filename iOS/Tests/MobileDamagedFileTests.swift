@@ -284,12 +284,17 @@ final class MobileDamagedFileTests: XCTestCase {
         let version = LibraryDatabase.currentSchemaVersion
         let before = LibraryDatabase.preMigrationBackupURL(for: library, targetVersion: version)
         try Data("before the update".utf8).write(to: before)
+        // Rows that did not fit into a new file are only in the old one.
+        let kept = ["sonokeep-mobile.before-repair-2.sqlite", "sonokeep-mobile.before-repair.sqlite"]
+        for name in kept { try Data(name.utf8).write(to: folder.appendingPathComponent(name)) }
+        try Data("another library".utf8).write(to: folder.appendingPathComponent("other.before-repair.sqlite"))
         XCTAssertThrowsError(try LibraryDatabase(url: library))
 
         for _ in 1...2 {
             let made = LibraryFileCopy.make(of: library, in: copies)
             XCTAssertEqual(made.first?.lastPathComponent, library.lastPathComponent)
             XCTAssertTrue(made.contains { $0.lastPathComponent == before.lastPathComponent })
+            XCTAssertEqual(made.map(\.lastPathComponent).filter { $0.contains("before-repair") }, kept)
             XCTAssertEqual(try Data(contentsOf: XCTUnwrap(made.first)), damaged)
         }
         XCTAssertEqual(try Data(contentsOf: library), damaged, "The library stays as it is")
