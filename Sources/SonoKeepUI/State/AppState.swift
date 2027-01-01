@@ -9191,7 +9191,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                             replacedRows[whole.id] = existingFingerprints.first(where: { CanonicalPath.key($0.filePath) == key })?.id
                         }
                         let offlineIDs = existingFingerprints.filter { $0.isOffline || $0.sourceID == nil }.map(\.id)
+                        // Counted when they are saved.
+                        var returnedCount = 0
                         if !offlineIDs.isEmpty, let fetched = try? await db.fetchTracks(ids: offlineIDs) {
+                            returnedCount = fetched.count
                             for var existing in fetched {
                                 existing.isOffline = false
                                 if existing.sourceID == nil { existing.sourceID = source.id }
@@ -9199,7 +9202,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                                 try await flushIfBatchThresholdReached()
                             }
                         }
-                        skippedUnchangedCount += existingFingerprints.count
+                        skippedUnchangedCount += existingFingerprints.count - returnedCount
                         try await flushIfBatchThresholdReached()
                         continue
                     }
@@ -9297,9 +9300,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                            var existing = try? await db.fetchTrack(id: fp.id) {
                             existing.isOffline = false
                             if existing.sourceID == nil { existing.sourceID = source.id }
+                            // Counted when it is saved.
                             pendingBatch.append(existing)
+                        } else {
+                            skippedUnchangedCount += 1
                         }
-                        skippedUnchangedCount += 1
                         // New songs from before wait for their turn, and thousands of unchanged ones may follow.
                         try await flushIfBatchThresholdReached()
                         continue

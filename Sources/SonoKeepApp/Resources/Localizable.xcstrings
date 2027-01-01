@@ -152984,7 +152984,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Indexed %lld updated (%lld total) in %@"
+            "value": "%lld added or updated (%lld total) in %@"
           }
         },
         "es": {
@@ -153075,7 +153075,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Indexed %lld updated (%lld total) in %@. %@"
+            "value": "%lld added or updated (%lld total) in %@. %@"
           }
         },
         "es": {
