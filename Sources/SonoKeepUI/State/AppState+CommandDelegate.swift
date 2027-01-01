@@ -619,11 +619,15 @@ extension AppState {
     }
 
     public func handleOpenAlbum(artist: String?, album: String) async {
+        func quoted(_ name: String) -> String {
+            let plain = name.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+            return "\"\(plain)\""
+        }
         navigate(to: .allTracks)
         if let artist, !artist.isEmpty {
-            searchQuery = "artist:\"\(artist)\" album:\"\(album)\""
+            searchQuery = "artist:\(quoted(artist)) album:\(quoted(album))"
         } else {
-            searchQuery = "album:\"\(album)\""
+            searchQuery = "album:\(quoted(album))"
         }
     }
 
