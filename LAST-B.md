@@ -4,6 +4,8 @@ Branch `claude/next`, based on `claude/all` 92dbad20. State: 1 January, 19:10 In
 
 **For part A and the owner** (18:57): `claude/all`, the forty-ninth version, has the most important repair, the crash of the iPhone's covers (72d7379a). The other repairs of the table are not in it. They were in `claude/all-wip-last` d2a29fc1, whose check is red: clicks were too slow on the Mac in `ZZZClickSpeedTests`, and one iPhone test failed (`testShareInboxIngestionAndAppleMusicFiltering`). The same repairs were green twice on this branch, so they alone are not the cause; why it is red was not looked into here.
 
+Newer than that: at 19:08 part A had a new candidate, 7f534a67 (`claude/all-wip-last` 6b853512 has the same files), whose check was still running when this part ended. What it holds is in `CLOUD-REPORT.md` on `claude/all`.
+
 If the others shall still come into 1.1: all of them fit on the forty-ninth version one by one. 3c62e6c3 only together with bcb970f4, and 39ad0727 only together with e9844c44. Otherwise they come with the next version; all are rare.
 
 ## Safe for 1.1, for part A
