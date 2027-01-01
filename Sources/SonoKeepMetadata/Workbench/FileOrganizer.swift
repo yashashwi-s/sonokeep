@@ -539,7 +539,39 @@ public enum FileOrganizer {
             throw primaryError
         }
 
+        takeOverCapitalsOfFolders(moves, fileManager: fm)
         return completed
+    }
+
+    /// A drive that takes "Beatles" and "beatles" for one folder keeps the old name when songs move from one to the other.
+    /// So once they are there, the folder itself gets the new name, in one step: whatever happens, every song is found
+    /// under both names. A folder that also holds songs that were not moved keeps its name.
+    private static func takeOverCapitalsOfFolders(_ moves: [FileMoveRecord], fileManager fm: FileManager) {
+        var seen: Set<String> = []
+        var movedSongs: Set<String>?
+        for move in moves {
+            let old = URL(fileURLWithPath: move.sourcePath).deletingLastPathComponent().pathComponents
+            let new = URL(fileURLWithPath: move.destinationPath).deletingLastPathComponent().pathComponents
+            for index in old.indices.dropFirst() {
+                guard index < new.count, old[index].lowercased() == new[index].lowercased() else { break }
+                guard old[index] != new[index] else { continue }
+                let parent = NSString.path(withComponents: Array(new[..<index]))
+                let folder = NSString.path(withComponents: Array(new[...index]))
+                guard seen.insert(folder.lowercased()).inserted,
+                      let names = try? fm.contentsOfDirectory(atPath: parent),
+                      names.contains(old[index]), !names.contains(new[index]) else { continue }
+                let moved = movedSongs ?? Set(moves.map { $0.destinationPath.lowercased() })
+                movedSongs = moved
+                let songFormats = AudioFormat.directDistributionSupportedExtensions
+                let holdsOtherSongs = fm.enumerator(atPath: folder)?.contains { entry in
+                    guard let inside = entry as? String else { return false }
+                    let path = (folder as NSString).appendingPathComponent(inside)
+                    return songFormats.contains((inside as NSString).pathExtension.lowercased()) && !moved.contains(path.lowercased())
+                }
+                guard holdsOtherSongs == false else { continue }
+                _ = rename((parent as NSString).appendingPathComponent(old[index]), folder)
+            }
+        }
     }
 
     /// The folders of `dir` that do not exist yet, the outermost first.
@@ -701,6 +733,10 @@ public enum FileOrganizer {
             ))
             pruneEmptyDirectory(currentURL.deletingLastPathComponent())
         }
+        takeOverCapitalsOfFolders(
+            moves.map { FileMoveRecord(trackID: $0.trackID, sourcePath: $0.destinationPath, destinationPath: $0.sourcePath) },
+            fileManager: fm
+        )
 
         if let firstProblem { throw firstProblem }
         // Nothing is left to stop.

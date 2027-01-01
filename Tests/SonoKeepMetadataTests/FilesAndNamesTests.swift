@@ -34,6 +34,53 @@ final class FilesAndNamesTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: old), Data("music".utf8))
     }
 
+    /// "Beatles" becomes "beatles". On most drives that is one folder, and it kept its old name.
+    func testOnlyTheCapitalsOfAFolderChange() throws {
+        let albums = ["Help", "Revolver"]
+        func moves() throws -> [FileMoveRecord] {
+            try albums.map { album in
+                let old = folder.appendingPathComponent("Beatles/\(album)/One.mp3")
+                try fm.createDirectory(at: old.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data(album.utf8).write(to: old)
+                return FileMoveRecord(
+                    trackID: UUID(), sourcePath: old.path,
+                    destinationPath: folder.appendingPathComponent("beatles/\(album.uppercased())/One.mp3").path
+                )
+            }
+        }
+        let planned = try moves()
+        try XCTSkipUnless(
+            fm.fileExists(atPath: folder.appendingPathComponent("BEATLES").path),
+            "On this drive they are two folders"
+        )
+        let cover = folder.appendingPathComponent("Beatles/Help/cover.jpg")
+        try Data("cover".utf8).write(to: cover)
+
+        // One album stays as it is, so the folder of the artist does too.
+        let one = try FileOrganizer.executeMoves([planned[0]])
+        XCTAssertEqual(try names(in: folder), ["Beatles"])
+        XCTAssertEqual(try names(in: folder.appendingPathComponent("Beatles")), ["HELP", "Revolver"])
+        _ = try FileOrganizer.undoMoves(one)
+        XCTAssertEqual(try names(in: folder.appendingPathComponent("Beatles")), ["Help", "Revolver"])
+
+        let moved = try FileOrganizer.executeMoves(planned)
+        XCTAssertEqual(moved, planned)
+        XCTAssertEqual(try names(in: folder), ["beatles"])
+        XCTAssertEqual(try names(in: folder.appendingPathComponent("beatles")), ["HELP", "REVOLVER"])
+        XCTAssertEqual(try names(in: folder.appendingPathComponent("beatles/HELP")), ["One.mp3", "cover.jpg"])
+        for (album, move) in zip(albums, planned) {
+            XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: move.destinationPath)), Data(album.utf8))
+        }
+
+        // Undo, also a second time as after a crash in the middle.
+        for _ in 0..<2 {
+            _ = try FileOrganizer.undoMoves(moved)
+            XCTAssertEqual(try names(in: folder), ["Beatles"])
+            XCTAssertEqual(try names(in: folder.appendingPathComponent("Beatles")), ["Help", "Revolver"])
+            XCTAssertEqual(try Data(contentsOf: cover), Data("cover".utf8))
+        }
+    }
+
     /// Two albums, each one file with its sheet, lay in one folder and went into two. The sheets stayed behind, and without
     /// them an album is one long song for every other player.
     func testSheetsGoWithTheirAlbums() throws {
