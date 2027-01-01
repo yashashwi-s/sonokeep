@@ -4333,7 +4333,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 个核心标签"
+            "value": "%@ 个重要标签"
           }
         }
       }
@@ -5461,7 +5461,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 个滤波器"
+            "value": "%@ 个频段"
           }
         }
       }
@@ -5602,7 +5602,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 处帧更改"
+            "value": "%@ 处更改"
           }
         }
       }
@@ -10275,7 +10275,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 首虚拟曲目"
+            "value": "%@ 首曲目"
           }
         }
       }
@@ -10886,7 +10886,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ · %@ · 内存中"
+            "value": "%@ · %@ · 临时"
           }
         }
       }
@@ -15419,7 +15419,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在比较的 %2$@ 帧（%3$@）中，有 %1$lld 个采样不同。"
+            "value": "在比较的 %2$@ 个采样（%3$@）中，有 %1$lld 个采样不同。"
           }
         }
       }
@@ -15761,7 +15761,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld 个 foo_playcount 条目与资料库路径不匹配。"
+            "value": "%lld 个 foo_playcount 条目对应的文件不在你的资料库中。"
           }
         }
       }
@@ -15998,7 +15998,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已将 %lld 首专辑冷门佳作加入队列"
+            "value": "已将 %lld 首很少听的曲目加入队列"
           }
         }
       }
@@ -17051,19 +17051,19 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%2$lld枚のアルバムに%1$lld曲 · 100%%オフライン＆プライベート"
+            "value": "%2$lld枚のアルバムに%1$lld曲 · このMac内"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "앨범 %2$lld개의 로컬 트랙 %1$lld개 · 100%% 오프라인 및 비공개"
+            "value": "앨범 %2$lld개의 로컬 트랙 %1$lld개 · 이 Mac에 있음"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%2$lld 张专辑中的 %1$lld 首本地曲目 · 100%% 离线且私密"
+            "value": "%2$lld 张专辑中的 %1$lld 首曲目 · 100%% 存储在这台 Mac 上"
           }
         }
       }
@@ -19943,7 +19943,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已向参量均衡器添加 %lld 个谐振滤波器"
+            "value": "已向参量均衡器添加 %lld 个频段"
           }
         }
       }
@@ -25014,7 +25014,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 个核心标签"
+            "value": "1 个重要标签"
           }
         }
       }
@@ -25531,7 +25531,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 个滤波器"
+            "value": "1 个频段"
           }
         }
       }
@@ -25672,7 +25672,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 处帧更改"
+            "value": "1 处更改"
           }
         }
       }
@@ -27881,7 +27881,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 首虚拟曲目"
+            "value": "1 首曲目"
           }
         }
       }
@@ -28069,7 +28069,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "1. 输出设备配置文件（设为“交由流派决定”时除外）"
+            "value": "1. 输出设备规则（设为“使用流派规则”时除外）"
           }
         }
       }
@@ -30042,7 +30042,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "2. 按显示顺序首个匹配且已启用的流派规则"
+            "value": "2. 列表中第一条匹配且已启用的流派规则"
           }
         }
       }
@@ -30559,7 +30559,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "3. 保留的手动备用预设"
+            "value": "3. 手动预设"
           }
         }
       }
@@ -32533,7 +32533,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "A → B 音乐过渡、情绪与能量象限、每日专辑和本地制作名单关系图"
+            "value": "从一首歌到另一首歌的旅程、情绪与能量图、每日专辑和制作名单"
           }
         }
       }
@@ -36003,7 +36003,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "当前耳机 AutoEQ：%@"
+            "value": "耳机校正：%@"
           }
         }
       }
@@ -36144,7 +36144,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "当前路由："
+            "value": "当前规则："
           }
         }
       }
@@ -44200,7 +44200,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "所有运算符"
+            "value": "所有条件"
           }
         }
       }
@@ -49542,7 +49542,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "典藏与录音室墨色 · Studio Pass"
+            "value": "更多墨色 · Studio Pass"
           }
         }
       }
@@ -51171,7 +51171,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "封面已提取"
+            "value": "封面已存储"
           }
         }
       }
@@ -54353,7 +54353,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "音频流在第 %@ 帧含有非有限的 PCM 采样"
+            "value": "音频在第 %@ 帧含有无效采样"
           }
         }
       }
@@ -54868,7 +54868,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "认证令牌"
+            "value": "浏览器中的令牌"
           }
         }
       }
@@ -56829,7 +56829,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "逐位完全一致（前 %@ 帧）"
+            "value": "逐位完全一致（前 %@ 个采样）"
           }
         }
       }
@@ -59547,7 +59547,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "二进制 .fpl 播放列表和 foo_playcount XML 统计"
+            "value": "播放列表（.fpl）和来自 foo_playcount（XML）的播放次数"
           }
         }
       }
@@ -60064,7 +60064,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "高解析度 FLAC/DSD 逐位精确同步到文件夹，含 1000px 封面与 Playlists/*.m3u8"
+            "value": "高解析度 FLAC 和 DSD 文件原样拷贝，含 1000 px 封面和 Playlists 文件夹"
           }
         }
       }
@@ -60668,7 +60668,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "混合种子艺人及相近艺人的曲目。"
+            "value": "混合种子曲目的艺人及资料库中相似艺人的曲目。"
           }
         }
       }
@@ -62781,7 +62781,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "用种子曲目生成连续播放的电台。"
+            "value": "从种子曲目开始、连续播放的电台。"
           }
         }
       }
@@ -64418,7 +64418,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已比较帧数"
+            "value": "已比较采样数"
           }
         }
       }
@@ -65546,7 +65546,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "CUE 曲目仅存储到资料库"
+            "value": "CUE 曲目的编辑仅存储到资料库"
           }
         }
       }
@@ -65593,7 +65593,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "缓存：%@"
+            "value": "转换后的文件：%@"
           }
         }
       }
@@ -72517,7 +72517,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请选择曲目，以便在歌词工作室中同步歌词。"
+            "value": "请先选择曲目，然后即可在此为歌词设定时间。"
           }
         }
       }
@@ -74631,7 +74631,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "清除缓存"
+            "value": "删除转换后的文件"
           }
         }
       }
@@ -75900,7 +75900,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "清除种子曲目"
+            "value": "移除种子曲目"
           }
         }
       }
@@ -76182,7 +76182,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已清除 AAC 256 缓存"
+            "value": "已删除转换后的文件（AAC 256）"
           }
         }
       }
@@ -79264,7 +79264,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "色带"
+            "value": "颜色"
           }
         }
       }
@@ -83416,7 +83416,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "容器文件头完整性检查失败"
+            "value": "文件开头已损坏"
           }
         }
       }
@@ -84608,7 +84608,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "卷积 IR 已清除"
+            "value": "卷积文件已移除"
           }
         }
       }
@@ -84695,7 +84695,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "卷积 IR 出错"
+            "value": "卷积文件未载入"
           }
         }
       }
@@ -84742,7 +84742,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "卷积 IR 已载入"
+            "value": "卷积文件已载入"
           }
         }
       }
@@ -86621,7 +86621,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "核心"
+            "value": "主要"
           }
         }
       }
@@ -86668,7 +86668,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "核心元数据"
+            "value": "主要标签"
           }
         }
       }
@@ -86715,7 +86715,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "基本标签"
+            "value": "主要标签"
           }
         }
       }
@@ -86762,7 +86762,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "CoreAudio HAL 整数播放、独占模式、硬件采样率切换和 DSD DoP v1.1。"
+            "value": "比特完美播放、独占模式、自动切换采样率和 DSD（DoP v1.1）。"
           }
         }
       }
@@ -86997,7 +86997,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIP 中的 DEFLATE 流已损坏"
+            "value": "ZIP 归档已损坏"
           }
         }
       }
@@ -88266,7 +88266,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法将封面提取到文件夹。"
+            "value": "无法将封面存储到文件夹。"
           }
         }
       }
@@ -88548,7 +88548,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法为此文件生成声学指纹。"
+            "value": "无法根据声音识别此文件。"
           }
         }
       }
@@ -88642,7 +88642,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法导入 CUE 虚拟曲目。"
+            "value": "无法导入 CUE 表中的曲目。"
           }
         }
       }
@@ -88877,7 +88877,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法匹配播放列表文件。"
+            "value": "无法读取播放列表文件。"
           }
         }
       }
@@ -92778,7 +92778,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "创建数据库备份"
+            "value": "创建资料库备份"
           }
         }
       }
@@ -92825,7 +92825,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "立即备份数据库"
+            "value": "立即备份资料库"
           }
         }
       }
@@ -96765,7 +96765,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "解码正常"
+            "value": "播放正常"
           }
         }
       }
@@ -96812,7 +96812,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "DEFLATE 压缩失败"
+            "value": "无法压缩数据"
           }
         }
       }
@@ -98315,7 +98315,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "数据库已优化"
+            "value": "资料库已优化"
           }
         }
       }
@@ -98456,7 +98456,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "数据库出错：%@"
+            "value": "资料库出错：%@"
           }
         }
       }
@@ -98503,7 +98503,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已于 %@ 优化数据库。"
+            "value": "已于 %@ 优化资料库。"
           }
         }
       }
@@ -98926,7 +98926,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "解码失败：%@"
+            "value": "无法读取音频：%@"
           }
         }
       }
@@ -99255,7 +99255,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "解码正常（%lld）"
+            "value": "播放正常（%lld）"
           }
         }
       }
@@ -99302,7 +99302,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "解码正常。自 %@ 以来标签或封面有更改，但音频没有。"
+            "value": "播放正常。自 %@ 以来标签或封面有更改，但音频没有。"
           }
         }
       }
@@ -99349,7 +99349,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "解码正常。文件与 %@ 时相同。"
+            "value": "播放正常。文件与 %@ 时相同。"
           }
         }
       }
@@ -100148,7 +100148,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "交由流派决定"
+            "value": "使用流派规则"
           }
         }
       }
@@ -103203,7 +103203,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "检测到的截止频率"
+            "value": "声音截止于"
           }
         }
       }
@@ -103296,7 +103296,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "检测到的截止频率"
+            "value": "声音在此截止"
           }
         }
       }
@@ -104282,7 +104282,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "CoreAudio HAL 直接输出与独占模式"
+            "value": "USB DAC 与独占模式"
           }
         }
       }
@@ -106906,7 +106906,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "文稿名称必须为 1 到 80 个字符。"
+            "value": "名称必须为 1 到 80 个字符。"
           }
         }
       }
@@ -108066,7 +108066,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "拖入曲目作为电台种子"
+            "value": "拖入曲目即可开启电台"
           }
         }
       }
@@ -108254,7 +108254,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "双音频流等功率重叠已启用"
+            "value": "两首曲目以等功率重叠"
           }
         }
       }
@@ -115002,7 +115002,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "效果链为空 · 无 DSP 开销"
+            "value": "未添加效果"
           }
         }
       }
@@ -115284,7 +115284,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "启用卷积 IR"
+            "value": "打开卷积"
           }
         }
       }
@@ -115519,7 +115519,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "启用 ListenBrainz 提交"
+            "value": "将播放记录发送到 ListenBrainz"
           }
         }
       }
@@ -115566,7 +115566,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "启用 ListenBrainz 提交"
+            "value": "将播放记录发送到 ListenBrainz"
           }
         }
       }
@@ -115613,7 +115613,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "启用手动备用均衡器"
+            "value": "使用手动预设"
           }
         }
       }
@@ -116177,7 +116177,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "启用均衡器的手动备用预设"
+            "value": "使用均衡器的手动预设"
           }
         }
       }
@@ -117487,7 +117487,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "输入 AcoustID API 密钥以启用指纹查询。"
+            "value": "输入 AcoustID API 密钥，即可根据声音识别曲目。"
           }
         }
       }
@@ -118514,7 +118514,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "清除歌词"
+            "value": "删除歌词"
           }
         }
       }
@@ -118561,7 +118561,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "要清除内嵌歌词吗？"
+            "value": "要删除文件中的歌词吗？"
           }
         }
       }
@@ -119313,7 +119313,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "兑换令牌"
+            "value": "完成登录"
           }
         }
       }
@@ -119360,7 +119360,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在兑换…"
+            "value": "正在登录…"
           }
         }
       }
@@ -121087,7 +121087,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "应为 32 字节（256 位）PSK，实际收到 %lld 字节。"
+            "value": "配对密钥长度不正确（%lld 字节，应为 32 字节）。"
           }
         }
       }
@@ -121228,7 +121228,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "为输出设备指定的配置文件优先于流派规则，除非设为“交由流派决定”。"
+            "value": "输出设备的规则优先于流派规则，除非设为“使用流派规则”。"
           }
         }
       }
@@ -121597,7 +121597,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "导出音频完整性检查 CSV"
+            "value": "将结果导出为 CSV"
           }
         }
       }
@@ -123614,7 +123614,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "导出可验证的 ABX 比较日志"
+            "value": "导出 ABX 日志"
           }
         }
       }
@@ -123661,7 +123661,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "导出可验证日志…"
+            "value": "导出日志…"
           }
         }
       }
@@ -123849,7 +123849,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "导出可分享的年度回顾 PNG 卡片"
+            "value": "将年度回顾存储为可分享的图片"
           }
         }
       }
@@ -125446,7 +125446,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已阻止外部 URL"
+            "value": "已阻止外部链接"
           }
         }
       }
@@ -125587,7 +125587,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "将封面提取到曲目文件夹"
+            "value": "将封面存储到曲目所在文件夹"
           }
         }
       }
@@ -125634,7 +125634,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "提取到文件夹（%@）"
+            "value": "存储到文件夹（%@）"
           }
         }
       }
@@ -125681,7 +125681,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已提取%@。"
+            "value": "已存储 %@。"
           }
         }
       }
@@ -126104,7 +126104,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法选择 FFmpeg"
+            "value": "无法使用 FFmpeg"
           }
         }
       }
@@ -129578,7 +129578,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "移动已停止：%@"
+            "value": "文件已移回原处：%@"
           }
         }
       }
@@ -134847,7 +134847,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "主题收藏"
+            "value": "筛选的收藏"
           }
         }
       }
@@ -135317,7 +135317,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "面向 Rockbox 的文件夹同步，含 /Playlists/*.m3u8 和 cover.jpg"
+            "value": "适用于 Rockbox 的文件夹，含 Playlists 文件夹和 cover.jpg"
           }
         }
       }
@@ -138021,7 +138021,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "模糊匹配"
+            "value": "相似"
           }
         }
       }
@@ -144800,7 +144800,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "高解析度 FLAC/DSD 同步，含 800px 基线 JPEG 封面与相对路径播放列表"
+            "value": "高解析度 FLAC 和 DSD 文件、800 px JPEG 封面和播放列表"
           }
         }
       }
@@ -147471,7 +147471,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "ISO 226:2023 等响度曲线、NIOSH/WHO 听力暴露量、削波指示灯和 DAC 音量微调"
+            "value": "低音量时增强低音和高音、听力暴露量、削波指示灯和音量微调"
           }
         }
       }
@@ -150515,7 +150515,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "内存数据库"
+            "value": "临时资料库"
           }
         }
       }
@@ -152866,7 +152866,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "文件夹增量同步到 U 盘"
+            "value": "仅将新增或更改的内容拷贝到 U 盘"
           }
         }
       }
@@ -156079,7 +156079,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "AIFF 签名无效（应为“FORM”）"
+            "value": "这不是 AIFF 文件（缺少“FORM”）"
           }
         }
       }
@@ -156173,7 +156173,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "DSDIFF 签名无效（应为“FRM8”）"
+            "value": "这不是 DSDIFF 文件（缺少“FRM8”）"
           }
         }
       }
@@ -156220,7 +156220,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "DSF 签名无效（应为“DSD ”）"
+            "value": "这不是 DSF 文件（缺少“DSD ”）"
           }
         }
       }
@@ -156267,7 +156267,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "FLAC 签名无效（应为“fLaC”，实为“%@”）"
+            "value": "这不是 FLAC 文件（应为“fLaC”，实为“%@”）"
           }
         }
       }
@@ -156361,7 +156361,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Monkey's Audio 签名无效（应为“MAC ”）"
+            "value": "这不是 Monkey’s Audio 文件（缺少“MAC ”）"
           }
         }
       }
@@ -156408,7 +156408,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ogg 容器签名无效（应为“OggS”）"
+            "value": "这不是 Ogg 文件（缺少“OggS”）"
           }
         }
       }
@@ -156549,7 +156549,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "WAV 签名无效（应为“RIFF”）"
+            "value": "这不是 WAV 文件（缺少“RIFF”）"
           }
         }
       }
@@ -156596,7 +156596,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "WavPack 签名无效（应为“wvpk”）"
+            "value": "这不是 WavPack 文件（缺少“wvpk”）"
           }
         }
       }
@@ -156643,7 +156643,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIP 中央目录签名无效"
+            "value": "ZIP 归档已损坏：无法读取其目录"
           }
         }
       }
@@ -157113,7 +157113,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%2$@ 中的 %1$@ 流无效或已损坏。"
+            "value": "%2$@ 中的 %1$@ 音频已损坏。"
           }
         }
       }
@@ -160897,7 +160897,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "钥匙串操作失败，OSStatus %@。"
+            "value": "钥匙串报告错误 %@。"
           }
         }
       }
@@ -160944,7 +160944,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "钥匙串操作失败，状态为 %@。"
+            "value": "钥匙串报告错误 %@。"
           }
         }
       }
@@ -161272,7 +161272,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "保持峰值"
+            "value": "最高峰值"
           }
         }
       }
@@ -162447,7 +162447,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last.fm 已授权"
+            "value": "已登录 Last.fm"
           }
         }
       }
@@ -162682,7 +162682,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last.fm 令牌兑换失败"
+            "value": "无法登录 Last.fm"
           }
         }
       }
@@ -164797,7 +164797,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "资料库完整性正常"
+            "value": "资料库一切正常"
           }
         }
       }
@@ -164844,7 +164844,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "资料库完整性警告"
+            "value": "资料库存在问题"
           }
         }
       }
@@ -165119,7 +165119,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "“仅限资料库”会将编辑保留在 SonoKeep 中。如果打开文件写入，SonoKeep 会在更改标签前存储快照。"
+            "value": "“仅限资料库”会将编辑保留在 SonoKeep 中。如果打开“安全标签写入”，SonoKeep 会在更改标签前存储快照。"
           }
         }
       }
@@ -165307,7 +165307,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "“仅限资料库”模式已打开。要将文件移到废纸篓，请在“设置”中关闭该模式。"
+            "value": "“仅限资料库”模式已打开。要将文件移到废纸篓，请在“设置”▸“通用”中打开“安全标签写入”。"
           }
         }
       }
@@ -166481,7 +166481,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "资料库元数据匹配"
+            "value": "相似标签"
           }
         }
       }
@@ -170118,7 +170118,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未联网查询 AccurateRip，已计算本地校验和"
+            "value": "在这台 Mac 上计算的校验和，未与 AccurateRip 比对"
           }
         }
       }
@@ -170440,7 +170440,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "用无爆音的升余弦测试音，找出耳道共振峰、声道不平衡，以及因佩戴密封不佳造成的超低频衰减。"
+            "value": "播放轻柔的测试音，找出耳机中过响的音高、左右声道差异和缺失的超低频。"
           }
         }
       }
@@ -172695,7 +172695,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法进行响度匹配：缺少已测量的母带指纹，且至少有一首曲目没有 ReplayGain 标签。电平差异可能使盲听结果产生偏差。"
+            "value": "无法匹配响度，因为并非两首曲目都有响度测量值或 ReplayGain 标签。如果其中一首更响，可能会影响你的判断。"
           }
         }
       }
@@ -175647,7 +175647,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "MUSIC/ 根目录、600px 基线 JPEG 封面与兼容 Walkman 的相对路径 M3U8 播放列表"
+            "value": "MUSIC 文件夹、600 px JPEG 封面和适用于 Walkman 的播放列表"
           }
         }
       }
@@ -176962,7 +176962,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "手动备用"
+            "value": "手动预设"
           }
         }
       }
@@ -177009,7 +177009,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "手动备用（优先级 3）"
+            "value": "手动预设（优先级 3）"
           }
         }
       }
@@ -177056,7 +177056,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "手动备用预设"
+            "value": "手动预设"
           }
         }
       }
@@ -179095,7 +179095,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "通过设备端音频指纹匹配此 Mac 上的曲目（已分析 %@ 首，共 %@ 首）。"
+            "value": "根据曲目的声音特征挑选（已分析 %@ 首，共 %@ 首）。"
           }
         }
       }
@@ -180992,7 +180992,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "将播放统计合并到保留的副本"
+            "value": "将播放次数、评分和喜爱合并到保留的副本"
           }
         }
       }
@@ -182307,7 +182307,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "迷你播放器使用普通窗口层级"
+            "value": "迷你播放器未始终置顶"
           }
         }
       }
@@ -185065,7 +185065,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "情绪与能量象限"
+            "value": "情绪与能量"
           }
         }
       }
@@ -185206,7 +185206,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "情绪与能量象限控制板"
+            "value": "情绪与能量区域"
           }
         }
       }
@@ -185488,7 +185488,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "更多播放控制（播放速度、书签、自动化）"
+            "value": "更多播放控制（播放速度、书签、循环、睡眠定时器）"
           }
         }
       }
@@ -186851,7 +186851,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "要将 %1$@移到“%2$@”下并重命名吗？SonoKeep 会存储快照，你可以在“快照”中撤销。"
+            "value": "要将 %1$@移到“%2$@”下并重命名吗？SonoKeep 会存储快照，你可以在“快照与撤销”中撤销。"
           }
         }
       }
@@ -186868,7 +186868,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Move and rename %lld %@ under “%@”? A snapshot will be recorded so you can undo from Snapshots."
+            "value": "Move and rename %lld %@ under “%@”? You can undo this in Snapshots & Undo."
           }
         },
         "es": {
@@ -186898,7 +186898,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "要将 %1$lld 个文件移到“%3$@”下并重命名吗？SonoKeep 会存储快照，你可以在“快照”中撤销。"
+            "value": "要将 %1$lld 个文件移到“%3$@”下并重命名吗？SonoKeep 会存储快照，你可以在“快照与撤销”中撤销。"
           }
         }
       }
@@ -189864,7 +189864,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "原生 CoreAudio 转换失败（%@），且未安装 ffmpeg"
+            "value": "转换失败（%@），且未安装 FFmpeg"
           }
         }
       }
@@ -190005,7 +190005,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "原生编解码器解码正常（%@ 帧）"
+            "value": "从头到尾没有错误（%@ 个采样）"
           }
         }
       }
@@ -193998,7 +193998,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未载入 IR"
+            "value": "未载入文件"
           }
         }
       }
@@ -197535,7 +197535,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "尚未配置流派路由规则。在下方添加流派后，均衡器即可随曲目自动切换。"
+            "value": "还没有流派规则。在下方添加流派后，均衡器即可随曲目自动切换。"
           }
         }
       }
@@ -199461,7 +199461,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "尚无便携设备同步记录。"
+            "value": "尚未同步。"
           }
         }
       }
@@ -202314,7 +202314,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未配置"
+            "value": "未选择"
           }
         }
       }
@@ -204848,7 +204848,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "路径重映射（可选，WINDOWS 到 MACOS）"
+            "value": "音乐已移到新路径（可选）"
           }
         }
       }
@@ -210107,7 +210107,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "OpenSubsonic 桥接（可选）"
+            "value": "OpenSubsonic 服务器"
           }
         }
       }
@@ -210859,7 +210859,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "以当前或所选曲目为种子，打开 SonoKeep 电台。"
+            "value": "以当前或所选曲目开启 SonoKeep 电台。"
           }
         }
       }
@@ -211047,7 +211047,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "运算符"
+            "value": "条件"
           }
         }
       }
@@ -211376,7 +211376,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "优化数据库"
+            "value": "优化资料库"
           }
         }
       }
@@ -213301,7 +213301,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "输出设备不支持 DoP 所需的经验证 24 位有符号整数格式"
+            "value": "此输出设备不支持 DoP 所需的 24 位格式。"
           }
         }
       }
@@ -219819,7 +219819,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选取 Mac 或外置驱动器上的文件夹。文件会在原位置建立索引。"
+            "value": "选取 Mac 或外置驱动器上的文件夹。文件保留在原位置。"
           }
         }
       }
@@ -223953,7 +223953,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "播放或选择任意曲目，即可在本地资料库中探索专辑压片、合作者、厂牌和年代关联。"
+            "value": "播放或选择任意曲目，即可查看其专辑的各个版本、参与的音乐人、厂牌，以及资料库中同年代的音乐。"
           }
         }
       }
@@ -225403,7 +225403,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在播放有损压缩的源文件。"
+            "value": "文件本身就是有损格式。"
           }
         }
       }
@@ -232242,7 +232242,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "优先级 1：输出设备“%@”的配置文件已明确停用此设备的 EQ。你的手动预设（%@）会保留。"
+            "value": "优先级 1：输出设备“%@”的规则关闭了均衡器。你的手动预设（%@）会保留。"
           }
         }
       }
@@ -232259,7 +232259,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Priority 1: Output device profile for “%@” selected “%@”, overriding genre rules and the manual fallback (%@)."
+            "value": "Priority 1: The rule for the output “%@” chose “%@”. It comes before genre rules and your manual preset (%@)."
           }
         },
         "es": {
@@ -232289,7 +232289,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "优先级 1：输出设备“%@”的配置文件选择了“%@”，优先于流派规则和手动备用（%@）。"
+            "value": "优先级 1：输出设备“%@”的规则选择了“%@”，优先于流派规则和手动预设（%@）。"
           }
         }
       }
@@ -238183,7 +238183,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "原始标签检查器直接从磁盘上的音频文件读取精确的容器帧（ID3v2、Vorbis Comments、MP4 原子、APEv2、RIFF）。"
+            "value": "原始标签检查器会原样显示音频文件中写入的标签（ID3v2、Vorbis Comments、MP4 atoms、APEv2、RIFF）。"
           }
         }
       }
@@ -238841,7 +238841,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "只读的 Swinsian 3 Library.sqlite 数据库"
+            "value": "Swinsian 3 的资料库（Library.sqlite）"
           }
         }
       }
@@ -239216,7 +239216,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "以只读方式读取 Library.sqlite（评分、播放次数、喜爱、播放列表）。"
+            "value": "从 Library.sqlite 读取评分、播放次数、喜爱的歌曲和播放列表。不会更改 Swinsian 的文件。"
           }
         }
       }
@@ -240243,7 +240243,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "重新连接离线文件夹、恢复快照、验证数据库完整性以及联系支持。"
+            "value": "重新连接文件夹、撤销标签更改、检查资料库以及联系支持。"
           }
         }
       }
@@ -242326,7 +242326,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "CoreAudio 转换会覆盖源文件，因此已停止：%@"
+            "value": "转换会覆盖原始文件，因此未写入任何内容：%@"
           }
         }
       }
@@ -242373,7 +242373,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "格式转换会覆盖源文件，因此已停止：%@"
+            "value": "转换会覆盖原始文件，因此未写入任何内容：%@"
           }
         }
       }
@@ -242656,7 +242656,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未为“%@”写入播放统计"
+            "value": "未写入“%@”的评分和播放次数"
           }
         }
       }
@@ -242891,7 +242891,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正则表达式匹配或捕获组"
+            "value": "文本中与正则表达式匹配的部分"
           }
         }
       }
@@ -246738,7 +246738,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "移除参量频段 %lld"
+            "value": "移除频段 %lld"
           }
         }
       }
@@ -247772,7 +247772,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "重命名/移动文件（已回滚）"
+            "value": "重命名/移动文件（已撤销）"
           }
         }
       }
@@ -248289,7 +248289,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在本地生成竖屏、方形或宽屏 PNG 摘要"
+            "value": "将年度回顾存储为图片：竖屏、方形或宽屏"
           }
         }
       }
@@ -249229,7 +249229,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "替换分配"
+            "value": "替换快捷键"
           }
         }
       }
@@ -250544,7 +250544,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "报告的延迟（%lld 个采样）超过干声补偿缓冲区；已锁定为 100%% 湿声。"
+            "value": "延迟（%lld 个采样）过长，无法混入干声；已锁定为 100%% 湿声。"
           }
         }
       }
@@ -256831,7 +256831,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "规则运算符"
+            "value": "规则条件"
           }
         }
       }
@@ -257629,7 +257629,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已替换字符"
+            "value": "已更改名称"
           }
         }
       }
@@ -266216,7 +266216,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scrobble、元数据查询令牌、抓轨校验和自动化。"
+            "value": "Scrobble、标签来源、抓轨校验和自动化。"
           }
         }
       }
@@ -268091,7 +268091,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "以所选或正在播放的曲目为种子，开启声学电台或元数据电台"
+            "value": "从所选或正在播放的曲目开启声学电台或元数据电台"
           }
         }
       }
@@ -268185,7 +268185,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "种子曲目位置，空"
+            "value": "未选择种子曲目"
           }
         }
       }
@@ -270064,7 +270064,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在左侧选择一个种子，然后点按“预览”或“播放合辑”。"
+            "value": "在左侧选择曲目、艺人或专辑，然后点按“预览”或“播放合辑”。"
           }
         }
       }
@@ -279303,7 +279303,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "六个常用音色控制。点按“应用到均衡器”即可听到效果：每个控制都会向你的均衡器添加一个滤波器，必要时电平会略微降低，以免提升造成失真。点按“重置为平直”可移除这些滤波器。"
+            "value": "六个常用音色控制。点按“应用到均衡器”即可听到效果：每个控制都会向你的均衡器添加一个频段，必要时电平会略微降低，以免提升造成失真。点按“重置为平直”可移除这些频段。"
           }
         }
       }
@@ -286438,7 +286438,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法存储来源"
+            "value": "无法存储文件夹设置"
           }
         }
       }
@@ -287277,7 +287277,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "尚未扫描频谱完整性。"
+            "value": "尚未检查此曲目的频谱。"
           }
         }
       }
@@ -287512,7 +287512,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "频谱图色带"
+            "value": "频谱图颜色"
           }
         }
       }
@@ -288170,7 +288170,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "按分隔符拆分并按索引选取"
+            "value": "拆分文本并取其中一段（0 为第一段）"
           }
         }
       }
@@ -290048,7 +290048,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "启动局域网服务器"
+            "value": "启动服务器"
           }
         }
       }
@@ -294082,7 +294082,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "电台流 URL（https://…）"
+            "value": "电台地址（https://…）"
           }
         }
       }
@@ -294364,7 +294364,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "数据流未产生任何可解码帧"
+            "value": "无法从文件中读取任何音频"
           }
         }
       }
@@ -294645,7 +294645,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "从注释中移除 URL、抓轨软件水印、音量标准化数据块和填充内容。"
+            "value": "从注释字段中移除网址、抓轨软件留下的说明、音量数据和多余空格。"
           }
         }
       }
@@ -297931,7 +297931,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在 %lld 个已收起的本地版本间切换"
+            "value": "在此专辑的 %lld 个版本间切换"
           }
         }
       }
@@ -299898,7 +299898,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "同步歌词工作室（.lrc）"
+            "value": "同步歌词工作室"
           }
         }
       }
@@ -300227,7 +300227,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "语法有效"
+            "value": "表达式有效"
           }
         }
       }
@@ -302623,7 +302623,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "储存空间上限"
+            "value": "离线随行库空间"
           }
         }
       }
@@ -306885,7 +306885,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这也会从此 Mac 移除购入信息。"
+            "value": "这也会删除你关于这张专辑购入渠道的备注。"
           }
         }
       }
@@ -308684,7 +308684,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "音色过渡"
+            "value": "声音相似"
           }
         }
       }
@@ -310704,7 +310704,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "兑换令牌"
+            "value": "完成登录"
           }
         }
       }
@@ -313282,7 +313282,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "“%@”的曲目编号问题（第 %lld 张碟）"
+            "value": "“%@”中需要检查的曲目编号（第 %lld 张碟）"
           }
         }
       }
@@ -315664,7 +315664,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "离线随行库空间预算（GB）"
+            "value": "离线随行库占用的设备空间（GB）"
           }
         }
       }
@@ -316556,7 +316556,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIP 中的 DEFLATE 流被截断"
+            "value": "ZIP 归档不完整"
           }
         }
       }
@@ -321621,7 +321621,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法识别的文件格式（应为 %@，实际为 %@）。"
+            "value": "文件类型不正确（应为 %@，实际为 %@）。"
           }
         }
       }
@@ -321668,7 +321668,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 中的音频文件头无法识别或已损坏"
+            "value": "无法读取 %@。文件可能已损坏，或不是音频文件。"
           }
         }
       }
@@ -322084,7 +322084,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "不支持的 URL 方案：%@（应为 sonokeep://）"
+            "value": "SonoKeep 无法打开此类链接：%@（必须以 sonokeep:// 开头）"
           }
         }
       }
@@ -323064,7 +323064,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "最多允许 4 个不重复的可用工具栏命令。"
+            "value": "最多可为工具栏选择 4 个不同的命令。"
           }
         }
       }
@@ -329881,7 +329881,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "每周（168 小时）"
+            "value": "每周"
           }
         }
       }
@@ -330579,7 +330579,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法启动 Wi-Fi 同步服务器"
+            "value": "无法启动 Wi-Fi 同步"
           }
         }
       }
@@ -333962,7 +333962,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "除非你选择写入标签，否则音乐文件保持只读。"
+            "value": "除非你选择写入标签，否则音乐文件不会更改。"
           }
         }
       }
@@ -334103,7 +334103,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "你在本地播放最多的曲目"
+            "value": "你播放最多的曲目"
           }
         }
       }
@@ -334197,7 +334197,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "“%1$@”的 ZIP CRC-32 不匹配（应为 %2$@，实为 %3$@）"
+            "value": "ZIP 归档中的“%1$@”已损坏（校验和应为 %2$@，实为 %3$@）"
           }
         }
       }
@@ -334244,7 +334244,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIP 归档已损坏（中央目录超出归档长度）"
+            "value": "ZIP 归档已损坏：其目录与内容不符"
           }
         }
       }
@@ -334291,7 +334291,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIP 中央目录条目被截断"
+            "value": "ZIP 归档已损坏：其目录不完整"
           }
         }
       }
@@ -334338,7 +334338,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIP DEFLATE 流超出安全展开上限（可能是 ZIP 炸弹）"
+            "value": "ZIP 归档解压后会异常庞大，因此未解压"
           }
         }
       }
@@ -334385,7 +334385,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIP 归档“%@”超出 8 GB 的解压安全上限"
+            "value": "ZIP 归档“%@”解压后会超出 8 GB 的上限"
           }
         }
       }
@@ -334432,7 +334432,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIP 归档“%@”缺少中央目录结束记录"
+            "value": "ZIP 归档“%@”已损坏或不完整"
           }
         }
       }
@@ -334479,7 +334479,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIP 归档“%@”过小，可能不完整"
+            "value": "ZIP 归档“%@”已损坏：文件过小"
           }
         }
       }
@@ -334573,7 +334573,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIP 归档中“%@”的压缩比异常（可能是 ZIP 炸弹）"
+            "value": "ZIP 归档中的“%@”解压后会异常庞大，因此未解压"
           }
         }
       }
@@ -334620,7 +334620,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIP 归档中的“%@”试图写到目标文件夹之外（Zip-Slip）"
+            "value": "ZIP 归档包含不安全的路径：“%@”"
           }
         }
       }
@@ -334714,7 +334714,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIP 归档使用了不安全的绝对路径：“%@”"
+            "value": "ZIP 归档包含不安全的路径：“%@”"
           }
         }
       }
@@ -334855,7 +334855,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "0 字节文件"
+            "value": "文件为空"
           }
         }
       }
@@ -336546,7 +336546,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "永久调整音频增益需要 ffmpeg"
+            "value": "永久更改文件音量需要 FFmpeg"
           }
         }
       }
@@ -336593,7 +336593,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "ffmpeg 永久增益调整失败：%@"
+            "value": "FFmpeg 无法更改文件的音量：%@"
           }
         }
       }
@@ -336640,7 +336640,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在 PATH 或 /opt/homebrew/bin 中未找到 ffmpeg；请安装 ffmpeg 以编码 %@。"
+            "value": "未找到 FFmpeg。请先安装，再转换为 %@。"
           }
         }
       }
@@ -343292,7 +343292,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在已索引的制作名单中没有找到关联。"
+            "value": "在制作名单中没有找到关联。"
           }
         }
       }
@@ -343476,7 +343476,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在为制作名单建立索引"
+            "value": "正在读取制作名单"
           }
         }
       }
@@ -348132,7 +348132,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "6 段音色调校台、EqualizerAPO 文本导入与导出、耳道共振扫频"
+            "value": "六个音色控制、EqualizerAPO 导入与导出，以及耳道共振查找"
           }
         }
       }
