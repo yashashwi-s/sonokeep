@@ -25,7 +25,7 @@ Every repair marked "doubted" was read by a second reader who tried to disprove 
 | Point | Commits | Proof so far |
 |---|---|---|
 | The Mac remembers shuffle, repeat, volume, mute, output | db84e123 and 9ece47c3 | logic on Linux; doubted, one fault found and repaired. An output never used before starts at half the slider |
-| The Mac remembers queue, song and place, paused | a51ebede and afe0817c (need the line above) | 16 tests and the real file with stand-ins on Linux |
+| The Mac remembers queue, song and place, paused | a51ebede and afe0817c (need the line above), then eec5a27e | the first two are green on the Mac; doubted, one rare fault (the queue of a second library whose drive was away at the start) repaired in the last commit, shown on Linux, not built for the Mac |
 | Songs copied in while the app was closed; a renamed song stays the same song | c3f5305f, 0e3660fc and 202638ff only together | random changes compared with Rescan on Linux; doubted, three faults found and repaired |
 | During a scan new songs leave the window to a click for a second | 65fa98b3 | green on the Mac, but it helps little: longest standstill after four clicks 996, 673, 1216, 905 ms before and 970, 575, 1128, 776 ms after, measured once |
 | iPhone: songs of a music server are in the queue after a restart | db4ec67e | the main test is green on the iPhone; two tests were wrong themselves, repaired but not run again. Fetching a lost file is therefore only read |
