@@ -2,9 +2,9 @@
 
 The finished version is still the forty-ninth, 5b638639 on `claude/all`, green on the Mac and the iPhone. It can go to Apple as it is.
 
-Here are small repairs on top of it. They were collected on `claude/all-wip-last-ready`, and the same state goes to `claude/all-wip-last` for one full check.
+Small repairs on top of it were collected on `claude/all-wip-last-ready`. **The one check of this evening runs on 7f534a67** (started at 18:57). It has the repairs in the table. `claude/all-wip-last` has the same files as 7f534a67, so its newest commit needs no check of its own.
 
-**For the run at 20:45:** read the check of the newest commit on `claude/all-wip-last` that has no [skip ci]. Green on the Mac AND the iPhone: merge it into `claude/all` (keep the BOARD.json there), write the new number into CLOUD-REPORT.md and ticket LAST-1, and take the repairs below out of "Ready, but not in". If only the speed test `ZZZClickSpeedTests` is red, a busy test machine is likely but not proven: `claude/all` stays as it is. Anything else red: it stays too.
+**For the run at 20:45:** read `refs/cloud-results/7f534a67df7b26e19b4f1e3ced736bb148f9a992/mac` and `/iphone`. Green on the Mac AND the iPhone: merge 7f534a67 (not the newer state of `claude/all-wip-last-ready`) into `claude/all`, keep the BOARD.json there, write the new number into CLOUD-REPORT.md and ticket LAST-1, and take these repairs out of "Ready, but not in". If anything is red, also if it is only the speed test `ZZZClickSpeedTests`, `claude/all` stays as it is.
 
 | Repair | Proof so far |
 |---|---|
@@ -15,9 +15,8 @@ Here are small repairs on top of it. They were collected on `claude/all-wip-last
 | Shortcut from version 1.0 on German and French keyboards | read by a second reader, the mapping tried with 200,000 random keyboards in Python; never built |
 | Album gain of the Mac's own loudness scan, up to 3 dB too much before (f09ba469) | measured on Linux, built on the Mac inside another branch whose run was red for another test |
 | iPhone: Previous on a widget while the radio plays | see its commit |
-| iPhone: a long album note was cut off without a word; now Save waits until it fits | only read |
 
-**Came after the check of 7f534a67 had started, so not in it.** They wait for the next version: a search finds "Don’t" when "Don't" is typed, and a copied "Artist - Title" (43bab8f8); curly quotation marks keep words together in a search (86c7a313). Both ran on Linux with tests that failed before, never on a Mac. iPhone sync: a file the Mac cannot send, shared by 20 or more songs of a CUE album, no longer ends every sync before the music after it (ef6b3ad0; the real scheduler ran on Linux, its iPhone test never ran). 3db6dba3 is not in that check either.
+**Came after the check of 7f534a67 had started, so not in it.** They wait for the next version: a search finds "Don’t" when "Don't" is typed, and a copied "Artist - Title" (43bab8f8); curly quotation marks keep words together in a search (86c7a313). Both ran on Linux with tests that failed before, never on a Mac. iPhone sync: a file the Mac cannot send, shared by 20 or more songs of a CUE album, no longer ends every sync before the music after it (ef6b3ad0; the real scheduler ran on Linux, its iPhone test never ran). iPhone: a long album note was cut off without a word, now Save waits until it fits (3db6dba3, only read).
 
 ## Left out on purpose
 - e409e05c (end of the last song with a linear-phase room correction file): while nothing plays, the page would show the delay of the old file after a new one is chosen. It needs `(nextKernel ?? kernel)?.framesToPeak` first. Next version.
@@ -27,4 +26,4 @@ Here are small repairs on top of it. They were collected on `claude/all-wip-last
 - Mac, next version: a second built-in equalizer preset that is changed overwrites the earlier "Custom" one without a word. Dragging a tab in Customize onto the one below does nothing, the arrows work. Both only read.
 - iPad, next version: ⌘← while the radio plays sends the paused song back to its beginning, as the widget did.
 - iPhone sync, next version: 20 different files in a row that the Mac cannot send still end every sync there. Music that the sync found in a linked folder cannot be played after the folder is unlinked (only read).
-- On `claude/all-wip-last-search`, for the next version, never built. Search on the Mac: "Miles Davis - So What" finds nothing because of the dash, "don't" misses "Don’t", and the command palette finds "Björk" only with the ö. Equalizer: moving a slider changes the chosen preset at once, and only the parametric bands can be undone; there the sliders can be undone too.
+- On `claude/all-wip-last-search`, never built: the command palette finds "Björk" when "bjork" is typed, a shortcut opens an album with a quotation mark in its name, and the sliders of the equalizer can be undone (today a slider changes the chosen preset at once and for good). Its changes to the search parser are done better in 43bab8f8.
