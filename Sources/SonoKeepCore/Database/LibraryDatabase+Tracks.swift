@@ -911,17 +911,18 @@ extension LibraryDatabase {
         guard !matchingRawAlbums.isEmpty else { return [] }
 
         // 2. Fetch full Track rows for all matching raw album strings in chunked IN clauses.
+        //    The first two conditions change nothing in the result. They let SQLite use the index of the albums.
         var results: [Track] = []
         let chunkSize = 400
         var offset = 0
         while offset < matchingRawAlbums.count {
             let chunk = Array(matchingRawAlbums[offset..<min(offset + chunkSize, matchingRawAlbums.count)])
-            let placeholders = Array(repeating: "?", count: chunk.count).joined(separator: ",")
+            let placeholders = (1...chunk.count).map { "?\($0)" }.joined(separator: ",")
             let sql = """
             SELECT \(Self.trackSelectColumnsSQL)
             FROM tracks t
-            WHERE t.album IN (\(placeholders))
-            ORDER BY COALESCE(t.disc_number, 1) ASC, COALESCE(t.track_number, 0) ASC, t.title COLLATE NOCASE ASC;
+            WHERE t.is_offline IN (0, 1) AND t.album COLLATE NOCASE IN (\(placeholders)) AND t.album IN (\(placeholders))
+            ORDER BY COALESCE(t.disc_number, 1) ASC, COALESCE(t.track_number, 0) ASC, t.title COLLATE NOCASE ASC, t.rowid ASC;
             """
             let stmt = try prepare(sql)
             defer { sqlite3_finalize(stmt) }
