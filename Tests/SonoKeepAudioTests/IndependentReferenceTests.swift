@@ -120,4 +120,24 @@ final class IndependentReferenceTests: XCTestCase {
         let cut = EQSettings(isEnabled: true, parametricBands: [EQBand(frequencyHz: 200, gainDb: -7, q: 1)])
         XCTAssertEqual(EqualizerDSP.peakBoostAndRecommendedPreamp(for: cut).recommendedPreampDb, 0)
     }
+
+    /// Damaged bytes in a 32-bit float file are often read as numbers like 1e38. They must not roar on in the filters.
+    func testAHugeBrokenSampleDoesNotRingOnInTheFilters() {
+        let equalizer = EqualizerDSP(sampleRate: 48_000)
+        equalizer.graphicGainsDb = [12, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        equalizer.isEnabled = true
+        let crossfeed = CrossfeedDSP(preset: .jmeier, sampleRate: 48_000)
+        equalizer.resetImmediate()
+
+        for process in [equalizer.processStereo, crossfeed.processStereo] {
+            var loudest: Float = 0
+            for block in 0..<100 {
+                var left = [Float](repeating: 0, count: 512), right = left
+                if block == 2 { left[100] = 3e38 }
+                process(&left, &right, 512)
+                if block > 2 { loudest = max(loudest, (left + right).map(abs).max() ?? 0) }
+            }
+            XCTAssertLessThan(loudest, 1e-6, "silence after the damaged block must be silent")
+        }
+    }
 }

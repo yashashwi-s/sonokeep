@@ -229,10 +229,11 @@ public struct MonoBiquadFilter: Sendable {
 
 /// Filter memory between two blocks: too small to be heard becomes 0, because such numbers are slow to calculate with, and
 /// so does "not a number" or infinity from a broken sample, which would otherwise silence all the music after it.
+/// Music never comes near 120 dB above full scale; what does is a damaged sample and would roar on for seconds.
 @inline(__always)
 func settledFilterState(_ value: Double) -> Double {
     let size = abs(value)
-    return size >= 1e-24 && size < 1e100 ? value : 0.0
+    return size >= 1e-24 && size < 1e6 ? value : 0.0
 }
 
 /// Direct Form II Transposed stereo biquad filter with double-precision state and per-sample coefficient smoothing.
