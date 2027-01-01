@@ -403,6 +403,47 @@ final class NewMusicInboxServiceTests: XCTestCase {
         XCTAssertTrue(fm.fileExists(atPath: cover.path))
     }
 
+    /// Version 1.0 knew one library and did not name it, so after the update an album filed with it could not be taken back.
+    func testAnAlbumFiledWithVersion1CanStillBeTakenBack() throws {
+        let fm = FileManager.default
+        let root = try TestAudioFixtures.makeTempDirectory(prefix: "InboxVersion1Tests")
+        defer { try? fm.removeItem(at: root) }
+        let inboxDir = root.appendingPathComponent("Inbox/Album", isDirectory: true)
+        let music = root.appendingPathComponent("Music", isDirectory: true)
+        // The app keeps the journal in the folder of its main library and asks with the path of the open library's folder.
+        let mainLibrary = root.appendingPathComponent("SonoKeep", isDirectory: true)
+        let journalURL = mainLibrary.appendingPathComponent("inbox-filing-journal.json")
+        for folder in [inboxDir, music, mainLibrary] { try fm.createDirectory(at: folder, withIntermediateDirectories: true) }
+        let song = inboxDir.appendingPathComponent("01 Track One.wav")
+        try TestAudioFixtures.writeSineWAV(to: song, durationSeconds: 0.1)
+        let track = Track(filePath: song.path, format: .wav, title: "Track One", artists: ["Artist"], album: "Album", albumArtists: ["Artist"], trackNumber: 1)
+        let group = InboxAlbumGroup(
+            artist: "Artist", album: "Album", sourceDirectory: inboxDir,
+            tracks: [InboxTrackItem(track: track, sourceURL: song, proposedDestinationURL: song)]
+        )
+        _ = try NewMusicInboxService(journalURL: journalURL).fileIntoLibrary(groups: [group], libraryRoot: music)
+        XCTAssertFalse(fm.fileExists(atPath: song.path))
+
+        // As version 1.0 wrote it.
+        var journal = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: journalURL)) as? [String: Any])
+        for key in ["library", "destinationRoot"] {
+            let batches = try XCTUnwrap(journal["batches"] as? [[[String: Any]]])
+            journal["batches"] = batches.map { $0.map { filing in filing.filter { $0.key != key } } }
+            let all = try XCTUnwrap(journal["allTransactions"] as? [[String: Any]])
+            journal["allTransactions"] = all.map { filing in filing.filter { $0.key != key } }
+        }
+        try JSONSerialization.data(withJSONObject: journal).write(to: journalURL)
+
+        let updated = NewMusicInboxService(journalURL: journalURL)
+        let library = mainLibrary.standardizedFileURL.path
+        XCTAssertNil(updated.lastFiling(inLibrary: root.appendingPathComponent("Other").path), "another library has nothing to take back")
+        XCTAssertNotNil(updated.lastFiling(inLibrary: library))
+        let undone = try updated.undoLastFiling(library: library)
+        XCTAssertEqual(undone.flatMap(\.filedTracks).map(\.id), [track.id])
+        XCTAssertTrue(fm.fileExists(atPath: song.path))
+        XCTAssertNil(NewMusicInboxService(journalURL: journalURL).lastFiling(inLibrary: library))
+    }
+
     func testUndoLastFilingDoesNotWedgeWhenSingleFiledSongWasDeletedOnOnlineLibrary() throws {
         let fm = FileManager.default
         let root = try TestAudioFixtures.makeTempDirectory(prefix: "InboxSingleDeletedTests")
