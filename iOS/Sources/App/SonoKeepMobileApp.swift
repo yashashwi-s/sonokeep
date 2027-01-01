@@ -836,7 +836,13 @@ private struct SonoKeepMainSceneRoot: View {
                     }
                 }
             },
-            onFocusSearch: { isSearching = true },
+            onFocusSearch: {
+                if isSearching {
+                    Task { @MainActor in await place.typeInSearchField() }
+                } else {
+                    isSearching = true
+                }
+            },
             onCompactSheetVisibilityChanged: { isPresented in
                 presentation.handleCompactSheetVisibilityChanged(isPresented)
             },

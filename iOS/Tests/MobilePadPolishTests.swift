@@ -115,6 +115,25 @@ final class MobilePadPolishTests: XCTestCase {
         XCTAssertTrue(isFree)
     }
 
+    /// After Return the search stays on without the keyboard. Command-F did nothing then.
+    func testTheSearchFieldOnScreenIsFound() {
+        let page = UIView()
+        XCTAssertNil(WindowPlace.searchField(in: page))
+
+        let covered = UIView()
+        covered.isHidden = true
+        covered.addSubview(UISearchTextField())
+        page.addSubview(covered)
+        page.addSubview(UITextField())
+        XCTAssertNil(WindowPlace.searchField(in: page), "A page that is not shown, and a field for something else")
+
+        let bar = UIView()
+        let field = UISearchTextField()
+        bar.addSubview(field)
+        page.addSubview(bar)
+        XCTAssertTrue(WindowPlace.searchField(in: page) === field)
+    }
+
     /// Pulled wide with the iPad on its side, the inspector left a page of 316 points when the iPad was turned upright.
     func testAWideInspectorGivesWayToThePage() {
         let upright = MobileLayoutMetrics(containerWidth: 1024, containerHeight: 1366)
