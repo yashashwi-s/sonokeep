@@ -1,6 +1,6 @@
 # Part B: the second team's unread work
 
-Branch `claude/next`, based on `claude/all` 92dbad20. State: 1 January, 15:50 Indian time.
+Branch `claude/next`, based on `claude/all` 92dbad20. State: 1 January, 16:00 Indian time. This run sleeps until 18:51 and then goes on.
 
 ## Safe for 1.1, for part A
 
@@ -46,8 +46,12 @@ On this branch, **not for 1.1**, tried on Linux as far as it has no Apple parts,
 | 86b3d511 | covers in the column browser | 139 ms, now about 100 ms |
 | b4e8506f | the folder page of a large library | 555 ms, now 239 ms |
 | eaba85b9 | album or album artist sorted from Z to A, far down the list | 113 ms, now 2.4 ms |
-| 82fcbbe9 | the first scan saves songs faster: names with plain letters are compared without the system | 24,000 songs 7.5 s, now 5.2 s; the same order in 502,000 pairs in each of 23 languages on Linux. **Only if the Mac check is green** |
+| 82fcbbe9 | the first scan saves songs faster: names with plain letters are compared without the system | 24,000 songs 7.5 s, now 5.2 s; the same order in 502,000 pairs in each of 23 languages on Linux. A second reader found one language (Greenlandic) where it was wrong, repaired in b87ec09e. **Only if the Mac check is green**, it asks the Mac in 32 languages |
 | 176654f3 | the first scan asks a short question for each new file | 0.17 ms a file, now 0.03 ms |
+| f3de6bbe | a damaged byte in one of the app's own files no longer ends the app at every start | no speed; the notes about edited tags on Linux, the rest only read |
+| 2e9b4f23 | Undo of "Organize by Pattern" in a scan gives each song its own file again | no speed; before, two songs pointed at one file, with plays and playlists of the wrong one. Linux. Small and safe for 1.1 too, if the second check is green, but rare |
+
+Older faults seen on the way, not repaired: Undo of such an order run a second time after an error moves files again; a damaged list of linked folders or libraries counts as empty and is written over; a server song of a long playlist with Repeat All can be gone from the cache in the second round.
 
 Read and decided:
 - `neon-library`, the new way of reading folders: left out. A second drive that goes away in the middle could look like an empty folder, and its songs as missing. The second team's faster comparison is refused: in Croatian, Bosnian and Serbian it sorts "lj" differently, and the library would then be called damaged. Our own form (above) asks the system which letters count as one.
