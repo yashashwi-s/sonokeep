@@ -631,6 +631,7 @@ public final class AlbumGridViewModel: ObservableObject {
         detailTask?.cancel()
         detailGeneration &+= 1
         let gen = detailGeneration
+        if appState.isScanning { appState.musicRoot.scanPace.clicked() }
         guard let album else {
             detailTask = nil
             expandedAlbumID = nil

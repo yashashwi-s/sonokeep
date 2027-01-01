@@ -347,6 +347,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             if destination != oldValue {
                 scheduleSessionViewStatePersistence()
+                if isScanning { musicRoot.scanPace.clicked(waitingFor: filterTask) }
             }
         }
     }
@@ -939,6 +940,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         didSet {
             if selectedTrackIDs != oldValue {
                 selectionRevision &+= 1
+                if isScanning { musicRoot.scanPace.clicked() }
                 if selectedTrackIDs.isEmpty {
                     cachedSelectedTracksKey = nil
                     cachedSelectedTracksValue = []
