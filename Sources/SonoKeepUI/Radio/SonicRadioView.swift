@@ -80,7 +80,6 @@ public struct SonicRadioView: View {
 
     public var initialSeedTrack: Track?
     public var initialPreset: RadioPreset
-    public var onAnalyzeLibrary: (() -> Void)?
 
     @State private var selectedPreset: RadioPreset
     @State private var discovery: RadioDiscoveryLevel = .balanced
@@ -107,12 +106,10 @@ public struct SonicRadioView: View {
 
     public init(
         initialSeedTrack: Track? = nil,
-        initialPreset: RadioPreset = .sonicMix,
-        onAnalyzeLibrary: (() -> Void)? = nil
+        initialPreset: RadioPreset = .sonicMix
     ) {
         self.initialSeedTrack = initialSeedTrack
         self.initialPreset = initialPreset
-        self.onAnalyzeLibrary = onAnalyzeLibrary
         _selectedPreset = State(initialValue: initialPreset)
         _seedTrack = State(initialValue: initialSeedTrack)
     }
@@ -936,10 +933,6 @@ public struct SonicRadioView: View {
     }
 
     private func startLibrarySonicAnalysis() {
-        if let onAnalyzeLibrary {
-            onAnalyzeLibrary()
-            return
-        }
         // P1-16: Delegate Sonic library analysis to AppState so it survives navigating away without duplicating or orphaning work.
         appState.startSonicLibraryAnalysis()
     }
