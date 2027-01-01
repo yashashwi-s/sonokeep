@@ -42,17 +42,42 @@ final class LeanIndexTests: XCTestCase {
         let db = try LibraryDatabase(url: url)
         try await db.upsertTracks(songs())
         await db.close()
-        for field in ["album", "albumArtist"] {
-            let sql = try XCTUnwrap(LibraryDatabase.farPageSQL(for: TrackSortSpec(field: field)))
+        for (field, ascending) in [("album", true), ("albumArtist", true), ("album", false), ("albumArtist", false)] {
+            let sql = try XCTUnwrap(LibraryDatabase.farPageSQL(for: TrackSortSpec(field: field, ascending: ascending)))
             for statement in [sql.rowAtLine, sql.itsGroup] {
                 let plan = try texts("EXPLAIN QUERY PLAN " + statement, column: 3)
-                XCTAssertTrue(plan.contains { $0.contains("COVERING INDEX idx_tracks_sort_album") }, "\(field): \(plan)")
-                XCTAssertFalse(plan.contains { $0.contains("B-TREE") }, "\(field): \(plan)")
+                XCTAssertTrue(plan.contains { $0.contains("COVERING INDEX idx_tracks_sort_album") }, "\(field) \(ascending): \(plan)")
+                XCTAssertFalse(plan.contains { $0.contains("B-TREE") }, "\(field) \(ascending): \(plan)")
             }
             let plan = try texts("EXPLAIN QUERY PLAN " + sql.page, column: 3)
-            XCTAssertTrue(plan.contains { $0.contains("SEARCH t USING") }, "\(field): \(plan)")
-            XCTAssertFalse(plan.contains { $0.contains("B-TREE FOR ORDER BY") }, "\(field): \(plan)")
+            XCTAssertTrue(plan.contains { $0.contains("SEARCH t USING") }, "\(field) \(ascending): \(plan)")
+            XCTAssertFalse(plan.contains { $0.contains("B-TREE FOR ORDER BY") }, "\(field) \(ascending): \(plan)")
         }
+    }
+
+    func testPagesFarDownAreTheSameAsTheWholeList() async throws {
+        let db = try LibraryDatabase(url: url)
+        let names = ["", "Groß", "Gross", "Große", "Café", "Cafe\u{301}", "ärzte", "Ärzte", "Live", "live"]
+        try await db.upsertTracks((0..<5_600).map { index in
+            Track(
+                filePath: "/M/\(index).flac", title: "\(index)", artists: [names.randomElement()!],
+                album: index % 7 == 0 ? names.randomElement()! : "Album \(Int.random(in: 0...400))", albumArtists: [names.randomElement()!],
+                trackNumber: [nil, 0, 1, 2].randomElement()!, discNumber: [nil, 1, 2].randomElement()!
+            )
+        })
+        let store = VirtualizedTrackStore(database: db, pageSize: 100)
+        for field in ["album", "albumArtist", "title", "bitrate"] {
+            for ascending in [true, false] {
+                let sort = TrackSortSpec(field: field, ascending: ascending)
+                let whole = try await db.fetchOrderedTrackIDs(sort: sort)
+                for offset in [0, 4_990, 5_000, 5_001, 5_003] + (0..<12).map({ _ in Int.random(in: 5_000..<5_600) }) + [5_599, 5_700] {
+                    store.invalidate()
+                    let page = try await store.fetchPage(offset: offset, limit: 80, sort: sort)
+                    XCTAssertEqual(page.map(\.id), Array(whole.dropFirst(offset).prefix(80)), "\(field) \(ascending) \(offset)")
+                }
+            }
+        }
+        await db.close()
     }
 
     func testAMusicFolderIsReadInTheOrderItsSongsWereAdded() async throws {

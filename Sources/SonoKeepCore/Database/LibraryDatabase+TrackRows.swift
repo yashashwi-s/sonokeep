@@ -259,19 +259,21 @@ extension LibraryDatabase {
     /// album above the page too, so far down the list this begins with the album or artist that stands there. Nil for all other orders.
     static func farPageSQL(for sort: TrackSortSpec) -> (rowAtLine: String, itsGroup: String, page: String)? {
         let order = rowOrder(for: sort)
-        guard sort.ascending, order.source == .indexedGroups else { return nil }
         let isByArtist = sort.field == "albumArtist" || sort.field == "album_artist"
+        // Going down, other columns count as groups too. Theirs are found in their own index or not at all.
+        guard order.source == .indexedGroups, isByArtist || order.sql.hasPrefix("t.effective_sort_album COLLATE") else { return nil }
+        let dir = sort.ascending ? "ASC" : "DESC"
         let name = isByArtist ? "effective_sort_album_artist" : "effective_sort_album"
-        // Exactly as the index has them.
-        let indexOrder = "t.\(name) COLLATE MAC_LOCALIZED, "
-            + (isByArtist ? "t.effective_sort_album COLLATE MAC_LOCALIZED" : "t.disc_number, t.track_number") + ", t.rowid"
+        // Exactly as the index has them, read from its end when going down.
+        let indexOrder = "t.\(name) COLLATE MAC_LOCALIZED \(dir), "
+            + (isByArtist ? "t.effective_sort_album COLLATE MAC_LOCALIZED \(dir)" : "t.disc_number \(dir), t.track_number \(dir)") + ", t.rowid \(dir)"
         func songs(_ comparison: String) -> String {
             "SELECT t.rowid FROM tracks t WHERE t.\(name) COLLATE MAC_LOCALIZED \(comparison) (SELECT \(name) FROM tracks WHERE rowid = ?)"
         }
         return (
             "SELECT t.rowid FROM tracks t ORDER BY \(indexOrder) LIMIT 1 + 0 OFFSET ?;",
             songs("=") + " ORDER BY \(indexOrder);",
-            songs(">=") + " ORDER BY \(order.sql) LIMIT ? + 0 OFFSET ?;"
+            songs(sort.ascending ? ">=" : "<=") + " ORDER BY \(order.sql) LIMIT ? + 0 OFFSET ?;"
         )
     }
 
