@@ -48,6 +48,11 @@ private func macLocalizedCollationCallback(
     if len1 == 0, let ptr2, isLetterOrDigit(ptr2.load(as: UInt8.self)) { return -1 }
     if len2 == 0, let ptr1, isLetterOrDigit(ptr1.load(as: UInt8.self)) { return 1 }
 
+    if let ptr1, let ptr2, let order = NameOrder.plainOrder(
+        UnsafeBufferPointer(start: ptr1.assumingMemoryBound(to: UInt8.self), count: Int(len1)),
+        UnsafeBufferPointer(start: ptr2.assumingMemoryBound(to: UInt8.self), count: Int(len2))
+    ) { return order }
+
     let s1: String
     if let ptr1, len1 > 0 {
         let buf = UnsafeBufferPointer(start: ptr1.assumingMemoryBound(to: UInt8.self), count: Int(len1))
