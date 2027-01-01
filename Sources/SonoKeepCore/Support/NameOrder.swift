@@ -23,9 +23,9 @@ public enum NameOrder {
 
     /// Whether plain letters stand in the order of the alphabet and count one by one. In Croatian "lj" is a letter after "l",
     /// in Czech "ch" is one after "h", and in Turkish "I" and "i" are two letters. So each pair of letters is asked for.
-    private static let isAlphabetPlain: Bool = {
+    static func isAlphabetPlain(by compare: (String, String) -> ComparisonResult) -> Bool {
         func isRising(_ names: [String]) -> Bool {
-            zip(names, names.dropFirst()).allSatisfy { $0.localizedStandardCompare($1) == .orderedAscending }
+            zip(names, names.dropFirst()).allSatisfy { compare($0, $1) == .orderedAscending }
         }
         let small = (UInt8(ascii: "a")...UInt8(ascii: "z")).map { String(UnicodeScalar($0)) }, large = small.map { $0.uppercased() }
         return isRising(["0", "1", "2", "9", "10", "a", "a0", "a2", "a10", "ab"]) && isRising(["9", "A"])
@@ -33,18 +33,19 @@ public enum NameOrder {
             && [(small, small), (large, small), (large, large)].allSatisfy { first, second in
                 isRising(first.flatMap { letter in [letter] + second.map { letter + $0 } })
             }
-    }()
+    }
+    private static let hasPlainAlphabet = isAlphabetPlain(by: { $0.localizedStandardCompare($1) })
 
     /// The order of two names as `compare` has it, if the first difference is between plain letters or numbers, or nil when only
     /// the system knows. SQLite asks this many times for each song it saves, and asking the system takes several times longer.
-    static func plainOrder(_ a: UnsafeBufferPointer<UInt8>, _ b: UnsafeBufferPointer<UInt8>) -> Int32? {
+    static func plainOrder(_ a: UnsafeBufferPointer<UInt8>, _ b: UnsafeBufferPointer<UInt8>, isPlainAlphabet: Bool? = nil) -> Int32? {
         func isDigit(_ byte: UInt8) -> Bool { byte &- 0x30 < 10 }
         func isLetter(_ byte: UInt8) -> Bool { (byte | 0x20) &- 0x61 < 26 }
         // An accent of its own may follow.
         func isPlain(_ name: UnsafeBufferPointer<UInt8>, _ index: Int) -> Bool {
             (isDigit(name[index]) || isLetter(name[index])) && (index + 1 == name.count || name[index + 1] < 0x80)
         }
-        guard isAlphabetPlain else { return nil }
+        guard isPlainAlphabet ?? hasPlainAlphabet else { return nil }
         let end = min(a.count, b.count)
         var index = 0
         while index < end {

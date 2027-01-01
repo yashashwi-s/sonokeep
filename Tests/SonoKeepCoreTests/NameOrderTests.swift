@@ -84,4 +84,43 @@ final class NameOrderTests: XCTestCase {
         for first in letters { for second in letters { for other in letters { check(first + second, first + other) } } }
         XCTAssertTrue(answered == 0 || answered > 20_000, "All or nothing, as the language has it: \(answered)")
     }
+
+    /// The same in the languages people have, not only in the one of this machine.
+    func testPlainOrderIsTheOneOfTheSystemInOtherLanguages() {
+        func order(_ a: String, _ b: String, _ locale: Locale) -> ComparisonResult {
+            a.compare(b, options: [.caseInsensitive, .numeric, .widthInsensitive, .forcedOrdering], range: nil, locale: locale)
+        }
+        let letters = (UInt8(ascii: "a")...UInt8(ascii: "z")).flatMap { [String(UnicodeScalar($0)), String(UnicodeScalar($0)).uppercased()] }
+        let parts = letters + ["0", "1", "2", "10", "007", " ", "-", "'", ".", "(", "\t", "é", "e\u{301}", "\u{301}", "ß", "я"]
+        var numbers = SeededNumbers(state: 11), pairs: [(String, String)] = []
+        func name(_ parts: [String], _ count: ClosedRange<Int>) -> String {
+            (0..<Int.random(in: count, using: &numbers)).map { _ in parts.randomElement(using: &numbers)! }.joined()
+        }
+        for _ in 0..<1_000 {
+            let start = name(parts, 0...2)
+            pairs.append((name(parts, 1...4), name(parts, 1...4)))
+            pairs.append((start + name(parts, 0...3), start.uppercased() + name(parts, 0...3)))
+            pairs.append((start + name(letters, 2...2), start + name(letters, 1...2)))
+        }
+        if let (a, b) = pairs.first(where: { order($0, $1, .current) != $0.localizedStandardCompare($1) }) {
+            return XCTFail("The system compares in another way: \(a.debugDescription) and \(b.debugDescription)")
+        }
+        var plain: [String] = [], wrong: [String] = []
+        for language in ["en", "de", "fr", "es", "it", "pt", "nl", "sv", "da", "nb", "fi", "pl", "cs", "sk", "hr", "bs", "sr-Latn", "hu", "tr", "az",
+                         "lt", "lv", "et", "sq", "cy", "ro", "vi", "ja", "ko", "zh-Hans", "ru"] {
+            let locale = Locale(identifier: language)
+            guard NameOrder.isAlphabetPlain(by: { order($0, $1, locale) }) else { continue }
+            plain.append(language)
+            for (a, b) in pairs where wrong.count < 5 {
+                let fast = Array(a.utf8).withUnsafeBufferPointer { a in
+                    Array(b.utf8).withUnsafeBufferPointer { NameOrder.plainOrder(a, $0, isPlainAlphabet: true) }
+                }
+                guard let fast else { continue }
+                let system = order(NameOrder.writtenOut(a) ?? a, NameOrder.writtenOut(b) ?? b, locale).rawValue
+                if Int(fast) != system { wrong.append("\(language): \(a.debugDescription), \(b.debugDescription): \(fast), not \(system)") }
+            }
+        }
+        XCTAssertEqual(wrong, [])
+        XCTAssertTrue(plain.contains("en") && plain.contains("de"), "Plain only in \(plain)")
+    }
 }
