@@ -1648,6 +1648,8 @@ private struct CompactNestedSheetHost<Content: View>: View {
                     .environment(\.mobileRadioStore, container.radioStore)
                     .environment(\.mobilePlaybackController, container.playbackController)
                     .environment(\.mobileSyncManager, container.syncManager)
+                    // A wider iPad window would close this sheet, and with it an upload or a code half typed.
+                    .modifier(HoldsWindowLayout(isActive: UIDevice.current.userInterfaceIdiom == .pad))
             }
     }
 }
