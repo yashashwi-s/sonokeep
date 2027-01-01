@@ -58,6 +58,24 @@ extension AppState {
         if let song { wait(in: song, at: kept.left.seconds) }
     }
 
+    /// A library whose drive was away at the start is opened by a switch. What its last Quit kept is newer than `session`, which
+    /// is from the last time somebody switched away from it, and would else be lost.
+    func takeKeptQueue(ifNewerThan session: URL) async {
+        guard primaryState == nil, !isUsingInMemoryDatabase else { return }
+        func written(_ url: URL) -> Date {
+            let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+            return attributes?[.modificationDate] as? Date ?? .distantPast
+        }
+        guard written(keptQueueURL) > written(session) else {
+            hasTakenKeptQueue = true
+            return
+        }
+        queueManager.clear()
+        syncQueueSnapshot()
+        hasTakenKeptQueue = false
+        await takeKeptQueue()
+    }
+
     /// The song on the player came back before its folder was open, so its waveform could not be read then.
     func readWaveformOfWaitingSong() {
         guard playbackStatus == .stopped, let song = currentTrack, playbackProgress.spectralWaveformEnvelope == nil else { return }
