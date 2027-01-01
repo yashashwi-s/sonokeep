@@ -101,13 +101,10 @@ public enum ReplayGainScanner {
         lufs.isFinite && lufs > -70.0 ? referenceTargetLUFS - lufs : 0.0
     }
 
-    /// Loudness of songs played one after the other, from what each measured and how long it lasts.
-    public static func albumLUFS(songs: [(lufs: Double, seconds: Double)]) -> Double {
-        let audible = songs.filter { $0.lufs.isFinite && $0.lufs > -70.0 }
-        let total = audible.reduce(0.0) { $0 + max(1.0, $1.seconds) }
-        guard total > 0 else { return -70.0 }
-        let energy = audible.reduce(0.0) { $0 + max(1.0, $1.seconds) * pow(10.0, $1.lufs / 10.0) }
-        return 10.0 * log10(max(1e-12, energy / total))
+    /// Loudness of an album, from the 400 ms blocks of all its songs together. The quiet parts have to be left out of the
+    /// whole: the mean of the songs' own results counts a quiet ballad in full and made an album up to 3 dB too loud.
+    public static func albumLUFS(songs: [[Double]]) -> Double {
+        integrateBlockEnergies(Array(songs.joined()))
     }
 
     // MARK: - Core ITU-R BS.1770-4 / EBU R128 Analyzer

@@ -114,13 +114,16 @@ final class FileSafetyRegressionTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(DuplicateQualityRanker.rank(tracks: [other, good])).recommendedKeepTrackID, good.id)
     }
 
-    func testLoudnessGainIgnoresSilenceAndWeighsSongsByLength() {
+    func testLoudnessGainIgnoresSilenceAndQuietSongsOfAnAlbum() {
         XCTAssertEqual(ReplayGainScanner.gain(forLUFS: -70), 0)
         XCTAssertEqual(ReplayGainScanner.gain(forLUFS: -.infinity), 0)
         XCTAssertEqual(ReplayGainScanner.gain(forLUFS: -28), 10, accuracy: 0.001)
-        XCTAssertEqual(ReplayGainScanner.albumLUFS(songs: [(-10, 300), (-10, 300)]), -10, accuracy: 0.001)
-        // Nine loud minutes and one quiet minute: the album is almost as loud as the long part.
-        let album = ReplayGainScanner.albumLUFS(songs: [(-10, 540), (-30, 60), (-70, 60)])
-        XCTAssertEqual(album, 10 * log10(0.9 * pow(10, -1) + 0.1 * pow(10, -3)), accuracy: 0.01)
+        func song(_ lufs: Double, seconds: Int) -> [Double] { Array(repeating: pow(10, (lufs + 0.691) / 10), count: seconds * 10) }
+        XCTAssertEqual(ReplayGainScanner.albumLUFS(songs: []), -70)
+        XCTAssertEqual(ReplayGainScanner.albumLUFS(songs: [song(-10, seconds: 300), song(-10, seconds: 300)]), -10, accuracy: 0.001)
+        XCTAssertEqual(ReplayGainScanner.albumLUFS(songs: [song(-10, seconds: 60), song(-13, seconds: 60)]), -11.246, accuracy: 0.001)
+        // Half of the album far below the rest (more than 10 LU under the mean) does not count, as if it were one long song.
+        let album = ReplayGainScanner.albumLUFS(songs: [song(-14, seconds: 60), song(-36, seconds: 60), song(-80, seconds: 60)])
+        XCTAssertEqual(album, -14, accuracy: 0.001)
     }
 }

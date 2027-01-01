@@ -317,7 +317,7 @@ public enum ITunesLibraryImporter {
 
         // Uncompressed stereo PCM (WAV / AIFF): exact bit depth = bitrate / (sampleRate * 2)
         if (format == .wav || format == .aiff), bitrateKbps > 0, sampleRate > 0 {
-            let estimated = (Double(bitrateKbps) * 1000.0) / Double(sampleRate * 2)
+            let estimated = (Double(bitrateKbps) * 1000.0) / (Double(sampleRate) * 2)
             if estimated >= 28.0 { return 32 }
             if estimated >= 20.0 { return 24 }
             if estimated <= 10.0 { return 8 }

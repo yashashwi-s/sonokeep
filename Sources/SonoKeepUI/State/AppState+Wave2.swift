@@ -262,7 +262,8 @@ extension AppState {
     @discardableResult
     public func migrateLegacyShortcutsIfNeeded(
         _ prefs: inout AppPreferences,
-        userDefaults: UserDefaults = .standard
+        userDefaults: UserDefaults = .standard,
+        keyboard: KeyboardLayoutKeys? = nil
     ) -> Bool {
         guard !prefs.hasMigratedLegacyGlobalHotkeys else { return false }
 
@@ -290,13 +291,17 @@ extension AppState {
             }
 
             if let legacyMap = decodedLegacyMap {
+                // Version 1.0 stored the key that was pressed. Now the character on it is stored, which on a German or French
+                // keyboard can be another code, and the shortcut would move to another key.
+                if keyboard == nil { followKeyboardInUse() }
+                let keys = keyboard ?? KeyboardLayoutKeys.current
                 for cmd in SonoKeepCommandID.assignableCommands {
                     guard let legacyRaw = cmd.legacyGlobalHotkeyRawValue,
                           let legacyAction = GlobalHotkeyAction(rawValue: legacyRaw) else { continue }
                     if let legacyCombo = legacyMap[legacyAction] {
                         assignments[cmd.rawValue] = ShortcutAssignment(
                             combo: ShortcutKeyCombo(
-                                keyCode: legacyCombo.keyCode,
+                                keyCode: keys.shortcutCode(forPressedKey: legacyCombo.keyCode),
                                 modifierBits: legacyCombo.modifiers.rawValue
                             ),
                             scope: .global
@@ -525,13 +530,17 @@ extension AppState {
         savePreferences()
     }
 
-    public func syncGlobalShortcutsWithSystem() {
-        guard !isSecondaryWindow else { return }
-        let manager = GlobalHotkeyManager.shared
+    private func followKeyboardInUse() {
         KeyboardLayoutKeys.followKeyboardInUse { [weak self] in
             GlobalHotkeyManager.shared.keyboardDidChange()
             self?.objectWillChange.send()
         }
+    }
+
+    public func syncGlobalShortcutsWithSystem() {
+        guard !isSecondaryWindow else { return }
+        let manager = GlobalHotkeyManager.shared
+        followKeyboardInUse()
         manager.onCommand = { [weak self] command in
             self?.performGlobalCommand(command, isAppInFront: NSApp?.isActive ?? true)
         }

@@ -1,3 +1,4 @@
+import SQLite3
 import XCTest
 @testable import SonoKeepCore
 
@@ -5,6 +6,28 @@ import XCTest
 final class LibrarySafetyRegressionTests: XCTestCase {
 
     // MARK: - Database
+
+    /// The app was opened again while the one before was still quitting: "database is locked" came at once.
+    func testOpeningWaitsForAnotherConnectionThatIsJustClosing() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepWait-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("library.sqlite")
+        try await LibraryDatabase(url: url).close()
+
+        struct Other: @unchecked Sendable { var handle: OpaquePointer? }
+        var other = Other()
+        XCTAssertEqual(sqlite3_open_v2(url.path, &other.handle, SQLITE_OPEN_READWRITE | SQLITE_OPEN_FULLMUTEX, nil), SQLITE_OK)
+        // The whole file is locked, as it is for a moment when the last connection closes.
+        XCTAssertEqual(sqlite3_exec(other.handle, "PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE; COMMIT;", nil, nil, nil), SQLITE_OK)
+        let closing = other, closed = expectation(description: "closed")
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) {
+            sqlite3_close_v2(closing.handle)
+            closed.fulfill()
+        }
+        let opened = Result { try LibraryDatabase(url: url) }
+        await fulfillment(of: [closed], timeout: 10)
+        try await opened.get().close()
+    }
 
     /// Moving or deleting a file must not change how its path is matched.
     func testPathMatchingDoesNotDependOnTheFileExisting() {
@@ -298,6 +321,52 @@ final class LibrarySafetyRegressionTests: XCTestCase {
             bms.first?.trackPath.utf8.elementsEqual(expected1.utf8) == true,
             "Bookmark path must preserve exact child filename bytes"
         )
+    }
+
+    func testUpsertTracksMovesBookmarksAndLoopsOnNFCtoNFDSpellingChange() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let source = LibrarySource(name: "Music", rootPath: "/Volumes/LocalMusic")
+        try await db.upsertSource(source)
+
+        let nfcPath = "/Volumes/LocalMusic/Album/12 \u{00C9}t\u{00E9}.wav"
+        let nfdPath = "/Volumes/LocalMusic/Album/12 E\u{0301}te\u{0301}.wav"
+        let movedPath = "/Volumes/LocalMusic/Organized/12 \u{00C9}t\u{00E9}.wav"
+
+        var track = Track(
+            sourceID: source.id,
+            filePath: nfcPath,
+            title: "Été"
+        )
+        try await db.upsertTrack(track)
+
+        let bm = TrackBookmark(trackID: track.id, trackPath: nfcPath, positionSeconds: 15.0, name: "Chorus")
+        let loop = TrackPracticeLoop(trackID: track.id, trackPath: nfcPath, name: "Solo", startSeconds: 10.0, endSeconds: 20.0)
+        try await db.upsertBookmark(bm)
+        try await db.upsertPracticeLoop(loop)
+
+        // Rescan adopts NFD bytes for the same file path.
+        track.filePath = nfdPath
+        try await db.upsertTrack(track)
+
+        let bmAfterNFD = try await db.fetchAllBookmarks().first { $0.id == bm.id }
+        let loopAfterNFD = try await db.fetchPracticeLoops(forTrackID: track.id).first { $0.id == loop.id }
+        XCTAssertTrue(
+            bmAfterNFD?.trackPath.utf8.elementsEqual(nfdPath.utf8) == true,
+            "Bookmark path UTF-8 bytes must follow NFC->NFD spelling update"
+        )
+        XCTAssertTrue(
+            loopAfterNFD?.trackPath.utf8.elementsEqual(nfdPath.utf8) == true,
+            "Practice loop path UTF-8 bytes must follow NFC->NFD spelling update"
+        )
+
+        // Subsequent file move must still match and move the bookmark & practice loop.
+        track.filePath = movedPath
+        try await db.upsertTrack(track)
+
+        let bmAfterMove = try await db.fetchAllBookmarks().first { $0.id == bm.id }
+        let loopAfterMove = try await db.fetchPracticeLoops(forTrackID: track.id).first { $0.id == loop.id }
+        XCTAssertEqual(bmAfterMove?.trackPath, movedPath)
+        XCTAssertEqual(loopAfterMove?.trackPath, movedPath)
     }
 
     func testDirectoryRenameRelocateAndOfflineMatchUnicodeFormsAndPrivatePrefix() async throws {

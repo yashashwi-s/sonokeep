@@ -288,6 +288,33 @@ final class Wave2WorkspaceTests: XCTestCase {
 
     // MARK: - Round 1 Regression Coverage (B2, B4, B5)
 
+    /// Version 1.0 stored the key that was pressed, this one the character on it. On a German keyboard Z and Y change places.
+    func testAShortcutFromVersion1StaysOnItsKeyOnAGermanKeyboard() async throws {
+        let (state, dir, _) = try await makeTestState()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let suiteName = "audio.sonokeep.tests.w2-german"
+        let ud = UserDefaults(suiteName: suiteName)!
+        ud.removePersistentDomain(forName: suiteName)
+        defer { ud.removePersistentDomain(forName: suiteName) }
+        let stored = [
+            GlobalHotkeyAction.nextTrack.rawValue: KeyCombo(keyCode: 16, modifiers: [.control, .option]),
+            GlobalHotkeyAction.stop.rawValue: KeyCombo(keyCode: 1, modifiers: [.control, .option])
+        ]
+        ud.set(try JSONEncoder().encode(stored), forKey: GlobalHotkeyManager.userDefaultsKey)
+        let german = KeyboardLayoutKeys { code in
+            let character = code == 16 ? "z" : code == 6 ? "y" : KeyboardLayoutKeys.usCharacters[code]
+            return character.map { KeyboardLayoutKeys.TypedKey(command: $0, shift: $0.uppercased()) }
+        }
+
+        var prefs = AppPreferences()
+        prefs.hasMigratedLegacyGlobalHotkeys = false
+        XCTAssertTrue(state.migrateLegacyShortcutsIfNeeded(&prefs, userDefaults: ud, keyboard: german))
+        let next = try XCTUnwrap(prefs.shortcutAssignments[SonoKeepCommandID.nextTrack.rawValue]?.combo)
+        XCTAssertEqual(german.label(forShortcutCode: next.keyCode), "Z")
+        XCTAssertEqual(german.pressedKey(forShortcutCode: next.keyCode), 16, "the key that was pressed in version 1.0")
+        XCTAssertEqual(prefs.shortcutAssignments[SonoKeepCommandID.stop.rawValue]?.combo?.keyCode, 1)
+    }
+
     func testEmptyLegacyMapMigrationTransactionalGlobalRollbackResetConflictAndSecondaryWindowRouting() async throws {
         let (state, dir, tracks) = try await makeTestState()
         defer { try? FileManager.default.removeItem(at: dir) }

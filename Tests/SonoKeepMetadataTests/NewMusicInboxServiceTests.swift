@@ -682,4 +682,88 @@ final class NewMusicInboxServiceTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: inboxDir.appendingPathComponent("01 First (2).wav")), Data("orig-song-1".utf8))
         XCTAssertEqual(try Data(contentsOf: inboxDir.appendingPathComponent("01 First (2).lrc")), Data("orig-lrc-1".utf8))
     }
+
+    func testUndoRefusesToDropRecordWhenDriveVanishedAndNewFileArrivedAtInboxPath() throws {
+        let fm = FileManager.default
+        let root = try TestAudioFixtures.makeTempDirectory(prefix: "InboxUndoVanishedCollider")
+        defer { try? fm.removeItem(at: root) }
+
+        let inboxDir = root.appendingPathComponent("Inbox/Album", isDirectory: true)
+        let driveMount = root.appendingPathComponent("ExternalDrive", isDirectory: true)
+        let hiddenDrive = root.appendingPathComponent("HiddenDrive", isDirectory: true)
+        try fm.createDirectory(at: inboxDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: driveMount, withIntermediateDirectories: true)
+
+        let song = inboxDir.appendingPathComponent("01 Track.wav")
+        try Data("filed-original".utf8).write(to: song)
+
+        let track = Track(filePath: song.path, format: .wav, title: "Track", artists: ["Art"], album: "Alb", albumArtists: ["Art"], trackNumber: 1)
+        let group = InboxAlbumGroup(
+            artist: "Art",
+            album: "Alb",
+            sourceDirectory: inboxDir,
+            tracks: [InboxTrackItem(track: track, sourceURL: song, proposedDestinationURL: song)]
+        )
+
+        let service = NewMusicInboxService()
+        let filed = try service.fileIntoLibrary(groups: [group], libraryRoot: driveMount, organizePattern: "%album%/%title%")
+        let tx = try XCTUnwrap(filed.first)
+
+        // External library drive vanishes AND a brand-new download arrives at the original Inbox path.
+        try fm.moveItem(at: driveMount, to: hiddenDrive)
+        try Data("brand-new-download".utf8).write(to: song)
+
+        // Undo MUST fail because the destination library drive is away, and MUST keep the undo record!
+        XCTAssertThrowsError(try service.undoLastFiling())
+        XCTAssertEqual(service.undoStackCount, 1)
+
+        // Also verify undoTransaction(id:) refuses while the drive is away.
+        XCTAssertThrowsError(try service.undoTransaction(id: tx.id))
+        XCTAssertEqual(service.undoStackCount, 1)
+
+        // Once the drive returns, Undo succeeds without overwriting the new download, restoring side-by-side!
+        try fm.moveItem(at: hiddenDrive, to: driveMount)
+        let undone = try service.undoLastFiling()
+        XCTAssertEqual(undone.count, 1)
+        XCTAssertEqual(service.undoStackCount, 0)
+        XCTAssertEqual(try Data(contentsOf: song), Data("brand-new-download".utf8))
+        XCTAssertEqual(try Data(contentsOf: inboxDir.appendingPathComponent("01 Track (2).wav")), Data("filed-original".utf8))
+    }
+
+    /// Songs without a folder of their own: when the last one leaves, the library folder is empty and goes too. A song that was
+    /// back before must not count as one on a drive that is away then.
+    func testUndoEndsWhenItTakesTheEmptyLibraryFolderAway() throws {
+        let fm = FileManager.default
+        for hasBooklet in [false, true] {
+            let root = try TestAudioFixtures.makeTempDirectory(prefix: "InboxUndoFlat")
+            defer { try? fm.removeItem(at: root) }
+            let inbox = root.appendingPathComponent("Inbox/Album", isDirectory: true)
+            let library = root.appendingPathComponent("Library", isDirectory: true)
+            try fm.createDirectory(at: inbox, withIntermediateDirectories: true)
+            try fm.createDirectory(at: library, withIntermediateDirectories: true)
+            let songs = (hasBooklet ? ["a"] : ["a", "b", "c"]).map { inbox.appendingPathComponent("\($0).wav") }
+            for song in songs { try Data(song.lastPathComponent.utf8).write(to: song) }
+            let booklets = hasBooklet ? [inbox.appendingPathComponent("Booklet.pdf")] : []
+            for file in booklets { try Data("pages".utf8).write(to: file) }
+            let items = songs.map { song in
+                InboxTrackItem(
+                    track: Track(filePath: song.path, format: .wav, title: song.deletingPathExtension().lastPathComponent, artists: ["Art"], album: "Alb"),
+                    sourceURL: song, proposedDestinationURL: song
+                )
+            }
+            let service = NewMusicInboxService()
+            let group = InboxAlbumGroup(artist: "Art", album: "Alb", sourceDirectory: inbox, tracks: items, bookletAndLogURLs: booklets)
+            let filed = try XCTUnwrap(service.fileIntoLibrary(groups: [group], libraryRoot: library, organizePattern: "%title%").first)
+            XCTAssertEqual(filed.sidecarMoves.isEmpty, !hasBooklet)
+
+            // One song is put back by hand.
+            try fm.createDirectory(at: inbox, withIntermediateDirectories: true)
+            try fm.moveItem(atPath: filed.trackMoves[0].destinationPath, toPath: filed.trackMoves[0].sourcePath)
+
+            XCTAssertEqual(try service.undoLastFiling().count, 1)
+            XCTAssertEqual(service.undoStackCount, 0)
+            XCTAssertFalse(fm.fileExists(atPath: library.path))
+            for song in songs { XCTAssertEqual(try Data(contentsOf: song), Data(song.lastPathComponent.utf8)) }
+        }
+    }
 }

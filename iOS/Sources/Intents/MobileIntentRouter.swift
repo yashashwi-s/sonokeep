@@ -578,6 +578,8 @@ public final class MobileIntentRouter: ObservableObject {
 
     public func previousTrack() async {
         if let controller = playbackController {
+            // The widget shows the station. The song paused before it would silently go back to its beginning.
+            if (controller as? MobilePlaybackController)?.liveRadio?.player.systemStation != nil { return }
             await (controller as? MobilePlaybackController)?.restoreLastSessionIfNeeded()
             await controller.previousTrack()
             postPlaybackStateNotification(action: "previousTrack")

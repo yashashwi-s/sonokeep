@@ -1764,6 +1764,16 @@ public final class NewMusicInboxService: @unchecked Sendable {
         return places
     }
 
+    /// The library places without a file although the library is there. Asked before the first file moves back: when the last
+    /// one leaves, its empty folder goes too, and that can be the library folder itself. It would look like a drive that is away.
+    private static func placesWithoutFile(_ moves: [FileMoveRecord], destinationRoot: String?) -> Set<String> {
+        let fm = FileManager.default
+        return Set(moves.map(\.destinationPath).filter {
+            !fm.fileExists(atPath: $0)
+                && unavailableDestinationLocation(for: $0, destinationRoot: destinationRoot, fileManager: fm) == nil
+        })
+    }
+
     /// P1-A: Undoes a list of file moves resiliently, skipping entries already reverted on disk,
     /// restoring beside colliding files that arrived in the Inbox again, and collecting any
     /// remaining per-file failures instead of wedging the undo stack on the first error.
@@ -1771,6 +1781,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
     private static func undoMovesResiliently(
         _ moves: [FileMoveRecord],
         places: [String: String],
+        withoutFile: Set<String>,
         destinationRoot: String?,
         policy: TagWritePolicy
     ) -> (errors: [Error], back: Set<String>) {
@@ -1781,20 +1792,19 @@ public final class NewMusicInboxService: @unchecked Sendable {
             if move.destinationPath == move.sourcePath { continue }
             let dstExists = fm.fileExists(atPath: move.destinationPath)
             let srcExists = fm.fileExists(atPath: move.sourcePath)
-            if !dstExists && srcExists {
-                // Already reverted on disk during an earlier partial undo attempt.
-                back.insert(move.destinationPath)
-                continue
-            }
-            if !dstExists && !srcExists {
+            if !dstExists {
                 // Only fail and keep the undo record when the drive or library folder itself is away;
                 // a single file deleted or moved by the user must not block undoing this or earlier filings.
-                if let missingLocation = unavailableDestinationLocation(
+                // What has the old name in the Inbox then is another file, a new download for example.
+                if !withoutFile.contains(move.destinationPath), let missingLocation = unavailableDestinationLocation(
                     for: move.destinationPath,
                     destinationRoot: destinationRoot,
                     fileManager: fm
                 ) {
                     errors.append(SonoKeepError.fileNotFound(missingLocation))
+                } else if srcExists {
+                    // Already reverted on disk during an earlier partial undo attempt.
+                    back.insert(move.destinationPath)
                 }
                 continue
             }
@@ -1837,14 +1847,19 @@ public final class NewMusicInboxService: @unchecked Sendable {
         var undoneBatch: [InboxFilingTransaction] = []
         var partlyUndone: [InboxFilingTransaction] = []
         var collectedErrors: [Error] = []
+        // Before the first album goes back: the last song that leaves can take the empty library folder with it.
+        var withoutFile = Set<String>()
+        for tx in batch {
+            withoutFile.formUnion(Self.placesWithoutFile(tx.sidecarMoves + tx.trackMoves, destinationRoot: tx.destinationRoot))
+        }
         for tx in batch.reversed() {
             // Looked up once for the whole album, before the first file moves.
             let places = Self.restorePlaces(for: tx.sidecarMoves + tx.trackMoves, fileManager: .default)
             let sidecars = Self.undoMovesResiliently(
-                tx.sidecarMoves, places: places, destinationRoot: tx.destinationRoot, policy: policy
+                tx.sidecarMoves, places: places, withoutFile: withoutFile, destinationRoot: tx.destinationRoot, policy: policy
             )
             let songs = Self.undoMovesResiliently(
-                tx.trackMoves, places: places, destinationRoot: tx.destinationRoot, policy: policy
+                tx.trackMoves, places: places, withoutFile: withoutFile, destinationRoot: tx.destinationRoot, policy: policy
             )
             let txErrors = sidecars.errors + songs.errors
             collectedErrors.append(contentsOf: txErrors)
@@ -1896,11 +1911,12 @@ public final class NewMusicInboxService: @unchecked Sendable {
         }
 
         let places = Self.restorePlaces(for: tx.sidecarMoves + tx.trackMoves, fileManager: .default)
+        let withoutFile = Self.placesWithoutFile(tx.sidecarMoves + tx.trackMoves, destinationRoot: tx.destinationRoot)
         let sidecars = Self.undoMovesResiliently(
-            tx.sidecarMoves, places: places, destinationRoot: tx.destinationRoot, policy: policy
+            tx.sidecarMoves, places: places, withoutFile: withoutFile, destinationRoot: tx.destinationRoot, policy: policy
         )
         let songs = Self.undoMovesResiliently(
-            tx.trackMoves, places: places, destinationRoot: tx.destinationRoot, policy: policy
+            tx.trackMoves, places: places, withoutFile: withoutFile, destinationRoot: tx.destinationRoot, policy: policy
         )
         let txErrors = sidecars.errors + songs.errors
 

@@ -92,6 +92,8 @@ private final class QuietMusicServer: URLProtocol, @unchecked Sendable {
 
     private static let lock = NSLock()
     nonisolated(unsafe) private static var isLosing = false
+    nonisolated(unsafe) private static var lost = 0
+    static var lostConnections: Int { lock.withLock { lost } }
     static var losesConnection: Bool {
         get { lock.withLock { isLosing } }
         set { lock.withLock { isLosing = newValue } }
@@ -99,6 +101,7 @@ private final class QuietMusicServer: URLProtocol, @unchecked Sendable {
 
     override func startLoading() {
         if Self.losesConnection, request.url?.absoluteString.contains("id=broken") == true {
+            Self.lock.withLock { Self.lost += 1 }
             client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
             return
         }
@@ -733,7 +736,14 @@ final class MobileConnectTests: XCTestCase {
         // Away from the screen it waits for the app.
         MobileBackgroundWork.isInBackground = { true }
         var arrived = false
+        let lostBefore = QuietMusicServer.lostConnections
         store.downloadSong(try serverSong("broken")) { arrived = $0 == nil }
+        // On a busy machine the loss can take longer than any fixed time to get here. If the app were back before it,
+        // the loss would rightly be reported, as above.
+        let waits = await eventually {
+            QuietMusicServer.lostConnections > lostBefore && store.downloadingSongIDs.isEmpty
+        }
+        XCTAssertTrue(waits)
         try await Task.sleep(for: .milliseconds(400))
         XCTAssertFalse(arrived)
         XCTAssertEqual(store.stoppableSongIDs, ["broken"])

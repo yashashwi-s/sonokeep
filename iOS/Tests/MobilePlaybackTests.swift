@@ -1795,6 +1795,29 @@ final class MobilePlaybackTests: XCTestCase {
         XCTAssertNil(finished?.resumePositionSeconds)
     }
 
+    /// Previous on the widget, which shows the station, put the song paused for the radio back to its beginning.
+    @MainActor
+    func testPreviousOnTheWidgetLeavesTheSongPausedForTheRadio() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let song = try await sessionTracks(db)[0]
+        let player = sessionPlayer(db, defaults: makeIsolatedUserDefaults())
+        defer { player.stopPlayback() }
+        let router = MobileIntentRouter(database: db, registerSystemObservers: false)
+        router.attach(playbackController: player, database: db)
+        await player.play(tracks: [song], startingAt: 0)
+        player.pausePlayback()
+        player.duration = 60
+        player.currentTime = 21
+        let radio = MobileRadioStore(userDefaults: makeIsolatedUserDefaults())
+        radio.attach(playback: player)
+        radio.player.play(station: InternetRadioStation(name: "Night Radio", streamURL: "https://radio.invalid/live.mp3"))
+        await router.previousTrack()
+        XCTAssertEqual(player.currentTime, 21)
+        radio.stop()
+        await router.previousTrack()
+        XCTAssertEqual(player.currentTime, 0)
+    }
+
     @MainActor
     func testQueueUndoAcrossClearUpcomingAndReplacementRestoresOccurrenceTimeAndSource() async throws {
         let db = try LibraryDatabase.inMemory()
