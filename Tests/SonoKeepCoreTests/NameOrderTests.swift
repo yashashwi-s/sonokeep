@@ -107,7 +107,7 @@ final class NameOrderTests: XCTestCase {
         }
         var plain: [String] = [], wrong: [String] = []
         for language in ["en", "de", "fr", "es", "it", "pt", "nl", "sv", "da", "nb", "fi", "pl", "cs", "sk", "hr", "bs", "sr-Latn", "hu", "tr", "az",
-                         "lt", "lv", "et", "sq", "cy", "ro", "vi", "ja", "ko", "zh-Hans", "ru"] {
+                         "lt", "lv", "et", "sq", "cy", "ro", "vi", "ja", "ko", "zh-Hans", "ru", "kl"] {
             let locale = Locale(identifier: language)
             guard NameOrder.isAlphabetPlain(by: { order($0, $1, locale) }) else { continue }
             plain.append(language)
