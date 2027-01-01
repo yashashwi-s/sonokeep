@@ -352,6 +352,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
         #endif
         appState?.flushPendingPlayDurationSynchronously()
         appState?.flushPendingSessionViewStateSynchronously()
+        appState?.keepPlayerSettings(atQuit: true)
         appState?.database.closeSynchronously()
     }
 
