@@ -19035,7 +19035,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add Note at a Time"
+            "value": "Add Timed Note"
           }
         },
         "es": {
@@ -25755,7 +25755,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apply to Output EQ"
+            "value": "Apply to Per-Output EQ"
           }
         },
         "es": {
@@ -44552,7 +44552,7 @@
         }
       }
     },
-  "Compilation": {
+    "Compilation": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -133903,7 +133903,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parent Theme Overrides"
+            "value": "Changes to the Skin"
           }
         },
         "es": {
@@ -147623,7 +147623,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OUTPUT EQ & APO"
+            "value": "PER-OUTPUT EQ & APO"
           }
         },
         "es": {

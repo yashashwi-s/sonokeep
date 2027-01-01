@@ -76568,7 +76568,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Click to change Tag Write Policy"
+            "value": "Click to change Tag Writing"
           }
         },
         "es": {
@@ -151043,7 +151043,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Inbox Staging · %lld track%@"
+            "value": "Inbox · %lld track%@"
           }
         },
         "es": {
@@ -203452,7 +203452,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not this: skip %@ and play it less often"
+            "value": "Not this: skip %@ and play less like it"
           }
         },
         "es": {
@@ -208301,7 +208301,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Master Diff comparing loudness, dynamics, spectrum, and matched A/B"
+            "value": "Open Edition Compare: loudness, dynamics, spectrum, and matched A/B"
           }
         },
         "es": {
@@ -279261,7 +279261,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Six everyday tone controls. Press Apply to EQ to hear them: each one adds a filter to your EQ, and the level drops a little if needed so boosts don’t distort. Reset Flat takes them out again."
+            "value": "Six everyday tone controls. Press Apply to EQ to hear them: each one adds a filter to your EQ, and the level drops a little if needed so boosts don’t distort. Reset to Flat takes them out again."
           }
         },
         "es": {
@@ -279731,7 +279731,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Skip this track and play it less often in %@ (⌘⌫)"
+            "value": "Skip this track and play less like it in %@ (⌘⌫)"
           }
         },
         "es": {
@@ -280248,7 +280248,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Skipped %@. It will play less often."
+            "value": "Skipped %@. This station will play less like it."
           }
         },
         "es": {
