@@ -143,4 +143,48 @@ final class RandomConvolutionTests: XCTestCase {
             XCTAssertEqual(engine.latencyMilliseconds * 44.1, Double(heard), accuracy: 0.01, "\(taps) taps with the peak at \(peak)")
         }
     }
+
+    /// Mixed with the dry signal, a correction file that arrives a part of a frame early or late takes treble away.
+    func testAFileOfAnotherSampleRateStaysInStepWithTheDrySignal() {
+        let rates = [44_100.0, 48_000, 88_200, 96_000, 176_400, 192_000, 352_800, 384_000, 705_600, 768_000]
+        for source in rates {
+            for target in rates where target != source {
+                let padding = Double(ConvolutionEngine.resamplePadding(from: source, to: target))
+                let lead = Double(ConvolutionEngine.resampleLead(from: source, to: target))
+                XCTAssertGreaterThanOrEqual(padding, 64)
+                XCTAssertLessThan(lead / target, 0.004, "\(source) to \(target) Hz: more than 4 ms of extra delay")
+                XCTAssertEqual(lead, padding * target / source, accuracy: 1e-9, "\(source) to \(target) Hz")
+            }
+        }
+        XCTAssertEqual(ConvolutionEngine.resamplePadding(from: 44_056, to: 48_000), 64)
+    }
+
+    /// A correction file may end at full strength. Its ringing after the last sample was cut off when it was converted.
+    func testAShortFileOfAnotherSampleRateKeepsItsCurve() throws {
+        for impulse in [[Float(0.5)], [0.5] + [Float](repeating: 0, count: 14) + [-0.2]] {
+            for (source, target) in [(44_100.0, 48_000.0), (96_000, 44_100), (96_000, 48_000), (48_000, 192_000)] {
+                let engine = ConvolutionEngine(sampleRate: target)
+                engine.updateSettings(ConvolutionSettings(isEnabled: true, impulseFilePath: "memory://impulse.wav", autoNormalizeGain: false))
+                try engine.loadRawImpulse(left: impulse, sampleRate: source)
+                engine.reset()
+                var left = [Float](repeating: 0, count: 8_000), right = left
+                left[0] = 1
+                right[0] = 1
+                var dice = Dice(state: 1)
+                play(engine, &left, &right, dice: &dice)
+                for hz in [100.0, 1_000, 10_000, 18_000] {
+                    func level(_ samples: [Float], _ rate: Double) -> Double {
+                        var (real, imaginary) = (0.0, 0.0)
+                        for (frame, sample) in samples.enumerated() where sample != 0 {
+                            real += Double(sample) * cos(2 * .pi * hz * Double(frame) / rate)
+                            imaginary += Double(sample) * sin(2 * .pi * hz * Double(frame) / rate)
+                        }
+                        return 10 * log10(real * real + imaginary * imaginary)
+                    }
+                    XCTAssertEqual(level(left, target), level(impulse, source), accuracy: 0.1,
+                                   "level in dB, \(impulse.count) taps, \(source) to \(target) Hz, \(hz) Hz")
+                }
+            }
+        }
+    }
 }
