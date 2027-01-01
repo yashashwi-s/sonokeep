@@ -3393,7 +3393,7 @@ extension LibraryDatabase {
             defer { sqlite3_finalize(updFtsStmt) }
 
             // With at most one letter of a second spelling, `oldForms` already holds every way to write the folder.
-            let mixedSpellings = Self.mayHaveMixedUnicodeNormalization(oldCanonical)
+            let mixedSpellings = Self.mayHaveMixedUnicodeNormalization(oldDir) || Self.mayHaveMixedUnicodeNormalization(oldCanonical)
             let oldSlashCount = Self.slashCount(in: oldCanonical)
             let oldHasPrivate = Self.hasPrivateSystemPrefix(oldCanonical)
             func rewritePath(_ original: String) -> String {
