@@ -112,7 +112,8 @@ final class AlbumTagSession: ObservableObject {
             $0.group.album = album.trimmingCharacters(in: .whitespacesAndNewlines)
             $0.group.artist = artist.trimmingCharacters(in: .whitespacesAndNewlines)
             ($0.state, $0.choices, $0.chosenID, $0.plan, $0.isTicked) = (.waiting, [], nil, nil, false)
-            ($0.cover, $0.coverNote) = (nil, nil)
+            // A download that this search interrupts no longer reports back, and no other could start.
+            ($0.cover, $0.coverNote, $0.isFetchingCover) = (nil, nil, false)
         }
         run([id])
     }

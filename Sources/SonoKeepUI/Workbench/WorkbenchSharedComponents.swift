@@ -634,7 +634,7 @@ struct TagDiffPreviewPanel: View {
                         .frame(width: 96, alignment: .leading)
                     Text("Current")
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Text("New")
+                    Text("New Value")
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .font(.caption2.weight(.semibold))
