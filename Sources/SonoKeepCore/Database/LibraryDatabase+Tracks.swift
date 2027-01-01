@@ -359,7 +359,9 @@ extension LibraryDatabase {
                     hasSameLyrics = Self.columnBool(findRowStmt, 19)
                     hasSameValues = track.customFields.isEmpty && Self.columnBool(findRowStmt, 20)
                     let oldPath = Self.columnString(findRowStmt, 17), oldSheet = Self.columnOptionalString(findRowStmt, 18)
-                    if oldPath != track.filePath || oldSheet != track.cueSheetPath {
+                    // To Swift an "é" of one sign and one of two are the same. SQLite would not find the marks any more.
+                    if !oldPath.utf8.elementsEqual(track.filePath.utf8)
+                        || oldSheet.map({ Array($0.utf8) }) != track.cueSheetPath.map({ Array($0.utf8) }) {
                         moves.append(MovedMarks(
                             trackID: idStr, oldPath: oldPath, oldSheet: oldSheet, newPath: track.filePath, newSheet: track.cueSheetPath
                         ))
