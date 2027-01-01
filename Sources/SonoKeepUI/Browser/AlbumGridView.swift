@@ -1542,6 +1542,12 @@ public struct AlbumGridView: View {
             onChooseCover: {
                 openCoverFinder(for: album, pickLocalFirst: true)
             },
+            onAutoTag: {
+                Task {
+                    let songs = await albumSongs()
+                    if !songs.isEmpty { appState.activeSheet = .autoTagTracks(songs.map(\.id)) }
+                }
+            },
             onOpenWorkbench: {
                 runGuardedAction { await viewModel.openAlbumInTagWorkbench(album, appState: appState) }
             },
@@ -1672,6 +1678,7 @@ private struct AlbumGridCard: View, Equatable {
     let onAutoDJ: () -> Void
     let onFindCover: () -> Void
     let onChooseCover: () -> Void
+    let onAutoTag: () -> Void
     let onOpenWorkbench: () -> Void
     let placesMenu: () -> AlbumPlacesMenu
     let revealButton: () -> RevealAlbumButton
@@ -1961,6 +1968,7 @@ private struct AlbumGridCard: View, Equatable {
             Button("Find Cover…", action: onFindCover)
             Button("Choose Cover…", action: onChooseCover)
             Divider()
+            Button("Auto-Tag Album…", action: onAutoTag)
             Button("Open Tracks in Tag Workbench", action: onOpenWorkbench)
             Divider()
             revealButton()

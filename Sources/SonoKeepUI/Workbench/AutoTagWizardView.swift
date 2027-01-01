@@ -13,6 +13,10 @@ public struct AutoTagWizardView: View {
 
     private let explicitTrackIDs: [UUID]?
 
+    /// One song after the other, or whole albums. Nil until the listener chooses: then several songs are taken as albums.
+    private enum Mode: Hashable { case songs, albums }
+    @State private var chosenMode: Mode?
+
     // Target track navigation
     @State private var activeTrackID: UUID?
 
@@ -95,10 +99,12 @@ public struct AutoTagWizardView: View {
         // Asked for once: with a whole library each time copies every song, for every letter typed in the search.
         let songs = targetTracks
         VStack(spacing: 0) {
-            headerBar
+            headerBar(songCount: songs.count)
             Divider()
 
-            if let track = chosenTrack(in: songs) {
+            if songs.count > 1, mode(songCount: songs.count) == .albums {
+                AlbumTagView(songs: songs, musicBrainzClient: appState.musicBrainzClient, coverClient: appState.coverArtClient)
+            } else if let track = chosenTrack(in: songs) {
                 HSplitView {
                     VStack(spacing: 10) {
                         if songs.count > 1 {
@@ -173,10 +179,20 @@ public struct AutoTagWizardView: View {
 
     // MARK: - Header
 
-    private var headerBar: some View {
+    private func mode(songCount: Int) -> Mode { chosenMode ?? (songCount > 1 ? .albums : .songs) }
+
+    private func headerBar(songCount: Int) -> some View {
         HStack(spacing: 10) {
             Text("Auto-Tag")
                 .font(.subheadline.weight(.semibold))
+            if songCount > 1 {
+                Picker("Scope", selection: Binding(get: { mode(songCount: songCount) }, set: { chosenMode = $0 })) {
+                    Text("Albums").tag(Mode.albums)
+                    Text("Songs").tag(Mode.songs)
+                }
+                .segmentsOrMenu()
+                .controlSize(.small)
+            }
             Spacer()
             TagWritePolicyBadge()
             if explicitTrackIDs != nil && appState.activeSheet != nil {
