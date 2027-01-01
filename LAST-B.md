@@ -1,10 +1,16 @@
 # Part B: the second team's unread work
 
-Branch `claude/next`, based on `claude/all` 92dbad20. State: 1 January, 16:00 Indian time. This run sleeps until 18:51 and then goes on.
+Branch `claude/next`, based on `claude/all` 92dbad20. State: 1 January, 17:30 Indian time. **Everything on this branch is green on the Mac and the iPhone** (acb9c207; after it only this file changed).
+
+**For part A and the owner:** `claude/all-wip-last` d2a29fc1 has 3c62e6c3 and 39ad0727, but not bcb970f4 and e9844c44, which belong to them (seen at 17:27). Without the two:
+- Undo of a filing can stay unfinished for ever, and the Undo button of the Inbox then no longer reaches older filings. It needs a pattern without folders, a library folder with nothing else in it, and one song put back by hand.
+- Undo of a move while the drive is away names a file as missing that is there.
+
+No song and no play is lost in either case. Both commits are small, fit on d2a29fc1 and were green here, together with the rest of this branch. Together with the other commits of part A they have not been built.
 
 ## Safe for 1.1, for part A
 
-Each line can be taken alone with `git cherry-pick`, all of them also fit on `claude/all-wip-last` (95077346). **Where a line has two commits, take both.** The most important first. Check of 5aa5e436 (everything except the two corrections bcb970f4 and e9844c44): **green on the Mac and the iPhone.** The two corrections are in the second check, acb9c207, begun at 16:00 with everything below as well (branch `claude/next-wip-check`).
+Each line can be taken alone with `git cherry-pick`, all of them also fit on `claude/all-wip-last` (95077346). **Where a line has two commits, take both.** The most important first. Check of 5aa5e436 (everything except the two corrections bcb970f4 and e9844c44): **green on the Mac and the iPhone.** The second check, acb9c207, has the two corrections and everything below: **green on both as well.**
 
 | Commit | What the user gets | Proof so far |
 |---|---|---|
@@ -29,7 +35,7 @@ A second reader tried to disprove them with tests of their own, except 9d7d8994,
 
 ## Still to come, for the next version
 
-On this branch, **not for 1.1**, tried on Linux as far as it has no Apple parts, not yet on a Mac:
+On this branch, **not for 1.1**, tried on Linux as far as it has no Apple parts first, then green on the Mac and the iPhone with the rest of this branch. The times are from Linux:
 
 | Commit | What the user gets | Measured with 50,000 songs on Linux |
 |---|---|---|
@@ -46,10 +52,10 @@ On this branch, **not for 1.1**, tried on Linux as far as it has no Apple parts,
 | 86b3d511 | covers in the column browser | 139 ms, now about 100 ms |
 | b4e8506f | the folder page of a large library | 555 ms, now 239 ms |
 | eaba85b9 | album or album artist sorted from Z to A, far down the list | 113 ms, now 2.4 ms |
-| 82fcbbe9 | the first scan saves songs faster: names with plain letters are compared without the system | 24,000 songs 7.5 s, now 5.2 s; the same order in 502,000 pairs in each of 23 languages on Linux. A second reader found one language (Greenlandic) where it was wrong, repaired in b87ec09e. **Only if the Mac check is green**, it asks the Mac in 32 languages |
+| 82fcbbe9 | the first scan saves songs faster: names with plain letters are compared without the system | 24,000 songs 7.5 s, now 5.2 s; the same order in 502,000 pairs in each of 23 languages on Linux. A second reader found one language (Greenlandic) where it was wrong, repaired in b87ec09e. The Mac check asked the system itself in 32 languages: green |
 | 176654f3 | the first scan asks a short question for each new file | 0.17 ms a file, now 0.03 ms |
 | f3de6bbe | a damaged byte in one of the app's own files no longer ends the app at every start | no speed; the notes about edited tags on Linux, the rest only read |
-| 2e9b4f23 | Undo of "Organize by Pattern" in a scan gives each song its own file again | no speed; before, two songs pointed at one file, with plays and playlists of the wrong one. Linux. Small and safe for 1.1 too, if the second check is green, but rare |
+| 2e9b4f23 | Undo of "Organize by Pattern" in a scan gives each song its own file again | no speed; before, two songs pointed at one file, with plays and playlists of the wrong one. Linux. Small and safe for 1.1 too, but rare |
 
 Older faults seen on the way, not repaired: Undo of such an order run a second time after an error moves files again; a damaged list of linked folders or libraries counts as empty and is written over; a server song of a long playlist with Repeat All can be gone from the cache in the second round.
 
