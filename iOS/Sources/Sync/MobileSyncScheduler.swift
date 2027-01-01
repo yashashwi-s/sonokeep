@@ -603,6 +603,7 @@ public final class MobileSyncScheduler: Sendable {
         var failedTracks: [Track] = []
         var tracksOverSpaceLimit: [Track] = []
         var failuresInARow = 0
+        var failedHashes = Set<String>()
 
         for (index, item) in plan.tracks.enumerated() {
             if Task.isCancelled {
@@ -649,6 +650,13 @@ public final class MobileSyncScheduler: Sendable {
                     activePartByteOffset: 0
                 ))
                 await saveCheckpoint(completed: completedNow)
+                continue
+            }
+
+            // The songs of a CUE sheet share one file. When the Mac could not send it, asking again for each of them
+            // would count as that many failures in a row and end the sync, every time, before the rest arrives.
+            if failedHashes.contains(item.contentSHA256) {
+                failedTracks.append(item.track)
                 continue
             }
 
@@ -803,6 +811,7 @@ public final class MobileSyncScheduler: Sendable {
                 // something bigger is wrong, such as a disconnected music drive, so stop and say so.
                 if Self.concernsOneFileOnly(error), !Task.isCancelled, failuresInARow + 1 < Self.maxFailuresInARow {
                     failuresInARow += 1
+                    failedHashes.insert(item.contentSHA256)
                     failedTracks.append(item.track)
                     continue
                 }
