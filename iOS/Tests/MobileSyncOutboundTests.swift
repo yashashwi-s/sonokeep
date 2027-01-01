@@ -18,6 +18,21 @@ final class MobileSyncOutboundTests: XCTestCase {
         XCTAssertEqual(pieces.flatMap(\.payload.tagEdits).map(\.trackID), edits.map(\.trackID))
     }
 
+    /// It was larger than one message, was left out without a word and counted as sent.
+    func testAPlaylistTooLongForOneMessageIsSentInParts() async throws {
+        let playlist = SyncPlaylistSnapshot(
+            playlistID: UUID(), name: "Everything", metadataUpdatedAt: Date(), originDeviceID: UUID().uuidString,
+            entries: (0..<40_000).map {
+                SyncPlaylistEntry(trackID: UUID(), orderKey: Double($0), addedAt: Date(), originDeviceID: UUID().uuidString)
+            }
+        )
+        let pieces = MobileSyncManager.splitOutboundBatch(Self.batch(playlists: [playlist]))
+        XCTAssertGreaterThan(pieces.count, 1)
+        for piece in pieces { _ = try SyncFrame.json(msgType: .mutationPush, body: piece.payload) }
+        let sent = pieces.flatMap(\.payload.playlistSnapshots).flatMap(\.entries)
+        XCTAssertEqual(sent.map(\.entryID), playlist.entries.map(\.entryID))
+    }
+
     func testEveryPieceFitsAndNothingIsLostOrSentTwice() async throws {
         let environment = ProcessInfo.processInfo.environment
         let rounds = environment["SONOKEEP_SYNC_ROUNDS"].flatMap(Int.init) ?? 10

@@ -717,6 +717,10 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         let scope = peer?.scope ?? defaultScopeForNewPeers
         let latestSeq = try await database.latestChangeLogSeq()
 
+        if let cursor = req.snapshotCursor, cursor.hasPrefix("2|") {
+            return try await handlePlaylistPart(cursor: cursor, scope: scope, latestSeq: latestSeq)
+        }
+
         if let cursor = req.snapshotCursor {
             return try await handleSnapshotPage(
                 cursor: cursor,
@@ -780,8 +784,13 @@ public actor MacCompanionSyncServer: SyncServerHandler {
     ) async throws -> SyncChangeLogResponseMessage {
         let resolved = try await resolveScopedLibrary(scope: scope)
         let served = try await playlistsForServing(resolved.manualPlaylists)
+        let inParts = req.acceptsPlaylistParts == true ? Self.playlistsInParts(served.snapshots) : []
         let playlistItems = served.snapshots
-            .map { (key: "0|\($0.playlistID.uuidString)", snapshot: $0) }
+            .flatMap { snapshot -> [(key: String, snapshot: SyncPlaylistSnapshot)] in
+                let key = "0|\(snapshot.playlistID.uuidString)"
+                guard inParts.contains(snapshot.playlistID) else { return [(key: key, snapshot: snapshot)] }
+                return snapshot.parts().enumerated().map { (key: key + String(format: "|%06d", $0.offset), snapshot: $0.element) }
+            }
             .filter { $0.key > cursor }
             .sorted { $0.key < $1.key }
         let trackItems = resolved.tracks
@@ -802,7 +811,9 @@ public actor MacCompanionSyncServer: SyncServerHandler {
                 entries: entries,
                 latestSeq: latestSeq,
                 hasMore: hasMore,
-                manualPlaylists: served.playlists,
+                // All playlists are in this first page, so together they could be too long as well.
+                manualPlaylists: req.acceptsPlaylistParts == true
+                    ? Self.withoutSongs(served.playlists, in: Set(served.playlists.map(\.id))) : served.playlists,
                 smartPlaylists: Self.withoutFolders(resolved.smartPlaylists),
                 studioCustomisation: await studioCustomisationProvider?()
             )
@@ -876,6 +887,39 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         )
     }
 
+    /// Playlists too long for one message. The phone gets them in parts.
+    private static func playlistsInParts(_ snapshots: [SyncPlaylistSnapshot]) -> Set<UUID> {
+        Set(snapshots.filter { $0.entries.count > SyncPlaylistSnapshot.maxEntriesInPart }.map(\.playlistID))
+    }
+
+    private static func withoutSongs(_ playlists: [ManualPlaylist], in ids: Set<UUID>) -> [ManualPlaylist] {
+        playlists.map { playlist in
+            guard ids.contains(playlist.id) else { return playlist }
+            var short = playlist
+            short.trackIDs = []
+            return short
+        }
+    }
+
+    /// The parts of changed playlists, one for each request: `2|<playlists>|<number of the part>`.
+    private func handlePlaylistPart(
+        cursor: String, scope: SyncScopeConfiguration, latestSeq: Int64
+    ) async throws -> SyncChangeLogResponseMessage {
+        let fields = cursor.split(separator: "|")
+        guard fields.count == 3, let index = Int(fields[2]), index >= 0 else {
+            return SyncChangeLogResponseMessage(entries: [], latestSeq: latestSeq)
+        }
+        let ids = fields[1].split(separator: ",").compactMap { UUID(uuidString: String($0)) }
+            .filter { scope.syncEntireLibrary || scope.manualPlaylistIDs.contains($0) }
+        let served = try await playlistsForServing(try await database.fetchManualPlaylists(ids: ids))
+        let parts = served.snapshots.sorted { $0.playlistID.uuidString < $1.playlistID.uuidString }.flatMap { $0.parts() }
+        guard index < parts.count else { return SyncChangeLogResponseMessage(entries: [], latestSeq: latestSeq) }
+        let next = index + 1 < parts.count ? "2|\(fields[1])|" + String(format: "%06d", index + 1) : nil
+        return SyncChangeLogResponseMessage(
+            entries: [], latestSeq: latestSeq, playlistSnapshots: [parts[index]], nextSnapshotCursor: next
+        )
+    }
+
     /// The change log that goes with a full snapshot, without the songs the snapshot brings anyway. Each of them has
     /// several entries in a library that is in use, and the phone would fetch all songs again for every one of them.
     /// The last entry always stays, a phone recognises this library by it. Later changes than `latestSeq` are left to the
@@ -946,13 +990,15 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         // Lyrics and other large fields can push a full page past the frame limit, so send fewer changes then.
         var limit = req.limit
         var response = try await makeIncrementalChangeLog(
-            afterSeq: req.afterSeq, limit: limit, scope: scope, latestSeq: latestSeq
+            afterSeq: req.afterSeq, limit: limit, scope: scope, latestSeq: latestSeq,
+            acceptsPlaylistParts: req.acceptsPlaylistParts == true
         )
         while response.entries.count > 1,
               try SyncFrame.makeJSONEncoder().encode(response).count > maxChangeLogPageBytes {
             limit = response.entries.count / 2
             response = try await makeIncrementalChangeLog(
-                afterSeq: req.afterSeq, limit: limit, scope: scope, latestSeq: latestSeq
+                afterSeq: req.afterSeq, limit: limit, scope: scope, latestSeq: latestSeq,
+                acceptsPlaylistParts: req.acceptsPlaylistParts == true
             )
         }
 
@@ -970,7 +1016,8 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         afterSeq: Int64,
         limit: Int,
         scope: SyncScopeConfiguration,
-        latestSeq: Int64
+        latestSeq: Int64,
+        acceptsPlaylistParts: Bool
     ) async throws -> SyncChangeLogResponseMessage {
         let rawEntries = try await database.fetchChangeLog(afterSeq: afterSeq, limit: limit + 1)
         let hasMore = rawEntries.count > limit
@@ -1070,16 +1117,19 @@ public actor MacCompanionSyncServer: SyncServerHandler {
 
         let studioPayload = await studioCustomisationProvider?()
         let served = try await playlistsForServing(manualPlaylists)
+        let inParts = acceptsPlaylistParts ? Self.playlistsInParts(served.snapshots) : []
+        let partsOf = inParts.map(\.uuidString).sorted().joined(separator: ",")
 
         return SyncChangeLogResponseMessage(
             entries: entries,
             latestSeq: latestSeq,
             hasMore: hasMore,
             tracks: preparedTracks,
-            manualPlaylists: served.playlists,
+            manualPlaylists: Self.withoutSongs(served.playlists, in: inParts),
             smartPlaylists: Self.withoutFolders(smartPlaylists),
             studioCustomisation: studioPayload,
-            playlistSnapshots: served.snapshots,
+            playlistSnapshots: served.snapshots.filter { !inParts.contains($0.playlistID) },
+            nextSnapshotCursor: inParts.isEmpty ? nil : "2|\(partsOf)|000000",
             leftOutByLimit: leftOutByLimit
         )
     }
