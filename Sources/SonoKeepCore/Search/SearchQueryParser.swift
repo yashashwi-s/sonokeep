@@ -248,7 +248,7 @@ public enum SearchTextMatcher: Sendable, Hashable {
         case .contains(let needle):
             if needle.isEmpty { return true }
             return PlainText.contains(text, needle)
-                ?? (text.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) != nil)
+                ?? PlainText.containsWithAnyApostrophe(text, needle)
         case .regex(let spec):
             return spec.matches(text)
         }
@@ -1605,6 +1605,12 @@ public enum SearchQueryParser {
             }
         }
 
+        // The dash in "Artist - Title" stands between the words. Hardly any song has it in a tag.
+        if !strict {
+            let dashes: [Token] = [.word("-"), .word("–"), .word("—")]
+            let words = tokens.filter { !dashes.contains($0) }
+            if !words.isEmpty { tokens = words }
+        }
         return tokens
     }
 

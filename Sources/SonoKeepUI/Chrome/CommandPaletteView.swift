@@ -428,7 +428,7 @@ public struct CommandPaletteView: View {
     }
 
     private nonisolated static func compareOptions(for query: String) -> String.CompareOptions {
-        query.allSatisfy(\.isASCII) ? [.caseInsensitive] : [.caseInsensitive, .diacriticInsensitive]
+        [.caseInsensitive, .diacriticInsensitive]
     }
 
     /// How well a song fits what was typed. 0 when it is neither in its title nor in its artist or album.

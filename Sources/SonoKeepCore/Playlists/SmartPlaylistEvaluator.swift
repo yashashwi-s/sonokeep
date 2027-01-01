@@ -1009,7 +1009,7 @@ public struct SmartPlaylistEvaluator: Sendable {
     }
 
     private func containsCI(_ text: String, _ part: String) -> Bool {
-        PlainText.contains(text, part) ?? (text.range(of: part, options: [.caseInsensitive, .diacriticInsensitive]) != nil)
+        PlainText.contains(text, part) ?? PlainText.containsWithAnyApostrophe(text, part)
     }
 
     private func hasPrefixCIDiacritic(_ text: String, prefix: String) -> Bool {

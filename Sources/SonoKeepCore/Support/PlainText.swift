@@ -10,6 +10,17 @@ enum PlainText {
         }
     }
 
+    /// For texts with other than ordinary signs: "Don't" and "Don’t" are the same words.
+    static func containsWithAnyApostrophe(_ text: String, _ needle: String) -> Bool {
+        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+        if text.range(of: needle, options: options) != nil { return true }
+        func straight(_ text: String) -> String {
+            text.replacingOccurrences(of: "\u{2019}", with: "'").replacingOccurrences(of: "\u{2018}", with: "'")
+        }
+        let plainNeedle = straight(needle)
+        return plainNeedle.contains("'") && straight(text).range(of: plainNeedle, options: options) != nil
+    }
+
     /// The same for bytes as SQLite holds them and a needle from `lowercasedBytes`.
     static func contains(_ text: UnsafeBufferPointer<UInt8>, lowercased needle: [UInt8]) -> Bool? {
         guard isPlain(text) else { return nil }
