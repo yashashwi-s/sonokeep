@@ -884,6 +884,20 @@ public extension SyncPlaylistSnapshot {
         return parts
     }
 
+    /// The same entries for the songs that take the place of others (old ID → new ID). A new entry instead would leave the old one
+    /// in the playlist on the other side, for a song that nobody has.
+    func replacingSongs(_ songs: [UUID: UUID], originDeviceID: String, now: Date = Date()) -> SyncPlaylistSnapshot {
+        var next = self
+        for place in next.entries.indices {
+            let entry = next.entries[place]
+            guard !entry.isDeleted, let song = songs[entry.trackID] else { continue }
+            next.entries[place].trackID = song
+            next.entries[place].updatedAt = SyncMergeEngine.nextMonotonicTimestamp(after: entry.effectiveTimestamp, now: now)
+            next.entries[place].originDeviceID = originDeviceID
+        }
+        return next
+    }
+
     /// The playlists of several messages, each whole again.
     static func joined(_ pieces: [SyncPlaylistSnapshot]) -> [SyncPlaylistSnapshot] {
         var whole: [SyncPlaylistSnapshot] = []

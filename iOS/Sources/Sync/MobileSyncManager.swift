@@ -436,6 +436,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private var stoppedByUser = false
     /// Tells the player that a song has another file now. `false` while it still uses the old one.
     var playerTakesFile: ((Track) -> Bool)?
+    /// The songs the player has in its queue or plays now. Without it, no song is joined with the Mac's.
+    var songsOfPlayer: (() -> Set<UUID>)?
     /// Pages that show nearby Macs. The search goes on while one of them is open.
     private var discoveryViewers: Set<UUID> = []
     private var sidecarSyncTailTask: Task<Void, Never>?
@@ -1340,6 +1342,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                     }
                 }
             )
+
+            // Before the listening history goes to the Mac, which would get it for a song it does not know.
+            if await joinOwnCopies(from: peerID) { hasNewsForLibrary = true }
 
             // 5.5 Additive SKS3 collector sidecar sync (play_history/events, album notes, physical editions,
             // bookmarks, practice loops, marginalia, saved queues, hearing dose, and tombstones).
@@ -3258,10 +3263,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         let chosenPlaylists = allPlaylists.filter { scope.manualPlaylistIDs.contains($0.id) }
         let inPlaylists = Set(chosenPlaylists.flatMap(\.trackIDs))
         let musicFolder = scheduler.musicDirectoryURL
-        let isListEmpty = listedByMac.isEmpty
         let unchosen = await Task.detached(priority: .userInitiated) {
             Self.unchosenSongs(
-                in: songs, scope: scope, inChosenPlaylists: inPlaylists, isListEmpty: isListEmpty, musicFolder: musicFolder
+                in: songs, scope: scope, inChosenPlaylists: inPlaylists, musicFolder: musicFolder
             )
         }.value
         for song in unchosen {
@@ -3280,13 +3284,13 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     /// that is still chosen can be missing because its drive is not connected to the Mac. Files that were on this device
     /// before have other names, and a sync with the same music uses them: they are never offered.
     nonisolated static func unchosenSongs(
-        in songs: [Track], scope: SyncScopeConfiguration, inChosenPlaylists: Set<UUID>, isListEmpty: Bool, musicFolder: URL
+        in songs: [Track], scope: SyncScopeConfiguration, inChosenPlaylists: Set<UUID>, musicFolder: URL
     ) -> [Track] {
         guard !scope.syncEntireLibrary else { return [] }
         let hasLists = !scope.smartPlaylistIDs.isEmpty || (scope.includeMostPlayedCount ?? 0) > 0
             || (scope.includeRecentlyAddedCount ?? 0) > 0
-        // Nobody here knows what belongs to these lists. Without a single song, the Mac has no music at hand.
-        if isListEmpty, hasLists { return [] }
+        // Nobody here knows what belongs to these lists. A song of theirs can be missing because its drive is not connected.
+        if hasLists { return [] }
         let folder = musicFolder.standardizedFileURL.path
         return songs.filter { song in
             let file = URL(fileURLWithPath: song.filePath).standardizedFileURL
@@ -3295,6 +3299,28 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             guard name.hasSuffix("-aac256") || name == song.contentSHA256 else { return false }
             return !scope.includes(track: song, manualPlaylistTrackIDs: inChosenPlaylists)
         }
+    }
+
+    /// Songs that were on this device before pairing and that the Mac has too become one. What was done with them here goes to the
+    /// Mac with the next sync. One that is in the queue of the player waits for a later sync.
+    private func joinOwnCopies(from peerID: String) async -> Bool {
+        guard let inPlayer = songsOfPlayer?() else { return false }
+        let fromMac = persistedState.peerMetadata[peerID]?.syncedTrackIDs ?? []
+        var ofRemovedMacs = Set<UUID>()
+        for mac in (persistedState.removedMacs ?? [:]).values { ofRemovedMacs.formUnion(mac.trackIDs ?? []) }
+        guard let found = try? await database.ownCopiesOfMacSongs(from: peerID) else { return false }
+        let pairs = found.filter { own, macs in
+            fromMac.contains(macs) && !fromMac.contains(own) && !ofRemovedMacs.contains(own) && !inPlayer.contains(own)
+        }
+        guard !pairs.isEmpty else { return false }
+        // First the entries of the playlists, on the disk too: when the app ends in between, the next sync corrects them, but not
+        // entries of songs that are gone.
+        for (id, snapshot) in persistedState.playlistSnapshots where snapshot.entries.contains(where: { pairs[$0.trackID] != nil }) {
+            persistedState.playlistSnapshots[id] = snapshot.replacingSongs(pairs, originDeviceID: localPeerID)
+        }
+        await savePersistedStateInBackground().value
+        let gone = (try? await database.joinOwnCopies(pairs, from: peerID)) ?? []
+        return !gone.isEmpty
     }
 
     /// While a song was removed on the Mac, it did not take changes to it from here. When Undo brings it back there, those
