@@ -497,15 +497,15 @@ final class MobileTwoMacsSyncTests: XCTestCase {
                   album: "Album", contentSHA256: artist)
         }
         let songs = [song("Abba"), song("Blur"), song("Cure")]
-        func offered(_ scope: SyncScopeConfiguration, isListEmpty: Bool = false) -> [String?] {
+        func offered(_ scope: SyncScopeConfiguration) -> [String?] {
             MobileSyncManager.unchosenSongs(
-                in: songs, scope: scope, inChosenPlaylists: [songs[2].id], isListEmpty: isListEmpty, musicFolder: music
+                in: songs, scope: scope, inChosenPlaylists: [songs[2].id], musicFolder: music
             ).map(\.contentSHA256)
         }
         XCTAssertEqual(offered(SyncScopeConfiguration(artistNames: ["Abba"])), ["Blur"])
         XCTAssertEqual(offered(SyncScopeConfiguration(syncEntireLibrary: true)), [])
-        XCTAssertEqual(offered(SyncScopeConfiguration(includeMostPlayedCount: 25), isListEmpty: true), [])
-        XCTAssertEqual(offered(SyncScopeConfiguration(), isListEmpty: true), ["Abba", "Blur"])
+        XCTAssertEqual(offered(SyncScopeConfiguration(artistNames: ["Abba"], includeMostPlayedCount: 25)), [])
+        XCTAssertEqual(offered(SyncScopeConfiguration()), ["Abba", "Blur"])
     }
 
     /// A song brings the comment along that was typed on the Mac. The phone's first own edit does not send it back as a new one:
