@@ -10,7 +10,7 @@ Work in progress, 1 January, 15:20. The app's own sound code from claude/all run
 | f09ba469 | the Mac's own loudness scan gave albums with quiet songs 1.4 to 3 dB too much album gain. It averaged the songs; now the quiet parts are left out over the whole album, as EBU R128 asks. Albums scanned before keep the old number until they are scanned again | lab: -12.78 LUFS before, -11.52 now, reference -11.52. The window's own code is only read | 1.1 once green on the Mac, most important of this list |
 | f08a4bde | a peak in the last 16 samples of a song was missed, by up to 3 dB | lab, test | 1.1 once green |
 | 34382d37 | Neon's weights for 6.1 and 7.1 (33c308b5) are right: 7.1 measured 0.44 dB too loud | lab, test | 1.1 once green |
-| b8346f25 | WavPack with 6.1 or 7.1 channels: speakers were swapped | decoder in the lab, the rest only read | next version |
+| b8346f25, taken out again | WavPack with 6.1 or 7.1 channels has its speakers swapped. The repair is right for playing, but the converter would then swap others in rare layouts, and a converted WAV may be read back wrongly | second reader; open | next version |
 | 5292691d | one damaged sample in a 32-bit float file kept ringing in the equalizer and crossfeed | lab, test red before | 1.1 once green, rare |
 | bde1e495 | Neon's faster equalizer (d1fb3345) | lab on x86: differs by at most -130 dB in 1,200 runs, twice as fast with ten bands or more | next version |
 | be58e86f | a DSF that ends inside a byte clicked before the next song (-27 dBFS) | lab, test red before | 1.1 once green, rare |
@@ -24,6 +24,10 @@ Still being measured: room correction and resampling; gapless and crossfade.
 - **b2f727cc (faster DSD decoder) must not be joined as it is.** When a DFF gets shorter while it plays, 7 of 8 tries ended in a crash on Linux. Today's code plays the same files to the end.
 - c3cf170f (50 kHz filter for very fast DSD) does what it says, but nothing audible was wrong, and DSD512 costs four to five times as much processor time; DSD1024 would stutter.
 - b566a0cd (faster Equalizer APO import) is right, but 1,100 more lines save 0.4 ms per import.
+
+## Second reader
+
+Read again by somebody who tried to disprove them, and they hold: 8bd3fbca, 3b8b04d7, f09ba469, f08a4bde, 34382d37. Small things left: a nearly silent song still has its spectrogram drawn 4 dB too bright; a 7.1 WAV that does not name its speakers gets the extra 1.5 dB on the rear pair instead of the sides.
 
 ## Not measured
 
