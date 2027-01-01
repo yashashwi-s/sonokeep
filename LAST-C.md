@@ -3,7 +3,7 @@
 Branch `claude/all-wip-open`, based on claude/all 92dbad20. **The one check ran on 0ac309df, everything together.**
 - iPhone (15:54): it builds; 800 tests, 3 of them red. No commit of the list for 1.1 has a red test of its own there.
   - `testSongsOfARemovedServerAreLeftOutOfTheQueue`, `testASongWithoutItsFileIsFetchedWhenItIsPlayed`: the fault was in the two tests: they let go of the server at once, and the player holds it only weakly. The app keeps it (`let openSubsonicStore` in `MobileAppContainer`), and the third test, which keeps it too, is green. Repaired after the check, **not run again**.
-  - `testLoudnessBGTaskBatchExpirationCompletesOnceAndGuardsRescheduling`: nothing here touches that code, cause not looked at yet.
+  - `testLoudnessBGTaskBatchExpirationCompletesOnceAndGuardsRescheduling`: nothing here touches that code. By reading: the work runs at the lowest priority and has 30 seconds; the test machine was so busy (108 seconds for this class) that the limit came first. Most likely the machine, not proven.
 - **Mac: green, build and all tests.** With that the commits of the list for 1.1 are green on the Mac and have no red test on the iPhone. That was on this branch; on another one they need their own check.
 (A first check was started by mistake on 71ac1c41 at 15:04 and stopped within a minute. It says nothing.)
 Every repair marked "doubted" was read by a second reader who tried to disprove it.
