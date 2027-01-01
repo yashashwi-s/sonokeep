@@ -150,6 +150,15 @@ public struct MobileOpenSubsonicServerProfile: Codable, Sendable, Hashable, Iden
     }
 }
 
+/// A song from a music server as the saved queue keeps it: which server and which song, never how to sign in there.
+/// The address it is fetched from is made anew from the account when it is needed.
+public struct MobileSavedServerSong: Codable, Sendable, Equatable {
+    public let serverID: UUID
+    /// The name of its file on this device. The folder can be another one after a restart.
+    public let fileName: String
+    public let song: OpenSubsonicSong
+}
+
 /// "Download All" for one album or playlist. It goes on when its page is closed.
 public struct MobileServerListDownload: Equatable, Sendable {
     public let songIDs: [String]
@@ -210,6 +219,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     private var cachedSongsByAlbumID: [String: [OpenSubsonicSong]] = [:]
     private var cachedSongsByPlaylistID: [String: [OpenSubsonicSong]] = [:]
     private var stemToSongIDManifest: [String: String] = [:]
+    /// What the servers said about the songs made here. The queue is saved with it, and a file that is gone is fetched again.
+    private var songsByTrackID: [UUID: OpenSubsonicSong] = [:]
 
     private let userDefaults: UserDefaults
     private let cacheDirectory: URL
@@ -794,8 +805,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     }
 
     /// The name a server's cover is kept under in the app's artwork store, so songs from the server show it everywhere.
-    func coverKey(forID coverArtID: String?) -> String? {
-        guard let coverArtID, !coverArtID.isEmpty, let profileID = activeProfile?.id else { return nil }
+    func coverKey(forID coverArtID: String?, serverID: UUID? = nil) -> String? {
+        guard let coverArtID, !coverArtID.isEmpty, let profileID = serverID ?? activeProfile?.id else { return nil }
         return "server_" + Self.cacheStem(forSongID: profileID.uuidString + "|" + coverArtID)
     }
 
@@ -1314,6 +1325,68 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         await playback.play(tracks: tracks, startingAt: index)
     }
 
+    // MARK: - The Queue After a Restart
+
+    /// What the saved queue needs to make its songs from a server again, or nil when it has none.
+    func savedSongs(in queue: [Track]) -> [MobileSavedServerSong]? {
+        guard !songsByTrackID.isEmpty else { return nil }
+        var saved: [MobileSavedServerSong] = []
+        var seen = Set<UUID>()
+        for place in queue.indices {
+            let id = queue[place].id
+            guard let song = songsByTrackID[id], let serverID = queue[place].sourceID, seen.insert(id).inserted else { continue }
+            let fileName = URL(fileURLWithPath: queue[place].filePath).lastPathComponent
+            saved.append(MobileSavedServerSong(serverID: serverID, fileName: fileName, song: song))
+        }
+        return saved.isEmpty ? nil : saved
+    }
+
+    /// Makes the songs of a saved queue again without asking a server. Those of a server that was removed are left out.
+    func songsAgain(_ saved: [MobileSavedServerSong], for player: MobilePlaybackController) async -> [UUID: Track] {
+        var tracks: [UUID: Track] = [:]
+        for (number, entry) in saved.enumerated() {
+            // Hundreds of downloads can be in the queue, and each is looked up on the disk.
+            if number % 50 == 49 { await Task.yield() }
+            guard profiles.contains(where: { $0.id == entry.serverID }) else { continue }
+            let file = savedFile(named: entry.fileName, serverID: entry.serverID)
+            let track = makeTrack(from: entry.song, localURL: file, serverID: entry.serverID)
+            tracks[track.id] = track
+        }
+        if !tracks.isEmpty { queueOwner = player }
+        return tracks
+    }
+
+    private func savedFile(named name: String, serverID: UUID) -> URL {
+        let folder = profileCacheDirectory(for: serverID)
+        let rolling = folder.appendingPathComponent(Self.rollingFolderName, isDirectory: true).appendingPathComponent(name)
+        let pinned = folder.appendingPathComponent(Self.pinnedFolderName, isDirectory: true).appendingPathComponent(name)
+        let places: [URL] = [pinned, rolling, folder.appendingPathComponent(name)]
+        return places.first { FileManager.default.fileExists(atPath: $0.path) } ?? rolling
+    }
+
+    /// Whether a song of the queue came from a server that is still set up here.
+    func canFetchAgain(_ track: Track) -> Bool {
+        songsByTrackID[track.id] != nil && profiles.contains { $0.id == track.sourceID }
+    }
+
+    /// Fetches a song of the queue whose file is gone. Returns nil when its server was removed meanwhile.
+    func fetchAgain(_ track: Track) async throws -> Track? {
+        // Nothing of the saved catalog may be read yet, and a pinned song would then save an empty one over it.
+        await loadSavedCatalog()
+        guard let song = songsByTrackID[track.id],
+              let server = profiles.first(where: { $0.id == track.sourceID }) else { return nil }
+        if server.id == activeProfile?.id { return try await downloadSongForOffline(song) }
+        let folder = profileCacheDirectory(for: server.id)
+        let file = try await downloadAudioStream(
+            from: try streamURL(for: song, profile: server),
+            song: song,
+            transcode: effectiveTranscodeProfile(profile: server),
+            toDirectory: folder.appendingPathComponent(Self.rollingFolderName, isDirectory: true),
+            otherServerID: server.id
+        )
+        return makeTrack(from: song, localURL: file, serverID: server.id)
+    }
+
     /// The next song of the album that is playing. When the connection is gone for a while, for example in a tunnel,
     /// the song is asked for again instead of being left out. Throws once that took half an hour.
     /// Returns nil for a song the server can't send, and when a later song is on this device already.
@@ -1653,7 +1726,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         from url: URL,
         song: OpenSubsonicSong,
         transcode: OpenSubsonicTranscodeProfile,
-        toDirectory directory: URL
+        toDirectory directory: URL,
+        otherServerID: UUID? = nil
     ) async throws -> URL {
         let fm = FileManager.default
         let profileID = activeProfile?.id
@@ -1697,7 +1771,11 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         }
         // The server may have been removed or changed meanwhile. Its folder must not come back.
         try Task.checkCancellation()
-        guard activeProfile?.id == profileID else { throw CancellationError() }
+        if let otherServerID {
+            guard profiles.contains(where: { $0.id == otherServerID }) else { throw CancellationError() }
+        } else {
+            guard activeProfile?.id == profileID else { throw CancellationError() }
+        }
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
         Self.keepOutOfBackups(directory)
         let freeBytes = availableBytesProviderForTesting?(directory) ?? Self.availableVolumeBytes(for: directory)
@@ -1712,8 +1790,11 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         } else {
             try fm.moveItem(at: partURL, to: targetURL)
         }
-        stemToSongIDManifest[stem] = song.id
-        saveCacheManifest()
+        // The list belongs to the selected server.
+        if otherServerID == nil {
+            stemToSongIDManifest[stem] = song.id
+            saveCacheManifest()
+        }
         return targetURL
     }
 
@@ -1800,7 +1881,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         songs.reduce(0.0) { $0 + Double($1.duration) }
     }
 
-    public func makeTrack(from song: OpenSubsonicSong, localURL: URL) -> Track {
+    public func makeTrack(from song: OpenSubsonicSong, localURL: URL, serverID: UUID? = nil) -> Track {
+        let serverID = serverID ?? activeProfile?.id
         let ext = localURL.pathExtension.isEmpty ? (song.suffix ?? "flac") : localURL.pathExtension
         let format = AudioFormat.from(fileExtension: ext)
         // A copy the server made smaller no longer has the numbers of the original.
@@ -1812,8 +1894,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             ? Int(clamped: (Double(fileSize) * 8 / Double(song.duration) / 1_000).rounded())
             : song.bitRate ?? 0
         var track = Track(
-            id: Self.deterministicTrackUUID(forSongID: song.id, serverID: activeProfile?.id),
-            sourceID: activeProfile?.id ?? UUID(),
+            id: Self.deterministicTrackUUID(forSongID: song.id, serverID: serverID),
+            sourceID: serverID ?? UUID(),
             filePath: localURL.path,
             fileSize: fileSize,
             format: format,
@@ -1825,7 +1907,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             durationSeconds: Double(song.duration),
             isLossless: format.isLossless,
             isHiRes: format.isLossless && (sr > 48_000 || bits > 16),
-            artworkHash: coverKey(forID: song.coverArt).flatMap {
+            artworkHash: coverKey(forID: song.coverArt, serverID: serverID).flatMap {
                 FileManager.default.fileExists(atPath: MobileArtworkCache.shared.originalDiskURL(forHash: $0).path) ? $0 : nil
             },
             title: song.title,
@@ -1841,6 +1923,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             isLoved: song.starred != nil
         )
         track.removeImpossibleNumbers()
+        songsByTrackID[track.id] = song
         return track
     }
 

@@ -186,6 +186,7 @@ final class MobileAppContainer: ObservableObject {
         playback.engine.securityScopedAccessResolver = scopedAccessResolver
         self.playbackController = playback
         radioStore.attach(playback: playback)
+        playback.musicServer = openSubsonicStore
 
         if let db {
             let library = MobileLibraryStore(
@@ -326,6 +327,7 @@ final class MobileAppContainer: ObservableObject {
             )
 
             radioStore.attach(playback: playback)
+            playback.musicServer = openSubsonicStore
             library.attachPlaybackController(playback)
             importer.isSyncing = { [weak sync] in sync?.isActivelySyncing ?? false }
             sync.playerTakesFile = { [weak playback] song in playback?.takeNewFile(of: song) ?? true }

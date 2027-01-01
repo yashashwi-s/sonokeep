@@ -23,6 +23,8 @@ public struct MobileImplicitSessionSnapshot: Codable, Sendable, Equatable {
     public let updatedAt: Date
     public var originalPositions: [Int]? = nil
     public var shuffleMode: ShuffleMode? = nil
+    /// The songs of the queue that come from a music server. The library does not know them.
+    public var serverSongs: [MobileSavedServerSong]? = nil
 }
 
 /// Shared App Group sleep timer payload read by Live Activity / Dynamic Island extensions.
@@ -907,6 +909,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private let nowPlayingController: NowPlayingController
     /// The radio, which shares the Lock Screen, headphone buttons and sleep timer with songs.
     weak var liveRadio: MobileRadioStore?
+    /// The music servers. The saved queue brings their songs back, and one whose file is gone is fetched when it is played.
+    weak var musicServer: MobileOpenSubsonicStore?
     private final class LoudnessBackgroundPolicyBox: @unchecked Sendable {
         private let lock = NSLock()
         private var levellingEnabled: Bool
@@ -1248,7 +1252,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             isShuffleEnabled: isShuffleEnabled, repeatMode: repeatMode,
             activeSavedQueueID: activeSavedQueueID, queueSourceLabel: queueSourceLabel,
             updatedAt: Date(), originalPositions: originalPositions,
-            shuffleMode: shuffleMode
+            shuffleMode: shuffleMode,
+            serverSongs: musicServer?.savedSongs(in: queue)
         )
         let defaults = userDefaults
         let key = DefaultsKey.implicitSession
@@ -1444,11 +1449,15 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         guard queue.isEmpty, let database, let snapshot = session, !snapshot.queueTrackIDs.isEmpty else { return }
         let generation = savedQueueSwitchGeneration
         do {
-            let tracks: [Track]
+            var tracks: [Track]
             if let known = self.songsInLibrary?(snapshot.queueTrackIDs) {
                 tracks = known
             } else {
                 tracks = try await database.fetchTracks(ids: snapshot.queueTrackIDs, includeBlobs: false)
+            }
+            if let saved = snapshot.serverSongs, let musicServer {
+                let fromServer = await musicServer.songsAgain(saved, for: self)
+                tracks = Self.inSavedOrder(snapshot.queueTrackIDs, library: tracks, fromServer: fromServer)
             }
             await self.refreshSavedQueues()
             guard self.queue.isEmpty, generation == self.savedQueueSwitchGeneration, !tracks.isEmpty else { return }
@@ -1479,6 +1488,14 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         } catch {
             self.queueError = String(localized: "Couldn’t restore the last listening session.")
         }
+    }
+
+    /// The songs of the library and of a server in the order of the saved queue. Those that neither has are left out.
+    nonisolated static func inSavedOrder(_ ids: [UUID], library: [Track], fromServer: [UUID: Track]) -> [Track] {
+        guard !fromServer.isEmpty else { return library }
+        var songs = fromServer
+        for track in library { songs[track.id] = track }
+        return ids.compactMap { songs[$0] }
     }
 
     /// Something the listener asked to hear.
@@ -4764,14 +4781,55 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         return UserFacingErrorFormatter.format(error, fallback: String(localized: "This song couldn't be played."))
     }
 
+    private enum ServerFetch {
+        case fetched
+        case failed(String)
+        case overtaken
+    }
+
+    /// Fetches the song at the current place from its music server, because its file is gone. Something else can be started
+    /// meanwhile, and Pause can be pressed.
+    private func fetchCurrentSong(
+        _ track: Track, from server: MobileOpenSubsonicStore, at position: Double, generation: Int
+    ) async -> ServerFetch {
+        engine.stop()
+        currentTime = position
+        isPlaying = true
+        playbackStatus = .loading
+        loadArtworkAndLyricsAsync(for: track)
+        updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
+        // With the screen off iOS would put the silent app to sleep.
+        let time = MobileBackgroundTime("Song from a server")
+        defer { time.end() }
+        do {
+            let answer = try await server.fetchAgain(track)
+            guard generation == playbackGeneration, queue.indices.contains(currentQueueIndex),
+                  queue[currentQueueIndex].id == track.id else { return .overtaken }
+            guard let fetched = answer, FileManager.default.fileExists(atPath: fetched.filePath) else {
+                return .failed(missingFileMessage(for: track))
+            }
+            let places = queue.indices.filter { queue[$0].id == fetched.id }
+            Self.replace(places, in: &queue, with: [fetched.id: fetched])
+            return .fetched
+        } catch {
+            guard generation == playbackGeneration else { return .overtaken }
+            return .failed(MobileOpenSubsonicStore.plainMessage(
+                error, fallback: String(localized: "Couldn't stream song from server.")
+            ))
+        }
+    }
+
     private func startPlayingCurrentQueueIndex(
         startAtSeconds: Double,
         startPaused: Bool,
         autoSkipMissingCount: Int = 0,
-        waitingPlace: QueuePlace? = nil
+        waitingPlace: QueuePlace? = nil,
+        fetchesFromServer: Bool = true
     ) async {
         guard queue.indices.contains(currentQueueIndex) else { return }
         var skipsLeft = autoSkipMissingCount
+        /// A server that did not send one song is not asked for the next hundred as well. Those without a file are skipped then.
+        var mayFetch = fetchesFromServer
         /// When music is moving on by itself, a missing, damaged or unsupported song is skipped so the music goes on.
         func skippedToNextSong() async -> Bool {
             guard skipsLeft > 0 else { return false }
@@ -4786,7 +4844,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 startAtSeconds: 0.0,
                 startPaused: startPaused,
                 autoSkipMissingCount: skipsLeft - 1,
-                waitingPlace: waitingPlace
+                waitingPlace: waitingPlace,
+                fetchesFromServer: mayFetch
             )
             return true
         }
@@ -4802,6 +4861,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         // which writes down the whole queue every time, held up the app for minutes.
         var place = currentQueueIndex
         while skipsLeft > 0, !resolvePlayableTrack(queue[place], queueIndex: place).existsOnDisk {
+            if mayFetch, musicServer?.canFetchAgain(queue[place]) == true { break }
             if place + 1 < queue.count {
                 place += 1
             } else if repeatMode == .all, sleepTimerMode != .endOfQueue {
@@ -4849,13 +4909,44 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             await self?.refreshPracticeLoopsForCurrentTrack()
         }
 
+        var serverProblem: String?
+        if !resolution.existsOnDisk, mayFetch, let musicServer, musicServer.canFetchAgain(track) {
+            if startPaused {
+                // At the start of the app nothing is asked of a server. The song is fetched once Play is pressed.
+                engine.stop()
+                waitAt(QueuePlace(index: currentQueueIndex, trackID: track.id, seconds: position))
+                isPlaying = false
+                playbackStatus = .stopped
+                updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
+                return
+            }
+            mayFetch = false
+            switch await fetchCurrentSong(track, from: musicServer, at: position, generation: generation) {
+            case .overtaken:
+                return
+            case .fetched:
+                await startPlayingCurrentQueueIndex(
+                    startAtSeconds: currentTime,
+                    startPaused: !isPlaying,
+                    autoSkipMissingCount: skipsLeft,
+                    waitingPlace: waitingPlace,
+                    fetchesFromServer: false
+                )
+                return
+            case .failed(let message):
+                serverProblem = message
+                // Pause was pressed while the song was on its way. No other song starts then.
+                if !isPlaying { skipsLeft = 0 }
+            }
+        }
+
         if !resolution.existsOnDisk {
             logger.error("Missing audio file at \(track.filePath, privacy: .private) (relative: \(track.relativePath ?? "", privacy: .private))")
             if await skippedToNextSong() { return }
             engine.stop()
             // Without this the cover and the lyrics of the song before would stay under the name of this one.
             waitAt(waitingPlace ?? QueuePlace(index: currentQueueIndex, trackID: track.id, seconds: position))
-            lastPlaybackError = missingFileMessage(for: currentTrack ?? track)
+            lastPlaybackError = serverProblem ?? missingFileMessage(for: currentTrack ?? track)
             isPlaying = false
             playbackStatus = .stopped
             MobileHaptics.error()
