@@ -1,0 +1,4 @@
+mac: build failure, tests skipped
+    |                      `- error: the compiler is unable to type-check this expression in reasonable time; try breaking up the expression into distinct sub-expressions
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepIntegrationsTests/AlbumTagTests.swift:419:22: error: the compiler is unable to type-check this expression in reasonable time; try breaking up the expression into distinct sub-expressions
+No crash report was written: the tests failed without a crash.
