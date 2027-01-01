@@ -16,7 +16,7 @@ Branch `claude/all-wip-album-tags`, joined with claude/all 82f6dddb (the forty-n
 ## How it was proven
 | What | Where | Result |
 |---|---|---|
-| Finding the release and the plan: 32 tests (25 of them in the green check), among them one song missing, two discs, a compilation, wrong titles, Japanese and Cyrillic, 300 albums, service busy, cancelled | on Linux, the real code | green |
+| Finding the release and the plan: 37 tests (25 of them in the green check), among them one song missing, two discs, a compilation, wrong titles, Japanese and Cyrillic, 300 albums, service busy, cancelled | on Linux, the real code | green |
 | The search of the window: 8 tests (7 of them in the green check) | on Linux, with stand-ins for SwiftUI and the app | green |
 | The 32 tests that existed then, and writing real files with one Undo (2 tests) | on a real Mac, commit 5a1c3a4d | green |
 | The iPhone tests | on the same commit | green |
@@ -53,6 +53,15 @@ Repaired, but only read: a cover added after the search is not replaced. Found r
   - in a collection, a song without a year got the year of another song
   - "1959" replaced "1959-08-17", in the window for single songs too
   - a recording that is twice on a release could get the wrong number
+
+- A fourth reader tried to disprove those seven repairs and found four gaps, now closed with five more tests:
+  - a longer take could get the title of another song, already ticked
+  - a corrected year shortened a whole date to the year
+  - a corrected date did not reach the year
+  - a year edited elsewhere after the search could still be replaced by the date of the release
+- Decided: whoever corrects the release date also gets the year ticked, because a file keeps only one of them. The window shows it.
+
+The commits after 5a1c3a4d have not run on a Mac. The older tests for single songs pass on Linux too, except two checks of a picture's size that need Apple's parts.
 
 ## Open
 - After an Undo the window shows no differences until the songs are loaded again. Only read.

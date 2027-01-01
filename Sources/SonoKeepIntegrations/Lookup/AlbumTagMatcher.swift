@@ -428,8 +428,10 @@ public struct AlbumTagMatcher: Sendable {
         var sum = 0.0, weakest = 1.0
         for (song, place) in bestPairs(pairs) where pairs[song][place] >= 0.45 {
             found[songs[song].id] = place
-            sum += pairs[song][place]
-            weakest = min(weakest, pairs[song][place])
+            // Twelve seconds apart is another take, whatever the title says: somebody has to look at it.
+            let worth = isAnotherTake(songs[song], than: places[place]) ? min(pairs[song][place], 0.59) : pairs[song][place]
+            sum += worth
+            weakest = min(weakest, worth)
         }
         let missing = places.count - found.count
         let score = sum / Double(songs.count) * 0.85 + nameFit(title: release.title, artists: release.albumArtists, group) * 0.15
@@ -462,9 +464,13 @@ public struct AlbumTagMatcher: Sendable {
         guard let length = place.durationSeconds, length > 0, song.effectiveDurationSeconds > 0 else { return (names ?? 0) * 0.7 + position * 0.3 }
         let lengths = max(0, min(1, 1 - (abs(length - song.effectiveDurationSeconds) - 2) / 10))
         // "Track 5" is no wrong title but none at all, so the length and the place decide.
-        let worth = names.map { $0 * 0.5 + lengths * 0.3 + position * 0.2 } ?? lengths * 0.6 + position * 0.4
-        // Twelve seconds apart is another take, whatever the title says: somebody has to look at it.
-        return lengths == 0 ? min(worth, 0.59) : worth
+        return names.map { $0 * 0.5 + lengths * 0.3 + position * 0.2 } ?? lengths * 0.6 + position * 0.4
+    }
+
+    private static func isAnotherTake(_ song: Track, than place: MusicBrainzReleaseTrack) -> Bool {
+        if let id = song.musicBrainzRecordingID, !id.isEmpty, id == place.recordingID { return false }
+        guard let length = place.durationSeconds, length > 0, song.effectiveDurationSeconds > 0 else { return false }
+        return abs(length - song.effectiveDurationSeconds) >= 12
     }
 
     /// The pairs with the largest sum (the Hungarian method).
@@ -604,7 +610,8 @@ public struct AlbumTagPlan: Sendable, Hashable {
             for index in songs.indices where songs[index].changes?.items.contains(where: { $0.entry.field == field }) == false {
                 let track = songs[index].track
                 songs[index].changes?.items.append(SelectableTagDiffItem(entry: TagDiffEntry(
-                    trackID: track.id, trackDisplayTitle: track.displayTitle, filePath: track.filePath, field: field, oldValue: known.newValue, newValue: known.newValue
+                    trackID: track.id, trackDisplayTitle: track.displayTitle, filePath: track.filePath, field: field,
+                    oldValue: field == .releaseDate ? track.releaseDate ?? "" : known.newValue, newValue: known.newValue
                 ), isSelected: false))
             }
         }
@@ -633,7 +640,9 @@ public struct AlbumTagPlan: Sendable, Hashable {
                     Dictionary(matcher.buildDiffPlan(for: track, candidate: changes.candidate).items.map { ($0.id, $0.entry.oldValue) }, uniquingKeysWith: { first, _ in first })
                 }
                 let (shown, now) = (values(song.track), values(row))
-                changes.items.removeAll { shown[$0.id] != now[$0.id] }
+                // The year and the date are one thing in a file, so an edit of one of them keeps both.
+                let isDated = row.year != song.track.year || row.releaseDate != song.track.releaseDate
+                changes.items.removeAll { shown[$0.id] != now[$0.id] || isDated && [.year, .releaseDate].contains($0.entry.field) }
             }
             return changes.applySelected(to: row)
         }
@@ -648,10 +657,23 @@ extension AlbumSongPlan {
         item.isSelected = (selected ?? (value != nil || item.isSelected)) && Self.isUsable(item.entry.newValue, for: field)
         changes?.items[index] = item
         // A file keeps only the date, and the year is its beginning. So a corrected year also has to reach the date, and the other way round.
-        guard value != nil, item.isSelected, field == .year || field == .releaseDate,
-              let other = changes?.items.firstIndex(where: { $0.entry.field == (field == .year ? .releaseDate : .year) }) else { return }
+        guard value != nil, item.isSelected, field == .year || field == .releaseDate else { return }
         let year = String(item.entry.newValue.trimmingCharacters(in: .whitespacesAndNewlines).prefix(4))
-        if Self.isUsable(year, for: .year), changes?.items[other].entry.newValue.hasPrefix(year) == false { changes?.items[other].entry.newValue = year }
+        guard Self.isUsable(year, for: .year) else { return }
+        let other: TagField = field == .year ? .releaseDate : .year
+        let own = (other == .year ? track.year.map(String.init) : track.releaseDate) ?? ""
+        // "1959" says less than "1959-08-17", which the song or the release may have.
+        let whole = [own, other == .releaseDate ? changes?.candidate.releaseDate ?? "" : ""].first { $0.hasPrefix(year) } ?? year
+        if let place = changes?.items.firstIndex(where: { $0.entry.field == other }) {
+            if changes?.items[place].entry.newValue.hasPrefix(year) == false { changes?.items[place].entry.newValue = whole }
+            // The file takes the year from the date, so the library has to have the same one.
+            if other == .year { changes?.items[place].isSelected = true }
+        } else if !own.hasPrefix(year), other == .year || !own.isEmpty {
+            // It was right as long as nobody corrected the other one.
+            changes?.items.append(SelectableTagDiffItem(entry: TagDiffEntry(
+                trackID: track.id, trackDisplayTitle: track.displayTitle, filePath: track.filePath, field: other, oldValue: own, newValue: whole
+            )))
+        }
     }
 
     /// Nothing, or a word where a number belongs, would erase the field.
