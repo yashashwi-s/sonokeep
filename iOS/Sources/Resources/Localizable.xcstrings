@@ -248,7 +248,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": " Lossless copy preferred over lossy %@."
+            "value": " Lossless copy, better than lossy %@."
           }
         },
         "es": {
@@ -366,7 +366,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "“%@” has no eligible tracks under current rules."
+            "value": "“%@” has no tracks that match the current rules."
           }
         },
         "es": {
@@ -694,7 +694,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Corrupt or Truncated Files"
+            "value": "%@ Damaged or Incomplete Files"
           }
         },
         "es": {
@@ -2527,7 +2527,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ core tags"
+            "value": "%@ important tags"
           }
         },
         "es": {
@@ -3721,7 +3721,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ local tracks"
+            "value": "%@ tracks in your library"
           }
         },
         "es": {
@@ -3815,7 +3815,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ missing title, artist or album tags"
+            "value": "Title, artist, or album missing on %@"
           }
         },
         "es": {
@@ -4378,7 +4378,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ peak boost may engage the limiter."
+            "value": "The EQ raises some tones by up to %@. The limiter may step in."
           }
         },
         "es": {
@@ -5131,7 +5131,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ streaming or DRM-protected items"
+            "value": "%@ streaming or protected songs"
           }
         },
         "es": {
@@ -5648,7 +5648,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ with Low-Resolution Artwork (< %lldpx)"
+            "value": "%@ with Low-Resolution Artwork (under %lld px)"
           }
         },
         "es": {
@@ -6212,7 +6212,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ · Reload this file to use it."
+            "value": "%@ · Load this file again to use it."
           }
         },
         "es": {
@@ -8785,7 +8785,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$lld of %#@total@ on device"
+            "value": "%1$lld of %#@total@ on this device"
           },
           "substitutions": {
             "total": {
@@ -8898,7 +8898,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$lld of %#@total@ acoustically analyzed"
+            "value": "%1$lld of %#@total@ analyzed by sound"
           },
           "substitutions": {
             "total": {
@@ -11227,7 +11227,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Expression cannot be empty"
+            "value": "The expression is empty"
           }
         },
         "es": {
@@ -12208,7 +12208,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 Corrupt or Truncated File"
+            "value": "1 Damaged or Incomplete File"
           }
         },
         "es": {
@@ -13101,7 +13101,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 core tag"
+            "value": "1 important tag"
           }
         },
         "es": {
@@ -13570,7 +13570,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 local track"
+            "value": "1 track in your library"
           }
         },
         "es": {
@@ -14275,7 +14275,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 streaming or DRM-protected item"
+            "value": "1 streaming or protected song"
           }
         },
         "es": {
@@ -15911,7 +15911,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A calculation only: nothing is copied, converted or removed."
+            "value": "A calculation only: nothing is copied, converted, or removed."
           }
         },
         "es": {
@@ -16098,7 +16098,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A-Z Alphabet Index Rail"
+            "value": "A–Z Alphabet Index"
           }
         },
         "es": {
@@ -17215,7 +17215,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "AcoustID lookup requires non-empty fingerprint, positive duration, and API key"
+            "value": "AcoustID needs a fingerprint, the length of the track, and an API key"
           }
         },
         "es": {
@@ -17788,13 +17788,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Active track from %@ isn’t synced here; loaded %lld available track."
+                  "value": "The song playing on %@ isn’t on this device. Loaded the %lld track that is."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Active track from %@ isn’t synced here; loaded %lld available tracks."
+                  "value": "The song playing on %@ isn’t on this device. Loaded the %lld tracks that are."
                 }
               }
             }
@@ -19220,7 +19220,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add composer or work tags to browse recordings."
+            "value": "Add composer or work tags to see your music by work and recording."
           }
         },
         "es": {
@@ -19313,7 +19313,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add or remove the current song from Loved."
+            "value": "Add the current song to Loved or remove it."
           }
         },
         "es": {
@@ -19405,7 +19405,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add songs from your library to build this playlist."
+            "value": "Add songs from your library to fill this playlist."
           }
         },
         "es": {
@@ -19870,7 +19870,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Added %lld of %lld requested tracks under current Auto-DJ exclusions."
+            "value": "Added %lld of the %lld tracks you asked for. The Auto-DJ rules left out the rest."
           }
         },
         "es": {
@@ -20101,7 +20101,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Adjacent catalog"
+            "value": "Related artists"
           }
         },
         "es": {
@@ -20288,7 +20288,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Adjust the smart playlist rules to match songs in your library."
+            "value": "Change the rules so that they fit songs in your library."
           }
         },
         "es": {
@@ -21359,7 +21359,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Album contains mixed audio formats (%@)"
+            "value": "The album has several audio formats (%@)"
           }
         },
         "es": {
@@ -21547,7 +21547,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Album mixes sample rates [%@] / bit depths [%@]."
+            "value": "This album has several sample rates (%@) or bit depths (%@)."
           }
         },
         "es": {
@@ -21594,7 +21594,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Album not found in library."
+            "value": "This album is not in your library."
           }
         },
         "es": {
@@ -21872,7 +21872,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Album sleeve cover paired with subtle record edge"
+            "value": "Album sleeve with a subtle edge of the record"
           }
         },
         "es": {
@@ -22197,7 +22197,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Albums without an Album Artist tag can split awkwardly across multi-artist compilations or guest features."
+            "value": "Without an Album Artist tag, an album with several artists or guests can fall apart into several albums."
           }
         },
         "es": {
@@ -22337,7 +22337,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aligned waveforms of editions A and B at %@"
+            "value": "Waveforms of editions A and B, aligned, at %@"
           }
         },
         "es": {
@@ -23446,7 +23446,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alternate app icons are included with Studio Pass."
+            "value": "Other app icons are part of Studio Pass."
           }
         },
         "es": {
@@ -23493,7 +23493,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alternate icons unavailable on this device"
+            "value": "The app icon can’t be changed on this device"
           }
         },
         "es": {
@@ -23722,7 +23722,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Amplitude histogram. Edition A ceiling mass %1$@ percent, %#@runsA@. Edition B ceiling mass %3$@ percent, %#@runsB@."
+            "value": "How often each level occurs. Edition A: %1$@ percent close to full scale, %#@runsA@. Edition B: %3$@ percent close to full scale, %#@runsB@."
           },
           "substitutions": {
             "runsA": {
@@ -23895,7 +23895,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "An album matching “%@ - %@” already exists in your library"
+            "value": "“%@ - %@” is already in your library"
           }
         },
         "es": {
@@ -24173,7 +24173,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Analyze tracks or pick a sector on the dial to see harmonically compatible songs from your library."
+            "value": "Analyze tracks or tap a field on the dial to see songs in your library that fit in key."
           }
         },
         "es": {
@@ -24220,7 +24220,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Analyzing loudness (%lld of %lld)"
+            "value": "Measuring loudness (%lld of %lld)"
           }
         },
         "es": {
@@ -24962,7 +24962,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Applies ReplayGain tags when present and measures remaining songs on device in the background. Audio files are never modified."
+            "value": "Uses ReplayGain tags if a song has them and measures the other songs on this device in the background. Your audio files are never changed."
           }
         },
         "es": {
@@ -25056,7 +25056,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Turns your pins into filters: either in the equalizer of the output you are using now, or as a .txt file that other equalizer apps such as EqualizerAPO can read."
+            "value": "Turns your pins into equalizer bands: either for the output you are using now, or as a .txt file that other equalizer apps such as EqualizerAPO can read."
           }
         },
         "es": {
@@ -25102,7 +25102,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Applies this loop and jumps to its start"
+            "value": "Repeats this loop and jumps to its start"
           }
         },
         "es": {
@@ -26033,7 +26033,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Archival framed card with Studio accent keyline"
+            "value": "Framed card with a thin line in the Studio accent color"
           }
         },
         "es": {
@@ -26079,7 +26079,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Archival paper border with weighted bottom margin"
+            "value": "Paper border with a wider margin at the bottom"
           }
         },
         "es": {
@@ -27005,7 +27005,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Artists appear once songs are synced or imported."
+            "value": "Artists appear when you sync or import songs."
           }
         },
         "es": {
@@ -27425,7 +27425,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Artwork download returned empty image data"
+            "value": "The downloaded artwork is empty"
           }
         },
         "es": {
@@ -27472,7 +27472,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Artwork exceeds maximum allowed size of 25 MiB (%lld bytes)"
+            "value": "The artwork is larger than the maximum of 25 MiB (%lld bytes)"
           }
         },
         "es": {
@@ -27566,7 +27566,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Artwork resolution is low (%lldpx; recommended >= 500px)"
+            "value": "The artwork is small (%lld px; at least 500 px is better)"
           }
         },
         "es": {
@@ -27846,7 +27846,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "At most one Inspector module is allowed across the layout."
+            "value": "A layout can have only one Inspector."
           }
         },
         "es": {
@@ -28266,7 +28266,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Audio Output Picker"
+            "value": "Choose Audio Output"
           }
         },
         "es": {
@@ -28359,7 +28359,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Audio Unit component did not report a valid display name."
+            "value": "This Audio Unit did not report a valid name."
           }
         },
         "es": {
@@ -28406,7 +28406,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Audio Unit does not support stereo 2-in / 2-out processing."
+            "value": "This Audio Unit does not support stereo input and output."
           }
         },
         "es": {
@@ -28547,7 +28547,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Audio Units bypassed during DSD playback."
+            "value": "Audio Units are bypassed during DSD playback."
           }
         },
         "es": {
@@ -28594,7 +28594,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Audio Units are bypassed while Exclusive Mode is active."
+            "value": "Audio Units are bypassed during bit-perfect playback in Exclusive Mode."
           }
         },
         "es": {
@@ -28922,7 +28922,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Audio file not found on disk at %@."
+            "value": "The audio file %@ was not found."
           }
         },
         "es": {
@@ -29109,7 +29109,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Audio playback could not start."
+            "value": "Playback could not start."
           }
         },
         "es": {
@@ -29156,7 +29156,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Audio playback engine is unavailable."
+            "value": "Playback could not start."
           }
         },
         "es": {
@@ -29203,7 +29203,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Audio stream contains non-finite PCM sample at frame %@"
+            "value": "The audio contains an invalid sample at frame %@"
           }
         },
         "es": {
@@ -29853,7 +29853,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Audition Probe"
+            "value": "Play Tone"
           }
         },
         "es": {
@@ -30735,7 +30735,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Available Device Storage"
+            "value": "Free Space on This Device"
           }
         },
         "es": {
@@ -31714,7 +31714,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "BIT-EXACT MATCH (OFFSET ALIGNED)"
+            "value": "BIT-EXACT MATCH (LINED UP)"
           }
         },
         "es": {
@@ -32272,7 +32272,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Backup file “%@” format (%@) does not match “%@” (%@); left audio untouched."
+            "value": "The snapshot “%@” is a %@ file, but “%@” is a %@ file. The audio file was not changed."
           }
         },
         "es": {
@@ -32646,7 +32646,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Balanced artwork stage with clean archival hierarchy"
+            "value": "Balanced view of artwork and text"
           }
         },
         "es": {
@@ -32739,7 +32739,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Balances volume across songs using ReplayGain tags or on-device loudness data."
+            "value": "Plays all songs about equally loud, with ReplayGain tags or loudness measured on this device."
           }
         },
         "es": {
@@ -33348,7 +33348,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bit-Exact Decoded PCM Match"
+            "value": "The Audio Is Exactly the Same"
           }
         },
         "es": {
@@ -33489,7 +33489,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bit-exact PCM comparator & Vault Integrity Ledger"
+            "value": "Compares two files bit by bit and remembers fingerprints for later checks"
           }
         },
         "es": {
@@ -33909,7 +33909,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Blue is your pinned lossless music, green is the rest at the chosen bitrate, and red is what goes over the budget."
+            "value": "Blue is your pinned lossless music, green is the rest at the chosen bitrate, and red is what does not fit."
           }
         },
         "es": {
@@ -34704,7 +34704,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bookmark the current playback position in SonoKeep."
+            "value": "Add a bookmark at this place in the song."
           }
         },
         "es": {
@@ -34796,7 +34796,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Both devices stay on your local network with no cloud account."
+            "value": "The devices talk to each other in your own network. No cloud account is needed."
           }
         },
         "es": {
@@ -35822,7 +35822,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bypass or re-enable SonoKeep’s equalizer from Control Center."
+            "value": "Turn the SonoKeep equalizer on or off from Control Center."
           }
         },
         "es": {
@@ -36055,7 +36055,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bypasses or re-enables SonoKeep’s active equalizer for instant A/B comparison."
+            "value": "Turns the SonoKeep equalizer off or on again, so you can hear the difference."
           }
         },
         "es": {
@@ -36101,7 +36101,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bypasses or re-enables SonoKeep’s active equalizer."
+            "value": "Turns the SonoKeep equalizer on or off."
           }
         },
         "es": {
@@ -36569,7 +36569,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "CUE sheet “%@” contains no tracks with valid timestamps within the backing audio duration"
+            "value": "No track in the CUE sheet “%@” has a time that fits the length of its audio file"
           }
         },
         "es": {
@@ -36616,7 +36616,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "CUE sheet boundary preserved"
+            "value": "No fade: both tracks are in one CUE sheet"
           }
         },
         "es": {
@@ -36663,7 +36663,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "CUE sheet contains no TRACK entries"
+            "value": "The CUE sheet has no tracks"
           }
         },
         "es": {
@@ -36710,7 +36710,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "CUE sub-tracks share one audio file on disk and cannot be raw-edited."
+            "value": "CUE tracks share one audio file, so their raw tags cannot be edited."
           }
         },
         "es": {
@@ -36757,7 +36757,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "CUE sub-tracks share one audio file on disk; edits for “%@” must remain library-only."
+            "value": "CUE tracks share one audio file, so edits for “%@” are saved in the library only."
           }
         },
         "es": {
@@ -37311,7 +37311,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cannot open file for reading"
+            "value": "The file cannot be opened"
           }
         },
         "es": {
@@ -38150,7 +38150,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Centered circular disc artwork layout"
+            "value": "Cover as a round disc in the center"
           }
         },
         "es": {
@@ -38614,7 +38614,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Check available storage and try again."
+            "value": "Check the free space on your device and try again."
           }
         },
         "es": {
@@ -39035,7 +39035,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose AirPlay or Bluetooth playback output"
+            "value": "Choose where the music plays, such as AirPlay or Bluetooth"
           }
         },
         "es": {
@@ -39499,7 +39499,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose a WAV, AIFF or CAF file."
+            "value": "Choose a WAV, AIFF, or CAF file."
           }
         },
         "es": {
@@ -39591,7 +39591,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose a layout to replace the sections in this draft. Tap Done to save."
+            "value": "Choose a layout to replace the sections below. Tap Done to save."
           }
         },
         "es": {
@@ -39729,7 +39729,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose a song or album to begin playback."
+            "value": "Choose a song or album to start."
           }
         },
         "es": {
@@ -39869,7 +39869,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose another edition or mastering of “%@” from your library to compare loudness, dynamics, spectrum, and waveform alignment."
+            "value": "Choose another edition or master of “%@” from your library to compare loudness, dynamics, spectrum, and waveforms."
           }
         },
         "es": {
@@ -40894,7 +40894,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Classifies audio as Hi-Res, CD Lossless, or Lossy from format, sample rate and bit depth"
+            "value": "Shows whether a track is Hi-Res, CD Lossless, or Lossy, from its format, sample rate, and bit depth"
           }
         },
         "es": {
@@ -42051,7 +42051,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clearing cached artwork frees thumbnail storage without touching your audio files, tags, or playlists."
+            "value": "This frees space by deleting small copies of the covers. Your audio files, tags, and playlists stay as they are."
           }
         },
         "es": {
@@ -44054,7 +44054,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compact artwork with a structured format readout"
+            "value": "Small cover with format details in order"
           }
         },
         "es": {
@@ -44101,7 +44101,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compact cassette shell with tape type graded from the source format"
+            "value": "Compact cassette whose tape type follows the file format"
           }
         },
         "es": {
@@ -45171,7 +45171,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Computes release decade from Year (e.g. 1970s)"
+            "value": "Works out the decade from the Year (e.g. 1970s)"
           }
         },
         "es": {
@@ -45541,7 +45541,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Connect this device to Wi-Fi to reach this address from another computer."
+            "value": "Connect this device to Wi-Fi to open this address on a computer."
           }
         },
         "es": {
@@ -45813,7 +45813,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Connected · Live meters, output choice and handoff"
+            "value": "Connected · Live meters, choice of output, and handoff"
           }
         },
         "de": {
@@ -45866,7 +45866,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Connected, but the pairing token couldn’t be saved to Keychain."
+            "value": "Connected, but the pairing token couldn’t be saved in Keychain."
           }
         },
         "es": {
@@ -46145,7 +46145,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Container header integrity check failed"
+            "value": "The beginning of the file is damaged"
           }
         },
         "es": {
@@ -46611,7 +46611,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Controls the active playback queue"
+            "value": "Controls the queue"
           }
         },
         "es": {
@@ -46658,7 +46658,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Controls the active playback queue from any app"
+            "value": "Controls the queue from any app"
           }
         },
         "es": {
@@ -46985,7 +46985,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copied EqualizerAPO profile to clipboard."
+            "value": "Copied the EqualizerAPO profile."
           }
         },
         "es": {
@@ -47264,7 +47264,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copy Display URL"
+            "value": "Copy Display Link"
           }
         },
         "es": {
@@ -47450,7 +47450,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copy primary artist into empty album artist and populate sort tags"
+            "value": "Copy the main artist into an empty album artist and fill in the sort tags"
           }
         },
         "es": {
@@ -47590,7 +47590,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Corrupt"
+            "value": "Damaged"
           }
         },
         "es": {
@@ -47637,7 +47637,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Corrupt DEFLATE stream inside ZIP"
+            "value": "The ZIP file is damaged"
           }
         },
         "es": {
@@ -47684,7 +47684,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Corrupt audio file"
+            "value": "Damaged audio file"
           }
         },
         "es": {
@@ -47731,7 +47731,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Corrupt audio file (%@)"
+            "value": "Damaged audio file (%@)"
           }
         },
         "es": {
@@ -47778,7 +47778,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Corrupt or Truncated Files"
+            "value": "Damaged or Incomplete Files"
           }
         },
         "es": {
@@ -47872,7 +47872,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Could not add the dropped songs"
+            "value": "Could Not Add the Songs"
           }
         },
         "es": {
@@ -47966,7 +47966,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Could not clear the artwork cache."
+            "value": "Could not delete the stored covers."
           }
         },
         "es": {
@@ -48295,7 +48295,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Could not download %@ from iCloud. Check your internet connection and free storage, then try again."
+            "value": "Could not download %@ from iCloud. Check your internet connection and the free space, then try again."
           }
         },
         "es": {
@@ -48483,7 +48483,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Could not load App Store product details."
+            "value": "Could not load the details from the App Store."
           }
         },
         "es": {
@@ -49188,7 +49188,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Could not read impulse response file: %@"
+            "value": "Could not read the impulse response file: %@"
           }
         },
         "es": {
@@ -49376,7 +49376,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Could not reset today’s dose: %@"
+            "value": "Could not reset the hearing dose of today: %@"
           }
         },
         "es": {
@@ -49470,7 +49470,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Could not save hearing dose: %@"
+            "value": "Could not save the hearing dose: %@"
           }
         },
         "es": {
@@ -49564,7 +49564,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Could not save physical copy: %@"
+            "value": "Could not save the physical copy: %@"
           }
         },
         "es": {
@@ -49611,7 +49611,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Could not save server password to Keychain: %@"
+            "value": "Could not save the server password in Keychain: %@"
           }
         },
         "es": {
@@ -49799,7 +49799,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Could not send queue to Mac."
+            "value": "Could not send the queue to your Mac."
           }
         },
         "es": {
@@ -50501,7 +50501,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn’t evaluate that rule expression."
+            "value": "This rule could not be worked out."
           }
         },
         "es": {
@@ -50595,7 +50595,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn’t load catalog from server."
+            "value": "Couldn’t load the albums from the server."
           }
         },
         "es": {
@@ -50642,7 +50642,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn’t load the selected photo."
+            "value": "Couldn’t load this photo."
           }
         },
         "es": {
@@ -50783,7 +50783,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn’t open the selected files. Try again."
+            "value": "Couldn’t open the files. Try again."
           }
         },
         "es": {
@@ -51018,7 +51018,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn’t read the selected image file."
+            "value": "Couldn’t read this image file."
           }
         },
         "es": {
@@ -51441,7 +51441,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn’t stream song from server."
+            "value": "Couldn’t play this song from the server."
           }
         },
         "es": {
@@ -51581,7 +51581,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn’t update loved status. Try again."
+            "value": "Couldn’t change Loved. Try again."
           }
         },
         "es": {
@@ -52141,7 +52141,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn’t import lyrics. Choose a UTF-8 .lrc file up to 2 MB with timestamped lines."
+            "value": "Couldn’t import the lyrics. Choose an .lrc file with times (UTF-8, up to 2 MB)."
           }
         },
         "es": {
@@ -52468,7 +52468,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn’t read the physical copies of this album."
+            "value": "Couldn’t load the physical copies of this album."
           }
         },
         "es": {
@@ -52515,7 +52515,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn’t read the scrobble queue."
+            "value": "Couldn’t read the scrobbles that are waiting."
           }
         },
         "es": {
@@ -52562,7 +52562,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn’t redo the change to the destination queue."
+            "value": "Couldn’t redo the change to the other queue."
           }
         },
         "es": {
@@ -52844,7 +52844,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn’t restore the last listening session."
+            "value": "Couldn’t bring back what you played last."
           }
         },
         "es": {
@@ -53314,7 +53314,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn’t undo the change to the destination queue."
+            "value": "Couldn’t undo the change to the other queue."
           }
         },
         "es": {
@@ -53776,7 +53776,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Create a playlist or import folders in Library to pin them directly to Home."
+            "value": "Create a playlist or import folders in Library to pin them to Home."
           }
         },
         "es": {
@@ -53960,7 +53960,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Created on this device. Artist names and album covers remain visible when track titles are hidden."
+            "value": "Made on this device. Artist names and album covers can still be seen when track titles are hidden."
           }
         },
         "es": {
@@ -54022,13 +54022,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Creates a new library playlist with %lld song from your current queue."
+                  "value": "Creates a new playlist with the %lld song in your queue."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Creates a new library playlist with all %lld songs in your current queue."
+                  "value": "Creates a new playlist with all %lld songs in your queue."
                 }
               }
             }
@@ -54520,7 +54520,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Crossfade is bypassed while Exclusive Mode is active."
+            "value": "Crossfade is bypassed during bit-perfect playback in Exclusive Mode."
           }
         },
         "es": {
@@ -54955,13 +54955,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Current key %@, %@, confidence %@; %lld compatible track"
+                  "value": "Current key %@, %@, certainty %@; %lld track fits"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Current key %@, %@, confidence %@; %lld compatible tracks"
+                  "value": "Current key %@, %@, certainty %@; %lld tracks fit"
                 }
               }
             }
@@ -55699,7 +55699,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Custom Rating Glyphs"
+            "value": "Custom Rating Symbols"
           }
         },
         "es": {
@@ -56768,7 +56768,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "DEFLATE compression failed"
+            "value": "Could not compress the data"
           }
         },
         "es": {
@@ -57936,7 +57936,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Database error: %@"
+            "value": "Library error: %@"
           }
         },
         "es": {
@@ -58265,7 +58265,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Decode failed: %@"
+            "value": "The audio could not be read: %@"
           }
         },
         "es": {
@@ -58547,7 +58547,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Decodes OK. Saved for later checks."
+            "value": "Plays OK. Saved for later checks."
           }
         },
         "es": {
@@ -58594,7 +58594,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Decodes OK. Tags or artwork have changed since %@, the audio has not."
+            "value": "Plays OK. Tags or artwork have changed since %@, the audio has not."
           }
         },
         "es": {
@@ -58641,7 +58641,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Decodes OK. The file is the same as on %@."
+            "value": "Plays OK. The file is the same as on %@."
           }
         },
         "es": {
@@ -60180,7 +60180,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deleting a playlist does not remove any songs from your library."
+            "value": "The songs stay in your library."
           }
         },
         "es": {
@@ -60226,7 +60226,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deleting a smart playlist does not remove any songs from your library."
+            "value": "The songs stay in your library."
           }
         },
         "es": {
@@ -60272,7 +60272,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deleting this playlist does not remove any songs from your library."
+            "value": "The songs stay in your library."
           }
         },
         "es": {
@@ -60318,7 +60318,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deleting this smart playlist does not remove any songs from your library."
+            "value": "The songs stay in your library."
           }
         },
         "es": {
@@ -61486,7 +61486,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Direct CoreAudio HAL output is only supported on macOS."
+            "value": "Direct output to the audio device is only available on the Mac."
           }
         },
         "es": {
@@ -61767,7 +61767,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Direct wired headphone / line output"
+            "value": "Wired headphones or line output"
           }
         },
         "es": {
@@ -63300,7 +63300,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Document name must be 1 to 80 characters."
+            "value": "The name must have 1 to 80 characters."
           }
         },
         "es": {
@@ -64091,7 +64091,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Drag a band up or down to adjust gain."
+            "value": "Drag a band up or down to make it louder or softer."
           }
         },
         "es": {
@@ -64184,7 +64184,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Drag audio files or folders onto the page in your computer browser. Songs appear here as they finish."
+            "value": "Drag audio files or folders onto the page in the browser. The songs appear here when they are finished."
           }
         },
         "es": {
@@ -64230,7 +64230,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Drag away from the timeline while scrubbing for finer control."
+            "value": "Drag away from the timeline while you move to go in finer steps."
           }
         },
         "es": {
@@ -64968,7 +64968,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dual-stream equal-power overlap active"
+            "value": "Two tracks overlap at equal power"
           }
         },
         "es": {
@@ -65108,7 +65108,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Duplicate module “%@” in panel slot."
+            "value": "“%@” appears twice in one panel."
           }
         },
         "es": {
@@ -65155,7 +65155,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Duplicate or empty column ID “%@”."
+            "value": "The column ID “%@” is empty or used twice."
           }
         },
         "es": {
@@ -65249,7 +65249,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Duplicate tab ID in panel slot."
+            "value": "The same tab appears twice in one panel."
           }
         },
         "es": {
@@ -65668,7 +65668,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "EBU R128 (-23 LUFS)"
+            "value": "EBU R128 (−23 LUFS)"
           }
         },
         "es": {
@@ -67202,7 +67202,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Edit section rules and style"
+            "value": "Edits what this section shows and how it looks"
           }
         },
         "es": {
@@ -67294,7 +67294,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Editing EQ curve without live spectrum"
+            "value": "EQ curve without live spectrum"
           }
         },
         "es": {
@@ -67341,7 +67341,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Editing an inactive route. Playback continues through %@."
+            "value": "You are changing an output that is not in use. The music plays through %@."
           }
         },
         "es": {
@@ -68321,7 +68321,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eligibility rules or source size limited %@; remaining slots used other eligible sources without duplicates."
+            "value": "The rules or too few tracks limited %@. The rest comes from the other sources, without repeats."
           }
         },
         "es": {
@@ -68600,7 +68600,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Embedded or cached cover image"
+            "value": "Cover from the file or saved by SonoKeep"
           }
         },
         "es": {
@@ -69018,7 +69018,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enable EQ to adjust the preamp."
+            "value": "Turn on the EQ to change the preamp."
           }
         },
         "es": {
@@ -69202,7 +69202,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enable the equalizer to adjust bands."
+            "value": "Turn on the equalizer to change the bands."
           }
         },
         "es": {
@@ -69388,7 +69388,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Encrypted ZIP archives are not supported: %@"
+            "value": "ZIP files with a password are not supported: %@"
           }
         },
         "es": {
@@ -70274,7 +70274,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enter a limit between 1 and %lld."
+            "value": "Enter a number between 1 and %lld."
           }
         },
         "es": {
@@ -70321,7 +70321,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enter a local hostname or IP address and a port between 1 and 65535."
+            "value": "Enter the name or IP address of a Mac in your network, and a port between 1 and 65535."
           }
         },
         "es": {
@@ -70415,7 +70415,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enter a positive number of days."
+            "value": "Enter a number of days above 0."
           }
         },
         "es": {
@@ -70554,7 +70554,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enter a valid %@ between %lld and %lld, or leave it blank."
+            "value": "Enter a %@ between %lld and %lld, or leave it empty."
           }
         },
         "es": {
@@ -70601,7 +70601,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enter a valid http:// or https:// stream URL."
+            "value": "Enter an address that begins with http:// or https://."
           }
         },
         "es": {
@@ -70647,7 +70647,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enter a value for each replacement. Movement numbers must be between 1 and 999."
+            "value": "Enter a value for each field you replace. Movement numbers go from 1 to 999."
           }
         },
         "es": {
@@ -70881,7 +70881,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enter replacement lyrics or choose Keep Existing. Only Clear removes lyrics."
+            "value": "Enter new lyrics or choose Keep Existing. Only Clear removes lyrics."
           }
         },
         "es": {
@@ -70974,7 +70974,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enter six sRGB hex digits."
+            "value": "Enter six hex digits."
           }
         },
         "es": {
@@ -71207,7 +71207,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enter your Last.fm API key, API secret and session key."
+            "value": "Enter your Last.fm API key, API secret, and session key."
           }
         },
         "es": {
@@ -72887,7 +72887,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Existing user file at “%@” has different audio content and will not be overwritten."
+            "value": "There is already a different file at “%@”. It will not be overwritten."
           }
         },
         "es": {
@@ -73073,7 +73073,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Expanded edge-to-edge album artwork"
+            "value": "Cover from edge to edge"
           }
         },
         "es": {
@@ -73167,7 +73167,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Expected 32-byte (256-bit) PSK, received %lld bytes."
+            "value": "The pairing key has the wrong length (%lld bytes instead of 32)."
           }
         },
         "es": {
@@ -74047,7 +74047,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "External FFmpeg selection is disabled in this build."
+            "value": "This version of SonoKeep cannot use FFmpeg."
           }
         },
         "es": {
@@ -74141,7 +74141,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "External command-line tools are not available in this build."
+            "value": "This version of SonoKeep cannot use other programs for this."
           }
         },
         "es": {
@@ -75071,7 +75071,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Failed to parse tags: %@"
+            "value": "Could not read the tags: %@"
           }
         },
         "es": {
@@ -75118,7 +75118,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Failed to read file audio format"
+            "value": "Could not read the audio format of the file"
           }
         },
         "es": {
@@ -75212,7 +75212,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Failed to write mixtape file: %@"
+            "value": "Could not write the mixtape file: %@"
           }
         },
         "es": {
@@ -75259,7 +75259,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Failed to write tags: %@"
+            "value": "Could not write the tags: %@"
           }
         },
         "es": {
@@ -75541,7 +75541,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Falls back from Album Artist to Artist to Composer"
+            "value": "Album Artist; if empty, Artist; if empty, Composer"
           }
         },
         "es": {
@@ -75823,7 +75823,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fetch artwork from Cover Art Archive / MusicBrainz or embed a local folder image."
+            "value": "Get the artwork from Cover Art Archive or MusicBrainz, or embed an image from a folder."
           }
         },
         "es": {
@@ -75870,7 +75870,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fetch high-resolution cover art (>= 1000px) and re-embed."
+            "value": "Get a cover of at least 1000 px and embed it."
           }
         },
         "es": {
@@ -76194,7 +76194,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "File contains too many %@ entries (maximum %lld)."
+            "value": "The file contains too many %@ (maximum %lld)."
           }
         },
         "es": {
@@ -76288,7 +76288,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "File exceeds 256 KiB limit (%lld bytes)."
+            "value": "The file is larger than 256 KiB (%lld bytes)."
           }
         },
         "es": {
@@ -76335,7 +76335,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "File exceeds the maximum allowed size (%lld KiB)."
+            "value": "The file is larger than the maximum of %lld KiB."
           }
         },
         "es": {
@@ -76429,7 +76429,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "File not found on device"
+            "value": "The file is not on this device"
           }
         },
         "es": {
@@ -76476,7 +76476,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "File not found on disk"
+            "value": "File not found"
           }
         },
         "es": {
@@ -76712,7 +76712,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Filename pattern must contain at least one placeholder like %title% or %artist%"
+            "value": "The filename pattern needs at least one field like %title% or %artist%"
           }
         },
         "es": {
@@ -77641,7 +77641,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Find songs played less often than the rest of their album, based on local play counts."
+            "value": "Finds songs you play less often than the rest of their album."
           }
         },
         "es": {
@@ -78131,7 +78131,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Finish incomplete rules to preview matches."
+            "value": "Complete all rules to see which songs match."
           }
         },
         "es": {
@@ -78785,7 +78785,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Focus Library Search"
+            "value": "Search Library"
           }
         },
         "es": {
@@ -79060,7 +79060,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Focused Collection"
+            "value": "Filtered Collection"
           }
         },
         "es": {
@@ -79107,7 +79107,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Focused library, playlists, and listening without workbench clutter. All tools stay in Command Palette (⌘K)."
+            "value": "Just your library, playlists, and listening. All tools stay in Command Palette (⌘K)."
           }
         },
         "es": {
@@ -79430,7 +79430,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Folders appear once local audio files are imported or linked."
+            "value": "Folders appear when you import or link audio files."
           }
         },
         "es": {
@@ -80501,7 +80501,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Four curated Studio Collections and six additional archival skins"
+            "value": "Four Studio Collections and six more skins"
           }
         },
         "es": {
@@ -80547,7 +80547,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Framed cover beside Swiss typographic metadata"
+            "value": "Framed cover beside track details in clean Swiss type"
           }
         },
         "es": {
@@ -81294,7 +81294,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Full sidebar with Workbench, Smart Playlists, Browse facets, and Studio layout controls."
+            "value": "Full sidebar with Workbench, Smart Playlists, all Browse lists, and Studio layout controls."
           }
         },
         "es": {
@@ -81340,7 +81340,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Full-bleed framed print over hairline spec strip"
+            "value": "Large framed print above a thin line of technical details"
           }
         },
         "es": {
@@ -81479,7 +81479,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fuzzy"
+            "value": "Similar"
           }
         },
         "es": {
@@ -81853,7 +81853,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gallery mode, switch to Live Lyrics"
+            "value": "Gallery is shown, switch to Live Lyrics"
           }
         },
         "es": {
@@ -82412,7 +82412,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Genres appear once songs have genre tags."
+            "value": "Genres appear when your songs have genre tags."
           }
         },
         "es": {
@@ -82599,7 +82599,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Give the tracks without a number the free ones, by file name. Numbers that are there stay."
+            "value": "Gives the tracks without a number the free ones, in the order of their filenames. Numbers that are there stay."
           }
         },
         "es": {
@@ -83626,7 +83626,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gradually lowers output volume over the final seconds before pausing."
+            "value": "Lowers the volume slowly over the last seconds before the music pauses."
           }
         },
         "es": {
@@ -83907,7 +83907,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Grayscale chrome · square sleeves · outlined selection"
+            "value": "Grayscale controls · square sleeves · outlined selection"
           }
         },
         "es": {
@@ -84092,7 +84092,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Group rules to combine all and any conditions. Swipe left to remove a rule or group."
+            "value": "Use groups to combine “all” and “any” rules. Swipe left to remove a rule or group."
           }
         },
         "es": {
@@ -85210,7 +85210,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Harmonic dial, no musical key detected yet"
+            "value": "Harmonic Dial. The key is not known yet."
           }
         },
         "es": {
@@ -86378,7 +86378,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Heavily compressed / brickwalled master (DR %lld)"
+            "value": "Heavily compressed master (DR %lld)"
           }
         },
         "es": {
@@ -88147,7 +88147,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Home Section Builder, Subtle Tint and iPad 3-column workstation"
+            "value": "Your own Home sections, Subtle Tint, and three columns on iPad"
           }
         },
         "es": {
@@ -88520,7 +88520,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "ISO 226:2023 loudness, hearing dose, clip guard & DAC trim"
+            "value": "More bass at low volume, hearing dose, clip guard, and fine volume trim"
           }
         },
         "es": {
@@ -88753,7 +88753,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "If storage runs low while syncing, SonoKeep pauses safely and tells you how much space to free."
+            "value": "If space runs out while syncing, SonoKeep pauses and tells you how much to free up."
           }
         },
         "es": {
@@ -88894,7 +88894,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Image has zero dimensions"
+            "value": "The image is empty"
           }
         },
         "es": {
@@ -89401,7 +89401,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import Local Songs from Music App"
+            "value": "Import Songs from the Music App"
           }
         },
         "es": {
@@ -89724,7 +89724,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import local folders in SonoKeep to browse them here."
+            "value": "Import folders in SonoKeep to browse them here."
           }
         },
         "es": {
@@ -89771,7 +89771,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import or link folders from iCloud Drive, this device, USB drives, or network servers."
+            "value": "Import or link folders from iCloud Drive, this device, USB drives, or servers."
           }
         },
         "es": {
@@ -89955,7 +89955,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import replaces the synced lyrics in this draft. Now Playing displays synced lyrics first."
+            "value": "The imported lyrics replace the synced lyrics you see here. Now Playing shows synced lyrics first."
           }
         },
         "es": {
@@ -90258,7 +90258,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Imported “%1$@” with %#@songs@ (%3$lld not found locally)."
+            "value": "Imported “%1$@” with %#@songs@ (%3$lld not found in your library)."
           },
           "substitutions": {
             "songs": {
@@ -90506,7 +90506,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Imported %@ from Discogs CSV (%lld linked to your library)."
+            "value": "Imported %@ from the Discogs CSV file (%lld linked to your library)."
           }
         },
         "es": {
@@ -90929,7 +90929,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Importing %lld of %lld from Music app"
+            "value": "Importing %lld of %lld from the Music app"
           }
         },
         "es": {
@@ -91162,7 +91162,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Impulse response file contains no audio frames."
+            "value": "The impulse response file contains no audio."
           }
         },
         "es": {
@@ -93349,7 +93349,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Invalid AIFF signature (expected “FORM”)"
+            "value": "This is not an AIFF file (“FORM” is missing)"
           }
         },
         "es": {
@@ -93396,7 +93396,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Invalid DSDIFF signature (expected “FRM8”)"
+            "value": "This is not a DSDIFF file (“FRM8” is missing)"
           }
         },
         "es": {
@@ -93443,7 +93443,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Invalid DSF signature (expected “DSD ”)"
+            "value": "This is not a DSF file (“DSD ” is missing)"
           }
         },
         "es": {
@@ -93490,7 +93490,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Invalid FLAC signature (expected “fLaC”, found “%@”)"
+            "value": "This is not a FLAC file (expected “fLaC”, found “%@”)"
           }
         },
         "es": {
@@ -93537,7 +93537,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Invalid Monkey’s Audio signature (expected “MAC ”)"
+            "value": "This is not a Monkey’s Audio file (“MAC ” is missing)"
           }
         },
         "es": {
@@ -93584,7 +93584,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Invalid Ogg container signature (expected “OggS”)"
+            "value": "This is not an Ogg file (“OggS” is missing)"
           }
         },
         "es": {
@@ -93678,7 +93678,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Invalid PCM audio format"
+            "value": "The audio format is not valid"
           }
         },
         "es": {
@@ -93725,7 +93725,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Invalid PIN. Enter the 6-digit PIN shown on your device."
+            "value": "Wrong PIN. Enter the 6-digit PIN shown on your iPhone or iPad."
           }
         },
         "es": {
@@ -93772,7 +93772,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Invalid WAV signature (expected “RIFF”)"
+            "value": "This is not a WAV file (“RIFF” is missing)"
           }
         },
         "es": {
@@ -93819,7 +93819,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Invalid WavPack signature (expected “wvpk”)"
+            "value": "This is not a WavPack file (“wvpk” is missing)"
           }
         },
         "es": {
@@ -93866,7 +93866,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Invalid ZIP Central Directory signature"
+            "value": "The ZIP file is damaged: its table of contents cannot be read"
           }
         },
         "es": {
@@ -94195,7 +94195,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Invalid or corrupt %@ stream in %@."
+            "value": "The %@ audio in %@ is damaged."
           }
         },
         "es": {
@@ -94289,7 +94289,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Invalid pairing token. Check the token in Mac Settings."
+            "value": "Wrong pairing token. Compare it with the one in the settings on your Mac."
           }
         },
         "es": {
@@ -94336,7 +94336,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Invalid reference pitch frequency: %@ Hz"
+            "value": "This reference pitch is not valid: %@ Hz"
           }
         },
         "es": {
@@ -94383,7 +94383,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Invalid reference pitch frequency: %lf Hz"
+            "value": "This reference pitch is not valid: %lf Hz"
           }
         },
         "es": {
@@ -94618,7 +94618,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Invalid stream URL."
+            "value": "This station address is not valid."
           }
         },
         "es": {
@@ -95782,7 +95782,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jumps playback to this timestamp"
+            "value": "Jumps to this moment in the song"
           }
         },
         "es": {
@@ -96291,7 +96291,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep or revert your preview before saving, duplicating, or deleting a profile."
+            "value": "Keep the preview or go back before you save, duplicate, or delete a profile."
           }
         },
         "es": {
@@ -96383,7 +96383,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep the player canvas black on this device, regardless of skin."
+            "value": "Keeps the player background black on this device with every skin."
           }
         },
         "es": {
@@ -96523,7 +96523,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keeps the current track playing and appends the clicked track to the end of the queue."
+            "value": "Keeps the current track playing and adds the clicked track to the end of the queue."
           }
         },
         "es": {
@@ -96570,7 +96570,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keeps the current track playing and inserts the clicked track immediately after it."
+            "value": "Keeps the current track playing and puts the clicked track right after it."
           }
         },
         "es": {
@@ -96897,7 +96897,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keychain operation failed with OSStatus %@."
+            "value": "Keychain reported error %@."
           }
         },
         "es": {
@@ -96944,7 +96944,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keychain operation failed with status %@."
+            "value": "Keychain reported error %@."
           }
         },
         "es": {
@@ -96991,7 +96991,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keychain operation failed with status %d."
+            "value": "Keychain reported error %d."
           }
         },
         "es": {
@@ -98577,7 +98577,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Launch a chosen SonoKeep playlist or saved queue from Control Center."
+            "value": "Play a SonoKeep playlist or saved queue from Control Center."
           }
         },
         "es": {
@@ -99280,7 +99280,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Library Only mode is on. Changes are saved in SonoKeep without modifying audio files."
+            "value": "Library Only mode is on. Changes are saved in SonoKeep, and your audio files stay unchanged."
           }
         },
         "es": {
@@ -99373,7 +99373,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Library Storage Unavailable"
+            "value": "Library Can’t Be Opened"
           }
         },
         "es": {
@@ -99560,7 +99560,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Library metadata match"
+            "value": "Similar tags"
           }
         },
         "es": {
@@ -100579,7 +100579,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Listen to more songs from the same album to uncover deep cuts."
+            "value": "Listen to more songs from the same album to find deep cuts."
           }
         },
         "es": {
@@ -102667,7 +102667,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Local Wi-Fi HTTP Remote"
+            "value": "Remote Control over Wi-Fi"
           }
         },
         "es": {
@@ -104018,7 +104018,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lossless container (%@, spectral check pending)"
+            "value": "Lossless format (%@, spectrum not checked yet)"
           }
         },
         "es": {
@@ -104111,7 +104111,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lossless playback, per-output EQ, tag editing, smart playlists, album notes, and direct Wi-Fi sync with your Mac are included at no cost."
+            "value": "Lossless playback, per-output EQ, tag editing, smart playlists, album notes, and Wi-Fi sync with your Mac are free."
           }
         },
         "es": {
@@ -104902,7 +104902,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results."
+            "value": "The loudness could not be matched, because there is no loudness measurement or ReplayGain tag for both tracks. If one is louder, that can sway your answers."
           }
         },
         "es": {
@@ -105089,7 +105089,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loudness-normalized one-third octave spectral delta from 20 hertz to 20 kilohertz, %@"
+            "value": "Difference in one-third octave bands from 20 hertz to 20 kilohertz at the same loudness, %@"
           }
         },
         "es": {
@@ -105506,7 +105506,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Love songs in SonoKeep to access them here."
+            "value": "Songs you love in SonoKeep appear here."
           }
         },
         "es": {
@@ -105552,7 +105552,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Love songs while listening to find them quickly here."
+            "value": "Tap the heart while you listen, and you find the song here."
           }
         },
         "es": {
@@ -105738,7 +105738,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loved current song in SonoKeep."
+            "value": "The current song is now in Loved."
           }
         },
         "es": {
@@ -106019,7 +106019,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Low confidence match (%lld%%). Review fields carefully."
+            "value": "Uncertain match (%lld%%). Check the fields carefully."
           }
         },
         "es": {
@@ -106160,7 +106160,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Low-glare dark graphite palette"
+            "value": "Dark graphite colors without glare"
           }
         },
         "es": {
@@ -106486,7 +106486,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lyrics come strictly from embedded file tags or matching .lrc files on device."
+            "value": "SonoKeep shows only lyrics that are in the audio file or in a matching .lrc file on this device."
           }
         },
         "es": {
@@ -107976,7 +107976,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac sync runs directly over your local Wi-Fi using TLS encryption and a one-time pairing code."
+            "value": "Your Mac and this device sync over your Wi-Fi, encrypted with TLS. You pair them once with a code."
           }
         },
         "es": {
@@ -108208,7 +108208,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Machined aluminum platter with tactile angular scrubbing"
+            "value": "Aluminum platter that you turn to move through the track"
           }
         },
         "es": {
@@ -108301,7 +108301,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Machined dual reels transferring tape as the track plays"
+            "value": "Two reels that move the tape from one to the other as the track plays"
           }
         },
         "es": {
@@ -108347,7 +108347,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Make sure SonoKeep is open on your Mac, both devices are on the same Wi-Fi network, and Local Network access is enabled for SonoKeep."
+            "value": "Make sure that SonoKeep is open on your Mac, that both devices are in the same Wi-Fi network, and that Local Network is turned on for SonoKeep in Settings."
           }
         },
         "es": {
@@ -108581,7 +108581,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Manual playlists synced from your Mac will appear here."
+            "value": "Playlists synced from your Mac appear here."
           }
         },
         "es": {
@@ -108876,13 +108876,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Mastering Atlas scatter plot, %lld measured album"
+                  "value": "Mastering Atlas chart, %lld measured album"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Mastering Atlas scatter plot, %lld measured albums"
+                  "value": "Mastering Atlas chart, %lld measured albums"
                 }
               }
             }
@@ -109569,7 +109569,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Matched %@ in your library by %@."
+            "value": "Found %@ in your library by %@."
           }
         },
         "es": {
@@ -109987,7 +109987,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Matching acoustic profiles on this device."
+            "value": "Chosen by sound on this device."
           }
         },
         "es": {
@@ -110220,7 +110220,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Matte LP jacket spine crease and vinyl crescent"
+            "value": "Matte LP jacket with a creased spine and the edge of the record"
           }
         },
         "es": {
@@ -111711,7 +111711,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Meters unavailable for DoP DSD output"
+            "value": "Meters are not available for DSD output (DoP)"
           }
         },
         "es": {
@@ -113107,7 +113107,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mobile audio render context failed to initialize."
+            "value": "The sound could not be started on this device. Try again."
           }
         },
         "es": {
@@ -114317,7 +114317,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Move up for more energy and right for a warmer sound. Matches use tempo, genres, moods and styles."
+            "value": "Move up for more energy and right for a warmer sound. SonoKeep chooses by tempo, genre, mood, and style."
           }
         },
         "es": {
@@ -114784,7 +114784,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Museum archival mat with crisp hairline keyline"
+            "value": "Museum mat with a thin, crisp line around the cover"
           }
         },
         "es": {
@@ -114971,7 +114971,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Must contain 2 to 5 distinct facets."
+            "value": "Choose 2 to 5 different fields."
           }
         },
         "es": {
@@ -115532,7 +115532,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Native CoreAudio conversion failed (%@) and ffmpeg is not installed"
+            "value": "The conversion failed (%@), and FFmpeg is not installed"
           }
         },
         "es": {
@@ -115673,7 +115673,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Native codec decoded cleanly (%@ frames)"
+            "value": "No errors from start to end (%@ samples)"
           }
         },
         "es": {
@@ -117025,7 +117025,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Newly added music will appear here."
+            "value": "New music appears here."
           }
         },
         "es": {
@@ -117071,7 +117071,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Newly synced or imported albums will appear here."
+            "value": "Albums you sync or import appear here."
           }
         },
         "es": {
@@ -119057,7 +119057,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No Physical Copies Logged Yet"
+            "value": "No Physical Copies Yet"
           }
         },
         "es": {
@@ -120168,7 +120168,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No audio files were included in the upload."
+            "value": "There were no audio files in the upload."
           }
         },
         "es": {
@@ -120726,7 +120726,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No listening dose recorded today yet."
+            "value": "Nothing measured today yet."
           }
         },
         "es": {
@@ -120819,7 +120819,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No local songs available for this album."
+            "value": "The songs of this album are not on this device."
           }
         },
         "es": {
@@ -120866,7 +120866,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No local songs available to play."
+            "value": "There are no songs on this device to play."
           }
         },
         "es": {
@@ -121517,7 +121517,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No matching tracks across selected mix sources."
+            "value": "No matching tracks in the chosen sources."
           }
         },
         "es": {
@@ -121564,7 +121564,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No matching tracks meet the active Auto-DJ rules."
+            "value": "No tracks match the Auto-DJ rules."
           }
         },
         "es": {
@@ -121611,7 +121611,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No matching tracks satisfy rating, recency, and artist separation rules."
+            "value": "No tracks match the rules for rating, recent plays, and repeated artists."
           }
         },
         "es": {
@@ -121936,7 +121936,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No new local match found. Existing links are unchanged."
+            "value": "Nothing new was found in your library. The links stay as they are."
           }
         },
         "es": {
@@ -122167,7 +122167,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No physical LP, CD, cassette, or reel copy linked to this album yet."
+            "value": "No LP, CD, cassette, or reel of this album yet."
           }
         },
         "es": {
@@ -122213,7 +122213,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No pins yet — tap Drop Pin while auditioning."
+            "value": "No pins yet. Tap Drop Pin while you listen to the tone."
           }
         },
         "es": {
@@ -122493,7 +122493,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No recordings by this composer remain in your library."
+            "value": "There are no more recordings by this composer in your library."
           }
         },
         "es": {
@@ -122539,7 +122539,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No recordings of this work remain in your library."
+            "value": "There are no more recordings of this work in your library."
           }
         },
         "es": {
@@ -122633,7 +122633,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No results for “%@” with %@ selected."
+            "value": "No results for “%@” in %@."
           }
         },
         "es": {
@@ -122680,7 +122680,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No saved queues are available."
+            "value": "There are no saved queues."
           }
         },
         "es": {
@@ -123055,7 +123055,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No songs in “%@” matched your local library."
+            "value": "No songs of “%@” were found in your library."
           }
         },
         "es": {
@@ -123101,7 +123101,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No songs in your library match this entry anymore."
+            "value": "No songs in your library have this entry anymore."
           }
         },
         "es": {
@@ -123147,7 +123147,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No songs match the current filter."
+            "value": "No songs match this filter."
           }
         },
         "es": {
@@ -123240,7 +123240,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No standout tracks from rarely played albums yet."
+            "value": "No hidden gems from rarely played albums yet."
           }
         },
         "es": {
@@ -123380,7 +123380,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No usable artwork. Using your selected ink."
+            "value": "No cover to take a color from. Your chosen color is used."
           }
         },
         "es": {
@@ -123427,7 +123427,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No valid EqualizerAPO filter bands were found in this file."
+            "value": "No EqualizerAPO bands were found in this file."
           }
         },
         "es": {
@@ -123474,7 +123474,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No valid radio stream URLs were found in that playlist."
+            "value": "No station addresses were found in this playlist."
           }
         },
         "es": {
@@ -124122,7 +124122,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not enough free storage on device."
+            "value": "Not enough free space on the device."
           }
         },
         "es": {
@@ -124169,7 +124169,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not enough free storage on this device (SonoKeep keeps at least 1 GB free)."
+            "value": "Not enough free space on this device. SonoKeep always leaves 1 GB free."
           }
         },
         "es": {
@@ -124216,7 +124216,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not enough free storage on this device (keeps 1 GB free)."
+            "value": "Not enough free space on this device. SonoKeep always leaves 1 GB free."
           }
         },
         "es": {
@@ -124263,7 +124263,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not enough free storage on this device for %@ (keeps 1 GB free)."
+            "value": "Not enough free space on this device for %@. SonoKeep always leaves 1 GB free."
           }
         },
         "es": {
@@ -124402,7 +124402,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not enough space. Free %lld MB to continue"
+            "value": "Not enough space. Free up %lld MB to continue"
           }
         },
         "es": {
@@ -124959,7 +124959,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nothing is currently playing in SonoKeep."
+            "value": "Nothing is playing in SonoKeep."
           }
         },
         "es": {
@@ -125701,7 +125701,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nudge loop point %@ earlier by 0.25 seconds"
+            "value": "Move loop point %@ back by 0.25 seconds"
           }
         },
         "es": {
@@ -125748,7 +125748,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nudge loop point %@ later by 0.25 seconds"
+            "value": "Move loop point %@ forward by 0.25 seconds"
           }
         },
         "es": {
@@ -126911,7 +126911,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Offline · showing the saved catalog"
+            "value": "Offline · showing the saved list of albums"
           }
         },
         "es": {
@@ -127285,7 +127285,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "On-device sonic match (%lld%%)"
+            "value": "Similar sound (%lld%%)"
           }
         },
         "es": {
@@ -127426,7 +127426,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "One selected source is no longer available."
+            "value": "One of the sources you chose is no longer available."
           }
         },
         "es": {
@@ -127520,7 +127520,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "One-Third Octave Spectral Delta"
+            "value": "Difference in One-Third Octave Bands"
           }
         },
         "es": {
@@ -127824,7 +127824,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only %lld of %lld tracks matched current Auto-DJ rules."
+            "value": "Only %lld of %lld tracks match the Auto-DJ rules."
           }
         },
         "es": {
@@ -129675,7 +129675,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open this address in Safari, Chrome, Firefox, or Edge on any Mac, Windows, or Linux computer on the same Wi-Fi network. The server stops automatically when you close this screen."
+            "value": "Open this address in Safari, Chrome, Firefox, or Edge on any Mac, Windows, or Linux computer in the same Wi-Fi network. The page works only while this screen is open."
           }
         },
         "es": {
@@ -129721,7 +129721,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open your library to launch this instrument."
+            "value": "Open your library to use this."
           }
         },
         "es": {
@@ -130047,7 +130047,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OpenSubsonic, Radio and library sync"
+            "value": "OpenSubsonic, radio, and library sync"
           }
         },
         "es": {
@@ -131159,7 +131159,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Output device does not support verified 24-bit signed integer format for DoP"
+            "value": "This output device does not support the 24-bit format that DoP needs."
           }
         },
         "es": {
@@ -131716,7 +131716,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "P31 green phosphor graticule with amber trace"
+            "value": "Green phosphor screen with an amber trace"
           }
         },
         "es": {
@@ -132552,7 +132552,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pair once with a 6-digit code to sync lossless music, playlists, ratings, and play counts directly over Wi-Fi."
+            "value": "Pair once with a 6-digit code to sync your music, playlists, ratings, and play counts over Wi-Fi."
           }
         },
         "es": {
@@ -132645,7 +132645,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pair with SonoKeep on your Mac in Mac Sync. Then you can control playback, see live meters, choose the output and move your music between devices. The connection is encrypted."
+            "value": "Pair with SonoKeep on your Mac in Mac Sync. Then you can control playback, see live meters, choose the output, and move your music between devices. The connection is encrypted."
           }
         },
         "es": {
@@ -132971,7 +132971,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pairing code expired. Generate a new 6-digit code on your Mac."
+            "value": "The pairing code has expired. Get a new 6-digit code on your Mac."
           }
         },
         "es": {
@@ -133251,7 +133251,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Panel slot must contain at least one tab."
+            "value": "A panel needs at least one tab."
           }
         },
         "es": {
@@ -133811,7 +133811,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parametric EQ, 8,850 AutoEQ profiles and Named Practice Loops"
+            "value": "Parametric EQ, 8,850 AutoEQ profiles, and practice loops with names"
           }
         },
         "es": {
@@ -133903,7 +133903,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parent Theme Overrides"
+            "value": "Changes to the Skin"
           }
         },
         "es": {
@@ -134042,7 +134042,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Part of the folder couldn’t be opened. Check its drive or your connection, then add the folder again."
+            "value": "Part of the folder couldn’t be opened. Check the drive or your connection, then add the folder again."
           }
         },
         "es": {
@@ -134600,7 +134600,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paused automatically in Low Power Mode."
+            "value": "Paused in Low Power Mode."
           }
         },
         "es": {
@@ -134741,7 +134741,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paused to keep your device cool."
+            "value": "Paused because your device is warm."
           }
         },
         "es": {
@@ -134788,7 +134788,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paused to keep your device cool. Try again once temperatures drop."
+            "value": "Paused because your device is warm. Try again when it has cooled down."
           }
         },
         "es": {
@@ -134986,7 +134986,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paused: enter the 6-digit PIN shown on your device (%@ waiting)"
+            "value": "Paused: enter the 6-digit PIN shown on your iPhone or iPad (%@ waiting)"
           }
         },
         "es": {
@@ -136194,7 +136194,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Physical Artwork Frames, Theater & Now Playing stages, widget skins and alternate icons"
+            "value": "Artwork frames, Theater and Now Playing stages, widget skins, and other app icons"
           }
         },
         "es": {
@@ -137451,7 +137451,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pinned lossless selections exceed your target budget by %@. Increase budget or unpin albums."
+            "value": "The music you pinned as lossless needs %@ more than you have set. Choose more space or unpin some albums."
           }
         },
         "es": {
@@ -137545,7 +137545,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pinned track %@ is not present in the Sound Map."
+            "value": "Pinned track %@ is not on the Sound Map."
           }
         },
         "es": {
@@ -137592,7 +137592,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pinned track %@ is unavailable for playback."
+            "value": "Pinned track %@ cannot be played right now."
           }
         },
         "es": {
@@ -139455,7 +139455,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Play a song or album to build your Up Next queue."
+            "value": "Play a song or album to fill Up Next."
           }
         },
         "es": {
@@ -139501,7 +139501,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Play an album, playlist, or song to build your queue."
+            "value": "Play an album, playlist, or song to fill your queue."
           }
         },
         "es": {
@@ -139594,7 +139594,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Play counts, ratings, and listening stats stay on this device, syncing only with your paired Mac unless you opt into Last.fm or ListenBrainz scrobbling."
+            "value": "Play counts, ratings, and listening history stay on this device and your paired Mac. They are sent nowhere else, unless you turn on Last.fm or ListenBrainz."
           }
         },
         "es": {
@@ -139640,7 +139640,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Play music from your library to start a journal."
+            "value": "Play music from your library and it appears here."
           }
         },
         "es": {
@@ -139687,7 +139687,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Play music on your Mac, iPhone or iPad and it is counted here. Your listening history stays on your devices."
+            "value": "Play music on your Mac, iPhone, or iPad and it is counted here. Your listening history stays on your devices."
           }
         },
         "es": {
@@ -139919,7 +139919,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Play past the previous line or undo its timestamp."
+            "value": "Let the song play past the line before, or undo that line."
           }
         },
         "es": {
@@ -139965,7 +139965,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Play your entire local library shuffled"
+            "value": "Play your whole library in random order"
           }
         },
         "es": {
@@ -140011,7 +140011,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Play your own audio files offline on iPhone and iPad, with or without a Mac."
+            "value": "Play your own audio files on iPhone and iPad, offline, with or without a Mac."
           }
         },
         "es": {
@@ -140289,7 +140289,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Playback changed. Return to this song to continue timing."
+            "value": "Another song is playing. Go back to this song to continue timing."
           }
         },
         "es": {
@@ -140613,7 +140613,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Playback speed is locked to 1× while Exclusive Mode is active."
+            "value": "Playback speed is locked to 1× during bit-perfect playback in Exclusive Mode."
           }
         },
         "es": {
@@ -140706,7 +140706,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Playback, USB-C DAC and DSD-to-PCM"
+            "value": "Playback, USB-C DACs, and DSD converted to PCM"
           }
         },
         "es": {
@@ -141078,7 +141078,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Playing a lossy-compressed source file."
+            "value": "The file itself is in a lossy format."
           }
         },
         "es": {
@@ -141403,7 +141403,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Playlist has no playable songs."
+            "value": "This playlist has no songs that can be played."
           }
         },
         "es": {
@@ -141636,7 +141636,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Playlist unavailable · Relink or Remove"
+            "value": "Playlist not found · Choose again or remove"
           }
         },
         "es": {
@@ -141868,7 +141868,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plays a configured playlist or saved queue in SonoKeep."
+            "value": "Plays a playlist or saved queue you chose in SonoKeep."
           }
         },
         "es": {
@@ -141914,7 +141914,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plays a manual or smart playlist from your SonoKeep library."
+            "value": "Plays a playlist or smart playlist from your SonoKeep library."
           }
         },
         "es": {
@@ -141960,7 +141960,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plays an album from your local SonoKeep library."
+            "value": "Plays an album from your SonoKeep library."
           }
         },
         "es": {
@@ -142236,7 +142236,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plays the album straight through in album order with side tracking."
+            "value": "Plays the whole album in order and shows which side you are on."
           }
         },
         "es": {
@@ -143860,7 +143860,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Preserved gapless album boundary"
+            "value": "No fade: gapless album"
           }
         },
         "es": {
@@ -145202,7 +145202,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Priority 1: Output device profile for “%@” explicitly disables EQ for this device. Your manual preset (%@) is preserved."
+            "value": "Priority 1: The rule for the output “%@” turns EQ off. Your manual preset (%@) is kept."
           }
         },
         "es": {
@@ -145296,7 +145296,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Priority 2: Matched genre rule “%@” (first matching rule in visible order) and applied “%@”. Your manual preset (%@) remains untouched."
+            "value": "Priority 2: The genre rule “%@” is the first one in the list that matches and chose “%@”. Your manual preset (%@) is kept."
           }
         },
         "es": {
@@ -145343,7 +145343,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Priority 3: No explicit device or genre rule matched. Manual EQ is currently off with saved preset “%@”."
+            "value": "Priority 3: No device or genre rule matches. Manual EQ is off; its saved preset is “%@”."
           }
         },
         "es": {
@@ -145390,7 +145390,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Priority 3: No explicit device or genre rule matched. Using your manual preset “%@”."
+            "value": "Priority 3: No device or genre rule matches, so your manual preset “%@” is used."
           }
         },
         "es": {
@@ -146133,7 +146133,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Profiles sync shared look, accents, typography, and frames with your paired Mac over local Wi-Fi. Preview drafts and local accessibility settings stay on this device."
+            "value": "Profiles share the look, accent, type, and frames with your paired Mac over Wi-Fi. Previews and accessibility settings stay on this device."
           }
         },
         "es": {
@@ -146413,7 +146413,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Purchase could not be completed. Please try again."
+            "value": "The purchase could not be completed. Please try again."
           }
         },
         "es": {
@@ -146460,7 +146460,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Purchase could not be verified with the App Store."
+            "value": "The App Store could not confirm this purchase."
           }
         },
         "es": {
@@ -149122,7 +149122,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Re-rip or replace damaged files from backup."
+            "value": "Rip the damaged files again or replace them from a backup."
           }
         },
         "es": {
@@ -150701,7 +150701,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reduce band gain for more headroom."
+            "value": "Lower the bands for more headroom."
           }
         },
         "es": {
@@ -151355,13 +151355,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Refused batch tag write “%@” for %lld track"
+                  "value": "“%@” was not written to %lld track"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Refused batch tag write “%@” for %lld tracks"
+                  "value": "“%@” was not written to %lld tracks"
                 }
               }
             }
@@ -151719,7 +151719,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Refused to overwrite source file during CoreAudio conversion: %@"
+            "value": "The conversion would have replaced the original file, so nothing was written: %@"
           }
         },
         "es": {
@@ -151766,7 +151766,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Refused to overwrite source file during format conversion: %@"
+            "value": "The conversion would have replaced the original file, so nothing was written: %@"
           }
         },
         "es": {
@@ -152049,7 +152049,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Refused to write play statistics for “%@”"
+            "value": "The play count of “%@” was not written"
           }
         },
         "es": {
@@ -152096,7 +152096,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Refused to write tags for “%@” (%@)"
+            "value": "The tags of “%@” were not written (%@)"
           }
         },
         "es": {
@@ -152701,7 +152701,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remembers separate EQ, AutoEQ headphone compensation, and crossfeed settings for USB DACs, AirPods, wired headphones, CarPlay, AirPlay, Bluetooth, and speaker — plus per-device profiles."
+            "value": "Keeps separate EQ, headphone correction, and crossfeed settings for USB DACs, AirPods, wired headphones, CarPlay, AirPlay, Bluetooth, and the speaker. A single device can have its own settings too."
           }
         },
         "es": {
@@ -154282,7 +154282,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Removed current song from Loved."
+            "value": "The current song is no longer in Loved."
           }
         },
         "es": {
@@ -154564,7 +154564,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Removes “%@” (%@) from your Physical Shelf. Local audio files are not affected."
+            "value": "Takes “%@” (%@) off your Physical Shelf. Your audio files are not changed."
           }
         },
         "es": {
@@ -154610,7 +154610,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Removes cached album thumbnails only. Keeps all audio files intact."
+            "value": "Deletes only small copies of the covers. All audio files stay."
           }
         },
         "es": {
@@ -155489,7 +155489,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Replace the existing .lrc file?"
+            "value": "Replace the .lrc file that is there?"
           }
         },
         "es": {
@@ -155536,7 +155536,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Replace underscores with spaces, trim, split Artist - Title, auto-number tracks per disc"
+            "value": "Replace underscores with spaces, trim spaces, split Artist - Title, number tracks on each disc"
           }
         },
         "es": {
@@ -155583,7 +155583,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Replaces the entire upcoming queue with only the clicked track and plays it immediately."
+            "value": "Replaces the whole queue with the clicked track and plays it right away."
           }
         },
         "es": {
@@ -155723,7 +155723,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "ReplayGain (-18 LUFS)"
+            "value": "ReplayGain (−18 LUFS)"
           }
         },
         "es": {
@@ -156372,7 +156372,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rescan linked folders from Files or external drives. Use Add Music in the sidebar to import new folders or start Wi-Fi transfer."
+            "value": "Looks for new songs in linked folders from Files or external drives. Use Add Music in the sidebar to add other folders or to start a Wi-Fi transfer."
           }
         },
         "es": {
@@ -156511,7 +156511,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reset All Overrides"
+            "value": "Reset All Changes"
           }
         },
         "es": {
@@ -157757,7 +157757,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Restores the mini player for your paused queue"
+            "value": "Brings back the small player with your paused queue"
           }
         },
         "es": {
@@ -157803,7 +157803,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Restores the minimized player for your paused queue"
+            "value": "Brings back the small player with your paused queue"
           }
         },
         "es": {
@@ -158125,7 +158125,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Resumes playback of your active or most recent queue in SonoKeep."
+            "value": "Goes on with the last queue in SonoKeep."
           }
         },
         "es": {
@@ -158309,7 +158309,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Returns the title, artist, album, format, and position of the song playing in SonoKeep."
+            "value": "Gives the title, artist, album, format, and position of the song playing in SonoKeep."
           }
         },
         "es": {
@@ -158355,7 +158355,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Returns to the previous song in SonoKeep."
+            "value": "Goes back to the previous song in SonoKeep."
           }
         },
         "es": {
@@ -161767,7 +161767,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sample rate converted to match the active hardware output rate."
+            "value": "The sample rate is converted to the one the output is using."
           }
         },
         "es": {
@@ -162137,7 +162137,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save Filter as Smart Playlist"
+            "value": "Save as Smart Playlist"
           }
         },
         "es": {
@@ -162735,7 +162735,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save the current preamp, graphic, and parametric bands as a reusable custom preset."
+            "value": "Saves the preamp and the graphic and parametric bands as a preset you can use again."
           }
         },
         "es": {
@@ -162827,7 +162827,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save your active queue to switch between albums, playlists, or listening sessions."
+            "value": "Save your queue, so you can switch between albums, playlists, or other queues."
           }
         },
         "es": {
@@ -162873,7 +162873,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save your current queue from the toolbar to switch between multiple listening sessions without losing your place."
+            "value": "Save your queue from the toolbar. You can then switch between several queues without losing your place."
           }
         },
         "es": {
@@ -162919,7 +162919,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save, duplicate, switch and sync Studio Profiles over local Wi-Fi"
+            "value": "Save, duplicate, switch, and sync Studio Profiles over Wi-Fi"
           }
         },
         "es": {
@@ -163618,7 +163618,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saved queue %@ was not found."
+            "value": "The saved queue %@ was not found."
           }
         },
         "es": {
@@ -163945,7 +163945,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saves the current songs, position, and playback time so you can return later."
+            "value": "Saves the songs and your place in them, so you can go on later."
           }
         },
         "es": {
@@ -164176,7 +164176,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scan songs for loudness now"
+            "value": "Measure the loudness of songs now"
           }
         },
         "es": {
@@ -164457,7 +164457,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scope"
+            "value": "Works In"
           }
         },
         "es": {
@@ -166117,7 +166117,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "See live meters, choose the Mac’s output and move your music between devices"
+            "value": "See live meters, choose the output of the Mac, and move your music between devices"
           }
         },
         "de": {
@@ -167332,7 +167332,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Selects the interactive waveform timeline."
+            "value": "Chooses how the waveform is shown."
           }
         },
         "es": {
@@ -167472,7 +167472,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Send audio files or folders directly to your iPhone or iPad over local Wi-Fi."
+            "value": "Send audio files or folders to your iPhone or iPad over Wi-Fi."
           }
         },
         "es": {
@@ -167518,7 +167518,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Send files or folders from Safari, Chrome, Firefox, or Edge on macOS, Windows, or Linux. The local server runs only while the transfer screen is open."
+            "value": "Send files or folders from Safari, Chrome, Firefox, or Edge on macOS, Windows, or Linux. This works only while the transfer screen is open."
           }
         },
         "es": {
@@ -167752,7 +167752,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Separate conductors with a semicolon. Classical fields are saved on this device."
+            "value": "Separate conductors with a semicolon. The classical fields are saved only on this device."
           }
         },
         "es": {
@@ -168587,7 +168587,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Set a loop, change speed and pitch preservation, or manage bookmarks."
+            "value": "Set a loop, change the speed, keep the pitch, or edit bookmarks."
           }
         },
         "es": {
@@ -169234,7 +169234,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Share supported audio files to try again."
+            "value": "Share audio files that SonoKeep can play to try again."
           }
         },
         "es": {
@@ -169327,7 +169327,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shared-file boundary preserved"
+            "value": "No fade: both tracks are in one file"
           }
         },
         "es": {
@@ -169699,7 +169699,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Short interlude preserved"
+            "value": "No fade: short interlude"
           }
         },
         "es": {
@@ -171002,7 +171002,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Showing %@ of %@ — search to narrow."
+            "value": "Showing %@ of %@. Search to see fewer."
           }
         },
         "es": {
@@ -171049,7 +171049,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Showing 60 of %lld measured albums. Tap any dot on the plot above to inspect others."
+            "value": "Showing 60 of %lld measured albums. Tap any dot in the chart above to see the others."
           }
         },
         "es": {
@@ -172392,7 +172392,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Silence Trimmer (Skip Dead Air)"
+            "value": "Silence Trimmer"
           }
         },
         "es": {
@@ -174717,7 +174717,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Smart playlists synced from your Mac will appear here."
+            "value": "Smart playlists synced from your Mac appear here."
           }
         },
         "es": {
@@ -175232,7 +175232,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Soft archival paper light palette"
+            "value": "Light colors like old paper"
           }
         },
         "es": {
@@ -175793,7 +175793,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Song not found in library."
+            "value": "This song is not in your library."
           }
         },
         "es": {
@@ -176165,7 +176165,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Songs were added, but album details couldn’t be updated."
+            "value": "The songs were added, but the album details couldn’t be updated."
           }
         },
         "es": {
@@ -176211,7 +176211,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Songs with composer tags will appear here."
+            "value": "Songs with a composer tag appear here."
           }
         },
         "es": {
@@ -176304,7 +176304,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Songs with genre tags will appear here."
+            "value": "Songs with a genre tag appear here."
           }
         },
         "es": {
@@ -176397,7 +176397,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Songs you sync or import will appear here."
+            "value": "Songs you sync or import appear here."
           }
         },
         "es": {
@@ -176629,7 +176629,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeep %@ Listening Insights (computed locally on device)."
+            "value": "SonoKeep %@ Listening Insights (computed on your device)."
           }
         },
         "es": {
@@ -176676,7 +176676,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeep %@ Year in Review (computed locally on device)."
+            "value": "SonoKeep %@ Year in Review (computed on your device)."
           }
         },
         "es": {
@@ -176723,7 +176723,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeep %lld Year in Review (computed locally on device)."
+            "value": "SonoKeep %lld Year in Review (computed on your device)."
           }
         },
         "es": {
@@ -176816,7 +176816,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeep Ear-Match EqualizerAPO Profile"
+            "value": "SonoKeep Ear-Match Profile for EqualizerAPO"
           }
         },
         "es": {
@@ -177237,7 +177237,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeep couldn’t open your library database on this device."
+            "value": "SonoKeep couldn’t open your library on this device."
           }
         },
         "es": {
@@ -177283,7 +177283,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeep couldn’t open your library database, so imports and edits are paused to protect your existing music."
+            "value": "SonoKeep couldn’t open your library. Importing and editing are paused to protect your music."
           }
         },
         "es": {
@@ -177323,7 +177323,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeep couldn’t receive the files. Open SonoKeep and add them from Files."
+            "value": "SonoKeep couldn’t receive the files. Open SonoKeep and add them there from Files."
           }
         },
         "de": {
@@ -177423,7 +177423,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeep does not have read/write permission for %@."
+            "value": "SonoKeep is not allowed to read and change %@."
           }
         },
         "es": {
@@ -177610,7 +177610,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeep never removes songs automatically. Confirm if you want to free space on this device."
+            "value": "SonoKeep never removes songs by itself. Confirm if you want to free up space on this device."
           }
         },
         "es": {
@@ -177752,7 +177752,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeep still couldn’t open your library database. Check available device storage and try again."
+            "value": "SonoKeep still couldn’t open your library. Check the free space on your device and try again."
           }
         },
         "es": {
@@ -177798,7 +177798,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeep will remove these songs from this library and delete local copies that no other song uses. Files on your Mac and in other folders will stay unchanged."
+            "value": "This removes the songs from your library and deletes their copies on this device, if no other song uses them. Files on your Mac and in other folders are not changed."
           }
         },
         "es": {
@@ -178306,7 +178306,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sound Check (-16 LUFS)"
+            "value": "Sound Check (−16 LUFS)"
           }
         },
         "es": {
@@ -178400,7 +178400,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sound Map supports up to 50 tracks (%lld in line)"
+            "value": "Sound Map shows up to 50 tracks (%lld in the queue)"
           }
         },
         "es": {
@@ -179194,7 +179194,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spectral integrity has not been scanned yet."
+            "value": "The spectrum of this track has not been checked yet."
           }
         },
         "es": {
@@ -179706,7 +179706,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spinning record platter honoring Reduce Motion"
+            "value": "Spinning record that stands still when Reduce Motion is on"
           }
         },
         "es": {
@@ -181239,7 +181239,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Start playing music to view your queue."
+            "value": "Start playing music to see your queue."
           }
         },
         "es": {
@@ -181471,7 +181471,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Starts a SonoKeep sleep timer that smoothly fades out and pauses playback."
+            "value": "Fades the music out and pauses it after the time you set."
           }
         },
         "es": {
@@ -181703,7 +181703,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Statistics and export include your complete local listening history on this device."
+            "value": "The numbers and the export cover your whole listening history on this device."
           }
         },
         "es": {
@@ -182256,7 +182256,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Still looking for your Mac. Troubleshooting options are available."
+            "value": "Still looking for your Mac. There is help below."
           }
         },
         "es": {
@@ -182767,7 +182767,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stop Probe"
+            "value": "Stop Tone"
           }
         },
         "es": {
@@ -182860,7 +182860,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stop after current song enabled"
+            "value": "Stops after this song"
           }
         },
         "es": {
@@ -182999,7 +182999,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stop playback after a set duration or at the end of the current song."
+            "value": "Stops playback after a time you choose or at the end of the current song."
           }
         },
         "es": {
@@ -183509,7 +183509,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Store this song order and playback position so you can return to it later."
+            "value": "Saves the order of the songs and your place in them, so you can come back later."
           }
         },
         "es": {
@@ -183836,7 +183836,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stream failed to load."
+            "value": "The station could not be loaded."
           }
         },
         "es": {
@@ -183883,7 +183883,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stream produced zero decodable frames"
+            "value": "No audio could be read from the file"
           }
         },
         "es": {
@@ -183929,7 +183929,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Streaming (-14 LUFS)"
+            "value": "Streaming (−14 LUFS)"
           }
         },
         "es": {
@@ -183975,7 +183975,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Streaming starts when you play a station. Lossless streams can use more mobile data."
+            "value": "A station plays over the internet. Lossless stations use more mobile data."
           }
         },
         "es": {
@@ -184297,7 +184297,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Studio Automatic · Graphite · Standard player · clean neutral chrome"
+            "value": "Studio Automatic · Graphite · Standard player · clean neutral look"
           }
         },
         "es": {
@@ -184344,7 +184344,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Studio Automatic · Graphite · clean track list · zero sidebars · Classic Bar with route pill"
+            "value": "Studio Automatic · Graphite · clean track list · no sidebars · Classic Bar with output label"
           }
         },
         "es": {
@@ -185040,7 +185040,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Studio Pass details are currently unavailable. Check your App Store connection and try again."
+            "value": "The details of Studio Pass can’t be loaded. Check your internet connection and try again."
           }
         },
         "es": {
@@ -185133,7 +185133,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Studio Pass purchase is currently unavailable. Check your App Store connection and try again."
+            "value": "Studio Pass can’t be bought right now. Check your internet connection and try again."
           }
         },
         "es": {
@@ -186111,7 +186111,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Supported formats: FLAC, ALAC, AAC, MP3, WAV, AIFF, Ogg Vorbis, Opus, WavPack, APE, and DSD (.dsf, .dff decoded to PCM on device). WMA (.wma) is not supported on iPhone and iPad."
+            "value": "Supported formats: FLAC, ALAC, AAC, MP3, WAV, AIFF, Ogg Vorbis, Opus, WavPack, APE, and DSD (.dsf and .dff, converted to PCM for playback). WMA (.wma) is not supported on iPhone and iPad."
           }
         },
         "es": {
@@ -186158,7 +186158,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Supported: FLAC, ALAC, AAC, MP3, WAV, AIFF, Ogg Vorbis, Opus, WavPack, APE, and DSD (.dsf, .dff decoded to PCM on device)."
+            "value": "Supported: FLAC, ALAC, AAC, MP3, WAV, AIFF, Ogg Vorbis, Opus, WavPack, APE, and DSD (.dsf and .dff, converted to PCM for playback)."
           }
         },
         "es": {
@@ -186204,7 +186204,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Supported: FLAC, ALAC, AAC, MP3, WAV, AIFF, Ogg Vorbis, Opus, WavPack, APE, and DSD (.dsf, .dff decoded to PCM on device). Identical files are automatically skipped. WMA files are refused."
+            "value": "Supported: FLAC, ALAC, AAC, MP3, WAV, AIFF, Ogg Vorbis, Opus, WavPack, APE, and DSD (.dsf and .dff, converted to PCM for playback). Files you already have are skipped. WMA files are not accepted."
           }
         },
         "es": {
@@ -186812,7 +186812,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sweet Fades analyzes song fade tails for smooth overlaps. Consecutive tracks on the same album always stay gapless."
+            "value": "Sweet Fades looks at how each song fades out and overlaps the songs to match. Songs that follow each other on an album always stay gapless."
           }
         },
         "es": {
@@ -187091,7 +187091,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Swipe Up to Peek Queue"
+            "value": "Swipe Up to See Queue"
           }
         },
         "es": {
@@ -188026,7 +188026,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switches playback to one of your saved queues in SonoKeep."
+            "value": "Plays one of your saved queues in SonoKeep."
           }
         },
         "es": {
@@ -188349,7 +188349,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sync albums, playlists, ratings, and tags directly over local Wi-Fi."
+            "value": "Sync albums, playlists, ratings, and tags over Wi-Fi."
           }
         },
         "es": {
@@ -188395,7 +188395,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sync directly from SonoKeep on your Mac over Wi-Fi, import audio files from this device, or load sample music."
+            "value": "Sync from SonoKeep on your Mac over Wi-Fi, import audio files from this device, or try the sample music."
           }
         },
         "es": {
@@ -188487,7 +188487,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sync from your Mac over Wi-Fi, import local files, or load sample music."
+            "value": "Sync from your Mac over Wi-Fi, import audio files, or try the sample music."
           }
         },
         "es": {
@@ -188579,7 +188579,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sync scope and space limit"
+            "value": "What to sync and space limit"
           }
         },
         "es": {
@@ -188763,7 +188763,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sync with your Mac or import music to choose specific albums."
+            "value": "Sync with your Mac or import music to choose single albums."
           }
         },
         "es": {
@@ -190533,7 +190533,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap A or B to mark the current time, nudge in quarter-second steps, or save named passages for this song."
+            "value": "Tap A or B to mark the current time, move the marks in steps of a quarter second, or save passages of this song with a name."
           }
         },
         "es": {
@@ -190580,7 +190580,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap Drop Pin while sweeping a piercing ear-canal peak (often 6–8 kHz on IEMs) to capture an exact parametric cut and fine-tune gain and Q."
+            "value": "Move the frequency slowly. Where a tone sounds sharp in your ear (often 6–8 kHz with in-ears), tap Drop Pin. Each pin becomes an EQ band that lowers this tone. You can change its gain and Q."
           }
         },
         "es": {
@@ -190718,7 +190718,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap a pinned playlist or folder to change its display style or time-of-day schedule."
+            "value": "Tap a pinned playlist or folder to change how it looks and at what time of day it shows."
           }
         },
         "es": {
@@ -190764,7 +190764,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap a section to edit its rules. Use Edit to reorder sections or remove pinned playlists and genres."
+            "value": "Tap a section to change what it shows. Tap Edit to move sections or remove pinned playlists and genres."
           }
         },
         "es": {
@@ -190810,7 +190810,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap any collection to audition its paper, ink, physical frame, and stage with your own album artwork. Layout, tabs, and accessibility stay untouched."
+            "value": "Tap a collection to try its paper, color, frame, and stage with your own album covers. Layout, tabs, and accessibility stay as they are."
           }
         },
         "es": {
@@ -190902,7 +190902,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap to Stamp Current Line"
+            "value": "Tap When This Line Starts"
           }
         },
         "es": {
@@ -191040,7 +191040,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap to change star rating"
+            "value": "Tap to change the stars"
           }
         },
         "es": {
@@ -191132,7 +191132,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap to listen"
+            "value": "Tap to Play"
           }
         },
         "es": {
@@ -191224,7 +191224,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap to toggle remaining time and total duration"
+            "value": "Tap to switch between remaining time and total length"
           }
         },
         "es": {
@@ -191458,7 +191458,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Target storage budget in gigabytes"
+            "value": "Space for music in gigabytes"
           }
         },
         "es": {
@@ -192347,7 +192347,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The destination queue changed. Its songs were left intact."
+            "value": "The other queue has changed. Its songs were kept."
           }
         },
         "es": {
@@ -192394,7 +192394,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The destination queue changed. Please try again."
+            "value": "The other queue has changed. Try again."
           }
         },
         "es": {
@@ -192488,7 +192488,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The file couldn’t be read because its data appears damaged."
+            "value": "The file couldn’t be read. It seems to be damaged."
           }
         },
         "es": {
@@ -192907,7 +192907,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The library database couldn’t be read."
+            "value": "The library file couldn’t be read."
           }
         },
         "es": {
@@ -193093,7 +193093,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The profile also disappears from your paired Mac at the next sync."
+            "value": "The profile is also deleted from your paired Mac at the next sync."
           }
         },
         "es": {
@@ -193234,7 +193234,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The selected file is not a supported image."
+            "value": "SonoKeep can’t use this kind of image."
           }
         },
         "es": {
@@ -193281,7 +193281,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The selected item is not a linkable folder. Files will be copied into SonoKeep."
+            "value": "This item cannot be linked as a folder. SonoKeep copies the files instead."
           }
         },
         "es": {
@@ -193937,7 +193937,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The songs were removed from your library, but %@ in SonoKeep storage."
+            "value": "The songs were removed from your library, but %@ on this device."
           }
         },
         "es": {
@@ -194123,7 +194123,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The updated profile name will sync with your paired Mac over Wi-Fi."
+            "value": "Your paired Mac gets the new name at the next sync."
           }
         },
         "es": {
@@ -195139,7 +195139,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This also removes the acquisition details from this device."
+            "value": "This also deletes where you got the album."
           }
         },
         "es": {
@@ -195232,7 +195232,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This audio device isn’t connected any more."
+            "value": "This audio device isn’t connected anymore."
           }
         },
         "es": {
@@ -195512,7 +195512,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This download is no longer available."
+            "value": "This download is no longer on this device."
           }
         },
         "es": {
@@ -195558,7 +195558,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This file contains no copies."
+            "value": "There are no copies in this file."
           }
         },
         "es": {
@@ -195838,7 +195838,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This folder no longer contains any songs in your library."
+            "value": "This folder has no songs in your library anymore."
           }
         },
         "es": {
@@ -195932,7 +195932,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This isn’t a playlist that foobar2000 saved. In foobar2000, choose File > Save Playlist, then import that file."
+            "value": "This isn’t a playlist that foobar2000 saved. In foobar2000, choose File ▸ Save Playlist, then import that file."
           }
         },
         "es": {
@@ -195979,7 +195979,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This playlist includes %@ from your Mac not downloaded on this device. Change what syncs in Settings, or add local songs."
+            "value": "This playlist has %@ on your Mac but not on this device. Change what syncs in Settings, or add other songs."
           }
         },
         "es": {
@@ -196164,7 +196164,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This removes offline copies for the selected server from this device. Other saved servers and remote files stay intact."
+            "value": "This removes the offline copies of the selected server from this device. Other servers and the music on the server stay as they are."
           }
         },
         "es": {
@@ -196210,7 +196210,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This removes the saved queue from this device. Your songs remain in your library."
+            "value": "This deletes the saved queue from this device. The songs stay in your library."
           }
         },
         "es": {
@@ -196256,7 +196256,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This removes the saved queue only. Your songs stay in your library."
+            "value": "This deletes only the saved queue. Your songs stay in your library."
           }
         },
         "es": {
@@ -196303,7 +196303,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This resource is currently busy. Try again in a moment."
+            "value": "This file or device is busy. Try again in a moment."
           }
         },
         "es": {
@@ -196623,7 +196623,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This song’s folder is read-only, so SonoKeep can’t save a lyrics file next to it."
+            "value": "SonoKeep can’t save a lyrics file next to this song, because its folder can’t be changed."
           }
         },
         "de": {
@@ -196675,7 +196675,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This stops playback and clears the current Up Next queue. Your songs stay in your library."
+            "value": "This stops the music and empties Up Next. Your songs stay in your library."
           }
         },
         "es": {
@@ -196910,7 +196910,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This temporary location does not allow linked folders. Files will be copied into SonoKeep."
+            "value": "Folders in this place cannot be linked. SonoKeep copies the files instead."
           }
         },
         "es": {
@@ -196957,7 +196957,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This will also save your other tag changes."
+            "value": "Your other tag changes are saved too."
           }
         },
         "es": {
@@ -197283,7 +197283,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Thumbnails will be regenerated from your audio files when needed. No music files or playlists are deleted."
+            "value": "SonoKeep makes them again from your audio files when it needs them. No music files or playlists are deleted."
           }
         },
         "es": {
@@ -197518,7 +197518,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Timbral bridge"
+            "value": "Similar sound"
           }
         },
         "es": {
@@ -197659,7 +197659,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Time alignment active: offset %@ s · drift %@ ppm"
+            "value": "Both are aligned in time: offset %@ s · drift %@ ppm"
           }
         },
         "es": {
@@ -198543,7 +198543,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toggle EQ Bypass in SonoKeep"
+            "value": "Turn SonoKeep Equalizer On or Off"
           }
         },
         "es": {
@@ -198590,7 +198590,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toggle EQ bypass in SonoKeep"
+            "value": "Turn SonoKeep equalizer on or off"
           }
         },
         "es": {
@@ -198776,7 +198776,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toggle Love"
+            "value": "Love or Unlove"
           }
         },
         "es": {
@@ -199429,7 +199429,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toggled equalizer bypass in SonoKeep."
+            "value": "The SonoKeep equalizer was turned on or off."
           }
         },
         "es": {
@@ -199568,7 +199568,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toggles the SonoKeep window or panel from any app"
+            "value": "Shows or hides the SonoKeep window or panel from any app"
           }
         },
         "es": {
@@ -199661,7 +199661,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Too many incorrect pairing attempts. Generate a new 6-digit code on your Mac."
+            "value": "Too many wrong codes. Get a new 6-digit code on your Mac."
           }
         },
         "es": {
@@ -199723,13 +199723,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Too many wrong PIN attempts. Wait %lld second before trying again."
+                  "value": "Too many wrong PINs. Wait %lld second and try again."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Too many wrong PIN attempts. Wait %lld seconds before trying again."
+                  "value": "Too many wrong PINs. Wait %lld seconds and try again."
                 }
               }
             }
@@ -199803,7 +199803,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Too many wrong PIN attempts. Wait and try again."
+            "value": "Too many wrong PINs. Wait a moment and try again."
           }
         },
         "es": {
@@ -201064,7 +201064,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Track A file is missing on device."
+            "value": "The file of track A is not on this device."
           }
         },
         "es": {
@@ -201157,7 +201157,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Track B file is missing on device."
+            "value": "The file of track B is not on this device."
           }
         },
         "es": {
@@ -201438,7 +201438,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Track Numbering Issue in “%@” (Disc %lld)"
+            "value": "Track Numbers to Check in “%@” (Disc %lld)"
           }
         },
         "es": {
@@ -201485,7 +201485,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Track contains near-silent audio across sampled segments; spectral ceiling is inconclusive."
+            "value": "The checked parts of this track are almost silent, so there is no telling where its spectrum ends."
           }
         },
         "es": {
@@ -201626,7 +201626,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Track must have both artist and title for Now Playing"
+            "value": "The track needs an artist and a title for Now Playing"
           }
         },
         "es": {
@@ -201720,7 +201720,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Track numbering gap or duplicate track number detected"
+            "value": "Track numbers are missing or used twice"
           }
         },
         "es": {
@@ -201859,7 +201859,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tracked automatically from device volume buttons to stay aligned with Hearing Dose."
+            "value": "Follows the volume buttons of this device, so that the hearing dose stays right."
           }
         },
         "es": {
@@ -202279,7 +202279,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transaction “%1$@” restored %#@tracks@ with %#@errors@: %4$@"
+            "value": "Undoing “%1$@” restored %#@tracks@, with %#@errors@: %4$@"
           },
           "substitutions": {
             "errors": {
@@ -202592,7 +202592,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transfer from a web browser over Wi-Fi, import from Music, or link a folder."
+            "value": "Send files from a web browser over Wi-Fi, import from Music, or link a folder."
           }
         },
         "es": {
@@ -202870,7 +202870,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transfers directly from your Mac over local Wi-Fi. Plays, ratings, and edits merge both ways."
+            "value": "Music comes straight from your Mac over Wi-Fi. Plays, ratings, and edits are merged both ways."
           }
         },
         "es": {
@@ -203568,7 +203568,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trim classical fields, invert composer/artist sort tags (Last, First), format Work - Movement"
+            "value": "Trim spaces in classical fields, turn names around for sorting (Last, First), format Work - Movement"
           }
         },
         "es": {
@@ -203755,7 +203755,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "True black canvas with high-contrast controls (Free)"
+            "value": "True black background with high-contrast controls (Free)"
           }
         },
         "es": {
@@ -203849,7 +203849,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "True black dark mode for OLED screens"
+            "value": "True black for OLED screens"
           }
         },
         "es": {
@@ -203943,7 +203943,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Truncated DEFLATE stream inside ZIP"
+            "value": "The ZIP file is incomplete"
           }
         },
         "es": {
@@ -204174,7 +204174,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Try clearing your search filter or format selection."
+            "value": "Try another search or another format."
           }
         },
         "es": {
@@ -204589,7 +204589,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Turning off this profile removes its settings and restores the shared route profile."
+            "value": "If you turn this off, these settings are deleted and the general settings for this kind of output are used again."
           }
         },
         "es": {
@@ -205469,7 +205469,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unable to connect to stream."
+            "value": "Could not connect to the station."
           }
         },
         "es": {
@@ -206119,7 +206119,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unencrypted HTTP is only recommended on a trusted local network. Use HTTPS whenever possible."
+            "value": "Without https, the connection is not encrypted. Use http only in your own network."
           }
         },
         "es": {
@@ -206165,7 +206165,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unencrypted http:// streams may be blocked by iOS off your local network. Prefer https:// streams when available."
+            "value": "iOS may block stations whose address begins with http://, unless they are in your own network. Use https:// if the station offers it."
           }
         },
         "es": {
@@ -206304,7 +206304,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unheard complete album (%@) waiting in your archive"
+            "value": "Complete album you have not heard yet (%@)"
           }
         },
         "es": {
@@ -207285,7 +207285,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unlinked from local tracks. Save to apply."
+            "value": "The link to your library is removed. Save to keep this change."
           }
         },
         "es": {
@@ -207842,7 +207842,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unrecognized file format (expected %@, found %@)."
+            "value": "This is not the right kind of file (expected %@, found %@)."
           }
         },
         "es": {
@@ -207889,7 +207889,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unrecognized or corrupt audio header in %@"
+            "value": "Could not read %@. The file may be damaged or not an audio file."
           }
         },
         "es": {
@@ -208215,7 +208215,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unsupported ZIP compression method %@ for “%@”"
+            "value": "SonoKeep does not know the ZIP compression (%@) of “%@”"
           }
         },
         "es": {
@@ -209153,7 +209153,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Up to 4 unique eligible toolbar commands are allowed."
+            "value": "Choose up to 4 different commands for the toolbar."
           }
         },
         "es": {
@@ -209525,7 +209525,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Upload interrupted for %@ (%lld of %lld bytes received). Re-upload to import."
+            "value": "The upload of %@ stopped (%lld of %lld bytes received). Send the file again."
           }
         },
         "es": {
@@ -209760,7 +209760,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Upstream Stereo Matrix headroom set to %@ dB."
+            "value": "Headroom of the Stereo Matrix is now %@ dB."
           }
         },
         "es": {
@@ -209853,7 +209853,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use the code once. Future transfers are encrypted."
+            "value": "Use the code once. After that, everything is sent encrypted."
           }
         },
         "es": {
@@ -209945,7 +209945,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use these looks in your synced Studio Profiles. Profile sync and duplication stay free."
+            "value": "You can use these looks in your synced Studio Profiles. Syncing and duplicating profiles stays free."
           }
         },
         "es": {
@@ -210665,7 +210665,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Using your local play history, ratings, and release dates to curate this station."
+            "value": "Chosen from your play history, ratings, and release dates."
           }
         },
         "es": {
@@ -210898,7 +210898,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "VU, sample peak, stereo goniometer, phase correlation, and monochrome waterfall are always free."
+            "value": "VU, sample peak, stereo goniometer, phase correlation, and the black-and-white waterfall are always free."
           }
         },
         "es": {
@@ -210992,7 +210992,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Variant of “%@” (case/spacing/hyphen mismatch)"
+            "value": "Other spelling of “%@” (capitals, spaces, hyphens)"
           }
         },
         "es": {
@@ -211364,7 +211364,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verify whether tracks came from different masterings or re-rip consistently."
+            "value": "Check whether the tracks come from different masters, or rip them all again the same way."
           }
         },
         "es": {
@@ -212017,7 +212017,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vinyl Dark · Amber · Turntable stage · warm vinyl look · artwork wash"
+            "value": "Vinyl Dark · Amber · Turntable stage · warm vinyl look · background from the artwork"
           }
         },
         "es": {
@@ -212064,7 +212064,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vinyl Dark · Amber · artwork chrome wash · 224 pt covers · Turntable stage · thin seek line"
+            "value": "Vinyl Dark · Amber · background colors from the artwork · 224 pt covers · Turntable stage · thin seek line"
           }
         },
         "es": {
@@ -213562,7 +213562,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Warm archival linen surface with editorial serif typography"
+            "value": "Warm linen background with serif type"
           }
         },
         "es": {
@@ -213703,7 +213703,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Warm low-contrast dark mode"
+            "value": "Warm dark colors with low contrast"
           }
         },
         "es": {
@@ -215522,7 +215522,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wireless Bluetooth transport (AAC/SBC compression by iOS)"
+            "value": "Bluetooth (iOS compresses the sound as AAC or SBC)"
           }
         },
         "es": {
@@ -215707,7 +215707,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "With no rules, every eligible song matches."
+            "value": "With no rules, the playlist contains every song."
           }
         },
         "es": {
@@ -216128,7 +216128,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Works with Navidrome, Jellyfin, Gonic and other Subsonic servers. The password is saved in Keychain when you tap Save."
+            "value": "Works with Navidrome, Jellyfin, Gonic, and other Subsonic servers. The password is saved in Keychain when you tap Save."
           }
         },
         "es": {
@@ -217380,7 +217380,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your audio files remain in your library. Only the saved queue list is removed."
+            "value": "Your songs stay in your library. Only the saved queue is deleted."
           }
         },
         "es": {
@@ -217426,7 +217426,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your changes to Home sections have not been saved."
+            "value": "Your changes to the Home sections are not saved yet."
           }
         },
         "es": {
@@ -217518,7 +217518,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your digital audio files in SonoKeep are untouched."
+            "value": "Your audio files in SonoKeep are not changed."
           }
         },
         "es": {
@@ -217751,7 +217751,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your music synced, but notes and listening history could not finish syncing."
+            "value": "Your music synced, but the notes and listening history did not finish."
           }
         },
         "es": {
@@ -217844,7 +217844,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your saved queues and library will stay intact."
+            "value": "Your saved queues and your library stay as they are."
           }
         },
         "es": {
@@ -217890,7 +217890,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your unsaved edits will not be kept."
+            "value": "Your changes will be lost."
           }
         },
         "es": {
@@ -217984,7 +217984,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIP CRC-32 mismatch for “%@” (expected %@, got %@)"
+            "value": "“%@” in the ZIP file is damaged (checksum %@ expected, %@ found)"
           }
         },
         "es": {
@@ -218031,7 +218031,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIP Central Directory bounds exceed archive length"
+            "value": "The ZIP file is damaged: its table of contents does not fit"
           }
         },
         "es": {
@@ -218078,7 +218078,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIP Central Directory entry truncated"
+            "value": "The ZIP file is damaged: its table of contents is incomplete"
           }
         },
         "es": {
@@ -218125,7 +218125,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIP DEFLATE stream exceeded safe expansion limit (possible zip bomb)"
+            "value": "The ZIP file would become suspiciously large, so it was not unpacked"
           }
         },
         "es": {
@@ -218172,7 +218172,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIP archive “%@” exceeds 8 GB extracted safety limit"
+            "value": "The ZIP file “%@” would be larger than the limit of 8 GB when unpacked"
           }
         },
         "es": {
@@ -218219,7 +218219,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIP archive “%@” is missing End of Central Directory"
+            "value": "The ZIP file “%@” is damaged or incomplete"
           }
         },
         "es": {
@@ -218266,7 +218266,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIP archive “%@” is too small"
+            "value": "The ZIP file “%@” is damaged: it is too small"
           }
         },
         "es": {
@@ -218313,7 +218313,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIP entry “%@” exceeds 4 GB safety limit"
+            "value": "“%@” in the ZIP file is larger than the limit of 4 GB"
           }
         },
         "es": {
@@ -218360,7 +218360,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIP entry “%@” exceeds safe compression ratio (possible zip bomb)"
+            "value": "“%@” in the ZIP file would become suspiciously large, so it was not unpacked"
           }
         },
         "es": {
@@ -218407,7 +218407,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIP entry attempts directory traversal (Zip-Slip): “%@”"
+            "value": "The ZIP file holds an unsafe path: “%@”"
           }
         },
         "es": {
@@ -218454,7 +218454,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIP entry escapes destination directory: “%@”"
+            "value": "The ZIP file holds a path outside the destination folder: “%@”"
           }
         },
         "es": {
@@ -218501,7 +218501,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "ZIP entry uses unsafe absolute path: “%@”"
+            "value": "The ZIP file holds an unsafe path: “%@”"
           }
         },
         "es": {
@@ -218642,7 +218642,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zero-byte file"
+            "value": "The file is empty"
           }
         },
         "es": {
@@ -219760,7 +219760,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "ffmpeg is required for permanent audio gain adjustment"
+            "value": "FFmpeg is needed to change the volume of a file permanently"
           }
         },
         "es": {
@@ -219807,7 +219807,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "ffmpeg permanent gain adjustment failed: %@"
+            "value": "FFmpeg could not change the volume of the file: %@"
           }
         },
         "es": {
@@ -220273,7 +220273,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "iOS compresses audio over Bluetooth (AAC/SBC) regardless of lossless source files."
+            "value": "iOS compresses audio over Bluetooth (AAC/SBC), even when the file is lossless."
           }
         },
         "es": {
@@ -224531,7 +224531,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pitch follows speed in Tape mode."
+            "value": "In Tape mode, the pitch changes with the speed."
           }
         },
         "es": {
@@ -226035,7 +226035,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The offline samples couldn’t be opened."
+            "value": "The sample albums couldn’t be opened."
           }
         },
         "es": {
@@ -226223,7 +226223,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No music with you right now? Try 3 short sample albums. No internet needed."
+            "value": "No music with you right now? Try 3 short sample albums. They need no internet."
           }
         },
         "es": {
@@ -227539,7 +227539,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Indexing credits"
+            "value": "Reading credits"
           }
         },
         "es": {
@@ -228338,7 +228338,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Analyze local tracks to draw a route."
+            "value": "Analyze tracks to draw a route."
           }
         },
         "es": {
@@ -230441,7 +230441,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "≤ −24 dBFS ear-canal resonance sweep & EqualizerAPO export"
+            "value": "Finds tones that are too sharp in your ear and makes an EQ for them"
           }
         },
         "es": {
@@ -230864,7 +230864,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "⌘Tab is reserved by macOS for Application Switcher."
+            "value": "⌘Tab is reserved by macOS for switching apps."
           }
         },
         "es": {
@@ -231658,7 +231658,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your saved tokens and keys are deleted from this device. Pending listens are kept."
+            "value": "Your saved tokens and keys are deleted from this device. Plays that are still waiting are kept."
           }
         },
         "es": {
@@ -232581,7 +232581,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "DSD tracks are converted to PCM on iPhone and iPad for loudness-matched blind audition."
+            "value": "DSD tracks are converted to PCM on iPhone and iPad so that both play at the same loudness in the blind test."
           }
         },
         "es": {
@@ -233380,7 +233380,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeep hands the music to iOS unchanged. iOS may still mix in other sounds, change the volume or adapt the sound to the speaker."
+            "value": "SonoKeep hands the music to iOS unchanged. iOS may still mix in other sounds, change the volume, or adapt the sound to the speaker."
           }
         },
         "es": {
