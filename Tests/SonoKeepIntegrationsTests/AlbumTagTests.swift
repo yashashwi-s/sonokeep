@@ -215,9 +215,18 @@ final class AlbumTagTests: XCTestCase {
     func testWrongTitlesAreFoundByLengthAndNumber() async throws {
         let service = Service([Self.kindOfBlue])
         let tracks = songs(Self.blue) { song, place in song.title = "Track \(place + 1)" }
-        let (fit, plan) = try await bestPlan(service, try onlyGroup(tracks))
+        let group = try onlyGroup(tracks)
+        let (fit, plan) = try await bestPlan(service, group)
         XCTAssertEqual(tracks.map { fit.places[$0.id] }, [0, 1, 2, 3, 4])
         XCTAssertEqual(plan.applied(to: tracks).map(\.title), Self.blue.map(\.0))
+        XCTAssertTrue(fit.isSure(for: group), "“Track 1” is no title, and every length fits")
+
+        // Titles that say something else: the songs are found, but somebody should look first.
+        let wrong = songs(Self.blue) { song, place in song.title = ["Apple", "Orange", "Cherry", "Lemon", "Plum"][place] }
+        let wrongGroup = try onlyGroup(wrong)
+        let (wrongFit, _) = try await bestPlan(service, wrongGroup)
+        XCTAssertEqual(wrong.map { wrongFit.places[$0.id] }, [0, 1, 2, 3, 4])
+        XCTAssertFalse(wrongFit.isSure(for: wrongGroup))
     }
 
     func testSwappedTitlesAndNoTagsAtAll() async throws {

@@ -349862,13 +349862,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No están en tu selección: %@"
+            "value": "Fuera de tu selección: %@"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Absents de votre sélection : %@"
+            "value": "Pas dans votre sélection : %@"
           }
         },
         "ja": {
@@ -350191,13 +350191,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Omitidas porque sus archivos no están disponibles ahora: %@"
+            "value": "Sin incluir, porque los archivos no están disponibles ahora: %@"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ignorés car leurs fichiers ne sont pas disponibles pour le moment : %@"
+            "value": "Non inclus, car les fichiers ne sont pas disponibles pour le moment : %@"
           }
         },
         "ja": {

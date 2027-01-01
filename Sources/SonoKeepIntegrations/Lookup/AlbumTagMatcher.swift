@@ -157,6 +157,14 @@ public enum AlbumTagGrouper {
         return bare.isEmpty ? name : bare
     }
 
+    /// "Track 5", "Titel 05" or "5", as a CD copied without internet has them.
+    static func saysNothing(_ title: String) -> Bool {
+        title.range(
+            of: #"^\s*((audio\s*)?track|titel|title|titre|piste|pista|canci[oó]n|song|トラック|트랙|曲目|音轨)?\s*\d{1,3}\s*$"#,
+            options: [.regularExpression, .caseInsensitive]
+        ) != nil
+    }
+
     static func mostCommon(_ names: [String]) -> String {
         var count: [String: Int] = [:]
         var order: [String] = []
@@ -356,7 +364,10 @@ public struct AlbumTagMatcher: Sendable {
     public static func fit(_ release: MusicBrainzReleaseDetail, to group: AlbumTagGroup) -> AlbumTagFit {
         let songs = group.tracks, places = release.tracks
         guard !songs.isEmpty, !places.isEmpty else { return AlbumTagFit(release: release, places: [:], score: 0, missing: places.count) }
-        let titles = songs.map { letters(AlbumTagGrouper.plainTitle(of: $0)) }
+        let titles = songs.map { song -> [Character] in
+            let title = AlbumTagGrouper.plainTitle(of: song)
+            return AlbumTagGrouper.saysNothing(title) ? [] : letters(title)
+        }
         let wanted = places.map { letters($0.title) }
         // Numbers that go on over both discs: song 13 is the first one of the second disc.
         let runsOn = release.discTotal > 1 && !songs.contains { (AlbumTagGrouper.disc(of: $0) ?? 1) > 1 }
@@ -397,8 +408,9 @@ public struct AlbumTagMatcher: Sendable {
             position = 0.5
         }
         guard let length = place.durationSeconds, length > 0, song.effectiveDurationSeconds > 0 else { return names * 0.7 + position * 0.3 }
-        let apart = abs(length - song.effectiveDurationSeconds)
-        return names * 0.5 + max(0, min(1, 1 - (apart - 2) / 10)) * 0.3 + position * 0.2
+        let lengths = max(0, min(1, 1 - (abs(length - song.effectiveDurationSeconds) - 2) / 10))
+        // "Track 5" is no wrong title but none at all, so the length and the place decide.
+        return title.isEmpty ? lengths * 0.6 + position * 0.4 : names * 0.5 + lengths * 0.3 + position * 0.2
     }
 
     /// The pairs with the largest sum (the Hungarian method).
