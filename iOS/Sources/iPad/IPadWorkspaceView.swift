@@ -891,8 +891,10 @@ public struct IPadWorkspaceView<
             if let library { item.destination(store: library) }
         case .playlist(let playlistID):
             playlistDetailContent(playlistID)
+                .environment(\.isSidebarPage, true)
         case .smartPlaylist(let playlistID):
             smartPlaylistDetailContent(playlistID)
+                .environment(\.isSidebarPage, true)
         case .openSubsonic:
             MobileOpenSubsonicView()
         case .radio:
@@ -1197,11 +1199,21 @@ public struct IPadWorkspaceView<
     }
 }
 
+private struct SidebarPageKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 private struct WindowImporterKey: EnvironmentKey {
     static let defaultValue: MobileImportManager? = nil
 }
 
 extension EnvironmentValues {
+    /// The sidebar opened this page, so there is none to go back to. `dismiss()` would close the whole window on iPadOS.
+    var isSidebarPage: Bool {
+        get { self[SidebarPageKey.self] }
+        set { self[SidebarPageKey.self] = newValue }
+    }
+
     /// Imports that a page of the iPad window started, for example by a drop of files.
     var windowImporter: MobileImportManager? {
         get { self[WindowImporterKey.self] }
