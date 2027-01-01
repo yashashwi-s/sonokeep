@@ -3258,10 +3258,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         let chosenPlaylists = allPlaylists.filter { scope.manualPlaylistIDs.contains($0.id) }
         let inPlaylists = Set(chosenPlaylists.flatMap(\.trackIDs))
         let musicFolder = scheduler.musicDirectoryURL
-        let isListEmpty = listedByMac.isEmpty
         let unchosen = await Task.detached(priority: .userInitiated) {
             Self.unchosenSongs(
-                in: songs, scope: scope, inChosenPlaylists: inPlaylists, isListEmpty: isListEmpty, musicFolder: musicFolder
+                in: songs, scope: scope, inChosenPlaylists: inPlaylists, musicFolder: musicFolder
             )
         }.value
         for song in unchosen {
@@ -3280,13 +3279,13 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     /// that is still chosen can be missing because its drive is not connected to the Mac. Files that were on this device
     /// before have other names, and a sync with the same music uses them: they are never offered.
     nonisolated static func unchosenSongs(
-        in songs: [Track], scope: SyncScopeConfiguration, inChosenPlaylists: Set<UUID>, isListEmpty: Bool, musicFolder: URL
+        in songs: [Track], scope: SyncScopeConfiguration, inChosenPlaylists: Set<UUID>, musicFolder: URL
     ) -> [Track] {
         guard !scope.syncEntireLibrary else { return [] }
         let hasLists = !scope.smartPlaylistIDs.isEmpty || (scope.includeMostPlayedCount ?? 0) > 0
             || (scope.includeRecentlyAddedCount ?? 0) > 0
-        // Nobody here knows what belongs to these lists. Without a single song, the Mac has no music at hand.
-        if isListEmpty, hasLists { return [] }
+        // Nobody here knows what belongs to these lists. A song of theirs can be missing because its drive is not connected.
+        if hasLists { return [] }
         let folder = musicFolder.standardizedFileURL.path
         return songs.filter { song in
             let file = URL(fileURLWithPath: song.filePath).standardizedFileURL
