@@ -1578,6 +1578,14 @@ public enum SearchQueryParser {
                 }
                 continue
             }
+            if isCurlyQuote(c) {
+                let (phrase, nextIndex) = readCurlyQuoted(chars: chars, from: i)
+                i = nextIndex
+                if !phrase.isEmpty {
+                    tokens.append(.phrase(phrase))
+                }
+                continue
+            }
             if c == "/" {
                 if let (regex, nextIndex) = try tryReadRegex(chars: chars, from: i, strict: strict) {
                     tokens.append(.regex(regex))
@@ -1608,6 +1616,22 @@ public enum SearchQueryParser {
         }
 
         return tokens
+    }
+
+    /// The keyboard of an iPhone and text copied from a page have “these” quotation marks.
+    private static func isCurlyQuote(_ character: Character) -> Bool {
+        character == "\u{201C}" || character == "\u{201D}" || character == "\u{201E}"
+    }
+
+    private static func readCurlyQuoted(chars: [Character], from start: Int) -> (String, Int) {
+        var i = start + 1
+        var out = ""
+        while i < chars.count {
+            if isCurlyQuote(chars[i]) { return (out, i + 1) }
+            out.append(chars[i])
+            i += 1
+        }
+        return (out, i)
     }
 
     private static func readQuoted(chars: [Character], from start: Int, strict: Bool) throws -> (String, Int) {
@@ -1725,6 +1749,13 @@ public enum SearchQueryParser {
                         i += 1
                     }
                 }
+                continue
+            }
+            if out.hasSuffix(":"), isCurlyQuote(ch) {
+                let (phrase, nextIndex) = readCurlyQuoted(chars: chars, from: i)
+                let escaped = phrase.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+                out.append("\"\(escaped)\"")
+                i = nextIndex
                 continue
             }
             if ch == "/" && out.hasSuffix(":") {
