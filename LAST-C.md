@@ -29,7 +29,7 @@ Every repair marked "doubted" was read by a second reader who tried to disprove 
 | Songs copied in while the app was closed; a renamed song stays the same song | c3f5305f, 0e3660fc and 202638ff only together | random changes compared with Rescan on Linux; doubted, three faults found and repaired |
 | During a scan new songs leave the window to a click for a second | 65fa98b3 | green on the Mac, but it helps little: longest standstill after four clicks 996, 673, 1216, 905 ms before and 970, 575, 1128, 776 ms after, measured once |
 | iPhone: songs of a music server are in the queue after a restart | db4ec67e | the main test is green on the iPhone; two tests were wrong themselves, repaired but not run again. Fetching a lost file is therefore only read |
-| iPhone: offers to remove music that is no longer chosen | 959a1a04 | its tests are green on the iPhone; doubted. Known: with a smart playlist, "most played" or "recently added" chosen and one of several drives away from the Mac, it can offer songs that are still wanted. Repair that first |
+| iPhone: offers to remove music that is no longer chosen | 959a1a04 and c4265e1f only together | the first one is green on the iPhone; doubted. The second one, after the check and only parsed, offers nothing when a smart playlist, "most played" or "recently added" is chosen |
 | Putting files in order changes the capitals of a folder | c3647e43 and d8505888 only together | c3647e43 is green on the Mac; doubted, one fault on case-sensitive drives repaired after the check (tested on Linux) |
 
 ## Being worked on since 18:52 (please take something else)
