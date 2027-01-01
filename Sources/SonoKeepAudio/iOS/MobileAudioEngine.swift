@@ -432,7 +432,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
 
             // Sample-accurate B-exclusive practice loop enforcement (suppresses crossfade and preload handoff)
             if let lStart = loopStartFrame, let lEnd = loopEndFrame, lEnd > lStart {
-                if primaryDecoder.currentFrame >= lEnd {
+                if primaryResampler.framesHeard(of: primaryDecoder) >= lEnd {
                     try primaryDecoder.seek(toFrame: lStart)
                     primaryResampler.reset()
                     primaryOutputFramesProduced = Int64((loopStartSeconds * outputSampleRate).rounded())
@@ -450,7 +450,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                     )
                 }
 
-                let inputRemaining = max(1, lEnd - primaryDecoder.currentFrame)
+                let inputRemaining = max(1, lEnd - primaryResampler.framesHeard(of: primaryDecoder))
                 let maxFramesBeforeB: Int
                 if primaryResampler.isIdentity {
                     maxFramesBeforeB = Int(min(Int64(remainingInRequest), inputRemaining))
@@ -483,7 +483,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                     consecutiveZeroLoopReads = 0
                 }
 
-                if primaryDecoder.currentFrame >= lEnd || framesRead < maxFramesBeforeB {
+                if primaryResampler.framesHeard(of: primaryDecoder) >= lEnd || framesRead < maxFramesBeforeB {
                     try primaryDecoder.seek(toFrame: lStart)
                     primaryResampler.reset()
                     primaryOutputFramesProduced = Int64((loopStartSeconds * outputSampleRate).rounded())
