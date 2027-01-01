@@ -76,6 +76,23 @@ final class AlbumPageFaultTests: XCTestCase {
         }
     }
 
+    /// Each part of a scan made the albums of a library of more than 5,000 songs twice: when it came, and when the song list was sorted.
+    func testAlbumsFromTheDatabaseDoNotFollowTheSongList() async throws {
+        let state = try await library((1...4).map { song($0, album: "Album \($0)", artist: "Artist") }, threshold: 10_000)
+        XCTAssertFalse(state.shouldUseSQLiteAlbumSummaries)
+        let small = AlbumGridView.songListRevision(for: state)
+        state.recomputeDisplayedTracks()
+        XCTAssertNotEqual(AlbumGridView.songListRevision(for: state), small, "a small library makes its albums from the song list")
+
+        state.libraryStats.totalTracks = 6_000
+        XCTAssertTrue(state.shouldUseSQLiteAlbumSummaries)
+        let large = AlbumGridView.songListRevision(for: state)
+        let list = state.displayedTracksRevision
+        state.recomputeDisplayedTracks()
+        XCTAssertNotEqual(state.displayedTracksRevision, list)
+        XCTAssertEqual(AlbumGridView.songListRevision(for: state), large)
+    }
+
     /// The open album kept its old stars when something else had noticed the change first, or a second refresh came.
     func testTheOpenAlbumShowsANewRating() async throws {
         for threshold in [2, 10_000] {

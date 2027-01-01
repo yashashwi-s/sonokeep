@@ -209,6 +209,8 @@ public struct AlbumGridView: View {
         let displayedTracksRevision: Int
         let isVirtualized: Bool
         let totalTracks: Int
+        let sourceID: UUID?
+        let includeOffline: Bool
     }
 
     private var storedCardSize: Double { appState.studioWorkspace.albumCoverZoomPoints }
@@ -323,6 +325,12 @@ public struct AlbumGridView: View {
         )
     }
 
+    /// Albums read from the database do not follow the song list. During a scan they were read and laid out a second time
+    /// for every part of it, as soon as the song list was sorted.
+    @MainActor static func songListRevision(for state: AppState) -> Int {
+        state.shouldUseSQLiteAlbumSummaries ? 0 : state.displayedTracksRevision
+    }
+
     private var refreshTrigger: AlbumRefreshTrigger {
         AlbumRefreshTrigger(
             qualityFilter: qualityFilter,
@@ -331,9 +339,11 @@ public struct AlbumGridView: View {
             searchQuery: appState.searchQuery,
             artworkRevision: appState.artworkCacheRevision,
             libraryDataRevision: appState.libraryDataRevision,
-            displayedTracksRevision: appState.displayedTracksRevision,
+            displayedTracksRevision: Self.songListRevision(for: appState),
             isVirtualized: appState.isVirtualizedLibraryMode,
-            totalTracks: appState.libraryStats.totalTracks
+            totalTracks: appState.libraryStats.totalTracks,
+            sourceID: appState.virtualizedActiveSourceID,
+            includeOffline: appState.libraryStats.offlineTrackCount > 0
         )
     }
 
@@ -726,7 +736,8 @@ public struct AlbumGridView: View {
                 oldValue.displayedTracksRevision == newValue.displayedTracksRevision &&
                 oldValue.isVirtualized == newValue.isVirtualized &&
                 oldValue.totalTracks == newValue.totalTracks
-            viewModel.refresh(appState: appState, query: currentQueryState, debounce: isSearchOnlyChange)
+            let sameSongs = oldValue.sourceID == newValue.sourceID && oldValue.includeOffline == newValue.includeOffline
+            viewModel.refresh(appState: appState, query: currentQueryState, debounce: isSearchOnlyChange && sameSongs)
         }
         .onChange(of: viewModel.loadGeneration) { _, _ in
             reconcileFocusAfterReload()
