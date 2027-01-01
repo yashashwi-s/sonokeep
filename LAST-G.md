@@ -36,7 +36,7 @@ Measuring is finished, the second reader and the Mac check are still to come.
 
 Read again by somebody who tried to disprove them, and they hold: 8bd3fbca, 3b8b04d7, f09ba469, f08a4bde, 34382d37. Small things left: a nearly silent song still has its spectrogram drawn 4 dB too bright; a 7.1 WAV that does not name its speakers gets the extra 1.5 dB on the rear pair instead of the sides.
 
-Also read again and not disproved: e409e05c (on the Mac), 5292691d, be58e86f, 81a4fa85, 2e580007, bde1e495, 7a67c1d9. Left with a linear-phase file: pausing in the last 0.74 s, or choosing "stop after this song" late, still loses the tail, and position and title run 0.74 s early.
+Also read again and not disproved: e409e05c (on the Mac), 5292691d, be58e86f, 81a4fa85, 2e580007, bde1e495, 7a67c1d9, 34cae27c, 52d033ad and 4e9f764c. The last one needs the commit "after a DSD song the fine volume" too, or a song after a DSD song starts too loud for 10 ms. Left with a linear-phase file: pausing in the last 0.74 s, or choosing "stop after this song" late, still loses the tail, and position and title run 0.74 s early.
 
 ## Not measured
 
