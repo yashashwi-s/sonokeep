@@ -384,7 +384,7 @@ struct MobileSessionLines: View {
 
     private func populateIndexedNames(db: LibraryDatabase, trackIDs: [UUID], generation: UInt64) async {
         // Use a non-cancelled child query so partial indexing results remain usable after cancel.
-        let collected = await Task.detached(priority: .userInitiated) { () -> (Set<CreditID>, Int?) in
+        let collected = await Task.detached(priority: .userInitiated) { () -> ([CreditID], Int?) in
             var credits = Set<CreditID>()
             let covered = (try? await db.creditIndexCoverage().indexedTracks)
             for offset in stride(from: 0, to: trackIDs.count, by: 256) {
@@ -395,14 +395,15 @@ struct MobileSessionLines: View {
                     }
                 }
             }
-            return (credits, covered)
+            // Thousands of names take longer to sort than a frame.
+            return (credits.sorted(), covered)
         }.value
         guard indexingGeneration == generation else { return }
         if let covered = collected.1 {
             indexCount = covered
         }
         if !collected.0.isEmpty || names.isEmpty {
-            names = collected.0.sorted()
+            names = collected.0
         }
         if start == nil {
             let first = workspace.selection.flatMap { store.track(by: $0.trackID) }?.primaryArtist
