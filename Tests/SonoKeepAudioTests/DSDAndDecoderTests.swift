@@ -63,13 +63,14 @@ final class DSDAndDecoderTests: XCTestCase {
         dsdSampleRate: Int = 2_822_400,
         blockSize: Int = 4096,
         leftBytesLSB: [UInt8],
-        rightBytesLSB: [UInt8]
+        rightBytesLSB: [UInt8],
+        unusedBits: Int = 0
     ) throws {
         precondition(leftBytesLSB.count == rightBytesLSB.count)
         let bytesPerCh = leftBytesLSB.count
         let blockCount = (bytesPerCh + blockSize - 1) / blockSize
         let totalAudioBytes = UInt64(blockCount * blockSize * 2)
-        let sampleCountPerCh = UInt64(bytesPerCh * 8)
+        let sampleCountPerCh = UInt64(bytesPerCh * 8 - unusedBits)
         let dsdChunkSize: UInt64 = 28
         let fmtChunkSize: UInt64 = 52
         let dataChunkSize: UInt64 = 12 + totalAudioBytes
@@ -671,5 +672,22 @@ final class DSDAndDecoderTests: XCTestCase {
             XCTFail("frame \(frame) (the join is at \(cut / 2)): \(outLeft[frame]) instead of \(expected[frame * 2])")
             break
         }
+    }
+
+    /// A DSF may end inside a byte. The zeros that fill it up are not sound: between two silent songs they were a click
+    /// of 7 percent of full scale.
+    func testADSFThatEndsInsideAByteJoinsWithoutAClick() throws {
+        let silence = [UInt8](repeating: 0x96, count: 2_002) // 0x69 in the bit order of DSF
+        var cutShort = silence
+        cutShort[2_001] &= 0x1F
+        let first = tempDir.appendingPathComponent("ends-inside.dsf"), second = tempDir.appendingPathComponent("next.dsf")
+        try writeSyntheticDSF(url: first, leftBytesLSB: cutShort, rightBytesLSB: cutShort, unusedBits: 3)
+        try writeSyntheticDSF(url: second, leftBytesLSB: silence, rightBytesLSB: silence)
+        let one = try DSDDecoder(url: first, outputMode: .pcmDecimated(factor: .factor16)), two = try DSDDecoder(url: second, outputMode: .pcmDecimated(factor: .factor16))
+        var out = [Float](repeating: 0, count: 4_004)
+        XCTAssertEqual(try one.readFrames(into: &out, maxFrames: 2_002), Int(one.totalOutputFrames))
+        two.continueFilter(after: one)
+        XCTAssertEqual(try two.readFrames(into: &out, maxFrames: 2_002), 1_001)
+        XCTAssertLessThan(out[0..<2_002].map(abs).max() ?? 1, 0.001)
     }
 }
