@@ -61,11 +61,17 @@ extension AppState {
         playbackEngine.waitForOutputDevice(uid: wanted)
     }
 
-    /// The output that was away at the start is used again. It must not get the level of the one that stood in for it.
+    /// Another output is used. The one that was away at the start must not get the level of the one that stood in for it. And
+    /// until the listener sets the volume, an output heard before has its own level, as at the start: a DAC that is switched
+    /// on later stayed at half the slider, and so was not bit-perfect after any start.
     func noteOutputChange(to uid: String?) {
-        guard let uid, uid == outputToComeBack else { return }
-        outputToComeBack = nil
-        takeKeptVolume(atOutput: uid, onlyLower: true)
+        // `$activeOutputDevice` reports before the engine's own value has changed.
+        guard let uid, uid != playbackEngine.activeOutputDevice?.uid else { return }
+        let comesBack = uid == outputToComeBack
+        if comesBack { outputToComeBack = nil }
+        guard comesBack || (isVolumeFromLastTime && keptPlayerSettings.volumesByOutput[uid] != nil) else { return }
+        // What is heard at this moment still comes from the output before, so it does not get louder.
+        takeKeptVolume(atOutput: uid, onlyLower: playbackEngine.status == .playing || internetRadioPlayer.isOn)
     }
 
     /// Picking the output that the Mac uses anyway means following the Mac again at the next start. There is no other way
@@ -78,6 +84,7 @@ extension AppState {
     /// The listener has set the volume, for the output that is used now.
     func noteVolumeSet() {
         guard !isTakingKeptVolume else { return }
+        isVolumeFromLastTime = false
         keptPlayerSettings.volume = volume
         if let uid = playbackEngine.activeOutputDevice?.uid { keptPlayerSettings.volumesByOutput[uid] = volume }
     }
@@ -87,13 +94,16 @@ extension AppState {
         isTakingKeptVolume = true
         volume = onlyLower ? min(volume, kept) : kept
         isTakingKeptVolume = false
+        isVolumeFromLastTime = true
     }
 
     /// Writes what has changed. At Quit it waits until that is done.
     public func keepPlayerSettings(atQuit: Bool = false) {
         guard primaryState == nil else { return }
-        // An output counts as heard at this volume only while music plays there.
-        if playbackStatus == .playing, let uid = playbackEngine.activeOutputDevice?.uid {
+        // An output counts as heard at this volume only while music plays there. A level nobody has set since the start says
+        // nothing new about an output that was heard before.
+        if playbackStatus == .playing, let uid = playbackEngine.activeOutputDevice?.uid,
+           !isVolumeFromLastTime || keptPlayerSettings.volumesByOutput[uid] == nil {
             keptPlayerSettings.volumesByOutput[uid] = volume
         }
         keptPlayerSettings.isMuted = isMuted
