@@ -61,7 +61,7 @@ Most random tests run the real code on Linux with stand-ins for Apple's parts. T
   - `claude/all-wip-last-ready`: nine, for undo while a drive is away, a library that is still locked, bookmarks of songs with accents, a damaged notes file, a damaged iTunes file and old shortcuts on German and French keyboards. Most are green on other branches, this mixture was never built.
   - `claude/all-wip-sound-last`: the Mac gives an album with quiet songs 1.4 to 3 dB too much album gain (f09ba469). `LAST-G.md` there names the order and what is not proven.
   - `claude/all-wip-open`: two phones that change the same tag, playlists above 37,000 songs, a copy of a library that does not open on the iPhone. See `LAST-C.md`.
-  - d2a29fc1 on `claude/all-wip-last` was red: one iPhone test expected other words, and on the Mac the window stood still for 0.9 to 2.5 seconds after some clicks in the speed test with a large library. The versions before and after it passed that test, so a busy test machine is likely, but not proven.
+  - d2a29fc1 on `claude/all-wip-last` was red: one iPhone test expected other words, and on the Mac the window stood still for 0.9 to 2.5 seconds after some clicks in the speed test with a large library. Two versions checked shortly before it (95077346 and 5b638639) passed that test, so a busy test machine is likely, but not proven.
 
 **A decision for the owner:** on the Mac, ReplayGain "Auto" always uses the level of the album, on the iPhone a song on its own uses its own level. The matching change for the Mac is ready (61272b98) but would change the loudness for everybody, so it is not in.
 
