@@ -227,6 +227,34 @@ final class MobileServerReadTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: path))
     }
 
+    /// Each song that was skipped while it was fetched went on loading to its end, all of them at once.
+    func testASongThatIsSkippedIsNotFetchedToItsEnd() async throws {
+        let defaults = try newDefaults()
+        let library = try LibraryDatabase.inMemory()
+        _ = try await leaveAQueue(defaults, library: library)
+        try FileManager.default.removeItem(at: folder.appendingPathComponent("Server", isDirectory: true))
+        let (_, player) = startApp(defaults, library: library)
+        defer { player.stopPlayback() }
+        await player.restoreLastSessionIfNeeded()
+
+        SwitchedMusicServer.isHolding = true
+        let first = Task { await player.playQueueIndex(0) }
+        let isAsking = await eventually { SwitchedMusicServer.heldRequests > 0 }
+        XCTAssertTrue(isAsking)
+        let second = Task { await player.playQueueIndex(2) }
+        let isNext = await eventually { player.currentQueueIndex == 2 }
+        XCTAssertTrue(isNext)
+        try await Task.sleep(for: .milliseconds(100))
+        SwitchedMusicServer.isHolding = false
+        await first.value
+        await second.value
+        XCTAssertEqual(player.currentTrack?.title, "two")
+        XCTAssertNil(player.lastPlaybackError, "The song that was left behind says nothing")
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: try XCTUnwrap(player.queue.first?.filePath)))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: try XCTUnwrap(player.queue.last?.filePath)))
+    }
+
     /// A queue saved by an older version has no songs of a server in it, and an older version reads the new one.
     func testTheSavedQueueOfAnotherVersionIsRead() throws {
         struct OlderSession: Codable {
