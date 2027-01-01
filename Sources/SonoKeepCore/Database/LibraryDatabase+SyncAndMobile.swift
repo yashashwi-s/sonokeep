@@ -1153,6 +1153,42 @@ extension LibraryDatabase {
         return AlbumGrouper.group(tracks: filtered)
     }
 
+    /// The album that `fetchGroupedAlbums(includeOffline: false)` has under this key, or else the first one with this title.
+    /// It reads only the songs of albums with such a name: the songs of one album never depend on those of another.
+    public func fetchPlayableAlbum(matching albumKey: String) throws -> GroupedAlbum? {
+        let title = AlbumGrouper.normalizeGroupingToken(albumKey)
+        var wanted: Set<String> = [title]
+        // A key is "artist|album", and both can have such a line in their names.
+        let scalars = albumKey.unicodeScalars
+        for index in scalars.indices where scalars[index] == "|" {
+            wanted.insert(String(albumKey[scalars.index(after: index)...]))
+        }
+
+        let names = try prepare("SELECT DISTINCT album COLLATE BINARY FROM tracks WHERE is_offline = 0;")
+        defer { sqlite3_finalize(names) }
+        var matching: [String] = []
+        while sqlite3_step(names) == SQLITE_ROW {
+            let name = Self.columnString(names, 0)
+            let base = AlbumGrouper.stripDiscSuffix(from: name).baseTitle
+            if wanted.contains(base.isEmpty ? "unknown album" : AlbumGrouper.normalizeGroupingToken(base)) { matching.append(name) }
+        }
+        guard !matching.isEmpty else { return nil }
+
+        let places = Array(repeating: "?", count: matching.count).joined(separator: ",")
+        let stmt = try prepare("""
+        SELECT \(Self.trackListSelectColumnsSQL) FROM tracks t
+        WHERE t.is_offline = 0 AND t.album COLLATE NOCASE IN (\(places))
+        ORDER BY \(Self.orderByClause(for: TrackSortSpec()));
+        """)
+        defer { sqlite3_finalize(stmt) }
+        for (index, name) in matching.enumerated() { Self.bindText(stmt, Int32(index + 1), name) }
+        var songs: [Track] = []
+        while sqlite3_step(stmt) == SQLITE_ROW { songs.append(Self.readTrack(from: stmt, hasOmittedBlobs: true)) }
+        let albums = AlbumGrouper.group(tracks: songs)
+        return albums.first { $0.id == albumKey }
+            ?? albums.first { AlbumGrouper.normalizeGroupingToken($0.title) == title }
+    }
+
     // MARK: - SQLite-Backed Fuzzy Mobile Search (<16 ms target)
 
     /// Builds an in-memory `FuzzyLibrarySearchIndex` snapshot from SQLite in a single lean projection.

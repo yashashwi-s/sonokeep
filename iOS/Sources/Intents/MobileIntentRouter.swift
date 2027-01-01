@@ -1069,16 +1069,7 @@ public final class MobileIntentRouter: ObservableObject {
     // MARK: - Shared Library Resolution Helpers
 
     public func resolveAlbumTracks(albumKey: String) async throws -> [Track] {
-        let db = try resolveDatabase()
-        let albums = try await db.fetchGroupedAlbums(includeOffline: false)
-        if let exact = albums.first(where: { $0.id == albumKey }) {
-            return exact.tracks
-        }
-        let normalized = AlbumGrouper.normalizeGroupingToken(albumKey)
-        if let fallback = albums.first(where: { AlbumGrouper.normalizeGroupingToken($0.title) == normalized }) {
-            return fallback.tracks
-        }
-        return []
+        try await resolveDatabase().fetchPlayableAlbum(matching: albumKey)?.tracks ?? []
     }
 
     public func resolvePlaylistTracks(id: UUID, isSmart: Bool) async throws -> [Track] {
