@@ -341,6 +341,20 @@ struct HoldsWindowLayout: ViewModifier {
     }
 }
 
+/// The same for a sheet that is opened from outside the window's pages, such as pairing with a Mac. It does not know the
+/// window it lies over.
+struct HoldsPagesBelowSheet: ViewModifier {
+    let isOpen: Bool
+    let workspace: IPadWorkspacePresentation
+    @State private var sheetID = UUID()
+
+    func body(content: Content) -> some View {
+        content.onChange(of: isOpen, initial: true) { _, open in
+            if open { workspace.sheetOpened(sheetID) } else { workspace.sheetClosed(sheetID) }
+        }
+    }
+}
+
 /// Where a sheet is on screen. UIKit knows whether it is still presented, also when SwiftUI said nothing.
 @MainActor
 final class SheetPlace {

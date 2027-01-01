@@ -84,6 +84,37 @@ final class MobilePadPolishTests: XCTestCase {
         XCTAssertTrue(isForgotten, "The next time the player opens on the cover again")
     }
 
+    private final class Above: ObservableObject {
+        @Published var isOpen = false
+    }
+
+    private struct Pages: View {
+        @ObservedObject var above: Above
+        let workspace: IPadWorkspacePresentation
+
+        var body: some View {
+            Text(verbatim: "Library")
+                .modifier(HoldsPagesBelowSheet(isOpen: above.isOpen, workspace: workspace))
+        }
+    }
+
+    /// Pairing with a Mac, the sleep timer and the tools lie over the whole window. Keys went to the pages below them,
+    /// and the player or the file picker came up only after the sheet was closed.
+    func testKeysLeaveThePagesBelowASheetOfTheAppAlone() async throws {
+        let workspace = try makeWorkspace()
+        let above = Above()
+        _ = try await show(Pages(above: above, workspace: workspace), size: CGSize(width: 1024, height: 768))
+        XCTAssertFalse(workspace.hasOpenSheet)
+
+        above.isOpen = true
+        let holds = await eventually { workspace.hasOpenSheet }
+        XCTAssertTrue(holds)
+
+        above.isOpen = false
+        let isFree = await eventually { !workspace.hasOpenSheet }
+        XCTAssertTrue(isFree)
+    }
+
     /// Pulled wide with the iPad on its side, the inspector left a page of 316 points when the iPad was turned upright.
     func testAWideInspectorGivesWayToThePage() {
         let upright = MobileLayoutMetrics(containerWidth: 1024, containerHeight: 1366)

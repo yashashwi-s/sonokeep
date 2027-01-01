@@ -807,6 +807,7 @@ private struct SonoKeepMainSceneRoot: View {
             nowPlayingState: nowPlayingBridge.state,
             nowPlayingActions: nowPlayingActions,
             playbackClock: playback.clock,
+            isSheetAbove: presentation.activeSheet != nil,
             onDropAudioURLs: { urls in
                 guard container.databaseOpenError == nil else {
                     MobileAudioDropHelper.cleanupStagedDropURLs(urls)
