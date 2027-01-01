@@ -416,12 +416,19 @@ final class AlbumTagTests: XCTestCase {
     }
 
     func testThreeHundredAlbumsInOneGo() async throws {
-        let albums = (0..<300).map { number in
-            Service.Release(id: String(format: "aaaaaaaa-0000-4000-8000-%012d", number), title: "Album \(number) end", artist: "Band \(number)",
-                            discs: [(0..<12).map { ("Song \($0) of \(number)", Double(120 + ($0 * 37 + number * 11) % 200)) }])
+        var albums: [Service.Release] = []
+        for number in 0..<300 {
+            var list: [(String, Double)] = []
+            for song in 0..<12 {
+                let seconds: Int = 120 + (song * 37 + number * 11) % 200
+                list.append(("Song \(song) of \(number)", Double(seconds)))
+            }
+            let id: String = String(format: "aaaaaaaa-0000-4000-8000-%012d", number)
+            albums.append(Service.Release(id: id, title: "Album \(number) end", artist: "Band \(number)", discs: [list]))
         }
         let service = Service(albums)
-        let all = albums.flatMap { songs($0.discs[0], in: "/M/\($0.artist)/\($0.title)", album: $0.title, artist: $0.artist) }
+        var all: [Track] = []
+        for album in albums { all += songs(album.discs[0], in: "/M/\(album.artist)/\(album.title)", album: album.title, artist: album.artist) }
         let groups = AlbumTagGrouper.groups(of: all.shuffled())
         XCTAssertEqual(groups.count, 300)
         let matcher = service.matcher
