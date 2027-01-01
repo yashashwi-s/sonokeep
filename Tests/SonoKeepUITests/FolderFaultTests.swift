@@ -30,6 +30,21 @@ final class FolderFaultTests: XCTestCase {
         return state
     }
 
+    /// Starts again and looks at once for what changed while SonoKeep was closed.
+    private func startAndLook(_ app: URL) async -> AppState {
+        let state = AppState(appDataDirectory: app, inMemory: false, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        state.pauseBeforeLookingForNewFiles = .zero
+        await state.ensureBootstrapped()
+        let database = state.database
+        addTeardownBlock { database.closeSynchronously() }
+        return state
+    }
+
+    private func date(_ url: URL, _ seconds: Double) throws {
+        let day = Date(timeIntervalSince1970: 1_600_000_000 + seconds)
+        try FileManager.default.setAttributes([.modificationDate: day], ofItemAtPath: url.path)
+    }
+
     // MARK: - R-61
 
     func testAFirstScanEndedByQuitGoesOnAtTheNextStart() async throws {
@@ -68,6 +83,7 @@ final class FolderFaultTests: XCTestCase {
     /// The watcher only tells about what happens while SonoKeep runs.
     func testWhatChangedWhileSonoKeepWasClosedIsFoundAndARenamedSongStaysTheSame() async throws {
         let (app, music) = try folders(songs: 4)
+        for number in 0..<4 { try date(music.appendingPathComponent("song\(number).wav"), Double(number * 100)) }
         let before = await start(app)
         await before.addSource(url: music)
         let renamed = try XCTUnwrap(before.allTracks.first { $0.title == "Song 1" })
@@ -79,15 +95,7 @@ final class FolderFaultTests: XCTestCase {
         before.folderWatcher.stopAll()
         before.database.closeSynchronously()
 
-        func startAgain() async -> AppState {
-            let state = AppState(appDataDirectory: app, inMemory: false, launchOverrides: LaunchOverrides(suppressOnboarding: true))
-            state.pauseBeforeLookingForNewFiles = .zero
-            await state.ensureBootstrapped()
-            let database = state.database
-            addTeardownBlock { database.closeSynchronously() }
-            return state
-        }
-        let unchanged = await startAgain()
+        let unchanged = await startAndLook(app)
         let firstScan = try XCTUnwrap(unchanged.sources.first?.lastScanDate)
         try await Task.sleep(for: .milliseconds(800))
         XCTAssertEqual(unchanged.sources.first?.lastScanDate, firstScan, "nothing to scan")
@@ -98,7 +106,7 @@ final class FolderFaultTests: XCTestCase {
         let newPlace = music.appendingPathComponent("renamed.wav")
         try FileManager.default.moveItem(at: music.appendingPathComponent("song1.wav"), to: newPlace)
         try TestFixtures.writeTaggedWAV(to: music.appendingPathComponent("new.wav"), title: "New")
-        let after = await startAgain()
+        let after = await startAndLook(app)
         let isFound = await eventually { Set(after.allTracks.filter { !$0.isOffline }.map(\.title)) == ["Song 1", "Song 2", "New"] }
         XCTAssertTrue(isFound, "\(after.allTracks.map { ($0.title, $0.isOffline) })")
         let song = try await after.database.fetchTrack(id: renamed.id)
@@ -106,6 +114,37 @@ final class FolderFaultTests: XCTestCase {
         XCTAssertEqual(song?.isOffline, false)
         XCTAssertEqual(song?.filePath, newPlace.path)
         XCTAssertFalse(after.allTracks.contains { $0.title == "Song 3" }, "removed from the library")
+    }
+
+    /// Two files can be as large and as old. The one that was removed from the library came back with the stars of the deleted one.
+    /// And a song that another program had renamed while it wrote its tags, but not its date, was in the library no longer.
+    func testARemovedSongStaysAwayWhenAnotherOneIsDeletedAndOneWithNewTagsIsFound() async throws {
+        let (app, music) = try folders(songs: 3)
+        for number in 0..<3 { try date(music.appendingPathComponent("song\(number).wav"), 0) }
+        let before = await start(app)
+        await before.addSource(url: music)
+        let deleted = try XCTUnwrap(before.allTracks.first { $0.title == "Song 0" })
+        await before.setTrackRating(trackID: deleted.id, rating: 80)
+        let removed = try XCTUnwrap(before.allTracks.first { $0.title == "Song 2" })
+        await before.removeTracksFromLibrary([removed.id])
+        await before.waitForPendingSavesForTesting()
+        before.folderWatcher.stopAll()
+        before.database.closeSynchronously()
+
+        try FileManager.default.removeItem(at: music.appendingPathComponent("song0.wav"))
+        let written = app.appendingPathComponent("written.wav"), file = music.appendingPathComponent("song1.wav")
+        try TestFixtures.writeTaggedWAV(to: written, title: "Song 1 with a longer title")
+        try Data(contentsOf: written).write(to: file)
+        try date(file, 0)
+        try FileManager.default.moveItem(at: file, to: music.appendingPathComponent("renamed.wav"))
+
+        let after = await startAndLook(app)
+        let isFound = await eventually { Set(after.allTracks.filter { !$0.isOffline }.map(\.title)) == ["Song 1 with a longer title"] }
+        XCTAssertTrue(isFound, "\(after.allTracks.map { ($0.title, $0.isOffline) })")
+        let gone = try await after.database.fetchTrack(id: deleted.id)
+        XCTAssertEqual(gone?.title, "Song 0")
+        XCTAssertEqual(gone?.rating, 80)
+        XCTAssertEqual(gone?.isOffline, true)
     }
 
     func testQuitBeforeTheFirstSongsWereReadDoesNotAskForTheMusicAgain() async throws {

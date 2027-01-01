@@ -9042,6 +9042,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 var adoptedRowIDs = Set<UUID>()
                 // Files that could be a song whose own file is gone, without it being clear which.
                 var unclearPaths = Set<String>()
+                // Songs of this folder whose files are not where they were. Looked up when it matters.
+                var goneRowIDs: Set<UUID>?
                 // Tracks of a CUE sheet that no longer lists them, or that was deleted.
                 var unlistedCueRowIDs = Set<UUID>()
                 // Songs marked as away whose files are there again, although this scan has not read them (ID → path).
@@ -9069,7 +9071,20 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 /// A file without a row that nobody put there since SonoKeep last ran. Never one that may stand for a missing song.
                 func wasRemovedFromLibrary(_ path: String) -> Bool {
                     guard let newSince, !unclearPaths.contains(path) else { return false }
-                    return !FolderWatcher.hasArrived(path, in: source, after: newSince)
+                    if FolderWatcher.hasArrived(path, in: source, after: newSince) { return false }
+                    guard FolderWatcher.isChanged(path, after: newSince) else { return true }
+                    // Another program may have changed its name and its tags and kept its date. Then a song is gone elsewhere.
+                    if goneRowIDs == nil {
+                        let gone = manifest.values.joined().filter { !$0.isOffline && Self.isGone($0.filePath) }
+                        goneRowIDs = Set(gone.map(\.id))
+                    }
+                    return goneRowIDs?.isSubset(of: adoptedRowIDs) ?? true
+                }
+
+                /// For a scan nobody asked for: whether the file is certainly no song that was renamed or moved.
+                func wasNotMoved(_ path: String) -> Bool {
+                    guard let newSince else { return false }
+                    return FolderWatcher.isWhereItWas(path, in: source, at: newSince)
                 }
 
                 func rowMovedInSonoKeep(to url: URL, song: Track, size: Int64?, modified: Date?) async -> Track? {
@@ -9093,8 +9108,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         }
                         ids = candidates(among: rowsElsewhere ?? [:])
                     }
-                    guard !ids.isEmpty else { return nil }
-                    let rows = (try? await db.fetchTracks(ids: ids, includeBlobs: true)) ?? []
+                    guard !ids.isEmpty else {
+                        // A file as large and as old was found first, and it is not certain that the row was its own.
+                        let isTaken = (rowsBySizeAndTime[key] ?? []).contains { adoptedRowIDs.contains($0.id) }
+                        if isTaken, !wasNotMoved(url.path) { unclearPaths.insert(url.path) }
+                        return nil
+                    }
+                    var rows = (try? await db.fetchTracks(ids: ids, includeBlobs: true)) ?? []
+                    // Two songs can be as large and as old. One that was removed from the library must not come back with the
+                    // stars and the playlists of another one whose file was deleted.
+                    if rows.contains(where: { $0.title != song.title }), wasNotMoved(url.path) {
+                        rows.removeAll { $0.title != song.title }
+                        if rows.isEmpty { return nil }
+                    }
                     guard let match = Self.rowOfMovedSong(song, nowAt: url, among: rows) else {
                         unclearPaths.insert(url.path)
                         return nil
