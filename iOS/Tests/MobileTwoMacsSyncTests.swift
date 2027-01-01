@@ -281,6 +281,38 @@ final class MobileTwoMacsSyncTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
         let counted = await home.plays(onMac)
         XCTAssertEqual(counted, 10)
+
+        // Removed on the Mac: the only row with the listener's own file is not offered for removal.
+        await home.remove(onMac)
+        try await sync(home, listener)
+        XCTAssertEqual(manager.pendingDeletions.map(\.trackID), [])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    /// Removed on the Mac while both rows are here. They are not joined as long as the question is open, so Remove takes the
+    /// row of the Mac only.
+    func testTheAnswerToARemovalOnTheMacDoesNotTakeTheOwnFile() async throws {
+        let home = SmallMac(name: "Home", folder: folder), onMac = UUID()
+        try await home.put(onMac, file: "a", plays: 0)
+        let music = folder.appendingPathComponent("Music"), file = music.appendingPathComponent("Imported.flac"), data = Data("a".utf8)
+        try FileManager.default.createDirectory(at: music, withIntermediateDirectories: true)
+        try data.write(to: file)
+        let own = Track(
+            filePath: file.path, fileSize: Int64(data.count), format: .flac, title: "Song", contentSHA256: SyncSHA256.hashData(data)
+        )
+        try await database.upsertTracks([own])
+        let listener = try await start(home)
+        try await pair(home, listener)
+        manager.songsOfPlayer = { [own.id] }
+        try await sync(home, listener)
+        manager.songsOfPlayer = { [] }
+        await home.remove(onMac)
+        for _ in 0..<2 { try await sync(home, listener) }
+        XCTAssertEqual(manager.pendingDeletions.map(\.trackID), [onMac])
+        _ = try await manager.confirmPendingDeletions([onMac])
+        let here = try await database.fetchTracks(ids: [own.id, onMac])
+        XCTAssertEqual(here.map(\.id), [own.id])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
     }
 
     /// Tags written into the files on the Mac, or a better master: each time the old file stayed on the phone for good, where
