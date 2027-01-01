@@ -90,6 +90,26 @@ final class MobileSyncSpaceTests: XCTestCase {
         XCTAssertEqual(again.downloadedArtworkCount, 0)
     }
 
+    /// The songs of a CUE sheet share one file. When the Mac could not send it, each of them counted as a failure of its
+    /// own, twenty in a row ended the sync, and the music after them never arrived.
+    func testOneMissingFileOfManySongsDoesNotEndTheSync() async throws {
+        let mac = Mac(), phone = try await makePhone(mac)
+        let good = await mac.add("Good", format: .mp3, bytes: 20_000)
+        let missing = (1...25).map { number in
+            var song = good
+            song.id = UUID()
+            song.title = "Part \(number)"
+            song.contentSHA256 = String(repeating: "a", count: 64)
+            song.isLoved = true // Loved songs are first.
+            return song
+        }
+        let result = try await phone.sync(missing + [good], SyncScopeConfiguration(syncEntireLibrary: true))
+        XCTAssertEqual(result.committedTrackIDs, [good.id])
+        XCTAssertEqual(Set(result.failedTracks.map(\.id)), Set(missing.map(\.id)), "all are tried again next time")
+        let requests = await mac.requests
+        XCTAssertLessThanOrEqual(requests.count, 4, "the missing file is asked for once")
+    }
+
     private func files() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: music.path).sorted() }
 
     private func makePhone(_ mac: Mac) async throws -> Phone {
