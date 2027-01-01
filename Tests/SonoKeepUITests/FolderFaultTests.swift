@@ -152,6 +152,44 @@ final class FolderFaultTests: XCTestCase {
         XCTAssertEqual(gone?.isOffline, true)
     }
 
+    /// A Rescan reads everything in the folder, so a removed song comes back, but as a new one. It had taken the row of a deleted
+    /// song whose file was as large and as old. A song that was renamed and has other tags keeps its row all the same.
+    func testARemovedSongThatComesBackWithARescanIsANewSong() async throws {
+        let (app, music) = try folders(songs: 3)
+        for (number, seconds) in [0.0, 100, 0].enumerated() { try date(music.appendingPathComponent("song\(number).wav"), seconds) }
+        try await Task.sleep(for: .milliseconds(1_100))
+        let state = await start(app)
+        state.clockDoubtInScan = 0
+        await state.addSource(url: music)
+        state.folderWatcher.stopAll()
+        let deleted = try XCTUnwrap(state.allTracks.first { $0.title == "Song 0" })
+        let renamed = try XCTUnwrap(state.allTracks.first { $0.title == "Song 1" })
+        let removed = try XCTUnwrap(state.allTracks.first { $0.title == "Song 2" })
+        await state.setTrackRating(trackID: deleted.id, rating: 80)
+        await state.setTrackRating(trackID: renamed.id, rating: 60)
+        await state.removeTracksFromLibrary([removed.id])
+        await state.waitForPendingSavesForTesting()
+
+        try FileManager.default.removeItem(at: music.appendingPathComponent("song0.wav"))
+        let file = music.appendingPathComponent("song1.wav"), newPlace = music.appendingPathComponent("renamed.wav")
+        try TestFixtures.writeTaggedWAV(to: file, title: "Tune 1")
+        try date(file, 100)
+        try FileManager.default.moveItem(at: file, to: newPlace)
+        await state.scanSource(try XCTUnwrap(state.sources.first))
+
+        let gone = try await state.database.fetchTrack(id: deleted.id)
+        XCTAssertEqual(gone?.title, "Song 0")
+        XCTAssertEqual(gone?.rating, 80)
+        XCTAssertEqual(gone?.isOffline, true)
+        let kept = try await state.database.fetchTrack(id: renamed.id)
+        XCTAssertEqual(kept?.title, "Tune 1")
+        XCTAssertEqual(kept?.rating, 60)
+        XCTAssertEqual(kept?.filePath, newPlace.path)
+        let back = try XCTUnwrap(state.allTracks.first { $0.title == "Song 2" })
+        XCTAssertEqual(back.rating, 0)
+        XCTAssertFalse(back.isOffline)
+    }
+
     func testQuitBeforeTheFirstSongsWereReadDoesNotAskForTheMusicAgain() async throws {
         let (app, music) = try folders(songs: 0)
         let before = await start(app)
