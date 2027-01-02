@@ -961,13 +961,35 @@ final class MobileEngineOpenPointsTests: XCTestCase {
         player.seek(to: 19.98)
         let isThere = await eventually { landed }
         XCTAssertTrue(isThere)
+        let context = try XCTUnwrap(player.engine.renderContext)
+        let isReadAhead = await eventually {
+            player.engine.decoderStream?.currentTrack.id == two.id && context.ringBuffer.availableToRead > 20_000
+        }
+        XCTAssertTrue(isReadAhead)
 
-        // Drive the audio render thread across the gapless boundary, then unplug headphones before handleGaplessAdvance runs.
-        player.engine.renderContext?.isPlayingFlag.store(true, ordering: .releasing)
+        player.engine.applyDetectedRoute(kind: .wiredHeadphones, name: "Wired Headphones", forceNotify: false)
+        player.resumePlayback()
+        XCTAssertTrue(player.isPlaying)
+        XCTAssertEqual(player.engine.status, .playing)
+
+        // The main thread is held up until song 2 is heard, so nobody has looked at it when the headphones are pulled out.
+        // A Simulator without a sound output asks for no sound, so it is taken out here.
         var left = [Float](repeating: 0, count: 2_048)
         var right = left
-        player.engine.renderWaveMTestingBlock(left: &left, right: &right, frameCount: 2_048)
+        let limit = Date().addingTimeInterval(30)
+        while context.eventQueue.peek()?.kind != .segmentAdvanced, Date() < limit {
+            if player.engine.isAudioEngineRunningForTesting {
+                Thread.sleep(forTimeInterval: 0.002)
+            } else {
+                _ = context.render(left: &left, right: &right, frameCount: 2_048)
+            }
+        }
+        XCTAssertEqual(context.eventQueue.peek()?.kind, .segmentAdvanced)
+        XCTAssertEqual(player.engine.currentTrack?.id, one.id)
+        XCTAssertEqual(player.currentQueueIndex, 0)
         player.engine.handleRouteChangeNotification(reasonRaw: AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue)
+        XCTAssertEqual(player.engine.currentTrack?.id, two.id)
+        XCTAssertEqual(player.engine.status, .paused)
 
         let updatedToTwo = await eventually { player.currentTrack?.id == two.id && player.currentQueueIndex == 1 }
         XCTAssertTrue(updatedToTwo)

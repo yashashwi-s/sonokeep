@@ -2678,6 +2678,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             return
         }
         ctx.isPlayingFlag.store(false, ordering: .releasing)
+        collectSongChange(from: ctx)
         if currentTrack != nil {
             status = .paused
         }
@@ -4682,6 +4683,49 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         onRunningFadesChanged?()
     }
 
+    /// The next song is heard now, after the one before without a gap.
+    private func showNextSong(_ event: MobileRenderEvent) {
+        if let info = consumePendingTransition(markerID: event.markerID) {
+            resetClippingCounter()
+            currentTrack = withPlaceNow(info.track)
+            requestedNextSong = nil
+            currentFormatSnapshot = info.format
+            let hydrated = MobileEngineFormatSnapshot(
+                codecName: info.format.codecName,
+                bitDepth: info.format.bitDepth,
+                sampleRateHz: info.format.sampleRateHz,
+                decodedSampleRateHz: info.format.decodedSampleRateHz,
+                isFloatingPoint: info.format.isFloatingPoint,
+                channels: info.format.channels,
+                outputSampleRateHz: configuredOutputSampleRate,
+                audioSessionSampleRateHz: audioSessionReportedSampleRateHz,
+                replayGainDB: info.format.replayGainDB,
+                isDSDSource: info.format.isDSDSource,
+                dsdRateLabel: info.format.dsdRateLabel,
+                activeDSPStages: activeDSPStageLabels()
+            )
+            currentFormatSnapshot = hydrated
+            // The settings may have changed since this song's gain was worked out, seconds ago.
+            reapplyCurrentTrackReplayGain()
+            let dur = activeStreamBox.current()?.currentTrackDurationSeconds ?? info.track.effectiveDurationSeconds
+            currentTrackDuration = dur > 0 ? dur : info.track.effectiveDurationSeconds
+            if !isPrivateAuditionActive {
+                onGaplessTrackAdvanced?(info.track, currentFormatSnapshot)
+            }
+        }
+    }
+
+    /// A pause ends the regular look at what the audio thread has reported. When the next song is heard already, that song
+    /// is the one that is paused and saved.
+    private func collectSongChange(from context: MobileAudioRenderContext) {
+        guard !isSeeking, !isOpeningSong else { return }
+        while let event = context.eventQueue.peek(),
+              event.generation != currentGeneration || event.kind == .segmentAdvanced {
+            _ = context.eventQueue.pop()
+            if event.generation == currentGeneration { showNextSong(event) }
+        }
+    }
+
     private func drainRenderEventsAndUpdateProgress() {
         if privatePCMSource.consumeNaturalCompletion() {
             benchProbe.stopListening()
@@ -4698,34 +4742,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             case .none:
                 break
             case .segmentAdvanced:
-                if let info = consumePendingTransition(markerID: event.markerID) {
-                    resetClippingCounter()
-                    currentTrack = withPlaceNow(info.track)
-                    requestedNextSong = nil
-                    currentFormatSnapshot = info.format
-                    let hydrated = MobileEngineFormatSnapshot(
-                        codecName: info.format.codecName,
-                        bitDepth: info.format.bitDepth,
-                        sampleRateHz: info.format.sampleRateHz,
-                        decodedSampleRateHz: info.format.decodedSampleRateHz,
-                        isFloatingPoint: info.format.isFloatingPoint,
-                        channels: info.format.channels,
-                        outputSampleRateHz: configuredOutputSampleRate,
-                        audioSessionSampleRateHz: audioSessionReportedSampleRateHz,
-                        replayGainDB: info.format.replayGainDB,
-                        isDSDSource: info.format.isDSDSource,
-                        dsdRateLabel: info.format.dsdRateLabel,
-                        activeDSPStages: activeDSPStageLabels()
-                    )
-                    currentFormatSnapshot = hydrated
-                    // The settings may have changed since this song's gain was worked out, seconds ago.
-                    reapplyCurrentTrackReplayGain()
-                    let dur = activeStreamBox.current()?.currentTrackDurationSeconds ?? info.track.effectiveDurationSeconds
-                    currentTrackDuration = dur > 0 ? dur : info.track.effectiveDurationSeconds
-                    if !isPrivateAuditionActive {
-                        onGaplessTrackAdvanced?(info.track, currentFormatSnapshot)
-                    }
-                }
+                showNextSong(event)
             case .streamCompleted:
                 stopPollTimer()
                 status = .stopped
