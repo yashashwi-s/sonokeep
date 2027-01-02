@@ -549,7 +549,11 @@ public struct ManualPlaylistDetailView: View {
         Group {
             if let playlist {
                 let activeTrackIDs = edits.trackIDs ?? playlist.trackIDs
-                let content = pageRows.content(of: activeTrackIDs, version: store.songsVersion) { id in
+                let content = pageRows.content(
+                    of: activeTrackIDs,
+                    version: store.songsVersion,
+                    changedIDs: { store.patchedTrackIDs(since: $0) }
+                ) { id in
                     store.sharedSong(by: id)
                 }
                 let playlistSongs = content.songs

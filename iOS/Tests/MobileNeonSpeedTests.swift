@@ -1195,5 +1195,218 @@ final class MobileNeonSpeedTests: XCTestCase {
         let expectedLoose = looseTitles.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         XCTAssertEqual(loose.tracks.map(\.displayTitle), expectedLoose)
     }
+
+    // MARK: - Work-Counting Main-Actor Regression Tests (Machine-Independent)
+
+    func testPlaylistPageRowsSurgicalPatchDoesConstantLookupsInsteadOfRebuildingAllRows() async throws {
+        let tracks = (0..<2_500).map { i in
+            Track(
+                filePath: "/Music/\(i / 50)/\(i).flac",
+                format: .flac,
+                durationSeconds: Double(120 + (i % 180)),
+                isLossless: true,
+                title: "Song \(i)",
+                artists: ["Artist \(i % 25)"],
+                album: "Album \(i / 10)",
+                rating: 0,
+                isLoved: false
+            )
+        }
+        let store = try await makeStore(tracks)
+        // 2,000 tracks plus a duplicate of tracks[5] and one missing ID
+        let playlistIDs = tracks.prefix(2_000).map(\.id) + [tracks[5].id, UUID()]
+        let page = PlaylistPageRows()
+        let sortedOrder = Array(tracks.prefix(2_000).map(\.id).reversed())
+
+        var lookups = 0
+        func fetch() -> PlaylistRows {
+            lookups = 0
+            return page.content(
+                of: playlistIDs,
+                version: store.songsVersion,
+                changedIDs: { store.patchedTrackIDs(since: $0) }
+            ) { id in
+                lookups += 1
+                return store.sharedSong(by: id)
+            }
+        }
+
+        // Initial build inspects every slot once.
+        let initial = fetch()
+        XCTAssertEqual(lookups, playlistIDs.count)
+        XCTAssertEqual(initial.rows.count, 2_001)
+        _ = page.rows(as: sortedOrder)
+
+        // Unchanged redraw performs zero lookups.
+        _ = fetch()
+        XCTAssertEqual(lookups, 0)
+
+        // Surgical patch of a track NOT in the playlist performs zero lookups.
+        store.applySurgicalTrackPatches(trackIDs: [tracks[2_400].id], refreshSmartPlaylists: false) {
+            $0.resumePositionSeconds = 45
+        }
+        _ = fetch()
+        XCTAssertEqual(lookups, 0, "Unrelated track patch must not rebuild a large playlist")
+
+        // Surgical patch of a track IN the playlist (appearing twice) performs exactly 1 lookup and matches fresh build.
+        store.applySurgicalTrackPatches(trackIDs: [tracks[5].id], refreshSmartPlaylists: false) {
+            $0.rating = 100
+            $0.isLoved = true
+            $0.durationSeconds = 500
+        }
+        let patched = fetch()
+        XCTAssertEqual(lookups, 1, "Patching 1 track in a 2,000-song playlist must do 1 lookup, not 2,000")
+
+        let reference = PlaylistRows(of: playlistIDs) { store.sharedSong(by: $0) }
+        XCTAssertEqual(patched.rows.map(\.track), reference.rows.map(\.track))
+        XCTAssertEqual(patched.songs.map(\.song), reference.songs.map(\.song))
+        XCTAssertEqual(patched.seconds, reference.seconds, accuracy: 0.001)
+
+        let patchedArranged = page.rows(as: sortedOrder)
+        let referenceArranged = PlaylistSongOrder.arrange(reference.rows, as: sortedOrder, id: \.id.song)
+        XCTAssertEqual(patchedArranged.map(\.track), referenceArranged.map(\.track))
+
+        // After a full reload, patchedTrackIDs returns nil and PlaylistPageRows performs a clean full rebuild.
+        await store.reload()
+        _ = fetch()
+        XCTAssertEqual(lookups, playlistIDs.count)
+    }
+
+    func testOverlapCountAvoidsFullPlaylistSetAllocationAndMatchesExactDuplicates() {
+        let playlistIDs = (0..<20_000).map { _ in UUID() }
+
+        // 1 song already at index 0 -> 1 set insert, 1 scan step.
+        var setInserts = 0
+        var scanSteps = 0
+        let firstHit = MobileLibraryStore.overlapCount(
+            in: playlistIDs,
+            for: [playlistIDs[0]],
+            onSetInsert: { setInserts += 1 },
+            onScanStep: { scanSteps += 1 }
+        )
+        XCTAssertEqual(firstHit, 1)
+        XCTAssertEqual(setInserts, 1, "Must build Set on the 1-song candidate list, not the 20k playlist")
+        XCTAssertEqual(scanSteps, 1, "Must exit early once all unique candidates are found")
+
+        // 12-song album with duplicates + missing songs matches naive Set(playlistIDs) exactly.
+        let candidates = [
+            playlistIDs[10], playlistIDs[10], playlistIDs[5_000], UUID(), playlistIDs[19_999],
+            UUID(), playlistIDs[5_000], UUID(), playlistIDs[42], UUID(), UUID(), UUID()
+        ]
+        setInserts = 0
+        scanSteps = 0
+        let albumHit = MobileLibraryStore.overlapCount(
+            in: playlistIDs,
+            for: candidates,
+            onSetInsert: { setInserts += 1 },
+            onScanStep: { scanSteps += 1 }
+        )
+        let expectedAlbumHit = {
+            let s = Set(playlistIDs)
+            return candidates.reduce(0) { $0 + (s.contains($1) ? 1 : 0) }
+        }()
+        XCTAssertEqual(albumHit, expectedAlbumHit)
+        XCTAssertEqual(setInserts, candidates.count, "Set size must stay bounded by the 12-song album")
+
+        // Candidate list larger than playlist -> builds Set on the smaller playlist side.
+        let smallPlaylist = Array(playlistIDs.prefix(5))
+        setInserts = 0
+        let reverseHit = MobileLibraryStore.overlapCount(
+            in: smallPlaylist,
+            for: candidates,
+            onSetInsert: { setInserts += 1 }
+        )
+        XCTAssertEqual(reverseHit, 0)
+        XCTAssertEqual(setInserts, smallPlaylist.count)
+    }
+
+    func testAlbumGridSurgicalPatchUsesIndexMapInConstantSteps() async throws {
+        let tracks = (0..<1_200).map { i in
+            Track(
+                filePath: "/Music/\(i / 12)/\(i).flac",
+                format: .flac,
+                durationSeconds: 180,
+                isLossless: true,
+                title: "Song \(i)",
+                artists: ["Artist \(i / 12)"],
+                album: "Album \(i / 12)",
+                rating: 0,
+                isLoved: false
+            )
+        }
+        let store = try await makeStore(tracks)
+        let albums = store.groupedAlbums
+        XCTAssertEqual(albums.count, 100)
+        var indexByID: [String: Int] = Dictionary(minimumCapacity: albums.count)
+        for (i, album) in albums.enumerated() { indexByID[album.id] = i }
+        let query = AlbumGridQuery(filter: .all, sort: .artist, version: store.searchIndexVersion, search: "")
+        store.cachedAlbumGridResult = MobileLibraryStore.CachedAlbumGridResult(
+            query: query,
+            albums: albums,
+            anchors: [],
+            indexByID: indexByID
+        )
+
+        let target = tracks[555]
+        store.applySurgicalTrackPatches(trackIDs: [target.id], refreshSmartPlaylists: false) {
+            $0.isLoved = true
+            $0.rating = 80
+        }
+
+        XCTAssertEqual(store.lastAlbumGridPatchStepsForTesting, 1, "Indexed album grid patch must be O(1), not O(albums)")
+        let patchedAlbum = try XCTUnwrap(store.cachedAlbumGridResult?.albums.first { $0.tracks.contains { $0.id == target.id } })
+        let patchedTrack = try XCTUnwrap(patchedAlbum.tracks.first { $0.id == target.id })
+        XCTAssertTrue(patchedTrack.isLoved)
+        XCTAssertEqual(patchedTrack.rating, 80)
+    }
+
+    func testResumeOnlyPatchSkipsGroupCopiesAndAllLovedTracksRescan() async throws {
+        let tracks = (0..<1_200).map { i in
+            Track(
+                filePath: "/Music/Rock/\(i / 12)/\(i).flac",
+                format: .flac,
+                durationSeconds: 200,
+                isLossless: true,
+                title: "Song \(i)",
+                artists: ["Artist \(i / 40)"],
+                album: "Album \(i / 12)",
+                genres: ["Rock"],
+                rating: 0,
+                isLoved: i % 20 == 0
+            )
+        }
+        let store = try await makeStore(tracks)
+        let initialLoved = store.allLovedTracks
+        XCTAssertEqual(initialLoved.count, 60)
+        XCTAssertEqual(store.allLovedTracksScanCountForTesting, 1)
+
+        // Pure resume-position tick (every ~10s during playback) must not scan the 1,200-song Rock genre or rescan allLovedTracks.
+        let nonLoved = try XCTUnwrap(tracks.first { !$0.isLoved })
+        store.applySurgicalTrackPatches(trackIDs: [nonLoved.id], refreshSmartPlaylists: false) {
+            $0.resumePositionSeconds = 60
+        }
+        XCTAssertEqual(store.lastSurgicalGroupPatchStepsForTesting, 0, "Resume-only tick must skip genre/artist/album copies")
+        XCTAssertEqual(store.lastAlbumGridPatchStepsForTesting, 0)
+        XCTAssertEqual(store.allLovedTracks.count, 60)
+        XCTAssertEqual(store.allLovedTracksScanCountForTesting, 1, "Resume-only tick must not invalidate allLovedTracks")
+
+        let continueItem = HomeSectionItem(kind: .continueListening, isVisible: true)
+        XCTAssertTrue(store.tracks(forSection: continueItem).contains { $0.id == nonLoved.id })
+
+        // Rating-only patch on a non-loved track must also not trigger a full-library allLovedTracks rescan.
+        store.applySurgicalTrackPatches(trackIDs: [nonLoved.id], refreshSmartPlaylists: false) {
+            $0.rating = 100
+        }
+        XCTAssertEqual(store.allLovedTracks.count, 60)
+        XCTAssertEqual(store.allLovedTracksScanCountForTesting, 1, "Non-love patch must not rescan all tracks for allLovedTracks")
+
+        // Loving the track invalidates and updates allLovedTracks accurately.
+        store.applySurgicalTrackPatches(trackIDs: [nonLoved.id], refreshSmartPlaylists: false) {
+            $0.isLoved = true
+        }
+        XCTAssertEqual(store.allLovedTracks.count, 61)
+        XCTAssertEqual(store.allLovedTracksScanCountForTesting, 2)
+        XCTAssertTrue(store.allLovedTracks.contains { $0.id == nonLoved.id })
+    }
 }
 
